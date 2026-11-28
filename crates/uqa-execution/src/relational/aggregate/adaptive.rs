@@ -308,34 +308,39 @@ fn flush_finished(
 }
 
 fn state_bytes(state: &GroupState) -> usize {
-    GROUP_ENTRY_OVERHEAD_BYTES
-        .saturating_add(
-            state
-                .key_values
-                .iter()
-                .map(value_retained_bytes)
-                .sum::<usize>(),
-        )
-        .saturating_add(
-            state
-                .folds
-                .iter()
-                .map(|fold| {
-                    std::mem::size_of::<AggFold>()
-                        .saturating_add(fold.min.as_ref().map_or(0, value_retained_bytes))
-                        .saturating_add(fold.max.as_ref().map_or(0, value_retained_bytes))
-                })
-                .sum::<usize>(),
-        )
+    state.folds.iter().fold(
+        add_key_bytes(GROUP_ENTRY_OVERHEAD_BYTES, &state.key_values),
+        |bytes, fold| {
+            bytes
+                .saturating_add(size_of::<AggFold>())
+                .saturating_add(fold.min.as_ref().map_or(0, value_retained_bytes))
+                .saturating_add(fold.max.as_ref().map_or(0, value_retained_bytes))
+        },
+    )
 }
 
 fn group_entry_bytes(map_key: &[Value], state: &GroupState) -> usize {
-    state_bytes(state).saturating_add(map_key.iter().map(value_retained_bytes).sum::<usize>())
+    add_key_bytes(state_bytes(state), map_key)
+}
+
+fn add_key_bytes(bytes: usize, key: &[Value]) -> usize {
+    key.iter()
+        .map(value_retained_bytes)
+        .fold(bytes, usize::saturating_add)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saturated_group_sizes_stay_over_budget_when_another_key_is_added() {
+        let keys = [Value::Null, Value::Int(1)];
+        let bytes = 2 * size_of::<Value>();
+        assert_eq!(add_key_bytes(0, &keys), bytes);
+        assert_eq!(add_key_bytes(usize::MAX - bytes + 1, &keys), usize::MAX);
+        assert_eq!(add_key_bytes(usize::MAX, &keys), usize::MAX);
+    }
 
     #[test]
     fn row_key_accounting_includes_the_header_and_descriptor_capacity() {
