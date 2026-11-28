@@ -12,6 +12,40 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn held_cursor_materialization_preserves_the_executor_position_for_its_scroll_mode(
+    #[case] provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("held-cursor"));
+    let sql = |statement: &str| engine.sql(statement, &[]).unwrap();
+    sql("CREATE SEQUENCE held_sequence");
+    for (mode, last, unread) in [("NO SCROLL", 4, [2, 3, 4]), ("SCROLL", 5, [3, 4, 5])] {
+        sql("SELECT setval('held_sequence', 1, false)");
+        sql("BEGIN");
+        sql(&format!("DECLARE held {mode} CURSOR WITH HOLD FOR SELECT nextval('held_sequence') FROM generate_series(1, 4)"));
+        assert_eq!(
+            sql("FETCH NEXT FROM held").value_at(0, 0),
+            Some(&Value::Int(1))
+        );
+        sql("COMMIT");
+        assert_eq!(
+            sql("SELECT currval('held_sequence')").value_at(0, 0),
+            Some(&Value::Int(last))
+        );
+        let result = sql("FETCH ALL FROM held");
+        assert_eq!(result.rows.len(), unread.len());
+        for (row, value) in unread.iter().enumerate() {
+            assert_eq!(result.value_at(row, 0), Some(&Value::Int(*value)), "{mode}");
+        }
+        sql("CLOSE held");
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn forward_cursor_delivers_only_requested_rows_without_materializing(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("forward"));

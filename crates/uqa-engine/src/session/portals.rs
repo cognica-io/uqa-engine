@@ -72,7 +72,8 @@ impl Engine {
         } = self.capture_query_read_snapshot(&table_dependencies)?;
         let view_snapshots = catalog_snapshot.views.clone();
         let sql_function_snapshots = catalog_snapshot.sql_user_functions.clone();
-        let restart = holdable.then(|| SessionPortalRestart {
+        // A scrollable held cursor is rewound at commit. A forward-only cursor keeps its current executor position.
+        let restart = (holdable && scrollable).then(|| SessionPortalRestart {
             query: query.clone(),
             params: params.clone(),
             table_snapshots: std::sync::Arc::clone(&table_snapshots),

@@ -581,6 +581,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Committing a forward-only `WITH HOLD` cursor preserves unread rows and sequence values after a partial fetch.
+
 - A named zero-hop Cypher path now contains one vertex and zero relationships. Both the length and endpoints agree with Apache AGE.
 
 - Store binary operator and fixed-function indexes in fixed process storage so the first SQL request observes the same heap allocation limits as later requests.
