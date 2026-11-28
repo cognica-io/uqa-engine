@@ -81,6 +81,48 @@ fn embedding_comparisons_share_operand_and_result_types() {
 }
 
 #[test]
+fn declared_range_comparisons_select_the_catalog_operator_for_their_type_identity() {
+    use crate::ast::{RangeAlignment, RangeTypeReference};
+
+    let reference = |name: &str, oid| RangeTypeReference {
+        schema: "app".into(),
+        name: name.into(),
+        oid,
+        array_oid: oid + 1,
+        alignment: RangeAlignment::Integer,
+    };
+    let control = ProductionControl::uncontrolled();
+    for (ty, other, less_oid) in [
+        (
+            ColumnType::DeclaredRange(reference("span", 40_001)),
+            ColumnType::DeclaredRange(reference("other_span", 40_003)),
+            3884,
+        ),
+        (
+            ColumnType::DeclaredMultirange(reference("spans", 40_005)),
+            ColumnType::DeclaredMultirange(reference("other_spans", 40_007)),
+            2862,
+        ),
+    ] {
+        for (left, right) in [(Some(&ty), None), (None, Some(&ty)), (Some(&ty), Some(&ty))] {
+            let selected =
+                binary_operator_types_with_control(BinaryOp::Less, left, right, &control).unwrap();
+            assert_eq!(
+                (&selected[0], &selected[1], &selected[2]),
+                (&ty, &ty, &ColumnType::Boolean)
+            );
+            let entry = binary_operator_catalog_entry(BinaryOp::Less, [&selected[0], &selected[1]])
+                .unwrap();
+            assert_eq!(entry.oid, less_oid);
+        }
+        let error =
+            binary_operator_types_with_control(BinaryOp::Less, Some(&ty), Some(&other), &control)
+                .unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42883"));
+    }
+}
+
+#[test]
 fn equality_array_type_retains_declared_modifiers_and_owns_one_result_copy() {
     let left = ColumnType::Array(Box::new(ColumnType::Varchar(Some(12))));
     let right = ColumnType::Array(Box::new(ColumnType::Varchar(Some(48))));

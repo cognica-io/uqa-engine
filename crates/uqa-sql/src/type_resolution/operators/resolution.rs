@@ -213,22 +213,10 @@ fn candidates(
             candidates.push_produced(overload(name, lhs, rhs, result, control)?)?;
         }
     }
-    let concrete = left.or(right).map(base_type);
-    if let Some(
-        concrete @ (ColumnType::Array(_)
-        | ColumnType::Int2Vector
-        | ColumnType::OidVector
-        | ColumnType::Range(_)
-        | ColumnType::Multirange(_)
-        | ColumnType::Enum(_)),
-    ) = concrete
-    {
-        let polymorphic = match concrete {
-            ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => "anyarray",
-            ColumnType::Range(_) => "anyrange",
-            ColumnType::Enum(_) => "anyenum",
-            _ => "anymultirange",
-        };
+    let Some(concrete) = left.or(right).map(base_type) else {
+        return candidates.finish().map_err(Into::into);
+    };
+    if let Some(polymorphic) = crate::catalog::type_metadata::polymorphic_operator_input(concrete) {
         // `anyenum` does not accept a domain operand, while the array and range families match a domain through its base type.
         let domain_operand = polymorphic == "anyenum"
             && [left, right]

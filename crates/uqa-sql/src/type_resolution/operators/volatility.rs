@@ -57,18 +57,8 @@ pub(super) fn named_binary_operator_catalog_entry_with_control(
                             == crate::catalog::type_metadata::pg_type_oid(actual)
                     });
                     let generic = polymorphic
-                        && match declared {
-                            "anyarray" => matches!(
-                                actual,
-                                ColumnType::Array(_)
-                                    | ColumnType::Int2Vector
-                                    | ColumnType::OidVector
-                            ),
-                            "anyrange" => matches!(actual, ColumnType::Range(_)),
-                            "anymultirange" => matches!(actual, ColumnType::Multirange(_)),
-                            "anyenum" => matches!(actual, ColumnType::Enum(_)),
-                            _ => false,
-                        };
+                        && crate::catalog::type_metadata::polymorphic_operator_input(actual)
+                            == Some(declared);
                     if !exact && !generic {
                         matches = false;
                         break;
