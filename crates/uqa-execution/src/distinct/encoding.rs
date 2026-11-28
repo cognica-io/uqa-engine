@@ -297,7 +297,7 @@ pub(crate) fn encode_evaluated_join_key<'a, V: Borrow<Value>>(
     Ok(complete.then_some(output.values))
 }
 
-/// PostgreSQL evaluates and hashes each component before reaching the next one.
+/// `PostgreSQL` evaluates and hashes each component before reaching the next one.
 /// A strict NULL skips the remaining components after any earlier diagnostic.
 fn write_join_key<'a, V: Borrow<Value>>(
     values: impl ExactSizeIterator<Item = ExecResult<(Option<V>, Option<&'a uqa_sql::ColumnType>)>>,
