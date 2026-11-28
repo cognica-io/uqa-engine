@@ -10,9 +10,9 @@ use crate::distinct::{encode_typed_non_null_key, EncodedKey};
 use crate::join::{simple_key_positions, HybridHashIndex, HybridRowStore};
 use crate::physical::physical_exec_error;
 use crate::query::sources::join_keys::join_keys;
-use crate::{OwnedPhysicalRow, RowSchema, SharedSpill};
+use crate::{ExecError, ExecResult, OwnedPhysicalRow, PhysicalRow, RowSchema, SharedSpill};
 use uqa_core::{
-    memory::{OwnedProductionControl, Produced},
+    memory::{BudgetedVec, MemoryBudget, MemoryError, OwnedProductionControl, Produced},
     Value,
 };
 use uqa_sql::{
@@ -27,7 +27,7 @@ pub(super) struct MergeCandidates<'a> {
     types: &'a dyn FunctionTypeResolver,
     volatility: &'a dyn VolatilityCatalog,
     resources: OwnedProductionControl,
-    budget: usize,
+    budget: MemoryBudget,
     access: SourceAccess,
 }
 
@@ -41,8 +41,40 @@ enum SourceAccess {
 struct IndexedSources {
     schema: RowSchema,
     positions: Produced<Vec<usize>>,
-    rows: HybridRowStore,
+    rows: SourceRows,
     index: HybridHashIndex,
+}
+
+enum SourceRows {
+    /// Exclusive end ordinals for all resident batches except the last.
+    Resident(BudgetedVec<usize>),
+    Staged(HybridRowStore),
+}
+
+impl SourceRows {
+    fn with_row<T>(
+        &mut self,
+        source: &SharedSpill,
+        ordinal: u64,
+        visit: impl FnOnce(&PhysicalRow) -> ExecResult<T>,
+    ) -> ExecResult<T> {
+        match self {
+            Self::Staged(rows) => rows.with_row(ordinal, visit),
+            Self::Resident(ends) => {
+                let invalid =
+                    || ExecError::Other(format!("invalid MERGE source ordinal {ordinal}"));
+                let ordinal = usize::try_from(ordinal).map_err(|_| invalid())?;
+                let batch = ends.partition_point(|&end| end <= ordinal);
+                let start = batch.checked_sub(1).map_or(0, |previous| ends[previous]);
+                let row = source
+                    .resident_batches()
+                    .and_then(|batches| batches.get(batch))
+                    .and_then(|batch| batch.rows.get(ordinal - start))
+                    .ok_or_else(invalid)?;
+                visit(row)
+            }
+        }
+    }
 }
 
 impl<'a> MergeCandidates<'a> {
@@ -51,7 +83,7 @@ impl<'a> MergeCandidates<'a> {
         params: &'a [SQLParam],
         types: &'a dyn FunctionTypeResolver,
         volatility: &'a dyn VolatilityCatalog,
-        budget: usize,
+        budget: MemoryBudget,
         resources: OwnedProductionControl,
     ) -> Self {
         Self {
@@ -99,7 +131,7 @@ impl<'a> MergeCandidates<'a> {
                             self.resources.control().check()?;
                             input
                                 .rows
-                                .with_row(ordinal, |row| {
+                                .with_row(source, ordinal, |row| {
                                     Ok(visit(
                                         ordinal,
                                         &OwnedPhysicalRow::new(
@@ -177,9 +209,31 @@ impl<'a> MergeCandidates<'a> {
         ) else {
             return Ok(None);
         };
-        let row_budget = self.budget / 2;
-        let mut rows = HybridRowStore::new(source.row_schema().clone(), row_budget);
-        let mut index = HybridHashIndex::new(self.budget - row_budget);
+        let (mut rows, row_budget) = if let Some(batches) = source.resident_batches() {
+            let boundaries = batches.len().saturating_sub(1);
+            let mut ends = BudgetedVec::new(&self.budget);
+            match ends.reserve(boundaries) {
+                Ok(()) => {}
+                Err(MemoryError::Limit { .. }) => return Ok(None),
+                Err(error) => return Err(uqa_core::ValueRetentionError::from(error).into()),
+            }
+            let mut end = 0;
+            for batch in &batches[..boundaries] {
+                end += batch.rows.len();
+                control.check()?;
+                ends.push(end)
+                    .map_err(uqa_core::ValueRetentionError::from)?;
+            }
+            let bytes = ends.capacity() * size_of::<usize>();
+            (SourceRows::Resident(ends), bytes)
+        } else {
+            let row_budget = self.budget.limit() / 2;
+            (
+                SourceRows::Staged(HybridRowStore::new(source.row_schema().clone(), row_budget)),
+                row_budget,
+            )
+        };
+        let mut index = HybridHashIndex::new(self.budget.limit() - row_budget);
         for (ordinal, row) in source.read_rows().map_err(physical_exec_error)?.enumerate() {
             control.check()?;
             let row = row.map_err(physical_exec_error)?;
@@ -190,7 +244,9 @@ impl<'a> MergeCandidates<'a> {
                 RowKey::Null => {}
                 RowKey::Evaluate => return Ok(None),
             }
-            rows.push(row.row).map_err(physical_exec_error)?;
+            if let SourceRows::Staged(rows) = &mut rows {
+                rows.push(row.row).map_err(physical_exec_error)?;
+            }
         }
         Ok(Some(IndexedSources {
             schema: target.clone(),

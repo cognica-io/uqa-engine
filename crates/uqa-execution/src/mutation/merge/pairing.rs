@@ -15,8 +15,9 @@ use crate::mutation::{
 };
 use crate::physical::physical_exec_error;
 use crate::query::CteScope;
-use crate::spill::{MatchFlags, SpillBatchWriter};
+use crate::spill::{FixedMatchFlags, SpillBatchWriter};
 use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema, SharedSpill, SpillBuffer};
+use uqa_core::memory::MemoryBudget;
 use uqa_sql::{
     plan::{MergePlan, MergeWhenPlan},
     SQLError, SQLParam,
@@ -27,7 +28,7 @@ pub(super) struct MergeInputPairs<'a, S: Clone + 'static> {
     candidates: MergeCandidates<'a>,
     visible: MutationPredicate<'a, S>,
     condition: MutationPredicate<'a, S>,
-    matched: Option<MatchFlags>,
+    matched: FixedMatchFlags,
     source_missing: bool,
     null_source: OwnedPhysicalRow,
     writer: SpillBatchWriter,
@@ -51,13 +52,18 @@ impl<'a, S: Clone + 'static> MergeInputPairs<'a, S> {
             .referential
             .assignment
             .expressions;
+        let resources = context.query.source.ctes.production_resources()?;
+        let budget = resources.control().budget().map_or_else(
+            || MemoryBudget::new(work_mem),
+            |parent| parent.child(work_mem),
+        );
         let candidates = MergeCandidates::new(
             &plan.join_condition,
             params,
             expressions.types,
             context.query.source.volatility,
-            work_mem,
-            context.query.source.ctes.production_resources()?,
+            budget.clone(),
+            resources,
         );
         let source_missing = plan.when_clauses.iter().any(|clause| {
             matches!(
@@ -82,7 +88,7 @@ impl<'a, S: Clone + 'static> MergeInputPairs<'a, S> {
                 Some(&plan.join_condition),
                 params,
             ),
-            matched: None,
+            matched: FixedMatchFlags::new(source.rows() as u64, &budget, "MERGE"),
             source_missing,
             null_source: OwnedPhysicalRow::new(
                 source.row_schema().clone(),
@@ -108,14 +114,7 @@ impl<'a, S: Clone + 'static> MergeInputPairs<'a, S> {
                 if !self.condition.qualifies(&join_rows(target, source))? {
                     return Ok(());
                 }
-                let flags = match &mut self.matched {
-                    Some(flags) => flags,
-                    slot @ None => slot.insert(
-                        MatchFlags::new(self.source.rows() as u64, "MERGE")
-                            .map_err(physical_exec_error)?,
-                    ),
-                };
-                flags.mark(ordinal).map_err(physical_exec_error)?;
+                self.matched.mark(ordinal).map_err(physical_exec_error)?;
                 self.writer
                     .push(&mut self.output, encode(MergePairKind::Matched, source)?)
                     .map_err(physical_exec_error)?;
@@ -145,13 +144,12 @@ impl<'a, S: Clone + 'static> MergeInputPairs<'a, S> {
         {
             uqa_sql::expr::check_statement_cancellation()?;
             let source = source.map_err(physical_exec_error)?;
-            if let Some(matched) = &mut self.matched {
-                if matched
-                    .is_marked(ordinal as u64)
-                    .map_err(physical_exec_error)?
-                {
-                    continue;
-                }
+            if self
+                .matched
+                .is_marked(ordinal as u64)
+                .map_err(physical_exec_error)?
+            {
+                continue;
             }
             self.writer
                 .push(&mut self.output, encode_unmatched(&source))
