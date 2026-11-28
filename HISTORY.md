@@ -581,6 +581,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Terminating a Node.js Worker with a pending notification receive now releases its listener and discards the pending result safely.
+
 - Comparison predicates on values of the same declared range or multirange type now use their PostgreSQL catalog operator and match the ordering used by `ORDER BY`.
 
 - Committing a forward-only `WITH HOLD` cursor preserves unread rows and sequence values after a partial fetch.
