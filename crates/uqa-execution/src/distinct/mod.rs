@@ -31,11 +31,11 @@ pub use encoding::{
     record_image_key_with_catalog_and_control, try_pack_compact_text_pair,
 };
 pub(crate) use encoding::{canonical_constraint_key, canonical_row_lock_keys_with_catalog};
-pub(crate) use encoding::{encode_key, EncodedKey};
 pub(crate) use encoding::{
-    encode_sql_key_with_types_and_catalog, encode_typed_non_null_key, hash_typed_row_with_catalog,
-    hash_typed_row_with_collations,
+    encode_evaluated_join_key, encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
+    hash_typed_non_null_key, hash_typed_row_with_catalog,
 };
+pub(crate) use encoding::{encode_key, EncodedKey};
 pub use memory::{CanonicalRowHashSet, ExactRowSet};
 pub(crate) use spill::SeenKeySet;
 

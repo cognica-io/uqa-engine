@@ -11,9 +11,8 @@ use std::collections::{hash_map::Entry, HashMap};
 use std::hash::BuildHasher;
 
 use smallvec::SmallVec;
-use uqa_core::Value;
 
-use crate::distinct::hash_typed_row_with_collations;
+use crate::distinct::hash_typed_non_null_key;
 use crate::{ExecResult, PhysicalRowView, RowSchema};
 use uqa_sql::expr::enums::EnumLabelCatalog;
 
@@ -117,13 +116,7 @@ pub(super) fn positional_key_hash<S: BuildHasher>(
     indeterminate: &[usize],
     catalog: Option<&dyn EnumLabelCatalog>,
 ) -> ExecResult<Option<u64>> {
-    if positions.iter().any(|position| {
-        view.value_at(*position)
-            .is_none_or(|value| matches!(value, Value::Null))
-    }) {
-        return Ok(None);
-    }
-    hash_typed_row_with_collations(
+    hash_typed_non_null_key(
         build_hasher,
         positions
             .iter()
@@ -131,7 +124,6 @@ pub(super) fn positional_key_hash<S: BuildHasher>(
         indeterminate,
         catalog,
     )
-    .map(Some)
 }
 
 fn positional_keys_equal(
@@ -219,6 +211,7 @@ impl DirectMatches {
 mod tests {
     use super::*;
     use crate::PhysicalRow;
+    use uqa_core::Value;
 
     #[test]
     fn direct_probe_resumes_duplicate_positions_and_rejects_hash_collisions() {
