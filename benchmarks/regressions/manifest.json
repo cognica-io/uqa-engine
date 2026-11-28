@@ -42181,6 +42181,38 @@
     {
       "package": "uqa-engine",
       "kind": "lib",
+      "test": "declared_range_and_multirange_predicates_follow_the_sort_order",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/capabilities/tests/range_input.rs",
+      "capability": "Declared range ordering",
+      "workload": "Compare and sort values of a declared text range and its multirange on four providers with empty ranges and equal lower bounds.",
+      "invariant": "All six comparison predicates select the same rows, in the same order, as PostgreSQL 18.4.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "held_cursor_materialization_preserves_the_executor_position_for_its_scroll_mode",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/session/portals/tests.rs",
+      "capability": "Bounded physical consumer demand",
+      "workload": "Fetch the first of four sequence values through a held cursor on four providers, commit, and fetch the remaining rows in both scroll modes.",
+      "invariant": "A forward-only cursor evaluates each row once. A scrollable cursor rewinds at commit and returns the three unread rows from the materialized result.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
       "test": "forward_cursor_delivers_only_requested_rows_without_materializing",
       "cases": 4,
       "source": "crates/uqa-engine/src/session/portals/tests.rs",

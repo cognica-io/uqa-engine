@@ -119,6 +119,8 @@ fn declared_range_comparisons_select_the_catalog_operator_for_their_type_identit
             binary_operator_types_with_control(BinaryOp::Less, Some(&ty), Some(&other), &control)
                 .unwrap_err();
         assert_eq!(error.sqlstate(), Some("42883"));
+        let error = binary_operator_catalog_entry(BinaryOp::Less, [&ty, &other]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42883"));
     }
 }
 
