@@ -6,6 +6,7 @@
 
 //! Bounded hash aggregation with mergeable partial-state spill.
 
+use crate::aggregation::value_retained_bytes;
 use crate::RowSchemaExecution;
 use std::collections::BTreeMap;
 
@@ -307,97 +308,39 @@ fn flush_finished(
 }
 
 fn state_bytes(state: &GroupState) -> usize {
-    GROUP_ENTRY_OVERHEAD_BYTES
-        .saturating_add(
-            state
-                .key_values
-                .iter()
-                .map(value_retained_bytes)
-                .sum::<usize>(),
-        )
-        .saturating_add(
-            state
-                .folds
-                .iter()
-                .map(|fold| {
-                    std::mem::size_of::<AggFold>()
-                        .saturating_add(fold.min.as_ref().map_or(0, value_retained_bytes))
-                        .saturating_add(fold.max.as_ref().map_or(0, value_retained_bytes))
-                })
-                .sum::<usize>(),
-        )
+    state.folds.iter().fold(
+        add_key_bytes(GROUP_ENTRY_OVERHEAD_BYTES, &state.key_values),
+        |bytes, fold| {
+            bytes
+                .saturating_add(size_of::<AggFold>())
+                .saturating_add(fold.min.as_ref().map_or(0, value_retained_bytes))
+                .saturating_add(fold.max.as_ref().map_or(0, value_retained_bytes))
+        },
+    )
 }
 
 fn group_entry_bytes(map_key: &[Value], state: &GroupState) -> usize {
-    state_bytes(state).saturating_add(map_key.iter().map(value_retained_bytes).sum::<usize>())
+    add_key_bytes(state_bytes(state), map_key)
 }
 
-fn value_retained_bytes(value: &Value) -> usize {
-    std::mem::size_of::<Value>().saturating_add(match value {
-        Value::Str(value) | Value::FixedChar(value) | Value::Json(value) | Value::JsonB(value) => {
-            value.capacity()
-        }
-        Value::Bytes(value) => value.capacity(),
-        Value::BitString(value) => value.retained_bytes(),
-        Value::Enum(value) => value.retained_bytes(),
-        Value::Datum(value) => value.retained_bytes(),
-        Value::LegacyVector(vector) => vector.retained_bytes(),
-        Value::Array(array) => array
-            .retained_header_bytes()
-            .saturating_add(
-                array
-                    .elements()
-                    .len()
-                    .saturating_mul(std::mem::size_of::<Value>())
-                    .saturating_add(array.elements().iter().map(value_retained_bytes).sum()),
-            )
-            .saturating_add(
-                array
-                    .lower_bounds()
-                    .len()
-                    .saturating_mul(std::mem::size_of::<i32>()),
-            )
-            .saturating_add(
-                array
-                    .dimensions()
-                    .len()
-                    .saturating_mul(std::mem::size_of::<usize>()),
-            ),
-        Value::List(values) => values
-            .capacity()
-            .saturating_mul(std::mem::size_of::<Value>())
-            .saturating_add(values.iter().map(value_retained_bytes).sum()),
-        Value::Row(values) => values.iter().fold(
-            values.retained_buffer_bytes().unwrap_or(usize::MAX),
-            |bytes, value| bytes.saturating_add(value_retained_bytes(value)),
-        ),
-        Value::Record(fields) => fields.iter().fold(
-            fields.retained_buffer_bytes().unwrap_or(usize::MAX),
-            |bytes, (name, value)| {
-                bytes
-                    .saturating_add(name.capacity())
-                    .saturating_add(value_retained_bytes(value))
-            },
-        ),
-        Value::Map(values) => values.iter().fold(0usize, |bytes, (key, value)| {
-            bytes
-                .saturating_add(key.capacity())
-                .saturating_add(value_retained_bytes(value))
-                .saturating_add(3 * std::mem::size_of::<usize>())
-        }),
-        Value::Null
-        | Value::Void
-        | Value::Bool(_)
-        | Value::Int(_)
-        | Value::Float(_)
-        | Value::Temporal(_) => 0,
-        Value::Decimal(value) => value.retained_bytes(),
-    })
+fn add_key_bytes(bytes: usize, key: &[Value]) -> usize {
+    key.iter()
+        .map(value_retained_bytes)
+        .fold(bytes, usize::saturating_add)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saturated_group_sizes_stay_over_budget_when_another_key_is_added() {
+        let keys = [Value::Null, Value::Int(1)];
+        let bytes = 2 * size_of::<Value>();
+        assert_eq!(add_key_bytes(0, &keys), bytes);
+        assert_eq!(add_key_bytes(usize::MAX - bytes + 1, &keys), usize::MAX);
+        assert_eq!(add_key_bytes(usize::MAX, &keys), usize::MAX);
+    }
 
     #[test]
     fn row_key_accounting_includes_the_header_and_descriptor_capacity() {

@@ -9,6 +9,91 @@
 use super::*;
 
 #[test]
+fn strict_hash_join_keys_report_the_first_observable_operand() {
+    use uqa_sql::{ast::BinaryOp, ColumnType};
+
+    for bytes in [1, 64 * 1024] {
+        for (text, integer, divide, text_first, expected) in [
+            (Some("s"), None, false, true, Some("42P22")),
+            (Some("s"), None, false, false, None),
+            (Some("s"), Some(0), true, true, Some("42P22")),
+            (Some("s"), Some(0), true, false, Some("22012")),
+            (None, Some(0), true, true, None),
+            (None, Some(0), true, false, Some("22012")),
+        ] {
+            let input = |name: &str| {
+                let schema = RowSchema::with_qualified_types(
+                    name,
+                    vec!["k".into(), "p".into()],
+                    vec![Some(ColumnType::Text), Some(ColumnType::Integer)],
+                );
+                let row = PhysicalRow::from_values(vec![
+                    text.map_or(Value::Null, |s| Value::Str(s.into())),
+                    integer.map_or(Value::Null, Value::Int),
+                ]);
+                Box::new(TableScan::from_physical_rows(schema, vec![row]))
+            };
+            let keys = |name: &str| {
+                let column = |key: &str| ScalarExpr::QualifiedColumn {
+                    qualifier: name.into(),
+                    column: key.into(),
+                };
+                let text = column("k");
+                let integer = column("p");
+                let number = if divide {
+                    ScalarExpr::Binary {
+                        op: BinaryOp::Divide,
+                        lhs: Box::new(ScalarExpr::Literal(Value::Int(1))),
+                        rhs: Box::new(integer),
+                    }
+                } else {
+                    integer
+                };
+                if text_first {
+                    vec![text, number]
+                } else {
+                    vec![number, text]
+                }
+            };
+            let mut join = HashJoin::new_with_work_mem(
+                input("l"),
+                input("r"),
+                JoinKind::Inner,
+                keys("l"),
+                keys("r"),
+                evaluator(),
+                ResultRow::new(),
+                ResultRow::new(),
+                bytes,
+            )
+            .with_hash_collations(
+                ProductionControl::uncontrolled()
+                    .finish(vec![usize::from(!text_first)], None)
+                    .unwrap(),
+            );
+            assert_eq!(join.left_key_positions.is_some(), !divide);
+            match run_to_rows(&mut join) {
+                Ok((_, rows)) => {
+                    assert!(rows.is_empty());
+                    assert_eq!(
+                        expected, None,
+                        "text first={text_first}, divide={divide}, work_mem={bytes}"
+                    );
+                }
+                Err(ExecError::SQL(error)) => {
+                    assert_eq!(
+                        error.sqlstate(),
+                        expected,
+                        "{error}, text first={text_first}, divide={divide}, work_mem={bytes}"
+                    );
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+}
+
+#[test]
 fn hash_join_resumes_duplicate_candidates_before_later_residual_errors() {
     for bytes in [1, 64 * 1024] {
         for kind in [
@@ -289,5 +374,53 @@ fn empty_left_inputs_request_right_rows_only_when_the_join_preserves_them() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn duplicate_inner_joins_keep_the_positional_index_in_both_build_directions() {
+    for build_left in [false, true] {
+        let input = |name: &str, id: &str, count: i64| {
+            TableScan::from_rows(
+                vec![name.into(), id.into()],
+                (0..count)
+                    .map(|i| row(&[(name, Value::Int(7)), (id, Value::Int(i))]))
+                    .collect(),
+            )
+        };
+        let left_rows = if build_left { 3 } else { 9 };
+        let right_rows = if build_left { 9 } else { 3 };
+        let mut join = HashJoin::new_with_work_mem(
+            Box::new(input("lk", "li", left_rows)),
+            Box::new(input("rk", "ri", right_rows)),
+            JoinKind::Inner,
+            vec![ScalarExpr::Column("lk".into())],
+            vec![ScalarExpr::Column("rk".into())],
+            evaluator(),
+            ResultRow::new(),
+            ResultRow::new(),
+            64 * 1024,
+        );
+        join.open().unwrap();
+        assert_eq!(join.builds_left_input(), build_left);
+        for probe in 0..9 {
+            for build in 0..3 {
+                let batch = join
+                    .next_with_demand(crate::physical::demand::ONE)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(batch.rows.len(), 1);
+                assert!(join.streaming.as_ref().unwrap().uses_direct_index());
+                let (left, right) = if build_left {
+                    (build, probe)
+                } else {
+                    (probe, build)
+                };
+                assert_eq!(batch.rows[0].value(1), Some(&Value::Int(left)));
+                assert_eq!(batch.rows[0].value(3), Some(&Value::Int(right)));
+            }
+        }
+        assert!(join.next().unwrap().is_none());
+        join.close().unwrap();
     }
 }

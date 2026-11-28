@@ -11,7 +11,7 @@ use std::{
     future::Future,
     marker::PhantomData,
     ptr,
-    sync::atomic::{AtomicPtr, Ordering},
+    sync::{Arc, Mutex},
 };
 
 use napi::{bindgen_prelude::ToNapiValue, sys, Env, JsValue, Result};
@@ -30,59 +30,77 @@ impl<T> ToNapiValue for NativePromise<T> {
     }
 }
 
+struct Function(sys::napi_threadsafe_function);
+
+// SAFETY: Node permits nonblocking calls and release from a producer thread.
+// Delivery serializes both operations with Node's thread-safe function finalizer.
+unsafe impl Send for Function {}
+
+#[derive(Default)]
+struct Delivery(Mutex<Option<Function>>);
+
+impl Delivery {
+    fn finish(&self, action: impl FnOnce(sys::napi_threadsafe_function)) {
+        let mut slot = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(function) = slot.take() {
+            // Keep the lock through the last native call. A concurrent finalizer must
+            // wait for that call before returning the handle to Node for destruction.
+            action(function.0);
+        }
+    }
+}
+
 struct Sender<T> {
-    threadsafe: AtomicPtr<c_void>,
+    delivery: Arc<Delivery>,
     marker: PhantomData<T>,
 }
 
 impl<T: ToNapiValue> Sender<T> {
     fn send(self, result: Result<T>) {
-        let data = Box::into_raw(Box::new(result)).cast();
-        let threadsafe = self
-            .threadsafe
-            .swap(ptr::null_mut(), Ordering::AcqRel)
-            .cast();
-        // SAFETY: this sender owns the function's single producer reference.
-        // Exactly one result is offered to a queue with capacity one.
-        let status = unsafe {
-            sys::napi_call_threadsafe_function(
-                threadsafe,
-                data,
-                sys::ThreadsafeFunctionCallMode::nonblocking,
-            )
-        };
-        if status != sys::Status::napi_ok {
-            // SAFETY: Node takes ownership only when the call returns napi_ok.
-            drop(unsafe { Box::from_raw(data.cast::<Result<T>>()) });
-        }
-        // napi_closing consumes this producer's reference. Node explicitly
-        // forbids any further call, including release, after that result.
-        if status != sys::Status::napi_closing {
-            // SAFETY: this is the producer's last use of the retained function.
-            unsafe {
-                sys::napi_release_threadsafe_function(
+        self.delivery.finish(|threadsafe| {
+            let data = Box::into_raw(Box::new(result)).cast();
+            // SAFETY: the producer holds the live handle through this nonblocking call.
+            let status = unsafe {
+                sys::napi_call_threadsafe_function(
                     threadsafe,
-                    sys::ThreadsafeFunctionReleaseMode::release,
-                );
+                    data,
+                    sys::ThreadsafeFunctionCallMode::nonblocking,
+                )
+            };
+            if status != sys::Status::napi_ok {
+                // SAFETY: only an accepted call transfers ownership to Node.
+                drop(unsafe { Box::from_raw(data.cast::<Result<T>>()) });
             }
-        }
+            if status != sys::Status::napi_closing {
+                release(threadsafe);
+            }
+        });
     }
 }
 
 impl<T> Drop for Sender<T> {
     fn drop(&mut self) {
-        let threadsafe = self.threadsafe.swap(ptr::null_mut(), Ordering::AcqRel);
-        if !threadsafe.is_null() {
-            // SAFETY: a cancelled future still owns its producer reference and
-            // has never received napi_closing. No subsequent call uses it.
-            unsafe {
-                sys::napi_release_threadsafe_function(
-                    threadsafe.cast(),
-                    sys::ThreadsafeFunctionReleaseMode::release,
-                );
-            }
-        }
+        self.delivery.finish(release);
     }
+}
+
+fn release(threadsafe: sys::napi_threadsafe_function) {
+    // SAFETY: Delivery grants the single producer its last use, before finalization.
+    unsafe {
+        sys::napi_release_threadsafe_function(
+            threadsafe,
+            sys::ThreadsafeFunctionReleaseMode::release,
+        );
+    }
+}
+
+unsafe extern "C" fn finalize(_env: sys::napi_env, data: *mut c_void, _hint: *mut c_void) {
+    // SAFETY: the successfully created function owns this strong reference until finalization.
+    let delivery = unsafe { Arc::from_raw(data.cast::<Delivery>()) };
+    delivery.finish(|_| {});
 }
 
 pub(super) fn run<T, F>(env: Env, future: F) -> Result<NativePromise<T>>
@@ -100,8 +118,9 @@ where
         return Err(failure(Kind::Capacity));
     }
     let mut threadsafe = ptr::null_mut();
-    // SAFETY: deferred is used only by deliver on this environment's JS thread.
-    // It is Node-owned; no Rust allocation or Node reference needs finalization.
+    let delivery = Arc::new(Delivery::default());
+    let finalizer = Arc::into_raw(Arc::clone(&delivery)).cast_mut().cast();
+    // SAFETY: finalize owns its Arc on success. Only deliver uses the deferred on the JS thread.
     let status = unsafe {
         sys::napi_create_threadsafe_function(
             env.raw(),
@@ -110,18 +129,24 @@ where
             name.raw(),
             1,
             1,
-            ptr::null_mut(),
-            None,
+            finalizer,
+            Some(finalize),
             deferred.cast(),
             Some(deliver::<T>),
             &raw mut threadsafe,
         )
     };
     if status != sys::Status::napi_ok {
+        // SAFETY: the failed creation did not register the finalizer.
+        drop(unsafe { Arc::from_raw(finalizer.cast::<Delivery>()) });
         return Err(failure(Kind::Capacity));
     }
+    *delivery
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Function(threadsafe));
     let sender = Sender {
-        threadsafe: AtomicPtr::new(threadsafe.cast()),
+        delivery,
         marker: PhantomData,
     };
     drop(napi::bindgen_prelude::spawn(async move {
@@ -176,5 +201,53 @@ unsafe extern "C" fn deliver<T: ToNapiValue>(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Barrier, TryLockError};
+
+    fn pending() -> Arc<Delivery> {
+        // These tests observe ownership only. Neither action enters Node.
+        Arc::new(Delivery(Mutex::new(Some(Function(ptr::null_mut())))))
+    }
+
+    #[test]
+    fn notification_finalization_retires_pending_delivery() {
+        let delivery = pending();
+        let data = Arc::into_raw(Arc::clone(&delivery)).cast_mut().cast();
+        // SAFETY: this transfers the finalizer's own Arc as in a live Node environment.
+        unsafe { finalize(ptr::null_mut(), data, ptr::null_mut()) };
+        let result = Arc::new(());
+        let pending_result = Arc::clone(&result);
+        delivery.finish(move |_| {
+            drop(pending_result);
+            panic!("a finalized function admitted a delivery");
+        });
+        assert_eq!(Arc::strong_count(&result), 1);
+        assert_eq!(Arc::strong_count(&delivery), 1);
+    }
+
+    #[test]
+    fn notification_delivery_keeps_the_function_live_through_its_last_call() {
+        let delivery = pending();
+        let entered = Barrier::new(2);
+        let release = Barrier::new(2);
+        std::thread::scope(|scope| {
+            let producer = scope.spawn(|| {
+                delivery.finish(|_| {
+                    entered.wait();
+                    release.wait();
+                });
+            });
+            entered.wait();
+            let held = matches!(delivery.0.try_lock(), Err(TryLockError::WouldBlock));
+            release.wait();
+            producer.join().unwrap();
+            assert!(held);
+        });
+        delivery.finish(|_| panic!("the producer reference was used twice"));
     }
 }

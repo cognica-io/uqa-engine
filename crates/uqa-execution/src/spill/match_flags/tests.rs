@@ -7,6 +7,28 @@
 use super::*;
 
 #[test]
+fn fixed_flags_keep_sparse_matches_resident_and_transfer_every_mark_on_spill() {
+    let mut sparse = FixedMatchFlags::new(u64::MAX, &MemoryBudget::new(4096), "MERGE");
+    for row in [0, 63, u64::MAX - 1, 63] {
+        sparse.mark(row).unwrap();
+        assert!(sparse.is_marked(row).unwrap());
+    }
+    assert!(matches!(sparse.storage, FixedStorage::Memory(_)));
+    assert!(!sparse.is_marked(64).unwrap());
+    assert!(sparse.mark(u64::MAX).is_err());
+
+    let mut flags = FixedMatchFlags::new(8192, &MemoryBudget::new(256), "MERGE");
+    for row in (0..8192).step_by(31) {
+        flags.mark(row).unwrap();
+        flags.mark(row).unwrap();
+    }
+    assert!(matches!(flags.storage, FixedStorage::Disk(_)));
+    for row in 0..8192 {
+        assert_eq!(flags.is_marked(row).unwrap(), row % 31 == 0);
+    }
+}
+
+#[test]
 fn growing_flags_preserve_dirty_pages_and_leave_new_ordinals_unmarked() {
     let count = (PAGE_BYTES * 2 + 7) as u64;
     let mut flags = MatchFlags::new(0, "join").unwrap();

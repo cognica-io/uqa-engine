@@ -630,6 +630,25 @@ fn selects_hybrid_access_and_prioritizes_retrieval_candidates() {
 }
 
 #[test]
+fn join_conditions_keep_key_order_through_access_planning() {
+    fn on(plan: &UnifiedPlan) -> &ScalarExpr {
+        match &query_block(plan).from {
+            Some(SourcePlan::Join { on: Some(on), .. }) => on,
+            _ => panic!("expected a join condition"),
+        }
+    }
+    for condition in [
+        "1 / a.a_id = 1 / b.a_id AND a.id = b.id",
+        "a.id = b.id AND 1 / a.a_id = 1 / b.a_id",
+    ] {
+        let sql = format!("SELECT a.id FROM a JOIN b ON {condition}");
+        let input = UnifiedPlan::lower(compile(&sql).unwrap().remove(0));
+        let plan = optimized_with_rows(&sql, &[("a", 512), ("b", 512)]);
+        assert_eq!(on(&plan), on(&input), "{condition}");
+    }
+}
+
+#[test]
 fn dpccp_reorders_inner_join_source_from_relation_statistics() {
     let plan = optimized_with_rows(
         "SELECT a.id FROM a \

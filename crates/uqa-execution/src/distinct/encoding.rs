@@ -6,6 +6,7 @@
 
 //! Canonical SQL equality encoding and borrowed-row hashing.
 
+use std::borrow::Borrow;
 use std::hash::{BuildHasher, Hasher};
 
 use smallvec::{Array, SmallVec};
@@ -60,29 +61,14 @@ pub(crate) fn hash_typed_row_with_catalog<'a, S: BuildHasher>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<u64> {
-    hash_typed_row_with_collations(build_hasher, values, &[], catalog)
-}
-
-pub(crate) fn hash_typed_row_with_collations<'a, S: BuildHasher>(
-    build_hasher: &S,
-    values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
-    indeterminate: &[usize],
-    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
-) -> ExecResult<u64> {
     let count = values.len();
     let mut hasher = build_hasher.build_hasher();
     {
         let mut output = HasherOutput(&mut hasher, catalog);
         encode_len(count, &mut output)?;
         let control = ProductionControl::uncontrolled();
-        for (index, (value, ty)) in values.enumerate() {
-            encode_hash_operand(
-                value.unwrap_or(&Value::Null),
-                ty,
-                indeterminate.binary_search(&index).is_ok(),
-                &mut output,
-                &control,
-            )?;
+        for (value, ty) in values {
+            encode_selected_value(value.unwrap_or(&Value::Null), ty, &mut output, &control)?;
         }
     }
     Ok(hasher.finish())
@@ -271,6 +257,21 @@ impl<O: KeyOutput> KeyOutput for CatalogKeyOutput<'_, O> {
     }
 }
 
+pub(crate) fn hash_typed_non_null_key<'a, S: BuildHasher>(
+    build_hasher: &S,
+    values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
+    indeterminate: &[usize],
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<Option<u64>> {
+    let mut hasher = build_hasher.build_hasher();
+    let complete = write_join_key(
+        values.map(Ok),
+        indeterminate,
+        &mut HasherOutput(&mut hasher, catalog),
+    )?;
+    Ok(complete.then(|| hasher.finish()))
+}
+
 /// Encode a join probe key directly from physical slots. Single- and
 /// two-column numeric keys stay inline, and a NULL/missing component rejects
 /// the SQL equality key without allocating or cloning a `Value`.
@@ -279,30 +280,47 @@ pub(crate) fn encode_typed_non_null_key<'a>(
     indeterminate: &[usize],
     enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<Option<EncodedKey>> {
-    let count = values.len();
+    encode_evaluated_join_key(values.map(Ok), indeterminate, enums)
+}
+
+pub(crate) fn encode_evaluated_join_key<'a, V: Borrow<Value>>(
+    values: impl ExactSizeIterator<Item = ExecResult<(Option<V>, Option<&'a uqa_sql::ColumnType>)>>,
+    indeterminate: &[usize],
+    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<Option<EncodedKey>> {
     let mut output = CatalogKeyOutput {
-        values: EncodedKey::with_capacity(encoded_key_capacity(count)?),
+        values: EncodedKey::with_capacity(encoded_key_capacity(values.len())?),
         enums,
         sql_hash: true,
     };
-    encode_len(count, &mut output)?;
+    let complete = write_join_key(values, indeterminate, &mut output)?;
+    Ok(complete.then_some(output.values))
+}
+
+/// `PostgreSQL` evaluates and hashes each component before reaching the next one.
+/// A strict NULL skips the remaining components after any earlier diagnostic.
+fn write_join_key<'a, V: Borrow<Value>>(
+    values: impl ExactSizeIterator<Item = ExecResult<(Option<V>, Option<&'a uqa_sql::ColumnType>)>>,
+    indeterminate: &[usize],
+    output: &mut impl KeyOutput,
+) -> ExecResult<bool> {
+    encode_len(values.len(), output)?;
     let control = ProductionControl::uncontrolled();
-    for (index, (value, ty)) in values.enumerate() {
-        let Some(value) = value else {
-            return Ok(None);
+    for (index, component) in values.enumerate() {
+        let (value, ty) = component?;
+        let value = match value.as_ref().map(Borrow::borrow) {
+            None | Some(Value::Null) => return Ok(false),
+            Some(value) => value,
         };
-        if matches!(value, Value::Null) {
-            return Ok(None);
-        }
         encode_hash_operand(
             value,
             ty,
             indeterminate.binary_search(&index).is_ok(),
-            &mut output,
+            output,
             &control,
         )?;
     }
-    Ok(Some(output.values))
+    Ok(true)
 }
 
 fn encoded_key_capacity(values: usize) -> ExecResult<usize> {

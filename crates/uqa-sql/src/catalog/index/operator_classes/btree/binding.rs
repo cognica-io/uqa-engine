@@ -78,20 +78,10 @@ fn accepts_input(
         return Ok(true);
     }
     if let Some(generic) = type_metadata::routine_pseudo_type_name(i64::from(input_oid)) {
-        return Ok(match generic {
-            "anyarray" => matches!(
-                source,
-                ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector
-            ),
-            "anyenum" => matches!(source, ColumnType::Enum(_)),
-            "anyrange" => matches!(source, ColumnType::Range(_) | ColumnType::DeclaredRange(_)),
-            "anymultirange" => matches!(
-                source,
-                ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_)
-            ),
-            "record" => matches!(source, ColumnType::Composite(_)),
-            _ => false,
-        });
+        return Ok(
+            type_metadata::polymorphic_operator_input(source) == Some(generic)
+                || (generic == "record" && matches!(source, ColumnType::Composite(_))),
+        );
     }
     let Some(target) = type_metadata::builtin_scalar_type(input_oid) else {
         return Ok(false);
