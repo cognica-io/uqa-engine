@@ -32,11 +32,28 @@ struct CountedStores {
     documents: AtomicUsize,
     inverted: AtomicUsize,
     vectors: AtomicUsize,
+    version_probes: AtomicUsize,
+}
+
+impl CountedStores {
+    fn new(inner: Arc<dyn PersistentStorageBackend>) -> Self {
+        Self {
+            inner,
+            documents: AtomicUsize::new(0),
+            inverted: AtomicUsize::new(0),
+            vectors: AtomicUsize::new(0),
+            version_probes: AtomicUsize::new(0),
+        }
+    }
 }
 
 impl PersistentStorageBackend for CountedStores {
     fn transaction_affinity(&self) -> Option<uqa_storage::StorageSessionAffinity> {
         self.inner.transaction_affinity()
+    }
+
+    fn supports_concurrent_pinned_read_and_write(&self) -> bool {
+        self.inner.supports_concurrent_pinned_read_and_write()
     }
 
     fn document_store(&self, table: &str) -> Box<dyn DocumentStore> {
@@ -68,6 +85,11 @@ impl PersistentStorageBackend for CountedStores {
 
     fn change_version(&self) -> StorageBackendResult<Option<u64>> {
         self.inner.change_version()
+    }
+
+    fn change_version_monitor_is_nonblocking(&self) -> StorageBackendResult<bool> {
+        self.version_probes.fetch_add(1, Ordering::Relaxed);
+        self.inner.change_version_monitor_is_nonblocking()
     }
 
     fn read_view_revision(
@@ -135,12 +157,7 @@ fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: us
         assert!(!table.doc_count_dirty.load(Ordering::Acquire));
     }
     let storage = provider.open_session().unwrap();
-    let counted = Arc::new(CountedStores {
-        inner: storage.backend,
-        documents: AtomicUsize::new(0),
-        inverted: AtomicUsize::new(0),
-        vectors: AtomicUsize::new(0),
-    });
+    let counted = Arc::new(CountedStores::new(storage.backend));
     let storage = PersistentStorageSession::new(storage.catalog, counted.clone());
     let seeded = root
         .session_from_shared_catalog(&storage, &provider)
@@ -198,4 +215,47 @@ fn shared_sessions_open_each_store_once_and_keep_current_counts(#[case] kind: us
         .sql("BEGIN; DELETE FROM items WHERE id = 1; ROLLBACK", &[])
         .unwrap();
     assert_eq!(count(&session), uqa_core::Value::Int(2));
+}
+
+#[test]
+fn scalar_mutation_qualifies_rows_without_probing_the_catalog_for_each_identity() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut engine = crate::tests::native_storage::legacy_engine(&directory.path().join("rows.db"));
+    pause_statistics(&engine);
+    engine
+        .sql(
+            "CREATE TABLE few (id INTEGER PRIMARY KEY); CREATE TABLE many (id INTEGER PRIMARY KEY); \
+             INSERT INTO few SELECT g FROM generate_series(1, 8) AS g; \
+             INSERT INTO many SELECT g FROM generate_series(1, 256) AS g",
+            &[],
+        )
+        .unwrap();
+    engine
+        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+        .unwrap();
+    assert_eq!(
+        engine
+            .sql("SELECT count(*) FROM many", &[])
+            .unwrap()
+            .value_at(0, 0),
+        Some(&uqa_core::Value::Int(256))
+    );
+    let counted = Arc::new(CountedStores::new(engine.storage.backend.take().unwrap()));
+    engine.storage.backend = Some(counted.clone());
+    let qualify = |table| {
+        counted.version_probes.store(0, Ordering::Relaxed);
+        let result = engine
+            .sql(&format!("DELETE FROM {table} WHERE id % 1000 = 999"), &[])
+            .unwrap();
+        assert_eq!(result.affected_rows, 0);
+        counted.version_probes.load(Ordering::Relaxed)
+    };
+    let few = qualify("few");
+    let many = qualify("many");
+    assert!(few > 0, "the statement must check its fixed catalog view");
+    assert!(
+        many <= few,
+        "catalog probes for 8 and 256 rows: {few}, {many}"
+    );
+    engine.sql("ROLLBACK", &[]).unwrap();
 }

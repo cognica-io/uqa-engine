@@ -6,14 +6,72 @@
 
 //! Project stored fields and transaction metadata through a SQL row type.
 
+use super::{document_changes::DocumentChanges, table_read::TableRead};
+use smallvec::SmallVec;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use uqa_core::{DocId, Value};
+use uqa_sql::catalog::table_definition::SharedTableDefinition;
 use uqa_sql::semantics::XMIN_COLUMN;
 use uqa_sql::{ast::ColumnDef, SQLError};
 use uqa_storage::{document_store::Document, DocumentMetadata, DocumentStore, StoredDocument};
 
 mod captured;
 pub use captured::FilterProjection;
+
+/// The table generation, SQL row description and private changes selected for one command's field reads.
+pub struct TableDocumentProjection {
+    table: Arc<dyn TableRead>,
+    columns: SharedTableDefinition<Vec<ColumnDef>>,
+    changes: Option<DocumentChanges>,
+}
+
+impl TableDocumentProjection {
+    pub fn new(
+        table: Arc<dyn TableRead>,
+        columns: SharedTableDefinition<Vec<ColumnDef>>,
+        changes: Option<DocumentChanges>,
+    ) -> Self {
+        Self {
+            table,
+            columns,
+            changes,
+        }
+    }
+
+    pub fn read_fields(
+        &self,
+        ids: &[DocId],
+        fields: &[&str],
+    ) -> Result<BTreeMap<DocId, Vec<Value>>, SQLError> {
+        let read_persisted = |ids: &[DocId]| {
+            read_document_projection(&**self.table.read_documents(), ids, fields, &self.columns)
+        };
+        let Some(changes) = &self.changes else {
+            return read_persisted(ids);
+        };
+        let mut persisted = SmallVec::<[DocId; 1]>::with_capacity(ids.len());
+        let mut private = SmallVec::<[DocId; 1]>::new();
+        for &id in ids {
+            let presence = changes.change_presence(id).map_err(|error| {
+                SQLError::Internal(format!("read private document projection failed: {error}"))
+            })?;
+            match presence {
+                None => persisted.push(id),
+                Some(true) => private.push(id),
+                Some(false) => {}
+            }
+        }
+        let mut rows = read_persisted(&persisted)?;
+        rows.extend(read_document_projection(
+            changes,
+            &private,
+            fields,
+            &self.columns,
+        )?);
+        Ok(rows)
+    }
+}
 
 /// Read only requested fields and tuple metadata. Complete rows are needed only when a requested virtual generated expression must be evaluated.
 pub fn read_document_projection(
