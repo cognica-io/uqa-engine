@@ -9234,6 +9234,19 @@
     },
     {
       "package": "uqa-engine",
+      "kind": "lib",
+      "test": "scalar_mutation_qualifies_rows_without_probing_the_catalog_for_each_identity",
+      "cases": 1,
+      "source": "crates/uqa-engine/src/open/tests/session_stores.rs",
+      "capability": "Bounded catalog lookups during mutation qualification",
+      "workload": "Run a DELETE with a nonmatching scalar predicate over 8 and 256 rows in one repeatable-read transaction.",
+      "invariant": "Both statements delete zero rows and the larger scan performs no additional catalog version probes.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
       "kind": "test",
       "test": "streamed_document_fields_survive_ctes_and_reopen",
       "cases": 4,
