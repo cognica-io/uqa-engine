@@ -43,38 +43,28 @@ pub(super) fn named_binary_operator_catalog_entry_with_control(
 ) -> Result<BinaryOperatorCatalogEntry, SQLError> {
     control.check()?;
     for polymorphic in [false, true] {
+        let shared = if polymorphic {
+            let Some((_, family)) = resolution::shared_polymorphic_input(
+                Some(operands[0]),
+                Some(operands[1]),
+                control,
+            )?
+            else {
+                break;
+            };
+            Some(family)
+        } else {
+            None
+        };
         for &(candidate, left, right, result_type, oid, function_oid) in catalog::named(name) {
             control.check()?;
-            let range_match = resolution::range_operands(left, right, operands.map(Some)).is_some();
-            let mut matches = range_match;
-            if !matches {
-                matches = true;
-                for (declared, actual) in [left, right].into_iter().zip(operands) {
-                    let actual = base_type(actual);
-                    let declared_type = resolution::catalog_type_with_control(declared, control)?;
-                    let exact = declared_type.as_deref().is_some_and(|ty| {
-                        crate::catalog::type_metadata::pg_type_oid(ty)
-                            == crate::catalog::type_metadata::pg_type_oid(actual)
-                    });
-                    let generic = polymorphic
-                        && match declared {
-                            "anyarray" => matches!(
-                                actual,
-                                ColumnType::Array(_)
-                                    | ColumnType::Int2Vector
-                                    | ColumnType::OidVector
-                            ),
-                            "anyrange" => matches!(actual, ColumnType::Range(_)),
-                            "anymultirange" => matches!(actual, ColumnType::Multirange(_)),
-                            "anyenum" => matches!(actual, ColumnType::Enum(_)),
-                            _ => false,
-                        };
-                    if !exact && !generic {
-                        matches = false;
-                        break;
-                    }
-                }
-            }
+            let matches = if let Some(family) = shared {
+                left == family && right == family
+            } else {
+                resolution::range_operands(left, right, operands.map(Some)).is_some()
+                    || (catalog_operand_matches(left, operands[0], control)?
+                        && catalog_operand_matches(right, operands[1], control)?)
+            };
             if matches {
                 return Ok(BinaryOperatorCatalogEntry {
                     name: candidate,
@@ -91,6 +81,19 @@ pub(super) fn named_binary_operator_catalog_entry_with_control(
         Some(operands[0]),
         Some(operands[1]),
     ))
+}
+
+fn catalog_operand_matches(
+    declared: &str,
+    actual: &ColumnType,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    use crate::catalog::type_metadata::pg_type_oid;
+
+    let declared = resolution::catalog_type_with_control(declared, control)?;
+    Ok(declared
+        .as_deref()
+        .is_some_and(|ty| pg_type_oid(ty) == pg_type_oid(base_type(actual))))
 }
 
 #[cfg(test)]

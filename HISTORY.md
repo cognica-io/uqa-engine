@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Planner output pruning now charges the temporary typed expressions it creates for unused columns against the planning memory limit, including when the caller supplies the query plan. Pruning keeps the table and column privileges required by scalar subqueries in those outputs. A materialized CTE referenced only by a discarded output still reports planning-time errors. Its rows are read only when a surviving expression needs them.
 - Graph traversal and centrality results share subgraph vertices, edges and names across postings. Rust callers can use `.into()` for these three `GraphPayload` fields.
 
+- Retained queries reuse the statement’s catalog and detach the tables selected by their views and deferred CTEs. Opening a transaction with an up-to-date catalog captures session state once. Transaction rollback retains immutable statement-cache roots. Updating one cached statement preserves the other statements and their execution plans. An implicit read selects rollback data when it first needs to write or supply a committed backup. Repeated catalog reads share table definitions and range descriptors within the same catalog revision and memory budget. Forward-only cursors stream FETCH and MOVE requests in bounded batches. A cursor promoted to holdable during a procedure retains the unread rows at their original positions.
+
+- The Rust HTTP client reads successive rows from a streamed SQL response without copying the remaining rows after each frame.
+
+- The Python binding reuses result column names, Decimal and JSON converters, and each aggregate group’s callback methods.
+
 - Grouped aggregates retain only the state needed for each function. Ordered aggregates spill binary records and merge them in SQL order. Hash joins, DISTINCT and MERGE with eligible equality predicates use bounded disk indexes as their inputs grow. Compound hash joins evaluate strict keys in order, preserving collation and arithmetic errors before the first NULL key. MERGE preserves evaluation order for volatile, fallible and unhashable predicates.
 
 - Prepared SQL expressions reuse numeric operand types, builtin signatures, and row and array descriptors across input rows. Scalar function callbacks receive the original argument payloads.
@@ -574,6 +580,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Add joint redb record and autonomous identifier snapshots for backup image adapters. Retained metadata generations preserve allocation watermarks while later writes and bounded reads continue; redb record format 64 upgrades existing allocations atomically and requires updated database owners.
 
 ### Fixed
+
+- Terminating a Node.js Worker with a pending notification receive now releases its listener and discards the pending result safely.
+
+- Comparison predicates on values of the same declared range or multirange type now use their PostgreSQL catalog operator and match the ordering used by `ORDER BY`.
+
+- Committing a forward-only `WITH HOLD` cursor preserves unread rows and sequence values after a partial fetch.
 
 - A named zero-hop Cypher path now contains one vertex and zero relationships. Both the length and endpoints agree with Apache AGE.
 

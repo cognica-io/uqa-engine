@@ -213,38 +213,10 @@ fn candidates(
             candidates.push_produced(overload(name, lhs, rhs, result, control)?)?;
         }
     }
-    let concrete = left.or(right).map(base_type);
-    if let Some(
-        concrete @ (ColumnType::Array(_)
-        | ColumnType::Int2Vector
-        | ColumnType::OidVector
-        | ColumnType::Range(_)
-        | ColumnType::Multirange(_)
-        | ColumnType::Enum(_)),
-    ) = concrete
-    {
-        let polymorphic = match concrete {
-            ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => "anyarray",
-            ColumnType::Range(_) => "anyrange",
-            ColumnType::Enum(_) => "anyenum",
-            _ => "anymultirange",
-        };
-        // `anyenum` does not accept a domain operand, while the array and range families match a domain through its base type.
-        let domain_operand = polymorphic == "anyenum"
-            && [left, right]
-                .into_iter()
-                .flatten()
-                .any(|ty| matches!(ty, ColumnType::Domain { .. }));
-        let consistent = !domain_operand
-            && match left.zip(right) {
-                Some((left, right)) => {
-                    super::super::common::same_operator_type_with_control(left, right, control)?
-                }
-                None => true,
-            };
+    if let Some((concrete, polymorphic)) = shared_polymorphic_input(left, right, control)? {
         for &(_, lhs, rhs, result, _, _) in catalog::named(name) {
             control.check()?;
-            if lhs != polymorphic || rhs != polymorphic || !consistent {
+            if lhs != polymorphic || rhs != polymorphic {
                 continue;
             }
             let result = if result == polymorphic {
@@ -265,6 +237,35 @@ fn candidates(
         }
     }
     candidates.finish().map_err(Into::into)
+}
+
+/// Resolve a repeated polymorphic parameter to the single concrete type shared by both operands.
+pub(super) fn shared_polymorphic_input<'a>(
+    left: Option<&'a ColumnType>,
+    right: Option<&'a ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<(&'a ColumnType, &'static str)>, SQLError> {
+    let Some(concrete) = left.or(right).map(base_type) else {
+        return Ok(None);
+    };
+    let Some(family) = crate::catalog::type_metadata::polymorphic_operator_input(concrete) else {
+        return Ok(None);
+    };
+    // A domain can match a range or array through its base type. An enum domain has no anyenum operator.
+    if family == "anyenum"
+        && [left, right]
+            .into_iter()
+            .flatten()
+            .any(|ty| matches!(ty, ColumnType::Domain { .. }))
+    {
+        return Ok(None);
+    }
+    if let Some((left, right)) = left.zip(right) {
+        if !super::super::common::same_operator_type_with_control(left, right, control)? {
+            return Ok(None);
+        }
+    }
+    Ok(Some((concrete, family)))
 }
 
 /// Instantiate asymmetric range signatures from one shared subtype; known operands must already agree with that subtype.
