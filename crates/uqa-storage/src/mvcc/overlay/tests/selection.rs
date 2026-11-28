@@ -224,6 +224,55 @@ fn mixed_private_and_committed_points_keep_one_lazy_read_window() {
 }
 
 #[test]
+fn singleton_requests_skip_unrelated_spill_readers_before_resuming_ordered_reads() {
+    let control = StorageReadControl::with_limit(1 << 20);
+    let changes = spilled(&control);
+    stage(
+        &changes,
+        &mut Model::new(),
+        15,
+        Some("resident".into()),
+        &control,
+    );
+    let view = merged(&changes);
+    let read = StorageReadControl::with_limit(32 << 10);
+
+    for (first, present, value) in [
+        (b"j".to_vec(), false, None),
+        (key(15), true, Some(b"resident".as_slice())),
+    ] {
+        let mut selected = view.selected(&read);
+        let mut check = |key: &[u8], present: bool, value: Option<&[u8]>| {
+            let mut keys = std::iter::once_with(|| {
+                let mut bytes = BudgetedVec::new(read.memory());
+                bytes.extend_from_slice(key)?;
+                Ok(bytes)
+            });
+            let mut visits = 0;
+            selected
+                .visit_values(&mut keys, &read, &mut |actual, record| {
+                    assert_eq!(actual, key);
+                    assert_eq!(record.is_some(), present);
+                    assert_eq!(record.and_then(|record| record.value), value);
+                    visits += 1;
+                    Ok(true)
+                })
+                .unwrap();
+            assert_eq!(visits, 1);
+        };
+        read_counts::take();
+        check(&first, present, value);
+        check(&first, present, value);
+        let counts = read_counts::take();
+        assert_eq!((counts.entries, counts.blocks, counts.values), (0, 0, 0));
+        check(&key(28), true, None);
+        check(b"z", true, Some(b"committed"));
+        check(&key(1), true, Some(b"value"));
+    }
+    assert_eq!(read.memory().used(), 0);
+}
+
+#[test]
 fn selected_value_batches_stop_before_producing_another_key() {
     let control = StorageReadControl::with_limit(1 << 20);
     let changes = spilled(&control);

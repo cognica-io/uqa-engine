@@ -46,8 +46,16 @@ impl SelectedRecordRead<'_> {
         }
         // The provider asks for one key and delivers its result before requesting the next. Its two callbacks therefore borrow the same visitor at disjoint times.
         let visit = RefCell::new(visit);
+        let single_key = keys.size_hint().1 == Some(1);
         let mut misses = std::iter::from_fn(|| {
-            next_committed_key(&mut self.private, keys, control, *visit.borrow_mut()).transpose()
+            next_committed_key(
+                &mut self.private,
+                keys,
+                control,
+                single_key,
+                *visit.borrow_mut(),
+            )
+            .transpose()
         })
         .fuse();
         self.view
@@ -76,7 +84,7 @@ impl SelectedRecordRead<'_> {
         control: &StorageReadControl,
         visit: &mut RecordValueVisitor<'_>,
     ) -> VersionResult<()> {
-        if let Some(write) = self.private.read(key, control)? {
+        if let Some(write) = self.private.read(key, control, true)? {
             visit(Some(BorrowedRecord {
                 revision: write.expected(),
                 value: write.value(),
@@ -92,6 +100,7 @@ fn next_committed_key(
     private: &mut PrivateRecordSelection<'_>,
     keys: &mut RecordKeyIterator<'_>,
     control: &StorageReadControl,
+    single_key: bool,
     visit: &mut RecordPointVisitor<'_>,
 ) -> VersionResult<Option<BudgetedVec<u8>>> {
     loop {
@@ -99,7 +108,7 @@ fn next_committed_key(
         let Some(key) = keys.next().transpose()? else {
             return Ok(None);
         };
-        let Some(write) = private.read(&key, control)? else {
+        let Some(write) = private.read(&key, control, single_key)? else {
             return Ok(Some(key));
         };
         let more = visit(
