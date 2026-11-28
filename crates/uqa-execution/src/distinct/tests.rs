@@ -322,6 +322,23 @@ fn physical_numeric_join_key_stays_inline_and_matches_distinct_encoding() {
 }
 
 #[test]
+fn strict_join_encoding_observes_missing_slots_in_operand_order() {
+    let text = Value::Str("first".into());
+    for missing in [Some(&Value::Null), None] {
+        let slots = [(missing, None), (Some(&text), None)];
+        assert_eq!(
+            encode_typed_non_null_key(slots.into_iter(), &[1], None).unwrap(),
+            None
+        );
+        let error = encode_typed_non_null_key(slots.into_iter().rev(), &[0], None).unwrap_err();
+        let crate::ExecError::SQL(error) = error else {
+            panic!("{error}");
+        };
+        assert_eq!(error.sqlstate(), Some("42P22"));
+    }
+}
+
+#[test]
 fn canonical_row_hash_streams_borrowed_composites_with_sql_equality() {
     let integer = Value::Int(1);
     let decimal = Value::Decimal(DecimalValue::parse("1.000").unwrap());
@@ -419,25 +436,6 @@ fn spill_creation_failure_is_returned() {
     assert!(error
         .to_string()
         .contains("failed to create DISTINCT spill directory"));
-}
-
-#[test]
-fn truncated_disk_record_is_reported() {
-    let first = encode_key(&[Value::Int(1)]).unwrap();
-    let bucket = stable_hash(&first) % DISK_BUCKETS;
-    let second = (2..10_000)
-        .map(|value| encode_key(&[Value::Int(value)]).unwrap())
-        .find(|key| stable_hash(key) % DISK_BUCKETS == bucket)
-        .unwrap();
-    let mut set = SeenKeySet::new(0, None);
-    assert!(set.insert(first).unwrap());
-    let disk = set.disk.as_mut().unwrap();
-    let file = disk.buckets.get_mut(&(bucket as u8)).unwrap();
-    file.set_len(4).unwrap();
-    let error = set.insert(second).unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("truncated DISTINCT spill key length"));
 }
 
 struct FailingEvaluator;

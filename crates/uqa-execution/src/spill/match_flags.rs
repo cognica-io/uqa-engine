@@ -10,11 +10,78 @@
 
 use std::io::{Read, Seek, SeekFrom, Write};
 
+use uqa_core::memory::{BudgetedMap, MemoryBudget, MemoryError};
 use uqa_storage::temporary_file::TemporaryFile;
 
 use crate::{ExecError, ExecResult};
 
 const PAGE_BYTES: usize = 16 * 1024;
+
+/// Matches in an already materialized input. Only words containing a marked
+/// ordinal occupy memory. Crossing the allowance publishes the complete set to disk.
+pub(crate) struct FixedMatchFlags {
+    rows: u64,
+    owner: &'static str,
+    storage: FixedStorage,
+}
+
+enum FixedStorage {
+    Memory(BudgetedMap<u64, u64>),
+    Disk(MatchFlags),
+}
+
+impl FixedMatchFlags {
+    pub(crate) fn new(rows: u64, budget: &MemoryBudget, owner: &'static str) -> Self {
+        Self {
+            rows,
+            owner,
+            storage: FixedStorage::Memory(BudgetedMap::new(budget)),
+        }
+    }
+
+    pub(crate) fn mark(&mut self, index: u64) -> ExecResult<()> {
+        let words = match &mut self.storage {
+            FixedStorage::Disk(flags) => return flags.mark(index),
+            FixedStorage::Memory(words) => words,
+        };
+        check_index(index, self.rows, self.owner)?;
+        let word = index / 64;
+        let mask = 1_u64 << (index % 64);
+        if let Some(bits) = words.get_mut(&word) {
+            *bits |= mask;
+            return Ok(());
+        }
+        match words.insert(word, mask) {
+            Ok(_) => return Ok(()),
+            Err(MemoryError::Limit { .. }) => {}
+            Err(error) => return Err(uqa_core::ValueRetentionError::from(error).into()),
+        }
+        let mut disk = MatchFlags::new(self.rows, self.owner)?;
+        for (&word, &bits) in words.iter() {
+            uqa_sql::expr::check_statement_cancellation().map_err(uqa_sql::SQLError::from)?;
+            let mut remaining = bits;
+            while remaining != 0 {
+                disk.mark(word * 64 + u64::from(remaining.trailing_zeros()))?;
+                remaining &= remaining - 1;
+            }
+        }
+        disk.mark(index)?;
+        self.storage = FixedStorage::Disk(disk);
+        Ok(())
+    }
+
+    pub(crate) fn is_marked(&mut self, index: u64) -> ExecResult<bool> {
+        match &mut self.storage {
+            FixedStorage::Disk(flags) => flags.is_marked(index),
+            FixedStorage::Memory(words) => {
+                check_index(index, self.rows, self.owner)?;
+                Ok(words
+                    .get(&(index / 64))
+                    .is_some_and(|bits| bits & (1 << (index % 64)) != 0))
+            }
+        }
+    }
+}
 
 pub(crate) struct MatchFlags {
     file: TemporaryFile,
@@ -96,13 +163,7 @@ impl MatchFlags {
     }
 
     pub(crate) fn check_index(&self, index: u64) -> ExecResult<()> {
-        if index >= self.rows {
-            return Err(ExecError::Other(format!(
-                "{} match flag {index} is outside 0..{}",
-                self.owner, self.rows
-            )));
-        }
-        Ok(())
+        check_index(index, self.rows, self.owner)
     }
 
     fn load(&mut self, index: u64) -> ExecResult<usize> {
@@ -149,6 +210,15 @@ impl MatchFlags {
         }
         Ok(())
     }
+}
+
+fn check_index(index: u64, rows: u64, owner: &str) -> ExecResult<()> {
+    if index >= rows {
+        return Err(ExecError::Other(format!(
+            "{owner} match flag {index} is outside 0..{rows}"
+        )));
+    }
+    Ok(())
 }
 
 fn io_error(owner: &str, operation: &str, error: impl std::fmt::Display) -> ExecError {

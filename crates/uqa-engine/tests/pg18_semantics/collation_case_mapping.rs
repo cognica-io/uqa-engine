@@ -27,6 +27,32 @@ fn open(provider: usize, path: &std::path::Path) -> Engine {
 
 #[rstest::rstest]
 #[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn compound_join_observes_collation_and_null_keys_in_order(#[case] provider: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = open(provider, &dir.path().join("join.db"));
+    for sql in [
+        r#"CREATE TABLE l(k text COLLATE "C", p integer)"#,
+        r#"CREATE TABLE r(k text COLLATE "POSIX", p integer)"#,
+        "INSERT INTO l SELECT 's', NULL FROM generate_series(1, 512)",
+        "INSERT INTO r SELECT 's', NULL FROM generate_series(1, 512)",
+    ] {
+        engine.sql(sql, &[]).unwrap();
+    }
+    let count = |on: &str| engine.sql(&format!("SELECT count(*) AS n FROM l JOIN r ON {on}"), &[]);
+    assert_eq!(
+        count("l.k = r.k AND l.p = r.p").unwrap_err().sqlstate(),
+        Some("42P22")
+    );
+    let rows = count("l.p = r.p AND l.k = r.k").unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["n"], uqa_core::Value::Int(0));
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]

@@ -9,6 +9,50 @@
 use super::*;
 use uqa_sql::catalog::range_type::{StoredMultirange, StoredRange};
 
+#[rstest::rstest]
+#[case::memory(crate::tests::providers::Provider::Memory)]
+#[case::sqlite_native(crate::tests::providers::Provider::SQLiteNative)]
+#[case::sqlite_kv(crate::tests::providers::Provider::SQLiteKeyValue)]
+#[case::redb(crate::tests::providers::Provider::Redb)]
+fn declared_range_and_multirange_predicates_follow_the_sort_order(
+    #[case] provider: crate::tests::providers::Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("comparison"));
+    engine
+        .sql(
+            "CREATE TYPE span AS RANGE (subtype=text, multirange_type_name=spans);
+        CREATE TABLE bounds (id integer, r span, m spans);
+        INSERT INTO bounds VALUES (30,'[b,c)','{[b,c)}'), (25,'(a,d]','{(a,d]}'),
+        (21,'[a,b]','{[a,b]}'), (10,'empty','{}'), (20,'[a,b)','{[a,b)}')",
+            &[],
+        )
+        .unwrap();
+    for (column, literal) in [("r", "'[a,b]'::span"), ("m", "'{[a,b]}'::spans")] {
+        for (operator, expected) in [
+            ("<", &[10, 20][..]),
+            ("<=", &[10, 20, 21]),
+            ("=", &[21]),
+            ("<>", &[10, 20, 25, 30]),
+            (">=", &[21, 25, 30]),
+            (">", &[25, 30]),
+        ] {
+            let sql = format!(
+                "SELECT id FROM bounds WHERE {column} {operator} {literal} ORDER BY {column}"
+            );
+            let result = engine.sql(&sql, &[]).unwrap();
+            assert_eq!(result.rows.len(), expected.len(), "{sql}");
+            for (row, &id) in expected.iter().enumerate() {
+                assert_eq!(
+                    result.value_at(row, 0),
+                    Some(&uqa_core::Value::Int(id)),
+                    "{sql}"
+                );
+            }
+        }
+    }
+}
+
 fn range() -> StoredRange {
     StoredRange {
         object_id: [11; 16],

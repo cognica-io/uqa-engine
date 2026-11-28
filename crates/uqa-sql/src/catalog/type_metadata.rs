@@ -26,6 +26,17 @@ pub fn builtin_catalog_type_name_exists(name: &str) -> bool {
         || crate::ast::builtin_array_element_name(name).is_some()
 }
 
+/// Polymorphic catalog input for operators on an already resolved, non-domain type.
+pub(crate) const fn polymorphic_operator_input(ty: &ColumnType) -> Option<&'static str> {
+    match ty {
+        ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => Some("anyarray"),
+        ColumnType::Enum(_) => Some("anyenum"),
+        ColumnType::Range(_) | ColumnType::DeclaredRange(_) => Some("anyrange"),
+        ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => Some("anymultirange"),
+        _ => None,
+    }
+}
+
 pub fn catalog_type_name(oid: i64) -> &'static str {
     match oid {
         16 => "boolean",
