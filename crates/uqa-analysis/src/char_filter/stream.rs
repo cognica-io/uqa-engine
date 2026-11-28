@@ -64,7 +64,6 @@ pub(super) fn replace_html(
     text.apply_edited(edited, budget, poll)
 }
 
-#[cfg(test)]
 pub(super) fn replace_literal(
     text: &mut FilteredText<'_>,
     old: &str,

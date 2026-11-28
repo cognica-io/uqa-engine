@@ -10,18 +10,18 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{work::Work, AnalysisError, AnalysisResult};
 
-use super::index::PrefixIndex;
+use super::index::{PrefixIndex, Rule};
 
 #[derive(Debug)]
-pub(super) enum Stage {
-    Literal(String, String),
+pub(super) enum Matcher {
     Scalars(HashMap<char, String>),
     Patterns(Box<PrefixIndex>),
 }
 
 #[derive(Default)]
 pub(super) struct Group {
-    rules: Vec<(String, String)>,
+    rules: Vec<Rule>,
+    stage: usize,
     starts: HashSet<char>,
     produced: HashSet<char>,
     deletes: bool,
@@ -33,7 +33,6 @@ impl Group {
         &mut self,
         key: String,
         value: String,
-        stages: &mut Vec<Stage>,
         work: &mut impl Work<AnalysisError>,
     ) -> AnalysisResult<()> {
         let first = key.chars().next().expect("nonempty mapping");
@@ -50,7 +49,10 @@ impl Group {
             }
         }
         if barrier {
-            self.finish(stages, work).await?;
+            self.stage += 1;
+            self.starts = HashSet::new();
+            self.produced = HashSet::new();
+            self.deletes = false;
         }
         for (index, c) in value.chars().enumerate() {
             work.records(index).await?;
@@ -59,35 +61,31 @@ impl Group {
         self.starts.insert(first);
         self.compounds |= compound;
         self.deletes |= value.is_empty();
-        self.rules.push((key, value));
+        self.rules.push(Rule {
+            key,
+            replacement: value,
+            stage: self.stage,
+        });
         Ok(())
     }
 
     pub(super) async fn finish(
-        &mut self,
-        stages: &mut Vec<Stage>,
+        self,
         work: &mut impl Work<AnalysisError>,
-    ) -> AnalysisResult<()> {
-        if self.rules.is_empty() {
-            return Ok(());
-        }
-        work.checkpoint().await?;
-        let group = std::mem::take(self);
-        if !group.compounds {
-            let mut values = HashMap::with_capacity(group.rules.len());
-            for (index, (key, value)) in group.rules.into_iter().enumerate() {
-                work.records(index).await?;
-                values.insert(key.chars().next().expect("single scalar"), value);
-            }
-            stages.push(Stage::Scalars(values));
-        } else if group.rules.len() == 1 {
-            let (key, value) = group.rules.into_iter().next().expect("one rule");
-            stages.push(Stage::Literal(key, value));
-        } else {
-            stages.push(Stage::Patterns(Box::new(
-                PrefixIndex::prepare(group.rules, work).await?,
+    ) -> AnalysisResult<Matcher> {
+        if self.compounds || self.stage > 0 {
+            return Ok(Matcher::Patterns(Box::new(
+                PrefixIndex::prepare(self.rules, work).await?,
             )));
         }
-        Ok(())
+        let mut values = HashMap::with_capacity(self.rules.len());
+        for (index, rule) in self.rules.into_iter().enumerate() {
+            work.records(index).await?;
+            values.insert(
+                rule.key.chars().next().expect("single scalar"),
+                rule.replacement,
+            );
+        }
+        Ok(Matcher::Scalars(values))
     }
 }

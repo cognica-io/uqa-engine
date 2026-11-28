@@ -6,13 +6,13 @@
 
 //! Ordered literal edits. Independent rules share one source-map pass.
 
-use super::{mapping_longest_first, stream::edit_literal, HTML_ENTITIES};
+use super::{mapping_longest_first, stream::replace_literal, HTML_ENTITIES};
 use crate::{source::EditBuilder, work::Work, AnalysisError, AnalysisResult, FilteredText};
 use std::collections::BTreeMap;
 
 mod index;
 mod patterns;
-use patterns::{Group, Stage};
+use patterns::{Group, Matcher};
 use uqa_core::memory::MemoryBudget;
 
 pub(super) fn replace_entities(
@@ -54,15 +54,18 @@ pub(super) fn replace_entities(
 }
 
 #[derive(Debug)]
-pub(crate) struct LiteralMappings(Vec<Stage>);
+pub(crate) struct LiteralMappings {
+    matcher: Matcher,
+    empty_replacement: Option<String>,
+}
 
 impl LiteralMappings {
     pub(crate) async fn prepare(
         mapping: &BTreeMap<String, String>,
         work: &mut impl Work<AnalysisError>,
     ) -> AnalysisResult<Self> {
-        let mut stages = Vec::new();
         let mut group = Group::default();
+        let mut empty_replacement = None;
         for (index, (key, value)) in mapping_longest_first(mapping, work)
             .await?
             .into_iter()
@@ -73,14 +76,15 @@ impl LiteralMappings {
                 continue;
             }
             if key.is_empty() {
-                group.finish(&mut stages, work).await?;
-                stages.push(Stage::Literal(key, value));
+                empty_replacement = Some(value);
             } else {
-                group.add(key, value, &mut stages, work).await?;
+                group.add(key, value, work).await?;
             }
         }
-        group.finish(&mut stages, work).await?;
-        Ok(Self(stages))
+        Ok(Self {
+            matcher: group.finish(work).await?,
+            empty_replacement,
+        })
     }
 
     pub(crate) fn replace(
@@ -89,12 +93,16 @@ impl LiteralMappings {
         budget: &MemoryBudget,
         poll: &mut dyn FnMut() -> AnalysisResult<()>,
     ) -> AnalysisResult<()> {
-        for stage in &self.0 {
+        let mut next_stage = Some(0);
+        while let Some(stage) = next_stage {
             let edited = {
                 let input = text.as_str();
                 let mut builder = EditBuilder::new(input, budget, poll);
-                match stage {
-                    Stage::Scalars(values) => {
+                next_stage = match &self.matcher {
+                    Matcher::Scalars(values) => {
+                        if values.is_empty() {
+                            break;
+                        }
                         for (step, (index, c)) in input.char_indices().enumerate() {
                             if step.is_multiple_of(1024) {
                                 builder.check()?;
@@ -106,13 +114,16 @@ impl LiteralMappings {
                                 )?;
                             }
                         }
+                        None
                     }
-                    Stage::Patterns(patterns) => patterns.apply(input, &mut builder)?,
-                    Stage::Literal(old, new) => edit_literal(input, old, new, &mut builder)?,
-                }
+                    Matcher::Patterns(patterns) => patterns.apply(stage, input, &mut builder)?,
+                };
                 builder.finish()?
             };
             text.apply_edited(edited, budget, poll)?;
+        }
+        if let Some(value) = &self.empty_replacement {
+            replace_literal(text, "", value, budget, poll)?;
         }
         Ok(())
     }
