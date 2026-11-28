@@ -132,7 +132,10 @@ impl PrefixIndex {
                     break;
                 };
                 let label = &self.rules[edge.rule].key.as_bytes()[edge.start..edge.end];
-                let mut prefix = CommonPrefix::new(label, &input[end..]);
+                let Some(candidate) = input[end..].get(..label.len()) else {
+                    break;
+                };
+                let mut prefix = CommonPrefix::new(label, candidate);
                 while prefix.pending() {
                     edits.check()?;
                     prefix.advance();

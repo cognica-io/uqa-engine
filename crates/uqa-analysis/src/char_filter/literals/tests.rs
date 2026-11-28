@@ -201,6 +201,40 @@ fn absent_dependent_rules_share_one_scan_including_partial_matches() {
 }
 
 #[test]
+fn incomplete_long_keys_skip_unreachable_edges_and_keep_shorter_matches() {
+    let key = "-".repeat(8192) + "end";
+    let mut mapping = BTreeMap::from([(key.clone(), "X".to_owned())]);
+    let filter = CharFilter::Mapping {
+        mapping: mapping.clone(),
+    };
+    for bytes in [2048, 4096, 8192] {
+        let input = &key[..bytes];
+        let budget = MemoryBudget::new(64 * 1024);
+        let mut checks = 0;
+        let result = filter
+            .filter_with_offsets_budgeted(input, &budget, &mut || {
+                checks += 1;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(result.as_str().as_ptr(), input.as_ptr());
+        assert_eq!(result.source_offsets(0..bytes).unwrap().utf8, 0..bytes);
+        assert!(
+            checks <= 8 + 2 * bytes.div_ceil(1024),
+            "{bytes} bytes: {checks} checks"
+        );
+    }
+
+    mapping.insert("--".to_owned(), "!".to_owned());
+    let filter = CharFilter::Mapping { mapping };
+    let input = format!("--/{key}");
+    let result = filter.filter_with_offsets(&input).unwrap();
+    assert_eq!(result.as_str(), "!/X");
+    assert_eq!(result.source_offsets(0..1).unwrap().utf8, 0..2);
+    assert_eq!(result.source_offsets(2..3).unwrap().utf8, 3..input.len());
+}
+
+#[test]
 fn one_late_match_skips_absent_stages_before_and_after_the_edit() {
     let mapping = (0..256)
         .map(|index| (format!("{{{index:03x}}}"), "{id}".to_owned()))

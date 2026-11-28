@@ -23916,6 +23916,19 @@
     {
       "package": "uqa-analysis",
       "kind": "lib",
+      "test": "incomplete_long_keys_skip_unreachable_edges_and_keep_shorter_matches",
+      "cases": 1,
+      "source": "crates/uqa-analysis/src/char_filter/literals/tests.rs",
+      "capability": "Bounded literal mapping work",
+      "workload": "Search 2,048, 4,096 and 8,192 bytes of a repeated prefix for a longer key, then apply its complete and shorter forms in the same input.",
+      "invariant": "The public filter uses at most eight fixed checks plus two per 1,024 input bytes, retains unmatched input by reference and maps both replacements to their original spans.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-analysis",
+      "kind": "lib",
       "test": "one_late_match_skips_absent_stages_before_and_after_the_edit",
       "cases": 1,
       "source": "crates/uqa-analysis/src/char_filter/literals/tests.rs",
