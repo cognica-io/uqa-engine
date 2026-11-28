@@ -174,6 +174,15 @@ fn tiny_budget_collection_aggregate_spills_and_merge_streams_exact_order() {
     );
 }
 
+fn append_oversized_binary_record(run: &mut JsonSpillRun) {
+    let payload_len = run.max_record_bytes + 1 - size_of::<u64>();
+    let file = run.file.as_file_mut();
+    file.seek(SeekFrom::End(0)).unwrap();
+    file.write_all(&(payload_len as u64).to_le_bytes()).unwrap();
+    file.write_all(&vec![0; payload_len]).unwrap();
+    file.flush().unwrap();
+}
+
 #[test]
 fn collection_aggregate_rejects_a_spill_record_larger_than_writer_metadata() {
     let mut values = AggregateValueBuffer::new(1);
@@ -184,14 +193,7 @@ fn collection_aggregate_rejects_a_spill_record_larger_than_writer_metadata() {
             None,
         )
         .unwrap();
-    let run = values.runs.first_mut().unwrap();
-    run.file.as_file_mut().seek(SeekFrom::End(0)).unwrap();
-    run.file
-        .as_file_mut()
-        .write_all(&vec![b'x'; run.max_record_bytes])
-        .unwrap();
-    run.file.as_file_mut().write_all(b"\n").unwrap();
-    run.file.as_file_mut().flush().unwrap();
+    append_oversized_binary_record(values.runs.first_mut().unwrap());
 
     let error = values.input().ordered_values(None).unwrap_err();
     assert!(error.to_string().contains("exceeds recorded maximum"));
@@ -227,12 +229,7 @@ fn distinct_inputs_reject_a_spill_record_larger_than_writer_metadata() {
     tracker
         .insert(&Value::Str("alpha".into()), Vec::new(), None)
         .unwrap();
-    let run = tracker.values.runs.first_mut().unwrap();
-    let file = run.file.as_file_mut();
-    file.seek(SeekFrom::End(0)).unwrap();
-    file.write_all(&vec![b'x'; run.max_record_bytes]).unwrap();
-    file.write_all(b"\n").unwrap();
-    file.flush().unwrap();
+    append_oversized_binary_record(tracker.values.runs.first_mut().unwrap());
     let error = tracker.for_each(None, |_| Ok(())).unwrap_err();
     assert!(error.to_string().contains("exceeds recorded maximum"));
 }

@@ -8452,6 +8452,45 @@
     {
       "package": "uqa-execution",
       "kind": "lib",
+      "test": "spilled_duplicate_join_positions_read_contiguous_blocks_in_order",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/join/tests/spill_work.rs",
+      "capability": "Hash join spill",
+      "workload": "Probe a spilled key with 2,048 contiguous build positions.",
+      "invariant": "The probe returns all 2,048 positions in order with at most eight authenticated temporary block reads.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "fixed_flags_keep_sparse_matches_resident_and_transfer_every_mark_on_spill",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/spill/match_flags/tests.rs",
+      "capability": "MERGE source matching",
+      "workload": "Mark distant ordinals in a fixed input, then exercise repeated marks across a 256-byte allowance.",
+      "invariant": "Sparse marks allocate only occupied words. Every mark and bounds check survives the transition to disk.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "resident_merge_sources_reuse_large_rows_across_batch_boundaries",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/mutation/merge/pairing/candidates/tests.rs",
+      "capability": "MERGE source pairing",
+      "workload": "Probe a 40 KiB payload, two smaller rows and duplicate keys across resident batches with a 64 KiB allowance.",
+      "invariant": "Repeated indexed probes visit only the matching source ordinals and perform zero temporary block reads.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
       "test": "merge_equality_bounds_spilled_source_reads_and_preserves_duplicate_order",
       "cases": 1,
       "source": "crates/uqa-execution/src/mutation/merge/pairing/candidates/tests.rs",

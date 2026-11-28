@@ -60,7 +60,7 @@ fn candidates(expression: &ScalarExpr, budget: usize) -> MergeCandidates<'_> {
         &[],
         &NoRoutines,
         &NoRoutines,
-        budget,
+        MemoryBudget::new(budget),
         ProductionControl::uncontrolled().capture(),
     )
 }
@@ -125,6 +125,50 @@ fn merge_equality_bounds_spilled_source_reads_and_preserves_duplicate_order() {
     );
     assert!(large_scan.0 > 8 * medium_scan.0);
     assert_eq!(measure(48, usize::MAX, false), (0, medium.1));
+}
+
+#[test]
+fn resident_merge_sources_reuse_large_rows_across_batch_boundaries() {
+    let budget = 64 * 1024;
+    let schema = RowSchema::with_qualified_types(
+        "s",
+        vec!["id".into(), "data".into()],
+        vec![Some(ColumnType::Integer), Some(ColumnType::Bytea)],
+    );
+    let mut buffer = SpillBuffer::new(budget);
+    for (id, bytes) in [(1, 40 * 1024), (2, 64), (1, 128)] {
+        buffer.push(crate::Batch::empty(schema.clone())).unwrap();
+        let row = PhysicalRow::from_values(vec![Value::Int(id), Value::Bytes(vec![42; bytes])]);
+        buffer
+            .push(crate::Batch::from_physical_rows(schema.clone(), vec![row]))
+            .unwrap();
+    }
+    let source = buffer.into_shared(schema).unwrap();
+    assert!(!source.has_spilled());
+    let condition = equality();
+    let mut access = candidates(&condition, budget);
+    let reads = temporary_reads(|| {
+        for (probe, expected) in [
+            (7, vec![0, 1, 2]),
+            (8, vec![]),
+            (1, vec![0, 2]),
+            (2, vec![1]),
+        ] {
+            let mut visits = Vec::new();
+            access
+                .visit(&target(Value::Int(probe)), &source, |ordinal, row| {
+                    let Some(Value::Bytes(payload)) = row.physical_value_at(1) else {
+                        panic!("missing payload");
+                    };
+                    assert_eq!(payload.len(), [40 * 1024, 64, 128][ordinal as usize]);
+                    visits.push(ordinal);
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(visits, expected);
+        }
+    });
+    assert_eq!(reads, 0);
 }
 
 #[test]

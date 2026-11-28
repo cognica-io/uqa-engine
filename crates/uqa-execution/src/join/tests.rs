@@ -6,6 +6,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use uqa_core::Value;
 
 use super::*;
 use crate::physical::run_to_rows;

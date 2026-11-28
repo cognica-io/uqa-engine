@@ -48,3 +48,21 @@ fn spilled_distinct_and_join_bound_physical_reads_for_colliding_partitions() {
         "temporary block reads for (DISTINCT, HashJoin) with 32 keys: {small:?}; with 128 keys: {large:?}"
     );
 }
+
+#[test]
+fn spilled_duplicate_join_positions_read_contiguous_blocks_in_order() {
+    let mut join = HybridHashIndex::new(0);
+    let key = EncodedKey::from_slice(b"same");
+    for ordinal in 0..2048 {
+        join.insert(key.clone(), ordinal).unwrap();
+    }
+    let reads = temporary_reads(|| {
+        let mut positions = join.match_cursor(key).unwrap();
+        for ordinal in 0..2048 {
+            assert_eq!(positions.next().unwrap(), Some(ordinal));
+        }
+        assert_eq!(positions.next().unwrap(), None);
+    });
+    // Four 8 KiB position blocks plus the directory and exact-key check.
+    assert!((4..=8).contains(&reads), "{reads} temporary block reads");
+}

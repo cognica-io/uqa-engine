@@ -20,7 +20,8 @@ use uqa_storage::temporary_file::{BlockTemporaryFile, TemporaryFile};
 const ROW_BYTES: u64 = 16;
 // A one-based position in the link file cannot reach this value because each record occupies 16 bytes.
 const INLINE_ROW: u64 = u64::MAX;
-type PositionFile = BlockTemporaryFile<256>;
+const POSITION_BLOCK_BYTES: usize = 8 * 1024;
+type PositionFile = BlockTemporaryFile<POSITION_BLOCK_BYTES>;
 
 #[derive(Debug, thiserror::Error)]
 enum IndexError {
@@ -157,17 +158,21 @@ impl PartitionedKeys {
                 IoSlice::new(&slot.first.to_le_bytes()),
                 IoSlice::new(&second.to_le_bytes()),
                 IoSlice::new(&row.to_le_bytes()),
-                IoSlice::new(&[0; 8]),
+                IoSlice::new(&(second + 1).to_le_bytes()),
             ])?;
             slot.first = number;
             slot.last = second;
         } else {
             file.write_all_vectored(&mut [
                 IoSlice::new(&row.to_le_bytes()),
-                IoSlice::new(&[0; 8]),
+                IoSlice::new(&(number + 1).to_le_bytes()),
             ])?;
-            file.seek(SeekFrom::Start(row_offset(slot.last)? + 8))?;
-            file.write_all(&number.to_le_bytes())?;
+            // A cursor stops at its published tail. Each new record anticipates a
+            // contiguous successor, so only interleaved keys require a link update.
+            if slot.last + 1 != number {
+                file.seek(SeekFrom::Start(row_offset(slot.last)? + 8))?;
+                file.write_all(&number.to_le_bytes())?;
+            }
             slot.last = number;
         }
         Ok(())
@@ -200,7 +205,7 @@ impl PartitionedKeys {
             return Err(invalid("invalid spill row bounds").into());
         }
         Ok(Some(DiskPositions::Linked(Box::new(LinkedPositions {
-            input: BufReader::with_capacity(8192, file),
+            input: BufReader::with_capacity(POSITION_BLOCK_BYTES, file),
             position: 0,
             next: slot.first,
             last: slot.last,

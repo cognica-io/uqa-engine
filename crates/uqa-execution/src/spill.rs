@@ -32,7 +32,7 @@ mod match_flags;
 pub(crate) mod merge_heap;
 mod segments;
 pub(crate) use file::SpillFileArena;
-pub(crate) use match_flags::MatchFlags;
+pub(crate) use match_flags::{FixedMatchFlags, MatchFlags};
 pub(crate) use segments::SpillSegmentDescriptor;
 
 pub(crate) use format::{
@@ -616,6 +616,13 @@ impl SharedSpill {
     /// Whether this materialization crossed its memory budget and uses disk.
     pub fn has_spilled(&self) -> bool {
         matches!(self.inner.storage, SharedSpillStorage::Disk(_))
+    }
+
+    pub(crate) fn resident_batches(&self) -> Option<&[Batch]> {
+        match &self.inner.storage {
+            SharedSpillStorage::Memory(batches) => Some(batches),
+            SharedSpillStorage::Disk(_) => None,
+        }
     }
 
     pub fn reader(&self) -> ExecResult<SharedSpillReader> {

@@ -18,16 +18,12 @@ mod production;
 mod row_store;
 use iteration::HashJoinState;
 
-use smallvec::SmallVec;
-use uqa_core::{
-    memory::{Produced, ProductionControl},
-    Value,
-};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::ast::JoinKind;
 use uqa_sql::expr::truthy;
 use uqa_sql::ResultRow;
 
-use crate::distinct::{encode_typed_non_null_key, EncodedKey};
+use crate::distinct::{encode_evaluated_join_key, encode_typed_non_null_key, EncodedKey};
 use crate::{
     Batch, ExecError, ExecResult, PhysicalOperator, PhysicalRow, ProjectedPredicate, RowSchema,
     ScalarExpr, SharedExpressionEvaluator,
@@ -468,24 +464,16 @@ impl<'a> HashJoin<'a> {
                 self.evaluator.enum_labels(),
             );
         }
-        let mut values = SmallVec::<[Value; 4]>::with_capacity(expressions.len());
-        for expression in expressions.iter() {
-            let value = self.evaluator.evaluate_physical_with_function_states(
-                expression,
-                schema,
-                row,
-                expressions.calls(),
-            )?;
-            if matches!(value, Value::Null) {
-                return Ok(None);
-            }
-            values.push(value);
-        }
-        encode_typed_non_null_key(
-            values
-                .iter()
-                .enumerate()
-                .map(|(index, value)| (Some(value), types.get(index).and_then(Option::as_ref))),
+        encode_evaluated_join_key(
+            expressions.iter().enumerate().map(|(index, expression)| {
+                let value = self.evaluator.evaluate_physical_with_function_states(
+                    expression,
+                    schema,
+                    row,
+                    expressions.calls(),
+                )?;
+                Ok((Some(value), types.get(index).and_then(Option::as_ref)))
+            }),
             self.indeterminate_keys(),
             self.evaluator.enum_labels(),
         )
