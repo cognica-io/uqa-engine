@@ -23617,6 +23617,32 @@
     {
       "package": "uqa-analysis",
       "kind": "lib",
+      "test": "absent_dependent_rules_share_one_scan_including_partial_matches",
+      "cases": 1,
+      "source": "crates/uqa-analysis/src/char_filter/literals/tests.rs",
+      "capability": "Bounded literal mapping work",
+      "workload": "Apply 16 and 256 potentially cascading keys to the same 8 KiB input with two incomplete matches and a zero-byte allowance.",
+      "invariant": "Each configuration finishes within 24 cancellation checks, allocates zero times and retains the original borrowed text.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-analysis",
+      "kind": "lib",
+      "test": "one_late_match_skips_absent_stages_before_and_after_the_edit",
+      "cases": 1,
+      "source": "crates/uqa-analysis/src/char_filter/literals/tests.rs",
+      "capability": "Bounded literal mapping work",
+      "workload": "Match only the 241st of 256 ordered compound rules after 2 KiB of ordinary text.",
+      "invariant": "Fewer than 80 cancellation checks cover all searches and the edit. The replacement projects to the original five bytes and all memory is released.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-analysis",
+      "kind": "lib",
       "test": "prepared_rules_retain_overlapping_priority_and_spans_across_generated_inputs",
       "cases": 1,
       "source": "crates/uqa-analysis/src/char_filter/literals/tests.rs",

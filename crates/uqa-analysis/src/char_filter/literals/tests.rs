@@ -173,3 +173,89 @@ fn independent_compound_rules_scan_unmatched_input_once_with_no_allocation() {
     assert!(matches!(result, Err(AnalysisError::Cancelled)));
     assert_eq!(text.as_str().as_ptr(), input.as_ptr());
 }
+
+#[test]
+fn absent_dependent_rules_share_one_scan_including_partial_matches() {
+    let input = "ordinary prose. ".repeat(512) + "{000?}{00!}";
+    for count in [16, 256] {
+        let mapping = (0..count)
+            .map(|index| (format!("{{{index:03x}}}"), "{id}".to_owned()))
+            .collect();
+        let mappings = crate::work::inline(LiteralMappings::prepare(&mapping, &mut ())).unwrap();
+        let mut text = FilteredText::new(&input);
+        let budget = MemoryBudget::new(0);
+        let mut polls = 0;
+        let cost = allocation_counter::measure(|| {
+            mappings
+                .replace(&mut text, &budget, &mut || {
+                    polls += 1;
+                    Ok(())
+                })
+                .unwrap();
+        });
+        assert!((8..=24).contains(&polls), "{count} rules: {polls} polls");
+        assert_eq!(cost.count_total, 0, "{cost:?}");
+        assert_eq!(budget.peak(), 0);
+        assert_eq!(text.as_str().as_ptr(), input.as_ptr());
+    }
+}
+
+#[test]
+fn one_late_match_skips_absent_stages_before_and_after_the_edit() {
+    let mapping = (0..256)
+        .map(|index| (format!("{{{index:03x}}}"), "{id}".to_owned()))
+        .collect();
+    let mappings = crate::work::inline(LiteralMappings::prepare(&mapping, &mut ())).unwrap();
+    let prefix = "ordinary prose. ".repeat(128);
+    let input = format!("{prefix}{{0f0}}!");
+    let mut text = FilteredText::new(&input);
+    let budget = MemoryBudget::new(64 * 1024);
+    let mut polls = 0;
+    mappings
+        .replace(&mut text, &budget, &mut || {
+            polls += 1;
+            Ok(())
+        })
+        .unwrap();
+    assert!(polls < 80, "{polls} polls");
+    assert_eq!(text.as_str(), format!("{prefix}{{id}}!"));
+    assert_eq!(
+        text.source_offsets(prefix.len()..prefix.len() + 4)
+            .unwrap()
+            .utf8,
+        prefix.len()..prefix.len() + 5
+    );
+    drop(text);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn later_matches_include_keys_formed_by_deletion_and_replacement() {
+    let mapping = [
+        ("{0000}", "{id}"),
+        ("{0001}", ""),
+        ("{0002}", "{id}"),
+        ("a🙂", "é"),
+        ("aé", "Q"),
+        ("id", "x"),
+        ("", "-"),
+    ]
+    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+    .into_iter()
+    .collect();
+    let input = "aa{0001}🙂 {0002}";
+    let ordered = crate::work::inline(mapping_longest_first(&mapping, &mut ())).unwrap();
+    let budget = MemoryBudget::new(1 << 20);
+    let mut reference = FilteredText::new(input);
+    for (key, value) in ordered {
+        replace_literal(&mut reference, &key, &value, &budget, &mut || Ok(())).unwrap();
+    }
+    reference
+        .prepare_coordinates(&budget, &mut || Ok(()))
+        .unwrap();
+    let actual = CharFilter::Mapping { mapping }
+        .filter_with_offsets(input)
+        .unwrap();
+    assert_eq!(actual.as_str(), "-Q- -{-x-}-");
+    compare_ranges(&reference, &actual);
+}

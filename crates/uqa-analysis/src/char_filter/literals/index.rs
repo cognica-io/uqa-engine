@@ -19,8 +19,16 @@ struct Edge {
 }
 
 #[derive(Debug)]
+pub(super) struct Rule {
+    pub(super) key: String,
+    pub(super) replacement: String,
+    pub(super) stage: usize,
+}
+
+#[derive(Debug)]
 pub(super) struct PrefixIndex {
-    rules: Vec<(String, String)>,
+    rules: Vec<Rule>,
+    stages: usize,
     edges: BTreeMap<(usize, u8), Edge>,
     terminals: BTreeMap<usize, usize>,
     starts: [bool; 256],
@@ -28,16 +36,16 @@ pub(super) struct PrefixIndex {
 
 impl PrefixIndex {
     pub(super) async fn prepare(
-        rules: Vec<(String, String)>,
+        rules: Vec<Rule>,
         work: &mut impl Work<AnalysisError>,
     ) -> AnalysisResult<Self> {
         let mut edges = BTreeMap::new();
         let mut terminals = BTreeMap::new();
         let mut starts = [false; 256];
         let mut next_node = 1;
-        for (rule, (key, _)) in rules.iter().enumerate() {
+        for (rule, pattern) in rules.iter().enumerate() {
             work.records(rule).await?;
-            let key = key.as_bytes();
+            let key = pattern.key.as_bytes();
             starts[usize::from(key[0])] = true;
             let mut node = 0;
             let mut offset = 0;
@@ -57,7 +65,7 @@ impl PrefixIndex {
                     Entry::Occupied(entry) => entry,
                 };
                 let edge = *entry.get();
-                let label = &rules[edge.rule].0.as_bytes()[edge.start..edge.end];
+                let label = &rules[edge.rule].key.as_bytes()[edge.start..edge.end];
                 let mut prefix = CommonPrefix::new(label, &key[offset..]);
                 while prefix.pending() {
                     work.checkpoint().await?;
@@ -87,18 +95,26 @@ impl PrefixIndex {
             }
             terminals.insert(node, rule);
         }
+        let stages = rules.last().map_or(0, |rule| rule.stage + 1);
         Ok(Self {
             rules,
+            stages,
             edges,
             terminals,
             starts,
         })
     }
 
-    pub(super) fn apply(&self, input: &str, edits: &mut EditBuilder<'_, '_>) -> AnalysisResult<()> {
+    pub(super) fn apply(
+        &self,
+        stage: usize,
+        input: &str,
+        edits: &mut EditBuilder<'_, '_>,
+    ) -> AnalysisResult<Option<usize>> {
         let input = input.as_bytes();
         let mut start = 0;
         let mut next_check = 0;
+        let mut next_stage = self.stages;
         while start < input.len() {
             if start >= next_check {
                 edits.check()?;
@@ -115,7 +131,7 @@ impl PrefixIndex {
                 let Some(edge) = self.edges.get(&(node, byte)) else {
                     break;
                 };
-                let label = &self.rules[edge.rule].0.as_bytes()[edge.start..edge.end];
+                let label = &self.rules[edge.rule].key.as_bytes()[edge.start..edge.end];
                 let mut prefix = CommonPrefix::new(label, &input[end..]);
                 while prefix.pending() {
                     edits.check()?;
@@ -127,18 +143,25 @@ impl PrefixIndex {
                 }
                 end += n;
                 node = edge.target;
-                if let Some(&rule) = self.terminals.get(&node) {
-                    longest = Some((end, rule));
+                if let Some(&index) = self.terminals.get(&node) {
+                    let rule = &self.rules[index];
+                    if rule.stage == stage {
+                        longest = Some((end, rule));
+                    } else if rule.stage > stage {
+                        next_stage = next_stage.min(rule.stage);
+                    }
                 }
             }
             if let Some((end, rule)) = longest {
-                edits.edit(start..end, std::iter::once(self.rules[rule].1.as_str()))?;
+                edits.edit(start..end, std::iter::once(rule.replacement.as_str()))?;
+                // An edit can introduce a match before any later match seen in this input.
+                next_stage = stage + 1;
                 start = end;
             } else {
                 start += 1;
             }
         }
-        Ok(())
+        Ok((next_stage < self.stages).then_some(next_stage))
     }
 }
 
