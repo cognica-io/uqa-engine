@@ -36,8 +36,9 @@ impl Context<'_, '_> {
                 let lateral =
                     lateral || (was_function && matches!(&**right, SourcePlan::Subquery { .. }));
                 source = source.set_join_lateral(lateral, control)?;
+                // Hash joins consume strict keys in conjunct order. A later NULL can skip the row only after the earlier keys have been evaluated.
                 source.map_scalar(SourceScalarSlot::JoinOn, control, |expression| {
-                    self.access_predicate(self.qualification(expression)?)
+                    self.qualification(expression)
                 })
             }
             SourcePlan::Values { .. }
