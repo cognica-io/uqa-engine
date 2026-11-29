@@ -121,21 +121,6 @@ fn object_name(names: &[String]) -> Result<(Option<&str>, &str), SQLError> {
     }
 }
 
-fn relation_name(names: &[String]) -> Result<(Option<&str>, &str), SQLError> {
-    match names {
-        [local] => Ok((None, local)),
-        [schema, local] => Ok((Some(schema), local)),
-        [_, _, _] => Err(cross_database_reference(&format!(
-            "\"{}\"",
-            qualified_name_list(names)
-        ))),
-        _ => Err(SQLError::Parse(format!(
-            "improper relation name (too many dotted names): {}",
-            qualified_name_list(names)
-        ))),
-    }
-}
-
 fn type_in_schema<'a>(
     catalog: &'a RegtypeOutputCatalog,
     schema: &str,
@@ -759,57 +744,44 @@ fn qualified_name(schema: &str, local: &str) -> String {
     )
 }
 
-fn visible_relation_schema(
-    context: &CatalogContext<'_>,
-    local: &str,
-) -> Result<Option<String>, SQLError> {
-    context
-        .try_resolve_visible_relation_kind(&uqa_sql::expr::quote_ident(local))?
-        .map(|(canonical, _)| {
-            uqa_core::RelationIdentity::from_legacy_name(&canonical)
-                .map(|identity| identity.schema)
-                .map_err(SQLError::Internal)
-        })
-        .transpose()
-}
-
-fn relation_name_is_visible(
-    context: &CatalogContext<'_>,
-    schema: &str,
-    local: &str,
-) -> Result<bool, SQLError> {
-    Ok(visible_relation_schema(context, local)?.as_deref() == Some(schema))
-}
-
 fn format_regclass(
     context: &CatalogContext<'_>,
     catalog: &RegtypeOutputCatalog,
     oid: i64,
 ) -> Result<Option<String>, SQLError> {
-    if let Some(relation) =
+    let (schema, local) = if let Some(relation) =
         uqa_sql::catalog::SystemRelation::all().find(|relation| relation.oid() == oid)
     {
-        let schema = relation.namespace();
-        let local = relation.name();
-        return Ok(Some(if relation_name_is_visible(context, schema, local)? {
-            uqa_sql::expr::quote_ident(local)
-        } else {
-            qualified_name(schema, local)
-        }));
+        (relation.namespace(), relation.name())
+    } else {
+        let Some(entry) = catalog.classes.get(&oid) else {
+            return Ok(None);
+        };
+        let Some(schema) = namespace_name(catalog, entry.namespace_oid) else {
+            return Ok(None);
+        };
+        (schema, entry.name.as_str())
+    };
+    let view = context
+        .catalog
+        .bind_query_reads(context.catalog_read_view())?;
+    if view.contains_graph(schema) {
+        view.graph_label_identity(schema, local)?;
     }
-    let Some(entry) = catalog.classes.get(&oid) else {
-        return Ok(None);
-    };
-    let Some(schema) = namespace_name(catalog, entry.namespace_oid) else {
-        return Ok(None);
-    };
-    Ok(Some(
-        if relation_name_is_visible(context, schema, &entry.name)? {
-            uqa_sql::expr::quote_ident(&entry.name)
-        } else {
-            qualified_name(schema, &entry.name)
-        },
-    ))
+    let resolution = context.session_execution_view().relation_name_resolution();
+    let visible = input::relations::find(
+        &view,
+        &resolution,
+        crate::catalog::RelationLookupMode::Dynamic,
+        None,
+        local,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    Ok(Some(if visible == Some(oid) {
+        uqa_sql::expr::quote_ident(local)
+    } else {
+        qualified_name(schema, local)
+    }))
 }
 
 fn pg_catalog_type_output(typname: &str) -> String {

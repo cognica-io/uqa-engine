@@ -193,6 +193,9 @@ impl GraphLabelRegistry {
     pub fn label_kind(&self, label: &str) -> Option<LabelKind> {
         registry::label_kind(self, label)
     }
+    pub fn label_identity(&self, label: &str) -> Option<(u32, LabelKind)> {
+        registry::label_identity(self, label)
+    }
 
     /// Register an empty user label ahead of any entity, as
     /// `create_vlabel` / `create_elabel` do. Returns the new label id;

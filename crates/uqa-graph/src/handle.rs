@@ -163,9 +163,20 @@ impl GraphStoreHandle {
         graph: &str,
         label: &str,
     ) -> GraphStoreResult<Option<LabelKind>> {
+        Ok(self
+            .graph_label_identity(graph, label)?
+            .map(|(_, kind)| kind))
+    }
+
+    /// The registered id and kind, observing only the selected label definition.
+    pub fn graph_label_identity(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> GraphStoreResult<Option<(u32, LabelKind)>> {
         match self {
-            Self::Memory(store) => store.graph_label_kind(graph, label),
-            Self::Persistent(store) => store.graph_label_kind(graph, label),
+            Self::Memory(store) => store.graph_label_identity(graph, label),
+            Self::Persistent(store) => store.graph_label_identity(graph, label),
         }
     }
     pub fn create_label(

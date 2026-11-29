@@ -347,8 +347,19 @@ impl MemoryGraphStore {
         graph: &str,
         label: &str,
     ) -> GraphStoreResult<Option<LabelKind>> {
+        Ok(self
+            .graph_label_identity(graph, label)?
+            .map(|(_, kind)| kind))
+    }
+
+    /// The registered id and kind, observing only the selected label definition.
+    pub fn graph_label_identity(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> GraphStoreResult<Option<(u32, LabelKind)>> {
         self.require_partition(graph)?;
-        Ok(self.native_registry(graph).label_kind(label))
+        Ok(self.native_registry(graph).label_identity(label))
     }
 
     /// Register an empty user label in `graph` (`create_vlabel` /

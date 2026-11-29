@@ -84,6 +84,9 @@ fn build(engine: &Engine) {
 }
 
 fn verify(engine: &Engine) {
+    for label in ["Person", "KNOWS", "_ag_label_vertex", "_ag_label_edge"] {
+        verify_regclass_identity(engine, "social_graph", label);
+    }
     let base = class_oid(engine, "public", "marker_before");
     for (schema, name, offset) in EXPECTED_RELATIONS {
         assert_eq!(
@@ -146,9 +149,11 @@ fn graph_objects_keep_their_oids_across_reopen_and_rename(#[case] provider: usiz
         &engine,
         "SELECT alter_graph('social_graph', 'RENAME', 'renamed_graph')",
     );
+    verify_regclass_identity(&engine, "renamed_graph", "Person");
     assert_eq!(class_oid(&engine, "renamed_graph", "Person"), person);
     drop(engine);
     let engine = open(&database, provider);
+    verify_regclass_identity(&engine, "renamed_graph", "Person");
     assert_eq!(class_oid(&engine, "renamed_graph", "Person"), person);
 }
 
@@ -165,4 +170,81 @@ fn open(database: &Path, provider: usize) -> Engine {
         .unwrap(),
         _ => unreachable!(),
     }
+}
+
+fn verify_regclass_identity(engine: &Engine, graph: &str, label: &str) {
+    let oid = class_oid(engine, graph, label);
+    let name = format!("{graph}.\"{label}\"");
+    for sql in [
+        format!("SELECT to_regclass('{name}')::oid"),
+        format!("SELECT '{name}'::regclass::oid"),
+        format!("SELECT relation FROM ag_catalog.ag_label WHERE name = '{label}'"),
+        format!("SELECT relation::oid FROM ag_catalog.ag_label WHERE name = '{label}'"),
+        format!("SELECT c.oid FROM ag_catalog.ag_label l JOIN pg_class c ON l.relation = c.oid WHERE l.name = '{label}'"),
+    ] {
+        assert_eq!(int(engine, &sql), oid, "{sql}");
+    }
+}
+
+#[test]
+fn label_regclass_visibility_shadowing_rollback_and_drop_follow_pg_class() {
+    use super::{assert_age_error, exec, scalar};
+    let engine = Engine::new();
+    exec(&engine, "SELECT create_graph('label_graph')");
+    exec(&engine, "SELECT create_vlabel('label_graph', 'Person')");
+    let oid = class_oid(&engine, "label_graph", "Person");
+    exec(&engine, r#"CREATE TABLE public."Person" (x integer)"#);
+    let other = class_oid(&engine, "public", "Person");
+    for (path, expected, visible) in [
+        ("public, label_graph", r#"label_graph."Person""#, other),
+        ("label_graph, public", r#""Person""#, oid),
+        ("public", r#"label_graph."Person""#, other),
+    ] {
+        exec(&engine, &format!("SET search_path = {path}"));
+        assert_eq!(
+            int(&engine, r#"SELECT to_regclass('"Person"')::oid"#),
+            visible
+        );
+        for sql in [
+            format!("SELECT {oid}::oid::regclass::text"),
+            "SELECT relation::text FROM ag_catalog.ag_label WHERE name = 'Person'".into(),
+        ] {
+            assert_eq!(scalar(&engine, &sql), Value::Str(expected.into()), "{sql}");
+        }
+    }
+    assert_eq!(
+        scalar(&engine, "SELECT to_regclass('label_graph.person')"),
+        Value::Null
+    );
+    assert_age_error(
+        &engine,
+        "SELECT 'label_graph.person'::regclass",
+        "42P01",
+        "relation \"label_graph.person\" does not exist",
+    );
+    for end in ["ROLLBACK", "COMMIT"] {
+        exec(&engine, "BEGIN");
+        exec(
+            &engine,
+            "SELECT ag_catalog.drop_label('label_graph', 'Person')",
+        );
+        assert_eq!(
+            scalar(&engine, r#"SELECT to_regclass('label_graph."Person"')"#),
+            Value::Null
+        );
+        assert_eq!(
+            scalar(&engine, &format!("SELECT {oid}::oid::regclass::text")),
+            Value::Str(oid.to_string())
+        );
+        exec(&engine, end);
+        if end == "ROLLBACK" {
+            verify_regclass_identity(&engine, "label_graph", "Person");
+        }
+    }
+    exec(
+        &engine,
+        "SELECT ag_catalog.create_vlabel('label_graph', 'Person')",
+    );
+    verify_regclass_identity(&engine, "label_graph", "Person");
+    assert_ne!(class_oid(&engine, "label_graph", "Person"), oid);
 }

@@ -190,18 +190,11 @@ impl AnalysisCatalog for CatalogReadView {
         resolution: &RelationNameResolution,
         name: &str,
     ) -> Result<Option<u32>, SQLError> {
-        let Some((canonical, kind)) = self
-            .relation_kind_resolution(resolution, name)?
-            .into_found()
-        else {
-            return Ok(None);
-        };
-        super::projection::resolved_relation_oid(self, resolution, &canonical, kind)
-            .and_then(|oid| {
-                u32::try_from(oid)
-                    .map_err(|_| SQLError::Internal(format!("invalid relation OID {oid}")))
-            })
-            .map(Some)
+        self.relation_dependency_with_control(
+            resolution,
+            name,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
     }
 
     fn relation_dependency_with_control(
