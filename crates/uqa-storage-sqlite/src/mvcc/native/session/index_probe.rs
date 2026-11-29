@@ -80,15 +80,13 @@ impl NativeSnapshot {
             if !stores_alone(connection, table, owner, control)? {
                 return Ok(None);
             }
+            let mut rows;
             let mut private = match &indexed {
                 Some((selection, key)) => PrivateCandidates::Indexed(selection.postings(key)?),
-                None if private => PrivateCandidates::Rows(PrivateRows::after(
-                    &self.view,
-                    entries,
-                    &[field],
-                    None,
-                    control,
-                )?),
+                None if private => {
+                    rows = PrivateRows::after(&self.view, entries, &[field], None, control)?;
+                    PrivateCandidates::Rows(&mut rows)
+                }
                 None => PrivateCandidates::Empty,
             };
             let mut stopped = false;
@@ -220,13 +218,13 @@ fn visit_private(
     Ok(more != Some(false))
 }
 
-enum PrivateCandidates<'a> {
+enum PrivateCandidates<'cursor, 'snapshot> {
     Empty,
-    Indexed(Postings<'a>),
-    Rows(PrivateRows<'a>),
+    Indexed(Postings<'snapshot>),
+    Rows(&'cursor mut PrivateRows<'snapshot>),
 }
 
-impl PrivateCandidates<'_> {
+impl PrivateCandidates<'_, '_> {
     fn peek(&self) -> Result<Option<DocId>> {
         match self {
             Self::Empty => Ok(None),

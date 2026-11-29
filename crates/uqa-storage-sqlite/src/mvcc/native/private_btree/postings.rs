@@ -70,12 +70,12 @@ impl Writer<'_> {
                 let list = bucket.member;
                 self.lists.remove(list, id, self.control)?;
                 if bucket.count == 2 {
-                    let last = self
+                    let survivor = self
                         .lists
                         .next(list, None, self.control)?
                         .ok_or_else(|| invalid("missing surviving private posting"))?;
-                    self.lists.remove(list, last, self.control)?;
-                    bucket.member = last;
+                    self.lists.remove(list, survivor, self.control)?;
+                    bucket.member = survivor;
                 }
             }
             bucket.count = bucket
