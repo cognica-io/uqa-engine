@@ -76,9 +76,25 @@ impl HNSWGraphRegistry {
     }
 
     /// Capture only exact cache identities from the final staged view while the invoking session is serialized. No graph or private record snapshot survives this preparation.
-    pub(crate) fn prepare_commit(&self, snapshot: &NativeSnapshot) -> Result<PendingGraphCommit> {
+    pub(crate) fn prepare_commit(
+        &self,
+        capture: impl FnOnce() -> Result<NativeSnapshot>,
+    ) -> Result<Option<PendingGraphCommit>> {
+        let slots = self.slots.lock();
+        if !slots.iter().filter_map(Weak::upgrade).any(|slot| {
+            matches!(
+                slot.graph.read().as_ref(),
+                Some(CachedGraph {
+                    identity: GraphIdentity::Native(_),
+                    ..
+                })
+            )
+        }) {
+            return Ok(None);
+        }
+        let snapshot = capture()?;
         let mut candidates = BudgetedVec::new(snapshot.control.memory());
-        for slot in self.slots.lock().iter().filter_map(Weak::upgrade) {
+        for slot in slots.iter().filter_map(Weak::upgrade) {
             snapshot.control.check()?;
             let cached = slot.graph.read();
             let Some(CachedGraph {
@@ -89,7 +105,7 @@ impl HNSWGraphRegistry {
                 continue;
             };
             let visible = identity_for(
-                snapshot,
+                &snapshot,
                 snapshot.table_owner(&slot.table)?,
                 &slot.table,
                 &slot.field,
@@ -102,10 +118,10 @@ impl HNSWGraphRegistry {
                 })?;
             }
         }
-        Ok(PendingGraphCommit {
+        Ok((!candidates.is_empty()).then_some(PendingGraphCommit {
             base: snapshot.view.sequence(),
             candidates,
-        })
+        }))
     }
 }
 
@@ -186,4 +202,22 @@ mod tests {
             .iter()
             .all(|slot| slot.upgrade().is_none()));
     }
+}
+#[test]
+fn inactive_graph_slots_do_not_request_native_snapshots() {
+    let registry = HNSWGraphRegistry::default();
+    assert!(registry
+        .prepare_commit(|| panic!("empty registry must not capture"))
+        .unwrap()
+        .is_none());
+    let slot = registry.slot("docs", "embedding", 2, HNSWIndexParams::default());
+    assert!(registry
+        .prepare_commit(|| panic!("empty graph must not capture"))
+        .unwrap()
+        .is_none());
+    drop(slot);
+    assert!(registry
+        .prepare_commit(|| panic!("dead slot must not capture"))
+        .unwrap()
+        .is_none());
 }

@@ -11,6 +11,7 @@ use uqa_storage::DocumentStore;
 fn unrelated_native_publication_retains_the_hnsw_generation(
     #[values(false, true)] explicit: bool,
     #[values(false, true)] scalar_index: bool,
+    #[values(false, true)] independent_session: bool,
 ) {
     let (connection, index) = fixture();
     if scalar_index {
@@ -20,19 +21,24 @@ fn unrelated_native_publication_retains_the_hnsw_generation(
     }
     let retained = graph(&index);
     loading::RESTORED_GRAPHS.set(0);
+    let writer = if independent_session {
+        connection.new_session()
+    } else {
+        connection.clone()
+    };
     if explicit {
-        connection.begin_transaction().unwrap();
+        writer.begin_transaction().unwrap();
     }
     if scalar_index {
-        crate::SQLiteBTreeIndexStore::new(connection.clone())
+        crate::SQLiteBTreeIndexStore::new(writer.clone())
             .replace("docs", &"parent".into(), &[(1, uqa_core::Value::Int(7))])
             .unwrap();
     } else {
-        let mut unrelated = SQLiteVectorIndex::new(connection.clone(), "docs", "other", 2);
+        let mut unrelated = SQLiteVectorIndex::new(writer.clone(), "docs", "other", 2);
         unrelated.add(4, vec![0.0, -1.0]).unwrap();
     }
     if explicit {
-        connection.commit_transaction().unwrap();
+        writer.commit_transaction().unwrap();
     }
     assert_eq!(nearest(&index, &[1.0, 0.0]), vec![1]);
     assert!(std::ptr::eq(

@@ -30,9 +30,11 @@ impl ManagedConnection {
     /// Complete explicit and automatic native transactions through one boundary. Callers hold the session's exclusive gate; cache evidence never changes the transaction result.
     pub(super) fn commit_native_transaction(&self, logical: &BoundRecordSession) -> Result<()> {
         let pending = logical.native.and_then(|database| {
-            NativeSnapshot::capture(logical, database)
+            self.pool
+                .hnsw_graphs
+                .prepare_commit(|| NativeSnapshot::capture(logical, database))
                 .ok()
-                .and_then(|snapshot| self.pool.hnsw_graphs.prepare_commit(&snapshot).ok())
+                .flatten()
         });
         logical.commit_transaction()?;
         if let (Some(pending), Some(receipt), Some(database)) =
