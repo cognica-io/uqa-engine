@@ -73,7 +73,7 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
         collation: RegexCollation,
         resources: &'r mut R,
     ) -> Result<Self, RegexError> {
-        let bytes = pattern_buffer_bytes(pattern.len())?;
+        let bytes = code_point_buffer_bytes(pattern.len())?;
         let Some(context) = OwnedContext::new(&mut &mut *resources) else {
             return Err(RegexError::OutOfMemory);
         };
@@ -259,10 +259,10 @@ fn exec_expression(
     result.map_err(Stop::resume)
 }
 
-/// The size of `RE_compile_and_cache`'s code point buffer for a pattern of `length` bytes, which `palloc` validates before allocating.
-fn pattern_buffer_bytes(length: usize) -> Result<usize, RegexError> {
+/// The byte allocation PostgreSQL validates when converting a pattern or subject to code points.
+pub fn code_point_buffer_bytes(length: usize) -> Result<usize, RegexError> {
     // A string's length is at most `isize::MAX`, so one more slot cannot overflow.
-    let slots = length + 1;
+    let slots = length.saturating_add(1);
     let bytes = slots
         .checked_mul(size_of::<u32>())
         .ok_or(RegexError::InvalidAllocationProduct(

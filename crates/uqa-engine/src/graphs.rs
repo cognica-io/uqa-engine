@@ -692,9 +692,17 @@ impl Engine {
                 let existed = engine
                     .has_graph_in_execution(graph)
                     .map_err(CypherError::from)?;
+                let retained = engine
+                    .query_retention_control()
+                    .map_err(graph_store_error)?;
+                let control = uqa_core::memory::ProductionControl::new(
+                    retained.memory(),
+                    retained.cancellation(),
+                    &engine.runtime.cancellation,
+                );
                 if query.mutates_graph() || !existed {
                     return engine.with_implicit_mapped_transaction(
-                        |engine| engine.run_cypher_inner(graph, &query, params),
+                        |engine| engine.run_cypher_inner(graph, &query, params, &control),
                         |error| CypherError::from(graph_store_error(error)),
                     );
                 }
@@ -707,7 +715,7 @@ impl Engine {
                 uqa_graph::cypher::validate_default_label_relations(store.as_ref(), graph, &query)?;
                 CypherExecutor::new(store.as_ref(), graph)
                     .with_params(params)
-                    .execute(&query)
+                    .execute_with_control(&query, &control)
             },
             |error| CypherError::from(graph_store_error(error)),
         )
@@ -718,6 +726,7 @@ impl Engine {
         graph: &str,
         query: &uqa_graph::cypher::CypherQuery,
         params: BTreeMap<String, Value>,
+        control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(Vec<String>, Vec<uqa_graph::cypher::ResultRow>), uqa_graph::cypher::CypherError>
     {
         use uqa_graph::cypher::{CypherError, CypherWriter};
@@ -735,7 +744,7 @@ impl Engine {
                 uqa_graph::cypher::validate_default_label_relations(store, graph, query)?;
                 let result = CypherWriter::new(store, graph)
                     .with_params(params)
-                    .execute(query)?;
+                    .execute_with_control(query, control)?;
                 self.invalidate_graph_path_indexes(graph)
                     .map_err(CypherError::from)?;
                 Ok(result)

@@ -107,6 +107,7 @@
       "uqa-analysis",
       "uqa-core",
       "uqa-operators",
+      "uqa-pg-regex",
       "uqa-storage"
     ],
     "uqa-joins": [
@@ -242,6 +243,7 @@
       "uqa-kuromoji-data",
       "uqa-nori-data",
       "uqa-operators",
+      "uqa-pg-regex",
       "uqa-scoring",
       "uqa-storage"
     ]

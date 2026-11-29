@@ -143,6 +143,12 @@ impl From<crate::store::GraphStoreError> for CypherError {
     }
 }
 
+impl From<uqa_core::ValueRetentionError> for CypherError {
+    fn from(error: uqa_core::ValueRetentionError) -> Self {
+        uqa_storage::StorageBackendError::backend("Cypher expression", error).into()
+    }
+}
+
 impl From<uqa_storage::StorageBackendError> for CypherError {
     fn from(error: uqa_storage::StorageBackendError) -> Self {
         Self::Backend(error.into())
@@ -255,7 +261,15 @@ impl<'a, G: GraphStore> CypherExecutor<'a, G> {
         &self,
         query: &CypherQuery,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        let patterns = PatternCache::default();
+        self.execute_with_control(query, &uqa_core::memory::ProductionControl::uncontrolled())
+    }
+
+    pub fn execute_with_control(
+        &self,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        let patterns = PatternCache::new(control);
         StatementReader::new(self.store, self.graph, &self.params, &patterns).execute(query)
     }
 }

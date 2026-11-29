@@ -4119,7 +4119,6 @@ dependencies = [
  "icu_properties",
  "parking_lot",
  "proptest",
- "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -4127,6 +4126,7 @@ dependencies = [
  "uqa-analysis",
  "uqa-core",
  "uqa-operators",
+ "uqa-pg-regex",
  "uqa-storage",
 ]
 
