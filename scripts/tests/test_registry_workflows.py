@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -188,6 +189,27 @@ class PythonPublicationResolutionTest(unittest.TestCase):
 
 
 class PythonPublicationSelectionTest(unittest.TestCase):
+    def test_release_notes_link_the_selected_source_location(self):
+        workflow = (ROOT / ".github/workflows/pypi.yml").read_text()
+        writer = workflow.split("""python3 - "$notes_file" "$version" <<'PY'\n""", 1)[1]
+        script = textwrap.dedent(writer.split("\n          PY\n", 1)[0])
+        repository = "cognica-io/uqa-engine"
+        version = "1.2.3"
+        status = f"PyPI status: Published as [`uqa=={version}`](https://pypi.org/project/uqa/{version}/)."
+        source_url = f"https://github.com/{repository}/releases/download/v{version}/uqa-{version}.tar.gz"
+        for choice in ("true", "false"):
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as directory:
+                notes = pathlib.Path(directory) / "notes.md"
+                notes.write_text("Changes\nPyPI status: Pending\nnpm status: Published\n")
+                subprocess.run(
+                    [sys.executable, "-", str(notes), version], input=script, text=True, check=True,
+                    env={**os.environ, "GITHUB_REPOSITORY": repository, "PUBLISH_SDIST": choice},
+                )
+                expected = status
+                if choice == "false":
+                    expected += f" The verified source distribution is available from [GitHub Release]({source_url})."
+                self.assertEqual(notes.read_text().splitlines(), ["Changes", expected, "npm status: Published"])
+
     def test_explicit_source_location_preserves_selected_inventory_and_digests(self):
         source = (ROOT / ".github/workflows/pypi.yml").read_text()
         step = source.split("      - name: Select Python distributions for PyPI\n", 1)[1]
