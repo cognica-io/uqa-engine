@@ -381,12 +381,7 @@ jobs:
                   f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/"
                   f"download/v{version}/uqa-{version}.tar.gz"
               )
-              status = (
-                  f"PyPI status: Published all six wheels as [`uqa=={version}`]"
-                  f"(https://pypi.org/project/uqa/{version}/). "
-                  f"The verified source distribution is provided through "
-                  f"[GitHub Release]({source_url}) only, as explicitly selected for this release."
-              )
+              status += f" The verified source distribution is available from [GitHub Release]({source_url})."
           lines = path.read_text(encoding="utf-8").splitlines()
           replaced = False
           for index, line in enumerate(lines):
