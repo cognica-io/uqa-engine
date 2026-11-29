@@ -25,3 +25,13 @@ pub use labels::validate_default_label_relations;
 pub use lexer::{tokenize, LexError, Token, TokenKind};
 pub use parser::{parse_cypher, ParseError};
 pub use writer::CypherWriter;
+
+/// `PostgreSQL` diagnostic fields for an AGE expression or literal.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct CypherDiagnostic {
+    pub sqlstate: &'static str,
+    pub message: String,
+    pub detail: Option<&'static str>,
+    pub hint: Option<&'static str>,
+}

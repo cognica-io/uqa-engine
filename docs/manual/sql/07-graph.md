@@ -73,7 +73,7 @@ Stored views bind to label-relation identities. `alter_graph(..., 'RENAME', ...)
 | --- | --- |
 | Syntax | `ag_catalog.ag_graph` and `ag_catalog.ag_label` in `FROM`; the bare names `ag_graph` and `ag_label` resolve while `ag_catalog` is on the session `search_path` |
 | Arguments | Ordinary relations; filter, join, and project them like any table |
-| Result | `ag_graph (graphid oid, name name, namespace regnamespace)` has one row per graph and `ag_label (name name, graph oid, id label_id, kind label_kind, relation regclass, seq_name name)` has one row per surviving label by ascending label id; a new graph starts with the two default labels before user labels, while a dropped label and its relation and sequence disappear; `kind` is `v` or `e`, `relation` is the quoted `graph.label` relation name, and `seq_name` is the label's own `<label>_id_seq` sequence (the graph-level `_label_id_seq` allocator appears only in `pg_sequences`) |
+| Result | `ag_graph (graphid oid, name name, namespace regnamespace)` has one row per graph and `ag_label (name name, graph oid, id label_id, kind label_kind, relation regclass, seq_name name)` has one row per surviving label by ascending label id; a new graph starts with the two default labels before user labels, while a dropped label and its relation and sequence disappear; `kind` is `v` or `e`, `relation` denotes the same relation OID as `pg_class.oid` and `to_regclass` and displays the schema when the label is outside the search path or shadowed, and `seq_name` is the label's own `<label>_id_seq` sequence (the graph-level `_label_id_seq` allocator appears only in `pg_sequences`) |
 | Effects | Read-only synthesized rows that reflect the current transaction's graph catalog |
 | Errors | The bare names fail as unknown relations when `ag_catalog` is not on the `search_path`, exactly like the extension schema in PostgreSQL |
 
@@ -113,6 +113,10 @@ $$) AS result(service_id int, name agtype);
 ```
 
 The arguments are the graph name, Cypher source, and optional parameters through the typed API path. SQL calls require an output definition list. `agtype` returns canonical AGE-shaped text; UQA Engine also allows concrete SQL types in the list for direct relational composition.
+
+Single- and double-quoted Cypher strings accept doubled delimiters and the escapes `\b`, `\f`, `\n`, `\r`, `\t`, `\"`, `\'`, `\/` and `\\`. Use `\uXXXX` or `\UXXXXXXXX` for a Unicode code point. A high surrogate must be followed by an escaped low surrogate. An unknown escape, an incomplete Unicode escape, a NUL code point or an invalid Unicode value raises `22025`.
+
+The `subject =~ pattern` operator searches for a PostgreSQL advanced regular expression anywhere in the subject under the `C` collation. Both operands must be strings. Either null operand yields null. Other operand types raise `22023`, and invalid patterns raise `2201B`. To pass a backslash to the regular expression engine, escape it in the Cypher string. For example, `'aa' =~ '(a)\\1'` matches a repeated character.
 
 Cypher permits up to 64 levels of recursive expression parsing and expression-tree depth. Deeper parentheses, lists, maps, calls, CASE expressions, unary operators, and nested operator or indexing chains return a parse error before exhausting the stack. The limit measures depth; flat list width and independent projection items do not share a cumulative nesting budget.
 

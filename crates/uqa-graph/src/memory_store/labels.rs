@@ -92,6 +92,10 @@ impl NativeLabels {
     pub(super) fn label_kind(&self, label: &str) -> Option<LabelKind> {
         registry::label_kind(self, label)
     }
+    pub(super) fn label_identity(&self, label: &str) -> Option<(u32, LabelKind)> {
+        registry::label_identity(self, label)
+    }
+
     pub(super) fn register_label(
         &mut self,
         label: &str,

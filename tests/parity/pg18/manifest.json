@@ -6,6 +6,7 @@
     "major": 18,
     "verified_patch": "18.4",
     "differential_probes": "tests/parity/pg18/probes.sql",
+    "cypher_regex": "crates/uqa-graph/tests/fixtures/cypher_regex_oracle.expected.txt",
     "stateful_routines": "tests/parity/pg18/routines_stateful.expected.json",
     "stateful_roles": "tests/parity/pg18/roles_stateful.expected.json",
     "drop_owned": "tests/parity/pg18/drop_owned_oracle.expected.json",

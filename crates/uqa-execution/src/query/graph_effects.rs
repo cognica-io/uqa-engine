@@ -11,5 +11,5 @@ use uqa_sql::SQLError;
 pub fn query_is_mutating(query: &str) -> Result<bool, SQLError> {
     uqa_graph::cypher::parse_cypher(query)
         .map(|query| query.mutates_graph())
-        .map_err(|error| SQLError::Unsupported(format!("cypher: {error}")))
+        .map_err(|error| super::cypher::cypher_error(error.into()))
 }

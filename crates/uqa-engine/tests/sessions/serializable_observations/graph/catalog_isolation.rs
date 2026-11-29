@@ -166,6 +166,15 @@ fn explicit_catalog_projections_exempt_metadata_without_disabling_original_data_
                 Some("integer".into())
             );
         }
+        assert_eq!(
+            resolve_regtype_output(&context, &uqa_sql::ColumnType::Regclass, 1259).unwrap(),
+            Some("pg_class".into())
+        );
+        assert!(uqa_execution::catalog::projection::resolve_regclass_oid(
+            &context,
+            "g._ag_label_vertex"
+        )
+        .is_err());
         for name in ["ag_catalog.ag_graph", "ag_catalog.ag_label"] {
             assert!(
                 build_info_schema_rows(&context, &catalog, &resolution, &a.engine, name).is_err(),

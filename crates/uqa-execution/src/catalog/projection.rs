@@ -521,8 +521,6 @@ pub use pg_catalog::pg_get_constraintdef_value;
 
 pub(crate) use pg_catalog::CatalogIndexRelation;
 
-pub(crate) use regtypes::relation_oid::resolved_relation_oid;
-
 pub(crate) use pg_catalog::visit_domain_constraint_tuples;
 
 pub(crate) use pg_catalog::visit_foreign_constraint_tuples;

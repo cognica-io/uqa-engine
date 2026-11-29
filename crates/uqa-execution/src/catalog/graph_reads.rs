@@ -46,20 +46,18 @@ impl CatalogReadView {
         context: SerializableReadContext,
         cancellation: &CancellationToken,
     ) -> Self {
-        self.graph_reads = Some(Arc::new(GraphCatalogRead {
-            template: template.with_serializable_read(context.clone(), cancellation),
-            context,
-            cancellation: cancellation.clone(),
-        }));
+        self.graph_reads.get_or_insert_with(|| {
+            Arc::new(GraphCatalogRead {
+                template: template.with_serializable_read(context.clone(), cancellation),
+                context,
+                cancellation: cancellation.clone(),
+            })
+        });
         self
     }
 
     fn graph_read(&self, name: &str) -> Result<Option<Cow<'_, GraphStoreHandle>>, SQLError> {
-        if let Some(read) = &self.graph_reads {
-            read.template
-                .observe_definition(GraphDefinitionKind::NamedGraph, Some(name))
-                .map_err(graph_error)?;
-        }
+        self.observe_graph_name(Some(name))?;
         let store = if let Some(overlay) = &self.snapshot.graph_overlay {
             overlay
                 .names
@@ -85,14 +83,19 @@ impl CatalogReadView {
 
     /// Catalog row consumption observes the complete name set, including an empty result.
     pub fn read_graph_names(&self) -> Result<Vec<String>, SQLError> {
-        self.observe_graph_names()?;
+        self.observe_graph_name(None)?;
         Ok(self.graph_names())
     }
 
-    pub(super) fn observe_graph_names(&self) -> Result<(), SQLError> {
+    pub(crate) fn read_graph_exists(&self, graph: &str) -> Result<bool, SQLError> {
+        self.observe_graph_name(Some(graph))?;
+        Ok(self.contains_graph(graph))
+    }
+
+    fn observe_graph_name(&self, graph: Option<&str>) -> Result<(), SQLError> {
         if let Some(read) = &self.graph_reads {
             read.template
-                .observe_definition(GraphDefinitionKind::NamedGraph, None)
+                .observe_definition(GraphDefinitionKind::NamedGraph, graph)
                 .map_err(graph_error)?;
         }
         Ok(())
@@ -108,16 +111,26 @@ impl CatalogReadView {
             .map_err(graph_error)
     }
 
+    pub fn graph_label_identity(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> Result<Option<(u32, uqa_graph::LabelKind)>, SQLError> {
+        self.graph_read(graph)?
+            .map(|store| store.graph_label_identity(graph, label))
+            .transpose()
+            .map(Option::flatten)
+            .map_err(graph_error)
+    }
+
     pub fn graph_label_kind(
         &self,
         graph: &str,
         label: &str,
     ) -> Result<Option<uqa_graph::LabelKind>, SQLError> {
-        self.graph_read(graph)?
-            .map(|store| store.graph_label_kind(graph, label))
-            .transpose()
-            .map(Option::flatten)
-            .map_err(graph_error)
+        Ok(self
+            .graph_label_identity(graph, label)?
+            .map(|(_, kind)| kind))
     }
 
     /// Unobserved names for binding and restoration; row consumers use `read_graph_names`.

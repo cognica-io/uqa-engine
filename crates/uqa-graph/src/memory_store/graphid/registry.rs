@@ -120,13 +120,23 @@ pub(in crate::memory_store) fn label_kind(
     registry: &impl Registry,
     label: &str,
 ) -> Option<LabelKind> {
+    label_identity(registry, label).map(|(_, kind)| kind)
+}
+
+pub(in crate::memory_store) fn label_identity(
+    registry: &impl Registry,
+    label: &str,
+) -> Option<(u32, LabelKind)> {
     for kind in [LabelKind::Vertex, LabelKind::Edge] {
         if label == kind.default_label_name() {
-            return contains_label(registry, label).then_some(kind);
+            let id = kind.default_label_id();
+            return (!registry.dropped(id)).then_some((id, kind));
         }
     }
-    registry.label(label)?;
-    Some(registry.kind(label).unwrap_or(LabelKind::Vertex))
+    Some((
+        registry.label(label)?,
+        registry.kind(label).unwrap_or(LabelKind::Vertex),
+    ))
 }
 
 pub(in crate::memory_store) fn register_label<R: Registry>(

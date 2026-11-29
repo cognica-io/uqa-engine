@@ -117,10 +117,22 @@ fn recorded_label_oids<'a>(
 
 /// `pg_class.oid` of a label relation.
 pub fn label_relation_oid(catalog: &CatalogReadView, graph: &str, label: &GraphLabelInfo) -> i64 {
-    recorded_label_oids(catalog, graph, label).map_or_else(
-        || relation_oid("r", graph, &label.name),
-        |oids| i64::from(oids.relation.relation),
-    )
+    label_relation_oid_by_id(catalog, graph, &label.name, label.id)
+}
+
+pub(super) fn label_relation_oid_by_id(
+    catalog: &CatalogReadView,
+    graph: &str,
+    name: &str,
+    id: u32,
+) -> i64 {
+    catalog
+        .graph_catalog_oids(graph)
+        .and_then(|oids| oids.labels.get(&id))
+        .map_or_else(
+            || relation_oid("r", graph, name),
+            |oids| i64::from(oids.relation.relation),
+        )
 }
 
 /// `pg_class.oid` of the label relation named `label`, whose id the graph's label registry gives.
@@ -129,20 +141,10 @@ pub fn named_label_relation_oid(
     graph: &str,
     label: &str,
 ) -> Result<i64, SQLError> {
-    let entry = graph_catalog_entries(catalog)?
-        .into_iter()
-        .find(|entry| entry.name == graph);
-    Ok(entry
-        .and_then(|entry| {
-            entry
-                .labels
-                .into_iter()
-                .find(|candidate| candidate.name == label)
-        })
-        .map_or_else(
-            || relation_oid("r", graph, label),
-            |info| label_relation_oid(catalog, graph, &info),
-        ))
+    Ok(catalog.graph_label_identity(graph, label)?.map_or_else(
+        || relation_oid("r", graph, label),
+        |(id, _)| label_relation_oid_by_id(catalog, graph, label, id),
+    ))
 }
 
 /// `regclass` text of a label relation, quoted like `PostgreSQL` prints
@@ -181,7 +183,7 @@ pub fn build_ag_label(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLEr
                 ("kind", str_value(label.kind.as_char().to_string())),
                 (
                     "relation",
-                    str_value(label_relation_regclass(&entry.name, &label.name)),
+                    int_value(label_relation_oid(catalog, &entry.name, label)),
                 ),
                 ("seq_name", str_value(label_sequence_name(&label.name))),
             ]));

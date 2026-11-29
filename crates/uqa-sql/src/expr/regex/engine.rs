@@ -12,9 +12,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
 use uqa_core::memory::{MemoryError, Produced, ProductionControl, ProductionString, ProductionVec};
-use uqa_pg_regex::{
-    CompileFlags, MatchSpan, Regex, RegexCollation, RegexError, MAX_ALLOC_SIZE, REG_ESPACE,
-};
+use uqa_pg_regex::{CompileFlags, MatchSpan, Regex, RegexCollation, RegexError, REG_ESPACE};
 
 mod allowance;
 pub(super) use allowance::Allowance;
@@ -198,17 +196,7 @@ fn diagnostic(error: RegexError) -> SQLError {
 
 /// The size of the code point buffer `regexp.c` allocates for text of `length` bytes, one `pg_wchar` per byte and a terminator, which `palloc` rejects beyond `MaxAllocSize` before anything is converted.
 fn code_point_buffer_bytes(length: usize) -> Result<usize> {
-    let slots = length.saturating_add(1);
-    let bytes = slots.checked_mul(size_of::<u32>()).ok_or_else(|| {
-        diagnostic(RegexError::InvalidAllocationProduct(
-            slots,
-            size_of::<u32>(),
-        ))
-    })?;
-    if bytes > MAX_ALLOC_SIZE {
-        return Err(diagnostic(RegexError::InvalidAllocationSize(bytes)));
-    }
-    Ok(bytes)
+    uqa_pg_regex::code_point_buffer_bytes(length).map_err(diagnostic)
 }
 
 fn engine_error(error: RegexError, context: &str) -> SQLError {

@@ -173,7 +173,7 @@ fn assert_ag_graph_row(engine: &Engine) -> Value {
 fn assert_ag_label_rows(engine: &Engine, graphid: &Value) {
     let labels = exec(
         engine,
-        "SELECT l.name, l.graph, l.id, l.kind, l.relation, l.seq_name
+        "SELECT l.name, l.graph, l.id, l.kind, l.relation::text AS relation, l.seq_name
          FROM ag_catalog.ag_label AS l
          JOIN ag_catalog.ag_graph AS g ON g.graphid = l.graph
          WHERE g.name = 'catalog_shape'
@@ -766,7 +766,7 @@ fn alter_graph_follows_age(engine: &Engine) {
     assert_eq!(
         strings(
             engine,
-            "SELECT relation FROM ag_catalog.ag_label WHERE name = 'KNOWS'",
+            "SELECT relation::text AS relation FROM ag_catalog.ag_label WHERE name = 'KNOWS'",
             "relation"
         ),
         vec!["renamed.\"KNOWS\""]

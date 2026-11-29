@@ -50,11 +50,19 @@ impl<'a, G: GraphStore> CypherWriter<'a, G> {
         &mut self,
         query: &CypherQuery,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        self.execute_with_control(query, &uqa_core::memory::ProductionControl::uncontrolled())
+    }
+
+    pub fn execute_with_control(
+        &mut self,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
         WriteStatement {
             store: self.store,
             graph: &self.graph,
             params: &self.params,
-            patterns: PatternCache::default(),
+            patterns: PatternCache::new(control),
         }
         .execute(query)
     }

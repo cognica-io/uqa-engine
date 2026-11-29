@@ -100,6 +100,8 @@ pub enum CypherError {
     Unsupported(String),
     #[error("{0}")]
     TypeError(String),
+    #[error(transparent)]
+    Diagnostic(#[from] super::CypherDiagnostic),
     #[error("parse error: {0}")]
     Parse(String),
     #[error("relation \"{0}\" does not exist")]
@@ -114,7 +116,12 @@ pub enum CypherError {
 
 impl From<crate::cypher::parser::ParseError> for CypherError {
     fn from(err: crate::cypher::parser::ParseError) -> Self {
-        CypherError::Parse(err.to_string())
+        match err {
+            super::ParseError::Lex(super::LexError::StringLiteral { diagnostic, .. }) => {
+                Self::Diagnostic(diagnostic)
+            }
+            other => Self::Parse(other.to_string()),
+        }
     }
 }
 
@@ -133,6 +140,12 @@ impl From<crate::store::GraphStoreError> for CypherError {
             }
             other => Self::Storage(other.to_string()),
         }
+    }
+}
+
+impl From<uqa_core::ValueRetentionError> for CypherError {
+    fn from(error: uqa_core::ValueRetentionError) -> Self {
+        uqa_storage::StorageBackendError::backend("Cypher expression", error).into()
     }
 }
 
@@ -248,7 +261,15 @@ impl<'a, G: GraphStore> CypherExecutor<'a, G> {
         &self,
         query: &CypherQuery,
     ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
-        let patterns = PatternCache::default();
+        self.execute_with_control(query, &uqa_core::memory::ProductionControl::uncontrolled())
+    }
+
+    pub fn execute_with_control(
+        &self,
+        query: &CypherQuery,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Vec<String>, Vec<ResultRow>), CypherError> {
+        let patterns = PatternCache::new(control);
         StatementReader::new(self.store, self.graph, &self.params, &patterns).execute(query)
     }
 }

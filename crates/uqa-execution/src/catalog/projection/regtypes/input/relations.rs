@@ -14,7 +14,7 @@ use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege};
 use uqa_core::{memory::Produced, RelationIdentity, RelationName, RelationReference};
 use uqa_sql::catalog::resolution::{RelationLookupMode, RelationNameResolution};
 
-pub(super) fn resolve(
+pub(in crate::catalog::projection::regtypes) fn resolve(
     context: &CatalogContext<'_>,
     input: &str,
     control: &ProductionControl<'_>,
@@ -45,7 +45,9 @@ pub(super) fn resolve(
             ))
         }
     };
-    let catalog = context.catalog.refreshed_catalog_snapshot()?;
+    let catalog = context
+        .catalog
+        .bind_query_reads(context.catalog.refreshed_catalog_snapshot()?)?;
     let resolution = context
         .session
         .relation_name_resolution_with_control(control)?;
@@ -105,7 +107,7 @@ pub fn resolved_relation_dependency_with_control(
     .transpose()
 }
 
-fn find(
+pub(in crate::catalog::projection) fn find(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
     lookup_mode: RelationLookupMode,
@@ -132,7 +134,7 @@ fn find(
                 Err(error) => error.into(),
             }
         })?;
-        if let Some(oid) = at(catalog, schema, local, control)? {
+        if let Some(oid) = at(catalog, resolution, schema, local, control)? {
             return Ok(Some(oid));
         }
     } else if let Some(schema) = schema {
@@ -146,10 +148,10 @@ fn find(
         } else {
             uqa_sql::catalog::is_virtual_system_schema(schema)
                 || catalog.snapshot().definitions.schemas.contains_key(schema)
-                || catalog.contains_graph(schema)
+                || catalog.read_graph_exists(schema)?
         };
         if exists && permitted(catalog, resolution, schema, true, control)? {
-            if let Some(oid) = at(catalog, schema, local, control)? {
+            if let Some(oid) = at(catalog, resolution, schema, local, control)? {
                 return Ok(Some(oid));
             }
         }
@@ -174,7 +176,7 @@ fn find(
         {
             control.check()?;
             if permitted(catalog, resolution, schema, false, control)? {
-                if let Some(oid) = at(catalog, schema, local, control)? {
+                if let Some(oid) = at(catalog, resolution, schema, local, control)? {
                     return Ok(Some(oid));
                 }
             }
@@ -230,6 +232,7 @@ fn identity(
 
 fn at(
     catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
     schema: &str,
     name: &str,
     control: &ProductionControl<'_>,
@@ -266,27 +269,40 @@ fn at(
         ));
     }
     if let Some(index) = snapshot.definitions.catalog_indexes.get(&*identity) {
-        return uqa_sql::catalog::index::stored::catalog_object_identity(
+        if let Some(stored) = uqa_sql::catalog::index::stored::catalog_object_identity(
             index.definition_json.as_deref(),
         )
         .map_err(|error| formatted(format_args!("{error}"), control, SQLError::Internal))?
-        .map(|identity| Some(identity.oid))
-        .ok_or_else(|| {
-            formatted(
-                format_args!("index `{schema}.{name}` has no catalog identity"),
-                control,
-                SQLError::Internal,
-            )
-        });
+        {
+            return Ok(Some(stored.oid));
+        }
+        // Older catalog records derive their OID from the index relation's kind and name.
+        return crate::catalog::projection::pg_catalog::catalog_index_by_name(catalog, &identity)?
+            .map(|index| Some(index.oid()))
+            .ok_or_else(|| {
+                formatted(
+                    format_args!("index `{schema}.{name}` has no catalog identity"),
+                    control,
+                    SQLError::Internal,
+                )
+            });
     }
     let reference = RelationReference {
         schema: Some(RelationName::decoded(schema)),
         name: RelationName::decoded(name),
     }
     .render_with_control(control)?;
-    Ok(snapshot
-        .definitions
-        .composites
-        .get(reference.as_str())
-        .map(|composite| i64::from(composite.relation_oid)))
+    if let Some(composite) = snapshot.definitions.composites.get(reference.as_str()) {
+        return Ok(Some(i64::from(composite.relation_oid)));
+    }
+    if !catalog.contains_graph(schema)
+        && (schema == resolution.temporary_schema
+            || uqa_sql::catalog::is_virtual_system_schema(schema)
+            || snapshot.definitions.schemas.contains_key(schema))
+    {
+        return Ok(None);
+    }
+    Ok(catalog.graph_label_identity(schema, name)?.map(|(id, _)| {
+        crate::catalog::projection::ag_catalog::label_relation_oid_by_id(catalog, schema, name, id)
+    }))
 }

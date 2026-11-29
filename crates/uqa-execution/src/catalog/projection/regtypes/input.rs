@@ -11,7 +11,7 @@ use crate::catalog::{namespaces, CatalogReadView};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{ColumnType, SQLError};
 
-mod relations;
+pub(in crate::catalog::projection) mod relations;
 pub use relations::resolved_relation_dependency_with_control;
 mod routines;
 mod types;

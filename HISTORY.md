@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Cypher decodes AGE string escapes and evaluates `=~` with PostgreSQL advanced regular expressions under the `C` collation. Invalid escapes, patterns and operands preserve their SQL diagnostics.
+- Graph label relations resolve to their catalog OIDs through `ag_catalog.ag_label`, `to_regclass` and `regclass` casts, including quoted names and search-path shadowing.
+
 ## [0.7.0] - 2026-11-29
 
 This release adds online full and incremental backup for all four embedded storage backends, user-defined SQL ranges and default privileges. It also improves PostgreSQL 18 compatibility, query planning, cursor execution and search. Before the first open with 0.7.0, close all processes using a persistent database and retain a consistent pre-upgrade copy. [Upgrade from 0.6.3](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/10-upgrading.md#070) · [Backup and restore](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/03-cli.md#back-up-and-restore-a-database)

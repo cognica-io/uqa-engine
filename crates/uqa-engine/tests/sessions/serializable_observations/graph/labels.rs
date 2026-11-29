@@ -96,6 +96,11 @@ fn graph_label_definitions_preserve_points_lists_and_no_op_decisions_across_the_
         ("point", "other", false),
         ("point", "counters", false),
         ("point", "remove", true),
+        ("regclass", "remove", true),
+        ("regclass", "other", false),
+        ("regclass", "counters", false),
+        ("regclass absent", "create", true),
+        ("regclass absent", "kind", false),
         ("absent", "create", true),
         ("absent", "kind", false),
         ("list", "create", true),
@@ -119,6 +124,12 @@ fn graph_label_definitions_preserve_points_lists_and_no_op_decisions_across_the_
             a.begin();
             b.begin();
             match read {
+                "regclass" => {
+                    a.sql(r#"SELECT 'g."P"'::regclass::oid"#);
+                }
+                "regclass absent" => {
+                    a.sql("SELECT to_regclass('g.new')");
+                }
                 "point" | "absent" | "default" => {
                     let label = match read {
                         "point" => "P",

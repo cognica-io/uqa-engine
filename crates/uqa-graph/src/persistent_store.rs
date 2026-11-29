@@ -374,8 +374,19 @@ impl PersistentGraphStore {
         graph: &str,
         label: &str,
     ) -> GraphStoreResult<Option<LabelKind>> {
+        Ok(self
+            .graph_label_identity(graph, label)?
+            .map(|(_, kind)| kind))
+    }
+
+    /// The registered id and kind, observing only the selected label definition.
+    pub fn graph_label_identity(
+        &self,
+        graph: &str,
+        label: &str,
+    ) -> GraphStoreResult<Option<(u32, LabelKind)>> {
         self.observe_labels(graph, Some(label))?;
-        Ok(self.restored_registry(graph)?.label_kind(label))
+        Ok(self.restored_registry(graph)?.label_identity(label))
     }
 
     pub fn import_label_registry(

@@ -21,7 +21,7 @@ fn bound_start_vertex_does_not_enumerate_unrelated_vertices() {
     store.create_graph("g").unwrap();
     store.add_vertex(vertex, "g").unwrap();
     let params = BTreeMap::new();
-    let patterns = PatternCache::default();
+    let patterns = PatternCache::new(&uqa_core::memory::ProductionControl::uncontrolled());
     let measure = |store: &MemoryGraphStore| {
         let reader = StatementReader::new(store, "g", &params, &patterns);
         allocation_counter::measure(|| {

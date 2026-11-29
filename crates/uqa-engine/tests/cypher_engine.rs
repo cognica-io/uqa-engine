@@ -284,3 +284,62 @@ fn delete_removes_node() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("name"), Some(&Value::Str("b".into())));
 }
+
+#[test]
+fn sql_cypher_preserves_age_string_diagnostics_during_reads_and_writes() {
+    let engine = Engine::new();
+    engine.sql("SELECT create_graph('literals')", &[]).unwrap();
+    for (begin, query) in [
+        ("BEGIN READ ONLY", r"RETURN '\u4Z'"),
+        ("BEGIN", r#"CREATE (n {name: "\u4Z"})"#),
+    ] {
+        engine.sql(begin, &[]).unwrap();
+        let delimiter = "$$";
+        let sql = format!(
+            "SELECT * FROM cypher('literals', {delimiter}{query}{delimiter}) AS (v agtype)"
+        );
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22025"));
+        assert!(
+            matches!(error.primary(), uqa_sql::SQLError::Diagnostic { message, detail: None, hint: Some(hint), .. }
+            if message == r#"invalid Unicode escape sequence at or near "\u4""#
+                && hint == r"Unicode escape sequences must be \uXXXX or \UXXXXXXXX.")
+        );
+        engine.sql("ROLLBACK", &[]).unwrap();
+    }
+}
+
+#[test]
+fn cypher_regex_uses_the_same_engine_for_sql_reads_and_graph_writes() {
+    let engine = Engine::new();
+    engine.sql("SELECT create_graph('patterns')", &[]).unwrap();
+    let sql = r"SELECT * FROM cypher('patterns', $$ RETURN 'aa' =~ '(a)\\1', '\u00e9' =~ '[[:alpha:]]', '\u00e9' =~ 'é' $$) AS (backref bool, ascii bool, literal bool)";
+    let result = engine.sql(sql, &[]).unwrap();
+    for (column, expected) in [("backref", true), ("ascii", false), ("literal", true)] {
+        assert_eq!(result.rows[0][column], Value::Bool(expected));
+    }
+    for (query, state, primary) in [
+        (
+            "RETURN [1] =~ 'a'",
+            "22023",
+            "agtype string values expected",
+        ),
+        (
+            "CREATE (:Person) RETURN 'a' =~ '('",
+            "2201B",
+            "invalid regular expression: parentheses () not balanced",
+        ),
+    ] {
+        let delimiter = "$$";
+        let sql = format!(
+            "SELECT * FROM cypher('patterns', {delimiter}{query}{delimiter}) AS (r agtype)"
+        );
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state));
+        assert_eq!(error.to_string(), primary);
+    }
+    let (_, rows) = engine
+        .run_cypher("patterns", "MATCH (n) RETURN n", BTreeMap::new())
+        .unwrap();
+    assert!(rows.is_empty());
+}
