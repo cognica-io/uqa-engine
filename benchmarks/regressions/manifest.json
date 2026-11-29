@@ -23573,13 +23573,16 @@
       "package": "uqa-engine",
       "kind": "test",
       "test": "sqlite_kv_text_upserts_publish_atomic_snapshots",
-      "cases": 1,
+      "cases": 4,
       "source": "crates/uqa-engine/tests/transaction_lifecycle/text_commit.rs",
       "capability": "Text commit visibility",
       "workload": "sqlite_kv explicit GIN/unindexed tables with 64/4096 distinct terms per row; unchanged/single/four-value writes and independent readers.",
       "invariant": "Readers observe complete before/after values, fixed snapshots retain old values, search matches the committed rows, and rollback/reopen preserve results. Timings remain diagnostic.",
       "case_names": [
-        ""
+        "case_1_terms_64_unindexed",
+        "case_2_terms_64_gin",
+        "case_3_terms_4096_unindexed",
+        "case_4_terms_4096_gin"
       ]
     },
     {

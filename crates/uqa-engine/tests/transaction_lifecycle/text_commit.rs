@@ -91,14 +91,24 @@ fn open(path: &Path, backend: &str, allowance: usize) -> Engine {
     .unwrap()
 }
 
+const SMALL_TEXT: (usize, usize) = (32 << 20, 64);
+const LARGE_TEXT: (usize, usize) = (8 << 20, 4096);
+
 #[test]
 fn native_text_upserts_publish_atomic_snapshots() {
     check("native");
 }
 
-#[test]
-fn sqlite_kv_text_upserts_publish_atomic_snapshots() {
-    check("kv");
+#[rstest::rstest]
+#[case::terms_64_unindexed(SMALL_TEXT, false)]
+#[case::terms_64_gin(SMALL_TEXT, true)]
+#[case::terms_4096_unindexed(LARGE_TEXT, false)]
+#[case::terms_4096_gin(LARGE_TEXT, true)]
+fn sqlite_kv_text_upserts_publish_atomic_snapshots(
+    #[case] text: (usize, usize),
+    #[case] indexed: bool,
+) {
+    check_fixture("kv", text, indexed);
 }
 
 #[test]
@@ -144,79 +154,83 @@ fn initialize(writer: &Engine, indexed: bool, terms: usize) -> Vec<String> {
 }
 
 fn check(backend: &str) {
-    for (allowance, terms) in [(32 << 20, 64), (8 << 20, 4096)] {
+    for text in [SMALL_TEXT, LARGE_TEXT] {
         for indexed in [false, true] {
-            let directory = tempfile::tempdir().unwrap();
-            let path = directory.path().join("text.db");
-            let writer = open(&path, backend, allowance);
-            let originals = initialize(&writer, indexed, terms);
-            for changed in [0, 1, 4] {
-                let before = bodies(&writer);
-                let retained = (backend != "memory").then(|| {
-                    let retained = writer.new_session().unwrap();
-                    retained
-                        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
-                        .unwrap();
-                    assert_eq!(bodies(&retained), before);
-                    retained
-                });
-                let mut after = before.clone();
-                writer.begin().unwrap();
-                let statement = Instant::now();
-                for id in 1..=changed.max(1) {
-                    let original = &originals[(id - 1) as usize];
-                    let value = if changed == 0 {
-                        original.clone()
-                    } else {
-                        format!("{original} updated{changed}")
-                    };
-                    save(&writer, id, &value);
-                    after[(id - 1) as usize] = Value::Str(value);
-                }
-                let statement_elapsed = statement.elapsed();
-                let (commit_elapsed, reader_elapsed) = if backend == "memory" {
-                    let commit = Instant::now();
-                    writer.commit().unwrap();
-                    (commit.elapsed(), None)
-                } else {
-                    let (commit, reader) = commit_with_reader(&writer, &before, &after);
-                    (commit, Some(reader))
-                };
-                eprintln!("backend={backend} terms={terms} indexed={indexed} changed={changed} statement={statement_elapsed:?} commit={commit_elapsed:?} reader={reader_elapsed:?}");
-                assert_eq!(bodies(&writer), after);
-                if let Some(retained) = retained {
-                    assert_eq!(bodies(&retained), before);
-                    retained.commit().unwrap();
-                    assert_eq!(bodies(&retained), after);
-                }
-                if indexed {
-                    let result = writer
-                        .sql(
-                            "SELECT count(*) AS n FROM preferences WHERE text_match(body, $1)",
-                            &[SQLParam::scalar(Value::Str(format!("updated{changed}")))],
-                        )
-                        .unwrap();
-                    assert_eq!(result.rows[0]["n"], Value::Int(changed));
-                }
-            }
-            let committed = bodies(&writer);
-            writer.begin().unwrap();
-            save(&writer, 1, "discarded");
-            writer.rollback().unwrap();
-            assert_eq!(bodies(&writer), committed);
-            writer.close().unwrap();
-            drop(writer);
-            if backend == "memory" {
-                continue;
-            }
-            let reopened = open(&path, backend, allowance);
-            assert_eq!(
-                bodies(&reopened),
-                originals
-                    .iter()
-                    .map(|original| Value::Str(format!("{original} updated4")))
-                    .collect::<Vec<_>>()
-            );
+            check_fixture(backend, text, indexed);
         }
     }
+}
+
+fn check_fixture(backend: &str, (allowance, terms): (usize, usize), indexed: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("text.db");
+    let writer = open(&path, backend, allowance);
+    let originals = initialize(&writer, indexed, terms);
+    for changed in [0, 1, 4] {
+        let before = bodies(&writer);
+        let retained = (backend != "memory").then(|| {
+            let retained = writer.new_session().unwrap();
+            retained
+                .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+                .unwrap();
+            assert_eq!(bodies(&retained), before);
+            retained
+        });
+        let mut after = before.clone();
+        writer.begin().unwrap();
+        let statement = Instant::now();
+        for id in 1..=changed.max(1) {
+            let original = &originals[(id - 1) as usize];
+            let value = if changed == 0 {
+                original.clone()
+            } else {
+                format!("{original} updated{changed}")
+            };
+            save(&writer, id, &value);
+            after[(id - 1) as usize] = Value::Str(value);
+        }
+        let statement_elapsed = statement.elapsed();
+        let (commit_elapsed, reader_elapsed) = if backend == "memory" {
+            let commit = Instant::now();
+            writer.commit().unwrap();
+            (commit.elapsed(), None)
+        } else {
+            let (commit, reader) = commit_with_reader(&writer, &before, &after);
+            (commit, Some(reader))
+        };
+        eprintln!("backend={backend} terms={terms} indexed={indexed} changed={changed} statement={statement_elapsed:?} commit={commit_elapsed:?} reader={reader_elapsed:?}");
+        assert_eq!(bodies(&writer), after);
+        if let Some(retained) = retained {
+            assert_eq!(bodies(&retained), before);
+            retained.commit().unwrap();
+            assert_eq!(bodies(&retained), after);
+        }
+        if indexed {
+            let result = writer
+                .sql(
+                    "SELECT count(*) AS n FROM preferences WHERE text_match(body, $1)",
+                    &[SQLParam::scalar(Value::Str(format!("updated{changed}")))],
+                )
+                .unwrap();
+            assert_eq!(result.rows[0]["n"], Value::Int(changed));
+        }
+    }
+    let committed = bodies(&writer);
+    writer.begin().unwrap();
+    save(&writer, 1, "discarded");
+    writer.rollback().unwrap();
+    assert_eq!(bodies(&writer), committed);
+    writer.close().unwrap();
+    drop(writer);
+    if backend == "memory" {
+        return;
+    }
+    let reopened = open(&path, backend, allowance);
+    assert_eq!(
+        bodies(&reopened),
+        originals
+            .iter()
+            .map(|original| Value::Str(format!("{original} updated4")))
+            .collect::<Vec<_>>()
+    );
 }
