@@ -313,7 +313,7 @@ fn sql_cypher_preserves_age_string_diagnostics_during_reads_and_writes() {
 fn cypher_regex_uses_the_same_engine_for_sql_reads_and_graph_writes() {
     let engine = Engine::new();
     engine.sql("SELECT create_graph('patterns')", &[]).unwrap();
-    let sql = r#"SELECT * FROM cypher('patterns', $$ RETURN 'aa' =~ '(a)\\1', '\u00e9' =~ '[[:alpha:]]', '\u00e9' =~ 'é' $$) AS (backref bool, ascii bool, literal bool)"#;
+    let sql = r"SELECT * FROM cypher('patterns', $$ RETURN 'aa' =~ '(a)\\1', '\u00e9' =~ '[[:alpha:]]', '\u00e9' =~ 'é' $$) AS (backref bool, ascii bool, literal bool)";
     let result = engine.sql(sql, &[]).unwrap();
     for (column, expected) in [("backref", true), ("ascii", false), ("literal", true)] {
         assert_eq!(result.rows[0][column], Value::Bool(expected));
