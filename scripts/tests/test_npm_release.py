@@ -83,6 +83,13 @@ class NPMReleaseArchiveTest(unittest.TestCase):
     def use_legacy_source(self) -> None:
         self.source = self.directory / "legacy-source"
         self.manifest = json.loads(json.dumps(self.manifest))
+        # This fixture models the last release with the original license and macOS Intel packages.
+        self.version = "0.6.1"
+        self.members["index.js"] = self.members["index.js"].replace(
+            self.manifest["version"].encode(), self.version.encode()
+        )
+        self.manifest["version"] = self.version
+        self.archive = self.directory / NPM_RELEASE.tarball_filename(NPM_RELEASE.ROOT_PACKAGE, self.version)
         self.manifest["license"] = "AGPL-3.0-only"
         self.manifest["napi"]["targets"] = [platform.triple for platform in NPM_RELEASE.LEGACY_PLATFORMS]
         self.packed_manifest["optionalDependencies"] = {
@@ -111,28 +118,29 @@ class NPMReleaseArchiveTest(unittest.TestCase):
         self.write_archive(self.archive, self.members)
         with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "optionalDependencies"):
             NPM_RELEASE.validate_archives([self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,), self.source)
-        self.manifest["version"] = "0.6.4"
+        self.assertEqual(NPM_RELEASE.source_platforms({**self.manifest, "version": "0.6.3"}),
+                         NPM_RELEASE.LEGACY_PLATFORMS)
         with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "napi targets"):
-            NPM_RELEASE.source_platforms(self.manifest)
+            NPM_RELEASE.source_platforms({**self.manifest, "version": "0.6.4"})
 
     def test_archive_validation_uses_the_selected_release_license(self) -> None:
-        self.write_archive(self.archive, self.members)
-        expected = {NPM_RELEASE.ROOT_PACKAGE: self.archive}
-        self.assertEqual(NPM_RELEASE.validate_archives(
-            [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,)), expected)
+        self.assert_archive_requires_source_license("AGPL-3.0-only")
         self.use_legacy_source()
-        with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "license"):
-            NPM_RELEASE.validate_archives(
-                [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,), self.source)
-        self.write_archive(self.archive, self.members)
-        self.assertEqual(NPM_RELEASE.validate_archives(
-            [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,), self.source), expected)
-        with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "license"):
-            NPM_RELEASE.validate_archives(
-                [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,))
+        self.assert_archive_requires_source_license("Apache-2.0")
         with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "npm source version"):
             NPM_RELEASE.validate_archives(
                 [self.archive], "99.0.0", (NPM_RELEASE.ROOT_PACKAGE,), self.source)
+
+    def assert_archive_requires_source_license(self, other_license: str) -> None:
+        self.write_archive(self.archive, self.members)
+        self.assertEqual(NPM_RELEASE.validate_archives(
+            [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,), self.source),
+            {NPM_RELEASE.ROOT_PACKAGE: self.archive})
+        wrong_manifest = {**self.packed_manifest, "license": other_license}
+        self.write_archive(self.archive, {**self.members, "package.json": json.dumps(wrong_manifest).encode()})
+        with self.assertRaisesRegex(NPM_RELEASE.ReleaseError, "license"):
+            NPM_RELEASE.validate_archives(
+                [self.archive], self.version, (NPM_RELEASE.ROOT_PACKAGE,), self.source)
 
     def test_legacy_archives_require_original_license_and_exception_bytes(self) -> None:
         self.use_legacy_source()

@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+This release adds online full and incremental backup for all four embedded storage backends, user-defined SQL ranges and default privileges. It also improves PostgreSQL 18 compatibility, query planning, cursor execution and search. Before the first open with 0.7.0, close all processes using a persistent database and retain a consistent pre-upgrade copy. [Upgrade from 0.6.3](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/10-upgrading.md#070) · [Backup and restore](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/03-cli.md#back-up-and-restore-a-database)
+
 ### Changed
 
 - Planner output pruning now charges the temporary typed expressions it creates for unused columns against the planning memory limit, including when the caller supplies the query plan. Pruning keeps the table and column privileges required by scalar subqueries in those outputs. A materialized CTE referenced only by a discarded output still reports planning-time errors. Its rows are read only when a surviving expression needs them.
@@ -430,6 +434,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Group C binding qualification into six Linux/macOS jobs instead of twenty-two, reusing Cargo dependencies while retaining all nine feature configurations per platform, both native sanitizer configurations and all four storage providers. On Linux the ordinary configurations share a Cargo target directory, and each native sanitizer configuration has its own 120-minute job.
 - Keep self-hosted macOS Rust toolchains private to each worker and execute complete workspace and deterministic performance suites on their build workers, eliminating repeated test-archive downloads while retaining the full test selection and result artifacts.
 
+- Share immutable stored-model catalog roots across transaction snapshots and memory captures. Captures admit cached model footprints without visiting layers or copying weights; detached image handles retain only their selected model after catalog closure, under the original memory allowance and cancellation.
+- Share immutable scoring-parameter catalog roots across transaction snapshots and memory captures. Capture admits the complete retained footprint without copying the catalog; later updates preserve unrelated encoded payloads and exact rollback state.
+- Qualify dependent PR stacks once after integration into a candidate targeting main. Intermediate stacked PRs no longer start duplicate platform matrices; existing validation commands and acceptance bounds remain unchanged.
+
 ### Added
 
 - SQL clients can create a named range with `CREATE TYPE ... AS RANGE`. Its constructors, array types and explicit range-to-multirange cast share the declaration’s transaction.
@@ -655,12 +663,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Share immutable stored-model owners across Engine catalog generations so publishing another model does not copy previously retained weights. Owned model results and transaction rollback keep their existing behavior.
 - Validate stored deep models through borrowed layer views shared with runtime construction, avoiding complete weight copies while preserving shape checks and semantic diagnostics.
 - Release snapshot-retention memory when the last handle using its allowance is dropped, including during concurrent capture or reclamation. Independent sessions retain their own lease charges, so background maintenance cannot keep a completed query's allowance occupied.
-
-### Changed
-
-- Share immutable stored-model catalog roots across transaction snapshots and memory captures. Captures admit cached model footprints without visiting layers or copying weights; detached image handles retain only their selected model after catalog closure, under the original memory allowance and cancellation.
-- Share immutable scoring-parameter catalog roots across transaction snapshots and memory captures. Capture admits the complete retained footprint without copying the catalog; later updates preserve unrelated encoded payloads and exact rollback state.
-- Qualify dependent PR stacks once after integration into a candidate targeting main. Intermediate stacked PRs no longer start duplicate platform matrices; existing validation commands and acceptance bounds remain unchanged.
 
 ### Security
 
