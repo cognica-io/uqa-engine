@@ -247,22 +247,34 @@ class PythonPublicationSelectionTest(unittest.TestCase):
 class PythonRegistryInventoryTest(unittest.TestCase):
     def test_reconciliation_requires_the_exact_existing_file_hashes(self):
         source = (ROOT / ".github/workflows/pypi.yml").read_text()
-        step = source.split("      - name: Check whether PyPI already has this exact release\n", 1)[1]
+        job = source.split("\n  publish:\n", 1)[1].split("\n  record:\n", 1)[0]
+        settings, steps = job.split("    steps:\n", 1)
+        self.assertIn("    environment:\n      name: pypi\n", settings)
+        self.assertNotIn("\n    if:", settings)
+        step, upload = steps.split("      - name: Publish the Python distributions to PyPI\n", 1)
+        self.assertIn("        if: ${{ steps.pypi.outputs.publish == 'true' }}\n", upload)
+        step = step.split("      - name: Check whether PyPI already has this exact release\n", 1)[1]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("\n      - ", 1)[0])
         files = {"first.whl": b"first verified wheel", "second.whl": b"second verified wheel"}
         exact = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-        cases = ((exact, True), ({"first.whl": exact["first.whl"]}, False),
-                 ({**exact, "unexpected.whl": "f" * 64}, False),
-                 ({**exact, "first.whl": "0" * 64}, False))
-        for remote, valid in cases:
-            with self.subTest(remote=remote), tempfile.TemporaryDirectory() as temporary:
+        cases = ((200, exact, "false"), (404, {}, "true"), (503, {}, None),
+                 (200, {"first.whl": exact["first.whl"]}, None),
+                 (200, {**exact, "unexpected.whl": "f" * 64}, None),
+                 (200, {**exact, "first.whl": "0" * 64}, None))
+        for status, remote, publish in cases:
+            with self.subTest(status=status, remote=remote), tempfile.TemporaryDirectory() as temporary:
                 root = pathlib.Path(temporary)
                 (root / "dist").mkdir()
                 for name, data in files.items():
                     (root / "dist" / name).write_bytes(data)
                 (root / "sitecustomize.py").write_text(textwrap.dedent("""\
-                    import io, os, urllib.request
-                    urllib.request.urlopen = lambda request: io.BytesIO(os.environ['UQA_PYPI_RESPONSE'].encode())
+                    import io, json, os, urllib.error, urllib.request
+                    def urlopen(request):
+                        status, body = json.loads(os.environ["UQA_PYPI_RESPONSE"])
+                        if status != 200:
+                            raise urllib.error.HTTPError(request.full_url, status, "registry error", {}, None)
+                        return io.BytesIO(json.dumps(body).encode())
+                    urllib.request.urlopen = urlopen
                     """))
                 output = root / "output"
                 response = {"urls": [{"filename": name, "digests": {"sha256": digest}}
@@ -271,14 +283,15 @@ class PythonRegistryInventoryTest(unittest.TestCase):
                     ["bash", "-e"], input=script, text=True, capture_output=True,
                     cwd=root, check=False,
                     env={**os.environ, "PYTHONPATH": str(root), "RELEASE_TAG": "v0.0.1",
-                         "GITHUB_OUTPUT": str(output), "UQA_PYPI_RESPONSE": json.dumps(response)},
+                         "GITHUB_OUTPUT": str(output), "UQA_PYPI_RESPONSE": json.dumps([status, response])},
                 )
-                if valid:
+                if publish is not None:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual(output.read_text(), "publish=false\n")
+                    self.assertEqual(output.read_text(), f"publish={publish}\n")
                 else:
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("different release inventory", result.stderr)
+                    error = "different release inventory" if status == 200 else f"HTTP Error {status}"
+                    self.assertIn(error, result.stderr)
                     self.assertFalse(output.exists())
 
 
