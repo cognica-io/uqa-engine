@@ -109,7 +109,7 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
         table,
         qualifier,
         source,
-        columns,
+        &columns,
         projected,
         metadata,
         table_oid,

@@ -10,6 +10,7 @@ use super::{
     document_store_read_error, document_store_write_error, Arc, BTreeMap, DocId, Document, Engine,
     FieldName, SQLError, TableState, Value,
 };
+use uqa_execution::query::document_projection::TableDocumentProjection;
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
 
 enum CommandOverlayDocument {
@@ -247,49 +248,24 @@ impl Engine {
             .collect())
     }
 
+    pub(crate) fn bind_query_document_projection(
+        &self,
+        table: &str,
+    ) -> Result<TableDocumentProjection, SQLError> {
+        let table_state = self.require_query_table(table)?;
+        let columns = table_state.columns.snapshot();
+        let changes = self.command_overlay_changes(table)?;
+        Ok(TableDocumentProjection::new(table_state, columns, changes))
+    }
+
     pub(crate) fn get_query_document_fields_multi(
         &self,
         table: &str,
         doc_ids: &[DocId],
         fields: &[&str],
     ) -> Result<BTreeMap<DocId, Vec<Value>>, SQLError> {
-        let table_state = self.require_query_table(table)?;
-        let columns = table_state.columns.read().clone();
-        let changes = self.command_overlay_changes(table)?;
-        let changes_error =
-            |error| document_store_read_error("read private document projection", &error);
-        let mut persisted_ids = Vec::with_capacity(doc_ids.len());
-        let mut private_ids = Vec::new();
-        for id in doc_ids.iter().copied() {
-            match changes
-                .as_ref()
-                .map(|changes| changes.change_presence(id))
-                .transpose()
-                .map_err(changes_error)?
-                .flatten()
-            {
-                None => persisted_ids.push(id),
-                Some(true) => private_ids.push(id),
-                Some(false) => {}
-            }
-        }
-        let mut projected = uqa_execution::query::document_projection::read_document_projection(
-            &**table_state.document_store.read(),
-            &persisted_ids,
-            fields,
-            &columns,
-        )?;
-        if let Some(changes) = changes {
-            projected.extend(
-                uqa_execution::query::document_projection::read_document_projection(
-                    &changes,
-                    &private_ids,
-                    fields,
-                    &columns,
-                )?,
-            );
-        }
-        Ok(projected)
+        self.bind_query_document_projection(table)?
+            .read_fields(doc_ids, fields)
     }
 
     pub(crate) fn get_document_fields(

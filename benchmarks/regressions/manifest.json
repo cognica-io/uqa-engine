@@ -5417,6 +5417,19 @@
       ]
     },
     {
+      "package": "uqa-storage",
+      "kind": "lib",
+      "test": "singleton_requests_skip_unrelated_spill_readers_before_resuming_ordered_reads",
+      "cases": 1,
+      "source": "crates/uqa-storage/src/mvcc/overlay/tests/selection.rs",
+      "capability": "MVCC private point reads",
+      "workload": "Request an absent key and a resident replacement individually on a view with 4,096 spilled entries, then read a tombstone, committed value and earlier private value.",
+      "invariant": "The first request and its duplicate read zero spilled entries, blocks and values for either key. Later requests preserve caller order and visibility under a 32 KiB read allowance.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
       "test": "bulk_postings_read_source_metadata_in_batches_and_share_the_field_revision",
@@ -9490,6 +9503,19 @@
         "case_1_sqlite",
         "case_2_sqlite_kv",
         "case_3_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "scalar_mutation_qualifies_rows_without_probing_the_catalog_for_each_identity",
+      "cases": 1,
+      "source": "crates/uqa-engine/src/open/tests/session_stores.rs",
+      "capability": "Bounded catalog lookups during mutation qualification",
+      "workload": "Run a DELETE with a nonmatching scalar predicate over 8 and 256 rows in one repeatable-read transaction.",
+      "invariant": "Both statements delete zero rows and the larger scan performs no additional catalog version probes.",
+      "case_names": [
+        ""
       ]
     },
     {

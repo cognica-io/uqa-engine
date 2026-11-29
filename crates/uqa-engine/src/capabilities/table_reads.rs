@@ -253,6 +253,17 @@ impl uqa_execution::query::block::context::QueryDocumentRead for Engine {
     ) -> Result<std::collections::BTreeMap<uqa_core::DocId, Vec<uqa_core::Value>>, SQLError> {
         self.get_query_document_fields_multi(table, ids, fields)
     }
+    fn bind_document_fields<'a>(
+        &'a self,
+        table: &'a str,
+        columns: &'a [String],
+    ) -> Result<uqa_execution::query::block::context::DocumentFieldReader<'a>, SQLError> {
+        let projection = self.bind_query_document_projection(table)?;
+        let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
+        Ok(Box::new(move |id| {
+            Ok(projection.read_fields(&[id], &fields)?.remove(&id))
+        }))
+    }
     fn column_definitions(
         &self,
         table: &str,

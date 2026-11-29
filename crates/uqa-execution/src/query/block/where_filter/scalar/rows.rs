@@ -7,7 +7,7 @@
 //! Reuse selected document projections while merging base and private identities through the shared bounded cursor.
 
 use super::{DocId, SQLError, SourceContext};
-use crate::query::block::context::QueryDocumentRead;
+use crate::query::block::context::{DocumentFieldReader, QueryDocumentRead};
 use crate::query::document_changes::{DocumentChanges, VisibleDocumentIds};
 use crate::query::table_read::TableRead;
 use crate::serializable::SerializableScan;
@@ -28,7 +28,8 @@ pub(super) struct ScalarRows<'a> {
     after: Option<DocId>,
     page: BudgetedVec<DocId>,
     position: usize,
-    columns: Vec<String>,
+    columns: &'a [String],
+    fields: Option<DocumentFieldReader<'a>>,
     projected: bool,
     metadata: bool,
     table_oid: Option<Value>,
@@ -45,7 +46,7 @@ impl<'a> ScalarRows<'a> {
         table: &'a str,
         qualifier: &str,
         source: Arc<dyn TableRead>,
-        columns: Vec<String>,
+        columns: &'a [String],
         projected: bool,
         metadata: bool,
         table_oid: Option<Value>,
@@ -77,6 +78,7 @@ impl<'a> ScalarRows<'a> {
             after: None,
             position: 0,
             columns,
+            fields: None,
             projected,
             metadata,
             table_oid,
@@ -130,16 +132,19 @@ impl<'a> ScalarRows<'a> {
         Ok(id)
     }
 
-    fn row(&self, id: DocId) -> Result<crate::PhysicalRow, SQLError> {
+    fn row(&mut self, id: DocId) -> Result<crate::PhysicalRow, SQLError> {
         let mut values = if self.projected {
             if self.columns.is_empty() {
                 Vec::new()
             } else {
-                let fields = self.columns.iter().map(String::as_str).collect::<Vec<_>>();
-                self.documents
-                    .document_fields(self.table, &[id], &fields)?
-                    .remove(&id)
-                    .ok_or_else(|| self.disappeared(id))?
+                let reader = match &mut self.fields {
+                    Some(reader) => reader,
+                    None => self.fields.insert(
+                        self.documents
+                            .bind_document_fields(self.table, self.columns)?,
+                    ),
+                };
+                reader(id)?.ok_or_else(|| self.disappeared(id))?
             }
         } else {
             let document = self
