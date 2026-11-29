@@ -22,6 +22,10 @@ pub(in crate::vector_index) struct VectorIdentity {
 }
 
 impl VectorIdentity {
+    pub(in crate::vector_index) fn owner(&self) -> NativeRecordOwner {
+        self.owner
+    }
+
     /// The provider must prove that this exact staged view committed immediately after its base sequence, without an intervening commit or later session mutation.
     pub(in crate::vector_index) fn after_uncontended_commit(
         mut self,

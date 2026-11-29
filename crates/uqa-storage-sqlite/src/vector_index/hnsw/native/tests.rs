@@ -100,8 +100,8 @@ fn sequential_native_hnsw_mutations_do_not_restore_the_entire_graph(
         assert_eq!(graph(&index).count().unwrap(), 2);
         assert_eq!(
             loading::RESTORED_GRAPHS.get(),
-            1,
-            "rollback must restore the original graph"
+            0,
+            "rollback must reuse the original validated committed graph"
         );
     }
 }

@@ -32,7 +32,9 @@ impl ManagedConnection {
         let pending = logical.native.and_then(|database| {
             self.pool
                 .hnsw_graphs
-                .prepare_commit(|| NativeSnapshot::capture(logical, database))
+                .prepare_commit(&self.session.affinity, || {
+                    NativeSnapshot::capture(logical, database)
+                })
                 .ok()
                 .flatten()
         });

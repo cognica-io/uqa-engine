@@ -64,7 +64,10 @@ impl VectorIndex for SQLiteHNSWIndex {
     }
 
     fn snapshot(&self) -> StorageBackendResult<Arc<dyn VectorIndex>> {
-        if let Some(snapshot) = self.native_snapshot()? {
+        if let Some(mut snapshot) = self.native_snapshot()? {
+            if self.persistent.retained.is_none() {
+                snapshot.graph = self.graph.retained();
+            }
             // The retained native view already fixes canonical vectors and graph records. Loading the graph here would hydrate every captured index, including indexes the query never searches.
             match snapshot.load_meta()? {
                 Some((dimensions, params, _, _)) => {

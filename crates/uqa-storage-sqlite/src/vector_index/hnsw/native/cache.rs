@@ -8,7 +8,7 @@
 
 use uqa_storage::{hnsw_index::HNSWIndex, ReadOnlySnapshot};
 
-use super::super::{CachedGraph, GraphIdentity as CacheIdentity, NATIVE_GRAPH_FAMILIES};
+use super::super::{CachedGraph, GraphData, GraphIdentity as CacheIdentity, NATIVE_GRAPH_FAMILIES};
 use super::{load_meta, loading, SQLiteHNSWIndex};
 use crate::vector_index::native::NativeVectorRead;
 use crate::Result;
@@ -35,10 +35,12 @@ impl SQLiteHNSWIndex {
             Some(CachedGraph {
                 revision,
                 identity: CacheIdentity::Native(identity),
-                graph: ReadOnlySnapshot::from_budgeted(candidate).ok()?,
+                graph: GraphData::native(candidate).ok()?,
+                native_boundary: committed,
             })
         })();
         *self.graph.write() = retained;
+        self.graph.publish_committed();
     }
 
     pub(in crate::vector_index::hnsw) fn cached_native_graph(
@@ -60,20 +62,37 @@ impl SQLiteHNSWIndex {
                 return Ok(Some(
                     cached
                         .graph
-                        .clone()
+                        .reader()
                         .with_vector_read_control(&read.snapshot.control)?,
                 ));
             }
         }
-        let graph = ReadOnlySnapshot::from_budgeted(loading::load_graph(read, meta)?)?;
+        if let Some(cached) = self.graph.committed() {
+            if matches!(&cached.identity, CacheIdentity::Native(view) if view == &identity) {
+                let reader = cached
+                    .graph
+                    .reader()
+                    .with_vector_read_control(&read.snapshot.control)?;
+                *self.graph.write() = Some(cached);
+                return Ok(Some(reader));
+            }
+        }
+        let graph = GraphData::native(loading::load_graph(read, meta)?)?;
         let reader = graph
-            .clone()
+            .reader()
             .with_vector_read_control(&read.snapshot.control)?;
         *self.graph.write() = Some(CachedGraph {
             revision: meta.3,
             identity: CacheIdentity::Native(identity),
             graph,
+            native_boundary: read
+                .snapshot
+                .view
+                .private_revision()
+                .is_none()
+                .then_some(read.snapshot.view.sequence()),
         });
+        self.graph.publish_committed();
         Ok(Some(reader))
     }
 }

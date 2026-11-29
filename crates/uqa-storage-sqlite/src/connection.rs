@@ -193,6 +193,10 @@ impl ManagedConnection {
         &self.pool.hnsw_graphs
     }
 
+    pub(crate) fn hnsw_cache_affinity(&self) -> uqa_storage::StorageSessionAffinity {
+        self.session.affinity.clone()
+    }
+
     fn surface_cleanup_failure(&self) -> Result<()> {
         if let Some(error) = self.session.cleanup_failure.lock().take() {
             return Err(SQLiteError::SessionCleanupFailed(error));

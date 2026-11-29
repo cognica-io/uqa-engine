@@ -10,12 +10,11 @@ use std::sync::Arc;
 
 use super::{ManagedConnection, SQLiteResult, SQLiteVectorIndex};
 use crate::mvcc::native::NativeRecordFamily as Family;
-use uqa_storage::hnsw_index::HNSWIndex;
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::vector_index::HNSWIndexParams;
-use uqa_storage::ReadOnlySnapshot;
 
 mod encoding;
+mod generation;
 mod lifecycle;
 mod loading;
 mod mutation;
@@ -25,6 +24,7 @@ mod registry;
 mod search;
 mod writing;
 
+use generation::GraphData;
 pub(crate) use native::NativeHNSWRecords;
 pub(crate) use registry::HNSWGraphRegistry;
 pub(super) use registry::HNSWGraphSlot;
@@ -52,7 +52,8 @@ pub struct SQLiteHNSWIndex {
 pub(super) struct CachedGraph {
     pub(super) revision: u64,
     pub(super) identity: GraphIdentity,
-    pub(super) graph: ReadOnlySnapshot<HNSWIndex>,
+    graph: GraphData,
+    pub(super) native_boundary: Option<uqa_storage::mvcc::CommitSequence>,
 }
 
 #[derive(Clone)]
@@ -80,6 +81,7 @@ impl SQLiteHNSWIndex {
     ) -> Self {
         let persistent = SQLiteVectorIndex::new(conn, table, field, dimensions);
         let graph = persistent.conn.hnsw_graphs().slot(
+            &persistent.conn.hnsw_cache_affinity(),
             &persistent.table,
             &persistent.field,
             dimensions,

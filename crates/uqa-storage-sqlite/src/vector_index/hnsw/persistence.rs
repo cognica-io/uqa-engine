@@ -6,7 +6,7 @@
 
 //! Immutable graph caches identify both the metadata revision and its evaluated physical view.
 
-use super::{loading::load_meta_from, CachedGraph, GraphIdentity, SQLiteHNSWIndex};
+use super::{loading::load_meta_from, CachedGraph, GraphData, GraphIdentity, SQLiteHNSWIndex};
 use crate::connection::SnapshotIdentity;
 use crate::Result;
 use uqa_storage::hnsw_index::HNSWIndex;
@@ -44,7 +44,8 @@ impl SQLiteHNSWIndex {
         let loaded = CachedGraph {
             revision,
             identity: GraphIdentity::Physical(identity.clone()),
-            graph: ReadOnlySnapshot::from_budgeted(graph)?,
+            graph: GraphData::Physical(ReadOnlySnapshot::from_budgeted(graph)?),
+            native_boundary: None,
         };
         *self.graph.write() = Some(loaded.clone());
         Ok(loaded)
@@ -59,7 +60,8 @@ impl SQLiteHNSWIndex {
         *self.graph.write() = Some(CachedGraph {
             revision,
             identity: GraphIdentity::Physical(identity),
-            graph,
+            graph: GraphData::Physical(graph),
+            native_boundary: None,
         });
     }
 
