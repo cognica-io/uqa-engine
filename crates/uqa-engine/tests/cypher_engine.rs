@@ -284,3 +284,27 @@ fn delete_removes_node() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("name"), Some(&Value::Str("b".into())));
 }
+
+#[test]
+fn sql_cypher_preserves_age_string_diagnostics_during_reads_and_writes() {
+    let engine = Engine::new();
+    engine.sql("SELECT create_graph('literals')", &[]).unwrap();
+    for (begin, query) in [
+        ("BEGIN READ ONLY", r"RETURN '\u4Z'"),
+        ("BEGIN", r#"CREATE (n {name: "\u4Z"})"#),
+    ] {
+        engine.sql(begin, &[]).unwrap();
+        let delimiter = "$$";
+        let sql = format!(
+            "SELECT * FROM cypher('literals', {delimiter}{query}{delimiter}) AS (v agtype)"
+        );
+        let error = engine.sql(&sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22025"));
+        assert!(
+            matches!(error.primary(), uqa_sql::SQLError::Diagnostic { message, detail: None, hint: Some(hint), .. }
+            if message == r#"invalid Unicode escape sequence at or near "\u4""#
+                && hint == r"Unicode escape sequences must be \uXXXX or \UXXXXXXXX.")
+        );
+        engine.sql("ROLLBACK", &[]).unwrap();
+    }
+}

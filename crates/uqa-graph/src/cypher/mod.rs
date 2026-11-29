@@ -7,6 +7,16 @@
 //! Cypher syntax, default-label validation, read execution, and graph mutation.
 
 pub mod ast;
+/// PostgreSQL diagnostic fields for an AGE expression or literal.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct CypherDiagnostic {
+    pub sqlstate: &'static str,
+    pub message: String,
+    pub detail: Option<&'static str>,
+    pub hint: Option<&'static str>,
+}
+
 pub mod executor;
 mod labels;
 pub mod lexer;

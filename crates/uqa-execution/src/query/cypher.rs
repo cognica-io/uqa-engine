@@ -54,21 +54,9 @@ pub fn build_rows(
         Some(value) => age_cypher::parameter_map(value)?,
         None => BTreeMap::new(),
     };
-    let (cypher_columns, cypher_rows) =
-        runtime
-            .run_cypher(&graph, &query, params)
-            .map_err(|error| match error {
-                CypherError::MissingLabelRelation(relation) => SQLError::UnknownTable(relation),
-                error @ CypherError::Backend(_) => crate::storage_errors::storage_error(
-                    "cypher",
-                    &uqa_storage::StorageBackendError::backend("graph", error),
-                ),
-                CypherError::SerializationFailure(message) => SQLError::Routine {
-                    sqlstate: "40001".into(),
-                    message,
-                },
-                other => SQLError::Unsupported(format!("cypher: {other}")),
-            })?;
+    let (cypher_columns, cypher_rows) = runtime
+        .run_cypher(&graph, &query, params)
+        .map_err(cypher_error)?;
     if !cypher_columns.is_empty() && cypher_columns.len() != column_aliases.len() {
         return Err(SQLError::TypeMismatch(
             "return row and column definition list do not match".into(),
@@ -91,6 +79,27 @@ pub fn build_rows(
         out.push(row);
     }
     Ok(out)
+}
+
+pub(super) fn cypher_error(error: CypherError) -> SQLError {
+    match error {
+        CypherError::Diagnostic(diagnostic) => SQLError::Diagnostic {
+            sqlstate: diagnostic.sqlstate.into(),
+            message: diagnostic.message,
+            detail: diagnostic.detail.map(str::to_owned),
+            hint: diagnostic.hint.map(str::to_owned),
+        },
+        CypherError::MissingLabelRelation(relation) => SQLError::UnknownTable(relation),
+        error @ CypherError::Backend(_) => crate::storage_errors::storage_error(
+            "cypher",
+            &uqa_storage::StorageBackendError::backend("graph", error),
+        ),
+        CypherError::SerializationFailure(message) => SQLError::Routine {
+            sqlstate: "40001".into(),
+            message,
+        },
+        other => SQLError::Unsupported(format!("cypher: {other}")),
+    }
 }
 
 #[cfg(test)]

@@ -56,3 +56,50 @@ fn pure_ascii_strings_unchanged() {
     let dbg = parsed_string_value("RETURN 'hello world' AS x");
     assert!(dbg.contains("hello world"), "ASCII regression: {dbg}");
 }
+
+#[test]
+fn age_quoted_strings_decode_controls_and_unicode_in_both_delimiters() {
+    use uqa_graph::cypher::tokenize;
+    for quote in ['\'', '"'] {
+        for (body, value) in [
+            (r#"\b\f\n\r\t\"\'\/\\"#, "\x08\x0c\n\r\t\"'/\\"),
+            (r"\u0041F\u00e9\U0001F600", "AFé😀"),
+            (r"\uD83D\uDE00\U0000DBFF\U0000DFFF", "😀\u{10ffff}"),
+            (r"\U0000D83D\uDE00\uD83D\U0000DE00", "😀😀"),
+            (r"\u0001\U0010FFFF雪", "\u{1}\u{10ffff}雪"),
+            (r"\\u0041", r"\u0041"),
+        ] {
+            let source = format!("{quote}{body}{quote}");
+            assert_eq!(tokenize(&source).unwrap()[0].value, value, "{source}");
+        }
+    }
+}
+
+#[test]
+fn age_escape_diagnostics_identify_the_matched_token_in_every_clause() {
+    use uqa_graph::cypher::{LexError, ParseError};
+    let surrogate = Some("A low surrogate must follow a high surrogate.");
+    let hint = Some(r"Unicode escape sequences must be \uXXXX or \UXXXXXXXX.");
+    for (body, token, message, detail, expected_hint) in [
+        (r"\q", r"\q", "invalid escape sequence", Some(r#"Valid escape sequences are \", \', \/, \\, \b, \f, \n, \r, \t, \uXXXX, and \UXXXXXXXX."#), None),
+        (r"\u4X", r"\u4", "invalid Unicode escape sequence", None, hint),
+        (r"\U0001234", r"\U0001234", "invalid Unicode escape sequence", None, hint),
+        (r"\uD800\u1X", r"\u1", "invalid Unicode escape sequence", None, hint),
+        (r"\U00000000", r"\U00000000", "unsupported Unicode escape value", Some("Unicode code point value 0000 is not allowed in quoted strings."), None),
+        (r"\U00110000", r"\U00110000", "invalid Unicode escape value", Some("Unicode escape values cannot be greater than 10FFFF, which is the maximum value of a code point."), None),
+        (r"\uDC00", r"\uDC00", "invalid Unicode surrogate pair", surrogate, None),
+        (r"\uD800x", "x", "invalid Unicode surrogate pair", surrogate, None),
+        (r"\uD800\q", r"\", "invalid Unicode surrogate pair", surrogate, None),
+        (r"\uD800\U00000000", r"\U00000000", "invalid Unicode surrogate pair", surrogate, None),
+        (r"\uD800\uD800", r"\uD800", "invalid Unicode surrogate pair", surrogate, None),
+    ] {
+        for (quote, prefix) in [('\'', "CREATE (n {v: "), ('"', "WITH "), ('\'', "MATCH (n) WHERE n.v = "), ('"', "RETURN ")] {
+            let source = format!("{prefix}{quote}雪{body}{quote}");
+            let Err(ParseError::Lex(LexError::StringLiteral { diagnostic, position })) = parse_cypher(&source) else { panic!("expected escape diagnostic for {source}") };
+            assert_eq!(diagnostic.sqlstate, "22025", "{source}");
+            assert_eq!(diagnostic.message, format!("{message} at or near \"{token}\""));
+            assert_eq!((diagnostic.detail, diagnostic.hint), (detail, expected_hint));
+            assert!(source[position..].starts_with(token));
+        }
+    }
+}

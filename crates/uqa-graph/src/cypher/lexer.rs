@@ -9,6 +9,9 @@
 //! arrive as `Identifier` tokens whose uppercased text the parser
 //! matches against keyword strings.
 
+mod string;
+use string::scan_string;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
     Integer,
@@ -58,8 +61,12 @@ pub struct Token {
 pub enum LexError {
     #[error("unexpected character {ch:?} at position {position}")]
     UnexpectedChar { ch: char, position: usize },
-    #[error("unterminated string starting at position {position}")]
-    UnterminatedString { position: usize },
+    #[error("{diagnostic}")]
+    StringLiteral {
+        diagnostic: super::CypherDiagnostic,
+        /// Byte offset within the Cypher source.
+        position: usize,
+    },
     #[error("unterminated backtick identifier at position {position}")]
     UnterminatedBacktick { position: usize },
 }
@@ -206,53 +213,6 @@ fn single_char_kind(ch: char) -> Option<TokenKind> {
         '>' => TokenKind::Gt,
         _ => return None,
     })
-}
-
-fn scan_string(source: &str, start: usize, quote: char) -> Result<(Token, usize), LexError> {
-    // Iterate proper UTF-8 chars over the body of the string literal,
-    // not raw bytes — a previous bytewise loop silently corrupted any
-    // non-ASCII codepoint by reinterpreting each byte as Latin-1.
-    let body_start = start + quote.len_utf8();
-    let mut buf = String::new();
-    let mut iter = source[body_start..].char_indices().peekable();
-    while let Some((rel, ch)) = iter.next() {
-        let abs = body_start + rel;
-        if ch == '\\' {
-            if let Some((_, esc)) = iter.next() {
-                let mapped = match esc {
-                    'n' => '\n',
-                    't' => '\t',
-                    'r' => '\r',
-                    '\\' => '\\',
-                    _ if esc == quote => quote,
-                    _ => esc,
-                };
-                buf.push(mapped);
-                continue;
-            }
-            return Err(LexError::UnterminatedString { position: start });
-        }
-        if ch == quote {
-            // Doubled quote escapes the quote inside the same quote.
-            if let Some((_, next)) = iter.peek() {
-                if *next == quote {
-                    iter.next();
-                    buf.push(quote);
-                    continue;
-                }
-            }
-            return Ok((
-                Token {
-                    kind: TokenKind::String,
-                    value: buf,
-                    pos: start,
-                },
-                abs + ch.len_utf8(),
-            ));
-        }
-        buf.push(ch);
-    }
-    Err(LexError::UnterminatedString { position: start })
 }
 
 fn scan_number(source: &str, start: usize) -> (Token, usize) {

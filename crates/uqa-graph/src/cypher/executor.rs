@@ -100,6 +100,8 @@ pub enum CypherError {
     Unsupported(String),
     #[error("{0}")]
     TypeError(String),
+    #[error(transparent)]
+    Diagnostic(#[from] super::CypherDiagnostic),
     #[error("parse error: {0}")]
     Parse(String),
     #[error("relation \"{0}\" does not exist")]
@@ -114,7 +116,12 @@ pub enum CypherError {
 
 impl From<crate::cypher::parser::ParseError> for CypherError {
     fn from(err: crate::cypher::parser::ParseError) -> Self {
-        CypherError::Parse(err.to_string())
+        match err {
+            super::ParseError::Lex(super::LexError::StringLiteral { diagnostic, .. }) => {
+                Self::Diagnostic(diagnostic)
+            }
+            other => Self::Parse(other.to_string()),
+        }
     }
 }
 
