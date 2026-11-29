@@ -4,15 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! AGE's textregexeq under the C collation, with a bounded cache owned by one Cypher statement.
+//! AGE's `textregexeq` under the `C` collation, with a bounded cache owned by one Cypher statement.
 
 use std::cell::RefCell;
 
 use super::CypherError;
 use crate::cypher::CypherDiagnostic;
 use uqa_core::memory::{
-    MemoryError, MemoryReservation, OwnedProductionControl, Produced, ProductionControl,
-    ProductionSmallVec,
+    MemoryReservation, OwnedProductionControl, Produced, ProductionControl, ProductionSmallVec,
 };
 use uqa_core::{Value, ValueRetentionError};
 use uqa_pg_regex::{
@@ -97,7 +96,7 @@ impl PatternCache {
 struct Allowance {
     control: OwnedProductionControl,
     lease: Option<MemoryReservation>,
-    refusal: Option<MemoryError>,
+    refusal: Option<ValueRetentionError>,
 }
 
 impl Allowance {
@@ -131,13 +130,15 @@ impl Allowance {
     }
 
     fn failure(&mut self, error: RegexError, context: &str) -> CypherError {
-        if let Some(refusal) = self.refusal.take() {
-            return ValueRetentionError::from(refusal).into();
-        }
-        if error == RegexError::Cancelled {
-            if let Err(cancelled) = self.control.control().check_cancellation() {
-                return ValueRetentionError::from(cancelled).into();
+        match (error, self.refusal.take()) {
+            (RegexError::Cancelled, Some(cause @ ValueRetentionError::Cancelled(_)))
+            | (
+                RegexError::OutOfMemory | RegexError::Code(uqa_pg_regex::REG_ESPACE),
+                Some(cause @ ValueRetentionError::Memory(_)),
+            ) => {
+                return cause.into();
             }
+            _ => {}
         }
         let message = if error.code().is_some() {
             format!("{context}: {}", error.message())
@@ -158,7 +159,7 @@ impl RegexResources for Allowance {
     fn reserve(&mut self, bytes: usize) -> bool {
         if let Some(lease) = &mut self.lease {
             if let Err(error) = lease.grow(bytes) {
-                self.refusal.get_or_insert(error);
+                self.refusal.get_or_insert_with(|| error.into());
                 return false;
             }
         }
@@ -170,7 +171,11 @@ impl RegexResources for Allowance {
         }
     }
     fn cancel_requested(&mut self) -> bool {
-        self.control.control().check_cancellation().is_err()
+        if let Err(cancelled) = self.control.control().check_cancellation() {
+            self.refusal = Some(cancelled.into());
+            return true;
+        }
+        false
     }
     fn stack_too_deep(&mut self, _: usize) -> bool {
         false
@@ -234,27 +239,8 @@ mod tests {
     }
 
     #[test]
-    fn advanced_regex_results_and_diagnostics_match_postgresql_18_in_c_collation() {
+    fn null_propagates_and_other_non_string_operands_report_invalid_parameter_value() {
         let patterns = PatternCache::new(&ProductionControl::uncontrolled());
-        let transcript = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/cypher_regex_oracle.expected.txt"
-        ));
-        for line in transcript.lines() {
-            let (subject, pattern, expected): (Option<String>, Option<String>, Option<String>) =
-                serde_json::from_str(line).unwrap();
-            let subject = subject.map_or(Value::Null, Value::Str);
-            let pattern = pattern.map_or(Value::Null, Value::Str);
-            let actual = match patterns.matches(&subject, &pattern) {
-                Ok(Value::Null) => None,
-                Ok(Value::Bool(value)) => Some(value.to_string()),
-                Err(CypherError::Diagnostic(error)) => {
-                    Some(format!("{} {}", error.sqlstate, error.message))
-                }
-                other => panic!("unexpected result for {line}: {other:?}"),
-            };
-            assert_eq!(actual, expected, "{line}");
-        }
         for value in [
             Value::Int(1),
             Value::List(vec![Value::Int(1)]),

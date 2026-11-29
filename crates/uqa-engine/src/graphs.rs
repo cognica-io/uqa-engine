@@ -692,14 +692,12 @@ impl Engine {
                 let existed = engine
                     .has_graph_in_execution(graph)
                     .map_err(CypherError::from)?;
-                let retained = engine
-                    .query_retention_control()
+                let resources =
+                    uqa_execution::query::relational::QueryExpressionFactory::production_resources(
+                        engine,
+                    )
                     .map_err(graph_store_error)?;
-                let control = uqa_core::memory::ProductionControl::new(
-                    retained.memory(),
-                    retained.cancellation(),
-                    &engine.runtime.cancellation,
-                );
+                let control = resources.control();
                 if query.mutates_graph() || !existed {
                     return engine.with_implicit_mapped_transaction(
                         |engine| engine.run_cypher_inner(graph, &query, params, &control),

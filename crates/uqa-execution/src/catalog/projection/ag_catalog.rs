@@ -120,7 +120,12 @@ pub fn label_relation_oid(catalog: &CatalogReadView, graph: &str, label: &GraphL
     label_relation_oid_by_id(catalog, graph, &label.name, label.id)
 }
 
-pub(super) fn label_relation_oid_by_id(catalog: &CatalogReadView, graph: &str, name: &str, id: u32) -> i64 {
+pub(super) fn label_relation_oid_by_id(
+    catalog: &CatalogReadView,
+    graph: &str,
+    name: &str,
+    id: u32,
+) -> i64 {
     catalog
         .graph_catalog_oids(graph)
         .and_then(|oids| oids.labels.get(&id))

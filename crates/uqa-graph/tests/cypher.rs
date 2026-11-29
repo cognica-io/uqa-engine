@@ -362,3 +362,32 @@ fn node_match_batch_keeps_agtype_graph_id_validation() {
         Err(CypherError::Storage(_))
     ));
 }
+
+#[test]
+fn regex_matches_postgresql_18_results_and_diagnostics_under_c_collation() {
+    let store = corpus();
+    let query = parse_cypher("RETURN $subject =~ $pattern AS matched").unwrap();
+    for line in include_str!("fixtures/cypher_regex_oracle.expected.txt").lines() {
+        let (subject, pattern, expected): (Option<String>, Option<String>, Option<String>) =
+            serde_json::from_str(line).unwrap();
+        let params = BTreeMap::from([
+            ("subject".into(), subject.map_or(Value::Null, Value::Str)),
+            ("pattern".into(), pattern.map_or(Value::Null, Value::Str)),
+        ]);
+        let actual = match CypherExecutor::new(&store, "g")
+            .with_params(params)
+            .execute(&query)
+        {
+            Ok((_, rows)) => match &rows[0]["matched"] {
+                Value::Null => None,
+                Value::Bool(value) => Some(value.to_string()),
+                value => panic!("unexpected result for {line}: {value:?}"),
+            },
+            Err(CypherError::Diagnostic(error)) => {
+                Some(format!("{} {}", error.sqlstate, error.message))
+            }
+            Err(error) => panic!("unexpected error for {line}: {error}"),
+        };
+        assert_eq!(actual, expected, "{line}");
+    }
+}

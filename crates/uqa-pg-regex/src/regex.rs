@@ -259,7 +259,7 @@ fn exec_expression(
     result.map_err(Stop::resume)
 }
 
-/// The byte allocation PostgreSQL validates when converting a pattern or subject to code points.
+/// The byte allocation `PostgreSQL` validates when converting a pattern or subject to code points.
 pub fn code_point_buffer_bytes(length: usize) -> Result<usize, RegexError> {
     // A string's length is at most `isize::MAX`, so one more slot cannot overflow.
     let slots = length.saturating_add(1);

@@ -103,3 +103,67 @@ fn age_escape_diagnostics_identify_the_matched_token_in_every_clause() {
         }
     }
 }
+
+#[test]
+fn invalid_multibyte_escapes_render_ages_matched_byte_at_the_character_position() {
+    use uqa_graph::cypher::{tokenize, LexError};
+    for (source, offending, message) in [
+        (
+            r"'雪\é'",
+            "\\",
+            "invalid escape sequence at or near \"\\�\"",
+        ),
+        (
+            r"'\uD800é'",
+            "é",
+            "invalid Unicode surrogate pair at or near \"�\"",
+        ),
+    ] {
+        let Err(LexError::StringLiteral {
+            diagnostic,
+            position,
+        }) = tokenize(source)
+        else {
+            panic!("expected invalid escape")
+        };
+        assert_eq!(diagnostic.sqlstate, "22025");
+        assert_eq!(diagnostic.message, message);
+        assert!(source[position..].starts_with(offending));
+    }
+}
+
+#[test]
+fn an_unpaired_high_surrogate_distinguishes_a_closing_quote_from_end_of_input() {
+    use uqa_graph::cypher::{tokenize, LexError};
+    for quote in ['\'', '"'] {
+        let open = format!(r"{quote}\uD800");
+        for (source, token, state, message) in [
+            (
+                format!("{open}{quote}"),
+                quote.to_string(),
+                "22025",
+                "invalid Unicode surrogate pair",
+            ),
+            (
+                open.clone(),
+                open.clone(),
+                "42601",
+                "unterminated quoted string",
+            ),
+        ] {
+            let Err(LexError::StringLiteral {
+                diagnostic,
+                position,
+            }) = tokenize(&source)
+            else {
+                panic!("expected literal diagnostic for {source}")
+            };
+            assert_eq!(diagnostic.sqlstate, state);
+            assert_eq!(
+                diagnostic.message,
+                format!("{message} at or near \"{token}\"")
+            );
+            assert!(source[position..].starts_with(&token));
+        }
+    }
+}
