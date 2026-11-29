@@ -164,6 +164,77 @@ class ControlledRunnerTest(unittest.TestCase):
                 retained = json.loads((Path(temporary) / "ssm-invocation.json").read_text())
                 self.assertEqual(retained["Status"], observed[-2])
 
+    def test_ci_uses_fresh_sessions_for_delivery_wait_and_cleanup(self):
+        environment = {"PERFORMANCE_INSTANCE_ID": "instance", "PERFORMANCE_ARTIFACT_BUCKET": "bucket",
+                       "PERFORMANCE_ISSUER_PUBLIC_KEY": "test key", "GITHUB_SHA": "a" * 40,
+                       "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
+        elapsed = 0
+        expires = 0
+        terminal_at = 0
+        calls = []
+
+        def advance(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+
+        def aws(*args):
+            nonlocal terminal_at
+            self.assertLess(elapsed, expires, "AWS role session expired")
+            calls.append(args[:2])
+            if args[:2] == ("ssm", "send-command"):
+                terminal_at = elapsed + 112 * 60
+                return {"Command": {"CommandId": "command", "ExpiresAfter": terminal_at}}
+            if args[:2] == ("ssm", "get-command-invocation"):
+                done = elapsed >= terminal_at
+                return {"CommandId": "command", "InstanceId": "instance",
+                        "Status": "Success" if done else "InProgress", "ResponseCode": 0 if done else -1}
+
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, environment), \
+                patch.object(ci, "aws", side_effect=aws), patch.object(ci, "await_online", side_effect=lambda _: advance(15 * 60)), \
+                patch.object(ci, "start_controller"), patch.object(ci, "describe_instance"), patch.object(ci, "validate_instance"), \
+                patch.object(ci, "verify_resize_permissions"), patch.object(sys, "stdout"), \
+                patch.object(ci, "time", Mock(time=lambda: elapsed, monotonic=lambda: elapsed, sleep=advance)), \
+                patch.object(ci.subprocess, "run", side_effect=lambda *args, **kwargs: advance(9 * 60)), \
+                patch.object(ci, "verify_result", return_value={}) as verify:
+            argv = ["runner", "--output", temporary, "--phase"]
+            for phase in ("submit", "wait", "finish"):
+                expires = elapsed + 120 * 60
+                with patch.object(sys, "argv", [*argv, phase]):
+                    ci.main()
+                if phase != "finish":
+                    self.assertNotIn(("ec2", "stop-instances"), calls)
+                    verify.assert_not_called()
+            self.assertEqual(calls.count(("ssm", "send-command")), 1)
+            self.assertEqual(calls[-2:], [("ec2", "stop-instances"), ("ec2", "wait")])
+            self.assertEqual(elapsed, (15 + 112 + 9) * 60)
+            verify.assert_called_once()
+
+    def test_finish_preserves_an_earlier_failure_and_rejects_another_invocation(self):
+        head = "a" * 40
+        env = {"PERFORMANCE_INSTANCE_ID": "instance", "PERFORMANCE_ARTIFACT_BUCKET": "bucket",
+               "GITHUB_SHA": head, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
+        for submit_failed in (True, False):
+            errors = [{"stage": "submit-controller", "message": "SSM unavailable"}] if submit_failed else []
+            lifecycle = {"head_revision": head, "run_id": "123-1", "instance_id": "instance",
+                         "ssm_command_id": "command", "errors": errors}
+            with self.subTest(submit_failed=submit_failed), tempfile.TemporaryDirectory() as temporary, \
+                    patch.dict(os.environ, env), patch.object(sys, "stderr"), \
+                    patch.object(sys, "argv", ["runner", "--output", temporary, "--phase", "finish"]), \
+                    patch.object(ci, "aws") as aws, patch.object(ci.subprocess, "run") as collect, \
+                    patch.object(ci, "verify_result") as verify:
+                output = Path(temporary)
+                (output / "ci-lifecycle.json").write_text(json.dumps(lifecycle))
+                (output / "ssm-invocation.json").write_text(json.dumps(
+                    {"CommandId": "another-command", "InstanceId": "instance", "Status": "Success", "ResponseCode": 0}))
+                with self.assertRaises(QualificationError):
+                    ci.main()
+                saved = json.loads((output / "ci-lifecycle.json").read_text())
+                self.assertEqual([error["stage"] for error in saved["errors"]],
+                                 ["submit-controller" if submit_failed else "restore-invocation"])
+                collect.assert_called_once()
+                self.assertEqual([call.args[:2] for call in aws.call_args_list], [("ec2", "stop-instances"), ("ec2", "wait")])
+                verify.assert_not_called()
+
     def test_instance_is_stopped_when_execution_or_artifact_collection_fails(self):
         for upload_failed in [False, True]:
             calls = []

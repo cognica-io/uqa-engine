@@ -29,8 +29,8 @@ jobs:
   measure:
     name: Dedicated EC2 latency and throughput
     runs-on: ubuntu-24.04
-    # The fixed SSM document allows 112 minutes including delivery. The role session lasts two hours.
-    timeout-minutes: 120
+    # Cover EC2 startup, the 112-minute SSM command, evidence collection and shutdown.
+    timeout-minutes: 200
     env:
       AWS_REGION: ${{ vars.PERFORMANCE_AWS_REGION }}
       PERFORMANCE_INSTANCE_ID: ${{ vars.PERFORMANCE_INSTANCE_ID }}
@@ -38,20 +38,42 @@ jobs:
       PERFORMANCE_ISSUER_PUBLIC_KEY: ${{ vars.PERFORMANCE_ISSUER_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: aws-actions/configure-aws-credentials@v4
-        with:
+        timeout-minutes: 3
+        with: &controller-role
           role-to-assume: ${{ vars.PERFORMANCE_AWS_ROLE_ARN }}
           aws-region: ${{ vars.PERFORMANCE_AWS_REGION }}
           role-duration-seconds: 7200
-      - name: Measure through the operator-installed controller
-        run: python3 scripts/run-ec2-performance.py --output target/controlled-performance
+          unset-current-credentials: true
+      - name: Start the instance and submit the controller command
+        timeout-minutes: 30
+        run: python3 scripts/run-ec2-performance.py --phase submit --output target/controlled-performance
+      - name: Assume the role for the SSM wait
+        uses: aws-actions/configure-aws-credentials@v4
+        timeout-minutes: 3
+        with: *controller-role
+      - name: Wait for the submitted command
+        timeout-minutes: 115
+        run: python3 scripts/run-ec2-performance.py --phase wait --output target/controlled-performance
+      - name: Assume the role for evidence collection and shutdown
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v4
+        timeout-minutes: 3
+        with: *controller-role
+      - name: Collect the signed result and stop the instance
+        if: always()
+        timeout-minutes: 20
+        run: python3 scripts/run-ec2-performance.py --phase finish --output target/controlled-performance
       - name: Stop the reusable instance on every exit
         if: always()
+        timeout-minutes: 12
         run: |
           aws ec2 stop-instances --instance-ids "$PERFORMANCE_INSTANCE_ID"
           aws ec2 wait instance-stopped --instance-ids "$PERFORMANCE_INSTANCE_ID"
       - name: Retain controlled evidence
         if: always()
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: controlled-performance-${{ github.sha }}
