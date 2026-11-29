@@ -244,7 +244,7 @@ mod tests {
         for value in [
             Value::Int(1),
             Value::List(vec![Value::Int(1)]),
-            Value::Map(Default::default()),
+            Value::Map(std::collections::BTreeMap::new()),
             Value::Bool(false),
         ] {
             let text = Value::Str("a".into());

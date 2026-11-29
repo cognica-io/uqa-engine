@@ -80,7 +80,7 @@ fn age_escape_diagnostics_identify_the_matched_token_in_every_clause() {
     use uqa_graph::cypher::{LexError, ParseError};
     let surrogate = Some("A low surrogate must follow a high surrogate.");
     let hint = Some(r"Unicode escape sequences must be \uXXXX or \UXXXXXXXX.");
-    for (body, token, message, detail, expected_hint) in [
+    let cases = [
         (r"\q", r"\q", "invalid escape sequence", Some(r#"Valid escape sequences are \", \', \/, \\, \b, \f, \n, \r, \t, \uXXXX, and \UXXXXXXXX."#), None),
         (r"\u4X", r"\u4", "invalid Unicode escape sequence", None, hint),
         (r"\U0001234", r"\U0001234", "invalid Unicode escape sequence", None, hint),
@@ -92,13 +92,32 @@ fn age_escape_diagnostics_identify_the_matched_token_in_every_clause() {
         (r"\uD800\q", r"\", "invalid Unicode surrogate pair", surrogate, None),
         (r"\uD800\U00000000", r"\U00000000", "invalid Unicode surrogate pair", surrogate, None),
         (r"\uD800\uD800", r"\uD800", "invalid Unicode surrogate pair", surrogate, None),
-    ] {
-        for (quote, prefix) in [('\'', "CREATE (n {v: "), ('"', "WITH "), ('\'', "MATCH (n) WHERE n.v = "), ('"', "RETURN ")] {
+    ];
+    let clauses = [
+        ('\'', "CREATE (n {v: "),
+        ('"', "WITH "),
+        ('\'', "MATCH (n) WHERE n.v = "),
+        ('"', "RETURN "),
+    ];
+    for (body, token, message, detail, expected_hint) in cases {
+        for (quote, prefix) in clauses {
             let source = format!("{prefix}{quote}雪{body}{quote}");
-            let Err(ParseError::Lex(LexError::StringLiteral { diagnostic, position })) = parse_cypher(&source) else { panic!("expected escape diagnostic for {source}") };
+            let Err(ParseError::Lex(LexError::StringLiteral {
+                diagnostic,
+                position,
+            })) = parse_cypher(&source)
+            else {
+                panic!("expected escape diagnostic for {source}")
+            };
             assert_eq!(diagnostic.sqlstate, "22025", "{source}");
-            assert_eq!(diagnostic.message, format!("{message} at or near \"{token}\""));
-            assert_eq!((diagnostic.detail, diagnostic.hint), (detail, expected_hint));
+            assert_eq!(
+                diagnostic.message,
+                format!("{message} at or near \"{token}\"")
+            );
+            assert_eq!(
+                (diagnostic.detail, diagnostic.hint),
+                (detail, expected_hint)
+            );
             assert!(source[position..].starts_with(token));
         }
     }
