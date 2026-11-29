@@ -65,15 +65,15 @@ impl PatternCache {
             return self.search(&mut entry.regex, text);
         }
 
-        let mut compiler = Allowance::new(&self.control);
+        let mut pattern_memory = Allowance::new(&self.control);
         let mut compiled = Regex::compile_with_resources(
             pattern,
             REG_ADVANCED | REG_NOSUB,
             RegexCollation::C,
-            &mut compiler,
+            &mut pattern_memory,
         )
         .map(|regex| regex.into_retained(Allowance::transfer))
-        .map_err(|error| compiler.failure(error, "invalid regular expression"))?;
+        .map_err(|error| pattern_memory.failure(error, "invalid regular expression"))?;
         let result = self.search(&mut compiled, text)?;
         if pattern.len() <= MAX_RETAINED_SOURCE {
             match control.copy_text(pattern) {
