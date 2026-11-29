@@ -122,7 +122,9 @@ class ControlledRunnerTest(unittest.TestCase):
         start = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
         budget = 112 * 60 + 3
         expiry = (start + datetime.timedelta(seconds=budget)).astimezone(datetime.timezone(datetime.timedelta(hours=9)))
-        for terminal, elapsed in (("Success", 96 * 60), ("Success", budget), ("Failed", 10), ("Cancelled", 30), (None, budget)):
+        outcomes = (("Success", 0, 96 * 60), ("Success", 0, budget), ("Success", -1, 10),
+                    ("Failed", 2, 10), ("Cancelled", -1, 30), (None, -1, budget))
+        for terminal, response_code, elapsed in outcomes:
             waited = 0
             observed = []
 
@@ -142,17 +144,17 @@ class ControlledRunnerTest(unittest.TestCase):
                     if terminal is not None and waited >= elapsed:
                         status = terminal
                     observed.append(status)
-                    return {"Status": status}
+                    return {"Status": status, "ResponseCode": response_code if status == terminal else -1}
                 if args[:2] == ("ec2", "stop-instances"):
                     observed.append("stop")
 
-            with self.subTest(terminal=terminal, elapsed=elapsed), tempfile.TemporaryDirectory() as temporary, \
+            with self.subTest(terminal=terminal, code=response_code, elapsed=elapsed), tempfile.TemporaryDirectory() as temporary, \
                     patch.dict(os.environ, environment), patch.object(sys, "argv", ["runner", "--output", temporary]), \
                     patch.object(ci, "aws", side_effect=aws), patch.object(ci, "await_online"), patch.object(ci, "start_controller"), \
                     patch.object(ci, "validate_instance"), patch.object(ci, "describe_instance"), patch.object(ci, "verify_resize_permissions"), \
                     patch.object(ci, "time", clock), patch.object(ci.subprocess, "run"), patch.object(ci, "verify_result", return_value={}), \
                     patch.object(sys, "stdout"), patch.object(sys, "stderr"):
-                if terminal == "Success":
+                if terminal == "Success" and response_code == 0:
                     ci.main()
                 else:
                     with self.assertRaises(QualificationError):
@@ -233,7 +235,7 @@ class ControlledRunnerTest(unittest.TestCase):
                 if args[:2] == ("ssm", "send-command"):
                     return {"Command": {"CommandId": "command", "ExpiresAfter": datetime.datetime.now(datetime.timezone.utc).timestamp() + 300}}
                 if args[:2] == ("ssm", "get-command-invocation"):
-                    return {"Status": "Success"}
+                    return {"Status": "Success", "ResponseCode": 0}
                 if ((stage == "stop-instance" and args[:2] == ("ec2", "stop-instances"))
                         or (stage == "await-stopped" and args[:3] == ("ec2", "wait", "instance-stopped"))):
                     raise error
@@ -258,7 +260,8 @@ class ControlledRunnerTest(unittest.TestCase):
                     verify.assert_not_called()
                 result = json.loads((Path(temporary) / "ci-lifecycle.json").read_text())
                 self.assertEqual([entry["stage"] for entry in result["errors"]], [] if stage is None else [stage])
-                self.assertEqual(json.loads((Path(temporary) / "ssm-invocation.json").read_text()), {"Status": "Success"})
+                self.assertEqual(json.loads((Path(temporary) / "ssm-invocation.json").read_text()),
+                                 {"Status": "Success", "ResponseCode": 0})
             self.assertIn(("ec2", "stop-instances", "--instance-ids", "instance"), calls)
             self.assertIn(("ec2", "wait", "instance-stopped", "--instance-ids", "instance"), calls)
 

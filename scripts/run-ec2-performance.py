@@ -155,8 +155,8 @@ def main():
     if failure is not None:
         raise failure
     result = verify_result(args.output, os.environ["PERFORMANCE_ISSUER_PUBLIC_KEY"].encode(), revision, run_id)
-    if invocation is None or invocation["Status"] != "Success":
-        raise QualificationError("SSM did not complete the fixed controller successfully")
+    if invocation["Status"] != "Success" or invocation.get("ResponseCode") != 0:
+        raise QualificationError(f"SSM controller status {invocation['Status']}, response code {invocation.get('ResponseCode')}")
     print(json.dumps(result, indent=2))
 
 
