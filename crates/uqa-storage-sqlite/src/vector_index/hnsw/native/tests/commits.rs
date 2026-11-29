@@ -92,7 +92,7 @@ fn commit_does_not_certify_a_discarded_savepoint_graph() {
 }
 
 #[test]
-fn commit_does_not_certify_a_graph_with_later_private_canonical_drift() {
+fn rejected_canonical_drift_does_not_certify_a_failed_commits_graph() {
     let (connection, mut index) = fixture();
     connection.begin_transaction().unwrap();
     index.add(3, vec![0.0, -1.0]).unwrap();
@@ -100,13 +100,16 @@ fn commit_does_not_certify_a_graph_with_later_private_canonical_drift() {
     assert_eq!(nearest(&index, &[1.0, 0.0]), vec![1]);
     let mut raw = SQLiteVectorIndex::new(connection.clone(), "docs", "embedding", 2);
     raw.add(1, vec![-1.0, 0.0]).unwrap();
-    connection.commit_transaction().unwrap();
-    assert!(index
-        .search_knn(&[1.0, 0.0], 1)
+    assert!(connection
+        .commit_transaction()
         .unwrap_err()
         .to_string()
-        .contains("differs from its live graph node"));
+        .contains("vector inputs disagree with canonical tensors"));
+    connection.rollback_transaction().unwrap();
+    assert_eq!(nearest(&index, &[1.0, 0.0]), vec![1]);
+    assert_eq!(graph(&index).count().unwrap(), 2);
     assert_eq!(nearest(&*retained, &[1.0, 0.0]), vec![1]);
+    assert_eq!(nearest(&*retained, &[0.0, -1.0]), vec![3]);
 }
 
 #[test]
