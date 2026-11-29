@@ -202,18 +202,16 @@ def main():
     config = json.loads(Path("/etc/uqa-performance.json").read_text())
     with (CONTROL / "lease").open("a") as lease:
         fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        host = ControlledHost(args.run_id, config)
+        # CI stops the instance after SSM reports our exit. Keep this backstop if CI disappears.
         command("shutdown", "-h", "+180")
+        host = ControlledHost(args.run_id, config)
         try:
             result = execute(host, args.head)
         except Exception as error:
             result = {"schema_version": 1, "run_id": args.run_id, "head_revision": args.head,
                       "acceptance_status": "invalid", "error": str(error), "completed_at": now()}
-        try:
-            host.sign(save(host.output / "result.json", result))
-            host.upload()
-        finally:
-            command("shutdown", "-h", "+1")
+        host.sign(save(host.output / "result.json", result))
+        host.upload()
         print(json.dumps(result), flush=True)
         if result.get("acceptance_status") == "invalid":
             return 2
