@@ -11,7 +11,50 @@ use uqa_storage::{
 };
 use uqa_storage::{ReadOnlySnapshot, VectorIndex};
 
+mod commits;
 mod retention;
+
+#[rstest::rstest]
+fn native_hnsw_rebinding_retains_the_validated_graph(
+    #[values(false, true)] independent_session: bool,
+) {
+    let (connection, index) = fixture();
+    let retained = graph(&index);
+    let rebound = SQLiteHNSWIndex::open_existing(
+        if independent_session {
+            connection.new_session()
+        } else {
+            connection.clone()
+        },
+        "docs",
+        "embedding",
+        2,
+        HNSWIndexParams::default(),
+    );
+    loading::RESTORED_GRAPHS.set(0);
+    assert_eq!(nearest(&rebound, &[1.0, 0.0]), vec![1]);
+    assert!(std::ptr::eq(
+        &raw const *retained,
+        &raw const *graph(&rebound)
+    ));
+    assert_eq!(loading::RESTORED_GRAPHS.get(), 0);
+}
+
+#[test]
+fn native_hnsw_commit_retains_the_evaluated_private_graph() {
+    let (connection, mut index) = fixture();
+    connection.begin_transaction().unwrap();
+    index.add(3, vec![-1.0, 0.0]).unwrap();
+    let retained = graph(&index);
+    loading::RESTORED_GRAPHS.set(0);
+    connection.commit_transaction().unwrap();
+    assert_eq!(nearest(&index, &[-1.0, 0.0]), vec![3]);
+    assert!(std::ptr::eq(
+        &raw const *retained,
+        &raw const *graph(&index)
+    ));
+    assert_eq!(loading::RESTORED_GRAPHS.get(), 0);
+}
 
 #[rstest::rstest]
 fn sequential_native_hnsw_mutations_do_not_restore_the_entire_graph(

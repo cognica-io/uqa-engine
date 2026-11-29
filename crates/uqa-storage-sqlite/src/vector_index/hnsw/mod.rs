@@ -4,13 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! SQLite-backed HNSW index with a session-local immutable graph generation.
+//! SQLite-backed HNSW index with visibility-certified immutable graph generations.
 
 use std::sync::Arc;
 
-use parking_lot::RwLock;
-
 use super::{ManagedConnection, SQLiteResult, SQLiteVectorIndex};
+use crate::mvcc::native::NativeRecordFamily as Family;
 use uqa_storage::hnsw_index::HNSWIndex;
 use uqa_storage::read_control::StorageReadControl;
 use uqa_storage::vector_index::HNSWIndexParams;
@@ -22,10 +21,20 @@ mod loading;
 mod mutation;
 mod native;
 mod persistence;
+mod registry;
 mod search;
 mod writing;
 
 pub(crate) use native::NativeHNSWRecords;
+pub(crate) use registry::HNSWGraphRegistry;
+pub(super) use registry::HNSWGraphSlot;
+
+const NATIVE_GRAPH_FAMILIES: &[Family] = &[
+    Family::Vectors,
+    Family::HNSWIndexes,
+    Family::HNSWNodes,
+    Family::HNSWEdges,
+];
 
 #[cfg(test)]
 mod tests;
@@ -34,7 +43,7 @@ mod tests;
 pub struct SQLiteHNSWIndex {
     pub(super) persistent: SQLiteVectorIndex,
     pub(super) params: HNSWIndexParams,
-    pub(super) graph: Arc<RwLock<Option<CachedGraph>>>,
+    pub(super) graph: Arc<HNSWGraphSlot>,
     pub(super) require_persisted_graph: bool,
     pub(super) physical_control: StorageReadControl,
 }
@@ -69,10 +78,17 @@ impl SQLiteHNSWIndex {
         dimensions: u32,
         params: HNSWIndexParams,
     ) -> Self {
-        Self {
-            persistent: SQLiteVectorIndex::new(conn, table, field, dimensions),
+        let persistent = SQLiteVectorIndex::new(conn, table, field, dimensions);
+        let graph = persistent.conn.hnsw_graphs().slot(
+            &persistent.table,
+            &persistent.field,
+            dimensions,
             params,
-            graph: Arc::new(RwLock::new(None)),
+        );
+        Self {
+            persistent,
+            params,
+            graph,
             require_persisted_graph: false,
             physical_control: StorageReadControl::with_limit(
                 uqa_storage::mvcc::VersionedSessionOptions::default().retained_bytes,

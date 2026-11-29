@@ -8,9 +8,8 @@
 
 use uqa_storage::{hnsw_index::HNSWIndex, ReadOnlySnapshot};
 
-use super::super::{CachedGraph, GraphIdentity as CacheIdentity};
+use super::super::{CachedGraph, GraphIdentity as CacheIdentity, NATIVE_GRAPH_FAMILIES};
 use super::{load_meta, loading, SQLiteHNSWIndex};
-use crate::mvcc::native::NativeRecordFamily as Family;
 use crate::vector_index::native::NativeVectorRead;
 use crate::Result;
 
@@ -27,16 +26,9 @@ impl SQLiteHNSWIndex {
         let retained = (|| {
             let (candidate, revision) = candidate?;
             let read = NativeVectorRead::new(snapshot?, &self.persistent).ok()?;
-            let mut identity = crate::vector_index::native::identity::identity(
-                &read,
-                &[
-                    Family::Vectors,
-                    Family::HNSWIndexes,
-                    Family::HNSWNodes,
-                    Family::HNSWEdges,
-                ],
-            )
-            .ok()??;
+            let mut identity =
+                crate::vector_index::native::identity::identity(&read, NATIVE_GRAPH_FAMILIES)
+                    .ok()??;
             if let Some(committed) = committed {
                 identity = identity.after_uncontended_commit(committed);
             }
@@ -58,15 +50,8 @@ impl SQLiteHNSWIndex {
             return Ok(None);
         };
         self.validate_header(meta.0, meta.1)?;
-        let Some(identity) = crate::vector_index::native::identity::identity(
-            read,
-            &[
-                Family::Vectors,
-                Family::HNSWIndexes,
-                Family::HNSWNodes,
-                Family::HNSWEdges,
-            ],
-        )?
+        let Some(identity) =
+            crate::vector_index::native::identity::identity(read, NATIVE_GRAPH_FAMILIES)?
         else {
             return Ok(None);
         };

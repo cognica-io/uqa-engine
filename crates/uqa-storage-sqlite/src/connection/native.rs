@@ -27,6 +27,24 @@ enum NativeWriteMode {
 }
 
 impl ManagedConnection {
+    /// Complete explicit and automatic native transactions through one boundary. Callers hold the session's exclusive gate; cache evidence never changes the transaction result.
+    pub(super) fn commit_native_transaction(&self, logical: &BoundRecordSession) -> Result<()> {
+        let pending = logical.native.and_then(|database| {
+            NativeSnapshot::capture(logical, database)
+                .ok()
+                .and_then(|snapshot| self.pool.hnsw_graphs.prepare_commit(&snapshot).ok())
+        });
+        logical.commit_transaction()?;
+        if let (Some(pending), Some(receipt), Some(database)) =
+            (pending, logical.completed_commit(), logical.native)
+        {
+            if let Ok(snapshot) = NativeSnapshot::capture(logical, database) {
+                let _ = pending.publish(receipt.sequence, &snapshot);
+            }
+        }
+        Ok(())
+    }
+
     /// Prune one bounded `DiskANN` journal page in this connection's evaluated transaction. The captured source guards the catalog; the current committed canonical view and selected physical coverage determine deletion. Advance the returned cursor only after committing the caller's transaction.
     pub fn prune_diskann_changes(
         &self,
@@ -310,7 +328,7 @@ impl ManagedConnection {
         // A failed publication keeps its evaluated attempt for explicit receipt resolution.
         scope.rollback = false;
         if own_transaction {
-            logical.commit_transaction()?;
+            self.commit_native_transaction(logical)?;
         }
         let staged = staged.map(|snapshot| {
             // Session serialization is still held. Only the immediately following committed sequence proves no peer changed the candidate's inputs during publication.
