@@ -27438,6 +27438,20 @@
     {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
+      "test": "private_bulk_equality_work_depends_on_the_selected_key",
+      "cases": 2,
+      "case_names": [
+        "case_1_initially_resident",
+        "case_2_early_spill"
+      ],
+      "source": "crates/uqa-storage-sqlite/src/btree_index/probe/tests/private_work.rs",
+      "capability": "Bounded private B-tree conflict probes",
+      "workload": "At fixed 1 MiB and 32 MiB allowances, stage 8 KiB documents with distinct TEXT keys. Probe missing, old private, newest private and committed keys at 64, 128, 512 and 1,024 rows.",
+      "invariant": "Each exact probe performs four support and bucket reads, at most one committed-hit mask lookup, no private population scan or value decoding, and a bounded number of physical spill-block reads."
+    },
+    {
+      "package": "uqa-storage-sqlite",
+      "kind": "lib",
       "test": "native_equality_visitors_merge_private_keys_and_decline_before_delivery",
       "cases": 1,
       "case_names": [

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Native SQLite bulk inserts and `COPY FROM` on primary or unique B-tree keys seek matching private entries across batches in the same transaction, including when private records spill to disk.
 - Cypher decodes AGE string escapes and evaluates `=~` with PostgreSQL advanced regular expressions under the `C` collation. Invalid escapes, patterns and operands preserve their SQL diagnostics.
 - Graph label relations resolve to their catalog OIDs through `ag_catalog.ag_label`, `to_regclass` and `regclass` casts, including quoted names and search-path shadowing.
 

@@ -46,6 +46,7 @@ mod storage_consistency;
 
 mod search_and_vectors;
 
+mod bulk_constraint;
 mod catalog;
 mod index_columns;
 mod index_only;

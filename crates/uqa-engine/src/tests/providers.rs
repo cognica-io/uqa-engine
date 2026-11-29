@@ -24,14 +24,10 @@ impl Provider {
             Self::Memory => Engine::in_memory_with_retention(uqa_core::memory::MemoryBudget::new(
                 retained_bytes,
             )),
-            Self::SQLiteNative => {
-                let connection = uqa_storage_sqlite::ManagedConnection::open(path).unwrap();
-                connection.bind_native_records(options).unwrap();
-                Engine::from_persistent_provider(Arc::new(
-                    uqa_storage_sqlite::SQLiteStorageProvider::new(connection),
-                ))
-                .unwrap()
-            }
+            Self::SQLiteNative => native_with_retention(
+                uqa_storage_sqlite::ManagedConnection::open(path).unwrap(),
+                options,
+            ),
             Self::SQLiteKeyValue => Engine::from_persistent_provider(Arc::new(
                 uqa_storage_sqlite::SQLiteKeyValueStorage::open_with_options(path, options)
                     .unwrap(),
@@ -58,4 +54,15 @@ impl Provider {
             .unwrap(),
         }
     }
+}
+
+pub(super) fn native_with_retention(
+    connection: uqa_storage_sqlite::ManagedConnection,
+    options: uqa_storage::mvcc::VersionedSessionOptions,
+) -> Engine {
+    connection.bind_native_records(options).unwrap();
+    Engine::from_persistent_provider(Arc::new(uqa_storage_sqlite::SQLiteStorageProvider::new(
+        connection,
+    )))
+    .unwrap()
 }
