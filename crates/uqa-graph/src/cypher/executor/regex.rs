@@ -56,25 +56,25 @@ impl PatternCache {
         };
         let control = self.control.control();
         control.check()?;
-        let mut resources = Allowance::new(&self.control);
         let mut entries = self.entries.borrow_mut();
         if let Some(entry) = entries
             .iter_mut()
             .flatten()
             .find(|entry| entry.pattern.as_str() == pattern)
         {
-            return resources.search(&mut entry.regex, text).map(Value::Bool);
+            return self.search(&mut entry.regex, text);
         }
 
+        let mut compiler = Allowance::new(&self.control);
         let mut compiled = Regex::compile_with_resources(
             pattern,
             REG_ADVANCED | REG_NOSUB,
             RegexCollation::C,
-            &mut resources,
+            &mut compiler,
         )
         .map(|regex| regex.into_retained(Allowance::transfer))
-        .map_err(|error| resources.failure(error, "invalid regular expression"))?;
-        let result = resources.search(&mut compiled, text)?;
+        .map_err(|error| compiler.failure(error, "invalid regular expression"))?;
+        let result = self.search(&mut compiled, text)?;
         if pattern.len() <= MAX_RETAINED_SOURCE {
             match control.copy_text(pattern) {
                 Ok(pattern) => {
@@ -88,7 +88,25 @@ impl PatternCache {
                 Err(error) => return Err(error.into()),
             }
         }
-        Ok(Value::Bool(result))
+        Ok(result)
+    }
+
+    fn search(
+        &self,
+        regex: &mut RetainedRegex<Allowance>,
+        text: &str,
+    ) -> Result<Value, CypherError> {
+        let mut scratch = Allowance::new(&self.control);
+        code_point_buffer_bytes(text.len())
+            .map_err(|error| scratch.failure(error, "regular expression failed"))?;
+        let mut points = ProductionSmallVec::<[u32; 64]>::new(self.control.control());
+        for character in text.chars() {
+            points.push(u32::from(character))?;
+        }
+        regex
+            .exec(&points, 0, &mut [], &mut scratch)
+            .map(Value::Bool)
+            .map_err(|error| scratch.failure(error, "regular expression failed"))
     }
 }
 
@@ -114,19 +132,6 @@ impl Allowance {
             lease: self.lease.take(),
             refusal: None,
         }
-    }
-
-    fn search(&mut self, regex: &mut RetainedRegex<Self>, text: &str) -> Result<bool, CypherError> {
-        code_point_buffer_bytes(text.len())
-            .map_err(|error| self.failure(error, "regular expression failed"))?;
-        let owner = self.control.clone();
-        let mut points = ProductionSmallVec::<[u32; 64]>::new(owner.control());
-        for character in text.chars() {
-            points.push(u32::from(character))?;
-        }
-        regex
-            .exec(&points, 0, &mut [], self)
-            .map_err(|error| self.failure(error, "regular expression failed"))
     }
 
     fn failure(&mut self, error: RegexError, context: &str) -> CypherError {
@@ -257,6 +262,36 @@ mod tests {
                 assert_eq!(patterns.matches(lhs, rhs).unwrap(), Value::Null);
             }
         }
+    }
+
+    #[test]
+    fn a_new_pattern_charges_its_first_search_to_the_statement() {
+        use uqa_core::{memory::MemoryBudget, CancellationToken};
+        let token = CancellationToken::new();
+        let pattern = "(a)\\1";
+        let measured = MemoryBudget::new(1 << 20);
+        let control = ProductionControl::new(&measured, &token, &token).capture();
+        let mut compiler = Allowance::new(&control);
+        drop(
+            Regex::compile_with_resources(
+                pattern,
+                REG_ADVANCED | REG_NOSUB,
+                RegexCollation::C,
+                &mut compiler,
+            )
+            .unwrap(),
+        );
+        assert_eq!(measured.used(), 0);
+
+        // The subject fits in the inline code point buffer. The first execution needs native scratch beyond the compilation peak.
+        let budget = MemoryBudget::new(measured.peak());
+        let cache = PatternCache::new(&ProductionControl::new(&budget, &token, &token));
+        let error = cache
+            .matches(&Value::Str("aa".into()), &Value::Str(pattern.into()))
+            .unwrap_err();
+        assert!(error.to_string().contains("exceeding limit"), "{error}");
+        assert_eq!(budget.used(), 0);
+        assert!(cache.entries.borrow().iter().all(Option::is_none));
     }
 
     #[test]
