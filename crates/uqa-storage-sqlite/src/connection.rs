@@ -189,6 +189,14 @@ impl ManagedConnection {
         &self.pool.decoded_columns
     }
 
+    pub(crate) fn hnsw_graphs(&self) -> &crate::vector_index::HNSWGraphRegistry {
+        &self.pool.hnsw_graphs
+    }
+
+    pub(crate) fn hnsw_cache_affinity(&self) -> uqa_storage::StorageSessionAffinity {
+        self.session.affinity.clone()
+    }
+
     fn surface_cleanup_failure(&self) -> Result<()> {
         if let Some(error) = self.session.cleanup_failure.lock().take() {
             return Err(SQLiteError::SessionCleanupFailed(error));
@@ -726,11 +734,10 @@ impl ManagedConnection {
                 return Err(SQLiteError::NoActiveTransaction);
             }
             return if statement == "COMMIT" {
-                logical.commit_transaction()
+                self.commit_native_transaction(logical)
             } else {
-                logical.rollback_transaction()
-            }
-            .map_err(Into::into);
+                logical.rollback_transaction().map_err(Into::into)
+            };
         }
         let mut transaction = self.session.transaction.lock();
         let connection = transaction

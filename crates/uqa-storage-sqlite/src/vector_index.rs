@@ -24,8 +24,8 @@ mod native;
 
 pub use brute_force::SQLiteVectorIndex;
 pub use diskann::{RetainedSQLiteDiskANNCanonical, SQLiteDiskANNCanonical, SQLiteDiskANNHandle};
-pub(crate) use hnsw::NativeHNSWRecords;
 pub use hnsw::SQLiteHNSWIndex;
+pub(crate) use hnsw::{HNSWGraphRegistry, NativeHNSWRecords};
 pub(crate) use ivf::NativeIVFRecords;
 pub use ivf::SQLiteIVFIndex;
 

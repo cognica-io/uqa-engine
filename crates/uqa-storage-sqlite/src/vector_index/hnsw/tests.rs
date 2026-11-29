@@ -292,8 +292,8 @@ fn stable_views_reuse_graphs_and_retained_readers_survive_external_recreation() 
     let before = index.graph_snapshot().unwrap().unwrap();
     let again = index.graph_snapshot().unwrap().unwrap();
     assert!(std::ptr::eq(
-        &raw const *before.graph,
-        &raw const *again.graph
+        &raw const **before.graph,
+        &raw const **again.graph
     ));
     first.begin_deferred_transaction().unwrap();
     assert_eq!(nearest(&index), vec![2]);
@@ -304,7 +304,7 @@ fn stable_views_reuse_graphs_and_retained_readers_survive_external_recreation() 
     assert_eq!(nearest(&index), vec![2]);
     first.rollback_transaction().unwrap();
     assert_eq!(nearest(&index), vec![4]);
-    assert_eq!(nearest(&*before.graph), vec![2]);
+    assert_eq!(nearest(&**before.graph), vec![2]);
 }
 
 fn replace_with_document(connection: &ManagedConnection, document: u64) {

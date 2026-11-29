@@ -53,6 +53,8 @@ pub(super) struct ConnectionPool {
     pub(super) owner: Option<Arc<DatabaseOwner>>,
     /// Decoded document columns shared by every session of this database.
     pub(super) decoded_columns: crate::document_store::decoded_columns::DecodedColumns,
+    /// Weak graph slots do not keep graph payloads or invoking session allowances alive.
+    pub(super) hnsw_graphs: crate::vector_index::HNSWGraphRegistry,
     // Declared last: callback context outlives every physical connection.
     #[cfg(not(target_os = "emscripten"))]
     pub(super) checkpoint: Option<super::checkpoint::Checkpoint>,
@@ -130,6 +132,7 @@ impl ConnectionPool {
             decoded_columns: crate::document_store::decoded_columns::DecodedColumns::new(
                 crate::document_store::decoded_columns::DEFAULT_LIMIT,
             ),
+            hnsw_graphs: crate::vector_index::HNSWGraphRegistry::default(),
         }))
     }
 

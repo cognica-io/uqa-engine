@@ -7,7 +7,9 @@
 //! Retained vector generations distinguish committed data and non-reusable private changes.
 
 use super::NativeVectorRead;
-use crate::mvcc::native::{NativeRecordFamily as Family, NativeRecordIdentity, NativeRecordOwner};
+use crate::mvcc::native::{
+    NativeRecordFamily as Family, NativeRecordIdentity, NativeRecordOwner, NativeSnapshot,
+};
 use crate::Result;
 use rusqlite::types::ValueRef;
 use uqa_storage::mvcc::{CommitSequence, PrivateRecordRevision};
@@ -20,6 +22,10 @@ pub(in crate::vector_index) struct VectorIdentity {
 }
 
 impl VectorIdentity {
+    pub(in crate::vector_index) fn owner(&self) -> NativeRecordOwner {
+        self.owner
+    }
+
     /// The provider must prove that this exact staged view committed immediately after its base sequence, without an intervening commit or later session mutation.
     pub(in crate::vector_index) fn after_uncontended_commit(
         mut self,
@@ -35,19 +41,31 @@ pub(in crate::vector_index) fn identity(
     read: &NativeVectorRead<'_>,
     families: &[Family],
 ) -> Result<Option<VectorIdentity>> {
-    let Some(owner) = read.owner else {
+    identity_for(
+        read.snapshot,
+        read.owner,
+        &read.index.table,
+        &read.index.field,
+        families,
+    )
+}
+
+pub(in crate::vector_index) fn identity_for(
+    snapshot: &NativeSnapshot,
+    owner: Option<NativeRecordOwner>,
+    table: &str,
+    field: &str,
+    families: &[Family],
+) -> Result<Option<VectorIdentity>> {
+    let Some(owner) = owner else {
         return Ok(None);
     };
-    let snapshot = read.snapshot;
     let key = NativeRecordIdentity::new(
         Family::CacheRevisions,
         NativeRecordOwner::Database(snapshot.database),
     )?
     .encode_key(
-        &[
-            ValueRef::Text(b"data"),
-            ValueRef::Text(read.index.table.as_bytes()),
-        ],
+        &[ValueRef::Text(b"data"), ValueRef::Text(table.as_bytes())],
         &snapshot.control,
     )?;
     let committed = snapshot
@@ -58,7 +76,7 @@ pub(in crate::vector_index) fn identity(
     let mut private = None;
     for &family in families {
         let prefix = NativeRecordIdentity::new(family, owner)?
-            .encode_prefix(&[read.field()], &snapshot.control)?;
+            .encode_prefix(&[ValueRef::Text(field.as_bytes())], &snapshot.control)?;
         private = private.max(
             snapshot
                 .view

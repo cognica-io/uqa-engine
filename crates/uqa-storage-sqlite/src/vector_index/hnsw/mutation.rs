@@ -139,7 +139,7 @@ impl SQLiteHNSWIndex {
                     .physical_control
                     .memory()
                     .reserve(size_of::<HNSWIndex>())?;
-                let mut graph = (*cached.graph).clone();
+                let mut graph = (**cached.graph).clone();
                 mutate(&mut graph)?;
                 let delta = graph.take_persistence_delta();
                 let next = next_revision(Some(revision))?;
