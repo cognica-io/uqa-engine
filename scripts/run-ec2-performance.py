@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,16 @@ def await_online(instance):
             return
         time.sleep(5)
     raise QualificationError("performance controller did not become online")
+
+
+def ssm_expiry(value):
+    """Read the AWS CLI's ISO 8601 or wire-format timestamp as an absolute time."""
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value, timezone.utc).timestamp()
+    expiry = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if expiry.utcoffset() is None:
+        raise QualificationError("SSM command expiry requires a time zone")
+    return expiry.timestamp()
 
 
 def verify_result(output: Path, key: bytes, head: str, run_id: str):
@@ -99,20 +110,25 @@ def main():
         response = aws("ssm", "send-command", "--instance-ids", instance,
                        "--document-name", "UQAEngineControlledPerformance", "--timeout-seconds", "120",
                        "--parameters", json.dumps({"headRevision": [revision], "runId": [run_id]}))
-        command_id = response["Command"]["CommandId"]
+        command = response["Command"]
+        command_id = command["CommandId"]
         stage = "await-result"
-        for attempt in range(540):
-            time.sleep(10)
+        started = time.monotonic()
+        deadline = started + (ssm_expiry(command["ExpiresAfter"]) - time.time())
+        lifecycle.update(ssm_command_id=command_id, ssm_expires_after=command["ExpiresAfter"])
+        while True:
             try:
                 invocation = aws("ssm", "get-command-invocation", "--command-id", command_id, "--instance-id", instance)
             except subprocess.CalledProcessError as error:
-                if attempt < 6 and "InvocationDoesNotExist" in (error.stderr or ""):
-                    continue
-                raise
-            if invocation["Status"] not in {"Pending", "InProgress", "Delayed"}:
-                break
-        else:
-            raise QualificationError("controlled run exceeded its fixed 90-minute CI deadline")
+                if "InvocationDoesNotExist" not in (error.stderr or "") or time.monotonic() - started >= 60:
+                    raise
+            else:
+                if invocation["Status"] not in {"Pending", "InProgress", "Delayed", "Cancelling"}:
+                    break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise QualificationError(f"SSM command {command_id} did not finish by {command['ExpiresAfter']}")
+            time.sleep(min(10, remaining))
     except Exception as error:
         failure = error
         record_failure(error, stage)

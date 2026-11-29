@@ -5,6 +5,7 @@
 #
 
 import copy
+import datetime
 import importlib.util
 import json
 import os
@@ -89,6 +90,78 @@ class ControlledRunnerTest(unittest.TestCase):
                 self.assertEqual(result["head_revision"], head)
                 self.assertEqual(set(result["reports"]), {"analytical", "claims"})
 
+    def test_controller_preserves_the_emergency_shutdown_until_ssm_reports_exit(self):
+        for status, exit_code in (("accepted", 0), ("regression", 1), ("invalid", 2), ("inconclusive", 3), ("upload error", None)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                config = root / "config.json"
+                config.write_text("{}")
+                host = Mock(output=root)
+                result = {"reports": {"analytical": {"acceptance_status": status}}}
+                execute = Mock(side_effect=ValueError("invalid measurement")) if status == "invalid" else Mock(return_value=result)
+                if exit_code is None:
+                    host.upload.side_effect = OSError("upload failed")
+                argv = ["controller", "--run-id", "123-1", "--head", "a" * 40]
+                with patch.object(sys, "argv", argv), patch.object(controller.os, "geteuid", return_value=0), \
+                        patch.object(controller, "CONTROL", root), patch.object(controller, "Path", return_value=config), \
+                        patch.object(controller, "ControlledHost", return_value=host), patch.object(controller, "execute", execute), \
+                        patch.object(controller, "command") as command, patch.object(sys, "stdout"):
+                    if exit_code is None:
+                        with self.assertRaisesRegex(OSError, "upload failed"):
+                            controller.main()
+                    else:
+                        self.assertEqual(controller.main(), exit_code)
+                host.sign.assert_called_once_with(root / "result.json")
+                host.upload.assert_called_once_with()
+                command.assert_called_once_with("shutdown", "-h", "+180")
+
+    def test_ci_observes_the_ssm_deadline_and_stops_after_the_last_status(self):
+        environment = {"PERFORMANCE_INSTANCE_ID": "instance", "PERFORMANCE_ARTIFACT_BUCKET": "bucket",
+                       "PERFORMANCE_ISSUER_PUBLIC_KEY": "test key",
+                       "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1"}
+        start = datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc)
+        budget = 112 * 60 + 3
+        expiry = (start + datetime.timedelta(seconds=budget)).astimezone(datetime.timezone(datetime.timedelta(hours=9)))
+        for terminal, elapsed in (("Success", 96 * 60), ("Success", budget), ("Failed", 10), ("Cancelled", 30), (None, budget)):
+            waited = 0
+            observed = []
+
+            def advance(seconds):
+                nonlocal waited
+                waited += seconds
+
+            clock = Mock(time=start.timestamp, monotonic=lambda: waited, sleep=advance)
+
+            def aws(*args):
+                if args[:2] == ("ssm", "send-command"):
+                    return {"Command": {"CommandId": "command", "ExpiresAfter": expiry.isoformat()}}
+                if args[:2] == ("ssm", "get-command-invocation"):
+                    if waited == 0:
+                        raise ci.subprocess.CalledProcessError(254, ["aws"], stderr="InvocationDoesNotExist")
+                    status = "Cancelling" if terminal == "Cancelled" else "InProgress"
+                    if terminal is not None and waited >= elapsed:
+                        status = terminal
+                    observed.append(status)
+                    return {"Status": status}
+                if args[:2] == ("ec2", "stop-instances"):
+                    observed.append("stop")
+
+            with self.subTest(terminal=terminal, elapsed=elapsed), tempfile.TemporaryDirectory() as temporary, \
+                    patch.dict(os.environ, environment), patch.object(sys, "argv", ["runner", "--output", temporary]), \
+                    patch.object(ci, "aws", side_effect=aws), patch.object(ci, "await_online"), patch.object(ci, "start_controller"), \
+                    patch.object(ci, "validate_instance"), patch.object(ci, "describe_instance"), patch.object(ci, "verify_resize_permissions"), \
+                    patch.object(ci, "time", clock), patch.object(ci.subprocess, "run"), patch.object(ci, "verify_result", return_value={}), \
+                    patch.object(sys, "stdout"), patch.object(sys, "stderr"):
+                if terminal == "Success":
+                    ci.main()
+                else:
+                    with self.assertRaises(QualificationError):
+                        ci.main()
+                self.assertEqual(waited, elapsed)
+                self.assertEqual(observed[-2:], [terminal or "InProgress", "stop"])
+                retained = json.loads((Path(temporary) / "ssm-invocation.json").read_text())
+                self.assertEqual(retained["Status"], observed[-2])
+
     def test_instance_is_stopped_when_execution_or_artifact_collection_fails(self):
         for upload_failed in [False, True]:
             calls = []
@@ -158,7 +231,7 @@ class ControlledRunnerTest(unittest.TestCase):
             def aws(*args):
                 calls.append(args)
                 if args[:2] == ("ssm", "send-command"):
-                    return {"Command": {"CommandId": "command"}}
+                    return {"Command": {"CommandId": "command", "ExpiresAfter": datetime.datetime.now(datetime.timezone.utc).timestamp() + 300}}
                 if args[:2] == ("ssm", "get-command-invocation"):
                     return {"Status": "Success"}
                 if ((stage == "stop-instance" and args[:2] == ("ec2", "stop-instances"))

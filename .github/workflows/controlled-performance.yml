@@ -29,7 +29,8 @@ jobs:
   measure:
     name: Dedicated EC2 latency and throughput
     runs-on: ubuntu-24.04
-    timeout-minutes: 115
+    # The fixed SSM document allows 112 minutes including delivery. The role session lasts two hours.
+    timeout-minutes: 120
     env:
       AWS_REGION: ${{ vars.PERFORMANCE_AWS_REGION }}
       PERFORMANCE_INSTANCE_ID: ${{ vars.PERFORMANCE_INSTANCE_ID }}
