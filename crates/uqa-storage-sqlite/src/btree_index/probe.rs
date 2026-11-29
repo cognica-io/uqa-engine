@@ -19,6 +19,18 @@ use uqa_storage::read_control::StorageReadControl;
 #[cfg(test)]
 thread_local! { pub(super) static PROBE_VM_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 
+#[cfg(test)]
+pub(crate) mod private_work {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(crate) static SEEKS: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static VISITS: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static COUNTERPARTS: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static DECODES: Cell<usize> = const { Cell::new(0) };
+    }
+}
+
 /// The keys that a probe selects in one index: the key of a value, or the keys between the keys of two values.
 pub(crate) struct IndexProbe {
     keys: Keys,
@@ -88,6 +100,13 @@ impl IndexProbe {
                 Keys::Between(..) => *key < super::order::AFTER_SCALARS[..],
             }),
         )
+    }
+
+    pub(crate) fn equality_key(&self) -> Option<&[u8]> {
+        match &self.keys {
+            Keys::One(key) => Some(key),
+            Keys::Between(..) => None,
+        }
     }
 
     /// An interval is collected and ordered before it is delivered; the postings of one key arrive in document order.

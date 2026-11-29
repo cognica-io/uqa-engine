@@ -178,10 +178,7 @@ impl NativeRecordIdentity {
         for &column in self.family.layout().identity_columns {
             control.cancellation().check()?;
             let matches = match values[column] {
-                ValueRef::Integer(value) => {
-                    let ordered = u64::from_be_bytes(value.to_be_bytes()) ^ (1 << 63);
-                    consume(&mut input, &[1]) && consume(&mut input, &ordered.to_be_bytes())
-                }
+                ValueRef::Integer(value) => consume(&mut input, &Self::integer_component(value)),
                 ValueRef::Text(bytes) => {
                     consume(&mut input, &[2]) && matches_escaped(&mut input, bytes, control)?
                 }
@@ -309,9 +306,7 @@ impl NativeRecordIdentity {
             }
             match component {
                 ValueRef::Integer(value) => {
-                    key.push(1)?;
-                    let ordered = u64::from_be_bytes(value.to_be_bytes()) ^ (1 << 63);
-                    key.extend_from_slice(&ordered.to_be_bytes())?;
+                    key.extend_from_slice(&Self::integer_component(*value))?;
                 }
                 ValueRef::Text(bytes) => {
                     std::str::from_utf8(bytes)
@@ -329,6 +324,27 @@ impl NativeRecordIdentity {
             }
         }
         Ok(key)
+    }
+
+    pub(super) fn integer_component(value: i64) -> [u8; 9] {
+        let mut component = [1; 9];
+        let ordered = u64::from_be_bytes(value.to_be_bytes()) ^ (1 << 63);
+        component[1..].copy_from_slice(&ordered.to_be_bytes());
+        component
+    }
+
+    /// Split a validated native key at its final, signed document identity.
+    pub(super) fn split_document_key<'a>(
+        key: &'a [u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<(&'a [u8], i64)> {
+        let mut last = None;
+        Self::visit_key_components(key, control, |_, component| {
+            last = component.as_i64().ok();
+            Ok(())
+        })?;
+        let id = last.ok_or_else(|| invalid("native document key lacks its integer identity"))?;
+        Ok((&key[..key.len() - Self::integer_component(id).len()], id))
     }
 
     /// Encode a byte prefix within a single BLOB key, without its component terminator. Complete keys retain the existing escaped byte order.

@@ -475,6 +475,7 @@ pub struct ScannedVisibleRecord {
 
 /// Retain both boundaries across reads and paging. The transaction owner chooses when a later SQL command acquires a new committed snapshot; this reader never advances either boundary implicitly.
 pub struct MergedRecordSnapshot {
+    pub(super) index: Option<Arc<super::private_index::IndexRoot>>,
     committed: Arc<dyn CommittedRecordSnapshot>,
     private: PrivateRecordSnapshot,
     serializable: Option<super::SerializableReadContext>,
@@ -526,6 +527,7 @@ impl MergedRecordSnapshot {
         Ok(Self {
             committed: Arc::clone(&self.committed),
             private: self.private.try_clone()?,
+            index: self.index.clone(),
             serializable: self.serializable.clone(),
         })
     }
@@ -536,6 +538,10 @@ impl MergedRecordSnapshot {
         committed: Arc<dyn CommittedRecordSnapshot>,
         serializable: Option<super::SerializableReadContext>,
     ) -> Self {
+        if self.committed.sequence() != committed.sequence() {
+            // Private population deltas were evaluated against the original committed membership.
+            self.index = None;
+        }
         self.committed = committed;
         self.serializable = serializable;
         self
@@ -548,6 +554,7 @@ impl MergedRecordSnapshot {
         Self {
             committed,
             private,
+            index: None,
             serializable: None,
         }
     }
@@ -567,6 +574,11 @@ impl MergedRecordSnapshot {
 
     pub fn sequence(&self) -> CommitSequence {
         self.committed.sequence()
+    }
+
+    /// Provider-selected search metadata for this exact committed/private pair. A missing index leaves the canonical records available.
+    pub fn private_record_index(&self) -> Option<&PrivateRecordSnapshot> {
+        self.index.as_ref().map(|root| &root.view)
     }
 
     /// Whole private command-root identity, restored together with its records on undo.

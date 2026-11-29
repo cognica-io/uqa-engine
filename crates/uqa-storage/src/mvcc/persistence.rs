@@ -204,6 +204,11 @@ pub trait VersionedPersistence: Send + Sync {
         control: &StorageReadControl,
     ) -> VersionResult<super::IdentifierAllocation>;
 
+    /// Optional search projection retained with this provider's private command views.
+    fn private_record_index_layout(&self) -> Option<&'static dyn super::PrivateRecordIndexLayout> {
+        None
+    }
+
     /// Optional private cache-revision grouping. Wrappers should forward the provider selection; absence preserves the exact per-record scan. The classifier belongs to the physical key owner and must not read mutable state.
     fn private_revision_scope(&self) -> Option<super::PrivateRevisionScope> {
         None

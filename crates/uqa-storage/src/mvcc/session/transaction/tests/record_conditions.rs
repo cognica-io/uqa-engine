@@ -91,7 +91,10 @@ fn spilled_record_conditions_read_one_entry_without_its_value() {
                         }
                         _ => kind,
                     };
-                    assert!(actual == (!skipped).then_some((None, expected_kind)));
+                    assert!(
+                        actual
+                            == (!skipped).then_some((None, expected_kind, !id.is_multiple_of(3)))
+                    );
                 }
             }
         }
@@ -131,7 +134,7 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
             transaction
                 .record_condition(&key, false, RecordWriteKind::Canonical, &control)
                 .unwrap()
-                == Some((None, RecordWriteKind::Canonical))
+                == Some((None, RecordWriteKind::Canonical, true))
         );
     }
     let reads = read_counts::take();
@@ -151,7 +154,7 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
         transaction
             .record_condition(&key, false, RecordWriteKind::HNSWPreview, &control)
             .unwrap()
-            == Some((None, RecordWriteKind::Canonical))
+            == Some((None, RecordWriteKind::Canonical, true))
     );
     retained
         .visit_value(&key, &control, &mut |record| {
@@ -164,7 +167,7 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
         transaction
             .record_condition(&key, false, RecordWriteKind::HNSWPreview, &control)
             .unwrap()
-            == Some((None, RecordWriteKind::HNSWPreview))
+            == Some((None, RecordWriteKind::HNSWPreview, true))
     );
     control.cancellation().cancel();
     assert!(transaction.changes.read_scope(&control).is_err());

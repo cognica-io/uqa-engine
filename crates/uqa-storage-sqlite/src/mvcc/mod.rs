@@ -418,6 +418,14 @@ impl VersionedPersistence for SQLiteRecordStore {
     fn database_id(&self) -> DatabaseId {
         self.identity
     }
+    fn private_record_index_layout(
+        &self,
+    ) -> Option<&'static dyn uqa_storage::mvcc::PrivateRecordIndexLayout> {
+        self.native.as_ref().map(|_| {
+            &native::private_btree::Layout as &dyn uqa_storage::mvcc::PrivateRecordIndexLayout
+        })
+    }
+
     fn private_revision_scope(&self) -> Option<uqa_storage::mvcc::PrivateRevisionScope> {
         self.native
             .is_some()

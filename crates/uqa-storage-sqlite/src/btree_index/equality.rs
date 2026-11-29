@@ -106,7 +106,7 @@ pub(crate) fn install(connection: &Connection) -> Result<()> {
 }
 
 /// The key of a value in the lookup index: equal for two values exactly when Core compares them equal, and ordered as Core orders them, for the infallible scalar domain and rows composed of it. Fallible and distinct SQL operator domains decline.
-pub(super) fn key(value: &Value, control: &StorageReadControl) -> Result<Option<BudgetedVec<u8>>> {
+pub(crate) fn key(value: &Value, control: &StorageReadControl) -> Result<Option<BudgetedVec<u8>>> {
     super::order::key(value, control)
 }
 

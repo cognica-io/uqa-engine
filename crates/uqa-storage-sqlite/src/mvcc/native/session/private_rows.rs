@@ -66,6 +66,9 @@ impl<'a> PrivateRows<'a> {
         self.id = None;
         self.current = self.cursor.next(self.control)?;
         if let Some(entry) = &self.current {
+            #[cfg(test)]
+            crate::btree_index::probe::private_work::VISITS
+                .set(crate::btree_index::probe::private_work::VISITS.get() + 1);
             let mut id = None;
             NativeRecordIdentity::visit_key_components(
                 entry.key(),

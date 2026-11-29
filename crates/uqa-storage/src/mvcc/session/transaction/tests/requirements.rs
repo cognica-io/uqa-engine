@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::mvcc::overlay::run::read_counts;
+use crate::mvcc::RecordWrite;
 
 #[test]
 fn repeated_requirements_do_not_read_spilled_private_records() {

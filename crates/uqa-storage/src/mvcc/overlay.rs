@@ -848,7 +848,7 @@ impl PrivateRecordSnapshot {
     }
 
     /// Select the original revision and presence from the entry without reading a spilled value.
-    pub(super) fn metadata(
+    pub fn metadata(
         &self,
         key: &[u8],
         control: &StorageReadControl,
@@ -966,3 +966,9 @@ fn replaced_resident(records: &Records, resident: usize, write: &PreparedRecordW
 
 #[cfg(test)]
 mod tests;
+
+/// Number of physical private spill entry blocks read on this thread since the last sample.
+#[cfg(feature = "test-support")]
+pub fn take_private_spill_block_reads() -> usize {
+    run::read_counts::take().blocks
+}
