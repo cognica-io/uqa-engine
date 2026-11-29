@@ -24,8 +24,6 @@ mod occurrence;
 pub use notifications::{NotificationRecordLayout, NOTIFICATION_PUBLICATION_KEY};
 mod outcome;
 mod overlay;
-#[cfg(feature = "test-support")]
-pub use overlay::take_private_spill_block_reads;
 mod persistence;
 mod private_index;
 pub use private_index::PrivateRecordIndexLayout;

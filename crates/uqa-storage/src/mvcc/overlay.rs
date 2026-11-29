@@ -966,9 +966,3 @@ fn replaced_resident(records: &Records, resident: usize, write: &PreparedRecordW
 
 #[cfg(test)]
 mod tests;
-
-/// Number of physical private spill entry blocks read on this thread since the last sample.
-#[cfg(feature = "test-support")]
-pub fn take_private_spill_block_reads() -> usize {
-    run::read_counts::take().blocks
-}

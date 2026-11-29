@@ -10,24 +10,23 @@ use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::mvcc) struct Counts {
-    #[cfg(test)]
     pub(in crate::mvcc) entries: usize,
-    #[cfg(test)]
     pub(in crate::mvcc) values: usize,
     pub(in crate::mvcc) blocks: usize,
 }
 
 thread_local! {
-    static READS: Cell<Counts> = const { Cell::new(Counts { #[cfg(test)] entries: 0, #[cfg(test)] values: 0, blocks: 0 }) };
+    static READS: Cell<Counts> = const { Cell::new(Counts { entries: 0, values: 0, blocks: 0 }) };
 }
 
 pub(super) fn block() {
-    let mut counts = READS.get();
-    counts.blocks += 1;
-    READS.set(counts);
+    let counts = READS.get();
+    READS.set(Counts {
+        blocks: counts.blocks + 1,
+        ..counts
+    });
 }
 
-#[cfg(test)]
 pub(super) fn entry() {
     let counts = READS.get();
     READS.set(Counts {
@@ -36,7 +35,6 @@ pub(super) fn entry() {
     });
 }
 
-#[cfg(test)]
 pub(super) fn value() {
     let counts = READS.get();
     READS.set(Counts {

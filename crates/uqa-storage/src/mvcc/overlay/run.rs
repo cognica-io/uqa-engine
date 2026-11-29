@@ -10,7 +10,7 @@ mod cache;
 mod cursor;
 mod entry;
 mod filter;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 pub(in crate::mvcc) mod read_counts;
 mod reader;
 #[cfg(test)]
@@ -368,7 +368,7 @@ impl SpilledRun {
         if let Some(block) = self.cache.block(index) {
             return Ok(block);
         }
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(test)]
         read_counts::block();
         let block = &self.blocks[index];
         let len = block.end - block.offset;

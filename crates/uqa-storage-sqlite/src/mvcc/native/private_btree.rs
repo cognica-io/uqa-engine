@@ -23,13 +23,13 @@ use uqa_storage::{
 mod postings;
 pub(crate) use postings::Postings;
 
-// These tags are private to this derived root. The canonical native key codec supplies names, owner generations and typed field identities.
-const DOCUMENT_FLIPS: u8 = 0;
-const FLIPPED_FIELDS: u8 = 1;
-const SUPPORT_ADJUSTMENT: u8 = 2;
-const UNSUPPORTED: u8 = 3;
-const BUCKET: u8 = 4;
-const POSTINGS: u8 = 5;
+// Canonical native document and posting identities start with zero. The nonzero tags address derived records in the same root.
+const DOCUMENT_FLIPS: u8 = 1;
+const FLIPPED_FIELDS: u8 = 2;
+const SUPPORT_ADJUSTMENT: u8 = 3;
+const UNSUPPORTED: u8 = 4;
+const BUCKET: u8 = 5;
+const POSTINGS: u8 = 6;
 
 pub(crate) struct Layout;
 

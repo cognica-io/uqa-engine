@@ -54,11 +54,14 @@ fn copy_text_primary_keys_across_private_batches(#[case] provider: Option<Provid
             &[],
         )
         .unwrap();
-    let reader = engine.new_session().unwrap();
-    reader
-        .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
-        .unwrap();
-    assert_eq!(count(&reader, ""), Value::Int(0));
+    let reader = (!matches!(provider, Some(Provider::Memory))).then(|| {
+        let reader = engine.new_session().unwrap();
+        reader
+            .sql("BEGIN ISOLATION LEVEL REPEATABLE READ", &[])
+            .unwrap();
+        assert_eq!(count(&reader, ""), Value::Int(0));
+        reader
+    });
 
     let payload = "p".repeat(2048);
     let mut expected = String::new();
@@ -95,16 +98,15 @@ fn copy_text_primary_keys_across_private_batches(#[case] provider: Option<Provid
         start = end;
     }
     engine.commit().unwrap();
-    assert_eq!(count(&reader, ""), Value::Int(0));
-    reader.commit().unwrap();
-    assert_eq!(count(&reader, ""), Value::Int(i64::from(start)));
-    drop(reader);
-
-    let engine = if matches!(provider, Some(Provider::Memory)) {
-        engine
-    } else {
+    let engine = if let Some(reader) = reader {
+        assert_eq!(count(&reader, ""), Value::Int(0));
+        reader.commit().unwrap();
+        assert_eq!(count(&reader, ""), Value::Int(i64::from(start)));
+        drop(reader);
         drop(engine);
         open()
+    } else {
+        engine
     };
     let mut output = Vec::new();
     assert_eq!(

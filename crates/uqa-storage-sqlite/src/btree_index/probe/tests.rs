@@ -8,6 +8,7 @@ use super::*;
 use crate::{Catalog, ManagedConnection, SQLiteBTreeIndexStore, SQLiteDocumentStore};
 use uqa_storage::{mvcc::VersionedSessionOptions, DocumentStore};
 
+mod private_changes;
 mod private_work;
 
 fn fixture(values: &[(DocId, Value)]) -> (ManagedConnection, SQLiteBTreeIndexStore) {

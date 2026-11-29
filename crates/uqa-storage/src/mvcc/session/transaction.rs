@@ -198,13 +198,13 @@ impl Transaction {
         kind: RecordWriteKind,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let Some((expected, kind, live)) =
-            self.record_condition(key, value.is_none(), kind, control)?
+        let Some((previous, kind)) = self.record_condition(key, value.is_none(), kind, control)?
         else {
             return Ok(());
         };
-        let write = PreparedRecordWrite::copy_bytes(key, expected, value, control)?.with_kind(kind);
-        self.stage_record(write, live, control)
+        let write = PreparedRecordWrite::copy_bytes(key, previous.revision, value, control)?
+            .with_kind(kind);
+        self.stage_record(write, previous.live, control)
     }
 
     pub(super) fn write_shared_record(
@@ -222,15 +222,16 @@ impl Transaction {
         &mut self,
         key: &RecordKey,
         value: Option<&SharedRecordValue>,
-        condition: Option<(Option<CommitSequence>, RecordWriteKind, bool)>,
+        condition: Option<(RecordMetadata, RecordWriteKind)>,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let Some((expected, kind, live)) = condition else {
+        let Some((previous, kind)) = condition else {
             return Ok(());
         };
         let write =
-            PreparedRecordWrite::from_shared(key.clone(), expected, value.cloned()).with_kind(kind);
-        self.stage_record(write, live, control)
+            PreparedRecordWrite::from_shared(key.clone(), previous.revision, value.cloned())
+                .with_kind(kind);
+        self.stage_record(write, previous.live, control)
     }
 
     /// Write a canonical record at a key that never had one. Such a key has no committed revision, so the write expects none and reads none. A change this transaction already made to the key is in its overlay, and the write then takes its condition from there as any other does.
@@ -258,12 +259,13 @@ impl Transaction {
         source: Arc<dyn crate::key_value::KeyValueRead + Send + Sync>,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let (expected, kind, live) = self
+        let (previous, kind) = self
             .record_condition(key.bytes(), false, RecordWriteKind::Canonical, control)?
             .expect("metadata replacement is a write");
-        let write = PreparedRecordWrite::from_shared(key.clone(), expected, Some(value.clone()))
-            .with_kind(kind);
-        let next = self.index.updated(&write, live, control)?;
+        let write =
+            PreparedRecordWrite::from_shared(key.clone(), previous.revision, Some(value.clone()))
+                .with_kind(kind);
+        let next = self.index.updated(&write, previous.live, control)?;
         self.changes
             .apply_with_retained_source(write, source, control)?;
         self.index = next;
@@ -288,7 +290,7 @@ impl Transaction {
         deleted: bool,
         kind: RecordWriteKind,
         control: &StorageReadControl,
-    ) -> VersionResult<Option<(Option<CommitSequence>, RecordWriteKind, bool)>> {
+    ) -> VersionResult<Option<(RecordMetadata, RecordWriteKind)>> {
         self.writable()?;
         let private = self.changes.write_metadata(key, control)?;
         let record = if let Some((metadata, _)) = private {
@@ -309,11 +311,13 @@ impl Transaction {
         previous: Option<RecordWriteKind>,
         deleted: bool,
         kind: RecordWriteKind,
-    ) -> Option<(Option<CommitSequence>, RecordWriteKind, bool)> {
-        let expected = record.and_then(|record| record.revision);
-        let exists = record.is_some_and(|record| record.live);
+    ) -> Option<(RecordMetadata, RecordWriteKind)> {
+        let record = record.unwrap_or(RecordMetadata {
+            revision: None,
+            live: false,
+        });
         if deleted
-            && !exists
+            && !record.live
             && matches!(
                 kind,
                 RecordWriteKind::Canonical | RecordWriteKind::GraphPreview
@@ -321,11 +325,7 @@ impl Transaction {
         {
             return None;
         }
-        Some((
-            expected,
-            Self::effective_record_kind(previous, deleted, kind),
-            exists,
-        ))
+        Some((record, Self::effective_record_kind(previous, deleted, kind)))
     }
 
     fn record_kind(

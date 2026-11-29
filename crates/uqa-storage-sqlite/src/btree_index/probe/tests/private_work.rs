@@ -6,7 +6,10 @@
 
 use super::*;
 use crate::btree_index::probe::private_work::{COUNTERPARTS, DECODES, SEEKS, VISITS};
-use uqa_storage::mvcc::take_private_spill_block_reads;
+use uqa_core::{
+    io_usage::{IOContext, IOObservation, IOOptions},
+    memory::MemoryBudget,
+};
 
 #[rstest::rstest]
 #[case::initially_resident(32 << 20, false)]
@@ -26,7 +29,24 @@ fn private_bulk_equality_work_depends_on_the_selected_key(
     let payload = "p".repeat(8192);
     let mut staged_blocks = 0;
     let mut measurements = Vec::new();
-    take_private_spill_block_reads();
+    let io = IOObservation::new(
+        &MemoryBudget::new(4096),
+        IOOptions {
+            buffers: true,
+            ..IOOptions::default()
+        },
+        std::sync::Arc::default(),
+        None,
+    )
+    .unwrap();
+    let _scope = IOContext::new(Some(io.clone())).enter();
+    let mut previous = 0;
+    let mut block_reads = || {
+        let current = io.snapshot().unwrap().temporary.reads;
+        let delta = current - previous;
+        previous = current;
+        delta
+    };
     for id in 1..=1024 {
         let value = Value::Str(format!("bulk-{id:05}"));
         documents
@@ -36,7 +56,7 @@ fn private_bulk_equality_work_depends_on_the_selected_key(
             .apply_write("items", id, Some(&[("key".into(), value.clone())].into()))
             .unwrap();
         if [64, 128, 512, 1024].contains(&id) {
-            staged_blocks += take_private_spill_block_reads();
+            staged_blocks += block_reads();
             if id == 128 {
                 assert_eq!(staged_blocks > 0, spills_by_128);
             }
@@ -60,15 +80,18 @@ fn private_bulk_equality_work_depends_on_the_selected_key(
                     VISITS.get(),
                     COUNTERPARTS.get(),
                     DECODES.get(),
-                    take_private_spill_block_reads(),
+                    block_reads(),
                 ));
             }
         }
     }
     eprintln!("private work (population, seeks, entries, counterparts, decodes, blocks): {measurements:?}; staging blocks: {staged_blocks}");
-    assert!(staged_blocks > 0, "the larger population must exercise spill");
+    assert!(
+        staged_blocks > 0,
+        "the larger population must exercise spill"
+    );
     for (id, seeks, entries, counterparts, decodes, blocks) in measurements {
-        assert!(seeks == 4 && entries == 0 && counterparts <= 1 && decodes == 0 && blocks <= 40,
+        assert!(seeks == 4 && entries == 0 && counterparts <= 1 && decodes == 0 && blocks <= 8,
                 "{id} private rows: {seeks} point reads, {entries} cursor entries, {counterparts} counterparts, {decodes} decoded values, {blocks} spill blocks");
     }
     connection.rollback_transaction().unwrap();
