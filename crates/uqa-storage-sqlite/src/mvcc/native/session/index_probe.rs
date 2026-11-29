@@ -6,6 +6,7 @@
 
 //! Direct seeks of a value and of the values of an interval over the latest projection, with private replacements reconciled before publication.
 
+use super::super::private_btree::{Postings, Selection};
 use super::latest_documents::stores_alone;
 use super::{Family, NativeRecordIdentity, NativeRecordOwner, NativeSnapshot, PrivateRows};
 use crate::{
@@ -56,7 +57,19 @@ impl NativeSnapshot {
         let control = &self.control;
         control.check()?;
         let private = self.view.private_revision().is_some();
-        if private
+        let indexed = self
+            .view
+            .private_record_index()
+            .zip(probe.equality_key())
+            .map(|(index, key)| {
+                Selection::new(index, owner, field, control).map(|selection| (selection, key))
+            })
+            .transpose()?;
+        if let Some((selection, _)) = &indexed {
+            if !selection.complete(owner)? {
+                return Ok(false);
+            }
+        } else if private
             && (!self.private_index_support_complete(owner, field)?
                 || !self.private_values_supported(owner, field, probe)?)
         {
@@ -67,38 +80,40 @@ impl NativeSnapshot {
             if !stores_alone(connection, table, owner, control)? {
                 return Ok(None);
             }
-            let mut private = private
-                .then(|| PrivateRows::after(&self.view, entries, &[field], None, control))
-                .transpose()?;
+            let mut rows;
+            let mut private = match &indexed {
+                Some((selection, key)) => PrivateCandidates::Indexed(selection.postings(key)?),
+                None if private => {
+                    rows = PrivateRows::after(&self.view, entries, &[field], None, control)?;
+                    PrivateCandidates::Rows(&mut rows)
+                }
+                None => PrivateCandidates::Empty,
+            };
             let mut stopped = false;
             let supported = probe.visit(connection, table, field, control, &mut |id| {
                 let mut replaced = false;
-                if let Some(private) = &mut private {
-                    while let Some(next) = private.peek() {
-                        let next = crate::btree_index::decode_doc_id(next)?;
-                        if next > id {
-                            break;
-                        }
-                        replaced |= next == id;
-                        if !visit_private(private, probe, control, visit)? {
-                            stopped = true;
-                            return Ok(false);
-                        }
+                while let Some(next) = private.peek()? {
+                    if next > id {
+                        break;
+                    }
+                    replaced |= next == id;
+                    if !private.deliver(probe, control, visit)? {
+                        stopped = true;
+                        return Ok(false);
                     }
                 }
-                if !replaced && !visit(id) {
-                    stopped = true;
+                if !replaced {
+                    if let Some((selection, _)) = &indexed {
+                        replaced = selection.masks(id)?;
+                    }
+                    if !replaced && !visit(id) {
+                        stopped = true;
+                    }
                 }
                 Ok(!stopped)
             })?;
             if supported && !stopped {
-                if let Some(private) = &mut private {
-                    while private.peek().is_some() {
-                        if !visit_private(private, probe, control, visit)? {
-                            break;
-                        }
-                    }
-                }
+                while private.peek()?.is_some() && private.deliver(probe, control, visit)? {}
             }
             Ok(Some(supported))
         })?;
@@ -160,6 +175,9 @@ impl NativeSnapshot {
                 } else {
                     &key[..]
                 };
+                #[cfg(test)]
+                crate::btree_index::probe::private_work::COUNTERPARTS
+                    .set(crate::btree_index::probe::private_work::COUNTERPARTS.get() + 1);
                 if rows.live()? != self.contains_row(target, owner, key)? {
                     return Ok(false);
                 }
@@ -171,6 +189,9 @@ impl NativeSnapshot {
 }
 
 fn private_value(row: &[ValueRef<'_>]) -> Result<uqa_core::Value> {
+    #[cfg(test)]
+    crate::btree_index::probe::private_work::DECODES
+        .set(crate::btree_index::probe::private_work::DECODES.get() + 1);
     let value = row[3]
         .as_str()
         .map_err(|_| SQLiteError::StorageBackend("native B-tree value must be text".into()))?;
@@ -195,4 +216,43 @@ fn visit_private(
     )?;
     private.advance()?;
     Ok(more != Some(false))
+}
+
+enum PrivateCandidates<'cursor, 'snapshot> {
+    Empty,
+    Indexed(Postings<'snapshot>),
+    Rows(&'cursor mut PrivateRows<'snapshot>),
+}
+
+impl PrivateCandidates<'_, '_> {
+    fn peek(&self) -> Result<Option<DocId>> {
+        match self {
+            Self::Empty => Ok(None),
+            Self::Indexed(hits) => Ok(hits.peek()),
+            Self::Rows(rows) => rows
+                .peek()
+                .map(crate::btree_index::decode_doc_id)
+                .transpose(),
+        }
+    }
+
+    fn deliver(
+        &mut self,
+        probe: &IndexProbe,
+        control: &uqa_storage::read_control::StorageReadControl,
+        visit: &mut dyn FnMut(DocId) -> bool,
+    ) -> Result<bool> {
+        match self {
+            Self::Empty => unreachable!("selected private candidate"),
+            Self::Indexed(hits) => {
+                control.check()?;
+                let more = visit(hits.peek().expect("selected private posting"));
+                if more {
+                    hits.advance(control)?;
+                }
+                Ok(more)
+            }
+            Self::Rows(rows) => visit_private(rows, probe, control, visit),
+        }
+    }
 }

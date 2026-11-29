@@ -848,7 +848,7 @@ impl PrivateRecordSnapshot {
     }
 
     /// Select the original revision and presence from the entry without reading a spilled value.
-    pub(super) fn metadata(
+    pub fn metadata(
         &self,
         key: &[u8],
         control: &StorageReadControl,

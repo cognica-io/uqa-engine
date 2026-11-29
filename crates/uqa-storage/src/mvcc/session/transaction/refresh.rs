@@ -62,6 +62,7 @@ impl Transaction {
             .transpose()?;
         control.check()?;
         if let Some(changes) = changes {
+            self.index = self.index.rebuild(&changes, current.as_ref(), control)?;
             self.changes = changes;
         }
         self.committed = current;

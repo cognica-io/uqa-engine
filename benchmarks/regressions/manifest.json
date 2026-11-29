@@ -27438,6 +27438,34 @@
     {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
+      "test": "the_first_private_equality_hit_skips_removed_documents",
+      "cases": 2,
+      "case_names": [
+        "case_1_small",
+        "case_2_large"
+      ],
+      "source": "crates/uqa-storage-sqlite/src/btree_index/probe/tests/private_work.rs",
+      "capability": "Bounded first live posting after private key changes",
+      "workload": "Stage 64 and 512 equal private keys, move all but the greatest two document IDs to another key, then stop the visitor at the first remaining match under 1 MiB.",
+      "invariant": "The first result visits only the first live posting, with at most 32 physical temporary-file reads. A complete visit still returns the final two IDs in order."
+    },
+    {
+      "package": "uqa-storage-sqlite",
+      "kind": "lib",
+      "test": "private_bulk_equality_work_depends_on_the_selected_key",
+      "cases": 2,
+      "case_names": [
+        "case_1_initially_resident",
+        "case_2_early_spill"
+      ],
+      "source": "crates/uqa-storage-sqlite/src/btree_index/probe/tests/private_work.rs",
+      "capability": "Bounded private B-tree conflict probes",
+      "workload": "At fixed 1 MiB and 32 MiB allowances, stage 8 KiB documents with distinct TEXT keys. Probe missing, old private, newest private and committed keys at 64, 128, 512 and 1,024 rows.",
+      "invariant": "Each exact probe performs four support and bucket reads, at most one committed-hit mask lookup, no private population scan or value decoding, and a bounded number of physical spill-block reads."
+    },
+    {
+      "package": "uqa-storage-sqlite",
+      "kind": "lib",
       "test": "native_equality_visitors_merge_private_keys_and_decline_before_delivery",
       "cases": 1,
       "case_names": [

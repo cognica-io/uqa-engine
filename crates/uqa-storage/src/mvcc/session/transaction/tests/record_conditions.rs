@@ -91,7 +91,16 @@ fn spilled_record_conditions_read_one_entry_without_its_value() {
                         }
                         _ => kind,
                     };
-                    assert!(actual == (!skipped).then_some((None, expected_kind)));
+                    assert!(
+                        actual
+                            == (!skipped).then_some((
+                                RecordMetadata {
+                                    revision: None,
+                                    live: !id.is_multiple_of(3)
+                                },
+                                expected_kind
+                            ))
+                    );
                 }
             }
         }
@@ -131,7 +140,13 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
             transaction
                 .record_condition(&key, false, RecordWriteKind::Canonical, &control)
                 .unwrap()
-                == Some((None, RecordWriteKind::Canonical))
+                == Some((
+                    RecordMetadata {
+                        revision: None,
+                        live: true
+                    },
+                    RecordWriteKind::Canonical
+                ))
         );
     }
     let reads = read_counts::take();
@@ -151,7 +166,13 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
         transaction
             .record_condition(&key, false, RecordWriteKind::HNSWPreview, &control)
             .unwrap()
-            == Some((None, RecordWriteKind::Canonical))
+            == Some((
+                RecordMetadata {
+                    revision: None,
+                    live: true
+                },
+                RecordWriteKind::Canonical
+            ))
     );
     retained
         .visit_value(&key, &control, &mut |record| {
@@ -164,7 +185,13 @@ fn batch_read_scope_reuses_blocks_and_releases_them_without_retaining_a_view() {
         transaction
             .record_condition(&key, false, RecordWriteKind::HNSWPreview, &control)
             .unwrap()
-            == Some((None, RecordWriteKind::HNSWPreview))
+            == Some((
+                RecordMetadata {
+                    revision: None,
+                    live: true
+                },
+                RecordWriteKind::HNSWPreview
+            ))
     );
     control.cancellation().cancel();
     assert!(transaction.changes.read_scope(&control).is_err());

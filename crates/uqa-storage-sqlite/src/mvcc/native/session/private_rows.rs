@@ -22,8 +22,6 @@ use crate::connection::Result;
 pub(crate) struct PrivateRows<'a> {
     cursor: PrivateRecordCursor<'a>,
     current: Option<PrivateRecordEntry<'a>>,
-    /// The position of the document identity among the key's components, after the prefix's.
-    id_position: usize,
     control: &'a StorageReadControl,
     id: Option<i64>,
 }
@@ -49,7 +47,6 @@ impl<'a> PrivateRows<'a> {
         let mut rows = Self {
             cursor: view.private_cursor(&prefix, after.as_deref(), control)?,
             current: None,
-            id_position: components.len(),
             control,
             id: None,
         };
@@ -66,24 +63,11 @@ impl<'a> PrivateRows<'a> {
         self.id = None;
         self.current = self.cursor.next(self.control)?;
         if let Some(entry) = &self.current {
-            let mut id = None;
-            NativeRecordIdentity::visit_key_components(
-                entry.key(),
-                self.control,
-                |position, value| {
-                    if position == self.id_position {
-                        id = Some(value.as_i64().map_err(|_| {
-                            VersionError::InvalidEncoding(
-                                "native document identity must be integer",
-                            )
-                        })?);
-                    }
-                    Ok(())
-                },
-            )?;
-            self.id = Some(id.ok_or(VersionError::InvalidEncoding(
-                "native document key lacks its identity",
-            ))?);
+            #[cfg(test)]
+            crate::btree_index::probe::private_work::VISITS
+                .set(crate::btree_index::probe::private_work::VISITS.get() + 1);
+            let (_, id) = NativeRecordIdentity::split_document_key(entry.key(), self.control)?;
+            self.id = Some(id);
         }
         Ok(())
     }

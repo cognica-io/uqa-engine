@@ -31,6 +31,7 @@ mod occurrence_guards;
 mod owners;
 mod physical;
 pub(crate) mod populations;
+pub(crate) mod private_btree;
 mod projection;
 mod queue;
 mod row;

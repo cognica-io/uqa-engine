@@ -19,12 +19,13 @@ use crate::mvcc::commit::RecordWriteKind;
 use crate::mvcc::graph::OwnedGraphMutation;
 use crate::mvcc::key::RecordKey;
 use crate::mvcc::populations::OwnedPopulationMutation;
+use crate::mvcc::private_index::PrivateIndex;
 use crate::mvcc::vector::{OwnedVectorMutation, VectorInputs};
 use crate::mvcc::{
     CommitErrorOutcome, CommitFailure, CommitSequence, CommitStatus, CommittedRecordSnapshot,
     MergedRecordSnapshot, PreparedRecordCommit, PreparedRecordWrite, PrivateRecordChanges,
-    RecordMetadata, RecordWrite, SharedRecordValue, StorageTransactionId, VersionError,
-    VersionResult, VersionedPersistence,
+    RecordMetadata, SharedRecordValue, StorageTransactionId, VersionError, VersionResult,
+    VersionedPersistence,
 };
 use crate::read_control::StorageReadControl;
 use crate::{StorageBackendError, StorageSavepointId};
@@ -39,6 +40,7 @@ struct Savepoint {
     requirement_position: usize,
     committed: Arc<dyn CommittedRecordSnapshot>,
     changes: PrivateRecordChanges,
+    index: PrivateIndex,
     serializable: Option<crate::mvcc::SerializableWriteMark>,
     notification: Option<Arc<crate::mvcc::notifications::NotificationEffect>>,
 }
@@ -47,6 +49,7 @@ pub(super) struct Transaction {
     committed: Arc<dyn CommittedRecordSnapshot>,
     pub(super) retention_identity: Option<Arc<()>>,
     pub(super) changes: PrivateRecordChanges,
+    index: PrivateIndex,
     read_only: bool,
     pub(super) allocation: Option<StorageTransactionId>,
     receipt_owner: Option<crate::mvcc::RetainedTransactionAllocation>,
@@ -94,6 +97,7 @@ impl Transaction {
             control.memory(),
             persistence.private_revision_scope(),
         );
+        transaction.index = PrivateIndex::new(persistence.private_record_index_layout());
         Ok(transaction)
     }
 
@@ -113,6 +117,7 @@ impl Transaction {
             committed,
             retention_identity: None,
             changes: PrivateRecordChanges::new(control.memory()),
+            index: PrivateIndex::default(),
             read_only,
             allocation: None,
             receipt_owner: None,
@@ -149,10 +154,11 @@ impl Transaction {
     }
 
     pub(super) fn view(&self) -> VersionResult<MergedRecordSnapshot> {
-        Ok(
+        let mut view =
             MergedRecordSnapshot::new(Arc::clone(&self.committed), self.changes.snapshot()?)
-                .with_serializable(self.serializable.clone()),
-        )
+                .with_serializable(self.serializable.clone());
+        view.index.clone_from(&self.index.root);
+        Ok(view)
     }
 
     pub(super) fn writable(&self) -> VersionResult<()> {
@@ -192,12 +198,13 @@ impl Transaction {
         kind: RecordWriteKind,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let Some((expected, kind)) = self.record_condition(key, value.is_none(), kind, control)?
+        let Some((previous, kind)) = self.record_condition(key, value.is_none(), kind, control)?
         else {
             return Ok(());
         };
-        let write = PreparedRecordWrite::copy_bytes(key, expected, value, control)?.with_kind(kind);
-        self.changes.apply_owned(&[write], control)
+        let write = PreparedRecordWrite::copy_bytes(key, previous.revision, value, control)?
+            .with_kind(kind);
+        self.stage_record(write, previous.live, control)
     }
 
     pub(super) fn write_shared_record(
@@ -215,15 +222,16 @@ impl Transaction {
         &mut self,
         key: &RecordKey,
         value: Option<&SharedRecordValue>,
-        condition: Option<(Option<CommitSequence>, RecordWriteKind)>,
+        condition: Option<(RecordMetadata, RecordWriteKind)>,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let Some((expected, kind)) = condition else {
+        let Some((previous, kind)) = condition else {
             return Ok(());
         };
         let write =
-            PreparedRecordWrite::from_shared(key.clone(), expected, value.cloned()).with_kind(kind);
-        self.changes.apply_owned(&[write], control)
+            PreparedRecordWrite::from_shared(key.clone(), previous.revision, value.cloned())
+                .with_kind(kind);
+        self.stage_record(write, previous.live, control)
     }
 
     /// Write a canonical record at a key that never had one. Such a key has no committed revision, so the write expects none and reads none. A change this transaction already made to the key is in its overlay, and the write then takes its condition from there as any other does.
@@ -241,7 +249,7 @@ impl Transaction {
         self.requirements.invalidate_view(key.bytes());
         let write = PreparedRecordWrite::from_shared(key.clone(), None, Some(value.clone()))
             .with_kind(RecordWriteKind::Canonical);
-        self.changes.apply_owned(&[write], control)
+        self.stage_record(write, false, control)
     }
 
     pub(super) fn write_with_retained_source(
@@ -251,13 +259,29 @@ impl Transaction {
         source: Arc<dyn crate::key_value::KeyValueRead + Send + Sync>,
         control: &StorageReadControl,
     ) -> VersionResult<()> {
-        let (expected, kind) = self
+        let (previous, kind) = self
             .record_condition(key.bytes(), false, RecordWriteKind::Canonical, control)?
             .expect("metadata replacement is a write");
-        let write = PreparedRecordWrite::from_shared(key.clone(), expected, Some(value.clone()))
-            .with_kind(kind);
+        let write =
+            PreparedRecordWrite::from_shared(key.clone(), previous.revision, Some(value.clone()))
+                .with_kind(kind);
+        let next = self.index.updated(&write, previous.live, control)?;
         self.changes
-            .apply_with_retained_source(write, source, control)
+            .apply_with_retained_source(write, source, control)?;
+        self.index = next;
+        Ok(())
+    }
+
+    fn stage_record(
+        &mut self,
+        write: PreparedRecordWrite,
+        live: bool,
+        control: &StorageReadControl,
+    ) -> VersionResult<()> {
+        let next = self.index.updated(&write, live, control)?;
+        self.changes.apply_owned(&[write], control)?;
+        self.index = next;
+        Ok(())
     }
 
     fn record_condition(
@@ -266,7 +290,7 @@ impl Transaction {
         deleted: bool,
         kind: RecordWriteKind,
         control: &StorageReadControl,
-    ) -> VersionResult<Option<(Option<CommitSequence>, RecordWriteKind)>> {
+    ) -> VersionResult<Option<(RecordMetadata, RecordWriteKind)>> {
         self.writable()?;
         let private = self.changes.write_metadata(key, control)?;
         let record = if let Some((metadata, _)) = private {
@@ -287,11 +311,13 @@ impl Transaction {
         previous: Option<RecordWriteKind>,
         deleted: bool,
         kind: RecordWriteKind,
-    ) -> Option<(Option<CommitSequence>, RecordWriteKind)> {
-        let expected = record.and_then(|record| record.revision);
-        let exists = record.is_some_and(|record| record.live);
+    ) -> Option<(RecordMetadata, RecordWriteKind)> {
+        let record = record.unwrap_or(RecordMetadata {
+            revision: None,
+            live: false,
+        });
         if deleted
-            && !exists
+            && !record.live
             && matches!(
                 kind,
                 RecordWriteKind::Canonical | RecordWriteKind::GraphPreview
@@ -299,10 +325,7 @@ impl Transaction {
         {
             return None;
         }
-        Some((
-            expected,
-            Self::effective_record_kind(previous, deleted, kind),
-        ))
+        Some((record, Self::effective_record_kind(previous, deleted, kind)))
     }
 
     fn record_kind(
@@ -386,7 +409,12 @@ impl Transaction {
         self.require_observed(key, expected, control)?;
         let write =
             PreparedRecordWrite::from_shared(key.clone(), Some(expected), Some(value.clone()));
-        self.changes.apply_owned(&[write], control)
+        let live = self.index.selects(key.bytes())
+            && self
+                .view()?
+                .metadata(key.bytes(), control)?
+                .is_some_and(|row| row.live);
+        self.stage_record(write, live, control)
     }
 
     pub(super) fn vector_mutation(
@@ -414,16 +442,16 @@ impl Transaction {
     ) -> VersionResult<()> {
         self.writable()?;
         let record = self.view()?.get(key, control)?;
-        self.changes.apply(
-            &[RecordWrite {
-                key,
-                expected: record
-                    .as_ref()
-                    .and_then(crate::mvcc::VisibleRecord::original_revision),
-                value: record.as_ref().and_then(|record| record.value()),
-            }],
+        let value = record.as_ref().and_then(|record| record.value());
+        let write = PreparedRecordWrite::copy_bytes(
+            key,
+            record
+                .as_ref()
+                .and_then(crate::mvcc::VisibleRecord::original_revision),
+            value,
             control,
-        )
+        )?;
+        self.stage_record(write, value.is_some(), control)
     }
 
     pub(super) fn delete_prefix_kind(
@@ -441,7 +469,7 @@ impl Transaction {
                 let kind = self.record_kind(key, true, kind, control)?;
                 let write = PreparedRecordWrite::copy_bytes(key, record.revision, None, control)?
                     .with_kind(kind);
-                self.changes.apply_owned(&[write], control)?;
+                self.stage_record(write, true, control)?;
                 count += 1;
             }
             Ok(true)
@@ -456,6 +484,7 @@ impl Transaction {
         self.writable()?;
         let id = StorageSavepointId::allocate();
         self.changes.savepoint(id)?;
+        let index = self.index.clone();
         let graph_position = self.graph.len();
         let vector = self.vector.clone();
         let population_position = self.populations.len();
@@ -464,6 +493,7 @@ impl Transaction {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| operation(self)));
         if !matches!(&result, Ok(Ok(_))) {
             self.changes.rollback_to_savepoint(id)?;
+            self.index = index;
             truncate_retained(&mut self.graph, graph_position);
             self.vector = vector;
             truncate_retained(&mut self.populations, population_position);
@@ -497,6 +527,7 @@ impl Transaction {
             requirement_position: self.requirements.len(),
             committed: Arc::clone(&self.committed),
             changes: self.changes.share_owner(),
+            index: self.index.clone(),
             serializable,
             notification: self.notification.clone(),
         })?;
@@ -547,6 +578,7 @@ impl Transaction {
         let savepoint = &self.savepoints[position];
         savepoint.changes.rollback_to_savepoint(savepoint.id)?;
         self.changes = savepoint.changes.share_owner();
+        self.index.clone_from(&savepoint.index);
         self.committed = Arc::clone(&savepoint.committed);
         self.notification.clone_from(&savepoint.notification);
         truncate_retained(&mut self.graph, self.savepoints[position].graph_position);
