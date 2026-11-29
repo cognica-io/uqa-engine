@@ -140,7 +140,6 @@ impl<V: Record> Map<V> {
         }
     }
 
-    #[cfg(any(test, windows, all(unix, not(target_os = "emscripten"))))]
     pub(crate) fn with_file_budget(
         memory: &MemoryBudget,
         resident_bytes: usize,

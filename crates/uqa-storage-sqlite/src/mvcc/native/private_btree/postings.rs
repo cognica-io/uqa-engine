@@ -4,18 +4,18 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A singleton bucket stores its document directly. Multiple equal private values use document-ordered keys in the same spillable root; the count and XOR recover the sole remaining identity after any removal.
+//! A singleton stores its document directly. A multi-document bucket addresses only live IDs in the transaction's ordered posting lists.
 
 use super::{
     address, invalid, DocId, PreparedRecordWrite, Selection, VersionResult, Writer, BUCKET,
-    POSTINGS,
 };
-use uqa_storage::{mvcc::PrivateRecordCursor, read_control::StorageReadControl};
+use uqa_storage::{mvcc::PrivatePostingLists, read_control::StorageReadControl};
 
 #[derive(Default)]
 struct Bucket {
     count: u64,
-    ids: u64,
+    // A document for a singleton and a posting-list identity for a larger bucket.
+    member: u64,
 }
 
 impl Bucket {
@@ -28,21 +28,21 @@ impl Bucket {
             .map_err(|_| invalid("invalid private B-tree postings"))?;
         Ok(Self {
             count: u64::from_be_bytes(bytes[..8].try_into().expect("count word")),
-            ids: u64::from_be_bytes(bytes[8..].try_into().expect("identity word")),
+            member: u64::from_be_bytes(bytes[8..].try_into().expect("member word")),
         })
     }
 
     fn encode(&self) -> [u8; 16] {
         let mut words = [0; 16];
         words[..8].copy_from_slice(&self.count.to_be_bytes());
-        words[8..].copy_from_slice(&self.ids.to_be_bytes());
+        words[8..].copy_from_slice(&self.member.to_be_bytes());
         words
     }
 }
 
 impl Writer<'_> {
     pub(super) fn change_bucket(
-        &self,
+        &mut self,
         field: &[u8],
         value: &[u8],
         id: DocId,
@@ -50,13 +50,16 @@ impl Writer<'_> {
     ) -> VersionResult<()> {
         let key = address(BUCKET, field, value, self.control)?;
         let mut bucket = Bucket::read(self.get(&key)?.as_ref())?;
-        let posting = |id: DocId| address(POSTINGS, &key, &id.to_be_bytes(), self.control);
         if adding {
             if bucket.count == 1 {
-                self.put(&posting(bucket.ids)?, Some(&[]))?;
+                let list = self.lists.allocate()?;
+                self.lists.insert(list, bucket.member, self.control)?;
+                bucket.member = list;
             }
-            if bucket.count >= 1 {
-                self.put(&posting(id)?, Some(&[]))?;
+            if bucket.count == 0 {
+                bucket.member = id;
+            } else {
+                self.lists.insert(bucket.member, id, self.control)?;
             }
             bucket.count = bucket
                 .count
@@ -64,10 +67,15 @@ impl Writer<'_> {
                 .ok_or_else(|| invalid("private B-tree posting count overflow"))?;
         } else {
             if bucket.count >= 2 {
-                self.put(&posting(id)?, None)?;
+                let list = bucket.member;
+                self.lists.remove(list, id, self.control)?;
                 if bucket.count == 2 {
-                    // The surviving identity moves back into the singleton header.
-                    self.put(&posting(bucket.ids ^ id)?, None)?;
+                    let last = self
+                        .lists
+                        .next(list, None, self.control)?
+                        .ok_or_else(|| invalid("missing surviving private posting"))?;
+                    self.lists.remove(list, last, self.control)?;
+                    bucket.member = last;
                 }
             }
             bucket.count = bucket
@@ -75,14 +83,14 @@ impl Writer<'_> {
                 .checked_sub(1)
                 .ok_or_else(|| invalid("missing private B-tree posting"))?;
         }
-        bucket.ids ^= id;
         self.put(&key, (bucket.count != 0).then_some(&bucket.encode()[..]))
     }
 }
 
 pub(crate) struct Postings<'a> {
     current: Option<DocId>,
-    cursor: Option<PrivateRecordCursor<'a>>,
+    lists: &'a PrivatePostingLists,
+    list: u64,
     remaining: u64,
 }
 
@@ -91,16 +99,14 @@ impl<'a> Selection<'a> {
         let key = address(BUCKET, &self.field, value, self.control)?;
         #[cfg(test)]
         crate::btree_index::probe::private_work::SEEKS.with(|count| count.set(count.get() + 1));
-        let bucket = Bucket::read(self.index.get(&key, self.control)?.as_ref())?;
+        let bucket = Bucket::read(self.index.records().get(&key, self.control)?.as_ref())?;
         let mut postings = Postings {
-            current: (bucket.count == 1).then_some(bucket.ids),
-            cursor: None,
-            remaining: 0,
+            current: (bucket.count == 1).then_some(bucket.member),
+            lists: self.index.posting_lists(),
+            list: bucket.member,
+            remaining: if bucket.count > 1 { bucket.count } else { 0 },
         };
-        if bucket.count > 1 {
-            let prefix = address(POSTINGS, &key, &[], self.control)?;
-            postings.cursor = Some(self.index.cursor(&prefix, None, self.control)?);
-            postings.remaining = bucket.count;
+        if postings.remaining != 0 {
             postings.advance(self.control)?;
         }
         Ok(postings)
@@ -113,23 +119,18 @@ impl Postings<'_> {
     }
 
     pub(crate) fn advance(&mut self, control: &StorageReadControl) -> VersionResult<()> {
-        self.current = None;
-        if self.remaining > 0 {
-            let cursor = self.cursor.as_mut().expect("multi-document bucket");
-            while let Some(entry) = cursor.next(control)? {
-                #[cfg(test)]
-                crate::btree_index::probe::private_work::VISITS
-                    .with(|count| count.set(count.get() + 1));
-                if entry.metadata().live {
-                    let key = entry.key();
-                    self.current = Some(u64::from_be_bytes(
-                        key[key.len() - 8..].try_into().expect("document suffix"),
-                    ));
-                    self.remaining -= 1;
-                    return Ok(());
-                }
-            }
-            return Err(invalid("incomplete private B-tree postings"));
+        if self.remaining == 0 {
+            self.current = None;
+        } else {
+            let next = self
+                .lists
+                .next(self.list, self.current, control)?
+                .ok_or_else(|| invalid("incomplete private B-tree postings"))?;
+            #[cfg(test)]
+            crate::btree_index::probe::private_work::VISITS
+                .with(|count| count.set(count.get() + 1));
+            self.current = Some(next);
+            self.remaining -= 1;
         }
         Ok(())
     }

@@ -14,28 +14,44 @@ use crate::read_control::StorageReadControl;
 use std::sync::Arc;
 use uqa_core::memory::{MemoryError, MemoryReservation};
 
+mod postings;
+pub use postings::PrivatePostingLists;
+
 /// Select canonical records and project their evaluated transitions into an unpublished index. The old presence is taken from the very same write condition, including for a previously deleted identity. A provider may decline to index a record and defer to its ordinary read path.
 pub trait PrivateRecordIndexLayout: Send + Sync {
     fn selects(&self, key: &[u8]) -> bool;
     fn update(
         &self,
         records: &PrivateRecordChanges,
+        lists: &mut PrivatePostingLists,
         write: &PreparedRecordWrite,
         previously_live: bool,
         control: &StorageReadControl,
     ) -> VersionResult<bool>;
 }
 
-pub(super) struct IndexRoot {
-    records: PrivateRecordChanges,
-    pub(super) view: PrivateRecordSnapshot,
+/// Immutable provider search records and live document lists for one evaluated transaction root.
+pub struct PrivateRecordIndexSnapshot {
+    changes: PrivateRecordChanges,
+    records: PrivateRecordSnapshot,
+    lists: PrivatePostingLists,
     _memory: MemoryReservation,
+}
+
+impl PrivateRecordIndexSnapshot {
+    pub fn records(&self) -> &PrivateRecordSnapshot {
+        &self.records
+    }
+
+    pub fn posting_lists(&self) -> &PrivatePostingLists {
+        &self.lists
+    }
 }
 
 #[derive(Clone, Default)]
 pub(super) struct PrivateIndex {
     layout: Option<&'static dyn PrivateRecordIndexLayout>,
-    pub(super) root: Option<Arc<IndexRoot>>,
+    pub(super) root: Option<Arc<PrivateRecordIndexSnapshot>>,
 }
 
 impl PrivateIndex {
@@ -57,20 +73,25 @@ impl PrivateIndex {
             return Ok(self.clone());
         };
         let prepare = || {
-            let records = self.root.as_ref().map_or_else(
+            let changes = self.root.as_ref().map_or_else(
                 || PrivateRecordChanges::new(control.memory()),
-                |root| root.records.fork(),
+                |root| root.changes.fork(),
             );
             let memory = control
                 .memory()
-                .reserve(size_of::<IndexRoot>() + 2 * size_of::<usize>())?;
-            if !layout.update(&records, write, previously_live, control)? {
+                .reserve(size_of::<PrivateRecordIndexSnapshot>() + 2 * size_of::<usize>())?;
+            let mut lists = self
+                .root
+                .as_ref()
+                .map_or_else(PrivatePostingLists::default, |root| root.lists.clone());
+            if !layout.update(&changes, &mut lists, write, previously_live, control)? {
                 return Ok(None);
             }
-            let view = records.snapshot()?;
-            Ok(Some(Arc::new(IndexRoot {
+            let records = changes.snapshot()?;
+            Ok(Some(Arc::new(PrivateRecordIndexSnapshot {
+                changes,
                 records,
-                view,
+                lists,
                 _memory: memory,
             })))
         };
@@ -80,7 +101,13 @@ impl PrivateIndex {
                 root: Some(root),
             }),
             // A secondary index that cannot fit must never certify a partial population. Keep the authoritative writes and their existing fallback.
-            Ok(None) | Err(VersionError::Memory(MemoryError::Limit { .. })) => Ok(Self::default()),
+            Ok(None)
+            | Err(
+                VersionError::Memory(MemoryError::Limit { .. })
+                | VersionError::Storage(crate::StorageBackendError::Memory(MemoryError::Limit {
+                    ..
+                })),
+            ) => Ok(Self::default()),
             Err(error) => Err(error),
         }
     }

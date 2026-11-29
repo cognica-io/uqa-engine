@@ -26,7 +26,9 @@ mod outcome;
 mod overlay;
 mod persistence;
 mod private_index;
-pub use private_index::PrivateRecordIndexLayout;
+pub use private_index::{
+    PrivatePostingLists, PrivateRecordIndexLayout, PrivateRecordIndexSnapshot,
+};
 mod populations;
 mod projection;
 mod receipts;

@@ -27438,6 +27438,20 @@
     {
       "package": "uqa-storage-sqlite",
       "kind": "lib",
+      "test": "the_first_private_equality_hit_skips_removed_documents",
+      "cases": 2,
+      "case_names": [
+        "case_1_small",
+        "case_2_large"
+      ],
+      "source": "crates/uqa-storage-sqlite/src/btree_index/probe/tests/private_work.rs",
+      "capability": "Bounded first live posting after private key changes",
+      "workload": "Stage 64 and 512 equal private keys, move all but the greatest two document IDs to another key, then stop the visitor at the first remaining match under 1 MiB.",
+      "invariant": "The first result visits only the first live posting, with at most 32 physical temporary-file reads. A complete visit still returns the final two IDs in order."
+    },
+    {
+      "package": "uqa-storage-sqlite",
+      "kind": "lib",
       "test": "private_bulk_equality_work_depends_on_the_selected_key",
       "cases": 2,
       "case_names": [

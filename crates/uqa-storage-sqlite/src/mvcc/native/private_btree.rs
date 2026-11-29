@@ -14,8 +14,8 @@ use rusqlite::types::ValueRef;
 use uqa_core::{memory::BudgetedVec, DocId};
 use uqa_storage::{
     mvcc::{
-        PreparedRecordWrite, PrivateRecordChanges, PrivateRecordIndexLayout, PrivateRecordSnapshot,
-        RecordWrite, VersionError, VersionResult,
+        PreparedRecordWrite, PrivatePostingLists, PrivateRecordChanges, PrivateRecordIndexLayout,
+        PrivateRecordIndexSnapshot, RecordWrite, VersionError, VersionResult,
     },
     read_control::StorageReadControl,
 };
@@ -29,7 +29,6 @@ const FLIPPED_FIELDS: u8 = 2;
 const SUPPORT_ADJUSTMENT: u8 = 3;
 const UNSUPPORTED: u8 = 4;
 const BUCKET: u8 = 5;
-const POSTINGS: u8 = 6;
 
 pub(crate) struct Layout;
 
@@ -42,6 +41,7 @@ impl PrivateRecordIndexLayout for Layout {
     fn update(
         &self,
         records: &PrivateRecordChanges,
+        lists: &mut PrivatePostingLists,
         write: &PreparedRecordWrite,
         previously_live: bool,
         control: &StorageReadControl,
@@ -62,7 +62,11 @@ impl PrivateRecordIndexLayout for Layout {
         let Ok(id) = DocId::try_from(signed_id) else {
             return Ok(false);
         };
-        let store = Writer { records, control };
+        let mut store = Writer {
+            records,
+            lists,
+            control,
+        };
         match identity.family() {
             Family::Documents => store.document_flip(scope, write.key())?,
             Family::BtreeIndexEntries => {
@@ -130,6 +134,7 @@ fn counter(record: Option<&PreparedRecordWrite>) -> VersionResult<i64> {
 
 struct Writer<'a> {
     records: &'a PrivateRecordChanges,
+    lists: &'a mut PrivatePostingLists,
     control: &'a StorageReadControl,
 }
 
@@ -199,7 +204,7 @@ impl Writer<'_> {
     }
 
     fn posting(
-        &self,
+        &mut self,
         field: &[u8],
         entry: &[u8],
         id: DocId,
@@ -228,14 +233,14 @@ impl Writer<'_> {
 }
 
 pub(crate) struct Selection<'a> {
-    index: &'a PrivateRecordSnapshot,
+    index: &'a PrivateRecordIndexSnapshot,
     field: BudgetedVec<u8>,
     control: &'a StorageReadControl,
 }
 
 impl<'a> Selection<'a> {
     pub(crate) fn new(
-        index: &'a PrivateRecordSnapshot,
+        index: &'a PrivateRecordIndexSnapshot,
         owner: NativeRecordOwner,
         field: ValueRef<'_>,
         control: &'a StorageReadControl,
@@ -256,7 +261,7 @@ impl<'a> Selection<'a> {
             let key = address(tag, scope, &[], self.control)?;
             #[cfg(test)]
             crate::btree_index::probe::private_work::SEEKS.with(|count| count.set(count.get() + 1));
-            counter(self.index.get(&key, self.control)?.as_ref())
+            counter(self.index.records().get(&key, self.control)?.as_ref())
         };
         Ok(
             read(DOCUMENT_FLIPS, &documents)?.checked_add(read(SUPPORT_ADJUSTMENT, &self.field)?)
@@ -273,6 +278,6 @@ impl<'a> Selection<'a> {
         #[cfg(test)]
         crate::btree_index::probe::private_work::COUNTERPARTS
             .with(|count| count.set(count.get() + 1));
-        Ok(self.index.metadata(&key, self.control)?.is_some())
+        Ok(self.index.records().metadata(&key, self.control)?.is_some())
     }
 }
