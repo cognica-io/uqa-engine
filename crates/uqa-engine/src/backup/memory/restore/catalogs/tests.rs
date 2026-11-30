@@ -133,3 +133,107 @@ fn catalog_input_rejects_missing_and_out_of_order_components_before_completion()
         .is_err());
     assert_eq!(control.memory().used(), 0);
 }
+
+#[test]
+fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots() {
+    let source = Engine::new();
+    let source_control = StorageReadControl::with_limit(16 << 20);
+    let selected = source.capture_committed_memory(&source_control).unwrap();
+    drop(source);
+
+    // Optional slot 25 omitted + future optional slot (OPTIONAL_CATALOG_SLOT_BIT | 1) skipped.
+    let mut destination = Engine::new();
+    let control = StorageReadControl::with_limit(16 << 20);
+    let mutations = MemoryBudget::new(16 << 20);
+    let dest = Destination {
+        registry: destination.storage.memory_capture.as_ref().unwrap(),
+        mutations: &mutations,
+        control: &control,
+        window: ImageDecodeWindow { bytes: 7, steps: 2 },
+    };
+    let mut input = CatalogInput::new();
+    for slot in 1..=24 {
+        let bytes = encoded(&selected, slot, &source_control);
+        let mut reader = bytes.as_slice();
+        loop {
+            let (next, complete) = input
+                .read_step(
+                    Arc::get_mut(&mut destination.durable).unwrap(),
+                    slot,
+                    &mut reader,
+                    &dest,
+                )
+                .unwrap();
+            input = next;
+            if complete {
+                break;
+            }
+        }
+    }
+    let future_payload = vec![0xABu8; 64];
+    let mut future_reader = future_payload.as_slice();
+    let mut steps = 0;
+    loop {
+        steps += 1;
+        let (next, complete) = input
+            .read_step(
+                Arc::get_mut(&mut destination.durable).unwrap(),
+                uqa_storage::backup::OPTIONAL_CATALOG_SLOT_BIT | 1,
+                &mut future_reader,
+                &dest,
+            )
+            .unwrap();
+        input = next;
+        if complete {
+            break;
+        }
+    }
+    assert!(steps > 5);
+    assert!(future_reader.is_empty());
+    input.finish().unwrap();
+
+    // Unknown critical catalog slot (26) is rejected.
+    let mut reject_dest = Engine::new();
+    let reject_control = StorageReadControl::with_limit(16 << 20);
+    let reject_mutations = MemoryBudget::new(16 << 20);
+    let reject_ctx = Destination {
+        registry: reject_dest.storage.memory_capture.as_ref().unwrap(),
+        mutations: &reject_mutations,
+        control: &reject_control,
+        window: ImageDecodeWindow {
+            bytes: 4096,
+            steps: 16,
+        },
+    };
+    let mut reject_input = CatalogInput::new();
+    for slot in 1..=25 {
+        let bytes = encoded(&selected, slot, &source_control);
+        let mut reader = bytes.as_slice();
+        loop {
+            let (next, complete) = reject_input
+                .read_step(
+                    Arc::get_mut(&mut reject_dest.durable).unwrap(),
+                    slot,
+                    &mut reader,
+                    &reject_ctx,
+                )
+                .unwrap();
+            reject_input = next;
+            if complete {
+                break;
+            }
+        }
+    }
+    assert!(reject_input
+        .read_step(
+            Arc::get_mut(&mut reject_dest.durable).unwrap(),
+            26,
+            &mut b"critical".as_slice(),
+            &reject_ctx,
+        )
+        .is_err());
+    drop((selected, destination, reject_dest));
+    assert_eq!(source_control.memory().used(), 0);
+    assert_eq!(control.memory().used(), 0);
+    assert_eq!(reject_control.memory().used(), 0);
+}

@@ -114,7 +114,11 @@ fn reconstruct(
             }
         }
     }
-    table.finish(&destination.storage, input)
+    loop {
+        if let Some(result) = table.advance_finish(&context, input)? {
+            return Ok(result);
+        }
+    }
 }
 
 fn install(

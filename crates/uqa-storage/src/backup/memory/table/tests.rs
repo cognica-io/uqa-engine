@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use uqa_core::image_io::tagged::{encode_field_header, WireType};
 
 mod input;
 
@@ -30,13 +31,39 @@ fn properties() -> MemoryTableProperties {
     }
 }
 
+fn push_bytes(out: &mut Vec<u8>, tag: u16, critical: bool, payload: &[u8]) {
+    out.extend_from_slice(&encode_field_header(tag, critical, WireType::Bytes));
+    out.extend_from_slice(&(payload.len() as u64).to_le_bytes());
+    out.extend_from_slice(payload);
+}
+
 fn wire() -> Vec<u8> {
-    include_str!("metadata.hex")
-        .trim()
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-        .collect()
+    let mut out = Vec::new();
+    out.extend_from_slice(b"UQAMTM01");
+    out.extend_from_slice(&13u64.to_le_bytes());
+    push_bytes(&mut out, 1, true, &[0x11; 16]);
+    push_bytes(&mut out, 2, true, &[0x22; 16]);
+    out.extend_from_slice(&encode_field_header(3, true, WireType::Record));
+    out.extend_from_slice(&3u64.to_le_bytes());
+    push_bytes(&mut out, 1, true, &42u32.to_le_bytes());
+    push_bytes(&mut out, 3, true, &43u32.to_le_bytes());
+    push_bytes(&mut out, 4, true, &44u32.to_le_bytes());
+    push_bytes(&mut out, 4, true, &[1]);
+    push_bytes(&mut out, 5, true, &[0]);
+    push_bytes(&mut out, 6, true, &[1]);
+    push_bytes(&mut out, 7, true, &[0]);
+    push_bytes(&mut out, 8, true, &[1]);
+    push_bytes(&mut out, 9, true, &[1]);
+    push_bytes(&mut out, 10, true, &(1_u128 << 64).to_le_bytes());
+    out.extend_from_slice(&encode_field_header(11, true, WireType::BytesList));
+    out.extend_from_slice(&2u64.to_le_bytes());
+    for field in ["body", "한글"] {
+        out.extend_from_slice(&(field.len() as u64).to_le_bytes());
+        out.extend_from_slice(field.as_bytes());
+    }
+    push_bytes(&mut out, 12, true, &[0, 1, 255]);
+    push_bytes(&mut out, 13, true, &[]);
+    out
 }
 
 fn metadata<'a>(fields: &'a [String], analyzer: &'a [u8]) -> MemoryTableMetadata<'a> {
@@ -108,6 +135,26 @@ fn memory_table_metadata_preserves_independent_wire_and_native_optional_values()
 }
 
 #[test]
+fn memory_table_metadata_skips_unknown_non_critical_and_rejects_unknown_critical_fields() {
+    let control = StorageReadControl::with_limit(4096);
+    let mut with_optional = wire();
+    with_optional[8..16].copy_from_slice(&14u64.to_le_bytes());
+    push_bytes(&mut with_optional, 50, false, b"future-advisory-metadata");
+    let decoded = read_memory_table_metadata(&mut with_optional.as_slice(), &control).unwrap();
+    assert_eq!(decoded.properties, properties());
+    assert_eq!(&**decoded.analyzer, &[0, 1, 255]);
+    assert_eq!(decoded.row_type_array_name.as_deref(), Some(""));
+    drop(decoded);
+    assert_eq!(control.memory().used(), 0);
+
+    let mut with_critical = wire();
+    with_critical[8..16].copy_from_slice(&14u64.to_le_bytes());
+    push_bytes(&mut with_critical, 50, true, b"future-critical-metadata");
+    assert!(read_memory_table_metadata(&mut with_critical.as_slice(), &control).is_err());
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
 fn memory_table_metadata_rejects_truncation_tags_trailing_bytes_and_unadmitted_counts() {
     let bytes = wire();
     let control = StorageReadControl::with_limit(4096);
@@ -118,24 +165,31 @@ fn memory_table_metadata_rejects_truncation_tags_trailing_bytes_and_unadmitted_c
         );
         assert_eq!(control.memory().used(), 0);
     }
-    for position in [0, 40, 45, 46, 51, 56, 57, 58, 59, 60, 61, bytes.len() - 9] {
-        let mut invalid = bytes.clone();
-        invalid[position] = 255;
-        assert!(
-            read_memory_table_metadata(&mut invalid.as_slice(), &control).is_err(),
-            "tag {position}"
-        );
-        assert_eq!(control.memory().used(), 0);
-    }
+    let mut bad_magic = bytes.clone();
+    bad_magic[0] = 255;
+    assert!(read_memory_table_metadata(&mut bad_magic.as_slice(), &control).is_err());
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(read_memory_table_metadata(&mut trailing.as_slice(), &control).is_err());
-    let mut oversized = bytes;
-    oversized[78..86].copy_from_slice(&u64::MAX.to_le_bytes());
+    // Oversized BytesList count triggers memory budget denial without allocating.
+    let mut no_trailing = metadata(&[], &[]);
+    no_trailing.row_type_array_name = None;
+    let mut oversized = encode(no_trailing, 4096);
+    let count = u64::from_le_bytes(oversized[8..16].try_into().unwrap());
+    oversized[8..16].copy_from_slice(&(count + 1).to_le_bytes());
+    oversized.extend_from_slice(&encode_field_header(11, true, WireType::BytesList));
+    oversized.extend_from_slice(&u64::MAX.to_le_bytes());
     assert!(matches!(
         read_memory_table_metadata(&mut oversized.as_slice(), &control),
         Err(StorageBackendError::Memory(_))
     ));
+    assert_eq!(control.memory().used(), 0);
+    // Missing required core field (TAG_NEXT_ID) is rejected.
+    let mut missing = Vec::new();
+    missing.extend_from_slice(b"UQAMTM01");
+    missing.extend_from_slice(&1u64.to_le_bytes());
+    push_bytes(&mut missing, 1, true, &[0x11; 16]);
+    assert!(read_memory_table_metadata(&mut missing.as_slice(), &control).is_err());
     assert_eq!(control.memory().used(), 0);
 }
 
@@ -158,7 +212,11 @@ fn memory_table_metadata_streams_large_borrowed_configuration_without_payload_sc
     });
     assert_eq!(usage.count_total, 0);
     assert!(retained < 4096);
-    assert_eq!(bytes, 86 + 16 + fields[0].len() + 8 + analyzer.len() + 9);
+    // Verify exact tagged byte count: prefix + fts_fields + analyzer + row_type_array_name.
+    let small_len = encode(metadata(&[], &[]), 4096).len();
+    let expected =
+        small_len + (3 + 8 + 8 + fields[0].len() + 8 + fields[1].len()) + (3 + 8 + analyzer.len());
+    assert_eq!(bytes, expected);
     assert_eq!(control.memory().used(), 0);
 }
 
@@ -170,7 +228,7 @@ fn memory_table_metadata_cancellation_and_unwind_release_private_payloads() {
     }
     impl Read for Failing<'_> {
         fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
-            assert!(self.read < 100, "input unwound after field admission");
+            assert!(self.read < 240, "input unwound after field admission");
             let count = self.bytes.read(output)?;
             self.read += count;
             Ok(count)

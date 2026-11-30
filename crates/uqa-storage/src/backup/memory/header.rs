@@ -4,17 +4,26 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! A fixed memory header retains the source identity and joint catalog allocation cut.
+//! Extensible memory image header retaining source identity and joint catalog allocation cut.
 
 use crate::{
-    image_io::{ImageInput, ImageRead, ImageReader},
+    image_io::{ImageRead, ImageReader},
     mvcc::DatabaseId,
     read_control::StorageReadControl,
     StorageBackendError, StorageBackendResult,
 };
 use std::io::Read;
+use uqa_core::image_io::{
+    decode_image,
+    tagged::{read_bytes_exact, read_field_header, read_u64, skip_unknown_field, TaggedBuf},
+    AsyncImageInput,
+};
 
-const MAGIC: &[u8; 8] = b"UQAMEM02";
+const MAGIC: &[u8; 8] = b"UQAMEM01";
+const TAG_SOURCE: u16 = 1;
+const TAG_CATALOG_OID_POSITION: u16 = 2;
+/// Maximum encoded header byte length admitted before parsing.
+pub(super) const MAX_HEADER_BYTES: u64 = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemoryImageHeader {
@@ -31,47 +40,61 @@ impl MemoryImageHeader {
         if self.source.as_bytes() == [0; 16] {
             return Err(invalid());
         }
-        let mut bytes = [0; 33];
-        bytes[..8].copy_from_slice(MAGIC);
-        bytes[8..24].copy_from_slice(&self.source.as_bytes());
-        bytes[24] = u8::from(self.catalog_oid_position.is_some());
-        bytes[25..].copy_from_slice(&self.catalog_oid_position.unwrap_or(0).to_le_bytes());
-        ImageReader::new(Output { bytes, offset: 0 }, control)
+        let mut buf = TaggedBuf::<96>::new();
+        buf.put_raw(MAGIC);
+        let field_count = 1 + u64::from(self.catalog_oid_position.is_some());
+        buf.put_count(field_count);
+        buf.put_bytes(TAG_SOURCE, true, &self.source.as_bytes());
+        if let Some(position) = self.catalog_oid_position {
+            buf.put_u64(TAG_CATALOG_OID_POSITION, true, position);
+        }
+        ImageReader::new(Output { buf, offset: 0 }, control)
     }
 
     pub fn read_image(
         reader: &mut dyn Read,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
-        Self::read_layout(reader, control).map(|(header, _)| header)
+        control.check()?;
+        decode_image(
+            reader,
+            control.memory(),
+            control.cancellation(),
+            async |input| Self::read_from(input).await,
+        )
     }
 
-    pub(super) fn read_layout(
-        reader: &mut dyn Read,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<(Self, u16)> {
-        let mut input = ImageInput { reader, control };
-        let bytes = input.array::<33>()?;
-        let catalogs = match &bytes[..8] {
-            b"UQAMEM01" => super::ORIGINAL_CATALOG_COUNT,
-            magic if magic == MAGIC => super::MEMORY_IMAGE_CATALOG_COUNT,
-            _ => return Err(invalid()),
-        };
-        if bytes[24] > 1 || bytes[8..24] == [0; 16] {
+    async fn read_from(mut input: AsyncImageInput<'_>) -> StorageBackendResult<Self> {
+        if &input.array::<8>().await? != MAGIC {
             return Err(invalid());
         }
-        let position = u64::from_le_bytes(bytes[25..].try_into().unwrap());
-        if bytes[24] == 0 && position != 0 {
-            return Err(invalid());
+        let count = input.count().await?;
+        let mut previous = None;
+        let mut source: Option<[u8; 16]> = None;
+        let mut catalog_oid_position = None;
+        for _ in 0..count {
+            let header = read_field_header(&mut input, previous).await?;
+            previous = Some(header.tag);
+            match header.tag {
+                TAG_SOURCE => {
+                    let bytes = read_bytes_exact::<16>(&mut input, header).await?;
+                    if bytes == [0; 16] {
+                        return Err(invalid());
+                    }
+                    source = Some(bytes);
+                }
+                TAG_CATALOG_OID_POSITION => {
+                    catalog_oid_position = Some(read_u64(&mut input, header).await?);
+                }
+                _ => skip_unknown_field(&mut input, header, 0).await?,
+            }
         }
-        input.end()?;
-        Ok((
-            Self {
-                source: DatabaseId::from_bytes(bytes[8..24].try_into().unwrap()),
-                catalog_oid_position: (bytes[24] == 1).then_some(position),
-            },
-            catalogs,
-        ))
+        input.end().await?;
+        let source = source.ok_or_else(invalid)?;
+        Ok(Self {
+            source: DatabaseId::from_bytes(source),
+            catalog_oid_position,
+        })
     }
 }
 
@@ -80,14 +103,15 @@ fn invalid() -> StorageBackendError {
 }
 
 struct Output {
-    bytes: [u8; 33],
+    buf: TaggedBuf<96>,
     offset: usize,
 }
 
 impl ImageRead for Output {
     fn read(&mut self, output: &mut [u8]) -> StorageBackendResult<usize> {
-        let count = output.len().min(self.bytes.len() - self.offset);
-        output[..count].copy_from_slice(&self.bytes[self.offset..self.offset + count]);
+        let bytes = self.buf.as_slice();
+        let count = output.len().min(bytes.len() - self.offset);
+        output[..count].copy_from_slice(&bytes[self.offset..self.offset + count]);
         self.offset += count;
         Ok(count)
     }

@@ -63,9 +63,10 @@ fn table_header_input_retires_partial_fields_on_errors_and_abandonment() {
         if mode == "truncated" {
             bytes.pop();
         }
+        let midpoint = 240;
         let mut reader = std::io::Cursor::new(bytes);
         let window = ImageDecodeWindow { bytes: 1, steps: 1 };
-        while reader.position() < 90 {
+        while reader.position() < midpoint as u64 {
             assert!(input.advance(&mut reader, window).unwrap().is_none());
         }
         if mode == "drop" {

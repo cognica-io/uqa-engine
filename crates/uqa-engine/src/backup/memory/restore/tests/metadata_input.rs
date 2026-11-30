@@ -74,3 +74,106 @@ fn table_metadata_input_retires_partial_units_before_table_publication() {
         }
     }
 }
+
+#[test]
+fn table_metadata_input_defaults_optional_slots_skips_future_optional_and_rejects_future_critical()
+{
+    let source = Engine::new();
+    source
+        .sql(
+            "CREATE TABLE items(id integer PRIMARY KEY, body text); INSERT INTO items VALUES(1,'a'); ANALYZE items",
+            &[],
+        )
+        .unwrap();
+    let units = encoded_table(&source);
+    drop(source);
+
+    // Core slots 1..=7 only + future optional slot (0x81) succeeds with defaulted statistics & maintenance.
+    let control = StorageReadControl::with_limit(32 << 20);
+    let properties = decoded_header(&units[0], &control).unwrap();
+    let mut metadata = metadata::MetadataInput::new(properties);
+    for slot in 1u8..=7 {
+        let mut reader = std::io::Cursor::new(&units[slot as usize].bytes);
+        loop {
+            let (next, complete) = metadata
+                .read(
+                    slot,
+                    &mut reader,
+                    ImageDecodeWindow {
+                        bytes: 4096,
+                        steps: 16,
+                    },
+                    &control,
+                )
+                .unwrap();
+            metadata = next;
+            if complete {
+                break;
+            }
+        }
+    }
+    let future_payload = vec![0xCDu8; 40];
+    let mut future_reader = future_payload.as_slice();
+    let mut steps = 0;
+    loop {
+        steps += 1;
+        let (next, complete) = metadata
+            .read(
+                uqa_storage::backup::OPTIONAL_TABLE_METADATA_SLOT_BIT | 1,
+                &mut future_reader,
+                ImageDecodeWindow { bytes: 7, steps: 2 },
+                &control,
+            )
+            .unwrap();
+        metadata = next;
+        if complete {
+            break;
+        }
+    }
+    assert!(steps > 3);
+    assert!(future_reader.is_empty());
+    let finished = metadata.finish(&control).unwrap();
+    assert!(finished.statistics.is_empty());
+    assert_eq!(
+        finished.maintenance,
+        uqa_storage::statistics_maintenance::StatisticsMaintenance::default()
+    );
+    drop(finished);
+    assert_eq!(control.memory().used(), 0);
+
+    // Unknown critical table metadata slot (10) is rejected cleanly.
+    let properties = decoded_header(&units[0], &control).unwrap();
+    let mut metadata = metadata::MetadataInput::new(properties);
+    for slot in 1u8..=9 {
+        let mut reader = std::io::Cursor::new(&units[slot as usize].bytes);
+        loop {
+            let (next, complete) = metadata
+                .read(
+                    slot,
+                    &mut reader,
+                    ImageDecodeWindow {
+                        bytes: 4096,
+                        steps: 16,
+                    },
+                    &control,
+                )
+                .unwrap();
+            metadata = next;
+            if complete {
+                break;
+            }
+        }
+    }
+    assert!(metadata
+        .read(
+            10,
+            &mut b"critical".as_slice(),
+            ImageDecodeWindow {
+                bytes: 4096,
+                steps: 16,
+            },
+            &control,
+        )
+        .is_err());
+    assert_eq!(control.memory().used(), 0);
+}

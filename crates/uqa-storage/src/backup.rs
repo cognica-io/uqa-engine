@@ -71,7 +71,7 @@ pub use memory::{
     MemoryImageFamily, MemoryImageHeader, MemoryImageKey, MemoryImageName,
     MemoryRelationIdentities, MemoryTableMetadata, MemoryTableProperties, MemoryTableStatistics,
     MemoryTableUnit, MEMORY_IMAGE_CATALOG_COUNT, MEMORY_IMAGE_RESOURCE_KINDS,
-    MEMORY_IMAGE_TABLE_METADATA_COUNT,
+    MEMORY_IMAGE_TABLE_METADATA_COUNT, OPTIONAL_CATALOG_SLOT_BIT, OPTIONAL_TABLE_METADATA_SLOT_BIT,
 };
 pub use records::{
     RecordImageCursor, RecordImageFamily, RecordImageHasher, RecordImageStep, RecordImageUnit,

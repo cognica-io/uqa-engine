@@ -4,23 +4,15 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Required component prefixes and one selected generation per relation follow the wire order.
+//! Structural component ordering for extensible memory images; logical slot completeness remains with the engine owner.
 
 use super::{BackupError, BackupResult, DecodedMemoryImageAddress as Address, UnitKind};
-use crate::backup::{
-    DecodedMemoryTableUnit as TableUnit, MEMORY_IMAGE_RESOURCE_KINDS,
-    MEMORY_IMAGE_TABLE_METADATA_COUNT,
-};
+use crate::backup::{DecodedMemoryTableUnit as TableUnit, MEMORY_IMAGE_RESOURCE_KINDS};
 
-pub(super) fn end(previous: Option<&Address>, required_catalogs: u16) -> BackupResult<()> {
+pub(super) fn end(previous: Option<&Address>) -> BackupResult<()> {
     match previous {
         None => Err(invalid()),
-        Some(Address::Catalog(slot)) if *slot != required_catalogs => Err(invalid()),
-        Some(Address::Table {
-            unit: TableUnit::Metadata(slot),
-            ..
-        }) if *slot != MEMORY_IMAGE_TABLE_METADATA_COUNT - 1 => Err(invalid()),
-        _ => Ok(()),
+        Some(_) => Ok(()),
     }
 }
 
@@ -28,21 +20,21 @@ pub(super) fn next(
     previous: Option<&Address>,
     current: &Address,
     kind: UnitKind,
-    required_catalogs: u16,
 ) -> BackupResult<()> {
-    let expected_catalog = match previous {
-        None => Some(1),
-        Some(Address::Catalog(slot)) if *slot < required_catalogs => Some(slot + 1),
-        _ => None,
-    };
-    if let Some(expected) = expected_catalog {
-        return if matches!(current, Address::Catalog(slot) if *slot == expected)
-            && kind == UnitKind::Metadata
-        {
-            Ok(())
-        } else {
-            Err(invalid())
+    // At least one catalog unit must precede resources and tables; slots are strictly increasing and nonzero.
+    if let Address::Catalog(slot) = current {
+        if *slot == 0 || kind != UnitKind::Metadata {
+            return Err(invalid());
+        }
+        return match previous {
+            None => Ok(()),
+            Some(Address::Catalog(before)) if *slot > *before => Ok(()),
+            _ => Err(invalid()),
         };
+    }
+    // Any non-catalog section requires at least one preceding catalog unit.
+    if previous.is_none() {
+        return Err(invalid());
     }
     let expected_kind = match current {
         Address::FieldAnalyzer { .. } => UnitKind::Resource,
@@ -51,12 +43,10 @@ pub(super) fn next(
         }
         Address::Header | Address::Catalog(_) | Address::Resource { .. } => return Err(invalid()),
         Address::Table { unit, .. } => match unit {
-            TableUnit::Metadata(slot) if *slot < MEMORY_IMAGE_TABLE_METADATA_COUNT => {
+            TableUnit::Metadata(_) | TableUnit::ValueIndex { document: None, .. } => {
                 UnitKind::Metadata
             }
-            TableUnit::Metadata(_) => return Err(invalid()),
             TableUnit::Vector(_) => UnitKind::Artifact,
-            TableUnit::ValueIndex { document: None, .. } => UnitKind::Metadata,
             TableUnit::Document(_)
             | TableUnit::Text(_)
             | TableUnit::ValueIndex {
@@ -75,7 +65,7 @@ pub(super) fn next(
         unit,
     } = current
     else {
-        return end(previous, required_catalogs);
+        return end(previous);
     };
     let previous_unit = match previous {
         Some(Address::Table {
@@ -91,21 +81,33 @@ pub(super) fn next(
             Some(before_unit)
         }
         _ => {
-            end(previous, required_catalogs)?;
+            end(previous)?;
             None
         }
     };
     match previous_unit {
-        None if !matches!(unit, TableUnit::Metadata(0)) => return Err(invalid()),
-        Some(TableUnit::Metadata(slot)) if *slot < MEMORY_IMAGE_TABLE_METADATA_COUNT - 1 => {
-            return if matches!(unit, TableUnit::Metadata(next) if *next == slot + 1) {
-                Ok(())
-            } else {
-                Err(invalid())
-            };
+        None => {
+            // Every table starts with Metadata(0) (core table properties).
+            if !matches!(unit, TableUnit::Metadata(0)) {
+                return Err(invalid());
+            }
+            return Ok(());
         }
-        Some(_) if matches!(unit, TableUnit::Metadata(_)) => return Err(invalid()),
-        _ => (),
+        Some(TableUnit::Metadata(before_slot)) => {
+            if let TableUnit::Metadata(slot) = unit {
+                return if *slot > *before_slot {
+                    Ok(())
+                } else {
+                    Err(invalid())
+                };
+            }
+        }
+        Some(_) => {
+            // Table metadata units may not reappear after data/index units begin.
+            if matches!(unit, TableUnit::Metadata(_)) {
+                return Err(invalid());
+            }
+        }
     }
     if let TableUnit::ValueIndex {
         name,
@@ -121,5 +123,5 @@ pub(super) fn next(
 }
 
 fn invalid() -> BackupError {
-    BackupError::Invalid("memory image component membership")
+    BackupError::Invalid("incomplete or unordered memory image membership")
 }

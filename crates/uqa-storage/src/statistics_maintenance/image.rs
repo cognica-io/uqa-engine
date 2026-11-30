@@ -4,13 +4,17 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Inline maintenance images preserve the captured counters and sampled publication identity.
+//! Extensible inline maintenance images preserve captured counters and sampled publication identity.
 
 use super::StatisticsMaintenance;
 use std::io::{Read, Write};
 use uqa_core::{
     image_io::{
-        decode_image, AsyncImageInput, ImageDecoder, ImageIoError, ImageIoResult, ImageOutput,
+        decode_image,
+        tagged::{
+            read_bytes_exact, read_field_header, read_u32, read_u64, skip_unknown_field, TaggedBuf,
+        },
+        AsyncImageInput, ImageDecoder, ImageIoError, ImageIoResult, ImageOutput,
     },
     memory::MemoryBudget,
     CancellationToken,
@@ -20,30 +24,17 @@ use uqa_core::{
 mod tests;
 
 const MAGIC: [u8; 8] = *b"UQASMT01";
-const LEGACY_LENGTH: usize = 88;
-const LENGTH: usize = LEGACY_LENGTH + 8;
+const BUFFER_CAPACITY: usize = 160;
 
-fn put<const N: usize>(bytes: &mut [u8; LENGTH], offset: &mut usize, value: [u8; N]) {
-    bytes[*offset..*offset + N].copy_from_slice(&value);
-    *offset += N;
-}
-
-fn optional<const N: usize>(bytes: &mut [u8; LENGTH], offset: &mut usize, value: Option<[u8; N]>) {
-    put(bytes, offset, [u8::from(value.is_some())]);
-    put(bytes, offset, value.unwrap_or([0; N]));
-}
-
-async fn read_optional<const N: usize>(
-    input: &mut AsyncImageInput<'_>,
-) -> ImageIoResult<Option<[u8; N]>> {
-    let flag = input.array::<1>().await?[0];
-    let bytes = input.array().await?;
-    match flag {
-        0 if bytes == [0; N] => Ok(None),
-        1 => Ok(Some(bytes)),
-        _ => Err(ImageIoError::Invalid),
-    }
-}
+const TAG_OBJECT_ID: u16 = 1;
+const TAG_GENERATION: u16 = 2;
+const TAG_CHANGES: u16 = 3;
+const TAG_DIRTY_SINCE_MS: u16 = 4;
+const TAG_ANALYZED_ROWS: u16 = 5;
+const TAG_STATISTICS_FORMAT: u16 = 6;
+const TAG_ANALYZED_AT: u16 = 7;
+const TAG_ANALYSIS_GENERATION: u16 = 8;
+const TAG_RELATION_ROWS: u16 = 9;
 
 enum State {
     Active,
@@ -51,10 +42,9 @@ enum State {
     Failed,
 }
 
-/// Fixed inline output requires no payload allocation. Failure permanently retires the cursor; output must remain private until the enclosing image is complete.
+/// Stack-backed tagged output requires no payload allocation. Failure permanently retires the cursor; output must remain private until the enclosing image is complete.
 pub struct StatisticsMaintenanceImageReader<'a> {
-    bytes: [u8; LENGTH],
-    length: usize,
+    buf: TaggedBuf<BUFFER_CAPACITY>,
     offset: usize,
     cancellation: &'a CancellationToken,
     state: State,
@@ -67,46 +57,36 @@ impl StatisticsMaintenance {
         cancellation: &'a CancellationToken,
     ) -> ImageIoResult<StatisticsMaintenanceImageReader<'a>> {
         cancellation.check()?;
-        let mut bytes = [0; LENGTH];
-        let mut offset = 0;
-        put(&mut bytes, &mut offset, MAGIC);
-        let version = if self.relation_rows.is_some() {
-            2u64
-        } else {
-            1
-        };
-        put(&mut bytes, &mut offset, version.to_le_bytes());
-        optional(&mut bytes, &mut offset, self.object_id);
-        put(&mut bytes, &mut offset, self.generation.to_le_bytes());
-        put(&mut bytes, &mut offset, self.changes.to_le_bytes());
-        put(&mut bytes, &mut offset, self.dirty_since_ms.to_le_bytes());
-        optional(
-            &mut bytes,
-            &mut offset,
-            self.analyzed_rows.map(u64::to_le_bytes),
-        );
-        put(
-            &mut bytes,
-            &mut offset,
-            self.statistics_format.to_le_bytes(),
-        );
-        optional(
-            &mut bytes,
-            &mut offset,
-            self.analyzed_at.map(u64::to_le_bytes),
-        );
-        optional(
-            &mut bytes,
-            &mut offset,
-            self.analysis_generation.map(u64::to_le_bytes),
-        );
-        debug_assert_eq!(offset, LEGACY_LENGTH);
-        if let Some(rows) = self.relation_rows {
-            put(&mut bytes, &mut offset, rows.to_le_bytes());
+        let field_count = 4u64
+            + u64::from(self.object_id.is_some())
+            + u64::from(self.analyzed_rows.is_some())
+            + u64::from(self.analyzed_at.is_some())
+            + u64::from(self.analysis_generation.is_some())
+            + u64::from(self.relation_rows.is_some());
+        let mut buf = TaggedBuf::<BUFFER_CAPACITY>::new();
+        buf.put_raw(&MAGIC);
+        buf.put_count(field_count);
+        if let Some(object_id) = &self.object_id {
+            buf.put_bytes(TAG_OBJECT_ID, true, object_id);
+        }
+        buf.put_u64(TAG_GENERATION, true, self.generation);
+        buf.put_u64(TAG_CHANGES, true, self.changes);
+        buf.put_u64(TAG_DIRTY_SINCE_MS, true, self.dirty_since_ms);
+        if let Some(analyzed_rows) = self.analyzed_rows {
+            buf.put_u64(TAG_ANALYZED_ROWS, true, analyzed_rows);
+        }
+        buf.put_u32(TAG_STATISTICS_FORMAT, true, self.statistics_format);
+        if let Some(analyzed_at) = self.analyzed_at {
+            buf.put_u64(TAG_ANALYZED_AT, true, analyzed_at);
+        }
+        if let Some(analysis_generation) = self.analysis_generation {
+            buf.put_u64(TAG_ANALYSIS_GENERATION, true, analysis_generation);
+        }
+        if let Some(relation_rows) = self.relation_rows {
+            buf.put_u64(TAG_RELATION_ROWS, false, relation_rows);
         }
         Ok(StatisticsMaintenanceImageReader {
-            bytes,
-            length: offset,
+            buf,
             offset: 0,
             cancellation,
             state: State::Active,
@@ -138,27 +118,56 @@ impl StatisticsMaintenance {
         if input.array::<8>().await? != MAGIC {
             return Err(ImageIoError::Invalid);
         }
-        let version = u64::from_le_bytes(input.array().await?);
-        if !(1..=2).contains(&version) {
-            return Err(ImageIoError::Invalid);
+        let field_count = u64::from_le_bytes(input.array().await?);
+        let mut previous_tag = None;
+        let mut object_id = None;
+        let mut generation = None;
+        let mut changes = None;
+        let mut dirty_since_ms = None;
+        let mut analyzed_rows = None;
+        let mut statistics_format = None;
+        let mut analyzed_at = None;
+        let mut analysis_generation = None;
+        let mut relation_rows = None;
+        for _ in 0..field_count {
+            let header = read_field_header(&mut input, previous_tag).await?;
+            previous_tag = Some(header.tag);
+            match header.tag {
+                TAG_OBJECT_ID => {
+                    object_id = Some(read_bytes_exact::<16>(&mut input, header).await?);
+                }
+                TAG_GENERATION => generation = Some(read_u64(&mut input, header).await?),
+                TAG_CHANGES => changes = Some(read_u64(&mut input, header).await?),
+                TAG_DIRTY_SINCE_MS => dirty_since_ms = Some(read_u64(&mut input, header).await?),
+                TAG_ANALYZED_ROWS => analyzed_rows = Some(read_u64(&mut input, header).await?),
+                TAG_STATISTICS_FORMAT => {
+                    statistics_format = Some(read_u32(&mut input, header).await?);
+                }
+                TAG_ANALYZED_AT => analyzed_at = Some(read_u64(&mut input, header).await?),
+                TAG_ANALYSIS_GENERATION => {
+                    analysis_generation = Some(read_u64(&mut input, header).await?);
+                }
+                TAG_RELATION_ROWS => relation_rows = Some(read_u64(&mut input, header).await?),
+                _ => skip_unknown_field(&mut input, header, 0).await?,
+            }
         }
-        let value = Self {
-            object_id: read_optional(&mut input).await?,
-            generation: u64::from_le_bytes(input.array().await?),
-            changes: u64::from_le_bytes(input.array().await?),
-            dirty_since_ms: u64::from_le_bytes(input.array().await?),
-            analyzed_rows: read_optional(&mut input).await?.map(u64::from_le_bytes),
-            statistics_format: u32::from_le_bytes(input.array().await?),
-            analyzed_at: read_optional(&mut input).await?.map(u64::from_le_bytes),
-            analysis_generation: read_optional(&mut input).await?.map(u64::from_le_bytes),
-            relation_rows: if version == 2 {
-                Some(u64::from_le_bytes(input.array().await?))
-            } else {
-                None
-            },
-        };
         input.end().await?;
-        Ok(value)
+        let (Some(generation), Some(changes), Some(dirty_since_ms), Some(statistics_format)) =
+            (generation, changes, dirty_since_ms, statistics_format)
+        else {
+            return Err(ImageIoError::Invalid);
+        };
+        Ok(Self {
+            object_id,
+            generation,
+            changes,
+            dirty_since_ms,
+            analyzed_rows,
+            statistics_format,
+            analyzed_at,
+            analysis_generation,
+            relation_rows,
+        })
     }
 }
 
@@ -173,10 +182,11 @@ impl StatisticsMaintenanceImageReader<'_> {
             State::Active => {}
         }
         self.cancellation.check()?;
-        let count = output.len().min(self.length - self.offset);
-        output[..count].copy_from_slice(&self.bytes[self.offset..self.offset + count]);
+        let slice = self.buf.as_slice();
+        let count = output.len().min(slice.len() - self.offset);
+        output[..count].copy_from_slice(&slice[self.offset..self.offset + count]);
         self.offset += count;
-        self.state = if self.offset == self.length {
+        self.state = if self.offset == slice.len() {
             State::Complete
         } else {
             State::Active
@@ -196,8 +206,9 @@ impl StatisticsMaintenanceImageReader<'_> {
             cancellation: self.cancellation,
             written: 0,
         };
-        output.bytes(&self.bytes[self.offset..self.length])?;
-        self.offset = self.length;
+        let slice = self.buf.as_slice();
+        output.bytes(&slice[self.offset..])?;
+        self.offset = slice.len();
         self.state = State::Complete;
         Ok(output.written)
     }

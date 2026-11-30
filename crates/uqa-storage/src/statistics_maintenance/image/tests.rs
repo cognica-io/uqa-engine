@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use uqa_core::image_io::tagged::{encode_field_header, WireType};
 
 fn fixture() -> StatisticsMaintenance {
     StatisticsMaintenance {
@@ -41,20 +42,21 @@ fn encode(value: &StatisticsMaintenance, size: usize) -> Vec<u8> {
 fn native_statistics_maintenance_images_match_independent_inline_bytes() {
     let source = fixture();
     let mut expected = b"UQASMT01".to_vec();
-    expected.extend(1u64.to_le_bytes());
-    expected.push(1);
-    expected.extend([7; 16]);
-    for value in [8u64, 9, 10] {
-        expected.extend(value.to_le_bytes());
+    expected.extend_from_slice(&8u64.to_le_bytes());
+    expected.extend_from_slice(&encode_field_header(1, true, WireType::Bytes));
+    expected.extend_from_slice(&16u64.to_le_bytes());
+    expected.extend_from_slice(&[7; 16]);
+    for (tag, value) in [(2, 8u64), (3, 9), (4, 10), (5, 11)] {
+        expected.extend_from_slice(&encode_field_header(tag, true, WireType::U64));
+        expected.extend_from_slice(&value.to_le_bytes());
     }
-    expected.push(1);
-    expected.extend(11u64.to_le_bytes());
-    expected.extend(12u32.to_le_bytes());
-    for value in [13u64, 14] {
-        expected.push(1);
-        expected.extend(value.to_le_bytes());
+    expected.extend_from_slice(&encode_field_header(6, true, WireType::Bytes));
+    expected.extend_from_slice(&4u64.to_le_bytes());
+    expected.extend_from_slice(&12u32.to_le_bytes());
+    for (tag, value) in [(7, 13u64), (8, 14)] {
+        expected.extend_from_slice(&encode_field_header(tag, true, WireType::U64));
+        expected.extend_from_slice(&value.to_le_bytes());
     }
-    assert_eq!(expected.len(), 88);
     for size in [1, 17, 4096] {
         assert_eq!(encode(&source, size), expected);
     }
@@ -68,12 +70,14 @@ fn native_statistics_maintenance_images_match_independent_inline_bytes() {
         source.next_due_at(false, 100, 12)
     );
     assert_eq!(restored.covers(Some(13)), source.covers(Some(13)));
-    let mut bytes = [0; 88];
+    let mut bytes = [0; BUFFER_CAPACITY];
+    let expected_len = expected.len();
     let allocation = allocation_counter::measure(|| {
         let mut reader = source.image_reader(&token).unwrap();
-        assert_eq!(reader.read(&mut bytes).unwrap(), 88);
+        let read = reader.read(&mut bytes).unwrap();
+        assert_eq!(read, expected_len);
         assert_eq!(
-            StatisticsMaintenance::read_image(&mut bytes.as_slice(), &memory, &token).unwrap(),
+            StatisticsMaintenance::read_image(&mut &bytes[..read], &memory, &token).unwrap(),
             source
         );
     });
@@ -103,8 +107,41 @@ fn native_statistics_maintenance_images_preserve_absence_and_all_counter_bits() 
             source
         );
     }
-    let bytes = encode(&StatisticsMaintenance::default(), 1);
-    assert!(bytes[16..].iter().all(|b| *b == 0));
+    let default_bytes = encode(&StatisticsMaintenance::default(), 1);
+    assert_eq!(
+        StatisticsMaintenance::read_image(&mut default_bytes.as_slice(), &memory, &token).unwrap(),
+        StatisticsMaintenance::default()
+    );
+}
+
+#[test]
+fn native_statistics_maintenance_skips_unknown_optional_and_rejects_unknown_critical_tags() {
+    let memory = MemoryBudget::new(0);
+    let token = CancellationToken::new();
+    let source = fixture();
+    let mut with_optional = encode(&source, 64);
+    let count = u64::from_le_bytes(with_optional[8..16].try_into().unwrap());
+    with_optional[8..16].copy_from_slice(&(count + 1).to_le_bytes());
+    with_optional.extend_from_slice(&encode_field_header(40, false, WireType::U64));
+    with_optional.extend_from_slice(&999u64.to_le_bytes());
+    let mut restored = None;
+    let allocation = allocation_counter::measure(|| {
+        restored = Some(
+            StatisticsMaintenance::read_image(&mut with_optional.as_slice(), &memory, &token)
+                .unwrap(),
+        );
+    });
+    assert_eq!(allocation.bytes_total, 0);
+    assert_eq!(restored.unwrap(), source);
+
+    let mut with_critical = encode(&source, 64);
+    with_critical[8..16].copy_from_slice(&(count + 1).to_le_bytes());
+    with_critical.extend_from_slice(&encode_field_header(40, true, WireType::U64));
+    with_critical.extend_from_slice(&999u64.to_le_bytes());
+    assert!(
+        StatisticsMaintenance::read_image(&mut with_critical.as_slice(), &memory, &token).is_err()
+    );
+    assert_eq!(memory.used(), 0);
 }
 
 #[test]
@@ -118,16 +155,15 @@ fn native_statistics_maintenance_input_rejects_malformed_and_truncated_records()
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(StatisticsMaintenance::read_image(&mut trailing.as_slice(), &memory, &token).is_err());
-    for offset in [0, 8, 16, 57, 70, 79] {
-        let mut bad = bytes.clone();
-        bad[offset] = 255;
-        assert!(StatisticsMaintenance::read_image(&mut bad.as_slice(), &memory, &token).is_err());
-    }
-    for offset in [16, 57, 70, 79] {
-        let mut bad = bytes.clone();
-        bad[offset] = 0;
-        assert!(StatisticsMaintenance::read_image(&mut bad.as_slice(), &memory, &token).is_err());
-    }
+    let mut bad_magic = bytes.clone();
+    bad_magic[0] = 255;
+    assert!(StatisticsMaintenance::read_image(&mut bad_magic.as_slice(), &memory, &token).is_err());
+    // Missing required core field.
+    let mut missing = b"UQASMT01".to_vec();
+    missing.extend_from_slice(&1u64.to_le_bytes());
+    missing.extend_from_slice(&encode_field_header(2, true, WireType::U64));
+    missing.extend_from_slice(&8u64.to_le_bytes());
+    assert!(StatisticsMaintenance::read_image(&mut missing.as_slice(), &memory, &token).is_err());
     assert_eq!(memory.used(), 0);
 }
 
@@ -172,7 +208,6 @@ fn index_population_survives_a_native_image_without_marking_columns_analyzed() {
     let mut state = StatisticsMaintenance::default();
     state.record_relation_rows([5; 16], 23);
     let bytes = encode(&state, 3);
-    assert_eq!(bytes.len(), LENGTH);
     let restored = StatisticsMaintenance::read_image(
         &mut bytes.as_slice(),
         &MemoryBudget::new(0),

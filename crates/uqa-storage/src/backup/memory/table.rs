@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Table lifecycle properties and borrowed field names have one native wire representation.
+//! Table lifecycle properties and borrowed field names in an extensible tagged wire representation.
 
 use crate::{
     image_io::{ImageRead, ImageReader},
@@ -13,11 +13,38 @@ use crate::{
 };
 use std::io::Read;
 use uqa_core::{
-    image_io::{decode_image, AsyncImageInput, ImageDecoder},
-    memory::{Budgeted, BudgetedVec},
+    image_io::{
+        decode_image,
+        tagged::{
+            expect_wire, read_bool, read_bytes, read_bytes_exact, read_field_header, read_text,
+            read_text_list, read_u128, read_u32, read_u8, skip_unknown_field, FieldHeader,
+            TaggedBuf, WireType,
+        },
+        AsyncImageInput, ImageDecoder,
+    },
+    memory::Budgeted,
 };
 
 const MAGIC: &[u8; 8] = b"UQAMTM01";
+
+const TAG_OBJECT_ID: u16 = 1;
+const TAG_STORAGE_GENERATION: u16 = 2;
+const TAG_CATALOG_OIDS: u16 = 3;
+const TAG_PERSISTENCE: u16 = 4;
+const TAG_ON_COMMIT: u16 = 5;
+const TAG_COLUMNS_DECLARED: u16 = 6;
+const TAG_MAPS_INTEGER_KEYS: u16 = 7;
+const TAG_STATISTICS_LOADED: u16 = 8;
+const TAG_STATISTICS_DIRTY: u16 = 9;
+const TAG_NEXT_ID: u16 = 10;
+const TAG_FTS_FIELDS: u16 = 11;
+const TAG_ANALYZER: u16 = 12;
+const TAG_ROW_TYPE_ARRAY_NAME: u16 = 13;
+
+const OID_TAG_RELATION: u16 = 1;
+const OID_TAG_ROW_TYPE: u16 = 2;
+const OID_TAG_ARRAY_TYPE: u16 = 3;
+const OID_TAG_RULE: u16 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemoryRelationIdentities {
@@ -67,33 +94,6 @@ fn invalid() -> StorageBackendError {
     StorageBackendError::Other("invalid memory table metadata image".into())
 }
 
-struct Header {
-    bytes: [u8; 128],
-    length: usize,
-}
-impl Header {
-    fn new() -> Self {
-        Self {
-            bytes: [0; 128],
-            length: 0,
-        }
-    }
-    fn append(&mut self, bytes: &[u8]) {
-        self.bytes[self.length..self.length + bytes.len()].copy_from_slice(bytes);
-        self.length += bytes.len();
-    }
-    fn optional_oid(&mut self, oid: Option<u32>) {
-        self.append(&[u8::from(oid.is_some())]);
-        if let Some(oid) = oid {
-            self.append(&oid.to_le_bytes());
-        }
-    }
-    fn sized(&mut self, bytes: &[u8]) {
-        self.length = 0;
-        self.append(&(bytes.len() as u64).to_le_bytes());
-    }
-}
-
 /// Initialize bounded output without visiting fields or copying analyzer/configuration payloads.
 pub fn memory_table_metadata_reader<'a>(
     value: MemoryTableMetadata<'a>,
@@ -104,89 +104,126 @@ pub fn memory_table_metadata_reader<'a>(
     if properties.persistence > 1 || properties.on_commit > 2 {
         return Err(invalid());
     }
-    let mut header = Header::new();
-    header.append(MAGIC);
-    header.append(&properties.object_id);
-    header.append(&properties.storage_generation);
-    header.append(&[u8::from(properties.catalog_oids.is_some())]);
+    let field_count = 9u64
+        + u64::from(properties.catalog_oids.is_some())
+        + u64::from(!value.fts_fields.is_empty())
+        + u64::from(!value.analyzer.is_empty())
+        + u64::from(value.row_type_array_name.is_some());
+
+    let mut buf = TaggedBuf::<256>::new();
+    buf.put_raw(MAGIC);
+    buf.put_count(field_count);
+    buf.put_bytes(TAG_OBJECT_ID, true, &properties.object_id);
+    buf.put_bytes(TAG_STORAGE_GENERATION, true, &properties.storage_generation);
     if let Some(oids) = properties.catalog_oids {
-        header.append(&oids.relation.to_le_bytes());
-        header.optional_oid(oids.row_type);
-        header.optional_oid(oids.array_type);
-        header.optional_oid(oids.rule);
+        let nested_count = 1u64
+            + u64::from(oids.row_type.is_some())
+            + u64::from(oids.array_type.is_some())
+            + u64::from(oids.rule.is_some());
+        buf.put_record_header(TAG_CATALOG_OIDS, true, nested_count);
+        buf.put_u32(OID_TAG_RELATION, true, oids.relation);
+        if let Some(row_type) = oids.row_type {
+            buf.put_u32(OID_TAG_ROW_TYPE, true, row_type);
+        }
+        if let Some(array_type) = oids.array_type {
+            buf.put_u32(OID_TAG_ARRAY_TYPE, true, array_type);
+        }
+        if let Some(rule) = oids.rule {
+            buf.put_u32(OID_TAG_RULE, true, rule);
+        }
     }
-    header.append(&[
-        properties.persistence,
-        properties.on_commit,
-        u8::from(properties.columns_declared),
-        u8::from(properties.maps_integer_keys),
-        u8::from(properties.statistics.loaded),
-        u8::from(properties.statistics.dirty),
-    ]);
-    header.append(&properties.next_id.to_le_bytes());
-    header.append(&(value.fts_fields.len() as u64).to_le_bytes());
+    buf.put_u8(TAG_PERSISTENCE, true, properties.persistence);
+    buf.put_u8(TAG_ON_COMMIT, true, properties.on_commit);
+    buf.put_bool(TAG_COLUMNS_DECLARED, true, properties.columns_declared);
+    buf.put_bool(TAG_MAPS_INTEGER_KEYS, true, properties.maps_integer_keys);
+    buf.put_bool(TAG_STATISTICS_LOADED, true, properties.statistics.loaded);
+    buf.put_bool(TAG_STATISTICS_DIRTY, true, properties.statistics.dirty);
+    buf.put_u128(TAG_NEXT_ID, true, properties.next_id);
+
     ImageReader::new(
         Output {
             value,
-            header,
-            header_offset: 0,
+            buf,
+            buf_offset: 0,
             payload: &[],
             payload_offset: 0,
-            field: 0,
-            stage: 0,
+            stage: OutputStage::FtsHeader,
             control,
         },
         control,
     )
 }
 
+#[derive(Clone, Copy)]
+enum OutputStage {
+    FtsHeader,
+    FtsItem(usize),
+    Analyzer,
+    RowTypeArrayName,
+    Done,
+}
+
 struct Output<'a> {
     value: MemoryTableMetadata<'a>,
-    header: Header,
-    header_offset: usize,
+    buf: TaggedBuf<256>,
+    buf_offset: usize,
     payload: &'a [u8],
     payload_offset: usize,
-    field: usize,
-    stage: u8,
+    stage: OutputStage,
     control: &'a StorageReadControl,
 }
 
 impl Output<'_> {
     fn advance(&mut self) -> bool {
-        if self.stage == 3 {
-            return false;
-        }
-        self.header_offset = 0;
+        self.buf = TaggedBuf::new();
+        self.buf_offset = 0;
+        self.payload = &[];
         self.payload_offset = 0;
-        if self.stage == 0 {
-            if let Some(field) = self.value.fts_fields.get(self.field) {
-                self.field += 1;
-                self.payload = field.as_bytes();
-                self.header.sized(self.payload);
-                return true;
-            }
-            self.stage = 1;
-        }
-        match self.stage {
-            1 => {
-                self.stage = 2;
-                self.payload = self.value.analyzer;
-                self.header.sized(self.payload);
-            }
-            2 => {
-                self.stage = 3;
-                self.header.length = 0;
-                self.header
-                    .append(&[u8::from(self.value.row_type_array_name.is_some())]);
-                self.payload = self.value.row_type_array_name.unwrap_or("").as_bytes();
-                if self.value.row_type_array_name.is_some() {
-                    self.header
-                        .append(&(self.payload.len() as u64).to_le_bytes());
+        loop {
+            match self.stage {
+                OutputStage::FtsHeader => {
+                    if !self.value.fts_fields.is_empty() {
+                        self.buf.put_bytes_list_header(
+                            TAG_FTS_FIELDS,
+                            true,
+                            self.value.fts_fields.len() as u64,
+                        );
+                        self.stage = OutputStage::FtsItem(0);
+                        return true;
+                    }
+                    self.stage = OutputStage::Analyzer;
                 }
+                OutputStage::FtsItem(index) => {
+                    if let Some(field) = self.value.fts_fields.get(index) {
+                        self.buf.put_count(field.len() as u64);
+                        self.payload = field.as_bytes();
+                        self.stage = OutputStage::FtsItem(index + 1);
+                        return true;
+                    }
+                    self.stage = OutputStage::Analyzer;
+                }
+                OutputStage::Analyzer => {
+                    self.stage = OutputStage::RowTypeArrayName;
+                    if !self.value.analyzer.is_empty() {
+                        self.buf.put_header(TAG_ANALYZER, true, WireType::Bytes);
+                        self.buf.put_count(self.value.analyzer.len() as u64);
+                        self.payload = self.value.analyzer;
+                        return true;
+                    }
+                }
+                OutputStage::RowTypeArrayName => {
+                    self.stage = OutputStage::Done;
+                    if let Some(name) = self.value.row_type_array_name {
+                        self.buf
+                            .put_header(TAG_ROW_TYPE_ARRAY_NAME, true, WireType::Bytes);
+                        self.buf.put_count(name.len() as u64);
+                        self.payload = name.as_bytes();
+                        return true;
+                    }
+                }
+                OutputStage::Done => return false,
             }
-            _ => return false,
         }
-        true
     }
 }
 
@@ -195,11 +232,8 @@ impl ImageRead for Output<'_> {
         let mut written = 0;
         while written < output.len() {
             self.control.check()?;
-            let (bytes, offset) = if self.header_offset < self.header.length {
-                (
-                    &self.header.bytes[..self.header.length],
-                    &mut self.header_offset,
-                )
+            let (bytes, offset) = if self.buf_offset < self.buf.len() {
+                (self.buf.as_slice(), &mut self.buf_offset)
             } else {
                 (self.payload, &mut self.payload_offset)
             };
@@ -212,21 +246,6 @@ impl ImageRead for Output<'_> {
             }
         }
         Ok(written)
-    }
-}
-
-async fn flag(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<bool> {
-    match input.array::<1>().await?[0] {
-        0 => Ok(false),
-        1 => Ok(true),
-        _ => Err(invalid()),
-    }
-}
-async fn optional_oid(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Option<u32>> {
-    if flag(input).await? {
-        Ok(Some(u32::from_le_bytes(input.array().await?)))
-    } else {
-        Ok(None)
     }
 }
 
@@ -256,7 +275,125 @@ pub fn memory_table_metadata_input(
     )?)
 }
 
-/// Decode the same native header grammar on an enclosing image continuation.
+async fn read_catalog_oids(
+    input: &mut AsyncImageInput<'_>,
+    header: FieldHeader,
+) -> StorageBackendResult<MemoryRelationIdentities> {
+    expect_wire(header, WireType::Record)?;
+    let nested_count = input.count().await?;
+    let mut nested_prev = None;
+    let mut relation = None;
+    let mut row_type = None;
+    let mut array_type = None;
+    let mut rule = None;
+    for _ in 0..nested_count {
+        let nested = read_field_header(input, nested_prev).await?;
+        nested_prev = Some(nested.tag);
+        match nested.tag {
+            OID_TAG_RELATION => relation = Some(read_u32(input, nested).await?),
+            OID_TAG_ROW_TYPE => row_type = Some(read_u32(input, nested).await?),
+            OID_TAG_ARRAY_TYPE => array_type = Some(read_u32(input, nested).await?),
+            OID_TAG_RULE => rule = Some(read_u32(input, nested).await?),
+            _ => skip_unknown_field(input, nested, 1).await?,
+        }
+    }
+    let Some(relation) = relation else {
+        return Err(invalid());
+    };
+    Ok(MemoryRelationIdentities {
+        relation,
+        row_type,
+        array_type,
+        rule,
+    })
+}
+
+struct PartialTableMetadata {
+    object_id: Option<[u8; 16]>,
+    storage_generation: Option<[u8; 16]>,
+    catalog_oids: Option<MemoryRelationIdentities>,
+    persistence: Option<u8>,
+    on_commit: Option<u8>,
+    columns_declared: Option<bool>,
+    maps_integer_keys: Option<bool>,
+    statistics_loaded: Option<bool>,
+    statistics_dirty: Option<bool>,
+    next_id: Option<u128>,
+    fts_fields: Budgeted<Vec<String>>,
+    analyzer: Budgeted<Vec<u8>>,
+    row_type_array_name: Budgeted<Option<String>>,
+}
+
+impl PartialTableMetadata {
+    fn new(memory: &uqa_core::memory::MemoryBudget) -> Self {
+        Self {
+            object_id: None,
+            storage_generation: None,
+            catalog_oids: None,
+            persistence: None,
+            on_commit: None,
+            columns_declared: None,
+            maps_integer_keys: None,
+            statistics_loaded: None,
+            statistics_dirty: None,
+            next_id: None,
+            fts_fields: Budgeted::new(Vec::new(), memory.empty_reservation()),
+            analyzer: Budgeted::new(Vec::new(), memory.empty_reservation()),
+            row_type_array_name: Budgeted::new(None, memory.empty_reservation()),
+        }
+    }
+
+    fn finish(
+        self,
+        memory: uqa_core::memory::MemoryReservation,
+    ) -> StorageBackendResult<Budgeted<DecodedMemoryTableMetadata>> {
+        let (
+            Some(object_id),
+            Some(storage_generation),
+            Some(persistence),
+            Some(on_commit),
+            Some(columns_declared),
+            Some(maps_integer_keys),
+            Some(loaded),
+            Some(dirty),
+            Some(next_id),
+        ) = (
+            self.object_id,
+            self.storage_generation,
+            self.persistence,
+            self.on_commit,
+            self.columns_declared,
+            self.maps_integer_keys,
+            self.statistics_loaded,
+            self.statistics_dirty,
+            self.next_id,
+        )
+        else {
+            return Err(invalid());
+        };
+        Ok(Budgeted::new(
+            DecodedMemoryTableMetadata {
+                properties: MemoryTableProperties {
+                    object_id,
+                    storage_generation,
+                    catalog_oids: self.catalog_oids,
+                    persistence,
+                    on_commit,
+                    columns_declared,
+                    maps_integer_keys,
+                    statistics: MemoryTableStatistics { loaded, dirty },
+                    next_id,
+                },
+                fts_fields: self.fts_fields,
+                analyzer: self.analyzer,
+                row_type_array_name: self.row_type_array_name,
+            },
+            memory,
+        ))
+    }
+}
+
+/// Decode the tagged table metadata grammar on an enclosing image continuation.
 pub async fn read_memory_table_metadata_from(
     mut input: AsyncImageInput<'_>,
 ) -> StorageBackendResult<Budgeted<DecodedMemoryTableMetadata>> {
@@ -267,66 +404,62 @@ pub async fn read_memory_table_metadata_from(
     if &input.array::<8>().await? != MAGIC {
         return Err(invalid());
     }
-    let object_id = input.array().await?;
-    let storage_generation = input.array().await?;
-    let catalog_oids = if flag(&mut input).await? {
-        Some(MemoryRelationIdentities {
-            relation: u32::from_le_bytes(input.array().await?),
-            row_type: optional_oid(&mut input).await?,
-            array_type: optional_oid(&mut input).await?,
-            rule: optional_oid(&mut input).await?,
-        })
-    } else {
-        None
-    };
-    let persistence = input.array::<1>().await?[0];
-    let on_commit = input.array::<1>().await?[0];
-    if persistence > 1 || on_commit > 2 {
-        return Err(invalid());
+    let field_count = input.count().await?;
+    let mut previous_tag = None;
+    let mut partial = PartialTableMetadata::new(input.memory);
+
+    for _ in 0..field_count {
+        let header = read_field_header(&mut input, previous_tag).await?;
+        previous_tag = Some(header.tag);
+        match header.tag {
+            TAG_OBJECT_ID => {
+                partial.object_id = Some(read_bytes_exact::<16>(&mut input, header).await?);
+            }
+            TAG_STORAGE_GENERATION => {
+                partial.storage_generation =
+                    Some(read_bytes_exact::<16>(&mut input, header).await?);
+            }
+            TAG_CATALOG_OIDS => {
+                partial.catalog_oids = Some(read_catalog_oids(&mut input, header).await?);
+            }
+            TAG_PERSISTENCE => {
+                let value = read_u8(&mut input, header).await?;
+                if value > 1 {
+                    return Err(invalid());
+                }
+                partial.persistence = Some(value);
+            }
+            TAG_ON_COMMIT => {
+                let value = read_u8(&mut input, header).await?;
+                if value > 2 {
+                    return Err(invalid());
+                }
+                partial.on_commit = Some(value);
+            }
+            TAG_COLUMNS_DECLARED => {
+                partial.columns_declared = Some(read_bool(&mut input, header).await?);
+            }
+            TAG_MAPS_INTEGER_KEYS => {
+                partial.maps_integer_keys = Some(read_bool(&mut input, header).await?);
+            }
+            TAG_STATISTICS_LOADED => {
+                partial.statistics_loaded = Some(read_bool(&mut input, header).await?);
+            }
+            TAG_STATISTICS_DIRTY => {
+                partial.statistics_dirty = Some(read_bool(&mut input, header).await?);
+            }
+            TAG_NEXT_ID => partial.next_id = Some(read_u128(&mut input, header).await?),
+            TAG_FTS_FIELDS => partial.fts_fields = read_text_list(&mut input, header).await?,
+            TAG_ANALYZER => partial.analyzer = read_bytes(&mut input, header).await?,
+            TAG_ROW_TYPE_ARRAY_NAME => {
+                let (name, reservation) = read_text(&mut input, header).await?.into_parts();
+                partial.row_type_array_name = Budgeted::new(Some(name), reservation);
+            }
+            _ => skip_unknown_field(&mut input, header, 0).await?,
+        }
     }
-    let properties = MemoryTableProperties {
-        object_id,
-        storage_generation,
-        catalog_oids,
-        persistence,
-        on_commit,
-        columns_declared: flag(&mut input).await?,
-        maps_integer_keys: flag(&mut input).await?,
-        statistics: MemoryTableStatistics {
-            loaded: flag(&mut input).await?,
-            dirty: flag(&mut input).await?,
-        },
-        next_id: u128::from_le_bytes(input.array().await?),
-    };
-    let count = input.count().await?;
-    let mut field_payloads = input.memory.empty_reservation();
-    let mut fts_fields = BudgetedVec::new(input.memory);
-    fts_fields.reserve(count)?;
-    for _ in 0..count {
-        let (field, memory) = input.text().await?.into_parts();
-        fts_fields.push(field)?;
-        field_payloads.absorb(memory);
-    }
-    let (fields, mut fields_memory) = fts_fields.into_parts();
-    fields_memory.absorb(field_payloads);
-    let fts_fields = Budgeted::new(fields, fields_memory);
-    let analyzer = input.bytes().await?;
-    let row_type_array_name = if flag(&mut input).await? {
-        let (name, memory) = input.text().await?.into_parts();
-        Budgeted::new(Some(name), memory)
-    } else {
-        Budgeted::new(None, input.memory.empty_reservation())
-    };
     input.end().await?;
-    Ok(Budgeted::new(
-        DecodedMemoryTableMetadata {
-            properties,
-            fts_fields,
-            analyzer,
-            row_type_array_name,
-        },
-        memory,
-    ))
+    partial.finish(memory)
 }
 
 #[cfg(test)]

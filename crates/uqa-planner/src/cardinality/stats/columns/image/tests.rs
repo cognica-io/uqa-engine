@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use uqa_core::image_io::tagged::{encode_field_header, WireType};
 
 fn fixture() -> ColumnStatistics {
     [(
@@ -44,25 +45,39 @@ fn encode(source: &ColumnStatistics, size: usize) -> Vec<u8> {
     bytes
 }
 
+fn push_u64(out: &mut Vec<u8>, tag: u16, critical: bool, value: u64) {
+    out.extend_from_slice(&encode_field_header(tag, critical, WireType::U64));
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_int_values(out: &mut Vec<u8>, tag: u16, critical: bool, values: &[i64]) {
+    out.extend_from_slice(&encode_field_header(tag, critical, WireType::Values));
+    out.extend_from_slice(&(values.len() as u64).to_le_bytes());
+    for value in values {
+        out.extend_from_slice(b"UQAVAL01\x03");
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
 #[test]
 fn native_column_statistics_images_match_independent_distribution_bytes() {
     let source = fixture();
     let mut expected = b"UQACST01".to_vec();
-    expected.extend(1u64.to_le_bytes());
-    expected.extend(1u64.to_le_bytes());
+    expected.extend_from_slice(&1u64.to_le_bytes());
+    expected.extend_from_slice(&1u64.to_le_bytes());
     expected.push(b'x');
-    for value in [2u64, 3, 7] {
-        expected.extend(value.to_le_bytes());
-    }
-    expected.extend([1, 1]);
-    for value in [2u64, 1, 1] {
-        expected.extend(value.to_le_bytes());
-    }
-    for value in [-1i64, 4, -1, 4, 4] {
-        expected.extend(b"UQAVAL01\x03");
-        expected.extend(value.to_le_bytes());
-    }
-    expected.extend(0.5f64.to_bits().to_le_bytes());
+    expected.extend_from_slice(&8u64.to_le_bytes());
+    push_u64(&mut expected, 1, true, 2);
+    push_u64(&mut expected, 2, true, 3);
+    push_u64(&mut expected, 3, true, 7);
+    push_int_values(&mut expected, 4, true, &[-1]);
+    push_int_values(&mut expected, 5, true, &[4]);
+    push_int_values(&mut expected, 6, true, &[-1, 4]);
+    push_int_values(&mut expected, 7, true, &[4]);
+    expected.extend_from_slice(&encode_field_header(8, true, WireType::F64s));
+    expected.extend_from_slice(&1u64.to_le_bytes());
+    expected.extend_from_slice(&0.5f64.to_bits().to_le_bytes());
+
     for size in [1, 17, 4096, 20000] {
         assert_eq!(encode(&source, size), expected);
     }
@@ -137,6 +152,40 @@ fn native_column_statistics_images_preserve_optional_values_and_frequency_bits()
 }
 
 #[test]
+fn native_column_statistics_skips_unknown_non_critical_and_rejects_unknown_critical_tags() {
+    let source = fixture();
+    let base = encode(&source, 4096);
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(1 << 20);
+    // Column "x" has header at offset 8 (col_count=1) + 8 (name_len=1) + 1 ('x') = 25..33 (field_count=8).
+    let mut with_optional = base.clone();
+    with_optional[25..33].copy_from_slice(&10u64.to_le_bytes());
+    // Tag 20: non-critical unknown Bytes blob (e.g. future PG statistics slot).
+    with_optional.extend_from_slice(&encode_field_header(20, false, WireType::Bytes));
+    with_optional.extend_from_slice(&16u64.to_le_bytes());
+    with_optional.extend_from_slice(b"future-slot-data");
+    // Tag 21: non-critical unknown nested Record with Values & F64s.
+    with_optional.extend_from_slice(&encode_field_header(21, false, WireType::Record));
+    with_optional.extend_from_slice(&2u64.to_le_bytes());
+    push_int_values(&mut with_optional, 1, false, &[100, 200]);
+    with_optional.extend_from_slice(&encode_field_header(2, false, WireType::F64s));
+    with_optional.extend_from_slice(&1u64.to_le_bytes());
+    with_optional.extend_from_slice(&0.25f64.to_bits().to_le_bytes());
+
+    let restored =
+        ColumnStatistics::read_image(&mut with_optional.as_slice(), &memory, &token).unwrap();
+    assert_eq!(encode(&restored, 64), base);
+    drop(restored);
+    assert_eq!(memory.used(), 0);
+
+    let mut with_critical = base;
+    with_critical[25..33].copy_from_slice(&9u64.to_le_bytes());
+    push_u64(&mut with_critical, 20, true, 42);
+    assert!(ColumnStatistics::read_image(&mut with_critical.as_slice(), &memory, &token).is_err());
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn native_column_statistics_input_rejects_invalid_order_and_retires_denied_payloads() {
     let bytes = encode(&fixture(), 4096);
     let token = CancellationToken::new();
@@ -148,23 +197,16 @@ fn native_column_statistics_input_rejects_invalid_order_and_retires_denied_paylo
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(ColumnStatistics::read_image(&mut trailing.as_slice(), &memory, &token).is_err());
-    for position in [0, 49, 50] {
-        let mut invalid = bytes.clone();
-        invalid[position] = 255;
-        assert!(ColumnStatistics::read_image(&mut invalid.as_slice(), &memory, &token).is_err());
-        assert_eq!(memory.used(), 0);
-    }
-    for position in [16, 51, 59, 67] {
-        let mut invalid = bytes.clone();
-        invalid[position..position + 8].fill(255);
-        assert!(ColumnStatistics::read_image(&mut invalid.as_slice(), &memory, &token).is_err());
-        assert_eq!(memory.used(), 0);
-    }
+    let mut bad_magic = bytes.clone();
+    bad_magic[0] = 255;
+    assert!(ColumnStatistics::read_image(&mut bad_magic.as_slice(), &memory, &token).is_err());
+    assert_eq!(memory.used(), 0);
     let mut duplicate = bytes.clone();
     duplicate[8..16].copy_from_slice(&2u64.to_le_bytes());
     duplicate.extend(&bytes[16..]);
     assert!(ColumnStatistics::read_image(&mut duplicate.as_slice(), &memory, &token).is_err());
     assert_eq!(memory.used(), 0);
+
     let ample = MemoryBudget::new(1 << 20);
     drop(ColumnStatistics::read_image(&mut bytes.as_slice(), &ample, &token).unwrap());
     for limit in [0, 1, ample.peak() - 1] {

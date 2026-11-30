@@ -154,6 +154,36 @@ impl<'a> Input<'a> {
                 retained.expect("successful native step retains its candidate")
             }
             BackupSourceStep::Complete => {
+                if candidate.needs_table_finish() {
+                    let limits = DecodeLimits {
+                        value_bytes: self.maximum_value_bytes,
+                        window: crate::backup::restore::input_window(maximum_object_bytes),
+                    };
+                    let mut finished_table = false;
+                    let candidate = candidate.try_map(|candidate| {
+                        candidate
+                            .advance_table_finish(
+                                &self.resources,
+                                &self.temporary,
+                                limits,
+                                &self.control,
+                            )
+                            .map(|(candidate, done)| {
+                                finished_table = done;
+                                Box::new(candidate)
+                            })
+                    })?;
+                    if !finished_table {
+                        self.candidate = Some(candidate);
+                        self.image = Some(image);
+                        return Ok(None);
+                    }
+                    let header = image
+                        .header()
+                        .ok_or(BackupError::Invalid("missing native image header"))?;
+                    let (candidate, _memory) = candidate.into_parts();
+                    return Ok(Some(candidate.finish(header, &self.control)?));
+                }
                 let header = image
                     .header()
                     .ok_or(BackupError::Invalid("missing native image header"))?;
@@ -215,32 +245,72 @@ impl Candidate {
                 Ok((self, complete))
             }
             DecodedMemoryImageAddress::Table { unit, .. } => {
+                let destination = TableDestination {
+                    state: &self.storage,
+                    fields: self.resources.fields()?,
+                    resources,
+                    maximum_value_bytes: limits.value_bytes,
+                    window: limits.window,
+                    temporary,
+                };
                 if matches!(unit, DecodedMemoryTableUnit::Metadata(0))
                     && !self.table.as_ref().is_some_and(TableInput::reading_header)
                 {
-                    if let Some(table) = self.table.take() {
-                        let (name, table) = table.finish(&self.storage, control)?;
-                        self.tables = self.tables.add_table(name, table)?;
+                    if let Some(mut table) = self.table.take() {
+                        let was_ready = table.is_ready();
+                        if let Some((name, table)) = table.advance_finish(&destination, control)? {
+                            self.tables = self.tables.add_table(name, table)?;
+                            if !was_ready {
+                                return Ok((self, false));
+                            }
+                        } else {
+                            self.table = Some(table);
+                            return Ok((self, false));
+                        }
                     }
                     self.table = Some(TableInput::start(address, control)?);
                 }
                 let (table, complete) = self.table.take().ok_or_else(invalid)?.read(
                     unit,
                     reader,
-                    &TableDestination {
-                        state: &self.storage,
-                        fields: self.resources.fields()?,
-                        resources,
-                        maximum_value_bytes: limits.value_bytes,
-                        window: limits.window,
-                        temporary,
-                    },
+                    &destination,
                     control,
                 )?;
                 self.table = Some(table);
                 Ok((self, complete))
             }
             _ => Err(invalid()),
+        }
+    }
+
+    fn needs_table_finish(&self) -> bool {
+        self.table.is_some()
+    }
+
+    fn advance_table_finish(
+        mut self,
+        resources: &AnalyzerResources,
+        temporary: &DiskANNTemporaryBudget,
+        limits: DecodeLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<(Self, bool)> {
+        let Some(mut table) = self.table.take() else {
+            return Ok((self, true));
+        };
+        let destination = TableDestination {
+            state: &self.storage,
+            fields: self.resources.fields()?,
+            resources,
+            maximum_value_bytes: limits.value_bytes,
+            window: limits.window,
+            temporary,
+        };
+        if let Some((name, table)) = table.advance_finish(&destination, control)? {
+            self.tables = self.tables.add_table(name, table)?;
+            Ok((self, true))
+        } else {
+            self.table = Some(table);
+            Ok((self, false))
         }
     }
 

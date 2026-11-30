@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use uqa_core::image_io::tagged::TaggedBuf;
 
 fn bytes(header: MemoryImageHeader) -> Vec<u8> {
     let control = StorageReadControl::with_limit(4096);
@@ -32,19 +33,43 @@ fn memory_header_preserves_absent_zero_and_exhausted_allocator_positions() {
             catalog_oid_position: position,
         };
         let encoded = bytes(header);
-        assert_eq!(&encoded[..8], b"UQAMEM02");
-        let mut previous = encoded.clone();
-        previous[..8].copy_from_slice(b"UQAMEM01");
-        assert_eq!(
-            MemoryImageHeader::read_layout(&mut previous.as_slice(), &control).unwrap(),
-            (header, 24)
-        );
-        assert_eq!(encoded.len(), 33);
+        assert_eq!(&encoded[..8], b"UQAMEM01");
         assert_eq!(
             MemoryImageHeader::read_image(&mut encoded.as_slice(), &control).unwrap(),
             header
         );
     }
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn memory_header_skips_unknown_non_critical_fields_and_rejects_unknown_critical_fields() {
+    let control = StorageReadControl::with_limit(4096);
+    let source = [17; 16];
+
+    // Forward compatibility: unknown non-critical field (tag 99) is cleanly skipped.
+    let mut extended = TaggedBuf::<128>::new();
+    extended.put_raw(MAGIC);
+    extended.put_count(3);
+    extended.put_bytes(TAG_SOURCE, true, &source);
+    extended.put_u64(TAG_CATALOG_OID_POSITION, true, 512);
+    extended.put_bytes(99, false, b"future-advisory-metadata");
+    assert_eq!(
+        MemoryImageHeader::read_image(&mut extended.as_slice(), &control).unwrap(),
+        MemoryImageHeader {
+            source: DatabaseId::from_bytes(source),
+            catalog_oid_position: Some(512),
+        }
+    );
+
+    // Safety: unknown critical field (tag 99 with critical=true) is rejected.
+    let mut critical = TaggedBuf::<128>::new();
+    critical.put_raw(MAGIC);
+    critical.put_count(2);
+    critical.put_bytes(TAG_SOURCE, true, &source);
+    critical.put_u64(99, true, 1);
+    assert!(MemoryImageHeader::read_image(&mut critical.as_slice(), &control).is_err());
+
     assert_eq!(control.memory().used(), 0);
 }
 
@@ -59,17 +84,25 @@ fn memory_header_rejects_invalid_tags_hidden_absent_payloads_and_trailing_bytes(
     for length in 0..encoded.len() {
         assert!(MemoryImageHeader::read_image(&mut &encoded[..length], &control).is_err());
     }
-    for (index, value) in [(0, 0), (24, 2), (25, 1)] {
-        let mut bad = encoded.clone();
-        bad[index] = value;
-        assert!(MemoryImageHeader::read_image(&mut bad.as_slice(), &control).is_err());
-    }
-    let mut bad = encoded.clone();
-    bad[8..24].fill(0);
-    assert!(MemoryImageHeader::read_image(&mut bad.as_slice(), &control).is_err());
-    let mut bad = encoded;
-    bad.push(0);
-    assert!(MemoryImageHeader::read_image(&mut bad.as_slice(), &control).is_err());
+    let mut bad_magic = encoded.clone();
+    bad_magic[0] = 0;
+    assert!(MemoryImageHeader::read_image(&mut bad_magic.as_slice(), &control).is_err());
+
+    let mut trailing = encoded;
+    trailing.push(0);
+    assert!(MemoryImageHeader::read_image(&mut trailing.as_slice(), &control).is_err());
+
+    let mut missing_source = TaggedBuf::<32>::new();
+    missing_source.put_raw(MAGIC);
+    missing_source.put_count(0);
+    assert!(MemoryImageHeader::read_image(&mut missing_source.as_slice(), &control).is_err());
+
+    let mut zero_source = TaggedBuf::<64>::new();
+    zero_source.put_raw(MAGIC);
+    zero_source.put_count(1);
+    zero_source.put_bytes(TAG_SOURCE, true, &[0; 16]);
+    assert!(MemoryImageHeader::read_image(&mut zero_source.as_slice(), &control).is_err());
+
     assert!(MemoryImageHeader {
         source: DatabaseId::from_bytes([0; 16]),
         ..header

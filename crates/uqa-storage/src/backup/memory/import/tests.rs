@@ -35,11 +35,25 @@ fn cut() -> BackupCut {
     }
 }
 
+fn header_bytes(header: MemoryImageHeader) -> Vec<u8> {
+    let control = StorageReadControl::with_limit(4096);
+    let mut reader = header.image_reader(&control).unwrap();
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 64];
+    loop {
+        let read = reader.read(&mut chunk).unwrap();
+        if read == 0 {
+            return bytes;
+        }
+        bytes.extend_from_slice(&chunk[..read]);
+    }
+}
+
 fn catalogs() -> Vec<Unit> {
-    let mut header = b"UQAMEM01".to_vec();
-    header.extend([2; 16]);
-    header.push(1);
-    header.extend(65_536_u64.to_le_bytes());
+    let header = header_bytes(MemoryImageHeader {
+        source: DatabaseId::from_bytes([2; 16]),
+        catalog_oid_position: Some(65_536),
+    });
     let mut units = vec![Unit {
         family: 1,
         key: Vec::new(),
@@ -251,24 +265,57 @@ fn memory_import_stream_preserves_units_and_bounds_complete_verification() {
 }
 
 #[test]
+fn memory_import_stream_accepts_extensible_catalog_and_table_metadata_slots() {
+    let directory = tempfile::tempdir().unwrap();
+    let setup = StorageReadControl::with_limit(512 << 10);
+    let repository = repository(&directory.path().join("repository"), &setup);
+    let mut units = catalogs();
+    // Future optional catalog slot beyond the current catalog count.
+    units.push(Unit {
+        family: 2,
+        key: (OPTIONAL_CATALOG_SLOT_BIT | 1).to_be_bytes().to_vec(),
+        kind: UnitKind::Metadata,
+        data: b"future optional catalog".to_vec(),
+    });
+    // Sparse table metadata slots starting with Metadata(0) plus a future optional slot.
+    units.push(table_unit(MemoryTableUnit::Metadata(0), UnitKind::Metadata));
+    units.push(table_unit(MemoryTableUnit::Metadata(2), UnitKind::Metadata));
+    units.push(table_unit(
+        MemoryTableUnit::Metadata(OPTIONAL_TABLE_METADATA_SLOT_BIT | 1),
+        UnitKind::Metadata,
+    ));
+    units.push(table_unit(MemoryTableUnit::Document(0), UnitKind::Record));
+    let root = publish(&repository, cut(), units.clone(), &setup);
+    let control = StorageReadControl::with_limit(128 << 10);
+    let mut reader = MemoryImageImportReader::new(
+        repository.open_backup(root.backup(), &control).unwrap(),
+        8 << 20,
+        &control,
+    )
+    .unwrap();
+    assert_eq!(consume(&mut reader).unwrap() + 1, units.len());
+    assert_eq!(reader.header().unwrap().catalog_oid_position, Some(65_536));
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
 fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
     let directory = tempfile::tempdir().unwrap();
     let setup = StorageReadControl::with_limit(512 << 10);
     let repository = repository(&directory.path().join("repository"), &setup);
     let valid = catalogs();
-    let mut variants = vec![
-        valid[..1].to_vec(),
-        valid[..24].to_vec(),
-        valid[1..].to_vec(),
-    ];
-    let mut missing_default_acl = valid.clone();
-    missing_default_acl[0].data[..8].copy_from_slice(b"UQAMEM02");
-    variants.push(missing_default_acl);
-    let mut gap = valid.clone();
-    gap.remove(7);
-    variants.push(gap);
+    let mut variants = vec![valid[..1].to_vec(), valid[1..].to_vec()];
+    let mut wrong_magic = valid.clone();
+    wrong_magic[0].data[..8].copy_from_slice(b"UQAMEM02");
+    variants.push(wrong_magic);
+    let mut zero_slot = valid.clone();
+    zero_slot[1].key = 0_u16.to_be_bytes().to_vec();
+    variants.push(zero_slot);
     let mut source = valid.clone();
-    source[0].data[8] = 99;
+    source[0].data = header_bytes(MemoryImageHeader {
+        source: DatabaseId::from_bytes([99; 16]),
+        catalog_oid_position: Some(65_536),
+    });
     variants.push(source);
     let mut header = valid.clone();
     header[0].data.push(0);
@@ -276,9 +323,9 @@ fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
     let mut kind = valid.clone();
     kind[0].kind = UnitKind::Resource;
     variants.push(kind);
-    let mut unknown = valid.clone();
-    unknown[24].key = 25_u16.to_be_bytes().to_vec();
-    variants.push(unknown);
+    let mut catalog_kind = valid.clone();
+    catalog_kind[1].kind = UnitKind::Resource;
+    variants.push(catalog_kind);
     let mut resource = valid.clone();
     resource.push(Unit {
         family: 4,
@@ -323,11 +370,16 @@ fn memory_import_stream_rejects_partial_table_and_index_membership() {
     let setup = StorageReadControl::with_limit(512 << 10);
     let repository = repository(&directory.path().join("repository"), &setup);
     let mut variants = Vec::new();
-    for missing in 0..10 {
-        let mut units = table();
-        units.remove(missing);
-        variants.push(units);
-    }
+    // Missing Metadata(0) (table properties unit must always come first).
+    let mut missing_properties = table();
+    missing_properties.remove(0);
+    variants.push(missing_properties);
+    // Table starting directly with data without Metadata(0).
+    variants.push(vec![table_unit(
+        MemoryTableUnit::Document(0),
+        UnitKind::Record,
+    )]);
+    // Table metadata appearing after data units is invalid structurally.
     let mut missing = table();
     missing.push(table_unit(
         MemoryTableUnit::ValueIndex {

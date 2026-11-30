@@ -11,8 +11,8 @@ use std::io::Read;
 use uqa_core::{image_io::ImageDecodeWindow, memory::MemoryBudget};
 use uqa_execution::catalog::sequence::registry::{SequenceCatalog, SequenceCatalogInput};
 use uqa_storage::{
-    memory_capture::MemoryCaptureRegistry, read_control::StorageReadControl, StorageBackendError,
-    StorageBackendResult,
+    backup::OPTIONAL_CATALOG_SLOT_BIT, memory_capture::MemoryCaptureRegistry,
+    read_control::StorageReadControl, StorageBackendError, StorageBackendResult,
 };
 
 mod definitions;
@@ -21,8 +21,11 @@ use definitions::DefinitionInput;
 #[cfg(test)]
 mod tests;
 
+const REQUIRED_CORE_CATALOGS: u16 = 24;
+
 pub(super) struct CatalogInput {
-    next: u16,
+    last_completed: u16,
+    active_slot: Option<u16>,
     sequence: Option<SequenceCatalogInput>,
     definition: Option<DefinitionInput>,
 }
@@ -37,7 +40,8 @@ pub(super) struct Destination<'a> {
 impl CatalogInput {
     pub(super) fn new() -> Self {
         Self {
-            next: 1,
+            last_completed: 0,
+            active_slot: None,
             sequence: None,
             definition: None,
         }
@@ -57,8 +61,18 @@ impl CatalogInput {
             ..
         } = *destination;
         control.check()?;
-        if slot != self.next {
-            return Err(invalid());
+        if let Some(active) = self.active_slot {
+            if slot != active {
+                return Err(invalid());
+            }
+        } else {
+            if slot == 0 || slot <= self.last_completed {
+                return Err(invalid());
+            }
+            if self.last_completed < REQUIRED_CORE_CATALOGS && slot != self.last_completed + 1 {
+                return Err(invalid());
+            }
+            self.active_slot = Some(slot);
         }
         match slot {
             1..=18 | 21..=25 => {
@@ -110,16 +124,22 @@ impl CatalogInput {
                     Some(control),
                 )?;
             }
+            other if (other & OPTIONAL_CATALOG_SLOT_BIT) != 0 => {
+                if !super::drain_optional_step(reader, destination.window, control)? {
+                    return Ok((self, false));
+                }
+            }
             _ => return Err(invalid()),
         }
         control.check()?;
-        self.next += 1;
+        self.active_slot = None;
+        self.last_completed = slot;
         Ok((self, true))
     }
 
     pub(super) fn finish(self) -> StorageBackendResult<()> {
-        // The verified image header selects the final catalog. Older images end after scoring parameters.
-        if !(25..=uqa_storage::backup::MEMORY_IMAGE_CATALOG_COUNT + 1).contains(&self.next)
+        if self.last_completed < REQUIRED_CORE_CATALOGS
+            || self.active_slot.is_some()
             || self.sequence.is_some()
             || self.definition.is_some()
         {
