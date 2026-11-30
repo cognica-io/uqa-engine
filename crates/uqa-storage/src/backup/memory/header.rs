@@ -56,12 +56,21 @@ impl MemoryImageHeader {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         control.check()?;
-        decode_image(
-            reader,
+        let mut bounded = BoundedHeaderRead {
+            inner: reader,
+            remaining: MAX_HEADER_BYTES,
+            exceeded: false,
+        };
+        let result = decode_image(
+            &mut bounded,
             control.memory(),
             control.cancellation(),
             async |input| Self::read_from(input).await,
-        )
+        );
+        if bounded.exceeded {
+            return Err(invalid());
+        }
+        result
     }
 
     async fn read_from(mut input: AsyncImageInput<'_>) -> StorageBackendResult<Self> {
@@ -100,6 +109,40 @@ impl MemoryImageHeader {
 
 fn invalid() -> StorageBackendError {
     StorageBackendError::Other("invalid memory image header".into())
+}
+
+struct BoundedHeaderRead<'a> {
+    inner: &'a mut dyn Read,
+    remaining: u64,
+    exceeded: bool,
+}
+
+impl Read for BoundedHeaderRead<'_> {
+    fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+        if output.is_empty() {
+            return Ok(0);
+        }
+        if self.remaining == 0 {
+            let mut probe = [0u8; 1];
+            return match self.inner.read(&mut probe) {
+                Ok(0) => Ok(0),
+                Ok(_) => {
+                    self.exceeded = true;
+                    Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "memory image header exceeds maximum size",
+                    ))
+                }
+                Err(error) => Err(error),
+            };
+        }
+        let max = usize::try_from(self.remaining)
+            .unwrap_or(usize::MAX)
+            .min(output.len());
+        let count = self.inner.read(&mut output[..max])?;
+        self.remaining -= count as u64;
+        Ok(count)
+    }
 }
 
 struct Output {

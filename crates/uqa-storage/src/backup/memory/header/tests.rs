@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use uqa_core::image_io::tagged::TaggedBuf;
+use uqa_core::image_io::tagged::{encode_field_header, TaggedBuf, WireType};
 
 fn bytes(header: MemoryImageHeader) -> Vec<u8> {
     let control = StorageReadControl::with_limit(4096);
@@ -109,5 +109,46 @@ fn memory_header_rejects_invalid_tags_hidden_absent_payloads_and_trailing_bytes(
     }
     .image_reader(&control)
     .is_err());
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
+fn memory_header_read_image_enforces_max_header_bytes_without_truncating() {
+    let control = StorageReadControl::with_limit(4096);
+    let source = [17; 16];
+    let build_with_extension = |payload_len: usize| {
+        let mut prefix = TaggedBuf::<64>::new();
+        prefix.put_raw(MAGIC);
+        prefix.put_count(2);
+        prefix.put_bytes(TAG_SOURCE, true, &source);
+        let mut out = prefix.as_slice().to_vec();
+        out.extend_from_slice(&encode_field_header(99, false, WireType::Bytes));
+        out.extend_from_slice(&(payload_len as u64).to_le_bytes());
+        out.resize(out.len() + payload_len, 0xAB);
+        out
+    };
+
+    // Exact MAX_HEADER_BYTES header with optional extension is accepted.
+    let empty_overhead = build_with_extension(0).len();
+    let max_payload = usize::try_from(MAX_HEADER_BYTES).unwrap() - empty_overhead;
+    let exact = build_with_extension(max_payload);
+    assert_eq!(exact.len() as u64, MAX_HEADER_BYTES);
+    assert_eq!(
+        MemoryImageHeader::read_image(&mut exact.as_slice(), &control).unwrap(),
+        MemoryImageHeader {
+            source: DatabaseId::from_bytes(source),
+            catalog_oid_position: None,
+        }
+    );
+
+    // Oversized unknown non-critical Bytes extension (MAX_HEADER_BYTES + 1) is rejected.
+    let oversized = build_with_extension(max_payload + 1);
+    assert_eq!(oversized.len() as u64, MAX_HEADER_BYTES + 1);
+    assert!(MemoryImageHeader::read_image(&mut oversized.as_slice(), &control).is_err());
+
+    // Exact MAX_HEADER_BYTES followed by a trailing byte is rejected rather than silently truncated.
+    let mut exact_plus_trailing = exact;
+    exact_plus_trailing.push(0);
+    assert!(MemoryImageHeader::read_image(&mut exact_plus_trailing.as_slice(), &control).is_err());
     assert_eq!(control.memory().used(), 0);
 }

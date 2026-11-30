@@ -309,6 +309,7 @@ fn map_value_error(error: ValueImageError) -> ImageIoError {
 
 /// Skip an unrecognized non-critical field using its self-describing wire type, or reject if critical.
 ///
+/// Byte-framed wire types (`Bytes`, `U64`, `F64s`, `BytesList`) and nested `Record` headers skip by byte count without allocating payload storage, while `Values` decodes and immediately drops each element via [`ValueImageInput::read_from`] (charging one value transiently against the active memory budget and retaining zero memory).
 /// Nested records are validated iteratively up to [`MAX_RECORD_DEPTH`] with strictly increasing tag order.
 pub async fn skip_unknown_field(
     input: &mut AsyncImageInput<'_>,
