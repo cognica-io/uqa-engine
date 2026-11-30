@@ -6,8 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Exposed seven PostgreSQL 18 `pg_catalog` metadata and statistics relations: `pg_aggregate` (all 161 built-in aggregate entries), `pg_init_privs` (immutable `initdb` ACLs with dynamic bootstrap role rename rendering), `pg_group`, `pg_available_extensions`, `pg_available_extension_versions`, `pg_statistic` (superuser-only), and `pg_stats` (`security_barrier=true`, filtered by invoking-role column `SELECT` privileges without triggering lazy `ANALYZE`).
+
+### Changed
+
+- Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). This is a breaking wire-format change for memory backup archives; capture a fresh full memory backup before restoring. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
+- Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
+
 ### Fixed
 
+- `ANALYZE` and planner statistics now match PostgreSQL 18 for exact on-disk datum average widths under active `ProductionControl` memory and cancellation limits, Haas-Stokes `stadistinct` estimates, MCV significance pruning on partial samples, MCV-excluded residual histograms with `nvals - 1` ranks, `xid` MCV equality operator `352` without scalar histograms, ordinary inheritance local-plus-inherited populations, preserved distributions and selectivity (`non_null_fraction`, `IS NULL`/`IS NOT NULL`, and entropy) after empty-sample `ANALYZE`, and descendant `ACCESS SHARE` lock retries across concurrent renames.
 - Native SQLite bulk inserts and `COPY FROM` on primary or unique B-tree keys seek matching private entries across batches in the same transaction, including when private records spill to disk.
 - Cypher decodes AGE string escapes and evaluates `=~` with PostgreSQL advanced regular expressions under the `C` collation. Invalid escapes, patterns and operands preserve their SQL diagnostics.
 - Graph label relations resolve to their catalog OIDs through `ag_catalog.ag_label`, `to_regclass` and `regclass` casts, including quoted names and search-path shadowing.
