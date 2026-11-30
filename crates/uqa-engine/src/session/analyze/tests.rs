@@ -8,6 +8,7 @@
 
 use super::*;
 use std::sync::atomic::Ordering;
+use uqa_core::Value;
 
 mod locking;
 mod memory_threshold;
@@ -222,4 +223,422 @@ fn nested_analysis_resets_parent_maintenance_only_when_the_child_commits() {
             assert_eq!(reader.column_stats("t").unwrap()["v"].row_count, 2);
         }
     }
+}
+
+#[test]
+fn legacy_plain_array_statistics_expose_partition_roots_as_inherited_and_standalone_as_local() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("legacy-partition-stats.db");
+    {
+        let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+        engine
+            .sql(
+                "CREATE TABLE part_root (id integer) PARTITION BY RANGE (id);
+                 CREATE TABLE part_leaf PARTITION OF part_root FOR VALUES FROM (0) TO (100);
+                 INSERT INTO part_root VALUES (1), (2), (3);
+                 CREATE TABLE leaf_tbl (id integer);
+                 INSERT INTO leaf_tbl VALUES (1), (2), (3);
+                 ANALYZE part_root;
+                 ANALYZE leaf_tbl;",
+                &[],
+            )
+            .unwrap();
+        let catalog = engine.storage.catalog.as_deref().unwrap();
+        for table in ["public.part_root", "public.leaf_tbl"] {
+            let legacy = uqa_storage::ColumnStatsInput {
+                table_name: table,
+                column_name: "id",
+                distinct_count: 3,
+                null_count: 0,
+                min_value: Some("1"),
+                max_value: Some("3"),
+                row_count: 3,
+                histogram_json: "[1,2,3]",
+                mcv_values_json: "[]",
+                mcv_frequencies_json: "[]",
+            };
+            catalog.replace_column_stats(table, &[legacy]).unwrap();
+            catalog
+                .delete_metadata(
+                    &uqa_planner::stored_column_statistics::extensions_metadata_key(table),
+                )
+                .unwrap();
+        }
+        engine.close().unwrap();
+    }
+    let reopened = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    let rows = reopened
+        .sql(
+            "SELECT tablename, inherited, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename IN ('part_root', 'leaf_tbl') AND attname = 'id'
+             ORDER BY tablename, inherited",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["tablename"], Value::Str("leaf_tbl".into()));
+    assert_eq!(rows[0]["inherited"], Value::Bool(false));
+    assert_eq!(rows[1]["tablename"], Value::Str("part_root".into()));
+    assert_eq!(rows[1]["inherited"], Value::Bool(true));
+    reopened.close().unwrap();
+}
+
+#[test]
+fn automatic_analyze_preserves_prior_local_statistics_after_parent_rows_are_deleted() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auto-inh-delete.db");
+    let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    engine.release_automatic_statistics_client();
+    engine
+        .session
+        .statistics_worker
+        .store(true, std::sync::atomic::Ordering::Release);
+    engine
+        .sql(
+            "CREATE TABLE inh_auto_p (id integer);
+             CREATE TABLE inh_auto_c () INHERITS (inh_auto_p);
+             INSERT INTO inh_auto_p VALUES (1), (2);
+             INSERT INTO inh_auto_c VALUES (10), (20);
+             ANALYZE inh_auto_p;
+             DELETE FROM ONLY inh_auto_p;",
+            &[],
+        )
+        .unwrap();
+    // Force the maintenance record due and run the automatic collector directly.
+    let catalog = engine.storage.catalog.as_deref().unwrap();
+    let table = engine.try_table("public.inh_auto_p").unwrap().unwrap();
+    let mut state = crate::statistics::MaintenanceState::load_for(
+        catalog,
+        "public.inh_auto_p",
+        table.object_id(),
+    )
+    .unwrap();
+    state
+        .record_changes(table.object_id(), 1_000, None, crate::statistics::now_ms())
+        .unwrap();
+    state.save(catalog, "public.inh_auto_p").unwrap();
+    assert!(engine.run_automatic_analyze("public.inh_auto_p").unwrap());
+
+    let rows = engine
+        .sql(
+            "SELECT inherited, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'inh_auto_p' AND attname = 'id'
+             ORDER BY inherited",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["inherited"], Value::Bool(false));
+    assert_eq!(rows[0]["hist"], Value::Str("{1,2}".into()));
+    assert_eq!(rows[1]["inherited"], Value::Bool(true));
+    assert_eq!(rows[1]["hist"], Value::Str("{10,20}".into()));
+    engine.close().unwrap();
+}
+
+#[test]
+fn legacy_plain_array_statistics_preserve_unknown_provenance_on_ordinary_parent() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("legacy-ordinary-parent.db");
+    {
+        let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+        engine.release_automatic_statistics_client();
+        engine
+            .session
+            .statistics_worker
+            .store(true, Ordering::Release);
+        engine
+            .sql(
+                "CREATE TABLE leg_p (id integer);
+                 CREATE TABLE leg_c () INHERITS (leg_p);
+                 INSERT INTO leg_p VALUES (1), (2);
+                 INSERT INTO leg_c VALUES (10), (20);
+                 ANALYZE leg_p;",
+                &[],
+            )
+            .unwrap();
+        let catalog = engine.storage.catalog.as_deref().unwrap();
+        let legacy = uqa_storage::ColumnStatsInput {
+            table_name: "public.leg_p",
+            column_name: "id",
+            distinct_count: 4,
+            null_count: 0,
+            min_value: Some("1"),
+            max_value: Some("20"),
+            row_count: 4,
+            histogram_json: "[1,2,10,20]",
+            mcv_values_json: "[]",
+            mcv_frequencies_json: "[]",
+        };
+        catalog
+            .replace_column_stats("public.leg_p", &[legacy])
+            .unwrap();
+        catalog
+            .delete_metadata(
+                &uqa_planner::stored_column_statistics::extensions_metadata_key("public.leg_p"),
+            )
+            .unwrap();
+        engine.close().unwrap();
+    }
+    let reopened = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    reopened.release_automatic_statistics_client();
+    reopened
+        .session
+        .statistics_worker
+        .store(true, Ordering::Release);
+    // Legacy plain-array stats on an ordinary parent with children have unknown provenance and
+    // must not be exposed as local (inherited = false) before refresh.
+    let before = reopened
+        .sql(
+            "SELECT inherited, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'leg_p' AND attname = 'id'",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert!(
+        before.is_empty(),
+        "unknown-provenance legacy parent stats must not be mislabeled: {before:?}"
+    );
+
+    // Emptying only the parent and re-analyzing must not promote the legacy mixed distribution
+    // into local_stats (inherited = false).
+    reopened
+        .sql("DELETE FROM ONLY leg_p; ANALYZE leg_p;", &[])
+        .unwrap();
+    let after = reopened
+        .sql(
+            "SELECT inherited, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'leg_p' AND attname = 'id'
+             ORDER BY inherited",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(after.len(), 1, "expected only inherited row: {after:?}");
+    assert_eq!(after[0]["inherited"], uqa_core::Value::Bool(true));
+    assert_eq!(after[0]["hist"], uqa_core::Value::Str("{10,20}".into()));
+    reopened.close().unwrap();
+}
+
+#[test]
+fn empty_hierarchy_analyze_preserves_prior_distributions_and_records_zero_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("empty-hierarchy-preserve.db");
+    {
+        let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+        engine.release_automatic_statistics_client();
+        engine
+            .session
+            .statistics_worker
+            .store(true, Ordering::Release);
+        engine
+            .sql(
+                "CREATE TABLE emp_p (id integer);
+                 CREATE TABLE emp_c () INHERITS (emp_p);
+                 INSERT INTO emp_p VALUES (1), (2);
+                 INSERT INTO emp_c VALUES (10), (20), (30);
+                 ANALYZE emp_p;
+                 DELETE FROM ONLY emp_p;
+                 DELETE FROM emp_c;
+                 ANALYZE emp_p;",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(engine.column_stats("emp_p").unwrap()["id"].row_count, 0);
+        let check_pg_stats = |eng: &Engine| {
+            let rows = eng
+                .sql(
+                    "SELECT inherited, histogram_bounds::text AS hist
+                     FROM pg_catalog.pg_stats
+                     WHERE tablename = 'emp_p' AND attname = 'id'
+                     ORDER BY inherited",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            assert_eq!(
+                rows.len(),
+                2,
+                "expected both local and inherited rows: {rows:?}"
+            );
+            assert_eq!(rows[0]["inherited"], uqa_core::Value::Bool(false));
+            assert_eq!(rows[0]["hist"], uqa_core::Value::Str("{1,2}".into()));
+            assert_eq!(rows[1]["inherited"], uqa_core::Value::Bool(true));
+            assert_eq!(
+                rows[1]["hist"],
+                uqa_core::Value::Str("{1,2,10,20,30}".into())
+            );
+        };
+        check_pg_stats(&engine);
+
+        // Repeating explicit ANALYZE while still empty keeps both distributions intact.
+        engine.sql("ANALYZE emp_p;", &[]).unwrap();
+        assert_eq!(engine.column_stats("emp_p").unwrap()["id"].row_count, 0);
+        check_pg_stats(&engine);
+
+        // Automatic ANALYZE on the empty hierarchy also preserves both distributions and records 0 rows.
+        let catalog = engine.storage.catalog.as_deref().unwrap();
+        let table = engine.try_table("public.emp_p").unwrap().unwrap();
+        let mut state = crate::statistics::MaintenanceState::load_for(
+            catalog,
+            "public.emp_p",
+            table.object_id(),
+        )
+        .unwrap();
+        state
+            .record_changes(table.object_id(), 1_000, None, crate::statistics::now_ms())
+            .unwrap();
+        state.save(catalog, "public.emp_p").unwrap();
+        assert!(engine.run_automatic_analyze("public.emp_p").unwrap());
+        assert_eq!(engine.column_stats("emp_p").unwrap()["id"].row_count, 0);
+        check_pg_stats(&engine);
+        engine.close().unwrap();
+    }
+
+    let reopened = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    assert_eq!(reopened.column_stats("emp_p").unwrap()["id"].row_count, 0);
+    let rows = reopened
+        .sql(
+            "SELECT inherited, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'emp_p' AND attname = 'id'
+             ORDER BY inherited",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["inherited"], uqa_core::Value::Bool(false));
+    assert_eq!(rows[0]["hist"], uqa_core::Value::Str("{1,2}".into()));
+    assert_eq!(rows[1]["inherited"], uqa_core::Value::Bool(true));
+    assert_eq!(
+        rows[1]["hist"],
+        uqa_core::Value::Str("{1,2,10,20,30}".into())
+    );
+    reopened.close().unwrap();
+}
+
+#[test]
+fn automatic_analyze_preserves_explicit_statistics_for_skipped_column_types() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auto-preserve-skipped-cols.db");
+    {
+        let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+        engine.release_automatic_statistics_client();
+        engine
+            .session
+            .statistics_worker
+            .store(true, Ordering::Release);
+        engine
+            .sql(
+                "CREATE TABLE auto_skip (id integer, tags integer[], meta jsonb);
+                 INSERT INTO auto_skip VALUES
+                     (1, ARRAY[1, 2], '{\"a\":1}'::jsonb),
+                     (2, ARRAY[3], '{\"b\":2}'::jsonb),
+                     (3, ARRAY[4, 5], '{\"c\":3}'::jsonb);
+                 ANALYZE auto_skip;
+                 INSERT INTO auto_skip VALUES (4, ARRAY[6], '{\"d\":4}'::jsonb);",
+                &[],
+            )
+            .unwrap();
+        let catalog = engine.storage.catalog.as_deref().unwrap();
+        let table = engine.try_table("public.auto_skip").unwrap().unwrap();
+        let mut state = crate::statistics::MaintenanceState::load_for(
+            catalog,
+            "public.auto_skip",
+            table.object_id(),
+        )
+        .unwrap();
+        state
+            .record_changes(table.object_id(), 1_000, None, crate::statistics::now_ms())
+            .unwrap();
+        state.save(catalog, "public.auto_skip").unwrap();
+        assert!(engine.run_automatic_analyze("public.auto_skip").unwrap());
+
+        let rows = engine
+            .sql(
+                "SELECT attname, histogram_bounds::text AS hist
+                 FROM pg_catalog.pg_stats
+                 WHERE tablename = 'auto_skip'
+                 ORDER BY attname",
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(rows.len(), 3, "expected id, meta, and tags: {rows:?}");
+        assert_eq!(rows[0]["attname"], uqa_core::Value::Str("id".into()));
+        assert_eq!(rows[0]["hist"], uqa_core::Value::Str("{1,2,3,4}".into()));
+        assert_eq!(rows[1]["attname"], uqa_core::Value::Str("meta".into()));
+        assert_eq!(rows[2]["attname"], uqa_core::Value::Str("tags".into()));
+        engine.close().unwrap();
+    }
+
+    let reopened = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    let rows = reopened
+        .sql(
+            "SELECT attname, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'auto_skip'
+             ORDER BY attname",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(
+        rows.len(),
+        3,
+        "persisted stats must retain skipped columns: {rows:?}"
+    );
+    assert_eq!(rows[0]["attname"], uqa_core::Value::Str("id".into()));
+    assert_eq!(rows[0]["hist"], uqa_core::Value::Str("{1,2,3,4}".into()));
+    assert_eq!(rows[1]["attname"], uqa_core::Value::Str("meta".into()));
+    assert_eq!(rows[2]["attname"], uqa_core::Value::Str("tags".into()));
+    reopened.close().unwrap();
+}
+
+#[test]
+fn sampled_automatic_analyze_publishes_pg18_stadistinct_in_pg_stats() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auto-pg-stadistinct.db");
+    let engine = crate::tests::providers::Provider::SQLiteNative.open(&path);
+    engine.release_automatic_statistics_client();
+    engine
+        .session
+        .statistics_worker
+        .store(true, Ordering::Release);
+    engine
+        .sql(
+            "CREATE TABLE auto_ndv (v integer);
+             INSERT INTO auto_ndv SELECT g % 600 FROM generate_series(1, 8000) AS g;",
+            &[],
+        )
+        .unwrap();
+    assert!(engine.run_automatic_analyze("public.auto_ndv").unwrap());
+    let stats = engine.column_stats("auto_ndv").unwrap();
+    let expected = stats["v"]
+        .pg_stadistinct
+        .expect("sampled automatic ANALYZE must retain pg_stadistinct");
+    assert!(
+        expected > 0.0 && expected < 800.0,
+        "Haas-Stokes estimate for 600 distinct values in 8000 rows should stay near 600, got {expected}"
+    );
+    let rows = engine
+        .sql(
+            "SELECT n_distinct FROM pg_catalog.pg_stats WHERE tablename = 'auto_ndv' AND attname = 'v'",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["n_distinct"],
+        uqa_core::Value::Float(f64::from(expected))
+    );
+    engine.close().unwrap();
 }

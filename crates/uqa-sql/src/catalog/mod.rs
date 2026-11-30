@@ -13,12 +13,19 @@ use schema_production::CatalogColumnType::{self, Array, Domain, Inline};
 pub use work::{CatalogSteps, CatalogValidation, Work as CatalogWork};
 
 pub mod access_methods;
+pub mod aggregates;
 pub mod collations;
 pub mod definition_capture;
 pub mod expression_text;
 pub mod foreign_relations;
 pub mod image;
 pub mod languages;
+mod metadata_relations;
+pub use metadata_relations::{
+    is_histogram_comparable_value, pg_fixed_type_width, pg_type_supports_scalar_histogram,
+    pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
+    pg_value_storage_width, pg_value_storage_width_with_control,
+};
 pub mod named_definitions;
 pub mod namespace_names;
 pub mod node_tree;
@@ -89,6 +96,15 @@ impl VirtualRelation {
         match self {
             Self::PgForeignDataWrapper | Self::PgForeignServer | Self::PgForeignTable => {
                 foreign_relations::visit_columns(self, visit);
+            }
+            Self::PgAggregate
+            | Self::PgAvailableExtensions
+            | Self::PgAvailableExtensionVersions
+            | Self::PgInitPrivs
+            | Self::PgGroup
+            | Self::PgStatistic
+            | Self::PgStats => {
+                metadata_relations::visit_columns(self, visit);
             }
             Self::InformationSchemaCatalogName => columns![
                 "catalog_name" => Domain(13312),

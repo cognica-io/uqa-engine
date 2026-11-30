@@ -6,7 +6,10 @@
 
 //! Project system catalog descriptors into their relation, attribute and type catalogs.
 
-use super::super::helpers::rows::catalog_ordinal;
+use super::super::{
+    helpers::rows::{catalog_array, catalog_ordinal, str_value},
+    relation_catalog::table_acl_catalog_value,
+};
 use super::{
     attributes::{attribute_column, pg_attribute_row},
     relations::pg_class_catalog_row,
@@ -14,25 +17,49 @@ use super::{
 use crate::catalog::CatalogReadView;
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 use uqa_sql::{
-    catalog::{catalog_descriptors, relation_oids::RelationCatalogOids},
+    catalog::{
+        catalog_descriptors, relation_oids::RelationCatalogOids,
+        security::system_relations::SystemRelationSecurityCatalog, SystemRelation, VirtualRelation,
+    },
     ResultRow, SQLError,
 };
 
-pub fn class_rows(catalog: &CatalogReadView) -> Vec<ResultRow> {
+pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    let has_roles = !catalog.snapshot().definitions.roles.is_empty();
     catalog_descriptors()
         .map(|descriptor| {
             let relation = descriptor.relation;
-            pg_class_catalog_row(
+            let is_table = relation.accepts_row_lock();
+            let mut row = pg_class_catalog_row(
                 catalog,
                 relation.oid(),
                 i64::from(descriptor.row_type),
                 relation.namespace(),
                 relation.name(),
-                "r",
+                if is_table { "r" } else { "v" },
                 i64::try_from(relation.schema().len()).expect("catalog column count"),
                 0.0,
-                true,
-            )
+                is_table,
+            );
+            if has_roles {
+                let security = catalog.relation_security_names(
+                    &catalog.system_relation_security(SystemRelation::Projected(relation)),
+                )?;
+                row.insert(
+                    "relacl".into(),
+                    table_acl_catalog_value(&security.role_owner, security.acl.as_ref())?,
+                );
+            }
+            if relation == VirtualRelation::PgStats {
+                row.insert(
+                    "reloptions".into(),
+                    catalog_array(
+                        vec![str_value("security_barrier=true")],
+                        "pg_class.reloptions",
+                    )?,
+                );
+            }
+            Ok(row)
         })
         .collect()
 }
