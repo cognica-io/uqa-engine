@@ -39,3 +39,7 @@ pub use sql_statement::SQLStatement;
 pub use sql_stream::SQLStream;
 pub use sql_stream_frame::SQLStreamFrame;
 pub use uqa_sql::{AsyncSQLEngine, SQLParam, SQLResult};
+
+pub(crate) fn ensure_tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}

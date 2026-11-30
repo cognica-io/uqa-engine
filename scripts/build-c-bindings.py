@@ -63,7 +63,7 @@ def main() -> None:
     command = ["cargo", "rustc", "--locked", "--message-format=json", "-p", "uqa-ffi", "--lib", "--crate-type", "staticlib",
                "--target", args.target, *feature_args]
     if args.profile == "release":
-        command += ["--release"]
+        command += ["--profile", "release-stripped"]
     command += ["--", "--print=native-static-libs"]
     result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     (build / "native-build.log").write_bytes(result.stdout)
@@ -77,7 +77,7 @@ def main() -> None:
     metadata_path = build / "cargo-metadata.json"
     metadata_path.write_bytes(metadata)
     target_directory = Path(json.loads(metadata)["target_directory"])
-    archive = target_directory / args.target / ("release" if args.profile == "release" else "debug")
+    archive = target_directory / args.target / ("release-stripped" if args.profile == "release" else "debug")
     archive /= "uqa.lib" if "windows" in args.target else "libuqa.a"
     configure = ["cmake", "-S", str(ROOT / "crates/uqa-ffi"), "-B", str(build / "cmake"),
                  f"-DUQA_RUST_STATIC_LIBRARY={archive}", f"-DUQA_NATIVE_LINK_FLAGS={flags}",
