@@ -117,10 +117,73 @@ fn vector_field_guards_do_not_invalidate_registries_in_private_or_committed_view
 // Exact released metadata INSERT trigger, independent of the current formatter.
 const LEGACY_METADATA_INSERT: &str = "CREATE TRIGGER \"uqa_cache__metadata_INSERT\" AFTER INSERT ON \"_metadata\" BEGIN INSERT INTO _cache_revisions(kind, name, generation) VALUES (CASE WHEN substr(NEW.key, 1, 30) = 'uqa.statistics.maintenance.v1:' THEN 'maintenance' WHEN substr(NEW.key, 1, 21) = 'uqa.table_next_id.v1:' THEN 'data' WHEN substr(NEW.key, 1, 22) = 'graph_label_registry::' THEN 'graph' ELSE 'registry' END, CASE WHEN substr(NEW.key, 1, 30) = 'uqa.statistics.maintenance.v1:' THEN substr(NEW.key, 31) WHEN substr(NEW.key, 1, 21) = 'uqa.table_next_id.v1:' THEN substr(NEW.key, 22) WHEN substr(NEW.key, 1, 22) = 'graph_label_registry::' THEN substr(NEW.key, 23) ELSE '' END, 1) ON CONFLICT(kind, name) DO UPDATE SET generation = generation + 1; END";
 
+fn install_legacy_metadata_triggers(conn: &rusqlite::Connection, encoding: u8) -> Result<()> {
+    conn.execute_batch("DROP TRIGGER uqa_cache__metadata_INSERT")?;
+    let mut previous = LEGACY_METADATA_INSERT.to_owned();
+    if encoding != 0 {
+        for offset in [31, 22, 23] {
+            previous = previous.replace(
+                &format!("substr(NEW.key, {offset})"),
+                &format!("CAST(substr(CAST(NEW.key AS BLOB), {offset}) AS TEXT)"),
+            );
+        }
+    }
+    if encoding == 2 {
+        previous = previous.replacen("VALUES (", "SELECT ", 1).replace(
+            ", 1) ON CONFLICT",
+            ", 1 WHERE NEW.key NOT IN ('graph_identifier_generation', 'graph_identifier_data_revision') AND substr(CAST(NEW.key AS BLOB), 1, 32) != CAST('graph_definition_data_revision::' AS BLOB) ON CONFLICT",
+        );
+    }
+    if encoding == 3 || encoding == 4 {
+        let strip_stats_ext = |sql: String, image: &str| {
+            sql.replace(
+                &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN 'statistics' "),
+                "",
+            )
+            .replace(
+                &format!("WHEN substr({image}.key, 1, 29) = 'uqa.statistics.extensions.v1:' THEN CAST(substr(CAST({image}.key AS BLOB), 30) AS TEXT) "),
+                "",
+            )
+        };
+        let strip_vector_guard = |sql: String, image: &str| {
+            sql.replace(
+                &format!(" AND substr(CAST({image}.key AS BLOB), 1, 20) != CAST('vector_field_guard::' AS BLOB)"),
+                "",
+            )
+        };
+        previous = strip_stats_ext(
+            Catalog::cache_revision_trigger("_metadata", false, "INSERT").1,
+            "NEW",
+        );
+        if encoding == 3 {
+            previous = strip_vector_guard(previous, "NEW");
+            assert!(!previous.contains("vector_field_guard::"));
+        }
+        assert!(!previous.contains("uqa.statistics.extensions.v1:"));
+        for event in ["UPDATE", "DELETE"] {
+            let (name, current) = Catalog::cache_revision_trigger("_metadata", false, event);
+            let mut legacy = current;
+            for image in ["OLD", "NEW"] {
+                legacy = strip_stats_ext(legacy, image);
+                if encoding == 3 {
+                    legacy = strip_vector_guard(legacy, image);
+                }
+            }
+            assert!(!legacy.contains("uqa.statistics.extensions.v1:"));
+            if encoding == 3 {
+                assert!(!legacy.contains("vector_field_guard::"));
+            }
+            conn.execute_batch(&format!("DROP TRIGGER {name}; {legacy}"))?;
+        }
+    }
+    conn.execute_batch(&previous)?;
+    Ok(())
+}
+
 #[test]
 fn cache_trigger_upgrade_preserves_counters_and_native_history_and_is_idempotent() {
     use uqa_storage::{mvcc::VersionedPersistence, read_control::StorageReadControl};
-    for encoding in [0, 1, 2, 3] {
+    for encoding in [0, 1, 2, 3, 4] {
         for native in [false, true] {
             let connection = ManagedConnection::open_in_memory().unwrap();
             let catalog = Catalog::open(connection.clone()).unwrap();
@@ -139,40 +202,7 @@ fn cache_trigger_upgrade_preserves_counters_and_native_history_and_is_idempotent
             let before_history = native.then(history);
             connection
                 .record_connection()
-                .with(|conn| {
-                    conn.execute_batch("DROP TRIGGER uqa_cache__metadata_INSERT")?;
-                    let mut previous = LEGACY_METADATA_INSERT.to_owned();
-                    if encoding != 0 {
-                        for offset in [31, 22, 23] {
-                            previous = previous.replace(
-                                &format!("substr(NEW.key, {offset})"),
-                                &format!("CAST(substr(CAST(NEW.key AS BLOB), {offset}) AS TEXT)"),
-                            );
-                        }
-                    }
-                    if encoding == 2 {
-                        previous = previous.replacen("VALUES (", "SELECT ", 1).replace(
-                            ", 1) ON CONFLICT", ", 1 WHERE NEW.key NOT IN ('graph_identifier_generation', 'graph_identifier_data_revision') AND substr(CAST(NEW.key AS BLOB), 1, 32) != CAST('graph_definition_data_revision::' AS BLOB) ON CONFLICT"
-                        );
-                    }
-                    if encoding == 3 {
-                        previous = Catalog::cache_revision_trigger("_metadata", false, "INSERT").1.replace(
-                            " AND substr(CAST(NEW.key AS BLOB), 1, 20) != CAST('vector_field_guard::' AS BLOB)", ""
-                        );
-                        assert!(!previous.contains("vector_field_guard::"));
-                        for event in ["UPDATE", "DELETE"] {
-                            let (name, current) = Catalog::cache_revision_trigger("_metadata", false, event);
-                            let mut legacy = current;
-                            for image in ["OLD", "NEW"] {
-                                legacy = legacy.replace(&format!(" AND substr(CAST({image}.key AS BLOB), 1, 20) != CAST('vector_field_guard::' AS BLOB)"), "");
-                            }
-                            assert!(!legacy.contains("vector_field_guard::"));
-                            conn.execute_batch(&format!("DROP TRIGGER {name}; {legacy}"))?;
-                        }
-                    }
-                    conn.execute_batch(&previous)?;
-                    Ok(())
-                })
+                .with(|conn| install_legacy_metadata_triggers(conn, encoding))
                 .unwrap();
             if let Some(records) = records {
                 let before = records.snapshot(&control).unwrap().sequence();
@@ -198,6 +228,30 @@ fn cache_trigger_upgrade_preserves_counters_and_native_history_and_is_idempotent
                 .unwrap();
             catalog
                 .delete_metadata("vector_field_guard::012345::references")
+                .unwrap();
+            assert_eq!(
+                catalog.cache_revisions().unwrap().registries,
+                stable.registries
+            );
+            catalog
+                .set_metadata("uqa.statistics.extensions.v1:public.items", "{}")
+                .unwrap();
+            let after_ext = catalog.cache_revisions().unwrap();
+            assert_eq!(after_ext.registries, stable.registries);
+            assert!(
+                after_ext
+                    .column_statistics
+                    .get("public.items")
+                    .copied()
+                    .unwrap_or_default()
+                    > stable
+                        .column_statistics
+                        .get("public.items")
+                        .copied()
+                        .unwrap_or_default()
+            );
+            catalog
+                .delete_metadata("uqa.statistics.extensions.v1:public.items")
                 .unwrap();
             assert_eq!(
                 catalog.cache_revisions().unwrap().registries,
