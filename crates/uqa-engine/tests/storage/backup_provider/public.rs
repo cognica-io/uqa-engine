@@ -208,12 +208,13 @@ fn incremental_fingerprints_preserve_a_pinned_sparse_image_and_measure_actual_re
     assert_eq!(unchanged.summary(), parent.summary());
     assert_eq!(steady.image.written_units, 0);
     if kind.is_none() {
-        // This cut has the 33-byte OID header and an empty declaration section.
+        // This cut has the 54-byte tagged UQAMEM01 header (source + catalog_oid_position) and an empty declaration section.
         let section = function_section_bytes(&repository, unchanged, &control);
         assert_eq!(section, 9);
+        assert_eq!(steady.source.copied_payload_bytes, 54, "{steady:?}");
         assert_eq!(
             steady.image.hashed_payload_bytes,
-            33 + section,
+            54 + section,
             "{steady:?}"
         );
     }
