@@ -39,12 +39,24 @@ name = "pg_query"
 name = "integration"
 path = "tests/integration.rs"
 
+[features]
+default = ["deparse", "fingerprint", "normalize", "summary", "split", "serde"]
+deparse = []
+fingerprint = []
+normalize = ["fingerprint"]
+summary = ["deparse"]
+split = []
+serde = ["dep:serde"]
+
 [dependencies]
 itertools = "0.10.3"
 prost = "0.13.5"
-serde = { version = "1.0.139", features = ["derive"] }
+serde = { version = "1.0.139", features = ["derive"], optional = true }
 serde_json = "1.0.82"
 thiserror = "1.0.31"
+
+[dev-dependencies]
+serde = { version = "1.0.139", features = ["derive"] }
 
 [build-dependencies]
 bindgen = "0.66.1"

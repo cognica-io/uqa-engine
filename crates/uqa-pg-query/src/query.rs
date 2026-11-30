@@ -1,4 +1,5 @@
 use std::ffi::{CStr, CString};
+#[cfg(feature = "deparse")]
 use std::os::raw::c_char;
 
 use prost::Message;
@@ -10,6 +11,7 @@ use crate::protobuf;
 
 /// Represents the resulting fingerprint containing both the raw integer form as well as the
 /// corresponding 16 character hex value.
+#[cfg(feature = "fingerprint")]
 pub struct Fingerprint {
     pub value: u64,
     pub hex: String,
@@ -93,6 +95,7 @@ pub fn parse_with_mode(statement: &str, mode: ParseMode) -> Result<ParseResult> 
 /// ```
 ///
 /// Note that this function will panic if called on a node not defined in `deparseStmt`
+#[cfg(feature = "deparse")]
 pub fn deparse(protobuf: &protobuf::ParseResult) -> Result<String> {
     let buffer = protobuf.encode_to_vec();
     let len = buffer.len();
@@ -126,6 +129,7 @@ pub fn deparse(protobuf: &protobuf::ParseResult) -> Result<String> {
 /// let result = result.unwrap();
 /// assert_eq!(result, "SELECT * FROM contacts WHERE name=$1");
 /// ```
+#[cfg(feature = "normalize")]
 pub fn normalize(statement: &str) -> Result<String> {
     let input = CString::new(statement)?;
     let result = unsafe { pg_query_normalize(input.as_ptr()) };
@@ -153,6 +157,7 @@ pub fn normalize(statement: &str) -> Result<String> {
 /// let result = result.unwrap();
 /// assert_eq!(result.hex, "0e2581a461ece536");
 /// ```
+#[cfg(feature = "fingerprint")]
 pub fn fingerprint(statement: &str) -> Result<Fingerprint> {
     let input = CString::new(statement)?;
     let result = unsafe { pg_query_fingerprint(input.as_ptr()) };
@@ -224,6 +229,7 @@ pub fn parse_plpgsql(stmt: &str) -> Result<serde_json::Value> {
 /// let err = r#"syntax error at or near "this""#;
 /// assert_eq!(result, Err(pg_query::Error::Split(err.to_string())));
 /// ```
+#[cfg(feature = "split")]
 pub fn split_with_parser(query: &str) -> Result<Vec<&str>> {
     let input = CString::new(query)?;
     let result = unsafe { pg_query_split_with_parser(input.as_ptr()) };
@@ -305,6 +311,7 @@ pub fn scan_with_options(sql: &str, options: crate::ParseOptions) -> Result<prot
 ///     r#" select "2;", (select 3)"#,
 /// ]);
 /// ```
+#[cfg(feature = "split")]
 pub fn split_with_scanner(query: &str) -> Result<Vec<&str>> {
     let input = CString::new(query)?;
     let result = unsafe { pg_query_split_with_scanner(input.as_ptr()) };

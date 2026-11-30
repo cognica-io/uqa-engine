@@ -45,29 +45,72 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::write(&hash_file, &current_hash)?;
     }
 
+    let feature_enabled = |name: &str| env::var_os(format!("CARGO_FEATURE_{name}")).is_some();
+
     // Compile the C library.
     let mut build = cc::Build::new();
+    for src in [
+        "pg_query.c",
+        "pg_query_diagnostics.c",
+        "pg_query_is_utility_stmt.c",
+        "pg_query_json_plpgsql.c",
+        "pg_query_outfuncs_json.c",
+        "pg_query_outfuncs_protobuf.c",
+        "pg_query_parse.c",
+        "pg_query_parse_plpgsql.c",
+        "pg_query_raw_tree_walker_supports.c",
+        "pg_query_scan.c",
+    ] {
+        build.file(out_dir.join("src").join(src));
+    }
+    if feature_enabled("DEPARSE") {
+        for src in [
+            "pg_query_deparse.c",
+            "postgres_deparse.c",
+            "pg_query_readfuncs_protobuf.c",
+        ] {
+            build.file(out_dir.join("src").join(src));
+        }
+    }
+    if feature_enabled("FINGERPRINT") {
+        build
+            .file(out_dir.join("src/pg_query_fingerprint.c"))
+            .file(out_dir.join("vendor/xxhash/xxhash.c"));
+    }
+    if feature_enabled("NORMALIZE") {
+        build.file(out_dir.join("src/pg_query_normalize.c"));
+    }
+    if feature_enabled("SUMMARY") {
+        for src in [
+            "pg_query_summary.c",
+            "pg_query_summary_statement_type.c",
+            "pg_query_summary_truncate.c",
+        ] {
+            build.file(out_dir.join("src").join(src));
+        }
+    }
+    if feature_enabled("SPLIT") {
+        build.file(out_dir.join("src/pg_query_split.c"));
+    }
     build
-        .files(
-            glob(out_dir.join("src/*.c").to_str().unwrap())
-                .unwrap()
-                .map(|p| p.unwrap()),
-        )
         .files(
             glob(out_dir.join("src/postgres/*.c").to_str().unwrap())
                 .unwrap()
                 .map(|p| p.unwrap()),
         )
         .file(out_dir.join("vendor/protobuf-c/protobuf-c.c"))
-        .file(out_dir.join("vendor/xxhash/xxhash.c"))
         .file(out_dir.join("protobuf/pg_query.pb-c.c"))
         .include(out_dir.join("."))
         .include(out_dir.join("./vendor"))
         .include(out_dir.join("./src/postgres/include"))
         .include(out_dir.join("./src/include"))
+        .flag_if_supported("-ffunction-sections")
+        .flag_if_supported("-fdata-sections")
         .warnings(false); // Avoid unnecessary warnings, as they are already considered as part of libpg_query development
     if env::var("PROFILE").unwrap() == "debug" || env::var("DEBUG").unwrap() == "1" {
         build.define("USE_ASSERT_CHECKING", None);
+    } else if !target.contains("msvc") {
+        build.flag_if_supported("-Os");
     }
     if target.contains("windows") {
         build.include(out_dir.join("./src/postgres/include/port/win32"));
@@ -99,7 +142,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         env::set_var("OUT_DIR", &proto_tmp_dir);
 
         let mut prost_build = prost_build::Config::new();
-        prost_build.type_attribute(".", "#[derive(serde::Serialize)]");
+        prost_build.type_attribute(
+            ".",
+            "#[cfg_attr(feature = \"serde\", derive(serde::Serialize))]",
+        );
         prost_build.compile_protos(
             &[&out_protobuf_path.join("pg_query").with_extension("proto")],
             &[&out_protobuf_path],
@@ -107,9 +153,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Only update src/protobuf.rs if the generated output actually changed,
         // to avoid invalidating Cargo's fingerprint on every build
-        let new_content = protobuf_codegen::bounded_node_oneof(std::fs::read_to_string(
-            proto_tmp_dir.join("pg_query.rs"),
-        )?)?;
+        let generated = std::fs::read_to_string(proto_tmp_dir.join("pg_query.rs"))?;
+        let new_content = protobuf_codegen::append_clear_locations(
+            protobuf_codegen::bounded_node_oneof(generated)?,
+        )?;
         let existing = std::fs::read_to_string(src_dir.join("protobuf.rs")).unwrap_or_default();
         if new_content != existing {
             std::fs::write(src_dir.join("protobuf.rs"), new_content)?;

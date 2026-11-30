@@ -69,7 +69,7 @@
   "parser_chain": {
     "crate": "crates/uqa-pg-query",
     "wrapper_repository": "https://github.com/jaepil/pg_query.rs",
-    "wrapper_revision": "3617cb41f14f8a0ec2c5f6c6448226981bc1f9eb",
+    "wrapper_revision": "2f700d0fa0b729568189430ea724ae9de8f76d2d",
     "library_repository": "https://github.com/jaepil/libpg_query",
     "library_revision": "19b07f4bf8c9e44839025692888ac5207ea9a8ad"
   },

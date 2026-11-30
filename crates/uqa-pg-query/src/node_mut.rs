@@ -276,6 +276,7 @@ pub enum NodeMut {
 }
 
 impl NodeMut {
+    #[cfg(feature = "deparse")]
     pub fn deparse(&self) -> Result<String> {
         crate::deparse(&protobuf::ParseResult {
             version: crate::bindings::PG_VERSION_NUM as i32,

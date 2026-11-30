@@ -3,7 +3,8 @@ use crate::*;
 pub use protobuf::node::Node as NodeEnum;
 use std::collections::VecDeque;
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, serde::Serialize)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Context {
     None,
     Select,
@@ -13,6 +14,7 @@ pub enum Context {
 }
 
 impl NodeEnum {
+    #[cfg(feature = "deparse")]
     pub fn deparse(&self) -> Result<String> {
         crate::deparse(&protobuf::ParseResult {
             version: crate::bindings::PG_VERSION_NUM as i32,
