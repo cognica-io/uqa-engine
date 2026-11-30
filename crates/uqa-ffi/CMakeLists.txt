@@ -67,16 +67,37 @@ endif()
 target_link_options(uqa PRIVATE ${UQA_NATIVE_LINK_OPTIONS})
 if(APPLE)
   target_link_options(uqa PRIVATE
+    "LINKER:-dead_strip"
     "LINKER:-exported_symbols_list,${CMAKE_CURRENT_BINARY_DIR}/metadata/exports.macho")
 elseif(WIN32)
   if(NOT MSVC)
     message(FATAL_ERROR "The Windows C package requires the MSVC ABI")
   endif()
   target_sources(uqa PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/metadata/exports.def")
+  target_link_options(uqa PRIVATE
+    "$<$<CONFIG:Release>:LINKER:/OPT:REF>"
+    "$<$<CONFIG:Release>:LINKER:/OPT:ICF>")
 else()
   target_link_options(uqa PRIVATE
+    "LINKER:--gc-sections"
     "LINKER:--version-script=${CMAKE_CURRENT_BINARY_DIR}/metadata/exports.elf"
     "LINKER:--no-undefined")
+endif()
+if(NOT WIN32)
+  find_program(UQA_STRIP_EXECUTABLE NAMES "${CMAKE_STRIP}" strip)
+  if(UQA_STRIP_EXECUTABLE)
+    if(APPLE)
+      set(_uqa_strip_flag "-x")
+    else()
+      set(_uqa_strip_flag "--strip-unneeded")
+    endif()
+    add_custom_command(TARGET uqa POST_BUILD
+      COMMAND "${Python3_EXECUTABLE}" -c
+        "import subprocess, sys; sys.exit(0 if sys.argv[1] != 'Release' else subprocess.call(sys.argv[2:]))"
+        "$<CONFIG>" "${UQA_STRIP_EXECUTABLE}" "${_uqa_strip_flag}" "$<TARGET_FILE:uqa>"
+      COMMENT "Stripping local symbols from Release shared library"
+      VERBATIM)
+  endif()
 endif()
 set_property(TARGET uqa APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_BINARY_DIR}/metadata/exports.macho"

@@ -44,6 +44,7 @@ impl Connection {
         options: HttpNotificationOptions,
     ) -> Result<Self, Error> {
         let body = request.encode().map_err(Error::protocol)?;
+        crate::ensure_tls_provider();
         let builder = Client::builder()
             .no_proxy()
             .http1_only()

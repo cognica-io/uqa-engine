@@ -18,8 +18,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-wasm_profile="release"
-wasm_build_args=(--release)
+wasm_profile="release-stripped"
+wasm_build_args=(--profile release-stripped)
 wasm_feature_args=()
 wasm_output_dir="crates/uqa-wasm/js"
 while (($#)); do

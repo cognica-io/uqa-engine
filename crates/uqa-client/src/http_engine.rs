@@ -50,6 +50,7 @@ impl HttpEngine {
             return Err(HttpEngineError::InvalidCredential);
         }
         let base_url = parse_base_url(base_url)?;
+        crate::ensure_tls_provider();
         let http = Client::builder()
             .no_proxy()
             .connect_timeout(Duration::from_secs(10))

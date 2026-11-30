@@ -190,7 +190,7 @@ jobs:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
           before-script-linux: source .github/scripts/install-manylinux-build-deps.sh
-          args: --release --locked --features nori,kuromoji --compatibility pypi --out dist
+          args: --profile release-stripped --locked --features nori,kuromoji --compatibility pypi --out dist
 
       - name: Check wheel license contents
         shell: bash
