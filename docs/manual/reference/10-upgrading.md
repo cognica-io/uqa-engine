@@ -1,6 +1,12 @@
 # Upgrading UQA Engine
 
-This page covers UQA Engine 0.7.0 and earlier releases. Use the guide paired with the version you install. [0.7.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/10-upgrading.md)
+This page covers unreleased changes alongside UQA Engine 0.7.0 and earlier releases. Use the guide paired with the version you install. [0.7.0 upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.7.0/docs/manual/reference/10-upgrading.md)
+
+## Unreleased
+
+Memory backup archives now encode `UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01` using Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`) and remove the legacy fixed-layout `UQAMEM02` header and hardcoded catalog/table-metadata slot counts. Memory backup archives captured by 0.7.0 and earlier binaries cannot be restored directly by this version, and archives captured by this version cannot be restored by 0.7.0 binaries; capture a fresh full memory backup after upgrading. Persistent SQLite and redb backup formats are unaffected, and future optional fields or slots added under the tagged protocol extend images without breaking wire compatibility. [Backup image format](../../design/backup-image-format.md#self-describing-tagged-record-framing)
+
+Persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) are stored separately in `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, keeping `_column_stats.mcv_frequencies` a plain JSON array of numbers. Opening an existing SQLite database automatically upgrades the `_metadata` cache-revision triggers to map `uqa.statistics.extensions.v1:` to the `"statistics"` scope without requiring a record-format migration or rewriting existing `_column_stats` rows.
 
 ## 0.7.0
 
