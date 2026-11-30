@@ -3814,6 +3814,7 @@ dependencies = [
  "log",
  "reqwest",
  "rustls",
+ "rustls-platform-verifier",
  "secrecy",
  "serde",
  "serde_json",

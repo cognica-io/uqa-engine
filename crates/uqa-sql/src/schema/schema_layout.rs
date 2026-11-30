@@ -255,7 +255,7 @@ impl RowSchema {
                 ));
             }
         }
-        entries.sort_unstable_by_key(|(_, _, slot, _)| *slot);
+        entries.sort_by_key(|(_, _, slot, _)| *slot);
         entries
             .into_iter()
             .map(|(identity, logical, slot, ty)| (identity.column().to_string(), logical, slot, ty))

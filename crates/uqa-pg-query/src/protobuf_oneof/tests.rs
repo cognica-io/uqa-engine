@@ -160,3 +160,81 @@ fn node_postprocessing_preserves_generated_tags_types_and_other_messages() {
     assert!(codegen::bounded_node_oneof(source.into()).is_err());
     assert!(codegen::bounded_node_oneof("pub mod node {}".into()).is_err());
 }
+
+#[test]
+fn clear_locations_handles_multiline_generics_and_all_parseloc_fields() {
+    use crate::protobuf::{
+        node::Node, AExpr, ArrayExpr, InsertStmt, JsonAggConstructor, JsonArrayAgg,
+        JsonTablePathSpec, OnConflictClause,
+    };
+    use crate::protobuf_oneof::ClearLocations;
+
+    let mut json_array_agg = Node::JsonArrayAgg(Box::new(JsonArrayAgg {
+        constructor: Some(Box::new(JsonAggConstructor {
+            location: 17,
+            ..Default::default()
+        })),
+        ..Default::default()
+    }));
+    json_array_agg.clear_locations();
+    assert_eq!(
+        json_array_agg,
+        Node::JsonArrayAgg(Box::new(JsonArrayAgg {
+            constructor: Some(Box::new(JsonAggConstructor {
+                location: 0,
+                ..Default::default()
+            })),
+            ..Default::default()
+        }))
+    );
+
+    let mut insert_stmt = Node::InsertStmt(Box::new(InsertStmt {
+        on_conflict_clause: Some(Box::new(OnConflictClause {
+            location: 23,
+            ..Default::default()
+        })),
+        ..Default::default()
+    }));
+    insert_stmt.clear_locations();
+    assert_eq!(
+        insert_stmt,
+        Node::InsertStmt(Box::new(InsertStmt {
+            on_conflict_clause: Some(Box::new(OnConflictClause {
+                location: 0,
+                ..Default::default()
+            })),
+            ..Default::default()
+        }))
+    );
+
+    let mut path_spec = JsonTablePathSpec {
+        name_location: 5,
+        location: 9,
+        ..Default::default()
+    };
+    path_spec.clear_locations();
+    assert_eq!(path_spec.name_location, 0);
+    assert_eq!(path_spec.location, 0);
+
+    let mut a_expr = AExpr {
+        rexpr_list_start: 11,
+        rexpr_list_end: 19,
+        location: 7,
+        ..Default::default()
+    };
+    a_expr.clear_locations();
+    assert_eq!(a_expr.rexpr_list_start, 0);
+    assert_eq!(a_expr.rexpr_list_end, 0);
+    assert_eq!(a_expr.location, 0);
+
+    let mut array_expr = ArrayExpr {
+        list_start: 3,
+        list_end: 8,
+        location: 2,
+        ..Default::default()
+    };
+    array_expr.clear_locations();
+    assert_eq!(array_expr.list_start, 0);
+    assert_eq!(array_expr.list_end, 0);
+    assert_eq!(array_expr.location, 0);
+}

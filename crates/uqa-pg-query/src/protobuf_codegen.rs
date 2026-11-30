@@ -59,7 +59,7 @@ fn advance_attr_depth(depth: &mut isize, trimmed: &str) -> bool {
 #[cfg_attr(test, allow(dead_code))]
 fn inner_type(mut ty: &str) -> &str {
     loop {
-        ty = ty.trim();
+        ty = ty.trim().trim_end_matches(',').trim();
         let next = if let Some(inner) = ty.strip_prefix("::core::option::Option<") {
             inner.strip_suffix('>')
         } else if let Some(inner) = ty.strip_prefix("::prost::alloc::vec::Vec<") {
@@ -89,6 +89,7 @@ pub(crate) fn append_clear_locations(mut source: String) -> std::io::Result<Stri
                 let mut fields = Vec::new();
                 let mut decl = String::new();
                 let mut attr_depth = 0isize;
+                let mut generic_depth = 0isize;
                 i += 1;
                 while i < lines.len() && lines[i] != "}" {
                     let trimmed = lines[i].trim();
@@ -96,9 +97,16 @@ pub(crate) fn append_clear_locations(mut source: String) -> std::io::Result<Stri
                         && !trimmed.starts_with('#')
                         && !trimmed.starts_with("//")
                     {
+                        for ch in trimmed.chars() {
+                            match ch {
+                                '<' => generic_depth += 1,
+                                '>' => generic_depth = (generic_depth - 1).max(0),
+                                _ => {}
+                            }
+                        }
                         decl.push(' ');
                         decl.push_str(trimmed);
-                        if decl.ends_with(',') {
+                        if generic_depth == 0 && decl.ends_with(',') {
                             if let Some((left, right)) = decl.trim_end_matches(',').split_once(':')
                             {
                                 if let Some(field) = left.trim().strip_prefix("pub ") {
@@ -109,6 +117,13 @@ pub(crate) fn append_clear_locations(mut source: String) -> std::io::Result<Stri
                         }
                     }
                     i += 1;
+                }
+                if !decl.trim().is_empty() {
+                    if let Some((left, right)) = decl.trim().trim_end_matches(',').split_once(':') {
+                        if let Some(field) = left.trim().strip_prefix("pub ") {
+                            fields.push((field.trim().to_owned(), right.trim().to_owned()));
+                        }
+                    }
                 }
                 structs.push((name.to_owned(), fields));
             }
@@ -171,7 +186,18 @@ pub(crate) fn append_clear_locations(mut source: String) -> std::io::Result<Stri
     for (name, fields) in &structs {
         let mut stmts = Vec::new();
         for (field, ty) in fields {
-            if matches!(field.as_str(), "location" | "stmt_location" | "stmt_len") && ty == "i32" {
+            if matches!(
+                field.as_str(),
+                "location"
+                    | "stmt_location"
+                    | "stmt_len"
+                    | "name_location"
+                    | "list_start"
+                    | "list_end"
+                    | "rexpr_list_start"
+                    | "rexpr_list_end"
+            ) && ty == "i32"
+            {
                 stmts.push(format!("        self.{field} = 0;"));
             } else {
                 let inner = inner_type(ty);
