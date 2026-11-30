@@ -594,3 +594,104 @@ fn analyze_savepoint_restore_tracks_relation_lifetimes_at_each_boundary() {
         0
     );
 }
+
+#[test]
+fn decoupled_statistics_extensions_survive_reopen_ddl_and_rollback() {
+    use uqa_core::Value;
+    use uqa_planner::stored_column_statistics::extensions_metadata_key;
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("decoupled-stats-extensions.sqlite3");
+    {
+        let engine = Engine::open(&db_path).unwrap();
+        exec(&engine, "CREATE TABLE p (id INTEGER, tag TEXT)");
+        exec(&engine, "CREATE TABLE c () INHERITS (p)");
+        exec(&engine, "INSERT INTO p VALUES (1, 'a'), (2, 'b')");
+        exec(
+            &engine,
+            "INSERT INTO c VALUES (10, 'c'), (20, 'c'), (30, 'c')",
+        );
+        exec(&engine, "ANALYZE p");
+        exec(&engine, "BEGIN");
+        exec(&engine, "DELETE FROM ONLY p");
+        exec(&engine, "DELETE FROM c");
+        exec(&engine, "ANALYZE p");
+        exec(&engine, "ROLLBACK");
+        assert_eq!(engine.column_stats("p").unwrap()["id"].row_count, 5);
+    }
+    {
+        let catalog =
+            crate::native_storage::catalog(ManagedConnection::open(&db_path).unwrap()).unwrap();
+        let rows = catalog.load_column_stats("public.p").unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in &rows {
+            assert!(row.mcv_frequencies_json.starts_with('['));
+        }
+        assert!(catalog
+            .get_metadata(&extensions_metadata_key("public.p"))
+            .unwrap()
+            .is_some());
+    }
+    {
+        let engine = Engine::open(&db_path).unwrap();
+        let rows = engine
+            .sql(
+                "SELECT attname, inherited, avg_width, histogram_bounds::text AS hist
+                 FROM pg_catalog.pg_stats
+                 WHERE tablename = 'p' AND attname = 'id'
+                 ORDER BY inherited",
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["inherited"], Value::Bool(false));
+        assert_eq!(rows[0]["avg_width"], Value::Int(4));
+        assert_eq!(rows[0]["hist"], Value::Str("{1,2}".into()));
+        assert_eq!(rows[1]["inherited"], Value::Bool(true));
+        assert_eq!(rows[1]["hist"], Value::Str("{1,2,10,20,30}".into()));
+        exec(&engine, "ALTER TABLE p RENAME TO p2");
+        exec(&engine, "ALTER TABLE p2 RENAME COLUMN id TO pk");
+        exec(&engine, "ALTER TABLE p2 DROP COLUMN tag");
+    }
+    {
+        let catalog =
+            crate::native_storage::catalog(ManagedConnection::open(&db_path).unwrap()).unwrap();
+        assert!(catalog
+            .get_metadata(&extensions_metadata_key("public.p"))
+            .unwrap()
+            .is_none());
+        let p2_ext = catalog
+            .get_metadata(&extensions_metadata_key("public.p2"))
+            .unwrap()
+            .expect("renamed table extensions");
+        assert!(
+            p2_ext.contains("\"pk\"") && !p2_ext.contains("\"id\"") && !p2_ext.contains("\"tag\"")
+        );
+    }
+    {
+        let engine = Engine::open(&db_path).unwrap();
+        let rows = engine
+            .sql(
+                "SELECT attname, inherited, avg_width, histogram_bounds::text AS hist
+                 FROM pg_catalog.pg_stats
+                 WHERE tablename = 'p2'
+                 ORDER BY attname, inherited",
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["attname"], Value::Str("pk".into()));
+        assert_eq!(rows[0]["inherited"], Value::Bool(false));
+        assert_eq!(rows[1]["inherited"], Value::Bool(true));
+        assert_eq!(rows[1]["hist"], Value::Str("{1,2,10,20,30}".into()));
+        exec(&engine, "DROP TABLE c");
+        exec(&engine, "DROP TABLE p2");
+    }
+    let catalog =
+        crate::native_storage::catalog(ManagedConnection::open(&db_path).unwrap()).unwrap();
+    assert!(catalog
+        .get_metadata(&extensions_metadata_key("public.p2"))
+        .unwrap()
+        .is_none());
+}

@@ -40,15 +40,17 @@ impl CardinalityEstimator {
                 self.lt_selectivity(cs, target)
             }
             Predicate::IsNull => {
-                if cs.row_count > 0 {
-                    cs.null_count as f64 / cs.row_count as f64
+                let rows = cs.effective_distribution_row_count();
+                if rows > 0 {
+                    cs.null_count as f64 / rows as f64
                 } else {
                     0.05
                 }
             }
             Predicate::IsNotNull => {
-                let null_frac = if cs.row_count > 0 {
-                    cs.null_count as f64 / cs.row_count as f64
+                let rows = cs.effective_distribution_row_count();
+                let null_frac = if rows > 0 {
+                    cs.null_count as f64 / rows as f64
                 } else {
                     0.05
                 };

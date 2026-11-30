@@ -16,7 +16,7 @@ use uqa_sql::SQLError;
 
 mod distribution;
 use crate::scratch::Buffer;
-use distribution::Distribution;
+use distribution::{Distribution, ResidualHistogram};
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +26,24 @@ pub struct ColumnObservationCounts {
     pub nulls: u64,
     pub omitted: u64,
     pub comparable: u64,
+    pub total_width: Option<u64>,
+    pub fixed_width: Option<i32>,
+    pub estimated_population: Option<u64>,
+    pub ordered: bool,
+}
+
+impl Default for ColumnObservationCounts {
+    fn default() -> Self {
+        Self {
+            nulls: 0,
+            omitted: 0,
+            comparable: 0,
+            total_width: None,
+            fixed_width: None,
+            estimated_population: None,
+            ordered: true,
+        }
+    }
 }
 
 /// Storage and physical sorting belong to the caller. This fold retains only one equality group and the requested histogram/MCV output per column.
@@ -48,6 +66,37 @@ pub fn collect_statistics(
     .expect("ordinary statistics producer"))
 }
 
+/// Replayable two-pass statistics collection that computes exact residual-population histograms excluding MCVs whenever a column has both MCVs and at least two residual comparable values.
+pub fn collect_statistics_with_passes<I>(
+    row_count: u64,
+    counts: &[ColumnObservationCounts],
+    first_pass: I,
+    second_pass: impl FnOnce() -> Result<I, SQLError>,
+    histogram_values: usize,
+    mcv_values: usize,
+) -> Result<Vec<ColumnStats>, SQLError>
+where
+    I: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+{
+    Ok(collect_statistics_with_control_and_passes(
+        row_count,
+        counts,
+        first_pass,
+        second_pass,
+        histogram_values,
+        mcv_values,
+        ProductionControl::uncontrolled(),
+    )?
+    .into_uncontrolled()
+    .expect("ordinary statistics producer"))
+}
+
+#[derive(Clone, Copy)]
+struct DistributionLimits {
+    histogram_values: usize,
+    mcv_values: usize,
+}
+
 /// Admit distribution scratch and retained copies before allocation. Incoming observations retain their caller's storage ownership; this producer borrows each observation and owns its own copies. Comparisons use Core's controlled value ordering, including its temporary numeric and JSON storage.
 pub fn collect_statistics_with_control(
     row_count: u64,
@@ -58,12 +107,44 @@ pub fn collect_statistics_with_control(
     control: ProductionControl<'_>,
 ) -> Result<Produced<Vec<ColumnStats>>, SQLError> {
     let mut output = ProductionVec::new(control);
-    fold_statistics(
+    fold_statistics_with_passes(
         row_count,
         counts.iter().copied().map(|count| ((), count)),
         values,
-        histogram_values,
-        mcv_values,
+        None::<fn() -> Result<std::iter::Empty<Result<(usize, Value), SQLError>>, SQLError>>,
+        DistributionLimits {
+            histogram_values,
+            mcv_values,
+        },
+        control,
+        |(), stats| Ok(output.push_produced(stats)?),
+    )?;
+    Ok(output.finish()?)
+}
+
+/// Controlled two-pass statistics collection producing exact residual-population histograms excluding MCVs.
+pub fn collect_statistics_with_control_and_passes<I>(
+    row_count: u64,
+    counts: &[ColumnObservationCounts],
+    first_pass: I,
+    second_pass: impl FnOnce() -> Result<I, SQLError>,
+    histogram_values: usize,
+    mcv_values: usize,
+    control: ProductionControl<'_>,
+) -> Result<Produced<Vec<ColumnStats>>, SQLError>
+where
+    I: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+{
+    let mut output = ProductionVec::new(control);
+    fold_statistics_with_passes(
+        row_count,
+        counts.iter().copied().map(|count| ((), count)),
+        first_pass,
+        Some(second_pass),
+        DistributionLimits {
+            histogram_values,
+            mcv_values,
+        },
         control,
         |(), stats| Ok(output.push_produced(stats)?),
     )?;
@@ -80,28 +161,64 @@ pub fn collect_named_statistics<'a>(
     control: ProductionControl<'_>,
 ) -> Result<ColumnStatistics, SQLError> {
     let mut output = super::stats::columns::Builder::new(control);
-    fold_statistics(
+    fold_statistics_with_passes(
         row_count,
         columns,
         values,
-        histogram_values,
-        mcv_values,
+        None::<fn() -> Result<std::iter::Empty<Result<(usize, Value), SQLError>>, SQLError>>,
+        DistributionLimits {
+            histogram_values,
+            mcv_values,
+        },
         control,
         |name, stats| output.insert(name, stats),
     )?;
     output.finish()
 }
 
-fn fold_statistics<N>(
+/// Publish a completed immutable catalog generation with exact residual-population histograms excluding MCVs. The second pass runs only when at least one column retains both MCVs and residual comparable values.
+pub fn collect_named_statistics_with_passes<'a, I>(
     row_count: u64,
-    counts: impl IntoIterator<Item = (N, ColumnObservationCounts)>,
-    values: impl IntoIterator<Item = Result<(usize, Value), SQLError>>,
+    columns: impl IntoIterator<Item = (&'a str, ColumnObservationCounts)>,
+    first_pass: I,
+    second_pass: impl FnOnce() -> Result<I, SQLError>,
     histogram_values: usize,
     mcv_values: usize,
     control: ProductionControl<'_>,
+) -> Result<ColumnStatistics, SQLError>
+where
+    I: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+{
+    let mut output = super::stats::columns::Builder::new(control);
+    fold_statistics_with_passes(
+        row_count,
+        columns,
+        first_pass,
+        Some(second_pass),
+        DistributionLimits {
+            histogram_values,
+            mcv_values,
+        },
+        control,
+        |name, stats| output.insert(name, stats),
+    )?;
+    output.finish()
+}
+
+fn fold_statistics_with_passes<N, I1, I2>(
+    row_count: u64,
+    counts: impl IntoIterator<Item = (N, ColumnObservationCounts)>,
+    first_pass: I1,
+    second_pass: Option<impl FnOnce() -> Result<I2, SQLError>>,
+    limits: DistributionLimits,
+    control: ProductionControl<'_>,
     mut retain: impl FnMut(N, Produced<ColumnStats>) -> Result<(), SQLError>,
-) -> Result<(), SQLError> {
-    if histogram_values < 2 {
+) -> Result<(), SQLError>
+where
+    I1: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+    I2: IntoIterator<Item = Result<(usize, Value), SQLError>>,
+{
+    if limits.histogram_values < 2 {
         return Err(invalid("ANALYZE histogram requires two boundary slots"));
     }
     control.check()?;
@@ -110,10 +227,16 @@ fn fold_statistics<N>(
         control.check()?;
         columns.push((
             name,
-            Distribution::new(row_count, counts, histogram_values, mcv_values, control),
+            Distribution::new(
+                row_count,
+                counts,
+                limits.histogram_values,
+                limits.mcv_values,
+                control,
+            ),
         ))?;
     }
-    for item in values {
+    for item in first_pass {
         let (column, value) = item?;
         control.check()?;
         columns
@@ -122,9 +245,53 @@ fn fold_statistics<N>(
             .1
             .observe(&value)?;
     }
+    let has_second_pass = second_pass.is_some();
+    let mut finished = Buffer::new(control);
+    let mut needs_pass2 = false;
     for (name, column) in columns {
         control.check()?;
-        retain(name, column.finish()?)?;
+        let pass1 = column.finish_pass1(has_second_pass)?;
+        let residual = match pass1.residual_histogram {
+            Some(spec) => {
+                needs_pass2 = true;
+                Some(ResidualHistogram::new(
+                    spec.total,
+                    spec.num_hist,
+                    spec.ordered,
+                    &pass1.stats.mcv_values,
+                    control,
+                )?)
+            }
+            None => None,
+        };
+        finished.push((name, pass1.stats, residual))?;
+    }
+    if needs_pass2 {
+        if let Some(make_second) = second_pass {
+            for item in make_second()? {
+                let (column, value) = item?;
+                control.check()?;
+                let (_, stats, residual) = finished
+                    .get_mut(column)
+                    .ok_or_else(|| invalid("ANALYZE value has an unknown column"))?;
+                if let Some(residual) = residual.as_mut() {
+                    residual.observe(&value, &stats.mcv_values)?;
+                }
+            }
+        }
+    }
+    for (name, stats, residual) in finished {
+        control.check()?;
+        let stats = if let Some(residual) = residual {
+            let (mut inner, stats_memory) = stats.into_parts();
+            let (histogram, hist_memory) = residual.finish()?.into_parts();
+            inner.histogram = histogram;
+            let combined = control.combine(stats_memory, hist_memory);
+            control.finish(inner, combined)?
+        } else {
+            stats
+        };
+        retain(name, stats)?;
     }
     Ok(())
 }

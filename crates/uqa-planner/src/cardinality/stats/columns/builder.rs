@@ -120,6 +120,61 @@ impl Builder {
         Ok(())
     }
 
+    pub(crate) fn update_if_present<E>(
+        &mut self,
+        name: &str,
+        update: impl FnOnce(
+            &mut ColumnStats,
+            &mut Option<uqa_core::memory::MemoryReservation>,
+        ) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        E: From<SQLError>,
+    {
+        self.control.control().check().map_err(SQLError::from)?;
+        let previous = self
+            .retained_bytes
+            .map(|_| self.entry_bytes(name))
+            .transpose()?;
+        let updated = match &mut self.columns {
+            Map::Ordinary(columns) => {
+                if let Some(stats) = columns.get_mut(name) {
+                    let mut memory = None;
+                    update(stats, &mut memory)?;
+                    true
+                } else {
+                    false
+                }
+            }
+            Map::Admitted(columns) => {
+                let control = self.control.control();
+                if let Some(slot) = columns.get_mut(name) {
+                    let placeholder = control
+                        .finish(ColumnStats::default(), control.empty_reservation())
+                        .map_err(SQLError::from)?;
+                    let (mut stats, mut memory) = std::mem::replace(slot, placeholder).into_parts();
+                    update(&mut stats, &mut memory)?;
+                    *slot = control.finish(stats, memory).map_err(SQLError::from)?;
+                    true
+                } else {
+                    false
+                }
+            }
+        };
+        if updated {
+            if let (Some(bytes), Some(previous)) = (self.retained_bytes, previous) {
+                let current = self.entry_bytes(name)?;
+                self.retained_bytes = Some(
+                    bytes
+                        .checked_sub(previous)
+                        .and_then(|bytes| bytes.checked_add(current))
+                        .ok_or_else(|| SQLError::from(MemoryError::SizeOverflow))?,
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish(self) -> Result<ColumnStatistics, SQLError> {
         self.control.control().check()?;
         Ok(match self.columns {

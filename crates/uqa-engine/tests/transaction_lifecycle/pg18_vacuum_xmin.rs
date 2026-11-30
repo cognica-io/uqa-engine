@@ -119,15 +119,18 @@ fn pg18_vacuum_runs_outside_transactions_and_preserves_error_precedence() {
     let before_only = eng.column_stats("vacuum_parent").unwrap();
     assert_eq!(before_only["a"].row_count, 2);
     assert_eq!(before_only["b"].row_count, 2);
+    eng.sql("INSERT INTO vacuum_parent VALUES (3, 'three')", &[])
+        .unwrap();
+    // PostgreSQL 18 collects inherited partition statistics for the requested column even under ONLY.
     eng.sql("VACUUM (ANALYZE) ONLY vacuum_parent (a)", &[])
         .unwrap();
     let parent_only = eng.column_stats("vacuum_parent").unwrap();
-    assert_eq!(parent_only["a"].row_count, 0);
+    assert_eq!(parent_only["a"].row_count, 3);
     assert_eq!(parent_only["b"].row_count, 2);
     eng.sql("VACUUM (ANALYZE) vacuum_parent (b)", &[]).unwrap();
     let descendants = eng.column_stats("vacuum_parent").unwrap();
-    assert_eq!(descendants["a"].row_count, 0);
-    assert_eq!(descendants["b"].row_count, 2);
+    assert_eq!(descendants["a"].row_count, 3);
+    assert_eq!(descendants["b"].row_count, 3);
 
     assert_pg18_vacuum_validation_errors(&eng);
 

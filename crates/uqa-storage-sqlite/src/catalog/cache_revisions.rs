@@ -15,8 +15,9 @@ use crate::mvcc::native::VECTOR_FIELD_GUARD_PREFIX;
 use uqa_storage::catalog::graph_guards::METADATA_PREFIX as GRAPH_GUARD_PREFIX;
 use uqa_storage::CatalogCacheRevisions;
 
-const METADATA_SCOPES: [(&str, &str); 3] = [
+const METADATA_SCOPES: [(&str, &str); 4] = [
     ("uqa.statistics.maintenance.v1:", "maintenance"),
+    ("uqa.statistics.extensions.v1:", "statistics"),
     ("uqa.table_next_id.v1:", "data"),
     ("graph_label_registry::", "graph"),
 ];
@@ -29,6 +30,7 @@ enum MetadataTriggerFormat {
     GraphLifetimes,
     RelationAclTuples,
     VectorFieldGuards,
+    StatisticsExtensions,
 }
 
 pub(super) fn metadata_scope(name: &str) -> Option<(&'static str, &str)> {
@@ -82,12 +84,20 @@ impl Catalog {
             table,
             has_table_name,
             event,
-            MetadataTriggerFormat::VectorFieldGuards,
+            MetadataTriggerFormat::StatisticsExtensions,
         )
     }
 
     /// Upgrade known metadata trigger encodings and exclude internal allocation state without altering data or revision history. The caller owns the schema transaction.
     pub(crate) fn upgrade_metadata_cache_triggers(conn: &rusqlite::Connection) -> Result<()> {
+        const UPGRADEABLE_FORMATS: [MetadataTriggerFormat; 6] = [
+            MetadataTriggerFormat::TextNames,
+            MetadataTriggerFormat::BinaryNames,
+            MetadataTriggerFormat::AllocationGuards,
+            MetadataTriggerFormat::GraphLifetimes,
+            MetadataTriggerFormat::RelationAclTuples,
+            MetadataTriggerFormat::VectorFieldGuards,
+        ];
         for event in ["INSERT", "DELETE", "UPDATE"] {
             let (name, expected) = Self::cache_revision_trigger("_metadata", false, event);
             let current: Option<String> = conn
@@ -100,42 +110,11 @@ impl Catalog {
             if current.as_deref() == Some(expected.as_str()) {
                 continue;
             }
-            let previous =
-                cache_trigger("_metadata", false, event, MetadataTriggerFormat::TextNames).1;
-            let binary = cache_trigger(
-                "_metadata",
-                false,
-                event,
-                MetadataTriggerFormat::BinaryNames,
-            )
-            .1;
-            let allocations = cache_trigger(
-                "_metadata",
-                false,
-                event,
-                MetadataTriggerFormat::AllocationGuards,
-            )
-            .1;
-            let graph_lifetimes = cache_trigger(
-                "_metadata",
-                false,
-                event,
-                MetadataTriggerFormat::GraphLifetimes,
-            )
-            .1;
-            let relation_acls = cache_trigger(
-                "_metadata",
-                false,
-                event,
-                MetadataTriggerFormat::RelationAclTuples,
-            )
-            .1;
-            if current.as_deref() != Some(previous.as_str())
-                && current.as_deref() != Some(binary.as_str())
-                && current.as_deref() != Some(allocations.as_str())
-                && current.as_deref() != Some(graph_lifetimes.as_str())
-                && current.as_deref() != Some(relation_acls.as_str())
-            {
+            let matches_known_previous = UPGRADEABLE_FORMATS.iter().any(|&format| {
+                let candidate = cache_trigger("_metadata", false, event, format).1;
+                current.as_deref() == Some(candidate.as_str())
+            });
+            if !matches_known_previous {
                 return Err(SQLiteError::StorageBackend(
                     "missing or changed metadata cache trigger".into(),
                 ));
@@ -235,17 +214,7 @@ fn cache_trigger(
             )
             .expect("write graph revision trigger");
         } else {
-            let (kind, name) = revision_scope(
-                table,
-                has_table_name,
-                image,
-                !matches!(encoding, MetadataTriggerFormat::TextNames),
-                matches!(
-                    encoding,
-                    MetadataTriggerFormat::RelationAclTuples
-                        | MetadataTriggerFormat::VectorFieldGuards
-                ),
-            );
+            let (kind, name) = revision_scope(table, has_table_name, image, encoding);
             let mut values = if table == "_metadata"
                 && matches!(
                     encoding,
@@ -253,6 +222,7 @@ fn cache_trigger(
                         | MetadataTriggerFormat::GraphLifetimes
                         | MetadataTriggerFormat::RelationAclTuples
                         | MetadataTriggerFormat::VectorFieldGuards
+                        | MetadataTriggerFormat::StatisticsExtensions
                 ) {
                 let prefix = "graph_definition_data_revision::";
                 format!("SELECT {kind}, {name}, 1 WHERE {image}.key NOT IN ('graph_identifier_generation', 'graph_identifier_data_revision') AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{prefix}' AS BLOB)", prefix.len())
@@ -265,11 +235,17 @@ fn cache_trigger(
                     MetadataTriggerFormat::GraphLifetimes
                         | MetadataTriggerFormat::RelationAclTuples
                         | MetadataTriggerFormat::VectorFieldGuards
+                        | MetadataTriggerFormat::StatisticsExtensions
                 )
             {
                 write!(values, " AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{GRAPH_GUARD_PREFIX}' AS BLOB)", GRAPH_GUARD_PREFIX.len()).expect("write graph guard exclusion");
             }
-            if table == "_metadata" && matches!(encoding, MetadataTriggerFormat::VectorFieldGuards)
+            if table == "_metadata"
+                && matches!(
+                    encoding,
+                    MetadataTriggerFormat::VectorFieldGuards
+                        | MetadataTriggerFormat::StatisticsExtensions
+                )
             {
                 write!(values, " AND substr(CAST({image}.key AS BLOB), 1, {}) != CAST('{VECTOR_FIELD_GUARD_PREFIX}' AS BLOB)", VECTOR_FIELD_GUARD_PREFIX.len()).expect("write vector field guard exclusion");
             }
@@ -293,9 +269,16 @@ fn revision_scope(
     table: &str,
     has_table_name: bool,
     image: &str,
-    binary_names: bool,
-    relation_acls: bool,
+    encoding: MetadataTriggerFormat,
 ) -> (String, String) {
+    let binary_names = !matches!(encoding, MetadataTriggerFormat::TextNames);
+    let relation_acls = matches!(
+        encoding,
+        MetadataTriggerFormat::RelationAclTuples
+            | MetadataTriggerFormat::VectorFieldGuards
+            | MetadataTriggerFormat::StatisticsExtensions
+    );
+    let statistics_extensions = matches!(encoding, MetadataTriggerFormat::StatisticsExtensions);
     match table {
         "_tables" => ("'catalog'".into(), "''".into()),
         "_column_stats" => ("'statistics'".into(), format!("{image}.table_name")),
@@ -312,7 +295,8 @@ fn revision_scope(
             } else {
                 String::new()
             };
-            let [(maintenance, _), (next_id, _), (graph_labels, _)] = METADATA_SCOPES;
+            let [(maintenance, _), (extensions, _), (next_id, _), (graph_labels, _)] =
+                METADATA_SCOPES;
             let suffix = |length: usize| {
                 if binary_names {
                     format!("CAST(substr(CAST({key} AS BLOB), {}) AS TEXT)", length + 1)
@@ -320,9 +304,26 @@ fn revision_scope(
                     format!("substr({key}, {})", length + 1)
                 }
             };
+            let ext_kind = if statistics_extensions {
+                format!(
+                    "WHEN substr({key}, 1, {}) = '{extensions}' THEN 'statistics' ",
+                    extensions.len()
+                )
+            } else {
+                String::new()
+            };
+            let ext_name = if statistics_extensions {
+                format!(
+                    "WHEN substr({key}, 1, {}) = '{extensions}' THEN {} ",
+                    extensions.len(),
+                    suffix(extensions.len())
+                )
+            } else {
+                String::new()
+            };
             (
-                format!("CASE {acl_scope}WHEN substr({key}, 1, {}) = '{maintenance}' THEN 'maintenance' WHEN substr({key}, 1, {}) = '{next_id}' THEN 'data' WHEN substr({key}, 1, {}) = '{graph_labels}' THEN 'graph' ELSE 'registry' END", maintenance.len(), next_id.len(), graph_labels.len()),
-                format!("CASE WHEN substr({key}, 1, {}) = '{maintenance}' THEN {} WHEN substr({key}, 1, {}) = '{next_id}' THEN {} WHEN substr({key}, 1, {}) = '{graph_labels}' THEN {} ELSE '' END", maintenance.len(), suffix(maintenance.len()), next_id.len(), suffix(next_id.len()), graph_labels.len(), suffix(graph_labels.len())),
+                format!("CASE {acl_scope}WHEN substr({key}, 1, {}) = '{maintenance}' THEN 'maintenance' {ext_kind}WHEN substr({key}, 1, {}) = '{next_id}' THEN 'data' WHEN substr({key}, 1, {}) = '{graph_labels}' THEN 'graph' ELSE 'registry' END", maintenance.len(), next_id.len(), graph_labels.len()),
+                format!("CASE WHEN substr({key}, 1, {}) = '{maintenance}' THEN {} {ext_name}WHEN substr({key}, 1, {}) = '{next_id}' THEN {} WHEN substr({key}, 1, {}) = '{graph_labels}' THEN {} ELSE '' END", maintenance.len(), suffix(maintenance.len()), next_id.len(), suffix(next_id.len()), graph_labels.len(), suffix(graph_labels.len())),
             )
         }
         // These rows define access paths, not the data stored in those paths.

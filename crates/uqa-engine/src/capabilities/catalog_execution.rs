@@ -153,6 +153,13 @@ impl RelationCounts for Engine {
     fn table_doc_count(&self, name: &str) -> Result<u64, SQLError> {
         Engine::table_doc_count(self, name)
     }
+
+    fn table_column_statistics(
+        &self,
+        name: &str,
+    ) -> Result<Vec<uqa_execution::catalog::services::CatalogColumnStatistic>, SQLError> {
+        Engine::table_column_statistics(self, name)
+    }
 }
 impl CatalogNamespace for Engine {
     fn current_schema_names(&self, implicit: bool) -> Result<Vec<String>, SQLError> {

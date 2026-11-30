@@ -15,20 +15,36 @@ use super::{
 pub(super) struct ColumnAnalyzeValues {
     pub retained: Vec<Value>,
     pub omitted: u64,
+    pub total_width: u64,
 }
 
 impl ColumnAnalyzeValues {
-    fn push(&mut self, value: Value) {
+    fn push(
+        &mut self,
+        value: Value,
+        ty: Option<&uqa_sql::ast::ColumnType>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> StorageBackendResult<()> {
+        let width = match ty {
+            Some(ty) => {
+                uqa_sql::catalog::pg_typed_value_storage_width_with_control(&value, ty, control)
+            }
+            None => uqa_sql::catalog::pg_value_storage_width_with_control(&value, control),
+        }
+        .map_err(|error| StorageBackendError::backend("ANALYZE width measurement", error))?;
+        self.total_width = self.total_width.saturating_add(width);
         if crate::statistics::value_size::accepts(&value) {
             self.retained.push(value);
         } else {
             self.omitted += 1;
         }
+        Ok(())
     }
 
     pub(super) fn extend(&mut self, other: Self) {
         self.retained.extend(other.retained);
         self.omitted += other.omitted;
+        self.total_width = self.total_width.saturating_add(other.total_width);
     }
 }
 
@@ -51,6 +67,8 @@ pub(super) fn collect_analyze_values(
     snapshot: &dyn DocumentStore,
     doc_ids: &[DocId],
     columns: &[String],
+    column_types: &[Option<uqa_sql::ast::ColumnType>],
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> StorageBackendResult<(AnalyzeValues, AnalyzeNullCounts)> {
     let mut values = AnalyzeValues::new();
     let mut nulls = AnalyzeNullCounts::new();
@@ -61,7 +79,8 @@ pub(super) fn collect_analyze_values(
     let fields = columns.iter().map(String::as_str).collect::<Vec<_>>();
     let mut failure = None;
     snapshot.for_each_fields_multi(doc_ids, &fields, &mut |_, row| {
-        for (column, value) in columns.iter().zip(row) {
+        for (idx, (column, value)) in columns.iter().zip(row).enumerate() {
+            let ty = column_types.get(idx).and_then(Option::as_ref);
             let result = match value {
                 Value::Null => increment_analyze_null(&mut nulls, column),
                 value => values
@@ -71,7 +90,7 @@ pub(super) fn collect_analyze_values(
                             "ANALYZE lost the value buffer for column `{column}`"
                         ))
                     })
-                    .map(|values| values.push(value)),
+                    .and_then(|values| values.push(value, ty, control)),
             };
             if let Err(error) = result {
                 failure = Some(error);
@@ -84,67 +103,4 @@ pub(super) fn collect_analyze_values(
         return Err(error);
     }
     Ok((values, nulls))
-}
-
-const HISTOGRAM_BUCKETS: usize = crate::statistics::value_size::HISTOGRAM_VALUES - 1;
-const MCV_COUNT: usize = crate::statistics::value_size::MCV_VALUES;
-
-pub(super) fn distinct_count(values: &[Value]) -> StorageBackendResult<u64> {
-    let mut set: std::collections::BTreeSet<&Value> = std::collections::BTreeSet::new();
-    for value in values {
-        set.insert(value);
-    }
-    u64::try_from(set.len())
-        .map_err(|_| StorageBackendError::Other("ANALYZE distinct count exceeds u64".into()))
-}
-
-pub(super) fn build_histogram(values: &[&Value]) -> Vec<Value> {
-    if values.is_empty() {
-        return Vec::new();
-    }
-    let mut sorted = values.to_vec();
-    sorted.sort_unstable();
-    let count = sorted.len();
-    let bucket_count = HISTOGRAM_BUCKETS.min(count);
-    if bucket_count <= 1 {
-        return vec![sorted[0].clone(), sorted[count - 1].clone()];
-    }
-    let mut boundaries = vec![sorted[0].clone()];
-    for bucket in 1..bucket_count {
-        let value = sorted[(bucket * count) / bucket_count];
-        if Some(value) != boundaries.last() {
-            boundaries.push(value.clone());
-        }
-    }
-    if boundaries.last() != Some(sorted[count - 1]) {
-        boundaries.push(sorted[count - 1].clone());
-    }
-    boundaries
-}
-
-pub(super) fn build_mcv(values: &[Value], total: u64, distinct: u64) -> (Vec<Value>, Vec<f64>) {
-    if values.is_empty() || total == 0 {
-        return (Vec::new(), Vec::new());
-    }
-    let mut counts: std::collections::BTreeMap<&Value, u64> = std::collections::BTreeMap::new();
-    for value in values {
-        *counts.entry(value).or_insert(0) += 1;
-    }
-    if distinct == 0 {
-        return (Vec::new(), Vec::new());
-    }
-    let average_frequency = 1.0 / distinct as f64;
-    let mut sorted: Vec<(&Value, u64)> = counts.into_iter().collect();
-    sorted.sort_by_key(|entry| std::cmp::Reverse(entry.1));
-    let total = total as f64;
-    let mut common_values = Vec::new();
-    let mut common_frequencies = Vec::new();
-    for (value, count) in sorted.into_iter().take(MCV_COUNT) {
-        let frequency = count as f64 / total;
-        if frequency > average_frequency {
-            common_values.push(value.clone());
-            common_frequencies.push(frequency);
-        }
-    }
-    (common_values, common_frequencies)
 }

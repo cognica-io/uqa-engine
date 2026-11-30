@@ -70,8 +70,11 @@ virtual_relations! {
     PgRange => ("pg_catalog", "pg_range", 3541),
     PgEnum => ("pg_catalog", "pg_enum", 3501),
     PgProc => ("pg_catalog", "pg_proc", 1255),
+    PgAggregate => ("pg_catalog", "pg_aggregate", 2600),
     PgLanguage => ("pg_catalog", "pg_language", 2612),
     PgExtension => ("pg_catalog", "pg_extension", 3079),
+    PgAvailableExtensions => ("pg_catalog", "pg_available_extensions", 12081),
+    PgAvailableExtensionVersions => ("pg_catalog", "pg_available_extension_versions", 12085),
     PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328),
     PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118),
@@ -79,9 +82,13 @@ virtual_relations! {
     PgAuthid => ("pg_catalog", "pg_authid", 1260),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261),
     PgDefaultAcl => ("pg_catalog", "pg_default_acl", 826),
+    PgInitPrivs => ("pg_catalog", "pg_init_privs", 3394),
     PgRoles => ("pg_catalog", "pg_roles", 12000),
     PgUser => ("pg_catalog", "pg_user", 12014),
     PgShadow => ("pg_catalog", "pg_shadow", 12005),
+    PgGroup => ("pg_catalog", "pg_group", 12010),
+    PgStatistic => ("pg_catalog", "pg_statistic", 2619),
+    PgStats => ("pg_catalog", "pg_stats", 12053),
     PgSettings => ("pg_catalog", "pg_settings", 12104),
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
@@ -103,15 +110,59 @@ pub struct SystemCatalogDescriptor {
 
 /// Bootstrap relations with non-null leading attributes and a named composite row type.
 pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
-    const DEFAULT_ACL: SystemCatalogDescriptor = SystemCatalogDescriptor {
-        relation: VirtualRelation::PgDefaultAcl,
-        row_type: 10_088,
-        array_type: 10_087,
-        required_columns: 5,
-    };
+    const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgDefaultAcl,
+            row_type: 10_088,
+            array_type: 10_087,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgAggregate,
+            row_type: 10_027,
+            array_type: 10_026,
+            required_columns: 20,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgStatistic,
+            row_type: 10_029,
+            array_type: 10_028,
+            required_columns: 21,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgInitPrivs,
+            row_type: 10_090,
+            array_type: 10_089,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgGroup,
+            row_type: 12_012,
+            array_type: 12_011,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgStats,
+            row_type: 12_055,
+            array_type: 12_054,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgAvailableExtensions,
+            row_type: 12_083,
+            array_type: 12_082,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgAvailableExtensionVersions,
+            row_type: 12_087,
+            array_type: 12_086,
+            required_columns: 0,
+        },
+    ];
     super::foreign_relations::FOREIGN_CATALOGS
         .iter()
-        .chain(std::iter::once(&DEFAULT_ACL))
+        .chain(SYSTEM_CATALOGS.iter())
 }
 
 impl VirtualRelation {
@@ -147,6 +198,7 @@ impl VirtualRelation {
                 | Self::PgRange
                 | Self::PgEnum
                 | Self::PgProc
+                | Self::PgAggregate
                 | Self::PgLanguage
                 | Self::PgExtension
                 | Self::PgForeignDataWrapper
@@ -156,6 +208,8 @@ impl VirtualRelation {
                 | Self::PgAuthid
                 | Self::PgAuthMembers
                 | Self::PgDefaultAcl
+                | Self::PgInitPrivs
+                | Self::PgStatistic
                 | Self::PgDescription
                 | Self::PgDepend
                 | Self::PgShdepend

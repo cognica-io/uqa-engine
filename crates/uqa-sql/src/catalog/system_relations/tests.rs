@@ -123,6 +123,10 @@ fn system_view_sources_preserve_postgresql_reference_order() {
         ("pg_catalog.pg_roles", "pg_catalog.pg_authid,pg_catalog.pg_db_role_setting"),
         ("pg_catalog.pg_shadow", "pg_catalog.pg_authid,pg_catalog.pg_db_role_setting"),
         ("pg_catalog.pg_user", "pg_catalog.pg_shadow"),
+        ("pg_catalog.pg_group", "pg_catalog.pg_authid,pg_catalog.pg_auth_members"),
+        ("pg_catalog.pg_available_extensions", "pg_catalog.pg_extension"),
+        ("pg_catalog.pg_available_extension_versions", "pg_catalog.pg_extension"),
+        ("pg_catalog.pg_stats", "pg_catalog.pg_statistic,pg_catalog.pg_class,pg_catalog.pg_attribute,pg_catalog.pg_namespace"),
         ("pg_catalog.pg_rules", "pg_catalog.pg_rewrite,pg_catalog.pg_class,pg_catalog.pg_namespace"),
         ("pg_catalog.pg_views", "pg_catalog.pg_class,pg_catalog.pg_namespace"),
         ("pg_catalog.pg_tables", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_tablespace"),
@@ -186,6 +190,57 @@ fn system_identities_are_unique_and_reference_graph_is_closed_and_acyclic() {
 }
 
 #[test]
+fn metadata_and_statistics_catalog_descriptors_match_postgresql_18() {
+    let reference: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/pg18/pg_catalog_metadata_and_statistics_oracle.expected.json"
+    )))
+    .unwrap();
+    let expected = reference["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["id"] == "column_types")
+        .unwrap()["results"][0]["rows"]
+        .clone();
+    let mut descriptors: Vec<_> = crate::catalog::catalog_descriptors()
+        .filter(|descriptor| {
+            matches!(
+                descriptor.relation,
+                VirtualRelation::PgAggregate
+                    | VirtualRelation::PgStatistic
+                    | VirtualRelation::PgInitPrivs
+                    | VirtualRelation::PgGroup
+                    | VirtualRelation::PgStats
+                    | VirtualRelation::PgAvailableExtensions
+                    | VirtualRelation::PgAvailableExtensionVersions
+            )
+        })
+        .collect();
+    descriptors.sort_by_key(|descriptor| descriptor.relation.oid());
+    assert_eq!(descriptors.len(), 7);
+    let mut rows = Vec::new();
+    for descriptor in descriptors {
+        for (index, (name, ty)) in descriptor.relation.schema().into_iter().enumerate() {
+            rows.push(vec![
+                descriptor.relation.oid().to_string(),
+                (index + 1).to_string(),
+                name,
+                crate::catalog::type_metadata::pg_type_oid(&ty).to_string(),
+                if index < descriptor.required_columns {
+                    "t"
+                } else {
+                    "f"
+                }
+                .to_owned(),
+                "f".into(),
+            ]);
+        }
+    }
+    assert_eq!(serde_json::json!(rows), expected);
+}
+
+#[test]
 fn system_security_preserves_public_settings_updates_and_private_role_catalogs() {
     use crate::catalog::{
         roles::RoleDefinition,
@@ -217,6 +272,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                     relation,
                     SystemRelation::Projected(crate::catalog::VirtualRelation::PgAuthid)
                         | SystemRelation::Projected(crate::catalog::VirtualRelation::PgShadow)
+                        | SystemRelation::Projected(crate::catalog::VirtualRelation::PgStatistic)
                         | SystemRelation::Projected(
                             VirtualRelation::AgGraph | VirtualRelation::AgLabel
                         )

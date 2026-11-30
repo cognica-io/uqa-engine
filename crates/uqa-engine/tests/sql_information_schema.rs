@@ -32,6 +32,9 @@ mod requested_fields;
 #[path = "sql_information_schema/predicate_bounds.rs"]
 mod predicate_bounds;
 
+#[path = "sql_information_schema/pg18_metadata_and_statistics.rs"]
+mod pg18_metadata_and_statistics;
+
 use type_metadata::{domain_layout, pg_type_routine_layout};
 
 fn array(values: Vec<Value>) -> Value {

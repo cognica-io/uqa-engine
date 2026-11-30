@@ -204,7 +204,8 @@ impl Engine {
             &constraints,
         )
         .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        let column_stats = Self::load_column_stats_from_catalog(catalog, &table_name)?;
+        let column_stats =
+            Self::load_column_stats_from_catalog(catalog, &table_name, schema.object_id)?;
         let column_stats_dirty = (column_stats.is_empty() && !columns.is_empty())
             || MaintenanceState::load_for(catalog, &table_name, schema.object_id)?
                 .invalidates_existing_statistics();

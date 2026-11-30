@@ -5,9 +5,10 @@
 //
 
 use super::{
-    invalid, value_error, ColumnStatistics, ColumnStats, SQLError, MAGIC, TAG_DISTINCT_COUNT,
-    TAG_HISTOGRAM, TAG_MAX_VALUE, TAG_MCV_FREQUENCIES, TAG_MCV_VALUES, TAG_MIN_VALUE,
-    TAG_NULL_COUNT, TAG_ROW_COUNT,
+    invalid, value_error, ColumnStatistics, ColumnStats, SQLError, MAGIC, TAG_AVG_WIDTH,
+    TAG_DISTINCT_COUNT, TAG_DISTRIBUTION_ROW_COUNT, TAG_HISTOGRAM, TAG_INHERITED, TAG_LOCAL_STATS,
+    TAG_MAX_VALUE, TAG_MCV_FREQUENCIES, TAG_MCV_VALUES, TAG_MIN_VALUE, TAG_NULL_COUNT,
+    TAG_PG_STADISTINCT, TAG_ROW_COUNT,
 };
 use crate::cardinality::stats::columns::Builder;
 use std::{cmp::Ordering, io::Read};
@@ -15,7 +16,8 @@ use uqa_core::{
     image_io::{
         decode_image,
         tagged::{
-            expect_wire, read_field_header, read_u64, skip_unknown_field, FieldHeader, WireType,
+            expect_wire, read_bool, read_f32, read_field_header, read_i32, read_u64,
+            skip_unknown_field, FieldHeader, WireType,
         },
         AsyncImageInput,
     },
@@ -89,6 +91,11 @@ struct PartialDistribution {
     histogram: Vec<Value>,
     mcv_values: Vec<Value>,
     mcv_frequencies: Vec<f64>,
+    avg_width: Option<i32>,
+    inherited: Option<bool>,
+    pg_stadistinct: Option<f32>,
+    distribution_row_count: Option<u64>,
+    local_stats: Option<Box<ColumnStats>>,
 }
 
 impl PartialDistribution {
@@ -102,6 +109,11 @@ impl PartialDistribution {
             histogram: Vec::new(),
             mcv_values: Vec::new(),
             mcv_frequencies: Vec::new(),
+            avg_width: None,
+            inherited: None,
+            pg_stadistinct: None,
+            distribution_row_count: None,
+            local_stats: None,
         }
     }
 
@@ -118,13 +130,76 @@ impl PartialDistribution {
                 min_value: self.min_value,
                 max_value: self.max_value,
                 row_count,
+                distribution_row_count: self.distribution_row_count,
+                avg_width: self.avg_width,
+                inherited: self.inherited,
+                pg_stadistinct: self.pg_stadistinct,
                 histogram: self.histogram,
                 mcv_values: self.mcv_values,
                 mcv_frequencies: self.mcv_frequencies,
+                local_stats: self.local_stats,
             },
             memory,
         ))
     }
+}
+
+async fn apply_common_field(
+    input: &mut AsyncImageInput<'_>,
+    header: FieldHeader,
+    partial: &mut PartialDistribution,
+    memory: &mut MemoryReservation,
+) -> Result<bool, SQLError> {
+    match header.tag {
+        TAG_DISTINCT_COUNT => partial.distinct_count = Some(read_u64(input, header).await?),
+        TAG_NULL_COUNT => partial.null_count = Some(read_u64(input, header).await?),
+        TAG_ROW_COUNT => partial.row_count = Some(read_u64(input, header).await?),
+        TAG_MIN_VALUE => {
+            partial.min_value = Some(read_singleton_value(input, header, memory).await?);
+        }
+        TAG_MAX_VALUE => {
+            partial.max_value = Some(read_singleton_value(input, header, memory).await?);
+        }
+        TAG_HISTOGRAM => partial.histogram = read_values(input, header, memory).await?,
+        TAG_MCV_VALUES => partial.mcv_values = read_values(input, header, memory).await?,
+        TAG_MCV_FREQUENCIES => {
+            partial.mcv_frequencies = read_frequencies(input, header, memory).await?;
+        }
+        TAG_AVG_WIDTH => partial.avg_width = Some(read_i32(input, header).await?),
+        TAG_INHERITED => partial.inherited = Some(read_bool(input, header).await?),
+        TAG_PG_STADISTINCT => partial.pg_stadistinct = Some(read_f32(input, header).await?),
+        TAG_DISTRIBUTION_ROW_COUNT => {
+            let value = read_u64(input, header).await?;
+            if value == 0 {
+                return Err(invalid("zero preserved distribution row count"));
+            }
+            partial.distribution_row_count = Some(value);
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+async fn read_local_distribution(
+    input: &mut AsyncImageInput<'_>,
+    header: FieldHeader,
+) -> Result<Budgeted<ColumnStats>, SQLError> {
+    expect_wire(header, WireType::Record)?;
+    let field_count = u64::from_le_bytes(input.array().await?);
+    let mut previous_tag = None;
+    let mut memory = input.memory.empty_reservation();
+    let mut partial = PartialDistribution::new();
+    for _ in 0..field_count {
+        let nested = read_field_header(input, previous_tag).await?;
+        previous_tag = Some(nested.tag);
+        if nested.tag == TAG_LOCAL_STATS {
+            return Err(invalid("nested local statistics"));
+        }
+        if !apply_common_field(input, nested, &mut partial, &mut memory).await? {
+            skip_unknown_field(input, nested, 1).await?;
+        }
+    }
+    partial.finish(memory)
 }
 
 async fn distribution(input: &mut AsyncImageInput<'_>) -> Result<Budgeted<ColumnStats>, SQLError> {
@@ -135,22 +210,15 @@ async fn distribution(input: &mut AsyncImageInput<'_>) -> Result<Budgeted<Column
     for _ in 0..field_count {
         let header = read_field_header(input, previous_tag).await?;
         previous_tag = Some(header.tag);
-        match header.tag {
-            TAG_DISTINCT_COUNT => partial.distinct_count = Some(read_u64(input, header).await?),
-            TAG_NULL_COUNT => partial.null_count = Some(read_u64(input, header).await?),
-            TAG_ROW_COUNT => partial.row_count = Some(read_u64(input, header).await?),
-            TAG_MIN_VALUE => {
-                partial.min_value = Some(read_singleton_value(input, header, &mut memory).await?);
-            }
-            TAG_MAX_VALUE => {
-                partial.max_value = Some(read_singleton_value(input, header, &mut memory).await?);
-            }
-            TAG_HISTOGRAM => partial.histogram = read_values(input, header, &mut memory).await?,
-            TAG_MCV_VALUES => partial.mcv_values = read_values(input, header, &mut memory).await?,
-            TAG_MCV_FREQUENCIES => {
-                partial.mcv_frequencies = read_frequencies(input, header, &mut memory).await?;
-            }
-            _ => skip_unknown_field(input, header, 0).await?,
+        if header.tag == TAG_LOCAL_STATS {
+            let box_reservation = input.memory.reserve(size_of::<ColumnStats>())?;
+            memory.absorb(box_reservation);
+            let local = read_local_distribution(input, header).await?;
+            let (local_stats, local_memory) = local.into_parts();
+            memory.absorb(local_memory);
+            partial.local_stats = Some(Box::new(local_stats));
+        } else if !apply_common_field(input, header, &mut partial, &mut memory).await? {
+            skip_unknown_field(input, header, 0).await?;
         }
     }
     partial.finish(memory)

@@ -19,6 +19,7 @@ fn fixture() -> ColumnStatistics {
             histogram: vec![Value::Int(-1), Value::Int(4)],
             mcv_values: vec![Value::Int(4)],
             mcv_frequencies: vec![0.5],
+            ..ColumnStats::default()
         },
     )]
     .into_iter()
@@ -116,6 +117,7 @@ fn native_column_statistics_images_preserve_optional_values_and_frequency_bits()
                 ],
                 mcv_values: vec![Value::Null],
                 mcv_frequencies: vec![-0.0, f64::INFINITY, f64::from_bits(0x7ff8_0000_0000_1234)],
+                ..ColumnStats::default()
             };
             let source: ColumnStatistics = [("distribution".into(), stats)].into_iter().collect();
             let bytes = encode(&source, 31);
@@ -205,6 +207,12 @@ fn native_column_statistics_input_rejects_invalid_order_and_retires_denied_paylo
     duplicate[8..16].copy_from_slice(&2u64.to_le_bytes());
     duplicate.extend(&bytes[16..]);
     assert!(ColumnStatistics::read_image(&mut duplicate.as_slice(), &memory, &token).is_err());
+    assert_eq!(memory.used(), 0);
+    // Reject zero distribution_row_count and nested local_stats inside local_stats.
+    let mut zero_dist = bytes.clone();
+    zero_dist[25..33].copy_from_slice(&9u64.to_le_bytes());
+    push_u64(&mut zero_dist, TAG_DISTRIBUTION_ROW_COUNT, false, 0);
+    assert!(ColumnStatistics::read_image(&mut zero_dist.as_slice(), &memory, &token).is_err());
     assert_eq!(memory.used(), 0);
 
     let ample = MemoryBudget::new(1 << 20);
@@ -358,6 +366,65 @@ fn native_column_statistics_writer_failure_retires_active_traversal() {
         assert_eq!(memory.used(), 0);
         assert!(reader.read(&mut []).is_err());
     }
+}
+
+#[test]
+fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_stats() {
+    let local = ColumnStats {
+        distinct_count: 2,
+        null_count: 0,
+        row_count: 2,
+        avg_width: Some(4),
+        inherited: Some(false),
+        pg_stadistinct: Some(-1.0),
+        min_value: Some(Value::Int(1)),
+        max_value: Some(Value::Int(2)),
+        histogram: vec![Value::Int(1), Value::Int(2)],
+        ..ColumnStats::default()
+    };
+    let inherited = ColumnStats {
+        distinct_count: 5,
+        null_count: 1,
+        row_count: 0,
+        distribution_row_count: Some(6),
+        avg_width: Some(12),
+        inherited: Some(true),
+        pg_stadistinct: Some(-0.833_333_3),
+        min_value: Some(Value::Int(1)),
+        max_value: Some(Value::Int(30)),
+        histogram: vec![
+            Value::Int(2),
+            Value::Int(10),
+            Value::Int(20),
+            Value::Int(30),
+        ],
+        mcv_values: vec![Value::Int(1)],
+        mcv_frequencies: vec![2.0 / 6.0],
+        local_stats: Some(Box::new(local)),
+    };
+    let source: ColumnStatistics = [("id".into(), inherited)].into_iter().collect();
+    let bytes = encode(&source, 17);
+    assert!(bytes.starts_with(b"UQACST01"));
+    let memory = MemoryBudget::new(1 << 20);
+    let restored =
+        ColumnStatistics::read_image(&mut bytes.as_slice(), &memory, &CancellationToken::new())
+            .unwrap();
+    assert_eq!(encode(&restored, 127), bytes);
+    let col = &restored["id"];
+    assert_eq!(col.row_count, 0);
+    assert_eq!(col.distribution_row_count, Some(6));
+    assert_eq!(col.effective_distribution_row_count(), 6);
+    assert_eq!(col.avg_width, Some(12));
+    assert_eq!(col.inherited, Some(true));
+    assert_eq!(col.pg_stadistinct, Some(-0.833_333_3));
+    let restored_local = col.local_stats.as_deref().expect("local population");
+    assert_eq!(restored_local.row_count, 2);
+    assert_eq!(restored_local.avg_width, Some(4));
+    assert_eq!(restored_local.inherited, Some(false));
+    assert_eq!(restored_local.pg_stadistinct, Some(-1.0));
+    assert_eq!(restored_local.histogram, [Value::Int(1), Value::Int(2)]);
+    drop(restored);
+    assert_eq!(memory.used(), 0);
 }
 
 mod windows;

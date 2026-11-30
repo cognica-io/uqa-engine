@@ -65,6 +65,7 @@ impl TableRemovalPublication for Engine {
         if !temporary {
             if let Some(catalog) = self.storage.catalog.as_ref() {
                 catalog.drop_table_and_data(name)?;
+                Self::delete_table_stats_extensions(catalog.as_ref(), name)?;
                 if let Some(table) = &table {
                     uqa_execution::catalog::tuples::publication::queue_relation(
                         catalog.as_ref(),

@@ -51,17 +51,14 @@ impl Reservoir {
     }
 }
 
-fn sample_ids(
+fn sample_members(
     engine: &Engine,
-    name: &str,
+    members: &[String],
 ) -> StorageBackendResult<(Reservoir, Vec<Arc<dyn DocumentStore>>)> {
-    let members = engine
-        .hierarchy_scan_tables(name, true)
-        .map_err(|error| StorageBackendError::Other(error.to_string()))?;
     let mut reservoir = Reservoir::new();
     let mut snapshots = Vec::new();
     for member in members {
-        let Some(table) = engine.try_table(&member)? else {
+        let Some(table) = engine.try_table(member)? else {
             continue;
         };
         let snapshot = table.document_store.read().snapshot()?;
@@ -86,12 +83,14 @@ fn sample_ids(
     Ok((reservoir, snapshots))
 }
 
-pub(super) fn collect(
+fn collect_members(
     engine: &Engine,
-    name: &str,
+    members: &[String],
     columns: &[String],
+    column_types: &[Option<uqa_sql::ast::ColumnType>],
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> StorageBackendResult<(ColumnStatsMap, u64)> {
-    let (reservoir, snapshots) = sample_ids(engine, name)?;
+    let (reservoir, snapshots) = sample_members(engine, members)?;
     let mut values = columns
         .iter()
         .map(|column| (column.clone(), ColumnAnalyzeValues::default()))
@@ -108,7 +107,7 @@ pub(super) fn collect(
             .collect::<Vec<_>>();
         selected.sort_unstable();
         let (mut member_values, member_nulls) =
-            collect_analyze_values(snapshot.as_ref(), &selected, columns)?;
+            collect_analyze_values(snapshot.as_ref(), &selected, columns, column_types, control)?;
         for column in columns {
             values
                 .get_mut(column)
@@ -122,14 +121,70 @@ pub(super) fn collect(
     let sample_count = reservoir.selected.len() as u64;
     let mut statistics = build_analyze_stats(
         columns,
+        column_types,
         HierarchyAnalyzeInputs {
             row_count: sample_count,
+            estimated_population: Some(reservoir.seen),
             values,
             null_counts,
         },
     )?;
     extrapolate(&mut statistics, sample_count, reservoir.seen);
     Ok((statistics, reservoir.seen))
+}
+
+pub(super) fn collect(
+    engine: &Engine,
+    name: &str,
+    columns: &[String],
+) -> StorageBackendResult<(uqa_planner::ColumnStatistics, u64)> {
+    let members = engine
+        .hierarchy_scan_tables(name, true)
+        .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+    let table = engine.try_table(name)?;
+    let column_types = Engine::resolve_column_types(table.as_ref(), columns);
+    let previous = table.as_ref().map(|t| t.column_stats.read().clone());
+    let is_partitioned = table
+        .as_ref()
+        .is_some_and(|table| table.hierarchy.read().partition_spec.is_some());
+    let has_children = members.len() > 1;
+    let retained = engine
+        .query_retention_control()
+        .map_err(|error| StorageBackendError::backend("automatic ANALYZE resources", error))?;
+    let control = uqa_core::memory::ProductionControl::new(
+        retained.memory(),
+        retained.cancellation(),
+        &engine.runtime.cancellation,
+    );
+    let (statistics, row_count) =
+        collect_members(engine, &members, columns, &column_types, &control)?;
+    let statistics = uqa_planner::ColumnStatistics::from(statistics);
+    if is_partitioned {
+        let tagged = statistics
+            .with_population_metadata(true, None, previous.as_ref(), control)
+            .map_err(|error| {
+                StorageBackendError::backend("automatic ANALYZE partition statistics", error)
+            })?;
+        return Ok((tagged, row_count));
+    }
+    if has_children {
+        let local_only = [name.to_owned()];
+        let (local_stats, _) =
+            collect_members(engine, &local_only, columns, &column_types, &control)?;
+        let local_stats = uqa_planner::ColumnStatistics::from(local_stats);
+        let combined = statistics
+            .with_population_metadata(true, Some(&local_stats), previous.as_ref(), control)
+            .map_err(|error| {
+                StorageBackendError::backend("automatic ANALYZE inherited statistics", error)
+            })?;
+        return Ok((combined, row_count));
+    }
+    let tagged = statistics
+        .with_population_metadata(false, None, previous.as_ref(), control)
+        .map_err(|error| {
+            StorageBackendError::backend("automatic ANALYZE local statistics", error)
+        })?;
+    Ok((tagged, row_count))
 }
 
 fn extrapolate(statistics: &mut ColumnStatsMap, sample_count: u64, row_count: u64) {

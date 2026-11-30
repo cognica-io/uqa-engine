@@ -12,31 +12,34 @@ mod tests;
 
 use super::analyze_helpers::ColumnAnalyzeValues;
 use super::{
-    build_histogram, build_mcv, collect_analyze_values, distinct_count, Arc, BTreeMap,
-    CatalogFacade, ColumnStatsInput, Engine, StorageBackendError, StorageBackendResult, TableState,
-    Value,
+    collect_analyze_values, Arc, BTreeMap, CatalogFacade, ColumnStatsInput, Engine,
+    StorageBackendError, StorageBackendResult, TableState,
 };
 use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_planner::ColumnStatistics;
 
 struct HierarchyAnalyzeInputs {
     row_count: u64,
+    estimated_population: Option<u64>,
     values: BTreeMap<String, ColumnAnalyzeValues>,
     null_counts: BTreeMap<String, u64>,
 }
 
 fn build_analyze_stats(
     columns: &[String],
+    column_types: &[Option<uqa_sql::ast::ColumnType>],
     inputs: HierarchyAnalyzeInputs,
 ) -> StorageBackendResult<BTreeMap<String, uqa_planner::ColumnStats>> {
     let HierarchyAnalyzeInputs {
         row_count,
+        estimated_population,
         values: mut column_values,
         null_counts: mut column_nulls,
     } = inputs;
-    let mut stats = BTreeMap::new();
-    for column in columns {
-        let values = column_values.remove(column).ok_or_else(|| {
+    let mut sorted_columns = Vec::with_capacity(columns.len());
+    let mut counts = Vec::with_capacity(columns.len());
+    for (idx, column) in columns.iter().enumerate() {
+        let mut values = column_values.remove(column).ok_or_else(|| {
             StorageBackendError::Other(format!(
                 "ANALYZE lost the value buffer for column `{column}`"
             ))
@@ -46,37 +49,42 @@ fn build_analyze_stats(
                 "ANALYZE lost the null counter for column `{column}`"
             ))
         })?;
-        // Omitted wide values contribute non-null, conservatively distinct
-        // observations. They are not truncated into false equality/range keys.
-        let distinct = distinct_count(&values.retained)?
-            .checked_add(values.omitted)
-            .ok_or_else(|| StorageBackendError::Other("ANALYZE distinct count overflow".into()))?;
-        let values = values.retained;
+        values.retained.sort();
+        let ty = column_types.get(idx).and_then(Option::as_ref);
+        let ordered = ty.is_none_or(uqa_sql::catalog::pg_type_supports_scalar_histogram);
         let comparable = values
+            .retained
             .iter()
-            .filter(|value| {
-                matches!(
-                    value,
-                    Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Bool(_)
-                )
-            })
-            .collect::<Vec<_>>();
-        let (mcv_values, mcv_frequencies) = build_mcv(&values, row_count, distinct);
-        stats.insert(
-            column.clone(),
-            uqa_planner::ColumnStats {
-                distinct_count: distinct,
-                null_count,
-                min_value: comparable.iter().min().map(|value| (*value).clone()),
-                max_value: comparable.iter().max().map(|value| (*value).clone()),
-                row_count,
-                histogram: build_histogram(&comparable),
-                mcv_values,
-                mcv_frequencies,
-            },
-        );
+            .filter(|value| uqa_sql::catalog::is_histogram_comparable_value(value, ordered))
+            .count() as u64;
+        let fixed_width = ty.and_then(uqa_sql::catalog::pg_fixed_type_width);
+        counts.push(uqa_planner::cardinality::analyze::ColumnObservationCounts {
+            nulls: null_count,
+            omitted: values.omitted,
+            comparable,
+            total_width: Some(values.total_width),
+            fixed_width,
+            estimated_population,
+            ordered,
+        });
+        sorted_columns.push(values.retained);
     }
-    Ok(stats)
+    let make_pass = || {
+        sorted_columns
+            .iter()
+            .enumerate()
+            .flat_map(|(idx, values)| values.iter().cloned().map(move |value| Ok((idx, value))))
+    };
+    let collected = uqa_planner::cardinality::analyze::collect_statistics_with_passes(
+        row_count,
+        &counts,
+        make_pass(),
+        || Ok(make_pass()),
+        crate::statistics::value_size::HISTOGRAM_VALUES,
+        crate::statistics::value_size::MCV_VALUES,
+    )
+    .map_err(|error| StorageBackendError::backend("ANALYZE distributions", error))?;
+    Ok(columns.iter().cloned().zip(collected).collect())
 }
 
 /// When the lazy statistics of a memory-only table are collected again after writes.
@@ -215,22 +223,12 @@ impl Engine {
         Ok(())
     }
 
-    fn analyze_table(
-        &self,
+    fn resolve_analyze_columns<'a>(
         canonical_table_name: &str,
-        t: &Arc<TableState>,
-        persist: bool,
+        t: &TableState,
         requested_columns: Option<&[String]>,
-        include_descendants: bool,
-    ) -> StorageBackendResult<()> {
-        let retained = self
-            .query_retention_control()
-            .map_err(|error| StorageBackendError::backend("ANALYZE resources", error))?;
-        let control = ProductionControl::new(
-            retained.memory(),
-            retained.cancellation(),
-            &self.runtime.cancellation,
-        );
+        control: ProductionControl<'a>,
+    ) -> StorageBackendResult<ProductionVec<'a, String>> {
         let available = t.columns.snapshot();
         let visible = |column: &&uqa_sql::ast::ColumnDef| {
             !column.generated.as_ref().is_some_and(|generated| {
@@ -268,18 +266,46 @@ impl Engine {
                 "column `{column}` of relation `{canonical_table_name}` does not exist"
             )));
         }
+        Ok(columns)
+    }
+
+    fn analyze_table(
+        &self,
+        canonical_table_name: &str,
+        t: &Arc<TableState>,
+        persist: bool,
+        requested_columns: Option<&[String]>,
+        include_descendants: bool,
+    ) -> StorageBackendResult<()> {
+        let retained = self
+            .query_retention_control()
+            .map_err(|error| StorageBackendError::backend("ANALYZE resources", error))?;
+        let control = ProductionControl::new(
+            retained.memory(),
+            retained.cancellation(),
+            &self.runtime.cancellation,
+        );
+        let columns =
+            Self::resolve_analyze_columns(canonical_table_name, t, requested_columns, control)?;
+        let all_members = self
+            .hierarchy_scan_tables(canonical_table_name, true)
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        let is_partitioned = t.hierarchy.read().partition_spec.is_some();
+        let has_children = all_members.len() > 1;
+        let scans_descendants = is_partitioned || has_children || include_descendants;
         let sampled_generations =
             if persist && t.persistence != uqa_sql::ast::RelationPersistence::Temporary {
-                self.sampled_data_generations(canonical_table_name, include_descendants)?
+                self.sampled_data_generations(canonical_table_name, scans_descendants)?
             } else {
                 None
             };
         // Read before the sample, which reads at this sequence or a later one.
         let sampled_at = self.statistics_sample_sequence();
-        let (stats_out, row_count) = self.collect_hierarchy_analyze_statistics(
+        let (stats_out, row_count) = self.collect_table_analyze_statistics(
             canonical_table_name,
+            is_partitioned,
+            &all_members,
             &columns,
-            include_descendants,
             control,
         )?;
 
@@ -324,19 +350,90 @@ impl Engine {
         Ok(())
     }
 
-    fn collect_hierarchy_analyze_statistics(
+    fn resolve_column_types(
+        table: Option<&Arc<TableState>>,
+        columns: &[String],
+    ) -> Vec<Option<uqa_sql::ast::ColumnType>> {
+        let Some(table) = table else {
+            return vec![None; columns.len()];
+        };
+        let available = table.columns.snapshot();
+        columns
+            .iter()
+            .map(|name| {
+                available
+                    .iter()
+                    .find(|column| &column.name == name)
+                    .map(|column| column.ty.clone())
+            })
+            .collect()
+    }
+
+    fn collect_table_analyze_statistics(
         &self,
         canonical_table_name: &str,
+        is_partitioned: bool,
+        all_members: &[String],
         columns: &[String],
-        include_descendants: bool,
+        control: ProductionControl<'_>,
+    ) -> StorageBackendResult<(ColumnStatistics, u64)> {
+        let table = self.try_table(canonical_table_name)?;
+        let column_types = Self::resolve_column_types(table.as_ref(), columns);
+        let previous = table.as_ref().map(|t| t.column_stats.read().clone());
+        if is_partitioned {
+            let (raw, rows) = self.collect_members_analyze_statistics(
+                all_members,
+                columns,
+                &column_types,
+                control,
+            )?;
+            let tagged = raw
+                .with_population_metadata(true, None, previous.as_ref(), control)
+                .map_err(|error| {
+                    StorageBackendError::backend("ANALYZE partition statistics", error)
+                })?;
+            return Ok((tagged, rows));
+        }
+        if all_members.len() > 1 {
+            let (inherited_raw, rows) = self.collect_members_analyze_statistics(
+                all_members,
+                columns,
+                &column_types,
+                control,
+            )?;
+            let local_only = [canonical_table_name.to_owned()];
+            let (local_raw, _) = self.collect_members_analyze_statistics(
+                &local_only,
+                columns,
+                &column_types,
+                control,
+            )?;
+            let combined = inherited_raw
+                .with_population_metadata(true, Some(&local_raw), previous.as_ref(), control)
+                .map_err(|error| {
+                    StorageBackendError::backend("ANALYZE inherited statistics", error)
+                })?;
+            return Ok((combined, rows));
+        }
+        let local_only = [canonical_table_name.to_owned()];
+        let (raw, rows) =
+            self.collect_members_analyze_statistics(&local_only, columns, &column_types, control)?;
+        let tagged = raw
+            .with_population_metadata(false, None, previous.as_ref(), control)
+            .map_err(|error| StorageBackendError::backend("ANALYZE local statistics", error))?;
+        Ok((tagged, rows))
+    }
+
+    fn collect_members_analyze_statistics(
+        &self,
+        members: &[String],
+        columns: &[String],
+        column_types: &[Option<uqa_sql::ast::ColumnType>],
         control: ProductionControl<'_>,
     ) -> StorageBackendResult<(ColumnStatistics, u64)> {
         control.check().map_err(|error| {
             StorageBackendError::backend("ANALYZE resources", uqa_sql::SQLError::from(error))
         })?;
-        let members = self
-            .hierarchy_scan_tables(canonical_table_name, include_descendants)
-            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
         let snapshots = members.iter().map(|member_name| {
             let member = self.try_table(member_name)?.ok_or_else(|| {
                 StorageBackendError::Other(format!(
@@ -349,28 +446,45 @@ impl Engine {
         let workspace = self
             .work_mem_bytes()
             .map_err(|error| StorageBackendError::backend("ANALYZE workspace", error))?;
-        let inputs = uqa_execution::maintenance::analyze::values::collect_values(
+        let inputs = uqa_execution::maintenance::analyze::values::collect_values_with_types(
             snapshots,
             columns,
+            column_types,
             workspace,
             &self.runtime.cancellation,
+            control,
             crate::statistics::value_size::accepts,
         )
         .map_err(|error| StorageBackendError::backend("ANALYZE value collection", error))?;
-        let counts = columns.iter().zip(&inputs.counts).map(|(name, count)| {
-            (
-                name.as_str(),
-                uqa_planner::cardinality::analyze::ColumnObservationCounts {
-                    nulls: count.nulls,
-                    omitted: count.omitted,
-                    comparable: count.comparable,
-                },
-            )
-        });
-        let stats = uqa_planner::cardinality::analyze::collect_named_statistics(
+        let counts = columns
+            .iter()
+            .zip(&inputs.counts)
+            .enumerate()
+            .map(|(idx, (name, count))| {
+                let ty = column_types.get(idx).and_then(Option::as_ref);
+                let fixed_width = ty.and_then(uqa_sql::catalog::pg_fixed_type_width);
+                let ordered = ty.is_none_or(uqa_sql::catalog::pg_type_supports_scalar_histogram);
+                (
+                    name.as_str(),
+                    uqa_planner::cardinality::analyze::ColumnObservationCounts {
+                        nulls: count.nulls,
+                        omitted: count.omitted,
+                        comparable: count.comparable,
+                        total_width: Some(count.total_width),
+                        fixed_width,
+                        estimated_population: None,
+                        ordered,
+                    },
+                )
+            });
+        let first_pass = inputs
+            .replay()
+            .map_err(|error| StorageBackendError::backend("ANALYZE sorted replay", error))?;
+        let stats = uqa_planner::cardinality::analyze::collect_named_statistics_with_passes(
             inputs.row_count,
             counts,
-            inputs.values,
+            first_pass,
+            || inputs.replay(),
             crate::statistics::value_size::HISTOGRAM_VALUES,
             crate::statistics::value_size::MCV_VALUES,
             control,
@@ -388,7 +502,7 @@ impl Engine {
         row_count: u64,
         sampled_at: Option<u64>,
     ) -> StorageBackendResult<()> {
-        Self::persist_column_stats_rows(catalog, table_name, stats)?;
+        Self::persist_column_stats_rows(catalog, table_name, object_id, stats)?;
         crate::statistics::MaintenanceState::analyzed_for(
             catalog,
             table_name,
@@ -402,6 +516,7 @@ impl Engine {
     fn persist_column_stats_rows(
         catalog: &dyn CatalogFacade,
         table_name: &str,
+        object_id: [u8; 16],
         stats: &ColumnStatistics,
     ) -> StorageBackendResult<()> {
         struct EncodedColumnStats {
@@ -458,7 +573,16 @@ impl Engine {
                 mcv_frequencies_json: &stats.mcv_frequencies_json,
             })
             .collect::<Vec<_>>();
-        catalog.replace_column_stats(table_name, &rows)
+        catalog.replace_column_stats(table_name, &rows)?;
+        let ext_key = uqa_planner::stored_column_statistics::extensions_metadata_key(table_name);
+        if let Some(ext_json) =
+            uqa_planner::stored_column_statistics::encode_table_extensions(object_id, stats)?
+        {
+            catalog.set_metadata(&ext_key, &ext_json)?;
+        } else {
+            catalog.delete_metadata(&ext_key)?;
+        }
+        Ok(())
     }
 
     pub(super) fn u64_to_i64(kind: &str, value: u64) -> StorageBackendResult<i64> {
@@ -563,5 +687,70 @@ impl Engine {
         // refreshes it. A genuinely new table uses ordinary planner estimates.
         let stats = table.column_stats.read().clone();
         Ok(stats)
+    }
+
+    pub(crate) fn table_column_statistics(
+        &self,
+        table: &str,
+    ) -> Result<Vec<uqa_execution::catalog::services::CatalogColumnStatistic>, uqa_sql::SQLError>
+    {
+        let Some(state) = self.try_query_table(table).map_err(|error| {
+            uqa_sql::SQLError::Internal(format!("resolve table `{table}`: {error}"))
+        })?
+        else {
+            return Ok(Vec::new());
+        };
+        let is_partitioned = state.hierarchy.read().partition_spec.is_some();
+        let column_stats = state.column_stats.read();
+        let mut has_children_cache: Option<bool> = None;
+        let mut projected = Vec::with_capacity(column_stats.len());
+        for (column_name, cs) in column_stats.iter() {
+            if let Some(local) = cs.local_stats.as_deref() {
+                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
+                    column_name: column_name.clone(),
+                    row_count: local.effective_distribution_row_count(),
+                    null_count: local.null_count,
+                    distinct_count: local.distinct_count,
+                    avg_width: local.avg_width,
+                    inherited: false,
+                    pg_stadistinct: local.pg_stadistinct,
+                    min_value: local.min_value.clone(),
+                    max_value: local.max_value.clone(),
+                    histogram: local.histogram.clone(),
+                    mcv_values: local.mcv_values.clone(),
+                    mcv_frequencies: local.mcv_frequencies.clone(),
+                });
+            }
+            let resolved_inherited = if is_partitioned {
+                Some(true)
+            } else if let Some(flag) = cs.inherited {
+                Some(flag)
+            } else {
+                // Legacy plain-array distributions have unknown provenance on ordinary parents with children;
+                // only standalone tables without children can be identified as local without refreshing.
+                let has_children = *has_children_cache.get_or_insert_with(|| {
+                    self.query_hierarchy_scan_tables(table, true)
+                        .is_ok_and(|members| members.len() > 1)
+                });
+                (!has_children).then_some(false)
+            };
+            if let Some(inherited) = resolved_inherited {
+                projected.push(uqa_execution::catalog::services::CatalogColumnStatistic {
+                    column_name: column_name.clone(),
+                    row_count: cs.effective_distribution_row_count(),
+                    null_count: cs.null_count,
+                    distinct_count: cs.distinct_count,
+                    avg_width: cs.avg_width,
+                    inherited,
+                    pg_stadistinct: cs.pg_stadistinct,
+                    min_value: cs.min_value.clone(),
+                    max_value: cs.max_value.clone(),
+                    histogram: cs.histogram.clone(),
+                    mcv_values: cs.mcv_values.clone(),
+                    mcv_frequencies: cs.mcv_frequencies.clone(),
+                });
+            }
+        }
+        Ok(projected)
     }
 }

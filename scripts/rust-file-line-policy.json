@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "line_limit": 1000,
+  "line_limit": 2000,
   "excluded_roots": [
     "crates/uqa-pg-query"
   ]

@@ -146,6 +146,62 @@ impl<'a> Decoder<'a> {
         })?;
         Ok(values.finish()?)
     }
+
+    pub(super) fn object_fields<'raw>(
+        self,
+        raw: &'raw str,
+        mut visit: impl FnMut(&str, &'raw str) -> Result<()>,
+    ) -> Result<()> {
+        let control = self.control();
+        let mut input = JsonReader::with_control(raw, &control).with_depth_limit(127);
+        if input
+            .next_event()?
+            .is_none_or(|event| event.token != JsonToken::StartObject)
+        {
+            return Err(JsonReadError::InvalidJson.into());
+        }
+        loop {
+            let event = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+            if event.token == JsonToken::EndObject {
+                if input.next_event()?.is_some() {
+                    return Err(JsonReadError::InvalidJson.into());
+                }
+                return Ok(());
+            }
+            let JsonToken::Key(key_bytes) = event.token else {
+                return Err(JsonReadError::InvalidJson.into());
+            };
+            let value = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+            let start = value.range.start;
+            let mut end = value.range.end;
+            let mut depth = usize::from(matches!(
+                value.token,
+                JsonToken::StartArray | JsonToken::StartObject
+            ));
+            while depth != 0 {
+                let nested = input.next_event()?.ok_or(JsonReadError::InvalidJson)?;
+                match nested.token {
+                    JsonToken::StartArray | JsonToken::StartObject => depth += 1,
+                    JsonToken::EndArray | JsonToken::EndObject => depth -= 1,
+                    _ => {}
+                }
+                end = nested.range.end;
+            }
+            let decoded_key;
+            let key_str = if !key_bytes.contains(&b'\\')
+                && key_bytes.len() >= 2
+                && key_bytes[0] == b'"'
+                && key_bytes[key_bytes.len() - 1] == b'"'
+            {
+                std::str::from_utf8(&key_bytes[1..key_bytes.len() - 1])
+                    .map_err(|_| JsonReadError::InvalidJson)?
+            } else {
+                decoded_key = uqa_core::json::decode_json_string_with_control(key_bytes, &control)?;
+                decoded_key.as_str()
+            };
+            visit(key_str, &raw[start..end])?;
+        }
+    }
 }
 
 /// Project complete array elements as borrowed slices; parser scratch is admitted independently of the values each visitor constructs.

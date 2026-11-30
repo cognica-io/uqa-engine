@@ -116,7 +116,7 @@ impl Engine {
             data_generations,
             sampled_at,
             row_count,
-            statistics: statistics.into(),
+            statistics,
         }))
     }
 
@@ -226,10 +226,28 @@ impl Engine {
             else {
                 return Ok(false);
             };
-            Self::persist_column_stats_rows(catalog, name, &analysis.statistics)?;
+            let existing_stats = table.column_stats.read().clone();
+            let merged_statistics = if existing_stats.is_empty() {
+                analysis.statistics
+            } else {
+                let retained = engine.query_retention_control().map_err(|error| {
+                    StorageBackendError::backend("automatic ANALYZE resources", error)
+                })?;
+                let control = uqa_core::memory::ProductionControl::new(
+                    retained.memory(),
+                    retained.cancellation(),
+                    &engine.runtime.cancellation,
+                );
+                existing_stats
+                    .with_replacements(&analysis.statistics, control)
+                    .map_err(|error| {
+                        StorageBackendError::backend("automatic ANALYZE column merge", error)
+                    })?
+            };
+            Self::persist_column_stats_rows(catalog, name, table.object_id(), &merged_statistics)?;
             published.save(catalog, name)?;
             engine.retain_statistics_sample(name, table.object_id(), analysis.data_generations);
-            *table.column_stats.write() = analysis.statistics;
+            *table.column_stats.write() = merged_statistics;
             *table.column_stats_loaded.write() = true;
             *table.column_stats_dirty.write() = published.dirty();
             engine.note_table_data_changed();

@@ -43,7 +43,7 @@ pub fn column_entropy(cs: &ColumnStats) -> f64 {
 
     if cs.histogram.len() > 1 {
         let num_buckets = (cs.histogram.len() - 1) as f64;
-        if cs.row_count > 0 && num_buckets > 0.0 {
+        if cs.effective_distribution_row_count() > 0 && num_buckets > 0.0 {
             let p = 1.0 / num_buckets;
             let entropy = -num_buckets * p * p.log2();
             return entropy.max(0.0);

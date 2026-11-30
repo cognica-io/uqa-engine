@@ -12,7 +12,7 @@ use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::CatalogReadView;
 
-use super::super::helpers::rows::{bool_value, int_value, row, str_value};
+use super::super::helpers::rows::{bool_value, catalog_array, int_value, row, str_value};
 
 pub fn build_pg_authid(catalog: &CatalogReadView) -> Vec<ResultRow> {
     catalog
@@ -79,6 +79,26 @@ pub fn build_pg_user(catalog: &CatalogReadView) -> Vec<ResultRow> {
 
 pub fn build_pg_shadow(catalog: &CatalogReadView) -> Vec<ResultRow> {
     build_login_roles(catalog, false)
+}
+
+pub fn build_pg_group(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    let memberships: Vec<_> = catalog.role_memberships().collect();
+    catalog
+        .roles()
+        .filter(|role| !role.has(RoleAttribute::Login))
+        .map(|role| {
+            let members = memberships
+                .iter()
+                .filter(|membership| i64::from(membership.role.oid) == role.oid)
+                .map(|membership| int_value(i64::from(membership.member.oid)))
+                .collect();
+            Ok(row([
+                ("groname", str_value(role.name.clone())),
+                ("grosysid", int_value(role.oid)),
+                ("grolist", catalog_array(members, "pg_group.grolist")?),
+            ]))
+        })
+        .collect()
 }
 
 fn build_login_roles(catalog: &CatalogReadView, mask_password: bool) -> Vec<ResultRow> {

@@ -378,7 +378,9 @@ impl Engine {
                     });
             }
             if statistics.contains(&name) {
-                let load = || Self::load_column_stats_from_catalog(catalog.as_ref(), &name);
+                let object_id = table.object_id();
+                let load =
+                    || Self::load_column_stats_from_catalog(catalog.as_ref(), &name, object_id);
                 // A private transaction may reuse a durable counter value
                 // after rollback. Never publish its payload to sibling sessions.
                 let stats = if private_snapshot {

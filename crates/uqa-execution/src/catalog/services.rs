@@ -66,8 +66,32 @@ pub trait CatalogSession: Sync {
 pub trait CatalogExpressionEvaluation: Sync {
     fn evaluate(&self, expression: &Expr) -> Result<Value, SQLError>;
 }
+/// Per-column distribution summary adapted from table statistics without planner dependencies.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CatalogColumnStatistic {
+    pub column_name: String,
+    pub row_count: u64,
+    pub null_count: u64,
+    pub distinct_count: u64,
+    pub avg_width: Option<i32>,
+    pub inherited: bool,
+    pub pg_stadistinct: Option<f32>,
+    pub min_value: Option<Value>,
+    pub max_value: Option<Value>,
+    pub histogram: Vec<Value>,
+    pub mcv_values: Vec<Value>,
+    pub mcv_frequencies: Vec<f64>,
+}
+
 pub trait RelationCounts: Sync {
     fn table_doc_count(&self, table: &str) -> Result<u64, SQLError>;
+
+    fn table_column_statistics(
+        &self,
+        _table: &str,
+    ) -> Result<Vec<CatalogColumnStatistic>, SQLError> {
+        Ok(Vec::new())
+    }
 }
 pub use uqa_sql::catalog::view::ViewMutationCapabilities;
 pub struct ViewCatalogMetadata {

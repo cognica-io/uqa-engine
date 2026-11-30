@@ -75,6 +75,77 @@ fn statistics_input_resumes_distributions_and_ordered_utf8_names() {
 }
 
 #[test]
+fn statistics_tagged_input_resumes_extended_distributions_and_local_stats_across_windows() {
+    let local = ColumnStats {
+        distinct_count: 2,
+        null_count: 0,
+        row_count: 2,
+        avg_width: Some(4),
+        inherited: Some(false),
+        pg_stadistinct: Some(-1.0),
+        min_value: Some(Value::Int(1)),
+        max_value: Some(Value::Int(2)),
+        histogram: vec![Value::Int(1), Value::Int(2)],
+        ..ColumnStats::default()
+    };
+    let extended = ColumnStats {
+        distinct_count: 5,
+        null_count: 1,
+        row_count: 0,
+        distribution_row_count: Some(6),
+        avg_width: Some(12),
+        inherited: Some(true),
+        pg_stadistinct: Some(-0.833_333_3),
+        min_value: Some(Value::Str("한글".repeat(64))),
+        max_value: Some(Value::Str("통계".repeat(64))),
+        histogram: vec![Value::Int(1), Value::Int(2), Value::Int(30)],
+        mcv_values: vec![Value::Int(10)],
+        mcv_frequencies: vec![0.5],
+        local_stats: Some(Box::new(local)),
+    };
+    let source: ColumnStatistics = [("id".into(), extended)].into_iter().collect();
+    let expected = encode(&source, 17);
+    assert!(expected.starts_with(b"UQACST01"));
+    drop(source);
+    for (bytes, steps) in [(1, 7), (17, 1), (4096, 3)] {
+        let memory = MemoryBudget::new(4 << 20);
+        let token = CancellationToken::new();
+        let window = ImageDecodeWindow { bytes, steps };
+        let mut input = ColumnStatistics::image_input(&memory, &token).unwrap();
+        let mut reader = Counted {
+            reader: Cursor::new(expected.as_slice()),
+            calls: 0,
+        };
+        let mut restored = None;
+        for _ in 0..expected.len() * 8 + 1024 {
+            let before = reader.reader.position();
+            let calls = reader.calls;
+            restored = input.advance(&mut reader, window).unwrap();
+            assert!(reader.reader.position() - before <= bytes as u64);
+            assert!(reader.calls - calls <= steps);
+            if restored.is_some() {
+                break;
+            }
+        }
+        let restored = restored.expect("v2 statistics completed");
+        assert_eq!(reader.reader.position(), expected.len() as u64);
+        assert_eq!(encode(&restored, 11), expected);
+        let col = &restored["id"];
+        assert_eq!(col.row_count, 0);
+        assert_eq!(col.distribution_row_count, Some(6));
+        assert_eq!(col.avg_width, Some(12));
+        assert_eq!(col.inherited, Some(true));
+        assert_eq!(col.pg_stadistinct, Some(-0.833_333_3));
+        let restored_local = col.local_stats.as_deref().expect("local population");
+        assert_eq!(restored_local.row_count, 2);
+        assert_eq!(restored_local.inherited, Some(false));
+        assert_eq!(restored_local.histogram, [Value::Int(1), Value::Int(2)]);
+        drop(restored);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn statistics_input_retires_partial_values_on_faults_and_invalid_windows() {
     let expected = encode(&fixture(), 17);
     for failure in [

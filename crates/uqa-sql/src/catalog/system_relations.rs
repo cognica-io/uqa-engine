@@ -134,6 +134,7 @@ impl SystemRelation {
         let count = if matches!(
             self,
             Self::Projected(VirtualRelation::PgShadow)
+                | Self::Projected(VirtualRelation::PgStatistic)
                 | Self::Projected(
                     VirtualRelation::PgAuthid | VirtualRelation::AgGraph | VirtualRelation::AgLabel
                 )
@@ -228,6 +229,20 @@ impl SystemRelation {
                 Self::PgDbRoleSetting,
             ],
             P(VirtualRelation::PgUser) => &[Self::Projected(VirtualRelation::PgShadow)],
+            P(VirtualRelation::PgGroup) => &[
+                Self::Projected(VirtualRelation::PgAuthid),
+                Self::Projected(VirtualRelation::PgAuthMembers),
+            ],
+            P(
+                VirtualRelation::PgAvailableExtensions
+                | VirtualRelation::PgAvailableExtensionVersions,
+            ) => &[Self::Projected(VirtualRelation::PgExtension)],
+            P(VirtualRelation::PgStats) => &[
+                Self::Projected(VirtualRelation::PgStatistic),
+                P(PgClass),
+                P(PgAttribute),
+                P(PgNamespace),
+            ],
             P(VirtualRelation::PgSequences) => &[Self::PgSequence, P(PgClass), P(PgNamespace)],
             Self::InformationEnabledRoles => &[Self::Projected(VirtualRelation::PgAuthid)],
             _ => &[],

@@ -29,6 +29,11 @@ const TAG_MAX_VALUE: u16 = 5;
 const TAG_HISTOGRAM: u16 = 6;
 const TAG_MCV_VALUES: u16 = 7;
 const TAG_MCV_FREQUENCIES: u16 = 8;
+const TAG_AVG_WIDTH: u16 = 9;
+const TAG_INHERITED: u16 = 10;
+const TAG_PG_STADISTINCT: u16 = 11;
+const TAG_DISTRIBUTION_ROW_COUNT: u16 = 12;
+const TAG_LOCAL_STATS: u16 = 13;
 
 fn invalid(message: &'static str) -> SQLError {
     SQLError::Routine {
@@ -46,12 +51,17 @@ fn value_error(error: ValueImageError) -> SQLError {
     }
 }
 
-fn field_count(stats: &ColumnStats) -> u64 {
+fn field_count(stats: &ColumnStats, include_local: bool) -> u64 {
     3u64 + u64::from(stats.min_value.is_some())
         + u64::from(stats.max_value.is_some())
         + u64::from(!stats.histogram.is_empty())
         + u64::from(!stats.mcv_values.is_empty())
         + u64::from(!stats.mcv_frequencies.is_empty())
+        + u64::from(stats.avg_width.is_some())
+        + u64::from(stats.inherited.is_some())
+        + u64::from(stats.pg_stadistinct.is_some())
+        + u64::from(stats.distribution_row_count.is_some())
+        + u64::from(include_local && stats.local_stats.is_some())
 }
 
 #[derive(Clone, Copy)]
@@ -65,17 +75,21 @@ enum DistStage {
     McvValuesItem(usize),
     McvFrequenciesHeader,
     McvFrequenciesItem(usize),
+    Extensions,
+    LocalStats,
 }
 
 struct Distribution<'a> {
     stats: &'a ColumnStats,
+    is_local: bool,
     stage: DistStage,
 }
 
 impl<'a> Distribution<'a> {
-    fn new(stats: &'a ColumnStats) -> Self {
+    fn new(stats: &'a ColumnStats, is_local: bool) -> Self {
         Self {
             stats,
+            is_local,
             stage: DistStage::Header,
         }
     }
@@ -172,12 +186,33 @@ impl ColumnStatistics {
 }
 
 impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImageReader<'a, I> {
-    fn put_distribution_header(&mut self, stats: &ColumnStats) {
-        self.buf.put_count(field_count(stats));
+    fn put_distribution_header(&mut self, stats: &ColumnStats, is_local: bool) {
+        let count = field_count(stats, !is_local);
+        if is_local {
+            self.buf.put_record_header(TAG_LOCAL_STATS, false, count);
+        } else {
+            self.buf.put_count(count);
+        }
         self.buf
             .put_u64(TAG_DISTINCT_COUNT, true, stats.distinct_count);
         self.buf.put_u64(TAG_NULL_COUNT, true, stats.null_count);
         self.buf.put_u64(TAG_ROW_COUNT, true, stats.row_count);
+    }
+
+    fn put_distribution_extensions(&mut self, stats: &ColumnStats) {
+        if let Some(avg_width) = stats.avg_width {
+            self.buf.put_i32(TAG_AVG_WIDTH, false, avg_width);
+        }
+        if let Some(inherited) = stats.inherited {
+            self.buf.put_bool(TAG_INHERITED, false, inherited);
+        }
+        if let Some(pg_stadistinct) = stats.pg_stadistinct {
+            self.buf.put_f32(TAG_PG_STADISTINCT, false, pg_stadistinct);
+        }
+        if let Some(dist_rows) = stats.distribution_row_count {
+            self.buf
+                .put_u64(TAG_DISTRIBUTION_ROW_COUNT, false, dist_rows);
+        }
     }
 
     fn emit_value(&mut self, val: &'a Value) -> Result<bool, SQLError> {
@@ -189,11 +224,11 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
         let Some(dist) = &mut self.distribution else {
             return Ok(false);
         };
-        let (stats, stage) = (dist.stats, dist.stage);
+        let (stats, is_local, stage) = (dist.stats, dist.is_local, dist.stage);
         match stage {
             DistStage::Header => {
                 dist.stage = DistStage::MinValue;
-                self.put_distribution_header(stats);
+                self.put_distribution_header(stats, is_local);
                 return Ok(true);
             }
             DistStage::MinValue => {
@@ -247,7 +282,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 );
                 return Ok(true);
             }
-            DistStage::McvFrequenciesHeader => self.distribution = None,
+            DistStage::McvFrequenciesHeader => dist.stage = DistStage::Extensions,
             DistStage::McvFrequenciesItem(i) if i < stats.mcv_frequencies.len() => {
                 let end = (i + 8).min(stats.mcv_frequencies.len());
                 dist.stage = DistStage::McvFrequenciesItem(end);
@@ -256,7 +291,20 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 }
                 return Ok(true);
             }
-            DistStage::McvFrequenciesItem(_) => self.distribution = None,
+            DistStage::McvFrequenciesItem(_) => dist.stage = DistStage::Extensions,
+            DistStage::Extensions => {
+                dist.stage = DistStage::LocalStats;
+                self.put_distribution_extensions(stats);
+                if !self.buf.is_empty() {
+                    return Ok(true);
+                }
+            }
+            DistStage::LocalStats => {
+                self.distribution = (!is_local)
+                    .then_some(stats.local_stats.as_deref())
+                    .flatten()
+                    .map(|local| Distribution::new(local, true));
+            }
         }
         Ok(false)
     }
@@ -278,7 +326,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
             };
             self.buf.put_count(name.len() as u64);
             self.name = name.as_bytes();
-            self.distribution = Some(Distribution::new(stats));
+            self.distribution = Some(Distribution::new(stats, false));
             return Ok(true);
         }
     }
