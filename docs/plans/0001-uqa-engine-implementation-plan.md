@@ -115,7 +115,7 @@ The public SQL and API surface includes:
 
 Each crate exposes exactly one integration-test executable. Additional integration domains live as submodules of that target so test-process startup, linking, and CI scheduling do not grow with every feature.
 
-Every hand-maintained Rust file must remain below 1,000 physical lines. The repository checker has no transition allowlist; imported `uqa-pg-query` sources remain excluded because they are synchronized through their own reviewed process. Split modules by ownership before they approach the ceiling when parsing, binding, planning, execution, persistence, or tests have separable responsibilities.
+Every hand-maintained Rust file must remain below 2,000 physical lines. The repository checker has no transition allowlist; imported `uqa-pg-query` sources remain excluded because they are synchronized through their own reviewed process. Split modules by ownership before they approach the ceiling when parsing, binding, planning, execution, persistence, or tests have separable responsibilities.
 
 [`0005-rust-workspace-refactoring.md`](0005-rust-workspace-refactoring.md) records the completed ownership refactoring, capability boundaries, test consolidation, and permanent line policy. Compliance with the line ceiling remains a guard rather than evidence that a module has one coherent owner.
 

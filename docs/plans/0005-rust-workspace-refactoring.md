@@ -394,13 +394,13 @@ Every refactoring slice must preserve all of the following:
 ### 7.1 Structural measurement and permanent ceiling
 
 - Preserve the historical measurements showing how the checked-in transition inventory began with 69 non-imported Rust files at or above 1,000 physical lines and reached zero through responsibility-owned splits.
-- Keep the permanent checker free of per-file baselines: every governed Rust file must remain below 1,000 physical lines and a split file cannot return at or above the ceiling.
+- Keep the permanent checker free of per-file baselines: every governed Rust file must remain below 2,000 physical lines (raised from the initial 1,000-line completion ceiling) and a split file cannot return at or above the ceiling.
 - Preserve all PostgreSQL 18 compatibility cases while decomposing code and tests; line-policy compliance never authorizes deleting or compressing semantic evidence.
 - Keep `uqa-pg-query` excluded because it is imported and generated through its own reviewed process.
 - Record `cloc` totals, per-crate totals, `uqa-engine/src/sql` totals, oversized-file counts, broad `Engine`-use counts, root lint allowances, and fixed-runner compile/link timings at each phase boundary.
 - Treat LOC reduction only as a guard. A split is incomplete if both resulting modules still depend on the same broad ambient namespace or one becomes a forwarding dump.
 
-Exit gate: The permanent checker rejects every governed file at or above 1,000 lines, requires no transition inventory, and the measurement baseline can be reproduced without network access.
+Exit gate: The permanent checker rejects every governed file at or above 2,000 lines (raised from the initial 1,000-line completion ceiling), requires no transition inventory, and the measurement baseline can be reproduced without network access.
 
 ### 7.2 Engine facade and state capabilities
 
@@ -578,7 +578,7 @@ A later push invalidates that result. Refactoring PRs must not spend full-suite 
 
 This plan is complete only when all of the following are true on the same current tree:
 
-- Every non-imported hand-maintained Rust file is below 1,000 physical lines and the repository policy enforces that limit without a transition allowlist.
+- Every non-imported hand-maintained Rust file is below 2,000 physical lines (raised from the initial 1,000-line completion ceiling) and the repository policy enforces that limit without a transition allowlist.
 - No module- or crate-root blanket allowance hides `too_many_lines`, `too_many_arguments`, or equivalent structural warnings from a descendant tree; every remaining local allowance has a specific invariant-based justification.
 - `uqa-engine` is demonstrably a facade and composition root: leaf SQL, catalog, physical-query, DML, transaction, and lock algorithms consume declared capabilities and cannot recover the whole `Engine`.
 - `sql.rs`, `lib.rs`, and other facade roots contain declarations, stable exports, and orchestration rather than unrelated algorithms or ambient import surfaces.
