@@ -292,7 +292,7 @@ fn project_column_statistic(
         }
     }
 
-    if stat.histogram.len() >= 2 && next_slot < NUM_STATISTIC_SLOTS {
+    if stat.histogram.len() >= 2 && lt_op != 0 && next_slot < NUM_STATISTIC_SLOTS {
         if let Ok(values) = catalog_array(stat.histogram.clone(), "pg_statistic.stavalues") {
             slots[next_slot] = StatisticSlot {
                 kind: STATISTIC_KIND_HISTOGRAM,
@@ -415,6 +415,7 @@ fn comparison_operators(ty: &ColumnType) -> (i64, i64) {
         ColumnType::Numeric { .. } => (1752, 1754),
         ColumnType::Uuid => (2972, 2974),
         ColumnType::JsonB => (3240, 3242),
+        ColumnType::Xid => (352, 0),
         _ => (0, 0),
     }
 }
@@ -538,5 +539,35 @@ mod tests {
         assert_eq!(skewed.slots[1].kind, STATISTIC_KIND_HISTOGRAM);
         assert_eq!(skewed.slots[1].operator, 664);
         assert_eq!(skewed.slots[1].collation, 100);
+    }
+
+    #[test]
+    fn xid_projection_uses_equality_operator_and_omits_histogram() {
+        let xid_const = project_column_statistic(
+            "public",
+            "t",
+            20_000,
+            3,
+            false,
+            &ColumnDef::nullable("tx", ColumnType::Xid),
+            &CatalogColumnStatistic {
+                column_name: "tx".into(),
+                row_count: 10,
+                null_count: 0,
+                distinct_count: 1,
+                avg_width: Some(4),
+                inherited: false,
+                pg_stadistinct: Some(1.0),
+                min_value: None,
+                max_value: None,
+                histogram: vec![Value::Int(1), Value::Int(2)],
+                mcv_values: vec![Value::Int(42)],
+                mcv_frequencies: vec![1.0],
+            },
+        )
+        .unwrap();
+        assert_eq!(xid_const.slots[0].kind, STATISTIC_KIND_MCV);
+        assert_eq!(xid_const.slots[0].operator, 352);
+        assert_eq!(xid_const.slots[1].kind, 0);
     }
 }

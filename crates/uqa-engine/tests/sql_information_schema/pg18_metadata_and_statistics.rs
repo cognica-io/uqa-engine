@@ -258,3 +258,73 @@ fn pg_statistics_width_mcv_residual_histogram_and_inheritance_persist_across_reo
         assert_eq!(after_reanalyze.rows[0]["hist"], Value::Str("{1,2}".into()));
     }
 }
+
+#[test]
+fn pg18_xid_statistics_record_mcv_equality_operator_without_histogram() {
+    let engine = Engine::new();
+    engine
+        .sql(
+            "CREATE TABLE xid_stats (const_xid xid, distinct_xid xid)",
+            &[],
+        )
+        .unwrap();
+    engine
+        .sql(
+            "INSERT INTO xid_stats VALUES
+             ('100'::xid, '10'::xid),
+             ('100'::xid, '20'::xid),
+             ('100'::xid, '30'::xid),
+             ('100'::xid, '40'::xid)",
+            &[],
+        )
+        .unwrap();
+    engine.sql("ANALYZE xid_stats", &[]).unwrap();
+
+    let stat_rows = engine
+        .sql(
+            "SELECT a.attname, s.stakind1, s.staop1, s.stakind2, s.staop2
+             FROM pg_catalog.pg_statistic s
+             JOIN pg_catalog.pg_class c ON c.oid = s.starelid
+             JOIN pg_catalog.pg_attribute a ON a.attrelid = s.starelid AND a.attnum = s.staattnum
+             WHERE c.relname = 'xid_stats'
+             ORDER BY a.attnum",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(stat_rows.rows.len(), 2);
+    assert_eq!(stat_rows.rows[0]["attname"], Value::Str("const_xid".into()));
+    assert_eq!(stat_rows.rows[0]["stakind1"], Value::Int(1));
+    assert_eq!(stat_rows.rows[0]["staop1"], Value::Int(352));
+    assert_eq!(stat_rows.rows[0]["stakind2"], Value::Int(0));
+    assert_eq!(stat_rows.rows[0]["staop2"], Value::Int(0));
+
+    assert_eq!(
+        stat_rows.rows[1]["attname"],
+        Value::Str("distinct_xid".into())
+    );
+    assert_eq!(stat_rows.rows[1]["stakind1"], Value::Int(0));
+    assert_eq!(stat_rows.rows[1]["staop1"], Value::Int(0));
+    assert_eq!(stat_rows.rows[1]["stakind2"], Value::Int(0));
+
+    let view_rows = engine
+        .sql(
+            "SELECT attname, n_distinct, most_common_vals::text AS mcv, histogram_bounds::text AS hist
+             FROM pg_catalog.pg_stats
+             WHERE tablename = 'xid_stats'
+             ORDER BY attname",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(view_rows.rows.len(), 2);
+    assert_eq!(view_rows.rows[0]["attname"], Value::Str("const_xid".into()));
+    assert_eq!(view_rows.rows[0]["mcv"], Value::Str("{100}".into()));
+    assert_eq!(view_rows.rows[0]["hist"], Value::Null);
+
+    assert_eq!(
+        view_rows.rows[1]["attname"],
+        Value::Str("distinct_xid".into())
+    );
+    assert_eq!(view_rows.rows[1]["n_distinct"], Value::Float(-1.0));
+    assert_eq!(view_rows.rows[1]["mcv"], Value::Null);
+    assert_eq!(view_rows.rows[1]["hist"], Value::Null);
+}

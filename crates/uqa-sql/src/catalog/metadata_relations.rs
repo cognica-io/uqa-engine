@@ -207,7 +207,6 @@ pub fn pg_type_supports_scalar_histogram(mut ty: &ColumnType) -> bool {
             | ColumnType::Interval
             | ColumnType::IntervalWithFields { .. }
             | ColumnType::Oid
-            | ColumnType::Xid
             | ColumnType::Uuid
             | ColumnType::Regproc
             | ColumnType::Regprocedure
@@ -618,10 +617,12 @@ mod tests {
         assert_eq!(err.sqlstate(), Some("57014"));
         assert_eq!(ample.used(), 0);
 
+        assert!(pg_type_supports_scalar_histogram(&ColumnType::Integer));
         assert!(pg_type_supports_scalar_histogram(&ColumnType::Numeric {
             precision: None,
             scale: None
         }));
+        assert!(!pg_type_supports_scalar_histogram(&ColumnType::Xid));
         assert!(!pg_type_supports_scalar_histogram(&ColumnType::Json));
         assert!(is_histogram_comparable_value(
             &Value::Decimal(DecimalValue::parse("1.5").unwrap()),

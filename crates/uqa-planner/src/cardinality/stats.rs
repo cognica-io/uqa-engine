@@ -148,10 +148,11 @@ impl ColumnStats {
     }
 
     pub fn non_null_fraction(&self) -> f64 {
-        if self.row_count == 0 {
+        let rows = self.effective_distribution_row_count();
+        if rows == 0 {
             1.0
         } else {
-            (1.0 - self.null_count as f64 / self.row_count as f64).clamp(0.0, 1.0)
+            (1.0 - self.null_count as f64 / rows as f64).clamp(0.0, 1.0)
         }
     }
 
@@ -235,5 +236,32 @@ impl Selectivity {
 
     pub fn raw(self) -> f64 {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn non_null_fraction_and_selectivity_use_preserved_distribution_row_count() {
+        let preserved = ColumnStats {
+            row_count: 0,
+            distribution_row_count: Some(10),
+            null_count: 8,
+            distinct_count: 2,
+            ..ColumnStats::default()
+        };
+        assert!((preserved.non_null_fraction() - 0.2).abs() < 1e-12);
+        assert!((preserved.equality_selectivity_for(&Value::Int(1)) - 0.1).abs() < 1e-12);
+
+        let empty = ColumnStats {
+            row_count: 0,
+            distribution_row_count: None,
+            null_count: 0,
+            distinct_count: 0,
+            ..ColumnStats::default()
+        };
+        assert_eq!(empty.non_null_fraction(), 1.0);
     }
 }
