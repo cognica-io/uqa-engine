@@ -362,13 +362,14 @@ impl Engine {
         }
         indexes.publish(self)?;
         if self.is_persistent() {
-            if let Some(catalog) = self.storage.catalog.as_ref() {
-                catalog.rename_column_data(&table_name, from, to)?;
-            }
-            self.try_save_table_schema(&table_name, &t)?;
-            if let Some(dimensions) = vector_dimensions {
-                self.bind_renamed_vector_field(&table_name, to, dimensions, restore_vector)?;
-            }
+            self.persist_column_rename(
+                &table_name,
+                &t,
+                from,
+                to,
+                vector_dimensions,
+                restore_vector,
+            )?;
         }
         let relation = Self::resolved_relation_identity(&table_name)?;
         self.rewrite_routine_column_references(&relation, from, to)
@@ -381,6 +382,32 @@ impl Engine {
         self.refresh_value_indexes_for_table(&table_name)?;
         self.note_prepared_table_change(&t);
         Ok(true)
+    }
+
+    fn persist_column_rename(
+        &self,
+        table_name: &str,
+        t: &crate::TableState,
+        from: &str,
+        to: &str,
+        vector_dimensions: Option<u32>,
+        restore_vector: bool,
+    ) -> StorageBackendResult<()> {
+        if let Some(catalog) = self.storage.catalog.as_ref() {
+            catalog.rename_column_data(table_name, from, to)?;
+            Self::rename_column_stats_extensions(
+                catalog.as_ref(),
+                table_name,
+                t.object_id(),
+                from,
+                to,
+            )?;
+        }
+        self.try_save_table_schema(table_name, t)?;
+        if let Some(dimensions) = vector_dimensions {
+            self.bind_renamed_vector_field(table_name, to, dimensions, restore_vector)?;
+        }
+        Ok(())
     }
 
     pub fn rename_table(&self, from: &str, to: &str) -> StorageBackendResult<bool> {
@@ -477,6 +504,7 @@ impl Engine {
         if persist_catalog {
             if let Some(catalog) = self.storage.catalog.as_ref() {
                 catalog.rename_table_data(&from, &to)?;
+                Self::rename_table_stats_extensions(catalog.as_ref(), &from, &to)?;
             }
         }
         let mut tables = self.storage.tables.write();

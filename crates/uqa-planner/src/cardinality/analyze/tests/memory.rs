@@ -9,9 +9,8 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 fn counts(comparable: u64) -> ColumnObservationCounts {
     ColumnObservationCounts {
-        nulls: 0,
-        omitted: 0,
         comparable,
+        ..ColumnObservationCounts::default()
     }
 }
 
@@ -69,18 +68,21 @@ fn interleaved_columns_match_independent_population_statistics() {
     let right = (0..128)
         .map(|i| Value::List(vec![Value::Int(i / 11)]))
         .collect::<Vec<_>>();
-    let expected = [reference(&left, 0, 0), reference(&right, 0, 0)];
-    let values = left
-        .into_iter()
-        .zip(right)
-        .flat_map(|(left, right)| [Ok((0, left)), Ok((1, right))]);
+    let expected = [reference(&left, 0, 0, 10), reference(&right, 0, 0, 10)];
+    let make_pass = || {
+        left.iter()
+            .cloned()
+            .zip(right.iter().cloned())
+            .flat_map(|(left, right)| [Ok((0, left)), Ok((1, right))])
+    };
     let mut result = None;
     let allocation = allocation_counter::measure(|| {
         result = Some(
-            collect_statistics_with_control(
+            collect_statistics_with_control_and_passes(
                 128,
                 &[counts(128), counts(0)],
-                values,
+                make_pass(),
+                || Ok(make_pass()),
                 101,
                 10,
                 ProductionControl::new(&budget, &token, &token),
@@ -116,8 +118,10 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
     let first = Value::List(vec![Value::Str("a".repeat(1024 * 1024))]);
     let second = Value::List(vec![Value::Str("b".into())]);
     let third = Value::List(vec![Value::Str("c".into())]);
-    let mut distribution = Distribution::new(5, counts(0), 2, 1, control);
-    distribution.observe(&first).unwrap();
+    let mut distribution = Distribution::new(6, counts(0), 2, 1, control);
+    for _ in 0..2 {
+        distribution.observe(&first).unwrap();
+    }
     for _ in 0..3 {
         distribution.observe(&second).unwrap();
     }
@@ -126,7 +130,7 @@ fn maximum_and_losing_common_values_release_their_individual_leases() {
     assert!(budget.used() < 8192);
     let output = distribution.finish().unwrap();
     assert_eq!(output.mcv_values, [second]);
-    assert_eq!(output.mcv_frequencies, [0.6]);
+    assert_eq!(output.mcv_frequencies, [0.5]);
     assert_eq!(budget.used(), output.reserved_bytes());
     drop(output);
     assert_eq!(budget.used(), 0);
@@ -296,4 +300,67 @@ fn named_statistics_partial_replacement_preserves_readers_and_parent_admission()
     assert_eq!(parent.used(), budget.used());
     drop(changed);
     assert_eq!(parent.used(), 0);
+}
+
+#[test]
+fn single_pass_mcv_histogram_filtering_keeps_input_reservation_charged_while_copying() {
+    fn build_input<'a>(
+        items: &[Value],
+        control: ProductionControl<'a>,
+    ) -> ProductionVec<'a, Value> {
+        let mut hist = ProductionVec::new(control);
+        for item in items {
+            hist.push_produced(control.copy_value(item).unwrap())
+                .unwrap();
+        }
+        hist
+    }
+
+    let payload = |prefix: char| Value::Str(format!("{prefix}{}", "x".repeat(4096)));
+    let mcv = [payload('a')];
+    let items = [payload('a'), payload('b'), payload('c')];
+
+    let input_bytes = {
+        let probe = MemoryBudget::new(1024 * 1024);
+        let token = CancellationToken::new();
+        let hist = build_input(&items, ProductionControl::new(&probe, &token, &token));
+        let used = probe.used();
+        drop(hist);
+        assert_eq!(probe.used(), 0);
+        used
+    };
+
+    // Budget covers the 3 input strings but less than one additional 4 KiB copied string.
+    let tight = MemoryBudget::new(input_bytes + 512);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&tight, &token, &token);
+    let hist = build_input(&items, control);
+    let Err(error) = distribution::filter_mcv_from_histogram(hist, &mcv, control) else {
+        panic!("expected tight budget to reject first filtered copy");
+    };
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert_eq!(tight.used(), 0);
+
+    // Budget covers input + 1 copy, still insufficient while input stays live through the 2nd copy.
+    let one_copy = MemoryBudget::new(input_bytes + 4096 + 512);
+    let control = ProductionControl::new(&one_copy, &token, &token);
+    let hist = build_input(&items, control);
+    let Err(error) = distribution::filter_mcv_from_histogram(hist, &mcv, control) else {
+        panic!("expected one-copy budget to reject second filtered copy while input is live");
+    };
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert_eq!(one_copy.used(), 0);
+
+    // Budget covering input + both filtered copies succeeds and releases input reservation afterwards.
+    let ample = MemoryBudget::new(input_bytes + 2 * 4096 + 4096);
+    let control = ProductionControl::new(&ample, &token, &token);
+    let hist = build_input(&items, control);
+    let filtered = match distribution::filter_mcv_from_histogram(hist, &mcv, control) {
+        Ok(vec) => vec.finish().unwrap(),
+        Err(error) => panic!("ample budget failed: {error}"),
+    };
+    assert_eq!(*filtered, vec![payload('b'), payload('c')]);
+    assert_eq!(ample.used(), filtered.reserved_bytes());
+    drop(filtered);
+    assert_eq!(ample.used(), 0);
 }

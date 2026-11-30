@@ -91,6 +91,46 @@ fn lock_identity(
     }
 }
 
+/// Lock every descendant currently in `parent_name`'s hierarchy under `ACCESS SHARE`,
+/// retrying enumeration if a child is renamed or dropped between enumeration and locking.
+fn lock_descendants(context: &AnalyzeContext<'_>, parent_name: &str) -> Result<(), SQLError> {
+    let mut locked = std::collections::HashSet::<(String, [u8; 16])>::new();
+    loop {
+        let mut settled = true;
+        for member in context.catalog.descendants(parent_name)? {
+            if member == parent_name {
+                continue;
+            }
+            let Some(child) = context.catalog.resolve(&member)? else {
+                context.locks.refresh_after_wait()?;
+                settled = false;
+                break;
+            };
+            let key = (child.name.clone(), child.object_id);
+            if locked.contains(&key) {
+                continue;
+            }
+            match lock_identity(context, child, RelationLockMode::AccessShare, true)? {
+                Some(current) => {
+                    let renamed = current.name != member;
+                    locked.insert((current.name, current.object_id));
+                    if renamed {
+                        settled = false;
+                        break;
+                    }
+                }
+                None => {
+                    settled = false;
+                    break;
+                }
+            }
+        }
+        if settled {
+            return Ok(());
+        }
+    }
+}
+
 pub fn prepare_targets(
     context: &AnalyzeContext<'_>,
     requested: Option<&str>,
@@ -114,16 +154,10 @@ pub fn prepare_targets(
         if let Some(privileges) = context.privileges {
             privileges.ensure_maintain(&target.name)?;
         }
-        if include_descendants {
-            for member in context.catalog.descendants(&target.name)? {
-                if member == target.name {
-                    continue;
-                }
-                if let Some(child) = context.catalog.resolve(&member)? {
-                    lock_identity(context, child, RelationLockMode::AccessShare, true)?;
-                }
-            }
-        }
+        // PostgreSQL collects inherited statistics for a parent table even under ANALYZE ONLY,
+        // so every descendant source takes ACCESS SHARE under its settled identity.
+        let _ = include_descendants;
+        lock_descendants(context, &target.name)?;
         targets.push(target);
     }
     Ok(targets)

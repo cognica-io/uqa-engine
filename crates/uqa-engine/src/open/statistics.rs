@@ -4,10 +4,21 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Schema and column-statistics restoration.
+//! Schema and column-statistics restoration and decoupled extension lifecycle helpers.
 
 use super::{BTreeMap, CatalogFacade, Engine, StorageBackendError, StorageBackendResult};
-use uqa_planner::stored_column_statistics::{StoredColumnStats, StoredColumnStatsError};
+use uqa_planner::stored_column_statistics::{
+    apply_table_extensions_ordinary, extensions_metadata_key, remove_column_in_extensions,
+    rename_column_in_extensions, ExtensionsEdit, StoredColumnStats, StoredColumnStatsError,
+};
+
+fn stored_stats_error(error: StoredColumnStatsError) -> StorageBackendError {
+    match error {
+        StoredColumnStatsError::Json(error) => StorageBackendError::Serde(error),
+        StoredColumnStatsError::Resource(error) => error.into(),
+        error => StorageBackendError::Other(error.to_string()),
+    }
+}
 
 impl Engine {
     pub(super) fn restore_schemas_from_catalog(
@@ -29,6 +40,7 @@ impl Engine {
     pub(crate) fn load_column_stats_from_catalog(
         catalog: &dyn CatalogFacade,
         table_name: &str,
+        object_id: [u8; 16],
     ) -> StorageBackendResult<BTreeMap<String, uqa_planner::ColumnStats>> {
         let mut out = BTreeMap::new();
         for row in catalog.load_column_stats(table_name)? {
@@ -44,13 +56,77 @@ impl Engine {
                 mcv_frequencies_json: &row.mcv_frequencies_json,
             }
             .decode()
-            .map_err(|error| match error {
-                StoredColumnStatsError::Json(error) => StorageBackendError::Serde(error),
-                StoredColumnStatsError::Resource(error) => error.into(),
-                error => StorageBackendError::Other(error.to_string()),
-            })?;
+            .map_err(stored_stats_error)?;
             out.insert(row.column_name, statistics);
         }
+        if !out.is_empty() {
+            if let Some(ext_json) = catalog.get_metadata(&extensions_metadata_key(table_name))? {
+                apply_table_extensions_ordinary(&mut out, object_id, &ext_json)
+                    .map_err(stored_stats_error)?;
+            }
+        }
         Ok(out)
+    }
+
+    pub(crate) fn delete_table_stats_extensions(
+        catalog: &dyn CatalogFacade,
+        table_name: &str,
+    ) -> StorageBackendResult<()> {
+        catalog.delete_metadata(&extensions_metadata_key(table_name))
+    }
+
+    pub(crate) fn rename_table_stats_extensions(
+        catalog: &dyn CatalogFacade,
+        from: &str,
+        to: &str,
+    ) -> StorageBackendResult<()> {
+        if from == to {
+            return Ok(());
+        }
+        let old_key = extensions_metadata_key(from);
+        if let Some(ext_json) = catalog.get_metadata(&old_key)? {
+            catalog.set_metadata(&extensions_metadata_key(to), &ext_json)?;
+            catalog.delete_metadata(&old_key)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn rename_column_stats_extensions(
+        catalog: &dyn CatalogFacade,
+        table_name: &str,
+        object_id: [u8; 16],
+        from: &str,
+        to: &str,
+    ) -> StorageBackendResult<()> {
+        let key = extensions_metadata_key(table_name);
+        let Some(ext_json) = catalog.get_metadata(&key)? else {
+            return Ok(());
+        };
+        match rename_column_in_extensions(&ext_json, object_id, from, to)
+            .map_err(stored_stats_error)?
+        {
+            ExtensionsEdit::Unchanged => Ok(()),
+            ExtensionsEdit::Updated(updated) => catalog.set_metadata(&key, &updated),
+            ExtensionsEdit::Delete => catalog.delete_metadata(&key),
+        }
+    }
+
+    pub(crate) fn drop_column_stats_extensions(
+        catalog: &dyn CatalogFacade,
+        table_name: &str,
+        object_id: [u8; 16],
+        column: &str,
+    ) -> StorageBackendResult<()> {
+        let key = extensions_metadata_key(table_name);
+        let Some(ext_json) = catalog.get_metadata(&key)? else {
+            return Ok(());
+        };
+        match remove_column_in_extensions(&ext_json, object_id, column)
+            .map_err(stored_stats_error)?
+        {
+            ExtensionsEdit::Unchanged => Ok(()),
+            ExtensionsEdit::Updated(updated) => catalog.set_metadata(&key, &updated),
+            ExtensionsEdit::Delete => catalog.delete_metadata(&key),
+        }
     }
 }

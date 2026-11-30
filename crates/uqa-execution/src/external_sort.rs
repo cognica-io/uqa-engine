@@ -301,27 +301,8 @@ impl<'a> ExternalSort<'a> {
         }
         runs.into_reader()?.next()
     }
-}
 
-impl PhysicalOperator for ExternalSort<'_> {
-    fn row_schema(&self) -> &RowSchema {
-        &self.schema
-    }
-
-    fn supports_batched_consumption(&self) -> bool {
-        // Input evaluation finishes in open; both pull methods read the same already-sorted batches.
-        true
-    }
-
-    fn output_ordering(&self) -> &[PhysicalOrder] {
-        &self.ordering
-    }
-
-    fn backward_scan_support(&self) -> crate::BackwardScanSupport {
-        crate::BackwardScanSupport::Materialize
-    }
-
-    fn open(&mut self) -> ExecResult<()> {
+    fn build_final_run(&mut self) -> ExecResult<Option<SortedRun>> {
         self.output = None;
         if let Some(cancellation) = &self.cancellation {
             cancellation.check().map_err(uqa_sql::SQLError::Cancelled)?;
@@ -343,7 +324,42 @@ impl PhysicalOperator for ExternalSort<'_> {
 
         let runs = self.build_initial_runs()?;
         self.initial_run_count = runs.len();
-        let Some(mut final_run) = self.collapse_runs(runs)? else {
+        self.collapse_runs(runs)
+    }
+
+    /// Retain the final sorted run as a replayable [`crate::spill::SharedSpill`] without writing a second full copy.
+    pub(crate) fn into_sorted_shared_spill(
+        mut self,
+    ) -> ExecResult<Option<crate::spill::SharedSpill>> {
+        let final_run = self.build_final_run()?;
+        let _ = self.child.close();
+        let Some(final_run) = final_run else {
+            return Ok(None);
+        };
+        Ok(Some(final_run.buffer.into_shared(self.run_schema)?))
+    }
+}
+
+impl PhysicalOperator for ExternalSort<'_> {
+    fn row_schema(&self) -> &RowSchema {
+        &self.schema
+    }
+
+    fn supports_batched_consumption(&self) -> bool {
+        // Input evaluation finishes in open; both pull methods read the same already-sorted batches.
+        true
+    }
+
+    fn output_ordering(&self) -> &[PhysicalOrder] {
+        &self.ordering
+    }
+
+    fn backward_scan_support(&self) -> crate::BackwardScanSupport {
+        crate::BackwardScanSupport::Materialize
+    }
+
+    fn open(&mut self) -> ExecResult<()> {
+        let Some(mut final_run) = self.build_final_run()? else {
             return Ok(());
         };
         self.output = Some(final_run.buffer.drain()?);

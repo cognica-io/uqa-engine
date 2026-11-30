@@ -326,7 +326,7 @@ impl PersistentTableScalars<'_> {
             limits,
             control,
         } = self;
-        let statistics = statistics(catalog, name, limits, control, input).await?;
+        let statistics = statistics(catalog, name, object_id, limits, control, input).await?;
         let statistics_dirty = (statistics.is_empty() && !columns.is_empty())
             || StatisticsMaintenance::load_for_from(
                 catalog, name, object_id, limits, control, input,
@@ -388,19 +388,24 @@ impl PersistentTableScalars<'_> {
 async fn statistics(
     catalog: &dyn CatalogFacade,
     name: &str,
+    object_id: [u8; 16],
     limits: CatalogInputLimits,
     control: &StorageReadControl,
     input: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<uqa_planner::ColumnStatistics> {
-    use uqa_planner::stored_column_statistics::{StoredColumnStatistics, StoredColumnStats};
+    use uqa_planner::stored_column_statistics::{
+        StoredColumnStatistics, StoredColumnStats, EXTENSIONS_METADATA_PREFIX,
+    };
     let mut source = catalog.begin_column_stats_input(name, limits, control)?;
     let mut statistics =
         StoredColumnStatistics::new(control.memory(), control.cancellation(), input.cancellation);
+    let mut has_rows = false;
     loop {
         input.checkpoint().await?;
         match source.advance()? {
             CatalogInputStep::Pending => (),
             CatalogInputStep::Row(row) => {
+                has_rows = true;
                 statistics
                     .insert(StoredColumnStats {
                         column_name: &row.column_name,
@@ -418,6 +423,22 @@ async fn statistics(
                     })?;
             }
             CatalogInputStep::Complete => break,
+        }
+    }
+    if has_rows {
+        if let Some(ext_json) = uqa_storage::catalog::input::metadata::read_from(
+            catalog,
+            EXTENSIONS_METADATA_PREFIX,
+            name,
+            limits,
+            control,
+            input,
+        )
+        .await?
+        {
+            statistics
+                .apply_extensions(object_id, &ext_json)
+                .map_err(|error| StorageBackendError::backend("stored column statistics", error))?;
         }
     }
     statistics
