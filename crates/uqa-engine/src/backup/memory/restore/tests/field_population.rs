@@ -44,16 +44,19 @@ fn before_preparation(
                 )
                 .unwrap();
             table = next;
-            if slot == 9 && reader.eof {
-                assert!(!done);
-                return table;
-            }
             if done {
                 break;
             }
         }
     }
-    unreachable!("last metadata EOF retains table preparation")
+    assert!(
+        table
+            .advance_finish(destination, control)
+            .unwrap()
+            .is_none(),
+        "table preparation should yield within a 1-step window"
+    );
+    table
 }
 
 #[test]
@@ -93,6 +96,16 @@ fn table_field_preparation_resumes_after_metadata_eof_and_retires_failed_candida
             "finish" => {
                 assert!(table.finish(&destination.storage, &control).is_err());
             }
+            "order" => {
+                assert!(table
+                    .read(
+                        &DecodedMemoryTableUnit::Metadata(8),
+                        &mut reader,
+                        &context,
+                        &control,
+                    )
+                    .is_err());
+            }
             _ => {
                 if failure == "cancel" {
                     control.cancellation().cancel();
@@ -100,27 +113,22 @@ fn table_field_preparation_resumes_after_metadata_eof_and_retires_failed_candida
                 if failure == "window" {
                     context.window.steps = 0;
                 }
-                let slot = if failure == "order" { 8 } else { 9 };
                 let mut calls = 0;
                 loop {
                     calls += 1;
                     assert!(calls < 100);
-                    if let Ok((next, done)) = table.read(
-                        &DecodedMemoryTableUnit::Metadata(slot),
-                        &mut reader,
-                        &context,
-                        &control,
-                    ) {
-                        table = next;
-                        if done {
+                    match table.advance_finish(&context, &control) {
+                        Ok(None) => {}
+                        Ok(Some((name, assembled))) => {
                             assert_eq!(failure, "none");
                             assert!(calls > 5);
-                            drop(table);
+                            drop((name, assembled));
                             break;
                         }
-                    } else {
-                        assert_ne!(failure, "none");
-                        break;
+                        Err(_) => {
+                            assert_ne!(failure, "none");
+                            break;
+                        }
                     }
                 }
             }

@@ -21,9 +21,7 @@ use uqa_core::{
 use uqa_execution::catalog::table_image::MemoryTableDataInput;
 use uqa_storage::{
     analyzer_binding::registry::FieldAnalyzerCatalog,
-    backup::{
-        DecodedMemoryImageAddress, DecodedMemoryTableUnit, MEMORY_IMAGE_TABLE_METADATA_COUNT,
-    },
+    backup::{DecodedMemoryImageAddress, DecodedMemoryTableUnit},
     diskann_index::build::DiskANNTemporaryBudget,
     read_control::StorageReadControl,
     StorageBackendError, StorageBackendResult,
@@ -52,6 +50,7 @@ enum Stage {
     },
     Preparing(ImageDecoder<Prepared, StorageBackendError>),
     Data(Prepared),
+    Retired,
 }
 
 pub(super) struct TableInput {
@@ -97,6 +96,10 @@ impl TableInput {
         matches!(self.stage, Stage::Header { .. })
     }
 
+    pub(super) fn is_ready(&self) -> bool {
+        matches!(self.stage, Stage::Data(_))
+    }
+
     /// The ordered image owner admits table identity and component membership. This consuming transition admits native payloads and registrations; no partially decoded table enters the destination registry.
     pub(super) fn read(
         self,
@@ -128,12 +131,9 @@ impl TableInput {
                 name,
                 input: metadata,
             } => {
-                let DecodedMemoryTableUnit::Metadata(slot) = unit else {
-                    return Err(invalid());
-                };
-                let (metadata, complete) =
-                    metadata.read(*slot, reader, destination.window, control)?;
-                if !complete {
+                if let DecodedMemoryTableUnit::Metadata(slot) = unit {
+                    let (metadata, complete) =
+                        metadata.read(*slot, reader, destination.window, control)?;
                     return Ok((
                         Self {
                             stage: Stage::Metadata {
@@ -141,42 +141,28 @@ impl TableInput {
                                 input: metadata,
                             },
                         },
-                        false,
+                        complete,
                     ));
                 }
-                if *slot + 1 == MEMORY_IMAGE_TABLE_METADATA_COUNT {
-                    let metadata = metadata.finish(control)?;
-                    return Ok((
-                        Self {
-                            stage: Stage::Preparing(preparation::input(
-                                name,
-                                metadata,
-                                destination,
-                                control,
-                            )?),
-                        },
-                        false,
-                    ));
-                }
-                Stage::Metadata {
-                    name,
-                    input: metadata,
-                }
+                let metadata = metadata.finish(control)?;
+                let mut prep = preparation::input(name, metadata, destination, control)?;
+                let mut empty = std::io::empty();
+                let next = match prep.advance(&mut empty, destination.window)? {
+                    Some(prepared) => Stage::Data(prepared),
+                    None => Stage::Preparing(prep),
+                };
+                return Ok((Self { stage: next }, false));
             }
             Stage::Preparing(mut input) => {
-                if !matches!(unit, DecodedMemoryTableUnit::Metadata(slot) if *slot + 1 == MEMORY_IMAGE_TABLE_METADATA_COUNT)
-                {
+                if matches!(unit, DecodedMemoryTableUnit::Metadata(_)) {
                     return Err(invalid());
                 }
-                let Some(prepared) = input.advance(reader, destination.window)? else {
-                    return Ok((
-                        Self {
-                            stage: Stage::Preparing(input),
-                        },
-                        false,
-                    ));
+                let mut empty = std::io::empty();
+                let next = match input.advance(&mut empty, destination.window)? {
+                    Some(prepared) => Stage::Data(prepared),
+                    None => Stage::Preparing(input),
                 };
-                Stage::Data(prepared)
+                return Ok((Self { stage: next }, false));
             }
             Stage::Data(mut prepared) => {
                 let mut complete = false;
@@ -192,9 +178,50 @@ impl TableInput {
                     complete,
                 ));
             }
+            Stage::Retired => return Err(invalid()),
         };
         control.check()?;
         Ok((Self { stage }, true))
+    }
+
+    /// Finish table preparation (for empty tables that had no data units) within the caller's bounded decode window, then assemble the unpublished table.
+    pub(super) fn advance_finish(
+        &mut self,
+        destination: &TableDestination<'_>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Option<(Budgeted<RelationIdentity>, Arc<TableState>)>> {
+        let stage = std::mem::replace(&mut self.stage, Stage::Retired);
+        control.check()?;
+        let prepared = match stage {
+            Stage::Header { .. } | Stage::Retired => return Err(invalid()),
+            Stage::Metadata { name, input } => {
+                let metadata = input.finish(control)?;
+                let mut prep = preparation::input(name, metadata, destination, control)?;
+                let mut empty = std::io::empty();
+                let Some(prepared) = prep.advance(&mut empty, destination.window)? else {
+                    self.stage = Stage::Preparing(prep);
+                    return Ok(None);
+                };
+                prepared
+            }
+            Stage::Preparing(mut input) => {
+                let mut empty = std::io::empty();
+                let Some(prepared) = input.advance(&mut empty, destination.window)? else {
+                    self.stage = Stage::Preparing(input);
+                    return Ok(None);
+                };
+                prepared
+            }
+            Stage::Data(prepared) => prepared,
+        };
+        let (data, _memory) = prepared.data.into_parts();
+        let table = assemble(
+            destination.state,
+            prepared.metadata,
+            data.finish()?,
+            control,
+        )?;
+        Ok(Some((prepared.name, table)))
     }
 
     pub(super) fn finish(

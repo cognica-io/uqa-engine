@@ -25,8 +25,37 @@ use uqa_sql::{
     catalog::{relation_oids::RelationCatalogOids, table_definition::NativeTableConstraints},
 };
 use uqa_storage::{
-    read_control::StorageReadControl, DocumentStore, InvertedIndex, StorageBackendResult,
+    read_control::StorageReadControl, DocumentStore, InvertedIndex, StorageBackendError,
+    StorageBackendResult,
 };
+
+pub(super) fn drain_optional_step(
+    reader: &mut dyn std::io::Read,
+    window: uqa_core::image_io::ImageDecodeWindow,
+    control: &StorageReadControl,
+) -> StorageBackendResult<bool> {
+    control.check()?;
+    if window.bytes == 0 || window.steps == 0 {
+        return Err(StorageBackendError::Other("invalid decode window".into()));
+    }
+    let mut remaining = window.bytes;
+    let mut scratch = [0u8; 4096];
+    for _ in 0..window.steps {
+        control.check()?;
+        let limit = remaining.min(scratch.len());
+        let read = reader
+            .read(&mut scratch[..limit])
+            .map_err(|error| StorageBackendError::backend("skip optional image unit", error))?;
+        if read == 0 {
+            return Ok(true);
+        }
+        remaining -= read;
+        if remaining == 0 {
+            break;
+        }
+    }
+    Ok(false)
+}
 
 fn assemble(
     state: &StorageContext,

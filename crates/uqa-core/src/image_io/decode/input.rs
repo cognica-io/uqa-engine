@@ -116,6 +116,17 @@ impl AsyncImageInput<'_> {
         self.cancellation.check().map_err(Into::into)
     }
 
+    /// Discard an exact byte count through the channel buffer without allocating payload storage.
+    pub async fn skip(&mut self, mut remaining: u64) -> ImageIoResult<()> {
+        while remaining > 0 {
+            let chunk = usize::try_from(remaining.min(CHUNK as u64)).expect("chunk fits usize");
+            let count = self.fragment(chunk, |fragment| Ok(fragment.len())).await?;
+            require_progress(count)?;
+            remaining -= count as u64;
+        }
+        self.cancellation.check().map_err(Into::into)
+    }
+
     pub async fn array<const N: usize>(&mut self) -> ImageIoResult<[u8; N]> {
         let mut bytes = [0; N];
         self.exact(&mut bytes).await?;

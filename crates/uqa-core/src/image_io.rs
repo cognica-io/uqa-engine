@@ -15,6 +15,7 @@ use std::io::{Read, Write};
 const CHUNK: usize = 4096;
 
 mod decode;
+pub mod tagged;
 pub use decode::{
     decode_image, decode_image_from, AsyncImageInput, AsyncImageRead, ImageDecodeWindow,
     ImageDecoder, ImageRead, ImageUtf8,

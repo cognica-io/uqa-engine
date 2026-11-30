@@ -16,8 +16,8 @@ use uqa_sql::{
     },
 };
 use uqa_storage::{
-    read_control::StorageReadControl, statistics_maintenance::StatisticsMaintenance,
-    StorageBackendError, StorageBackendResult,
+    backup::OPTIONAL_TABLE_METADATA_SLOT_BIT, read_control::StorageReadControl,
+    statistics_maintenance::StatisticsMaintenance, StorageBackendError, StorageBackendResult,
 };
 
 mod definitions;
@@ -25,10 +25,13 @@ use definitions::DefinitionInput;
 pub(super) mod header;
 use header::Header;
 
+const REQUIRED_CORE_TABLE_METADATA_SLOTS: u8 = 7;
+
 /// An incomplete candidate is never exposed as a live table. Each transition consumes its previous owner, so failed decoding retires every earlier component.
 pub(super) struct MetadataInput {
     properties: Budgeted<Header>,
-    next: u8,
+    last_completed: u8,
+    active_slot: Option<u8>,
     input: Option<DefinitionInput>,
     security: Option<TableMetadata<BoundTableSecurity>>,
     columns: Option<TableDefinition<Vec<ColumnDef>>>,
@@ -61,7 +64,8 @@ impl MetadataInput {
     pub(super) fn new(properties: Budgeted<Header>) -> Self {
         Self {
             properties,
-            next: 1,
+            last_completed: 0,
+            active_slot: None,
             input: None,
             security: None,
             columns: None,
@@ -83,43 +87,87 @@ impl MetadataInput {
         control: &StorageReadControl,
     ) -> StorageBackendResult<(Self, bool)> {
         control.check()?;
-        if slot != self.next {
-            return Err(invalid());
+        if let Some(active) = self.active_slot {
+            if slot != active {
+                return Err(invalid());
+            }
+        } else {
+            if slot == 0 || slot <= self.last_completed {
+                return Err(invalid());
+            }
+            if self.last_completed < REQUIRED_CORE_TABLE_METADATA_SLOTS
+                && slot != self.last_completed + 1
+            {
+                return Err(invalid());
+            }
+            self.active_slot = Some(slot);
         }
-        let mut input = match self.input.take() {
-            Some(input) => input,
-            None => DefinitionInput::new(slot, control)?,
+        let complete = if (slot & OPTIONAL_TABLE_METADATA_SLOT_BIT) != 0 {
+            super::drain_optional_step(reader, window, control)?
+        } else {
+            let mut input = match self.input.take() {
+                Some(input) => input,
+                None => DefinitionInput::new(slot, control)?,
+            };
+            let done = input.advance(&mut self, reader, window)?;
+            if !done {
+                self.input = Some(input);
+            }
+            done
         };
-        let complete = input.advance(&mut self, reader, window)?;
         control.check()?;
         if complete {
-            self.next += 1;
-        } else {
-            self.input = Some(input);
+            self.active_slot = None;
+            self.last_completed = slot;
         }
         Ok((self, complete))
     }
 
     pub(super) fn finish(self, control: &StorageReadControl) -> StorageBackendResult<Metadata> {
         control.check()?;
-        if self.next != uqa_storage::backup::MEMORY_IMAGE_TABLE_METADATA_COUNT {
+        if self.last_completed < REQUIRED_CORE_TABLE_METADATA_SLOTS
+            || self.active_slot.is_some()
+            || self.input.is_some()
+        {
             return Err(invalid());
         }
+        let (
+            Some(security),
+            Some(columns),
+            Some(checks),
+            Some(foreign_keys),
+            Some(keys),
+            Some(hierarchy),
+            Some(dropped),
+        ) = (
+            self.security,
+            self.columns,
+            self.checks,
+            self.foreign_keys,
+            self.keys,
+            self.hierarchy,
+            self.dropped,
+        )
+        else {
+            return Err(invalid());
+        };
+        let statistics = self.statistics.unwrap_or_default();
+        let maintenance = self.maintenance.unwrap_or_default();
         let value = self.properties.try_map(|properties| {
             let value = Metadata {
                 properties: properties.properties,
                 fts_fields: properties.fts_fields,
                 array_name: properties.array_name,
                 analyzer: properties.analyzer,
-                security: self.security.expect("complete metadata sequence"),
-                columns: self.columns.expect("complete metadata sequence"),
-                checks: self.checks.expect("complete metadata sequence"),
-                foreign_keys: self.foreign_keys.expect("complete metadata sequence"),
-                keys: self.keys.expect("complete metadata sequence"),
-                hierarchy: self.hierarchy.expect("complete metadata sequence"),
-                dropped: self.dropped.expect("complete metadata sequence"),
-                statistics: self.statistics.expect("complete metadata sequence"),
-                maintenance: self.maintenance.expect("complete metadata sequence"),
+                security,
+                columns,
+                checks,
+                foreign_keys,
+                keys,
+                hierarchy,
+                dropped,
+                statistics,
+                maintenance,
             };
             control.check()?;
             Ok::<_, StorageBackendError>(value)

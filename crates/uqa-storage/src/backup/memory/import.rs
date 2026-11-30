@@ -6,7 +6,10 @@
 
 //! Ordered memory import checks required image membership before complete integrity admission.
 
-use super::{read_memory_image_address, DecodedMemoryImageAddress, MemoryImageHeader};
+use super::{
+    header::MAX_HEADER_BYTES, read_memory_image_address, DecodedMemoryImageAddress,
+    MemoryImageHeader,
+};
 use crate::{
     backup::{
         BackupError, BackupImageReader, BackupLeaseInput, BackupReadStep, BackupResult, BackupRoot,
@@ -26,13 +29,12 @@ pub struct MemoryImageImportUnit<'a> {
     pub decoded_bytes: u64,
 }
 
-/// Decode the fixed header and ordered component addresses through the repository's complete verifier. Only two decoded addresses are retained, independent of database population. Neither a component nor the completed input is an Engine activation certificate.
+/// Decode the extensible header and ordered component addresses through the repository's complete verifier. Only two decoded addresses are retained, independent of database population. Neither a component nor the completed input is an Engine activation certificate.
 pub struct MemoryImageImportReader<'a> {
     reader: Option<BackupImageReader<'a>>,
     root: BackupRoot,
     control: StorageReadControl,
     header: Option<MemoryImageHeader>,
-    required_catalogs: u16,
     previous: Option<DecodedMemoryImageAddress>,
     current: Option<DecodedMemoryImageAddress>,
     verified_bytes: u64,
@@ -58,7 +60,6 @@ impl<'a> MemoryImageImportReader<'a> {
             root,
             control: control.clone(),
             header: None,
-            required_catalogs: 0,
             previous: None,
             current: None,
             verified_bytes: 0,
@@ -126,7 +127,7 @@ impl<'a> MemoryImageImportReader<'a> {
                 if self.header.is_none() || reader.verified().is_none() {
                     return Err(BackupError::Invalid("missing memory image header"));
                 }
-                membership::end(self.previous.as_ref(), self.required_catalogs)?;
+                membership::end(self.previous.as_ref())?;
                 self.release(true);
                 return Ok(BackupSourceStep::Complete);
             }
@@ -135,30 +136,35 @@ impl<'a> MemoryImageImportReader<'a> {
         let entry = reader.current_unit().expect("selected repository unit");
         let address = read_memory_image_address(entry.address(), &self.control)?;
         if self.header.is_none() {
+            let decoded_bytes = entry.decoded_bytes();
             if !matches!(address, DecodedMemoryImageAddress::Header)
                 || entry.kind() != UnitKind::Metadata
-                || entry.decoded_bytes() != 33
+                || decoded_bytes == 0
+                || decoded_bytes > MAX_HEADER_BYTES
             {
                 return Err(BackupError::Invalid("memory image header unit"));
             }
-            let mut bytes = [0; 33];
-            reader.read_exact_current(&mut bytes)?;
-            reader.require_current_end()?;
-            let (header, required_catalogs) =
-                MemoryImageHeader::read_layout(&mut &bytes[..], &self.control)?;
-            self.required_catalogs = required_catalogs;
+            let length = usize::try_from(decoded_bytes)
+                .map_err(|_| BackupError::Invalid("memory image header size"))?;
+            let header = if length <= 256 {
+                let mut bytes = [0u8; 256];
+                reader.read_exact_current(&mut bytes[..length])?;
+                reader.require_current_end()?;
+                MemoryImageHeader::read_image(&mut &bytes[..length], &self.control)?
+            } else {
+                let _memory = self.control.memory().reserve(length)?;
+                let mut bytes = vec![0u8; length];
+                reader.read_exact_current(&mut bytes)?;
+                reader.require_current_end()?;
+                MemoryImageHeader::read_image(&mut &bytes[..], &self.control)?
+            };
             if header.source != self.root.cut().source {
                 return Err(BackupError::Invalid("memory image source identity"));
             }
             self.header = Some(header);
             return Ok(BackupSourceStep::Pending);
         }
-        membership::next(
-            self.previous.as_ref(),
-            &address,
-            entry.kind(),
-            self.required_catalogs,
-        )?;
+        membership::next(self.previous.as_ref(), &address, entry.kind())?;
         self.current = Some(address);
         Ok(BackupSourceStep::Unit)
     }

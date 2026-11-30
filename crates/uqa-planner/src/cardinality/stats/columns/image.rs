@@ -4,12 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Native statistics images retain the exact distributions consulted by the planner.
+//! Extensible native statistics images retain the exact distributions consulted by the planner.
 
 use super::{ColumnStatistics, ColumnStats, SQLError};
-use std::{io::Write, slice::Iter};
+use std::io::Write;
 use uqa_core::{
-    image_io::{ImageDecoder, ImageOutput},
+    image_io::{tagged::TaggedBuf, ImageDecoder, ImageOutput},
     memory::{MemoryBudget, MemoryReservation},
     value_image::{ValueImageError, ValueImageReader},
     CancellationToken, Value,
@@ -20,6 +20,15 @@ mod input;
 mod tests;
 
 const MAGIC: [u8; 8] = *b"UQACST01";
+
+const TAG_DISTINCT_COUNT: u16 = 1;
+const TAG_NULL_COUNT: u16 = 2;
+const TAG_ROW_COUNT: u16 = 3;
+const TAG_MIN_VALUE: u16 = 4;
+const TAG_MAX_VALUE: u16 = 5;
+const TAG_HISTOGRAM: u16 = 6;
+const TAG_MCV_VALUES: u16 = 7;
+const TAG_MCV_FREQUENCIES: u16 = 8;
 
 fn invalid(message: &'static str) -> SQLError {
     SQLError::Routine {
@@ -37,42 +46,38 @@ fn value_error(error: ValueImageError) -> SQLError {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Field<'a> {
-    Bytes(&'a [u8]),
-    Scalar([u8; 50], usize),
+fn field_count(stats: &ColumnStats) -> u64 {
+    3u64 + u64::from(stats.min_value.is_some())
+        + u64::from(stats.max_value.is_some())
+        + u64::from(!stats.histogram.is_empty())
+        + u64::from(!stats.mcv_values.is_empty())
+        + u64::from(!stats.mcv_frequencies.is_empty())
 }
 
-impl Field<'_> {
-    fn scalar<const N: usize>(value: [u8; N]) -> Self {
-        let mut bytes = [0; 50];
-        bytes[..N].copy_from_slice(&value);
-        Self::Scalar(bytes, N)
-    }
-
-    fn bytes(&self) -> &[u8] {
-        match self {
-            Self::Bytes(bytes) => bytes,
-            Self::Scalar(bytes, length) => &bytes[..*length],
-        }
-    }
+#[derive(Clone, Copy)]
+enum DistStage {
+    Header,
+    MinValue,
+    MaxValue,
+    HistogramHeader,
+    HistogramItem(usize),
+    McvValuesHeader,
+    McvValuesItem(usize),
+    McvFrequenciesHeader,
+    McvFrequenciesItem(usize),
 }
 
 struct Distribution<'a> {
-    min: Option<&'a Value>,
-    max: Option<&'a Value>,
-    histogram: Iter<'a, Value>,
-    common: Iter<'a, Value>,
-    frequencies: Iter<'a, f64>,
+    stats: &'a ColumnStats,
+    stage: DistStage,
 }
 
 impl<'a> Distribution<'a> {
-    fn next_value(&mut self) -> Option<&'a Value> {
-        self.min
-            .take()
-            .or_else(|| self.max.take())
-            .or_else(|| self.histogram.next())
-            .or_else(|| self.common.next())
+    fn new(stats: &'a ColumnStats) -> Self {
+        Self {
+            stats,
+            stage: DistStage::Header,
+        }
     }
 }
 
@@ -88,12 +93,27 @@ struct ValueReader<'a> {
     _memory: MemoryReservation,
 }
 
-/// Borrowed native distributions with admitted active value traversal. Reads emit at most 16 KiB and check cancellation between at most 4 KiB copies; no column or value corpus is copied. Numeric values retain Core's controlled formatting contract.
+impl<'a> ValueReader<'a> {
+    fn new(
+        value: &'a Value,
+        memory: &'a MemoryBudget,
+        cancellation: &'a CancellationToken,
+    ) -> Result<Self, SQLError> {
+        let reservation = memory.reserve(size_of::<ValueImageReader<'_, '_>>())?;
+        Ok(Self {
+            reader: Box::new(ValueImageReader::new(value, memory, cancellation)),
+            _memory: reservation,
+        })
+    }
+}
+
+/// Borrowed native distributions in a tagged wire representation with admitted active value traversal. Reads emit at most 16 KiB and check cancellation between at most 4 KiB copies; no column or value corpus is copied. Numeric values retain Core's controlled formatting contract.
 pub struct ColumnStatisticsImageReader<'a, I> {
     entries: I,
-    fields: [Field<'a>; 3],
-    field: usize,
-    offset: usize,
+    buf: TaggedBuf<64>,
+    buf_offset: usize,
+    name: &'a [u8],
+    name_offset: usize,
     distribution: Option<Distribution<'a>>,
     value: Option<ValueReader<'a>>,
     memory: &'a MemoryBudget,
@@ -112,15 +132,15 @@ impl ColumnStatistics {
         SQLError,
     > {
         cancellation.check()?;
+        let mut buf = TaggedBuf::<64>::new();
+        buf.put_raw(&MAGIC);
+        buf.put_count(self.len() as u64);
         Ok(ColumnStatisticsImageReader {
             entries: self.iter(),
-            fields: [
-                Field::scalar(MAGIC),
-                Field::scalar((self.len() as u64).to_le_bytes()),
-                Field::Bytes(&[]),
-            ],
-            field: 0,
-            offset: 0,
+            buf,
+            buf_offset: 0,
+            name: &[],
+            name_offset: 0,
             distribution: None,
             value: None,
             memory,
@@ -152,50 +172,115 @@ impl ColumnStatistics {
 }
 
 impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImageReader<'a, I> {
-    fn next_fields(&mut self) -> Result<bool, SQLError> {
-        self.fields = [Field::Bytes(&[]); 3];
-        self.field = 0;
-        self.offset = 0;
-        if let Some(distribution) = &mut self.distribution {
-            if let Some(value) = distribution.next_value() {
-                let reservation = self.memory.reserve(size_of::<ValueImageReader<'_, '_>>())?;
-                self.value = Some(ValueReader {
-                    reader: Box::new(ValueImageReader::new(value, self.memory, self.cancellation)),
-                    _memory: reservation,
-                });
-                return Ok(true);
-            }
-            if let Some(frequency) = distribution.frequencies.next() {
-                self.fields[0] = Field::scalar(frequency.to_bits().to_le_bytes());
-                return Ok(true);
-            }
-            self.distribution = None;
-        }
-        let Some((name, stats)) = self.entries.next() else {
+    fn put_distribution_header(&mut self, stats: &ColumnStats) {
+        self.buf.put_count(field_count(stats));
+        self.buf
+            .put_u64(TAG_DISTINCT_COUNT, true, stats.distinct_count);
+        self.buf.put_u64(TAG_NULL_COUNT, true, stats.null_count);
+        self.buf.put_u64(TAG_ROW_COUNT, true, stats.row_count);
+    }
+
+    fn emit_value(&mut self, val: &'a Value) -> Result<bool, SQLError> {
+        self.value = Some(ValueReader::new(val, self.memory, self.cancellation)?);
+        Ok(true)
+    }
+
+    fn next_distribution_chunk(&mut self) -> Result<bool, SQLError> {
+        let Some(dist) = &mut self.distribution else {
             return Ok(false);
         };
-        let mut header = [0; 50];
-        header[..8].copy_from_slice(&stats.distinct_count.to_le_bytes());
-        header[8..16].copy_from_slice(&stats.null_count.to_le_bytes());
-        header[16..24].copy_from_slice(&stats.row_count.to_le_bytes());
-        header[24] = u8::from(stats.min_value.is_some());
-        header[25] = u8::from(stats.max_value.is_some());
-        header[26..34].copy_from_slice(&(stats.histogram.len() as u64).to_le_bytes());
-        header[34..42].copy_from_slice(&(stats.mcv_values.len() as u64).to_le_bytes());
-        header[42..50].copy_from_slice(&(stats.mcv_frequencies.len() as u64).to_le_bytes());
-        self.fields = [
-            Field::scalar((name.len() as u64).to_le_bytes()),
-            Field::Bytes(name.as_bytes()),
-            Field::scalar(header),
-        ];
-        self.distribution = Some(Distribution {
-            min: stats.min_value.as_ref(),
-            max: stats.max_value.as_ref(),
-            histogram: stats.histogram.iter(),
-            common: stats.mcv_values.iter(),
-            frequencies: stats.mcv_frequencies.iter(),
-        });
-        Ok(true)
+        let (stats, stage) = (dist.stats, dist.stage);
+        match stage {
+            DistStage::Header => {
+                dist.stage = DistStage::MinValue;
+                self.put_distribution_header(stats);
+                return Ok(true);
+            }
+            DistStage::MinValue => {
+                dist.stage = DistStage::MaxValue;
+                if let Some(val) = stats.min_value.as_ref() {
+                    self.buf.put_values_header(TAG_MIN_VALUE, true, 1);
+                    return self.emit_value(val);
+                }
+            }
+            DistStage::MaxValue => {
+                dist.stage = DistStage::HistogramHeader;
+                if let Some(val) = stats.max_value.as_ref() {
+                    self.buf.put_values_header(TAG_MAX_VALUE, true, 1);
+                    return self.emit_value(val);
+                }
+            }
+            DistStage::HistogramHeader if !stats.histogram.is_empty() => {
+                dist.stage = DistStage::HistogramItem(0);
+                self.buf
+                    .put_values_header(TAG_HISTOGRAM, true, stats.histogram.len() as u64);
+                return Ok(true);
+            }
+            DistStage::HistogramHeader => dist.stage = DistStage::McvValuesHeader,
+            DistStage::HistogramItem(i) => {
+                if let Some(val) = stats.histogram.get(i) {
+                    dist.stage = DistStage::HistogramItem(i + 1);
+                    return self.emit_value(val);
+                }
+                dist.stage = DistStage::McvValuesHeader;
+            }
+            DistStage::McvValuesHeader if !stats.mcv_values.is_empty() => {
+                dist.stage = DistStage::McvValuesItem(0);
+                self.buf
+                    .put_values_header(TAG_MCV_VALUES, true, stats.mcv_values.len() as u64);
+                return Ok(true);
+            }
+            DistStage::McvValuesHeader => dist.stage = DistStage::McvFrequenciesHeader,
+            DistStage::McvValuesItem(i) => {
+                if let Some(val) = stats.mcv_values.get(i) {
+                    dist.stage = DistStage::McvValuesItem(i + 1);
+                    return self.emit_value(val);
+                }
+                dist.stage = DistStage::McvFrequenciesHeader;
+            }
+            DistStage::McvFrequenciesHeader if !stats.mcv_frequencies.is_empty() => {
+                dist.stage = DistStage::McvFrequenciesItem(0);
+                self.buf.put_f64s_header(
+                    TAG_MCV_FREQUENCIES,
+                    true,
+                    stats.mcv_frequencies.len() as u64,
+                );
+                return Ok(true);
+            }
+            DistStage::McvFrequenciesHeader => self.distribution = None,
+            DistStage::McvFrequenciesItem(i) if i < stats.mcv_frequencies.len() => {
+                let end = (i + 8).min(stats.mcv_frequencies.len());
+                dist.stage = DistStage::McvFrequenciesItem(end);
+                for freq in &stats.mcv_frequencies[i..end] {
+                    self.buf.put_raw(&freq.to_bits().to_le_bytes());
+                }
+                return Ok(true);
+            }
+            DistStage::McvFrequenciesItem(_) => self.distribution = None,
+        }
+        Ok(false)
+    }
+
+    fn next_chunk(&mut self) -> Result<bool, SQLError> {
+        self.buf = TaggedBuf::new();
+        self.buf_offset = 0;
+        self.name = &[];
+        self.name_offset = 0;
+        loop {
+            if self.distribution.is_some() {
+                if self.next_distribution_chunk()? {
+                    return Ok(true);
+                }
+                continue;
+            }
+            let Some((name, stats)) = self.entries.next() else {
+                return Ok(false);
+            };
+            self.buf.put_count(name.len() as u64);
+            self.name = name.as_bytes();
+            self.distribution = Some(Distribution::new(stats));
+            return Ok(true);
+        }
     }
 
     /// Empty buffers do not advance active input. Error and unwind permanently retire the cursor and release active traversal storage.
@@ -220,17 +305,23 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
         let mut written = 0;
         while written < limit {
             self.cancellation.check()?;
-            if self.field < self.fields.len() {
-                let bytes = self.fields[self.field].bytes();
-                let count = (bytes.len() - self.offset).min(limit - written).min(4096);
+            if self.buf_offset < self.buf.len() {
+                let bytes = self.buf.as_slice();
+                let count = (bytes.len() - self.buf_offset)
+                    .min(limit - written)
+                    .min(4096);
                 output[written..written + count]
-                    .copy_from_slice(&bytes[self.offset..self.offset + count]);
-                self.offset += count;
+                    .copy_from_slice(&bytes[self.buf_offset..self.buf_offset + count]);
+                self.buf_offset += count;
                 written += count;
-                if self.offset == bytes.len() {
-                    self.field += 1;
-                    self.offset = 0;
-                }
+            } else if self.name_offset < self.name.len() {
+                let count = (self.name.len() - self.name_offset)
+                    .min(limit - written)
+                    .min(4096);
+                output[written..written + count]
+                    .copy_from_slice(&self.name[self.name_offset..self.name_offset + count]);
+                self.name_offset += count;
+                written += count;
             } else if let Some(value) = &mut self.value {
                 let end = (written + 4096).min(limit);
                 let count = value
@@ -241,7 +332,7 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 if count == 0 {
                     self.value = None;
                 }
-            } else if !self.next_fields()? {
+            } else if !self.next_chunk()? {
                 self.state = State::Complete;
                 break;
             }
