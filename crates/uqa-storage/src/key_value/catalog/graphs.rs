@@ -50,7 +50,7 @@ impl KeyValueCatalog {
                 names.push(read_str(key, &mut 1)?);
                 Ok(true)
             })?;
-            names.sort();
+            names.sort_unstable();
             Ok(names)
         })
     }

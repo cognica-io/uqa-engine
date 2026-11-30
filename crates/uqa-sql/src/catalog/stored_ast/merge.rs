@@ -8,32 +8,30 @@
 
 use super::{BTreeSet, MergeCallback, SQLError, Statement};
 
-struct Selected<F>(F);
-impl<W, F: FnMut(&mut crate::ast::MergeStmt) -> Result<(), SQLError>> super::Actions<W>
-    for Selected<F>
-{
-    fn merge(&mut self, value: &mut crate::ast::MergeStmt) -> Result<(), SQLError> {
-        (self.0)(value)
-    }
-}
 pub fn visit_stored_statement_merges(
     statement: &mut Statement,
     visit: MergeCallback<'_>,
 ) -> Result<(), SQLError> {
-    crate::catalog::work::inline(visit_stored_statement_merges_from(
-        statement,
-        visit,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-        &mut (),
-    ))
+    let mut actions = super::input::SyncActions {
+        merge: Some(visit),
+        ..Default::default()
+    };
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    crate::catalog::work::inline(
+        super::Reader::new(&mut actions, &control, &mut ()).bind_statement(statement),
+    )
 }
 pub(crate) async fn visit_stored_statement_merges_from<W: super::Work + Send>(
     statement: &mut Statement,
-    visit: impl FnMut(&mut crate::ast::MergeStmt) -> Result<(), SQLError>,
+    mut visit: impl FnMut(&mut crate::ast::MergeStmt) -> Result<(), SQLError> + Send,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), SQLError> {
-    super::Reader::new(&mut Selected(visit), control, work)
+    let mut actions = super::input::SendSyncActions {
+        merge: Some(&mut visit),
+        ..Default::default()
+    };
+    super::Reader::new(&mut actions, control, work)
         .bind_statement(statement)
         .await
 }

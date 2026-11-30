@@ -16,7 +16,8 @@ pub(super) fn table_rename(
     from: &uqa_core::RelationIdentity,
     to: &uqa_core::RelationIdentity,
 ) -> StorageBackendResult<CatalogIndexRow> {
-    let mut keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+    let mut keys = IndexKey::read_stored_uncontrolled(&row.columns_json)
+        .map_err(|error| StorageBackendError::backend("index key references", error))?;
     let mut definition = index_definition(row)?;
     uqa_sql::catalog::index::stored::rename_relation_references(
         &mut keys,
@@ -57,7 +58,8 @@ pub fn column_rename(
         if row.table_name != table || !index_references_column(row, from)? {
             continue;
         }
-        let mut keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+        let mut keys = IndexKey::read_stored_uncontrolled(&row.columns_json)
+            .map_err(|error| StorageBackendError::backend("index key references", error))?;
         let mut definition = index_definition(row)?;
         uqa_sql::catalog::index::stored::rename_column_references(
             &mut keys,

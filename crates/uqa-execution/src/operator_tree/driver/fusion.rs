@@ -272,7 +272,7 @@ impl PhysicalRetrievalDriver<'_> {
                 index.index_type
             )));
         }
-        let columns: Vec<uqa_sql::ast::IndexKey> = serde_json::from_str(&index.columns_json)
+        let columns = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&index.columns_json)
             .map_err(|error| {
                 SQLError::Internal(format!(
                     "index {index_name:?} has malformed column metadata: {error}"

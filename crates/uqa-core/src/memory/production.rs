@@ -107,6 +107,21 @@ impl<'a> ProductionControl<'a> {
         }
     }
 
+    fn verify_finish(&self, memory: Option<&MemoryReservation>) -> Result<(), ValueRetentionError> {
+        self.assert_owner(memory);
+        self.check()?;
+        Ok(())
+    }
+
+    fn prepare_shared_header(
+        &self,
+        memory: Option<&MemoryReservation>,
+        bytes: usize,
+    ) -> Result<Option<MemoryReservation>, ValueRetentionError> {
+        self.assert_owner(memory);
+        self.reserve(bytes)
+    }
+
     /// Associate a value with leases acquired by its constructors. Every owned allocation must already belong to the supplied reservation. The explicit pair prevents a representation-changing closure from silently introducing new payloads; callers must construct and admit those payloads at their owner.
     pub fn finish<T>(
         &self,
@@ -114,8 +129,7 @@ impl<'a> ProductionControl<'a> {
         memory: Option<MemoryReservation>,
     ) -> Result<Produced<T>, ValueRetentionError> {
         let output = Produced { value, memory };
-        self.assert_owner(output.memory.as_ref());
-        self.check()?;
+        self.verify_finish(output.memory.as_ref())?;
         Ok(output)
     }
 
@@ -213,8 +227,7 @@ impl<T> Produced<T> {
         self,
         control: &ProductionControl<'_>,
     ) -> Result<std::sync::Arc<Self>, ValueRetentionError> {
-        control.assert_owner(self.memory.as_ref());
-        let header = control.reserve(size_of::<Self>())?;
+        let header = control.prepare_shared_header(self.memory.as_ref(), size_of::<Self>())?;
         let (value, memory) = self.into_parts();
         Ok(std::sync::Arc::new(
             control.finish(value, control.combine(memory, header))?,

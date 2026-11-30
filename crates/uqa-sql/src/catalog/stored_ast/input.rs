@@ -45,6 +45,104 @@ pub(crate) trait Actions<W> {
     }
 }
 
+type SyncCallback<'a, 'f, T> = Option<&'a mut (dyn FnMut(&mut T) -> Result<(), SQLError> + 'f)>;
+type SyncTyCallback<'a, 'f> = Option<&'a mut (dyn FnMut(&mut String) + 'f)>;
+type SyncRoutineCallback<'a, 'f> = Option<
+    &'a mut (dyn FnMut(&mut String, Option<&mut Option<FunctionBinding>>) -> Result<(), SQLError>
+                 + 'f),
+>;
+type SendSyncCallback<'a, T> = Option<&'a mut (dyn FnMut(&mut T) -> Result<(), SQLError> + Send)>;
+
+#[derive(Default)]
+pub(crate) struct SyncActions<'a, 'f> {
+    pub(crate) source: SyncCallback<'a, 'f, FromClause>,
+    pub(crate) merge: SyncCallback<'a, 'f, MergeStmt>,
+    pub(crate) projection: SyncCallback<'a, 'f, Projection>,
+    pub(crate) ty: SyncTyCallback<'a, 'f>,
+    pub(crate) relation: SyncCallback<'a, 'f, String>,
+    pub(crate) expression: SyncCallback<'a, 'f, Expr>,
+    pub(crate) routine: SyncRoutineCallback<'a, 'f>,
+}
+
+impl<W> Actions<W> for SyncActions<'_, '_> {
+    fn source(&mut self, source: &mut FromClause) -> Result<(), SQLError> {
+        self.source.as_mut().map_or(Ok(()), |visit| visit(source))
+    }
+    fn merge(&mut self, merge: &mut MergeStmt) -> Result<(), SQLError> {
+        self.merge.as_mut().map_or(Ok(()), |visit| visit(merge))
+    }
+    fn projection(&mut self, projection: &mut Projection) -> Result<(), SQLError> {
+        self.projection
+            .as_mut()
+            .map_or(Ok(()), |visit| visit(projection))
+    }
+    fn ty(&mut self, ty: &mut String) {
+        if let Some(visit) = self.ty.as_mut() {
+            visit(ty);
+        }
+    }
+    fn relation(&mut self, name: &mut String) -> Result<(), SQLError> {
+        self.relation.as_mut().map_or(Ok(()), |visit| visit(name))
+    }
+    fn expression(
+        &mut self,
+        value: &mut Expr,
+        _control: &ProductionControl<'_>,
+        _work: &mut W,
+    ) -> impl Future<Output = Result<(), SQLError>> + Send {
+        ready(
+            self.expression
+                .as_mut()
+                .map_or(Ok(()), |visit| visit(value)),
+        )
+    }
+    fn routine(
+        &mut self,
+        name: &mut String,
+        binding: Option<&mut Option<FunctionBinding>>,
+        _control: &ProductionControl<'_>,
+        _work: &mut W,
+    ) -> impl Future<Output = Result<(), SQLError>> + Send {
+        ready(
+            self.routine
+                .as_mut()
+                .map_or(Ok(()), |visit| visit(name, binding)),
+        )
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct SendSyncActions<'a> {
+    pub(crate) source: SendSyncCallback<'a, FromClause>,
+    pub(crate) merge: SendSyncCallback<'a, MergeStmt>,
+    pub(crate) relation: SendSyncCallback<'a, String>,
+    pub(crate) expression: SendSyncCallback<'a, Expr>,
+}
+
+impl<W> Actions<W> for SendSyncActions<'_> {
+    fn source(&mut self, source: &mut FromClause) -> Result<(), SQLError> {
+        self.source.as_mut().map_or(Ok(()), |visit| visit(source))
+    }
+    fn merge(&mut self, merge: &mut MergeStmt) -> Result<(), SQLError> {
+        self.merge.as_mut().map_or(Ok(()), |visit| visit(merge))
+    }
+    fn relation(&mut self, name: &mut String) -> Result<(), SQLError> {
+        self.relation.as_mut().map_or(Ok(()), |visit| visit(name))
+    }
+    fn expression(
+        &mut self,
+        value: &mut Expr,
+        _control: &ProductionControl<'_>,
+        _work: &mut W,
+    ) -> impl Future<Output = Result<(), SQLError>> + Send {
+        ready(
+            self.expression
+                .as_mut()
+                .map_or(Ok(()), |visit| visit(value)),
+        )
+    }
+}
+
 impl<W, R, F> Actions<W> for StoredAstVisitor<'_, R, F>
 where
     R: FnMut(&mut String) -> Result<(), SQLError>,

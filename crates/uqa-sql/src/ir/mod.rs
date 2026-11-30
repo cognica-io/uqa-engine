@@ -37,7 +37,7 @@ use uqa_core::Value;
 /// Index into the query children owned by the enclosing expression plan.
 pub type SubqueryId = usize;
 
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub enum ScalarExpr {
     Star,
     QualifiedStar(crate::ast::ReferenceName),
@@ -152,8 +152,266 @@ pub enum ScalarExpr {
         negated: bool,
     },
     /// An evaluated constant with shared bounded payload ownership. Serialized plans retain the ordinary literal representation; their reader can choose storage again at optimization.
-    #[serde(untagged, skip_deserializing)]
+    #[serde(skip_deserializing)]
     RetainedLiteral(RetainedScalarLiteral),
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename = "ScalarExpr")]
+enum ScalarExprRef<'a> {
+    Star,
+    QualifiedStar(&'a crate::ast::ReferenceName),
+    Default,
+    Column(&'a crate::ast::ReferenceName),
+    Position(usize),
+    InternalColumn(&'a InternalColumnRef),
+    QualifiedColumn {
+        qualifier: &'a str,
+        column: &'a crate::ast::ReferenceName,
+    },
+    Literal(&'a Value),
+    TypedLiteral {
+        value: &'a Value,
+        ty: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        collation_oid: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        composite_source: Option<&'a crate::expr::composites::CompositeConstantSource>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bound_type: Option<&'a ColumnType>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        parameter_index: Option<usize>,
+    },
+    Collated {
+        expr: &'a ScalarExpr,
+        ty: &'a ColumnType,
+        collation: &'a ResultCollation,
+    },
+    Param(usize),
+    Func {
+        name: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        binding: Option<&'a FunctionBinding>,
+        args: &'a [ScalarExpr],
+        distinct: bool,
+        order_by: &'a [ScalarOrder],
+        #[serde(skip_serializing_if = "ref_is_legacy_syntax")]
+        order_syntax: &'a FunctionOrderSyntax,
+        filter: Option<&'a ScalarExpr>,
+    },
+    Array(&'a [ScalarExpr]),
+    Row(&'a [ScalarExpr]),
+    CompositeRow {
+        items: &'a [ScalarExpr],
+        binding: &'a crate::ast::CompositeRowBinding,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bound_type: Option<&'a ColumnType>,
+    },
+    Binary {
+        op: &'a BinaryOp,
+        lhs: &'a ScalarExpr,
+        rhs: &'a ScalarExpr,
+    },
+    UnaryMinus(&'a ScalarExpr),
+    Not(&'a ScalarExpr),
+    And(&'a [ScalarExpr]),
+    Or(&'a [ScalarExpr]),
+    IsNull {
+        expr: &'a ScalarExpr,
+        negated: bool,
+    },
+    Between {
+        expr: &'a ScalarExpr,
+        low: &'a ScalarExpr,
+        high: &'a ScalarExpr,
+    },
+    InList {
+        expr: &'a ScalarExpr,
+        list: &'a [ScalarExpr],
+        negated: bool,
+    },
+    WindowCall {
+        name: &'a str,
+        args: &'a [ScalarExpr],
+        spec: &'a ScalarWindowSpec,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        filter: Option<&'a ScalarExpr>,
+        #[serde(skip_serializing_if = "ref_is_empty_modifiers")]
+        modifiers: &'a WindowCallModifiers,
+    },
+    Case {
+        base: Option<&'a ScalarExpr>,
+        when: &'a [(ScalarExpr, ScalarExpr)],
+        else_branch: Option<&'a ScalarExpr>,
+    },
+    Cast {
+        #[serde(skip_serializing_if = "is_false")]
+        implicit: bool,
+        expr: &'a ScalarExpr,
+        ty: &'a str,
+    },
+    ScalarSubquery(SubqueryId),
+    Exists {
+        subquery: SubqueryId,
+        negated: bool,
+    },
+    InSubquery {
+        expr: &'a ScalarExpr,
+        subquery: SubqueryId,
+        negated: bool,
+    },
+}
+
+impl serde::Serialize for ScalarExpr {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "exhaustive match over ScalarExpr variants to avoid serde(untagged)"
+    )]
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let borrowed = match self {
+            Self::Star => ScalarExprRef::Star,
+            Self::QualifiedStar(name) => ScalarExprRef::QualifiedStar(name),
+            Self::Default => ScalarExprRef::Default,
+            Self::Column(name) => ScalarExprRef::Column(name),
+            Self::Position(pos) => ScalarExprRef::Position(*pos),
+            Self::InternalColumn(col) => ScalarExprRef::InternalColumn(col),
+            Self::QualifiedColumn { qualifier, column } => {
+                ScalarExprRef::QualifiedColumn { qualifier, column }
+            }
+            Self::Literal(value) => ScalarExprRef::Literal(value),
+            Self::TypedLiteral {
+                value,
+                ty,
+                collation_oid,
+                composite_source,
+                bound_type,
+                parameter_index,
+            } => ScalarExprRef::TypedLiteral {
+                value,
+                ty,
+                collation_oid: *collation_oid,
+                composite_source: composite_source.as_deref(),
+                bound_type: bound_type.as_ref(),
+                parameter_index: *parameter_index,
+            },
+            Self::Collated {
+                expr,
+                ty,
+                collation,
+            } => ScalarExprRef::Collated {
+                expr,
+                ty,
+                collation,
+            },
+            Self::Param(idx) => ScalarExprRef::Param(*idx),
+            Self::Func {
+                name,
+                binding,
+                args,
+                distinct,
+                order_by,
+                order_syntax,
+                filter,
+            } => ScalarExprRef::Func {
+                name,
+                binding: binding.as_ref(),
+                args,
+                distinct: *distinct,
+                order_by,
+                order_syntax,
+                filter: filter.as_deref(),
+            },
+            Self::Array(items) => ScalarExprRef::Array(items),
+            Self::Row(items) => ScalarExprRef::Row(items),
+            Self::CompositeRow {
+                items,
+                binding,
+                bound_type,
+            } => ScalarExprRef::CompositeRow {
+                items,
+                binding,
+                bound_type: bound_type.as_ref(),
+            },
+            Self::Binary { op, lhs, rhs } => ScalarExprRef::Binary { op, lhs, rhs },
+            Self::UnaryMinus(expr) => ScalarExprRef::UnaryMinus(expr),
+            Self::Not(expr) => ScalarExprRef::Not(expr),
+            Self::And(exprs) => ScalarExprRef::And(exprs),
+            Self::Or(exprs) => ScalarExprRef::Or(exprs),
+            Self::IsNull { expr, negated } => ScalarExprRef::IsNull {
+                expr,
+                negated: *negated,
+            },
+            Self::Between { expr, low, high } => ScalarExprRef::Between { expr, low, high },
+            Self::InList {
+                expr,
+                list,
+                negated,
+            } => ScalarExprRef::InList {
+                expr,
+                list,
+                negated: *negated,
+            },
+            Self::WindowCall {
+                name,
+                args,
+                spec,
+                filter,
+                modifiers,
+            } => ScalarExprRef::WindowCall {
+                name,
+                args,
+                spec,
+                filter: filter.as_deref(),
+                modifiers,
+            },
+            Self::Case {
+                base,
+                when,
+                else_branch,
+            } => ScalarExprRef::Case {
+                base: base.as_deref(),
+                when,
+                else_branch: else_branch.as_deref(),
+            },
+            Self::Cast { implicit, expr, ty } => ScalarExprRef::Cast {
+                implicit: *implicit,
+                expr,
+                ty,
+            },
+            Self::ScalarSubquery(id) => ScalarExprRef::ScalarSubquery(*id),
+            Self::Exists { subquery, negated } => ScalarExprRef::Exists {
+                subquery: *subquery,
+                negated: *negated,
+            },
+            Self::InSubquery {
+                expr,
+                subquery,
+                negated,
+            } => ScalarExprRef::InSubquery {
+                expr,
+                subquery: *subquery,
+                negated: *negated,
+            },
+            Self::RetainedLiteral(literal) => return literal.serialize(serializer),
+        };
+        borrowed.serialize(serializer)
+    }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if requires a borrowed field"
+)]
+const fn ref_is_legacy_syntax(value: &&FunctionOrderSyntax) -> bool {
+    value.is_legacy()
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if requires a borrowed field"
+)]
+const fn ref_is_empty_modifiers(value: &&WindowCallModifiers) -> bool {
+    value.is_empty()
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

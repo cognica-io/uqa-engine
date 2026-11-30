@@ -352,7 +352,7 @@ impl OccurrenceRead<'_> {
             super::FieldStats::from_bytes(value)?;
             fields.push(keys::read_field(key)?);
         }
-        fields.sort();
+        fields.sort_unstable();
         Ok(fields)
     }
 }

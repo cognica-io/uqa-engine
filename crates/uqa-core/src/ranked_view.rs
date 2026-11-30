@@ -84,7 +84,7 @@ impl<'a> RankedView<'a> {
             candidates
         };
         let mut entries: Vec<PostingEntry> = selected.into_iter().take(k).cloned().collect();
-        entries.sort_by_key(|entry| entry.doc_id);
+        entries.sort_unstable_by_key(|entry| entry.doc_id);
         PostingList::from_sorted_unchecked(entries)
     }
 

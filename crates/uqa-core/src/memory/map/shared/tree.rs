@@ -227,6 +227,7 @@ fn update_height<K, V>(node: &mut SharedNode<K, V>) {
     node.height = 1 + height(&node.left).max(height(&node.right));
 }
 
+#[inline(never)]
 fn balance<K, V>(mut node: SharedNode<K, V>) -> SharedNode<K, V> {
     update_height(&mut node);
     // Insertion rotations use only pivots on the already private search path.
@@ -234,35 +235,37 @@ fn balance<K, V>(mut node: SharedNode<K, V>) -> SharedNode<K, V> {
         let child = node.left.as_ref().expect("left-heavy tree");
         if height(&child.left) < height(&child.right) {
             let child = private(&mut node).left.take().expect("left-heavy tree");
-            private(&mut node).left = Some(rotate_left(child));
+            private(&mut node).left = Some(rotate(child, true));
         }
-        return rotate_right(node);
+        return rotate(node, false);
     }
     if height(&node.right) > height(&node.left) + 1 {
         let child = node.right.as_ref().expect("right-heavy tree");
         if height(&child.right) < height(&child.left) {
             let child = private(&mut node).right.take().expect("right-heavy tree");
-            private(&mut node).right = Some(rotate_right(child));
+            private(&mut node).right = Some(rotate(child, false));
         }
-        return rotate_left(node);
+        return rotate(node, true);
     }
     node
 }
 
-fn rotate_left<K, V>(mut node: SharedNode<K, V>) -> SharedNode<K, V> {
-    let mut pivot = private(&mut node).right.take().expect("left rotation");
-    private(&mut node).right = private(&mut pivot).left.take();
-    update_height(&mut node);
-    private(&mut pivot).left = Some(node);
-    update_height(&mut pivot);
-    pivot
-}
-
-fn rotate_right<K, V>(mut node: SharedNode<K, V>) -> SharedNode<K, V> {
-    let mut pivot = private(&mut node).left.take().expect("right rotation");
-    private(&mut node).left = private(&mut pivot).right.take();
-    update_height(&mut node);
-    private(&mut pivot).right = Some(node);
+#[inline(never)]
+fn rotate<K, V>(mut node: SharedNode<K, V>, left: bool) -> SharedNode<K, V> {
+    let mut pivot = if left {
+        private(&mut node).right.take().expect("left rotation")
+    } else {
+        private(&mut node).left.take().expect("right rotation")
+    };
+    if left {
+        private(&mut node).right = private(&mut pivot).left.take();
+        update_height(&mut node);
+        private(&mut pivot).left = Some(node);
+    } else {
+        private(&mut node).left = private(&mut pivot).right.take();
+        update_height(&mut node);
+        private(&mut pivot).right = Some(node);
+    }
     update_height(&mut pivot);
     pivot
 }

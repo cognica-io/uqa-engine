@@ -114,7 +114,17 @@ pub struct WindowDefinition<S = WindowSpec> {
 
 /// Compiler-only equality key for a raw window declaration; not part of stored SQL.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WindowDefinitionSyntax(pub(crate) std::sync::Arc<serde_json::Value>);
+pub struct WindowDefinitionSyntax(pub(crate) std::sync::Arc<pg_query::protobuf::WindowDef>);
+
+#[cfg(test)]
+impl WindowDefinitionSyntax {
+    pub(crate) fn test_with_payload_bytes(bytes: usize) -> Self {
+        Self(std::sync::Arc::new(pg_query::protobuf::WindowDef {
+            refname: "x".repeat(bytes),
+            ..Default::default()
+        }))
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowSpec {

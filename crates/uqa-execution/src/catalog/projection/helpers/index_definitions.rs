@@ -10,7 +10,7 @@ use super::super::pg_catalog::CatalogIndexRelation;
 use uqa_sql::{expr::quote_ident, SQLError};
 
 pub fn index_columns(columns_json: &str) -> Result<Vec<uqa_sql::ast::IndexKey>, SQLError> {
-    serde_json::from_str(columns_json)
+    uqa_sql::ast::IndexKey::read_stored_uncontrolled(columns_json)
         .map_err(|err| SQLError::Internal(format!("decode index column catalog: {err}")))
 }
 

@@ -85,7 +85,7 @@ impl KeyValueCatalog {
                 });
                 Ok(())
             })?;
-            rows.sort_by(|a, b| a.name.cmp(&b.name));
+            rows.sort_unstable_by(|a, b| a.name.cmp(&b.name));
             Ok(rows)
         })
     }
@@ -212,7 +212,7 @@ impl KeyValueCatalog {
             for row in &mut rows {
                 acls.apply(&row.relation, &mut row.security)?;
             }
-            rows.sort_by(|left, right| left.relation.cmp(&right.relation));
+            rows.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
             Ok(rows)
         })
     }

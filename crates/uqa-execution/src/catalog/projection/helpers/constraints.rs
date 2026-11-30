@@ -395,9 +395,8 @@ fn foreign_key_catalog_row(
                 })
             })
         })
-        .map(|row| serde_json::from_str::<Vec<uqa_sql::ast::IndexKey>>(&row.columns_json))
-        .transpose()
-        .map_err(|error| SQLError::Internal(error.to_string()))?;
+        .map(|row| uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json))
+        .transpose()?;
     let positions_in_unique_constraint =
         referenced_key_positions(&foreign_key.ref_columns, referenced_key.as_deref())?;
     Ok(PendingConstraintCatalogRow {
@@ -505,8 +504,7 @@ fn partition_referenced_key(
             continue;
         };
         if derives_from_referenced_key(identity.identity.object_id) {
-            let keys = serde_json::from_str::<Vec<uqa_sql::ast::IndexKey>>(&row.columns_json)
-                .map_err(|error| SQLError::Internal(error.to_string()))?;
+            let keys = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)?;
             return Ok(Some(ReferencedKeyIndex {
                 index: identity.identity.object_id,
                 keys,

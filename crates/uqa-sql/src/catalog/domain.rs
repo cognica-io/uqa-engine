@@ -50,6 +50,7 @@ pub struct StoredDomain<Owner = RoleIdentity> {
     pub array_oid: Option<u32>,
     pub identity: RelationIdentity,
     pub owner: Owner,
+    #[serde(deserialize_with = "deserialize_create_domain")]
     pub definition: CreateDomain,
     /// Name of the generated array type, chosen as `makeArrayTypeName` chooses it. Domains created before array names were recorded use the uncontested name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,6 +58,15 @@ pub struct StoredDomain<Owner = RoleIdentity> {
     /// Explicit `USAGE` privileges; `None` is the default ACL (PUBLIC and the owner).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
+}
+
+fn deserialize_create_domain<'de, D>(deserializer: D) -> Result<CreateDomain, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    CreateDomain::from_stored_json_uncontrolled_at_depth(raw.get(), 127)
+        .map_err(serde::de::Error::custom)
 }
 
 impl<Owner> StoredDomain<Owner> {

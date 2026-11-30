@@ -47,7 +47,7 @@ pub fn in_schemas(
             })
             .map(|(index, identity)| (identity.oid, index))
             .collect::<Vec<_>>();
-        selected.sort_by_key(|(oid, _)| *oid);
+        selected.sort_unstable_by_key(|(oid, _)| *oid);
         result.extend(selected.into_iter().map(|(_, index)| index));
     }
     Ok(result)

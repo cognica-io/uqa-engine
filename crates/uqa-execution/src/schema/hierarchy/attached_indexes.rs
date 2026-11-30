@@ -191,8 +191,7 @@ pub(super) fn validate_attached_indexes(
                 .tables
                 .get(&relation(table)?)
                 .ok_or_else(|| SQLError::UnknownTable(table.clone()))?;
-            let keys: Vec<IndexKey> =
-                serde_json::from_str(&row.columns_json).map_err(|error| storage(error.into()))?;
+            let keys = IndexKey::read_stored_uncontrolled(&row.columns_json)?;
             if let Some(partition) = &state.hierarchy.partition_spec {
                 let columns = keys.iter().map(IndexKey::column).collect::<Vec<_>>();
                 validate_partitioned_unique_key(

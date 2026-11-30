@@ -103,7 +103,9 @@ impl PhysicalIndexDefinitions {
                     PreparedIndex {
                         table: row.table_name.clone(),
                         method: row.index_type.clone(),
-                        keys: serde_json::from_str(&row.columns_json)?,
+                        keys: IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(
+                            |error| StorageBackendError::backend("physical index keys", error),
+                        )?,
                         definition,
                     },
                 )

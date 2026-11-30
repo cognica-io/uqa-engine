@@ -109,10 +109,11 @@ pub fn restore_tables(
     let mut restored = Vec::new();
     let mut migrations = Vec::new();
     for mut schema in catalog.load_tables()? {
-        let columns: Vec<uqa_sql::ast::ColumnDef> = if schema.columns_json.is_empty() {
+        let columns = if schema.columns_json.is_empty() {
             Vec::new()
         } else {
-            serde_json::from_str(&schema.columns_json)?
+            uqa_sql::ast::read_stored_columns_json_uncontrolled(&schema.columns_json)
+                .map_err(|error| StorageBackendError::backend("relation security columns", error))?
         };
         let columns = columns
             .into_iter()

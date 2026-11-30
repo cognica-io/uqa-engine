@@ -253,7 +253,7 @@ impl GraphRead<'_> {
                 graphs.push(read_str(key, &mut offset)?);
             }
         }
-        graphs.sort();
+        graphs.sort_unstable();
         Ok(graphs)
     }
 

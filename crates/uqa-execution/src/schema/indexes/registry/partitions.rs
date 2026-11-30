@@ -47,7 +47,10 @@ pub(in crate::schema::indexes) fn materialize(
         if state.hierarchy.partition_spec.is_none() {
             continue;
         }
-        let parent_keys: Vec<IndexKey> = serde_json::from_str(&parent.columns_json)?;
+        let parent_keys =
+            IndexKey::read_stored_uncontrolled(&parent.columns_json).map_err(|error| {
+                uqa_storage::StorageBackendError::backend("partition parent index keys", error)
+            })?;
         let parent_kind = constraint_kind(catalog, &parent, &parent_definition)?;
         for (child_name, child) in catalog.snapshot().tables.iter().filter(|(_, child)| {
             child.hierarchy.is_partition()
@@ -293,7 +296,9 @@ fn matching_child(
         .filter(|row| row.table_name == child.qualified_name())
     {
         let definition = index_definition(row)?;
-        let keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+        let keys = IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(|error| {
+            uqa_storage::StorageBackendError::backend("partition index keys", error)
+        })?;
         let already_attached = definition.relationships.parent_index == Some(parent_id);
         if definition.relationships.parent_index.is_some() && !already_attached {
             continue;
@@ -322,6 +327,5 @@ fn matching_child(
             ));
         }
     }
-    choices.sort();
-    Ok(choices.into_iter().next().map(|(_, _, name)| name))
+    Ok(choices.into_iter().min().map(|(_, _, name)| name))
 }

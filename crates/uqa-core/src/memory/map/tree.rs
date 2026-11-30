@@ -181,40 +181,42 @@ fn update_height<K, V>(node: &mut Node<K, V>) {
     node.height = 1 + height(&node.left).max(height(&node.right));
 }
 
+#[inline(never)]
 fn balance<K, V>(link: &mut Link<K, V>) {
     let Some(node) = link else { return };
     update_height(&mut node.value);
     if height(&node.left) > height(&node.right) + 1 {
         let child = node.left.as_ref().expect("left-heavy tree");
         if height(&child.right) > height(&child.left) {
-            rotate_left(&mut node.value.left);
+            rotate(&mut node.value.left, true);
         }
-        rotate_right(link);
+        rotate(link, false);
     } else if height(&node.right) > height(&node.left) + 1 {
         let child = node.right.as_ref().expect("right-heavy tree");
         if height(&child.left) > height(&child.right) {
-            rotate_right(&mut node.value.right);
+            rotate(&mut node.value.right, false);
         }
-        rotate_left(link);
+        rotate(link, true);
     }
 }
 
-fn rotate_left<K, V>(link: &mut Link<K, V>) {
+#[inline(never)]
+fn rotate<K, V>(link: &mut Link<K, V>, left: bool) {
     let mut root = link.take().expect("rotation root");
-    let mut next = root.value.right.take().expect("rotation right child");
-    root.value.right = next.value.left.take();
-    update_height(&mut root.value);
-    next.value.left = Some(root);
-    update_height(&mut next.value);
-    *link = Some(next);
-}
-
-fn rotate_right<K, V>(link: &mut Link<K, V>) {
-    let mut root = link.take().expect("rotation root");
-    let mut next = root.value.left.take().expect("rotation left child");
-    root.value.left = next.value.right.take();
-    update_height(&mut root.value);
-    next.value.right = Some(root);
+    let mut next = if left {
+        root.value.right.take().expect("rotation right child")
+    } else {
+        root.value.left.take().expect("rotation left child")
+    };
+    if left {
+        root.value.right = next.value.left.take();
+        update_height(&mut root.value);
+        next.value.left = Some(root);
+    } else {
+        root.value.left = next.value.right.take();
+        update_height(&mut root.value);
+        next.value.right = Some(root);
+    }
     update_height(&mut next.value);
     *link = Some(next);
 }

@@ -184,9 +184,9 @@ fn routine_capture_detaches_constants_and_discards_transient_source_window_and_p
         let Statement::Select(query) = &mut statements[0] else {
             panic!("query")
         };
-        let raw = Arc::new(serde_json::json!({"raw":"y".repeat(1<<20)}));
-        let weak = Arc::downgrade(&raw);
-        query.windows[0].spec.raw_definition = Some(crate::ast::WindowDefinitionSyntax(raw));
+        let raw = crate::ast::WindowDefinitionSyntax::test_with_payload_bytes(1 << 20);
+        let weak = Arc::downgrade(&raw.0);
+        query.windows[0].spec.raw_definition = Some(raw);
         let UnifiedPlan::Query(mut query) =
             UnifiedPlan::lower(crate::compile("SELECT 'payload'").unwrap().remove(0))
         else {

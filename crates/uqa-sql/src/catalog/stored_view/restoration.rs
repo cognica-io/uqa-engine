@@ -13,11 +13,21 @@ use uqa_core::RelationIdentity;
 mod collations;
 pub use collations::view_metadata_dependency_order;
 
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
 pub enum RestoredView {
     Current(super::StoredViewDefinition),
     Legacy(QueryPlan),
+}
+
+impl<'de> serde::Deserialize<'de> for RestoredView {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+        if let Ok(current) = serde_json::from_str::<super::StoredViewDefinition>(raw.get()) {
+            return Ok(Self::Current(current));
+        }
+        serde_json::from_str::<QueryPlan>(raw.get())
+            .map(Self::Legacy)
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 pub fn validate_restored_view_object_ids(

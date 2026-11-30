@@ -20,7 +20,7 @@ uqa-pg-query = { workspace = true }
 uqa-pg-regex = { workspace = true }
 ahash = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 crc32fast = { workspace = true }
 getrandom = { workspace = true }
 icu_casemap = { workspace = true }
@@ -45,7 +45,7 @@ cc = "1.2.61"
 cmake = "0.1.58"
 
 [dev-dependencies]
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json = { workspace = true }
 allocation-counter = "=0.8.1"
 proptest = { workspace = true }
 

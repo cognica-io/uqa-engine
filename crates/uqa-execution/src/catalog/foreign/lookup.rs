@@ -140,14 +140,14 @@ impl ForeignLookupContext<'_> {
     pub fn list_foreign_servers(&self) -> Result<Vec<String>, String> {
         if let Some(snapshot) = self.state.query_servers() {
             let mut out = snapshot.keys().cloned().collect::<Vec<_>>();
-            out.sort();
+            out.sort_unstable();
             return Ok(out);
         }
         self.state
             .synchronize_catalog_registries()
             .map_err(|err| format!("refresh FDW catalog: {err}"))?;
         let mut out: Vec<String> = self.registry.servers().keys().cloned().collect();
-        out.sort();
+        out.sort_unstable();
         Ok(out)
     }
     pub fn list_foreign_tables(&self) -> Result<Vec<String>, String> {
@@ -156,7 +156,7 @@ impl ForeignLookupContext<'_> {
                 .keys()
                 .map(RelationIdentity::qualified_name)
                 .collect::<Vec<_>>();
-            out.sort();
+            out.sort_unstable();
             return Ok(out);
         }
         self.state
@@ -168,7 +168,7 @@ impl ForeignLookupContext<'_> {
             .keys()
             .map(RelationIdentity::qualified_name)
             .collect();
-        out.sort();
+        out.sort_unstable();
         Ok(out)
     }
     pub fn foreign_table_columns(&self, table: &str) -> Result<Vec<String>, String> {

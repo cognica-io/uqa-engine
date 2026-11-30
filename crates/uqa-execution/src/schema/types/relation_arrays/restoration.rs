@@ -36,10 +36,13 @@ pub fn upgrade(
         let Some((oids, name)) = changes.get(&schema.relation) else {
             continue;
         };
-        let mut constraints: TableConstraintSet = if schema.constraints_json.is_empty() {
+        let mut constraints = if schema.constraints_json.is_empty() {
             TableConstraintSet::default()
         } else {
-            serde_json::from_str(&schema.constraints_json)?
+            uqa_sql::ast::read_stored_table_constraints_json_uncontrolled(&schema.constraints_json)
+                .map_err(|error| {
+                    StorageBackendError::backend("relation array constraints", error)
+                })?
         };
         constraints.catalog_oids = Some(*oids);
         constraints.row_type_array_name = Some(name.clone());

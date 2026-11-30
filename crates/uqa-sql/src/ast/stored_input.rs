@@ -51,13 +51,21 @@ fn error(error: JsonReadError) -> InputError {
 
 impl<'a, 'c> Input<'a, 'c> {
     pub fn new(text: &'a str, control: ProductionControl<'c>) -> Self {
+        Self::with_depth(text, control, 128)
+    }
+
+    pub fn with_depth(
+        text: &'a str,
+        control: ProductionControl<'c>,
+        remaining_depth: usize,
+    ) -> Self {
         Self {
             reader: JsonReader::with_control(text, &control).with_ignored_string_escapes(),
             text,
             range: 0..0,
             content_numbers: false,
             control,
-            remaining_depth: 128,
+            remaining_depth,
         }
     }
 

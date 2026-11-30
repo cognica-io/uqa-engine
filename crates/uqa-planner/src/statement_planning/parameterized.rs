@@ -38,10 +38,9 @@ pub(super) fn parameterized_access(
         if definition.predicate.is_some() {
             continue;
         }
-        let keys: Vec<uqa_sql::ast::IndexKey> =
-            serde_json::from_str(&index.columns_json).map_err(|error| {
-                SQLError::Internal(format!("decode index columns for costing: {error}"))
-            })?;
+        let keys = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&index.columns_json).map_err(
+            |error| SQLError::Internal(format!("decode index columns for costing: {error}")),
+        )?;
         if let Some(column) = keys.first().and_then(uqa_sql::ast::IndexKey::column) {
             fields.insert(column.to_string());
         }

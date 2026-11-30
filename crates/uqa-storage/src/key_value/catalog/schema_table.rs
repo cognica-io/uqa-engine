@@ -295,7 +295,7 @@ impl KeyValueCatalog {
             }
             rows.push(schema);
         }
-        rows.sort_by(|left, right| left.name().cmp(right.name()));
+        rows.sort_unstable_by(|left, right| left.name().cmp(right.name()));
         Ok(rows)
     }
 

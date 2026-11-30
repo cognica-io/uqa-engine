@@ -90,6 +90,15 @@ impl StoredForeignTable {
     }
 }
 
+pub(super) fn read_schema_uncontrolled(
+    text: &str,
+) -> StorageBackendResult<super::PersistedForeignTableSchema> {
+    let memory = uqa_core::memory::MemoryBudget::new(usize::MAX);
+    let token = CancellationToken::new();
+    let control = StorageReadControl::new(&memory, &token);
+    Ok(schema::read(text, &control, &token)?.into_parts().0)
+}
+
 fn retained<T>(value: Produced<T>) -> Budgeted<T> {
     value
         .into_budgeted()

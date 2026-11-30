@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::BTreeMap;
 use uqa_core::RelationIdentity;
 use uqa_fdw::ColumnType as ForeignColumnType;
@@ -42,7 +42,7 @@ pub struct StoredForeignTable {
     pub option_order: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 struct PersistedForeignTableSchema {
     version: u8,
     #[serde(default)]
@@ -60,13 +60,6 @@ struct PersistedForeignTableSchema {
     dropped_attributes: Vec<uqa_sql::catalog::relation_attributes::DroppedAttribute>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     checks: Vec<TableCheck>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ForeignTableSchemaFormat {
-    Current(PersistedForeignTableSchema),
-    Legacy(Vec<ColumnDef>),
 }
 
 impl StoredForeignTable {
@@ -91,16 +84,8 @@ impl StoredForeignTable {
         options: BTreeMap<String, String>,
         schema_json: &str,
     ) -> StorageBackendResult<(Self, bool)> {
-        let schema = serde_json::from_str::<ForeignTableSchemaFormat>(schema_json)?;
-        let (schema, legacy) = match schema {
-            ForeignTableSchemaFormat::Current(schema) => {
-                let legacy = schema.validate(&name)?;
-                (schema, legacy)
-            }
-            ForeignTableSchemaFormat::Legacy(columns) => {
-                (PersistedForeignTableSchema::legacy(columns), true)
-            }
-        };
+        let schema = input::read_schema_uncontrolled(schema_json)?;
+        let legacy = schema.validate(&name)?;
         let option_order = match schema.option_order {
             Some(order) => order,
             None if legacy => options.keys().cloned().collect(),

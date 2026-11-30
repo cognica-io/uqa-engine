@@ -50,16 +50,17 @@ fn tables(
     for mut table in catalog.load_tables().map_err(storage)? {
         let mut changed = false;
         if !table.columns_json.is_empty() {
-            let mut columns: Vec<ColumnDef> =
-                serde_json::from_str(&table.columns_json).map_err(storage)?;
+            let mut columns =
+                uqa_sql::ast::read_stored_columns_json_uncontrolled(&table.columns_json)?;
             if columns_type_names(&mut columns, resolve)? {
                 table.columns_json = serde_json::to_string(&columns).map_err(storage)?;
                 changed = true;
             }
         }
         if !table.constraints_json.is_empty() {
-            let mut constraints: TableConstraintSet =
-                serde_json::from_str(&table.constraints_json).map_err(storage)?;
+            let mut constraints = uqa_sql::ast::read_stored_table_constraints_json_uncontrolled(
+                &table.constraints_json,
+            )?;
             if constraints_type_names(&mut constraints, resolve)? {
                 table.constraints_json = serde_json::to_string(&constraints).map_err(storage)?;
                 changed = true;
@@ -187,7 +188,7 @@ fn indexes(
 ) -> Result<(), SQLError> {
     for mut row in catalog.load_catalog_indexes().map_err(storage)? {
         let mut changed = false;
-        let mut keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json).map_err(storage)?;
+        let mut keys = IndexKey::read_stored_uncontrolled(&row.columns_json)?;
         let key_changed = expressions_type_names(
             keys.iter_mut().filter_map(|key| match key {
                 IndexKey::Expression(expression) => Some(expression.as_mut()),
@@ -200,8 +201,7 @@ fn indexes(
             changed = true;
         }
         if let Some(json) = &row.definition_json {
-            let mut definition: uqa_sql::catalog::index::IndexDefinition =
-                serde_json::from_str(json).map_err(storage)?;
+            let mut definition = uqa_sql::catalog::index::stored::index_definition(Some(json))?;
             if let Some(predicate) = &mut definition.predicate {
                 if upgrade_stored_expression_type_names(predicate, resolve)? {
                     row.definition_json =
@@ -262,8 +262,8 @@ fn domains(
         .metadata_with_prefix(DOMAIN_RECORD_PREFIX)
         .map_err(storage)?
     {
-        let mut domain: uqa_sql::catalog::domain::StoredDomain =
-            serde_json::from_str(&json).map_err(storage)?;
+        let mut domain =
+            uqa_sql::catalog::domain::StoredDomain::from_stored_schema_json_uncontrolled(&json)?;
         if domain_type_names(&mut domain.definition, resolve)? {
             catalog
                 .set_metadata(&key, &serde_json::to_string(&domain).map_err(storage)?)
@@ -289,9 +289,11 @@ fn domains(
         .values_mut()
         .filter_map(|domain| domain.get_mut("definition"))
     {
-        changed |= typed_json(definition, |definition: &mut CreateDomain| {
-            domain_type_names(definition, resolve)
-        })?;
+        changed |= typed_json(
+            definition,
+            CreateDomain::from_stored_json_uncontrolled,
+            |definition| domain_type_names(definition, resolve),
+        )?;
     }
     if changed {
         catalog
@@ -424,9 +426,11 @@ fn routine_type_names(definition: &mut Json, names: &UserTypeNames) -> Result<bo
                 .get_mut("default")
                 .filter(|default| !default.is_null())
             {
-                changed |= typed_json(default, |default: &mut Expr| {
-                    upgrade_stored_expression_type_names(default, &mut resolve)
-                })?;
+                changed |= typed_json(
+                    default,
+                    Expr::from_stored_query_json_uncontrolled,
+                    |default| upgrade_stored_expression_type_names(default, &mut resolve),
+                )?;
             }
         }
     }
@@ -444,26 +448,33 @@ fn routine_type_names(definition: &mut Json, names: &UserTypeNames) -> Result<bo
         .get_mut("body")
         .and_then(|body| body.get_mut("Statements"))
     {
-        changed |= typed_json(statements, |statements: &mut Vec<Statement>| {
-            let mut changed = false;
-            for statement in statements {
-                changed |= upgrade_stored_statement_type_names(statement, &mut resolve)?;
-            }
-            Ok(changed)
-        })?;
+        changed |= typed_json(
+            statements,
+            Statement::vec_from_stored_json_uncontrolled,
+            |statements| {
+                let mut changed = false;
+                for statement in statements {
+                    changed |= upgrade_stored_statement_type_names(statement, &mut resolve)?;
+                }
+                Ok(changed)
+            },
+        )?;
     }
     Ok(changed)
 }
 
-/// Decode one part of a stored document as `T`, upgrade it, and write it back when it changed.
-fn typed_json<T: serde::de::DeserializeOwned + serde::Serialize>(
+/// Decode one part of a stored document, upgrade it, and write it back when it changed.
+fn typed_json<T: serde::Serialize>(
     value: &mut Json,
+    decode: impl FnOnce(&str) -> Result<T, SQLError>,
     upgrade: impl FnOnce(&mut T) -> Result<bool, SQLError>,
 ) -> Result<bool, SQLError> {
-    let mut typed: T = serde_json::from_value(value.clone()).map_err(storage)?;
+    let encoded = serde_json::to_string(value).map_err(storage)?;
+    let mut typed = decode(&encoded)?;
     if !upgrade(&mut typed)? {
         return Ok(false);
     }
-    *value = serde_json::to_value(&typed).map_err(storage)?;
+    let updated = serde_json::to_string(&typed).map_err(storage)?;
+    *value = serde_json::from_str(&updated).map_err(storage)?;
     Ok(true)
 }

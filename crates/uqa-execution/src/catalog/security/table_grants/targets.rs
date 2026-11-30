@@ -195,7 +195,7 @@ impl TableGrantContext<'_> {
                     kind: relation.kind(),
                 }),
         );
-        targets.sort_by(|left, right| left.relation.cmp(&right.relation));
+        targets.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
         Ok(targets)
     }
 }

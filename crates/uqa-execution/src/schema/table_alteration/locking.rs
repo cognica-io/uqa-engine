@@ -392,7 +392,7 @@ pub(super) fn direct_children<S: Clone + 'static>(
             Ok((oid, name))
         })
         .collect::<Result<Vec<_>, SQLError>>()?;
-    children.sort();
+    children.sort_unstable();
     Ok(children.into_iter().map(|(_, name)| name).collect())
 }
 

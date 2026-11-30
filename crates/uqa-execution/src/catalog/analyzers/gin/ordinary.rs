@@ -22,15 +22,12 @@ struct Ordinary<'a, T> {
     owners: GinAnalyzerOwners,
 }
 
-struct OrdinaryColumns(std::vec::IntoIter<IndexKey>);
+struct OrdinaryColumns(std::vec::IntoIter<String>);
 
 impl Columns for OrdinaryColumns {
     type Column = String;
     fn next(&mut self) -> Option<String> {
-        self.0.find_map(|key| match key {
-            IndexKey::Column(name) => Some(name),
-            IndexKey::Expression(_) => None,
-        })
+        self.0.next()
     }
 }
 
@@ -60,7 +57,7 @@ impl<T: GinAnalyzerTables> Restoration for Ordinary<'_, T> {
     }
     async fn columns(&mut self, text: &str) -> StorageBackendResult<Self::Columns> {
         Ok(OrdinaryColumns(
-            serde_json::from_str::<Vec<IndexKey>>(text)?.into_iter(),
+            IndexKey::read_stored_columns_uncontrolled(text)?.into_iter(),
         ))
     }
     async fn parameter(&mut self, text: &str) -> StorageBackendResult<Self::Parameter> {

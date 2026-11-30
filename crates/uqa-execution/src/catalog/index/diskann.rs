@@ -28,7 +28,8 @@ impl uqa_storage::diskann_index::catalog::DiskANNIndexResolver for DiskANNIndexI
             .and_then(|bytes| bytes.checked_mul(2))
             .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
         let _memory = control.memory().reserve(bytes)?;
-        let definition = uqa_sql::catalog::index::stored::index_definition(Some(definition))?;
+        let definition = uqa_sql::catalog::index::stored::index_definition(Some(definition))
+            .map_err(|error| StorageBackendError::backend("diskann index identity", error))?;
         let identity = definition.catalog.as_ref().ok_or_else(|| {
             StorageBackendError::Other("DiskANN index has no durable catalog identity".into())
         })?;

@@ -298,6 +298,6 @@ pub(super) fn load_single_string_rows(
             Ok((read_str(&key, &mut offset)?, decode_string(value)?))
         })
         .collect::<StorageBackendResult<Vec<_>>>()?;
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     Ok(rows)
 }

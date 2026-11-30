@@ -81,9 +81,9 @@ fn complete_syntax_copy_shares_immutable_window_identity_without_a_json_copy() {
     let crate::Statement::Select(select) = &mut statements[0] else {
         panic!("select");
     };
-    select.windows[0].spec.raw_definition = Some(crate::ast::WindowDefinitionSyntax(Arc::new(
-        serde_json::json!({"order": "x".repeat(4 * 1024 * 1024)}),
-    )));
+    select.windows[0].spec.raw_definition = Some(
+        crate::ast::WindowDefinitionSyntax::test_with_payload_bytes(4 * 1024 * 1024),
+    );
     let original = raw_window(&source);
     let budget = MemoryBudget::new(64 * 1024);
     let token = CancellationToken::new();

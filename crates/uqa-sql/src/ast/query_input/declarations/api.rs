@@ -15,7 +15,15 @@ use uqa_core::{
 };
 
 fn read<T: Stored>(text: &str, values: &Values<'_>) -> Result<Produced<T>, InputError> {
-    let mut input = Input::new(text, values.control());
+    read_at_depth(text, 128, values)
+}
+
+fn read_at_depth<T: Stored>(
+    text: &str,
+    depth: usize,
+    values: &Values<'_>,
+) -> Result<Produced<T>, InputError> {
+    let mut input = Input::with_depth(text, values.control(), depth);
     let token = input.next()?;
     let result: Native<T> = input.stored(token, values)?;
     input.end()?;
@@ -66,16 +74,58 @@ macro_rules! entry {
                     },
                 )?)
             }
+
+            /// Construct native stored syntax without an external allocation or cancellation scope.
+            pub fn from_stored_json_uncontrolled(text: &str) -> Result<Self, SQLError> {
+                Self::from_stored_json_uncontrolled_at_depth(text, 128)
+            }
+
+            pub(crate) fn from_stored_json_uncontrolled_at_depth(
+                text: &str,
+                depth: usize,
+            ) -> Result<Self, SQLError> {
+                let memory = MemoryBudget::new(usize::MAX);
+                let token = CancellationToken::new();
+                Ok(read_at_depth::<Self>(
+                    text,
+                    depth,
+                    &Values {
+                        memory: &memory,
+                        original: &token,
+                        invoking: &token,
+                    },
+                )?
+                .into_parts()
+                .0)
+            }
         }
     };
 }
 entry!(Statement);
 entry!(CreateFunction);
-projected_entry!(crate::ast::CreateDomain);
-projected_entry!(crate::ast::CreateTrigger);
-projected_entry!(crate::ast::CreateRule);
+entry!(crate::ast::CreateDomain);
+entry!(crate::ast::CreateTrigger);
+entry!(crate::ast::CreateRule);
 projected_entry!(crate::ast::ColumnDef);
-projected_entry!(crate::ast::TableCheck);
+entry!(crate::ast::TableCheck);
+
+impl Statement {
+    /// Construct a vector of stored statements without an external allocation or cancellation scope.
+    pub fn vec_from_stored_json_uncontrolled(text: &str) -> Result<Vec<Self>, SQLError> {
+        let memory = MemoryBudget::new(usize::MAX);
+        let token = CancellationToken::new();
+        Ok(read::<Vec<Self>>(
+            text,
+            &Values {
+                memory: &memory,
+                original: &token,
+                invoking: &token,
+            },
+        )?
+        .into_parts()
+        .0)
+    }
+}
 
 impl CreateFunction {
     /// Consume prepared native authority in this declaration's original field order. Its allocations must belong to the supplied control. Nested declarations retain ordinary stored authority semantics.

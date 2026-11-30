@@ -54,7 +54,8 @@ pub(super) fn build(
     if row.index_type.eq_ignore_ascii_case("diskann") {
         return super::super::diskann::build(context.vectors, context.builds, row);
     }
-    let statement = uqa_sql::catalog::index::stored::declaration(row)?;
+    let statement = uqa_sql::catalog::index::stored::declaration(row)
+        .map_err(|error| StorageBackendError::backend("partition index declaration", error))?;
     super::super::creation::build_physical_index(
         context.vectors,
         context.builds,
@@ -72,7 +73,8 @@ pub(super) fn rebind(
     if !row.index_type.eq_ignore_ascii_case("ivf") && !row.index_type.eq_ignore_ascii_case("hnsw") {
         return Ok(());
     }
-    let statement = uqa_sql::catalog::index::stored::declaration(row)?;
+    let statement = uqa_sql::catalog::index::stored::declaration(row)
+        .map_err(|error| StorageBackendError::backend("partition index declaration", error))?;
     let target = uqa_sql::schema::indexes::vectors::resolve_vector_index_columns(
         context.vectors,
         &statement,

@@ -58,7 +58,8 @@ pub fn enforced_keys(
             continue;
         }
         {
-            let index_keys: Vec<IndexKey> = serde_json::from_str(&index.columns_json)?;
+            let index_keys = IndexKey::read_stored_uncontrolled(&index.columns_json)
+                .map_err(|error| StorageBackendError::backend("enforced index keys", error))?;
             keys.push(EnforcedKey {
                 index: Some(index.relation.clone()),
                 index_catalog: definition.catalog,

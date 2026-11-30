@@ -40,6 +40,13 @@ pub fn definition(
     Ok(output)
 }
 
+/// Decode a stored index definition without an external allocation or cancellation scope.
+pub fn definition_uncontrolled(text: Option<&str>) -> Result<IndexDefinition, SQLError> {
+    let memory = MemoryBudget::new(usize::MAX);
+    let token = CancellationToken::new();
+    Ok(definition(text, &memory, &token, &token)?.into_parts().0)
+}
+
 impl<'a> Input<'a, '_> {
     fn index_definition(
         &mut self,

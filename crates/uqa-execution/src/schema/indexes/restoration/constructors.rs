@@ -17,7 +17,9 @@ pub fn restore_constructors(
 ) -> StorageBackendResult<()> {
     let mut updates = Vec::new();
     for row in &restored.rows {
-        let mut keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+        let mut keys = IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(|error| {
+            uqa_storage::StorageBackendError::backend("index constructors", error)
+        })?;
         let mut definition = crate::catalog::index::index_definition(row)?;
         let mut changed = false;
         for (expression, predicate) in keys

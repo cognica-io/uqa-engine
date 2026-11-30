@@ -44,9 +44,10 @@ pub(super) fn read(
     roles: &RoleDefinitions,
     allow_migration: bool,
 ) -> StorageBackendResult<(DomainRegistry, bool)> {
-    let value = catalog
-        .get_metadata(DOMAINS_METADATA_KEY)?
-        .map(|json| serde_json::from_str::<serde_json::Value>(&json))
+    let raw_json = catalog.get_metadata(DOMAINS_METADATA_KEY)?;
+    let value = raw_json
+        .as_deref()
+        .map(serde_json::from_str::<serde_json::Value>)
         .transpose()?;
     let version = value
         .as_ref()
@@ -63,8 +64,10 @@ pub(super) fn read(
         let mut registry = DomainRegistry::new();
         for (record, json) in catalog.metadata_with_prefix(PREFIX)? {
             let name = record.strip_prefix(PREFIX).expect("domain record prefix");
+            let domain = StoredDomain::from_stored_schema_json_uncontrolled(&json)
+                .map_err(crate::catalog::type_records::input::decode_error)?;
             registry
-                .insert(name.to_owned(), serde_json::from_str(&json)?)
+                .insert(name.to_owned(), domain)
                 .map_err(|error| StorageBackendError::backend("domain definition", error))?;
         }
         validate_oids(catalog, &registry)?;
@@ -86,7 +89,11 @@ pub(super) fn read(
         .as_ref()
         .is_some_and(|value| value.get("domain_catalog_format").is_some())
     {
-        let stored: Aggregate = serde_json::from_value(value.expect("legacy aggregate"))?;
+        let stored: Aggregate = serde_json::from_str(
+            raw_json
+                .as_deref()
+                .expect("domain aggregate metadata string"),
+        )?;
         if stored.domain_catalog_format != 1 {
             return Err(StorageBackendError::Other(format!(
                 "unsupported domain catalog format {}",
@@ -95,8 +102,9 @@ pub(super) fn read(
         }
         return Ok((stored.domains, false));
     }
-    let legacy: BTreeMap<String, StoredDomain<String>> = value
-        .map(serde_json::from_value)
+    let legacy: BTreeMap<String, StoredDomain<String>> = raw_json
+        .as_deref()
+        .map(serde_json::from_str)
         .transpose()?
         .unwrap_or_default();
     let mut registry = DomainRegistry::new();

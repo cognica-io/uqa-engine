@@ -220,7 +220,8 @@ impl Engine {
         )?;
         *self.durable.catalog_indexes.write() = rows.catalog().clone();
         for row in rows.iter() {
-            let keys: Vec<uqa_sql::ast::IndexKey> = serde_json::from_str(&row.columns_json)?;
+            let keys = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)
+                .map_err(|error| StorageBackendError::backend("open index columns", error))?;
             let columns = keys
                 .iter()
                 .filter_map(uqa_sql::ast::IndexKey::column)

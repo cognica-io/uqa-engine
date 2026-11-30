@@ -81,7 +81,7 @@ pub(crate) fn catalog_index_relations(
                 .map(|depth| (depth, index.relation.clone()))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    order.sort();
+    order.sort_unstable();
     let mut pending = roots
         .into_iter()
         .map(|index| (index.relation.clone(), index))

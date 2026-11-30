@@ -228,6 +228,12 @@ pub(crate) async fn retire_entries(
     Ok(())
 }
 
+#[cold]
+#[inline(never)]
+fn unexpected_inline_suspend() -> ! {
+    unreachable!("inline catalog work never suspends")
+}
+
 pub(crate) fn inline<F: Future>(future: F) -> F::Output {
     let mut future = std::pin::pin!(future);
     match future
@@ -235,7 +241,7 @@ pub(crate) fn inline<F: Future>(future: F) -> F::Output {
         .poll(&mut Context::from_waker(Waker::noop()))
     {
         Poll::Ready(value) => value,
-        Poll::Pending => unreachable!("inline catalog work never suspends"),
+        Poll::Pending => unexpected_inline_suspend(),
     }
 }
 

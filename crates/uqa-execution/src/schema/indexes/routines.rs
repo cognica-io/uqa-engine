@@ -35,7 +35,8 @@ pub fn rewrite_index_routine_identity(
     let rows = context.registry.routine_index_rows();
     for row in rows.values() {
         let mut definition = index_definition(row)?;
-        let mut keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+        let mut keys = IndexKey::read_stored_uncontrolled(&row.columns_json)
+            .map_err(|error| StorageBackendError::backend("index routine keys", error))?;
         if analysis::rewrite_index_routine_references(&mut keys, &mut definition, target, name)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?
         {
