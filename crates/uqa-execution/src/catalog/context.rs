@@ -75,6 +75,12 @@ impl CatalogContext<'_> {
     pub fn table_doc_count(&self, name: &str) -> Result<u64, SQLError> {
         self.counts.table_doc_count(name)
     }
+    pub fn table_column_statistics(
+        &self,
+        name: &str,
+    ) -> Result<Vec<super::services::CatalogColumnStatistic>, SQLError> {
+        self.counts.table_column_statistics(name)
+    }
     pub fn resolve_bound_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError> {
         let mut resolution = self.session.relation_name_resolution();
         resolution.set_lookup_mode(RelationLookupMode::Bound);

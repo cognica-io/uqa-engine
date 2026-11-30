@@ -14,6 +14,12 @@ pub const RELATION_CLASS: u32 = 1259;
 pub const TYPE_CLASS: u32 = 1247;
 /// `pg_proc`.
 pub const PROCEDURE_CLASS: u32 = 1255;
+/// `pg_aggregate`.
+pub const AGGREGATE_CLASS: u32 = 2600;
+/// `pg_statistic`.
+pub const STATISTIC_CLASS: u32 = 2619;
+/// `pg_init_privs`.
+pub const INIT_PRIVS_CLASS: u32 = 3394;
 /// `pg_cast`.
 pub const CAST_CLASS: u32 = 2605;
 pub const OPCLASS_CLASS: u32 = 2616;

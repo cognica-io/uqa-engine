@@ -35,6 +35,7 @@ catalog_cases! {
     pg_catalog_pg_type: ("pg_catalog.pg_type", "pg_catalog.pg_type"),
     pg_catalog_pg_attribute: ("pg_catalog.pg_attribute", "pg_catalog.pg_attribute"),
     pg_catalog_pg_proc: ("pg_catalog.pg_proc", "pg_catalog.pg_proc"),
+    pg_catalog_pg_aggregate: ("pg_catalog.pg_aggregate", "pg_catalog.pg_aggregate"),
     pg_catalog_pg_class: ("pg_catalog.pg_class", "pg_catalog.pg_class"),
     pg_catalog_pg_authid: ("pg_catalog.pg_authid", "pg_catalog.pg_authid"),
     pg_catalog_pg_auth_members: ("pg_catalog.pg_auth_members", "pg_catalog.pg_auth_members"),
@@ -44,11 +45,14 @@ catalog_cases! {
     pg_catalog_pg_constraint: ("pg_catalog.pg_constraint", "pg_catalog.pg_constraint"),
     pg_catalog_pg_depend: ("pg_catalog.pg_depend", "pg_catalog.pg_depend"),
     pg_catalog_pg_description: ("pg_catalog.pg_description", "pg_catalog.pg_description"),
+    pg_catalog_pg_extension: ("pg_catalog.pg_extension", "pg_catalog.pg_extension"),
     pg_catalog_pg_index: ("pg_catalog.pg_index", "pg_catalog.pg_index"),
     pg_catalog_pg_inherits: ("pg_catalog.pg_inherits", "pg_catalog.pg_inherits"),
+    pg_catalog_pg_init_privs: ("pg_catalog.pg_init_privs", "pg_catalog.pg_init_privs"),
     pg_catalog_pg_language: ("pg_catalog.pg_language", "pg_catalog.pg_language"),
     pg_catalog_pg_namespace: ("pg_catalog.pg_namespace", "pg_catalog.pg_namespace"),
     pg_catalog_pg_rewrite: ("pg_catalog.pg_rewrite", "pg_catalog.pg_rewrite"),
+    pg_catalog_pg_statistic: ("pg_catalog.pg_statistic", "pg_catalog.pg_statistic"),
     pg_catalog_pg_trigger: ("pg_catalog.pg_trigger", "pg_catalog.pg_trigger"),
     pg_catalog_pg_db_role_setting: ("pg_catalog.pg_db_role_setting", "pg_catalog.pg_db_role_setting"),
     pg_catalog_pg_partitioned_table: ("pg_catalog.pg_partitioned_table", "pg_catalog.pg_partitioned_table"),
@@ -57,6 +61,10 @@ catalog_cases! {
     pg_catalog_pg_roles: ("pg_catalog.pg_roles", "pg_catalog.pg_authid,pg_catalog.pg_db_role_setting,pg_catalog.pg_roles"),
     pg_catalog_pg_shadow: ("pg_catalog.pg_shadow", "pg_catalog.pg_authid,pg_catalog.pg_db_role_setting,pg_catalog.pg_shadow"),
     pg_catalog_pg_user: ("pg_catalog.pg_user", "pg_catalog.pg_authid,pg_catalog.pg_db_role_setting,pg_catalog.pg_shadow,pg_catalog.pg_user"),
+    pg_catalog_pg_group: ("pg_catalog.pg_group", "pg_catalog.pg_auth_members,pg_catalog.pg_authid,pg_catalog.pg_group"),
+    pg_catalog_pg_available_extensions: ("pg_catalog.pg_available_extensions", "pg_catalog.pg_available_extensions,pg_catalog.pg_extension"),
+    pg_catalog_pg_available_extension_versions: ("pg_catalog.pg_available_extension_versions", "pg_catalog.pg_available_extension_versions,pg_catalog.pg_extension"),
+    pg_catalog_pg_stats: ("pg_catalog.pg_stats", "pg_catalog.pg_attribute,pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_statistic,pg_catalog.pg_stats"),
     pg_catalog_pg_rules: ("pg_catalog.pg_rules", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_rewrite,pg_catalog.pg_rules"),
     pg_catalog_pg_views: ("pg_catalog.pg_views", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_views"),
     pg_catalog_pg_tables: ("pg_catalog.pg_tables", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_tables,pg_catalog.pg_tablespace"),
@@ -140,7 +148,10 @@ fn system_lock_privileges_distinguish_public_views_from_private_role_sources() {
             let query = format!("LOCK {name} IN {mode} MODE");
             if *name == "pg_catalog.pg_settings"
                 || (mode == "ACCESS SHARE"
-                    && !matches!(*name, "pg_catalog.pg_authid" | "pg_catalog.pg_shadow"))
+                    && !matches!(
+                        *name,
+                        "pg_catalog.pg_authid" | "pg_catalog.pg_shadow" | "pg_catalog.pg_statistic"
+                    ))
             {
                 sql(&engine, &query);
             } else {

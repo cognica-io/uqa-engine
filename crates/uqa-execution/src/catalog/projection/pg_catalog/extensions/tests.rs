@@ -117,3 +117,31 @@ fn bundled_extension_membership_and_description_match_postgresql() {
         None
     );
 }
+
+#[test]
+fn available_extension_views_match_bundled_plpgsql_metadata() {
+    let catalog = empty_catalog();
+    assert_eq!(
+        build_pg_available_extensions(&catalog),
+        vec![row([
+            ("name", Value::Str("plpgsql".into())),
+            ("default_version", Value::Str("1.0".into())),
+            ("installed_version", Value::Str("1.0".into())),
+            ("comment", Value::Str("PL/pgSQL procedural language".into())),
+        ])]
+    );
+    assert_eq!(
+        build_pg_available_extension_versions(&catalog),
+        vec![row([
+            ("name", Value::Str("plpgsql".into())),
+            ("version", Value::Str("1.0".into())),
+            ("installed", Value::Bool(true)),
+            ("superuser", Value::Bool(true)),
+            ("trusted", Value::Bool(true)),
+            ("relocatable", Value::Bool(false)),
+            ("schema", Value::Str("pg_catalog".into())),
+            ("requires", Value::Null),
+            ("comment", Value::Str("PL/pgSQL procedural language".into())),
+        ])]
+    );
+}

@@ -6,6 +6,7 @@
 
 //! Virtual `pg_catalog` relation builders.
 
+pub(super) mod aggregates;
 mod attributes;
 pub(super) mod casts;
 mod composites;
@@ -16,6 +17,7 @@ pub(super) mod descriptors;
 mod extensions;
 pub(crate) mod foreign;
 mod indexes;
+pub(super) mod init_privs;
 pub(in crate::catalog) use indexes::IndexRelations;
 pub(crate) use indexes::{
     catalog_index_by_name, catalog_index_by_oid, catalog_index_for_constraint,
@@ -26,6 +28,7 @@ mod relations;
 mod roles;
 mod row_types;
 mod sequences;
+pub(super) mod statistics;
 mod types;
 pub use attributes::{
     attrdef_catalog_oid, attribute_default_oids, build_pg_attrdef, build_pg_attribute,
@@ -36,8 +39,10 @@ pub use constraints::build_pg_constraint;
 pub(crate) use constraints::build_requested_pg_constraint;
 pub(crate) use constraints::visit_table_constraint_tuples;
 pub(crate) use constraints::{constraint_index_oid, constraint_parent_oid, constraint_row_oid};
-pub use extensions::build_pg_extension;
 pub(super) use extensions::extension_class_row;
+pub use extensions::{
+    build_pg_available_extension_versions, build_pg_available_extensions, build_pg_extension,
+};
 pub(crate) use indexes::legacy::catalog_index_relations as legacy_index_relations;
 pub use indexes::{
     build_pg_index, build_pg_indexes, catalog_index_relations, index_access_method_oid,
@@ -51,7 +56,8 @@ pub use relations::{
     table_rowtype_oid_from,
 };
 pub use roles::{
-    build_pg_auth_members, build_pg_authid, build_pg_roles, build_pg_shadow, build_pg_user,
+    build_pg_auth_members, build_pg_authid, build_pg_group, build_pg_roles, build_pg_shadow,
+    build_pg_user,
 };
 pub use sequences::build_pg_sequences;
 pub use types::build_pg_range_with_catalog;

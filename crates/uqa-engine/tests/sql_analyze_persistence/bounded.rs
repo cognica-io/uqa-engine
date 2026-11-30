@@ -25,17 +25,18 @@ fn explicit_analyze_bounds_exact_population_and_publishes_complete_statistics() 
     assert_eq!(value.min_value, Some(Value::Int(1)));
     assert_eq!(value.max_value, Some(Value::Int(32_768)));
     let mut histogram = vec![Value::Int(1)];
-    histogram.extend((1..100).map(|bucket| Value::Int(bucket * 32_768 / 100 + 1)));
+    histogram.extend((1..100).map(|bucket| Value::Int(bucket * (32_768 - 1) / 100 + 1)));
     histogram.push(Value::Int(32_768));
     assert_eq!(value.histogram, histogram);
     assert!(value.mcv_values.is_empty());
     let category = &statistics["category"];
     assert_eq!(category.distinct_count, 2);
     assert_eq!(category.row_count, 32_768);
+    assert_eq!(category.avg_width, Some(6));
+    assert!(category.histogram.is_empty());
     assert_eq!(
-        category.histogram,
+        category.mcv_values,
         vec![Value::Str("common".into()), Value::Str("rare".into())]
     );
-    assert_eq!(category.mcv_values, vec![Value::Str("common".into())]);
-    assert_eq!(category.mcv_frequencies, vec![0.75]);
+    assert_eq!(category.mcv_frequencies, vec![0.75, 0.25]);
 }
