@@ -50,8 +50,7 @@ impl HttpEngine {
             return Err(HttpEngineError::InvalidCredential);
         }
         let base_url = parse_base_url(base_url)?;
-        crate::ensure_tls_provider();
-        let http = Client::builder()
+        let http = crate::apply_tls_config(Client::builder())
             .no_proxy()
             .connect_timeout(Duration::from_secs(10))
             .redirect(reqwest::redirect::Policy::none())
@@ -439,5 +438,15 @@ mod tests {
         let debug = format!("{client:?}");
         assert!(!debug.contains("127.0.0.1"));
         assert!(!debug.contains(credential));
+    }
+
+    #[test]
+    fn https_client_uses_per_client_tls_without_installing_global_provider() {
+        let client = HttpEngine::new(
+            "https://example.com/",
+            SecretString::from("uqa_db_test-secret"),
+        );
+        assert!(client.is_ok());
+        assert!(rustls::crypto::CryptoProvider::get_default().is_none());
     }
 }

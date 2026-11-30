@@ -40,6 +40,21 @@ pub use sql_stream::SQLStream;
 pub use sql_stream_frame::SQLStreamFrame;
 pub use uqa_sql::{AsyncSQLEngine, SQLParam, SQLResult};
 
-pub(crate) fn ensure_tls_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+pub(crate) fn apply_tls_config(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| std::sync::Arc::new(rustls::crypto::ring::default_provider()));
+    let tls = rustls_platform_verifier::Verifier::new(provider.clone()).and_then(|verifier| {
+        let mut config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()?
+            .dangerous()
+            .with_custom_certificate_verifier(std::sync::Arc::new(verifier))
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(config)
+    });
+    match tls {
+        Ok(config) => builder.tls_backend_preconfigured(config),
+        Err(_) => builder.tls_backend_preconfigured(()),
+    }
 }

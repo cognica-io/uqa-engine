@@ -10068,6 +10068,8 @@ impl crate::protobuf_oneof::ClearLocations for ArrayExpr {
     fn clear_locations(&mut self) {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.xpr);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.elements);
+        self.list_start = 0;
+        self.list_end = 0;
         self.location = 0;
     }
 }
@@ -10337,6 +10339,8 @@ impl crate::protobuf_oneof::ClearLocations for AExpr {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.name);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.lexpr);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.rexpr);
+        self.rexpr_list_start = 0;
+        self.rexpr_list_end = 0;
         self.location = 0;
     }
 }
@@ -10387,6 +10391,8 @@ impl crate::protobuf_oneof::ClearLocations for AIndirection {
 impl crate::protobuf_oneof::ClearLocations for AArrayExpr {
     fn clear_locations(&mut self) {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.elements);
+        self.list_start = 0;
+        self.list_end = 0;
         self.location = 0;
     }
 }
@@ -10539,6 +10545,7 @@ impl crate::protobuf_oneof::ClearLocations for RangeTblEntry {
     fn clear_locations(&mut self) {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.alias);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.eref);
+        crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.tablesample);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.subquery);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.joinaliasvars);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.joinleftcols);
@@ -10691,6 +10698,7 @@ impl crate::protobuf_oneof::ClearLocations for JsonFuncExpr {
 impl crate::protobuf_oneof::ClearLocations for JsonTablePathSpec {
     fn clear_locations(&mut self) {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.string);
+        self.name_location = 0;
         self.location = 0;
     }
 }
@@ -10776,11 +10784,13 @@ impl crate::protobuf_oneof::ClearLocations for JsonAggConstructor {
 }
 impl crate::protobuf_oneof::ClearLocations for JsonObjectAgg {
     fn clear_locations(&mut self) {
+        crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.constructor);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.arg);
     }
 }
 impl crate::protobuf_oneof::ClearLocations for JsonArrayAgg {
     fn clear_locations(&mut self) {
+        crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.constructor);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.arg);
     }
 }
@@ -10796,6 +10806,7 @@ impl crate::protobuf_oneof::ClearLocations for InsertStmt {
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.relation);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.cols);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.select_stmt);
+        crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.on_conflict_clause);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.returning_clause);
         crate::protobuf_oneof::ClearLocations::clear_locations(&mut self.with_clause);
     }

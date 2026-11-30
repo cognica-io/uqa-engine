@@ -44,8 +44,7 @@ impl Connection {
         options: HttpNotificationOptions,
     ) -> Result<Self, Error> {
         let body = request.encode().map_err(Error::protocol)?;
-        crate::ensure_tls_provider();
-        let builder = Client::builder()
+        let builder = crate::apply_tls_config(Client::builder())
             .no_proxy()
             .http1_only()
             .redirect(reqwest::redirect::Policy::none())
