@@ -277,6 +277,7 @@ pub enum NodeRef<'a> {
 
 impl<'a> NodeRef<'a> {
     // TODO: `deparseStmt` in pg_query_deparse.c panics on unexpected nodes. instead, return a Rust error
+    #[cfg(feature = "deparse")]
     pub fn deparse(&self) -> Result<String> {
         crate::deparse(&protobuf::ParseResult {
             version: crate::bindings::PG_VERSION_NUM as i32,

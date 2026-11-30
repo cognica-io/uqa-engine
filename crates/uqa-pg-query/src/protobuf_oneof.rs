@@ -1,5 +1,31 @@
 //! Keep each message variant's decode temporaries in its own construction frame.
 
+pub(crate) trait ClearLocations {
+    fn clear_locations(&mut self);
+}
+
+impl<T: ClearLocations> ClearLocations for Option<T> {
+    fn clear_locations(&mut self) {
+        if let Some(value) = self {
+            value.clear_locations();
+        }
+    }
+}
+
+impl<T: ClearLocations> ClearLocations for Vec<T> {
+    fn clear_locations(&mut self) {
+        for value in self {
+            value.clear_locations();
+        }
+    }
+}
+
+impl<T: ClearLocations> ClearLocations for Box<T> {
+    fn clear_locations(&mut self) {
+        (**self).clear_locations();
+    }
+}
+
 pub(crate) const fn message_tag(text: &str) -> u32 {
     let bytes = text.as_bytes();
     assert!(!bytes.is_empty());

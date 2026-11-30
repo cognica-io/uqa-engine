@@ -1,5 +1,6 @@
 use crate::*;
 
+#[cfg(feature = "deparse")]
 impl Node {
     pub fn deparse(&self) -> Result<String> {
         crate::deparse(&protobuf::ParseResult {
