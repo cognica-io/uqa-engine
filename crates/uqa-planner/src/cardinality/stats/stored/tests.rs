@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use uqa_core::memory::MemoryError;
+use uqa_core::{memory::MemoryError, Value};
 
 fn row() -> StoredColumnStats<'static> {
     StoredColumnStats {
@@ -475,4 +475,191 @@ fn statistical_value_sizing_admits_formatting_and_preserves_resource_errors() {
         );
         assert_eq!(memory.used(), 0, "limit {limit}");
     }
+}
+
+#[test]
+fn stored_mcv_frequencies_rejects_object_payloads_and_requires_plain_arrays() {
+    let input = StoredColumnStats {
+        mcv_frequencies_json: r#"{"f":[0.5],"w":4}"#,
+        ..row()
+    };
+    assert!(input.decode().is_err());
+    let memory = MemoryBudget::new(1024 * 1024);
+    let token = CancellationToken::new();
+    assert!(input.decode_with_control(&memory, &token, &token).is_err());
+    assert_eq!(memory.used(), 0);
+}
+
+fn assert_extended_equal(actual: &ColumnStats, expected: &ColumnStats) {
+    equal(actual, expected);
+    assert_eq!(
+        actual.distribution_row_count,
+        expected.distribution_row_count
+    );
+    assert_eq!(actual.avg_width, expected.avg_width);
+    assert_eq!(actual.inherited, expected.inherited);
+    assert_eq!(actual.pg_stadistinct, expected.pg_stadistinct);
+    let actual_local = actual.local_stats.as_deref().expect("local population");
+    let expected_local = expected.local_stats.as_deref().unwrap();
+    equal(actual_local, expected_local);
+    assert_eq!(actual_local.avg_width, expected_local.avg_width);
+    assert_eq!(actual_local.inherited, expected_local.inherited);
+    assert_eq!(actual_local.pg_stadistinct, expected_local.pg_stadistinct);
+}
+
+#[test]
+fn decoupled_table_extensions_round_trip_and_ignore_unknown_keys_and_stale_objects() {
+    let object_id = [0x42; 16];
+    let local = ColumnStats {
+        distinct_count: 2,
+        null_count: 0,
+        row_count: 2,
+        avg_width: Some(4),
+        inherited: Some(false),
+        pg_stadistinct: Some(-1.0),
+        min_value: Some(Value::Int(1)),
+        max_value: Some(Value::Int(2)),
+        histogram: vec![Value::Int(1), Value::Int(2)],
+        ..ColumnStats::default()
+    };
+    let stats = ColumnStats {
+        distinct_count: 5,
+        null_count: 1,
+        row_count: 0,
+        distribution_row_count: Some(6),
+        avg_width: Some(12),
+        inherited: Some(true),
+        pg_stadistinct: Some(-0.833_333_3),
+        min_value: Some(Value::Int(1)),
+        max_value: Some(Value::Int(30)),
+        histogram: vec![Value::Int(2), Value::Int(10), Value::Int(30)],
+        mcv_values: vec![Value::Int(1)],
+        mcv_frequencies: vec![2.0 / 6.0],
+        local_stats: Some(Box::new(local)),
+    };
+    let collection: ColumnStatistics = [("id".into(), stats.clone())].into_iter().collect();
+    let ext_json = encode_table_extensions(object_id, &collection)
+        .unwrap()
+        .expect("extended payload");
+
+    let histogram_json = serde_json::to_string(&stats.histogram).unwrap();
+    let mcv_values_json = serde_json::to_string(&stats.mcv_values).unwrap();
+    let mcv_frequencies_json = serde_json::to_string(&stats.mcv_frequencies).unwrap();
+    assert!(mcv_frequencies_json.starts_with('['));
+    let min_json = serde_json::to_string(stats.min_value.as_ref().unwrap()).unwrap();
+    let max_json = serde_json::to_string(stats.max_value.as_ref().unwrap()).unwrap();
+    let input = StoredColumnStats {
+        column_name: "id",
+        distinct_count: 5,
+        null_count: 1,
+        min_value: Some(&min_json),
+        max_value: Some(&max_json),
+        row_count: 0,
+        histogram_json: &histogram_json,
+        mcv_values_json: &mcv_values_json,
+        mcv_frequencies_json: &mcv_frequencies_json,
+    };
+
+    let mut parsed: serde_json::Value = serde_json::from_str(&ext_json).unwrap();
+    parsed["future_table_field"] = serde_json::json!({"nested": [1, 2, 3]});
+    parsed["columns"]["id"]["future_slot"] = serde_json::json!([0.1, 0.2]);
+    parsed["columns"]["id"]["l"]["future_local"] = serde_json::json!("ignored");
+    parsed["columns"]["dropped_col"] = serde_json::json!({"w": 8});
+    let extended_with_future = serde_json::to_string(&parsed).unwrap();
+
+    let mut ordinary_map =
+        std::collections::BTreeMap::from([("id".into(), input.decode().unwrap())]);
+    apply_table_extensions_ordinary(&mut ordinary_map, object_id, &extended_with_future).unwrap();
+    assert_extended_equal(&ordinary_map["id"], &stats);
+
+    let mut stale_map = std::collections::BTreeMap::from([("id".into(), input.decode().unwrap())]);
+    apply_table_extensions_ordinary(&mut stale_map, [0x99; 16], &extended_with_future).unwrap();
+    assert_eq!(stale_map["id"].avg_width, None);
+    assert!(stale_map["id"].local_stats.is_none());
+
+    let memory = MemoryBudget::new(1024 * 1024);
+    let token = CancellationToken::new();
+    let mut controlled = StoredColumnStatistics::new(&memory, &token, &token);
+    controlled.insert(input).unwrap();
+    controlled
+        .apply_extensions(object_id, &extended_with_future)
+        .unwrap();
+    let published = controlled.finish().unwrap();
+    assert_extended_equal(&published["id"], &stats);
+    let capture_budget = MemoryBudget::new(1024 * 1024);
+    let held = published
+        .capture_with_control(&ProductionControl::new(&capture_budget, &token, &token))
+        .unwrap();
+    assert!(capture_budget.used() > 0);
+    drop((held, published));
+    assert_eq!(capture_budget.used(), 0);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn decoupled_table_extensions_ddl_rename_and_remove_preserve_unknown_keys() {
+    let object_id = [0x42; 16];
+    let collection: ColumnStatistics = [(
+        "id".into(),
+        ColumnStats {
+            avg_width: Some(4),
+            inherited: Some(false),
+            ..ColumnStats::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+    let ext_json = encode_table_extensions(object_id, &collection)
+        .unwrap()
+        .expect("extended payload");
+    let ExtensionsEdit::Updated(renamed) =
+        rename_column_in_extensions(&ext_json, object_id, "id", "pk").unwrap()
+    else {
+        panic!("expected updated extensions after rename");
+    };
+    assert!(renamed.contains("\"pk\""));
+    assert!(!renamed.contains("\"id\""));
+    assert_eq!(
+        remove_column_in_extensions(&renamed, object_id, "pk").unwrap(),
+        ExtensionsEdit::Delete
+    );
+    assert_eq!(
+        remove_column_in_extensions(&ext_json, [0x99; 16], "id").unwrap(),
+        ExtensionsEdit::Delete
+    );
+}
+
+#[test]
+fn extensions_escaped_key_decoding_is_charged_to_production_control() {
+    let huge_key = format!("{}\\u0061", "k".repeat(256 * 1024));
+    let ext_json = format!(
+        r#"{{"object_id":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"columns":{{"id":{{"{huge_key}":1}}}}}}"#
+    );
+    let memory = MemoryBudget::new(8192);
+    let token = CancellationToken::new();
+    let mut controlled = StoredColumnStatistics::new(&memory, &token, &token);
+    controlled
+        .insert(StoredColumnStats {
+            column_name: "id",
+            distinct_count: 1,
+            null_count: 0,
+            min_value: None,
+            max_value: None,
+            row_count: 2,
+            histogram_json: "[]",
+            mcv_values_json: "[1]",
+            mcv_frequencies_json: "[0.5]",
+        })
+        .unwrap();
+    let error = controlled.apply_extensions([1; 16], &ext_json).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            StoredColumnStatsError::Resource(ValueRetentionError::Memory(
+                MemoryError::Limit { .. }
+            )) | StoredColumnStatsError::Input(JsonReadError::Memory(MemoryError::Limit { .. }))
+        ),
+        "unexpected error: {error}"
+    );
+    assert_eq!(memory.used(), 0);
 }

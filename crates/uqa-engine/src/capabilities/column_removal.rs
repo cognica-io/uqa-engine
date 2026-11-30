@@ -151,6 +151,12 @@ impl ColumnDropTable for ColumnDropBinding<'_> {
     fn persist_drop(&self, table: &str, column: &str) -> StorageBackendResult<()> {
         if let Some(catalog) = self.engine.storage.catalog.as_ref() {
             catalog.drop_column_data(table, column)?;
+            Engine::drop_column_stats_extensions(
+                catalog.as_ref(),
+                table,
+                self.state.object_id(),
+                column,
+            )?;
         }
         self.engine.try_save_table_schema(table, &self.state)
     }

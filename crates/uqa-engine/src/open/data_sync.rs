@@ -233,7 +233,11 @@ impl Engine {
             // mutation hooks already invalidate statistics; an epoch refresh
             // must not invalidate freshly collected ANALYZE results again.
             if let Some(catalog) = self.storage.catalog.as_ref().filter(|_| !temporary) {
-                let stats = Self::load_column_stats_from_catalog(catalog.as_ref(), &name)?;
+                let stats = Self::load_column_stats_from_catalog(
+                    catalog.as_ref(),
+                    &name,
+                    table.object_id(),
+                )?;
                 let stats_dirty = (stats.is_empty() && !table.columns.read().is_empty())
                     || crate::statistics::MaintenanceState::load_for(
                         catalog.as_ref(),

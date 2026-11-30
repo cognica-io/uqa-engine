@@ -37,7 +37,7 @@ mod settings;
 pub(crate) use settings::restore_runtime_parameter;
 mod views;
 
-use analyze_helpers::{build_histogram, build_mcv, collect_analyze_values, distinct_count};
+use analyze_helpers::collect_analyze_values;
 
 #[cfg(test)]
 use uqa_sql::binding::view_dependencies::sequence_function_reference_mut;

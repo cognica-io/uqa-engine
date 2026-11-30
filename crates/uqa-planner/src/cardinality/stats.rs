@@ -118,15 +118,30 @@ pub struct ColumnStats {
     pub min_value: Option<Value>,
     pub max_value: Option<Value>,
     pub row_count: u64,
-    /// Equi-depth histogram bucket boundaries, sorted ascending.
+    /// Sample population row count for a preserved prior distribution when `row_count == 0` after an empty-sample `ANALYZE`.
+    pub distribution_row_count: Option<u64>,
+    /// Non-null population average storage width in bytes (`pg_statistic.stawidth`), when collected by `ANALYZE`.
+    pub avg_width: Option<i32>,
+    /// Population provenance (`Some(true)` = inheritance/partition tree, `Some(false)` = local table only, `None` = legacy/unknown provenance).
+    pub inherited: Option<bool>,
+    /// `PostgreSQL` 18 `stadistinct` estimate computed from the analyzed sample and estimated population size (`pg_statistic.stadistinct`).
+    pub pg_stadistinct: Option<f32>,
+    /// Equi-depth histogram bucket boundaries over the non-MCV residual population, sorted ascending.
     /// `b+1` boundaries describe `b` buckets.
     pub histogram: Vec<Value>,
     /// Most-common values, descending by frequency.
     pub mcv_values: Vec<Value>,
     pub mcv_frequencies: Vec<f64>,
+    /// Local-only (`stainherit = false`) statistics for an ordinary inheritance parent whose primary distribution is `inherited = true`.
+    pub local_stats: Option<Box<ColumnStats>>,
 }
 
 impl ColumnStats {
+    /// Row count of the population represented by this distribution (`distribution_row_count` when preserving a prior distribution after an empty sample, otherwise `row_count`).
+    pub fn effective_distribution_row_count(&self) -> u64 {
+        self.distribution_row_count.unwrap_or(self.row_count)
+    }
+
     /// Default selectivity of an equality predicate over this column.
     pub fn equality_selectivity(&self) -> f64 {
         self.non_null_fraction() / self.distinct_count.max(1) as f64

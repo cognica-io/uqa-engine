@@ -12,12 +12,18 @@ use uqa_core::{
     memory::{
         Budgeted, MemoryBudget, MemoryReservation, Produced, ProductionControl, ProductionVec,
     },
-    CancellationToken, Value, ValueRetentionError,
+    CancellationToken, ValueRetentionError,
 };
 use uqa_sql::SQLError;
 
+mod extensions;
 mod input;
 pub mod limits;
+pub use extensions::{
+    apply_table_extensions_ordinary, encode_table_extensions, extensions_metadata_key,
+    remove_column_in_extensions, rename_column_in_extensions, ExtensionsEdit,
+    EXTENSIONS_METADATA_PREFIX,
+};
 use input::Decoder;
 #[cfg(test)]
 mod tests;
@@ -203,6 +209,24 @@ impl StoredColumnStatistics {
             invoking: &input.invoking,
         })?;
         input.columns.insert(row.column_name, stats)?;
+        self.input = Some(input);
+        Ok(())
+    }
+
+    /// Merge decoupled per-table extended statistics metadata onto the accumulated rows under the same memory and cancellation allowance.
+    pub fn apply_extensions(&mut self, object_id: [u8; 16], json: &str) -> Result<()> {
+        let mut input = self.input.take().ok_or(StoredColumnStatsError::Finished)?;
+        let decoder = Decoder::Controlled {
+            memory: &input.memory,
+            original: &input.original,
+            invoking: &input.invoking,
+        };
+        extensions::apply_table_extensions_controlled(
+            &mut input.columns,
+            object_id,
+            json,
+            decoder,
+        )?;
         self.input = Some(input);
         Ok(())
     }

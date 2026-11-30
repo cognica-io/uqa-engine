@@ -17,7 +17,8 @@ use std::{
 struct Fixture {
     tables: RefCell<Vec<AnalyzeTarget>>,
     changes: RefCell<VecDeque<Option<Vec<AnalyzeTarget>>>>,
-    children: Vec<String>,
+    children: RefCell<Vec<String>>,
+    descendant_changes: RefCell<VecDeque<Vec<String>>>,
     acquired: RefCell<Vec<(String, RelationLockMode)>>,
     notices: RefCell<Vec<uqa_sql::SQLNotice>>,
     authorized: RefCell<Vec<String>>,
@@ -63,7 +64,10 @@ impl AnalyzeCatalog for Fixture {
             .cloned()
     }
     fn descendants(&self, _name: &str) -> Result<Vec<String>, SQLError> {
-        Ok(self.children.clone())
+        if let Some(next) = self.descendant_changes.borrow_mut().pop_front() {
+            *self.children.borrow_mut() = next;
+        }
+        Ok(self.children.borrow().clone())
     }
 }
 
@@ -180,7 +184,7 @@ fn replacement_after_binding_is_skipped_instead_of_analyzing_the_new_object() {
 #[test]
 fn hierarchy_sources_take_access_share_while_only_the_statistics_target_takes_exclusive_analysis() {
     let fixture = Fixture {
-        children: vec!["parent".into(), "child".into()],
+        children: RefCell::new(vec!["parent".into(), "child".into()]),
         ..Fixture::default()
     };
     *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child", 2)];
@@ -194,6 +198,30 @@ fn hierarchy_sources_take_access_share_while_only_the_statistics_target_takes_ex
             ("child".into(), RelationLockMode::AccessShare),
         ]
     );
+}
+
+#[test]
+fn renamed_descendant_between_enumeration_and_lookup_is_locked_under_current_name() {
+    for include_descendants in [true, false] {
+        let fixture = Fixture::default();
+        // `child_old` was already renamed to `child_new` before `resolve("child_old")` runs.
+        *fixture.tables.borrow_mut() = vec![target("parent", 1), target("child_new", 2)];
+        fixture.descendant_changes.borrow_mut().extend([
+            vec!["parent".into(), "child_old".into()],
+            vec!["parent".into(), "child_new".into()],
+        ]);
+        let selected =
+            prepare_targets(&fixture.context(), Some("parent"), include_descendants).unwrap();
+        assert_eq!(selected, vec![target("parent", 1)]);
+        assert_eq!(
+            *fixture.acquired.borrow(),
+            vec![
+                ("parent".into(), RelationLockMode::AccessShare),
+                ("parent".into(), RelationLockMode::ShareUpdateExclusive),
+                ("child_new".into(), RelationLockMode::AccessShare),
+            ]
+        );
+    }
 }
 
 #[test]

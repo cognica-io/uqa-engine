@@ -30,6 +30,15 @@ pub(super) fn column(
 ) -> Result<(), SQLError> {
     control.check()?;
     add(bytes, name.capacity())?;
+    column_payload(stats, control, bytes)
+}
+
+fn column_payload(
+    stats: &ColumnStats,
+    control: &ProductionControl<'_>,
+    bytes: &mut usize,
+) -> Result<(), SQLError> {
+    control.check()?;
     add(
         bytes,
         buffer::<uqa_core::Value>(stats.histogram.capacity())?,
@@ -47,6 +56,10 @@ pub(super) fn column(
         .chain(&stats.mcv_values)
     {
         add(bytes, value.retained_payload_bytes_with_control(control)?)?;
+    }
+    if let Some(local) = stats.local_stats.as_deref() {
+        add(bytes, size_of::<ColumnStats>())?;
+        column_payload(local, control, bytes)?;
     }
     Ok(())
 }

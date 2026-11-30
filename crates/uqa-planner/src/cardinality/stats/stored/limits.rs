@@ -15,7 +15,7 @@ use uqa_core::{memory::ProductionControl, Value, ValueRetentionError, ValueSeria
 pub const TEXT_BYTES: usize = 1_024;
 pub const ENCODED_VALUE_BYTES: usize = 8_192;
 pub const HISTOGRAM_VALUES: usize = 101;
-pub const MCV_VALUES: usize = 10;
+pub const MCV_VALUES: usize = 100;
 pub const FORMAT_VERSION: u32 = 1;
 
 struct LimitedWriter(usize);

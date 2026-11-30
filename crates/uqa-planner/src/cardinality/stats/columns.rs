@@ -159,6 +159,101 @@ impl ColumnStatistics {
         output.finish()
     }
 
+    /// Tag this generation's population inheritance provenance and merge local/prior distributions under the invoking allowance.
+    /// When a sample is empty (`row_count == 0`), prior non-empty distributions are preserved with `row_count = 0` and `distribution_row_count = Some(prior_rows)` (matching PostgreSQL 18 while recording the newly observed empty relation size).
+    /// When a non-empty hierarchy has a zero-row local sample, a prior entry is reused as local only when its provenance establishes that it was local (`local_stats` or `inherited == Some(false)`).
+    pub fn with_population_metadata(
+        &self,
+        inherited: bool,
+        local: Option<&Self>,
+        previous: Option<&Self>,
+        control: ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut output = Builder::new(control);
+        for (name, stats) in self.iter() {
+            control.check()?;
+            if stats.row_count == 0 {
+                if let Some(prior) = previous.and_then(|map| map.get(name)) {
+                    if inherited {
+                        let prior_dist = prior.effective_distribution_row_count();
+                        if prior_dist > 0 || prior.local_stats.is_some() {
+                            let (mut preserved_stats, memory) =
+                                copy::column(prior, control)?.into_parts();
+                            preserved_stats.row_count = 0;
+                            preserved_stats.distribution_row_count =
+                                (prior_dist > 0).then_some(prior_dist);
+                            output.insert(name, control.finish(preserved_stats, memory)?)?;
+                            continue;
+                        }
+                    } else if let Some(preserved) = prior
+                        .local_stats
+                        .as_deref()
+                        .filter(|local_prior| local_prior.effective_distribution_row_count() > 0)
+                        .or_else(|| {
+                            (prior.inherited != Some(true)
+                                && prior.local_stats.is_none()
+                                && prior.effective_distribution_row_count() > 0)
+                                .then_some(prior)
+                        })
+                    {
+                        let prior_dist = preserved.effective_distribution_row_count();
+                        let (mut preserved_stats, memory) =
+                            copy::column(preserved, control)?.into_parts();
+                        preserved_stats.row_count = 0;
+                        preserved_stats.distribution_row_count = Some(prior_dist);
+                        preserved_stats.inherited = Some(false);
+                        preserved_stats.local_stats = None;
+                        output.insert(name, control.finish(preserved_stats, memory)?)?;
+                        continue;
+                    }
+                }
+            }
+            let mut copied = copy::column(stats, control)?;
+            let (mut column_stats, mut memory) = copied.into_parts();
+            column_stats.distribution_row_count = None;
+            column_stats.inherited = Some(inherited);
+            column_stats.local_stats = None;
+            let chosen_local = local
+                .and_then(|map| map.get(name))
+                .filter(|local_stats| local_stats.row_count > 0)
+                .or_else(|| {
+                    if !inherited || stats.row_count == 0 || local.is_none() {
+                        return None;
+                    }
+                    let prior = previous?.get(name)?;
+                    if let Some(prior_local) = prior
+                        .local_stats
+                        .as_deref()
+                        .filter(|prior_local| prior_local.effective_distribution_row_count() > 0)
+                    {
+                        Some(prior_local)
+                    } else if prior.inherited == Some(false)
+                        && prior.local_stats.is_none()
+                        && prior.effective_distribution_row_count() > 0
+                    {
+                        Some(prior)
+                    } else {
+                        None
+                    }
+                });
+            if let Some(local_stats) = chosen_local {
+                let box_memory = control.reserve(size_of::<ColumnStats>())?;
+                let local_copied = copy::column(local_stats, control)?;
+                let (mut local_value, local_memory) = local_copied.into_parts();
+                local_value.row_count = local_stats.effective_distribution_row_count();
+                local_value.distribution_row_count = None;
+                local_value.inherited = Some(false);
+                local_value.local_stats = None;
+                memory = control.combine(memory, box_memory);
+                memory = control.combine(memory, local_memory);
+                column_stats.local_stats = Some(Box::new(local_value));
+            }
+            copied = control.finish(column_stats, memory)?;
+            output.insert(name, copied)?;
+        }
+        output.finish()
+    }
+
     /// Standalone statistics builders detach before changing a shared generation. Native publication uses the admitted producer.
     pub(super) fn insert(&mut self, name: String, stats: ColumnStats) {
         if !matches!(self.0, Columns::Ordinary(_)) {
