@@ -38,6 +38,17 @@ impl StoredDomain {
         input.end()?;
         Ok(value)
     }
+
+    /// Decode an existing stored scalar domain declaration without an external allocation or cancellation scope.
+    pub fn from_stored_schema_json_uncontrolled(text: &str) -> Result<Self, SQLError> {
+        let memory = MemoryBudget::new(usize::MAX);
+        let token = CancellationToken::new();
+        Ok(
+            Self::from_stored_schema_json(text, &memory, &token, &token)?
+                .into_parts()
+                .0,
+        )
+    }
 }
 
 impl<'a> Input<'a, '_> {

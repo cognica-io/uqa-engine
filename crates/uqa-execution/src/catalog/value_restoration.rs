@@ -59,7 +59,8 @@ pub fn normalize_legacy_vectors(
         if table.columns_json.is_empty() {
             continue;
         }
-        let columns: Vec<ColumnDef> = serde_json::from_str(&table.columns_json)?;
+        let columns = uqa_sql::ast::read_stored_columns_json_uncontrolled(&table.columns_json)
+            .map_err(|error| StorageBackendError::backend("restored table columns", error))?;
         let columns = columns
             .into_iter()
             .filter(|column| contains_legacy_vectors(&column.ty))
@@ -74,7 +75,10 @@ pub fn normalize_legacy_vectors(
     for index in &indexes {
         if affected.contains(&canonical_table_name(&index.table_name)?) {
             control.check()?;
-            let declaration = uqa_sql::catalog::index::stored::declaration(index)?;
+            let declaration =
+                uqa_sql::catalog::index::stored::declaration(index).map_err(|error| {
+                    StorageBackendError::backend("restored index declaration", error)
+                })?;
             crate::schema::indexes::validate_index_keys(
                 &session.index_build_context(),
                 &declaration,
@@ -103,7 +107,8 @@ fn expression_index_tables(indexes: &[CatalogIndexRow]) -> StorageBackendResult<
         }
         let definition = super::index::index_definition(row)?;
         let unknown_expression_type = if definition.key_types.is_empty() {
-            serde_json::from_str::<Vec<IndexKey>>(&row.columns_json)?
+            IndexKey::read_stored_uncontrolled(&row.columns_json)
+                .map_err(|error| StorageBackendError::backend("restored index columns", error))?
                 .iter()
                 .any(|key| matches!(key, IndexKey::Expression(_)))
         } else {

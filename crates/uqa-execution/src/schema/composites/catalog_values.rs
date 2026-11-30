@@ -207,8 +207,7 @@ fn indexes(
             .map_or(Ok(uqa_sql::RowSchema::default()), |rename| {
                 rename.relation_schema(&row.table_name)
             })?;
-        let mut keys: Vec<uqa_sql::ast::IndexKey> =
-            serde_json::from_str(&row.columns_json).map_err(storage)?;
+        let mut keys = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)?;
         let mut definition = crate::catalog::index::index_definition(row).map_err(storage)?;
         let mut changed = false;
         for key in &mut keys {

@@ -38,7 +38,7 @@ pub(super) fn index_candidates(
         if index.table_name != resolved_table || !index.index_type.eq_ignore_ascii_case("btree") {
             continue;
         }
-        let columns = serde_json::from_str::<Vec<uqa_sql::ast::IndexKey>>(&index.columns_json)
+        let columns = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&index.columns_json)
             .map_err(|error| {
                 SQLError::Internal(format!(
                     "decode catalog index `{}` columns: {error}",

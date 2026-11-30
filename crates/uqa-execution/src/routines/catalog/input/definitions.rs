@@ -42,6 +42,19 @@ impl RoutineCatalogDefinitions {
             .iter()
             .map(|group| (group.name.as_str(), &*group.overloads))
     }
+
+    pub(crate) fn into_definitions(self) -> (super::super::encoding::Definitions, bool) {
+        let migrated = self.requires_migration();
+        let mut definitions = super::super::encoding::Definitions::new();
+        for group in Slots::new(self.definitions) {
+            let name = group.name.into_parts().0;
+            let overloads = Slots::new(group.overloads)
+                .map(|item| item.into_parts().0)
+                .collect();
+            definitions.insert(name, overloads);
+        }
+        (definitions, migrated)
+    }
 }
 
 impl RoutineCatalogAuthority {

@@ -200,6 +200,27 @@ pub fn bind_rule_condition_relation_dependencies(
     })
 }
 
+fn mark_target_relation_bound(statement: &mut Statement) -> bool {
+    match statement {
+        Statement::Insert(insert) => {
+            let changed = !insert.target_relation_bound;
+            insert.target_relation_bound = true;
+            changed
+        }
+        Statement::Update(update) => {
+            let changed = !update.target_relation_bound;
+            update.target_relation_bound = true;
+            changed
+        }
+        Statement::Delete(delete) => {
+            let changed = !delete.target_relation_bound;
+            delete.target_relation_bound = true;
+            changed
+        }
+        _ => false,
+    }
+}
+
 pub fn bind_stored_statement_relations(
     catalog: &dyn StoredRelationCatalog,
     statement: &mut Statement,
@@ -207,19 +228,28 @@ pub fn bind_stored_statement_relations(
     loaded_catalog: bool,
     context: &str,
 ) -> Result<bool, SQLError> {
-    crate::catalog::work::inline(bind_stored_statement_relations_from(
-        catalog,
-        statement,
-        lookup_mode,
-        loaded_catalog,
-        context,
-        &ProductionControl::uncontrolled(),
-        &mut (),
-    ))
+    let mut dependencies = BTreeSet::new();
+    let mut changed = false;
+    let mut bind = |reference: &mut String| {
+        let previous = reference.clone();
+        bind_catalog_relation_reference(
+            catalog,
+            reference,
+            lookup_mode,
+            loaded_catalog,
+            context,
+            &mut dependencies,
+        )?;
+        changed |= reference != &previous;
+        Ok(())
+    };
+    crate::catalog::stored_ast::visit_stored_statement_relations(statement, &mut bind)?;
+    changed |= mark_target_relation_bound(statement);
+    Ok(changed)
 }
 
 pub(crate) async fn bind_stored_statement_relations_from<
-    C: StoredRelationCatalog + ?Sized,
+    C: StoredRelationCatalog + Sync + ?Sized,
     W: crate::catalog::work::Work + Send,
 >(
     catalog: &C,
@@ -249,21 +279,7 @@ pub(crate) async fn bind_stored_statement_relations_from<
         statement, &mut bind, control, work,
     )
     .await?;
-    match statement {
-        Statement::Insert(insert) => {
-            changed |= !insert.target_relation_bound;
-            insert.target_relation_bound = true;
-        }
-        Statement::Update(update) => {
-            changed |= !update.target_relation_bound;
-            update.target_relation_bound = true;
-        }
-        Statement::Delete(delete) => {
-            changed |= !delete.target_relation_bound;
-            delete.target_relation_bound = true;
-        }
-        _ => {}
-    }
+    changed |= mark_target_relation_bound(statement);
     Ok(changed)
 }
 

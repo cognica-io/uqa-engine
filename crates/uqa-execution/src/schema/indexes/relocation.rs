@@ -63,7 +63,7 @@ pub fn prepare_table_indexes(
             .identity;
         identities.push(identity);
     }
-    identities.sort_by_key(|identity| identity.oid);
+    identities.sort_unstable_by_key(|identity| identity.oid);
     let mut rows = Vec::new();
     for identity in identities {
         let Some(current) = super::registry::binding::index_identity(

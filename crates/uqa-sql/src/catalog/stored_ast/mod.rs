@@ -50,14 +50,29 @@ pub struct StoredAstVisitor<'a, R, F> {
     pub routine: &'a mut F,
 }
 
-impl<R, F> StoredAstVisitor<'_, R, F>
+impl<'a, R, F> StoredAstVisitor<'a, R, F>
 where
     R: FnMut(&mut String) -> Result<(), SQLError>,
     F: FnMut(&mut String, Option<&mut Option<crate::ast::FunctionBinding>>) -> Result<(), SQLError>,
 {
+    fn as_sync_actions(&mut self) -> input::SyncActions<'_, 'a> {
+        input::SyncActions {
+            source: self.source.as_deref_mut(),
+            merge: self.merge.as_deref_mut(),
+            projection: self.projection.as_deref_mut(),
+            ty: self.ty.as_deref_mut(),
+            relation: Some(self.relation),
+            expression: self.expression.as_deref_mut(),
+            routine: Some(self.routine),
+        }
+    }
+
     pub fn bind_statement(&mut self, statement: &mut Statement) -> Result<(), SQLError> {
         let control = uqa_core::memory::ProductionControl::uncontrolled();
-        crate::catalog::work::inline(Reader::new(self, &control, &mut ()).bind_statement(statement))
+        let mut actions = self.as_sync_actions();
+        crate::catalog::work::inline(
+            Reader::new(&mut actions, &control, &mut ()).bind_statement(statement),
+        )
     }
 
     pub fn bind_expr(
@@ -66,8 +81,9 @@ where
         visible_ctes: &BTreeSet<String>,
     ) -> Result<(), SQLError> {
         let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let mut actions = self.as_sync_actions();
         crate::catalog::work::inline(
-            Reader::new(self, &control, &mut ()).bind_expr(expression, visible_ctes),
+            Reader::new(&mut actions, &control, &mut ()).bind_expr(expression, visible_ctes),
         )
     }
 }
@@ -678,19 +694,31 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
     }
 }
 
+pub(crate) fn visit_stored_statement_relations(
+    statement: &mut Statement,
+    visit: &mut dyn FnMut(&mut String) -> Result<(), SQLError>,
+) -> Result<(), SQLError> {
+    let mut actions = input::SyncActions {
+        relation: Some(visit),
+        ..Default::default()
+    };
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    crate::catalog::work::inline(
+        Reader::new(&mut actions, &control, &mut ()).bind_statement(statement),
+    )
+}
+
 pub(crate) async fn visit_stored_statement_relations_from<W: Work + Send>(
     statement: &mut Statement,
-    visit: impl FnMut(&mut String) -> Result<(), SQLError>,
+    mut visit: impl FnMut(&mut String) -> Result<(), SQLError> + Send,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), SQLError> {
-    struct Relations<F>(F);
-    impl<W, F: FnMut(&mut String) -> Result<(), SQLError>> Actions<W> for Relations<F> {
-        fn relation(&mut self, name: &mut String) -> Result<(), SQLError> {
-            (self.0)(name)
-        }
-    }
-    Reader::new(&mut Relations(visit), control, work)
+    let mut actions = input::SendSyncActions {
+        relation: Some(&mut visit),
+        ..Default::default()
+    };
+    Reader::new(&mut actions, control, work)
         .bind_statement(statement)
         .await
 }

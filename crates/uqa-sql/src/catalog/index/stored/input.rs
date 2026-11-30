@@ -18,7 +18,7 @@ use uqa_core::{
 };
 
 mod definition;
-pub use definition::definition;
+pub use definition::{definition, definition_uncontrolled};
 
 mod json;
 use json::{object_id, FieldSet, Input};

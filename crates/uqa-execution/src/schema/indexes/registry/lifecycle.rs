@@ -74,7 +74,10 @@ pub fn standalone_unique_index_keys(
     for row in rows.values().filter(|row| row.table_name == table) {
         let definition = index_definition(row)?;
         if definition.unique && definition.relationships.owning_constraint.is_none() {
-            keys.push(serde_json::from_str(&row.columns_json)?);
+            keys.push(
+                uqa_sql::ast::IndexKey::read_stored_uncontrolled(&row.columns_json)
+                    .map_err(|error| StorageBackendError::backend("unique index keys", error))?,
+            );
         }
     }
     Ok(keys)

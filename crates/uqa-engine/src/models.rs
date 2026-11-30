@@ -212,7 +212,7 @@ impl Engine {
                 .map(|(name, json)| (name.clone(), json.clone()))
                 .collect()
         };
-        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         Ok(out)
     }
 

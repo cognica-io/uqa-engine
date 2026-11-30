@@ -85,7 +85,7 @@ impl KeyValueCatalog {
             }
             Ok(())
         })?;
-        rows.sort_by(|a, b| a.relation.cmp(&b.relation));
+        rows.sort_unstable_by(|a, b| a.relation.cmp(&b.relation));
         Ok(rows)
     }
 

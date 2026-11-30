@@ -116,7 +116,8 @@ pub fn validate_constraint_catalog(catalog: &dyn CatalogFacade) -> StorageBacken
         let mut columns = if row.columns_json.is_empty() {
             Vec::new()
         } else {
-            serde_json::from_str(&row.columns_json)?
+            uqa_sql::ast::read_stored_columns_json_uncontrolled(&row.columns_json)
+                .map_err(|error| StorageBackendError::backend("constraint table columns", error))?
         };
         let mut constraints = names.decode(&row)?;
         if uqa_sql::schema::dependencies::rewrites::upgrade_legacy_schema_function_dispatches(
@@ -380,7 +381,9 @@ fn load_constraint_metadata_migrations(
         let mut columns = if schema.columns_json.is_empty() {
             Vec::new()
         } else {
-            serde_json::from_str(&schema.columns_json)?
+            uqa_sql::ast::read_stored_columns_json_uncontrolled(&schema.columns_json).map_err(
+                |error| StorageBackendError::backend("constraint metadata columns", error),
+            )?
         };
         let mut constraints = names.decode(&schema)?;
         let dispatches_changed =

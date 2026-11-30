@@ -122,7 +122,8 @@ impl KeyConstraintNames {
         let constraints = if schema.constraints_json.is_empty() {
             TableConstraintSet::default()
         } else {
-            serde_json::from_str(&schema.constraints_json)?
+            uqa_sql::ast::read_stored_table_constraints_json_uncontrolled(&schema.constraints_json)
+                .map_err(|error| StorageBackendError::backend("constraint names", error))?
         };
         let control = ProductionControl::uncontrolled();
         Ok(self

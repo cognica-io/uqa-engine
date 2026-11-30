@@ -78,7 +78,7 @@ pub fn sequence_grants_in_schemas<'a>(
             kind: "sequence",
         })
         .collect::<Vec<_>>();
-    targets.sort_by(|left, right| left.relation.cmp(&right.relation));
+    targets.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
     targets
 }
 

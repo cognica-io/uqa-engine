@@ -59,6 +59,7 @@ pub struct RuleRoutineDependency {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredTrigger {
+    #[serde(deserialize_with = "deserialize_create_trigger")]
     pub definition: CreateTrigger,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub function_object_id: Option<[u8; 16]>,
@@ -78,6 +79,7 @@ pub struct StoredTrigger {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoredRule {
+    #[serde(deserialize_with = "deserialize_create_rule")]
     pub definition: CreateRule,
     #[serde(default)]
     pub enabled: EventEnableMode,
@@ -90,6 +92,22 @@ pub struct StoredRule {
     /// The `pg_rewrite` OID `InsertRule` allocated; rules created before OIDs were recorded keep the OID their name derived when the catalog first opened with this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_oid: Option<i64>,
+}
+
+fn deserialize_create_trigger<'de, D>(deserializer: D) -> Result<CreateTrigger, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    CreateTrigger::from_stored_json_uncontrolled(raw.get()).map_err(serde::de::Error::custom)
+}
+
+fn deserialize_create_rule<'de, D>(deserializer: D) -> Result<CreateRule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    CreateRule::from_stored_json_uncontrolled(raw.get()).map_err(serde::de::Error::custom)
 }
 
 impl StoredRule {

@@ -8,30 +8,30 @@
 
 use super::{FromClause, SQLError, SourceCallback, Statement};
 
-struct Selected<F>(F);
-impl<W, F: FnMut(&mut FromClause) -> Result<(), SQLError>> super::Actions<W> for Selected<F> {
-    fn source(&mut self, value: &mut FromClause) -> Result<(), SQLError> {
-        (self.0)(value)
-    }
-}
 pub fn visit_stored_statement_sources(
     statement: &mut Statement,
     visit: SourceCallback<'_>,
 ) -> Result<(), SQLError> {
-    crate::catalog::work::inline(visit_stored_statement_sources_from(
-        statement,
-        visit,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-        &mut (),
-    ))
+    let mut actions = super::input::SyncActions {
+        source: Some(visit),
+        ..Default::default()
+    };
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    crate::catalog::work::inline(
+        super::Reader::new(&mut actions, &control, &mut ()).bind_statement(statement),
+    )
 }
 pub(crate) async fn visit_stored_statement_sources_from<W: super::Work + Send>(
     statement: &mut Statement,
-    visit: impl FnMut(&mut FromClause) -> Result<(), SQLError>,
+    mut visit: impl FnMut(&mut FromClause) -> Result<(), SQLError> + Send,
     control: &uqa_core::memory::ProductionControl<'_>,
     work: &mut W,
 ) -> Result<(), SQLError> {
-    super::Reader::new(&mut Selected(visit), control, work)
+    let mut actions = super::input::SendSyncActions {
+        source: Some(&mut visit),
+        ..Default::default()
+    };
+    super::Reader::new(&mut actions, control, work)
         .bind_statement(statement)
         .await
 }

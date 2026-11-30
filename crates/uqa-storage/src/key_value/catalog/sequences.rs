@@ -353,7 +353,7 @@ impl KeyValueCatalog {
                     options: stored.options,
                 });
             }
-            rows.sort_by(|left, right| left.relation.cmp(&right.relation));
+            rows.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
             Ok(rows)
         })
     }

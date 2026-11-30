@@ -110,6 +110,7 @@ fn remove_first<K, V>(
     (Some(balance_removed(node, allowance)), first)
 }
 
+#[inline(never)]
 fn balance_removed<K, V>(
     mut node: SharedNode<K, V>,
     allowance: &mut MemoryReservation,

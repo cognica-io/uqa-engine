@@ -69,35 +69,10 @@ impl NamedWindows {
 
 /// Match `PostgreSQL`'s raw `WindowDef` comparison before lowering erases explicit sort spellings.
 pub(super) fn raw_definition(definition: &pg_query::protobuf::WindowDef) -> WindowDefinitionSyntax {
-    let mut key = serde_json::json!({
-        "refname": definition.refname,
-        "partition": definition.partition_clause,
-        "order": definition.order_clause,
-        "frame": definition.frame_options,
-        "start": definition.start_offset,
-        "end": definition.end_offset,
-    });
-    remove_source_locations(&mut key);
+    let mut key = definition.clone();
+    key.name.clear();
+    key.strip_locations();
     WindowDefinitionSyntax(std::sync::Arc::new(key))
-}
-
-fn remove_source_locations(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Object(fields) => {
-            fields.remove("location");
-            fields.remove("stmt_location");
-            fields.remove("stmt_len");
-            for value in fields.values_mut() {
-                remove_source_locations(value);
-            }
-        }
-        serde_json::Value::Array(items) => {
-            for value in items {
-                remove_source_locations(value);
-            }
-        }
-        _ => {}
-    }
 }
 
 pub(in crate::compiler) fn compile_named_windows(nodes: &[Node]) -> Result<NamedWindows> {

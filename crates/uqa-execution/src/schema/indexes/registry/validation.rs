@@ -18,6 +18,11 @@ std::thread_local! {
     pub(super) static PARTITION_TABLE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+fn read_index_keys(json: &str) -> StorageBackendResult<Vec<IndexKey>> {
+    IndexKey::read_stored_uncontrolled(json)
+        .map_err(|error| uqa_storage::StorageBackendError::backend("validated index keys", error))
+}
+
 fn validated_addresses<'a>(
     catalog: &CatalogReadView,
     rows: &'a crate::catalog::index::registry::CatalogIndexes,
@@ -87,7 +92,7 @@ fn validated_addresses<'a>(
                 .find(|key| key.catalog_identity.is_some_and(|id| id.object_id == owner))
                 .ok_or_else(|| invalid("index has no owning constraint"))?;
             let expected = IndexDefinition::for_constraint(key, &table.columns).map_err(invalid)?;
-            let keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+            let keys = read_index_keys(&row.columns_json)?;
             if key.name.as_ref() != Some(&name.name)
                 || keys
                     != key
@@ -153,8 +158,8 @@ fn validate_parents(
         {
             return Err(invalid("invalid or duplicate partition index edge"));
         }
-        let keys = serde_json::from_str::<Vec<IndexKey>>(&row.columns_json)?;
-        let parent_keys = serde_json::from_str::<Vec<IndexKey>>(&parent.columns_json)?;
+        let keys = read_index_keys(&row.columns_json)?;
+        let parent_keys = read_index_keys(&parent.columns_json)?;
         if !can_attach_index(
             &IndexAttachmentShape {
                 method: &parent.index_type,

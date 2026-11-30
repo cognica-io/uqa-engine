@@ -23,7 +23,7 @@ impl Engine {
             .iter()
             .cloned()
             .collect::<Vec<_>>();
-        out.sort_by(|a, b| a.relation.cmp(&b.relation));
+        out.sort_unstable_by(|a, b| a.relation.cmp(&b.relation));
         Ok(out)
     }
 

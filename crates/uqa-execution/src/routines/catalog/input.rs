@@ -37,6 +37,48 @@ pub use canonical::{
 };
 
 /// Select and retain the physical routine record before interpreting any definition. A failed or abandoned input is terminal and publishes no registry state.
+pub(crate) fn decode_uncontrolled(
+    json: Option<&str>,
+    roles: &uqa_sql::catalog::roles::RoleDefinitions,
+    allows_migration: bool,
+) -> StorageBackendResult<(super::encoding::Definitions, bool)> {
+    let memory = MemoryBudget::new(usize::MAX);
+    let token = CancellationToken::new();
+    let decode_memory = memory.clone();
+    let decode_token = token.clone();
+    let json = json.map(str::to_owned);
+    let roles = roles.clone();
+    let mut decoder: ImageDecoder<_, StorageBackendError> =
+        ImageDecoder::new(&memory, &token, |mut reader| async move {
+            let mut work = reader.input();
+            let document = RoutineCatalogDocument::read_from(
+                json.as_deref(),
+                allows_migration,
+                &decode_memory,
+                &decode_token,
+                &mut work,
+            )
+            .await?;
+            let authority = document
+                .bind_authority_from(&roles, &decode_memory, &decode_token, &mut work)
+                .await?;
+            let definitions = authority
+                .decode_from(&decode_memory, &decode_token, &mut work)
+                .await?;
+            Ok(definitions.into_definitions())
+        })?;
+    let window = ImageDecodeWindow {
+        bytes: usize::MAX,
+        steps: usize::MAX,
+    };
+    loop {
+        if let Some(result) = decoder.advance(&mut std::io::empty(), window)? {
+            return Ok(result);
+        }
+    }
+}
+
+/// Select and retain the physical routine record before interpreting any definition. A failed or abandoned input is terminal and publishes no registry state.
 pub struct RoutineCatalogInput {
     input: ImageDecoder<RoutineCatalogDocument, StorageBackendError>,
 }

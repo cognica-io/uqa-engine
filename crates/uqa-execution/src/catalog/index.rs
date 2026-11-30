@@ -9,7 +9,7 @@ use uqa_storage::{CatalogIndexRow, StorageBackendError, StorageBackendResult};
 
 pub fn index_definition(index: &CatalogIndexRow) -> StorageBackendResult<IndexDefinition> {
     uqa_sql::catalog::index::stored::index_definition(index.definition_json.as_deref())
-        .map_err(StorageBackendError::from)
+        .map_err(|error| StorageBackendError::backend("index definition", error))
 }
 
 pub fn index_references_column(
@@ -21,7 +21,7 @@ pub fn index_references_column(
         index.definition_json.as_deref(),
         column,
     )
-    .map_err(StorageBackendError::from)
+    .map_err(|error| StorageBackendError::backend("index references", error))
 }
 
 mod enforced_key_cache;

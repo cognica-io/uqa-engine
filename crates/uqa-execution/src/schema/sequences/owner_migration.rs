@@ -17,10 +17,11 @@ pub fn migrate_implicit_sequence_owners(catalog: &dyn CatalogFacade) -> StorageB
     let mut valid_owners = std::collections::BTreeSet::new();
     let mut inferred = std::collections::BTreeMap::new();
     for table in tables {
-        let columns: Vec<uqa_sql::ast::ColumnDef> = if table.columns_json.is_empty() {
+        let columns = if table.columns_json.is_empty() {
             Vec::new()
         } else {
-            serde_json::from_str(&table.columns_json)?
+            uqa_sql::ast::read_stored_columns_json_uncontrolled(&table.columns_json)
+                .map_err(|error| StorageBackendError::backend("sequence owner columns", error))?
         };
         for column in &columns {
             collect_migrated_sequence_owner(

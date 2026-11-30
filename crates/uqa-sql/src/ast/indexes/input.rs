@@ -58,12 +58,45 @@ impl IndexKey {
         Ok(keys)
     }
 
+    /// Decode stored index keys using the native stored reader without an external budget or cancellation scope.
+    pub fn read_stored_uncontrolled(text: &str) -> Result<Vec<Self>, crate::SQLError> {
+        let memory = uqa_core::memory::MemoryBudget::new(usize::MAX);
+        let token = uqa_core::CancellationToken::new();
+        Ok(Self::read_stored(text, &memory, &token, &token)?
+            .into_parts()
+            .0)
+    }
+
     /// Validate the complete stored key grammar, including ignored query/window expressions, and retain only ordinary string-column keys in their original order. Expression-valued column references remain expressions. This performs no SQL evaluation or catalog binding.
     pub async fn read_stored_columns_from(
         text: &str,
         work: &mut AsyncImageInput<'_>,
     ) -> Result<BudgetedVec<Budgeted<String>>, JsonInputError> {
         read(text, work).await
+    }
+
+    /// Validate the complete stored key grammar without an external budget or cancellation scope, returning ordinary string-column keys.
+    pub fn read_stored_columns_uncontrolled(text: &str) -> Result<Vec<String>, JsonInputError> {
+        let memory = uqa_core::memory::MemoryBudget::new(usize::MAX);
+        let token = uqa_core::CancellationToken::new();
+        let text = text.to_owned();
+        let mut decoder: uqa_core::image_io::ImageDecoder<Vec<String>, JsonInputError> =
+            uqa_core::image_io::ImageDecoder::new(&memory, &token, |mut reader| async move {
+                let mut work = reader.input();
+                let columns = read(&text, &mut work).await?;
+                let (items, memory) = columns.into_parts();
+                drop(memory);
+                Ok(items.into_iter().map(|item| item.into_parts().0).collect())
+            })?;
+        let window = uqa_core::image_io::ImageDecodeWindow {
+            bytes: usize::MAX,
+            steps: usize::MAX,
+        };
+        loop {
+            if let Some(columns) = decoder.advance(&mut std::io::empty(), window)? {
+                return Ok(columns);
+            }
+        }
     }
 }
 

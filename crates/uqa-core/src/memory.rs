@@ -376,18 +376,50 @@ impl<T: AsRef<U>, U: ?Sized> AsRef<U> for Budgeted<T> {
     }
 }
 
-fn buffer_bytes<T>(capacity: usize) -> Result<usize, MemoryError> {
+fn buffer_bytes_for_size(capacity: usize, elem_size: usize) -> Result<usize, MemoryError> {
     capacity
-        .checked_mul(std::mem::size_of::<T>())
+        .checked_mul(elem_size)
         .filter(|bytes| isize::try_from(*bytes).is_ok())
         .ok_or(MemoryError::SizeOverflow)
+}
+
+fn buffer_bytes<T>(capacity: usize) -> Result<usize, MemoryError> {
+    buffer_bytes_for_size(capacity, std::mem::size_of::<T>())
+}
+
+#[inline(never)]
+fn reconcile_buffer_capacity_for_size(
+    memory: &mut MemoryReservation,
+    capacity: usize,
+    elem_size: usize,
+) -> Result<(), MemoryError> {
+    memory.grow(buffer_bytes_for_size(capacity, elem_size)?.saturating_sub(memory.bytes()))
 }
 
 fn reconcile_buffer_capacity<T>(
     memory: &mut MemoryReservation,
     capacity: usize,
 ) -> Result<(), MemoryError> {
-    memory.grow(buffer_bytes::<T>(capacity)?.saturating_sub(memory.bytes()))
+    reconcile_buffer_capacity_for_size(memory, capacity, std::mem::size_of::<T>())
+}
+
+#[inline(never)]
+fn replacement_for_size(
+    budget: &MemoryBudget,
+    capacity: usize,
+    required: usize,
+    elem_size: usize,
+) -> Result<(usize, MemoryReservation), MemoryError> {
+    let preferred = capacity.saturating_mul(2).max(required);
+    if let Ok(bytes) = buffer_bytes_for_size(preferred, elem_size) {
+        if let Ok(memory) = budget.reserve(bytes) {
+            return Ok((preferred, memory));
+        }
+    }
+    Ok((
+        required,
+        budget.reserve(buffer_bytes_for_size(required, elem_size)?)?,
+    ))
 }
 
 fn replacement<T>(
@@ -395,13 +427,7 @@ fn replacement<T>(
     capacity: usize,
     required: usize,
 ) -> Result<(usize, MemoryReservation), MemoryError> {
-    let preferred = capacity.saturating_mul(2).max(required);
-    if let Ok(bytes) = buffer_bytes::<T>(preferred) {
-        if let Ok(memory) = budget.reserve(bytes) {
-            return Ok((preferred, memory));
-        }
-    }
-    Ok((required, budget.reserve(buffer_bytes::<T>(required)?)?))
+    replacement_for_size(budget, capacity, required, std::mem::size_of::<T>())
 }
 
 #[cfg(test)]

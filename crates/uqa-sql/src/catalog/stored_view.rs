@@ -15,13 +15,17 @@ mod registry;
 pub use registry::{CapturedViewDefinitions, ViewDefinitions};
 
 /// One bound view query together with the fixed public column names captured when the view was created. `None` exists only while the catalog-opening migration reads formats written before column metadata was persisted.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone)]
 pub struct StoredView {
     /// Security is loaded independently from the durable catalog row.
-    #[serde(skip)]
     pub security: BoundTableSecurity,
-    #[serde(flatten)]
     pub definition: StoredViewDefinition,
+}
+
+impl serde::Serialize for StoredView {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.definition.serialize(serializer)
+    }
 }
 
 /// Query-definition JSON carries no authorization state. Restoration supplies validated security before publishing a view.

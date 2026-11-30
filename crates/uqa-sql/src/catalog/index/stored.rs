@@ -16,17 +16,18 @@ pub mod input;
 /// Restore the complete SQL declaration for validation or a physical rebuild without changing its durable catalog identity.
 pub fn declaration(
     row: &uqa_core::catalog_index::CatalogIndexRow,
-) -> Result<CreateIndex, serde_json::Error> {
+) -> Result<CreateIndex, crate::SQLError> {
     let definition = index_definition(row.definition_json.as_deref())?;
     let options: std::collections::BTreeMap<String, String> =
-        serde_json::from_str(&row.parameters_json)?;
+        serde_json::from_str(&row.parameters_json)
+            .map_err(|error| crate::SQLError::Internal(error.to_string()))?;
     Ok(CreateIndex {
         key_collations: Vec::new(),
         attribute_names: definition.key_names,
         name: Some(row.relation.name.clone()),
         table: row.table_name.clone(),
         access_method: row.index_type.clone(),
-        columns: serde_json::from_str(&row.columns_json)?,
+        columns: IndexKey::read_stored_uncontrolled(&row.columns_json)?,
         included_columns: definition.included_columns,
         column_order: definition.column_order,
         predicate: definition.predicate,
@@ -37,8 +38,8 @@ pub fn declaration(
         option_namespaces: Vec::new(),
     })
 }
-pub fn index_definition(definition: Option<&str>) -> Result<IndexDefinition, serde_json::Error> {
-    definition.map_or_else(|| Ok(IndexDefinition::default()), serde_json::from_str)
+pub fn index_definition(definition: Option<&str>) -> Result<IndexDefinition, crate::SQLError> {
+    input::definition_uncontrolled(definition)
 }
 
 /// Observe an index's durable address without decoding predicates, key types or included-column payloads. Full definition validation remains at catalog restoration and publication.
@@ -62,8 +63,8 @@ pub fn references_column(
     keys: &str,
     definition: Option<&str>,
     column: &str,
-) -> Result<bool, serde_json::Error> {
-    let keys: Vec<IndexKey> = serde_json::from_str(keys)?;
+) -> Result<bool, crate::SQLError> {
+    let keys = IndexKey::read_stored_uncontrolled(keys)?;
     Ok(keys
         .iter()
         .any(|key| schema_expr_references_column(&key.expression(), column))

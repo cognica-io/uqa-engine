@@ -80,18 +80,14 @@ pub struct AnalyzedSource {
 }
 
 /// A named query child owned by a [`QueryPlan`].
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct CtePlan {
     pub name: String,
     pub columns: Vec<String>,
     pub recursive: bool,
-    #[serde(default)]
     pub materialization: crate::ast::CteMaterialization,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<CteSearchPlan>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycle: Option<CteCyclePlan>,
-    #[serde(flatten)]
     pub body: CtePlanBody,
 }
 

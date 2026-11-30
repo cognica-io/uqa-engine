@@ -99,7 +99,7 @@ impl KeyValueCatalog {
             for row in &mut rows {
                 acls.apply(&row.relation, &mut row.security)?;
             }
-            rows.sort_by(|left, right| left.relation.cmp(&right.relation));
+            rows.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
             Ok(rows)
         })
     }

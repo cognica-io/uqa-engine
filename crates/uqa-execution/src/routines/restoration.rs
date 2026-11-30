@@ -94,7 +94,7 @@ pub fn install_sql_function_restore_placeholders(
     allows_migration: bool,
 ) -> StorageBackendResult<Option<PendingSQLFunctionRestore>> {
     let json = catalog.get_metadata(FUNCTIONS_METADATA_KEY)?;
-    let (defs, format_migrated) = super::catalog::encoding::decode(
+    let (defs, format_migrated) = super::catalog::input::decode_uncontrolled(
         json.as_deref(),
         &context.roles.role_definitions(),
         allows_migration,

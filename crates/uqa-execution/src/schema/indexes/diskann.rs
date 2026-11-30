@@ -78,7 +78,8 @@ pub fn target(
     vectors: &dyn VectorIndexCatalog,
     row: &CatalogIndexRow,
 ) -> StorageBackendResult<(String, u32, DiskANNIndexParams)> {
-    let statement = uqa_sql::catalog::index::stored::declaration(row)?;
+    let statement = uqa_sql::catalog::index::stored::declaration(row)
+        .map_err(|error| StorageBackendError::backend("diskann index declaration", error))?;
     if statement.columns.len() != 1 {
         return Err(StorageBackendError::Other(
             "stored DiskANN index requires exactly one field".into(),

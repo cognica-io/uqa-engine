@@ -107,7 +107,7 @@ impl KeyValueCatalog {
             let phase = read_str(&key, &mut offset)?;
             rows.push((table, field, phase, decode_string(value)?));
         }
-        rows.sort();
+        rows.sort_unstable();
         Ok(rows)
     }
 }
@@ -180,7 +180,7 @@ impl KeyValueCatalog {
             }
             rows.push((table, field, decode_string(value)?));
         }
-        rows.sort();
+        rows.sort_unstable();
         Ok(rows)
     }
 }

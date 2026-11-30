@@ -55,6 +55,15 @@ pub fn read_stored_columns_json(
     Ok(result)
 }
 
+/// Read stored column declarations using the native stored reader without an external budget or cancellation scope.
+pub fn read_stored_columns_json_uncontrolled(text: &str) -> Result<Vec<ColumnDef>, SQLError> {
+    let memory = MemoryBudget::new(usize::MAX);
+    let token = CancellationToken::new();
+    Ok(read_stored_columns_json(text, &memory, &token, &token)?
+        .into_parts()
+        .0)
+}
+
 /// Read stored table constraints and hierarchy without resolving names, evaluating bounds or publishing catalog state.
 pub fn read_stored_table_constraints_json(
     text: &str,
@@ -72,6 +81,19 @@ pub fn read_stored_table_constraints_json(
     let result = input.table_constraints(token, &values)?;
     input.end()?;
     Ok(result)
+}
+
+/// Read stored table constraints and hierarchy without an external budget or cancellation scope.
+pub fn read_stored_table_constraints_json_uncontrolled(
+    text: &str,
+) -> Result<super::TableConstraintSet, SQLError> {
+    let memory = MemoryBudget::new(usize::MAX);
+    let token = CancellationToken::new();
+    Ok(
+        read_stored_table_constraints_json(text, &memory, &token, &token)?
+            .into_parts()
+            .0,
+    )
 }
 
 pub(crate) fn read_stored_table_constraint_fields_json(

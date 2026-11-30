@@ -219,7 +219,7 @@ impl KeyValueCatalog {
                 mcv_frequencies_json: stored.mcv_frequencies_json,
             });
         }
-        rows.sort_by(|a, b| a.column_name.cmp(&b.column_name));
+        rows.sort_unstable_by(|a, b| a.column_name.cmp(&b.column_name));
         Ok(rows)
     }
 
@@ -247,7 +247,7 @@ pub(super) fn load_indexes(
         });
         Ok(())
     })?;
-    rows.sort_by(|a, b| a.relation.cmp(&b.relation));
+    rows.sort_unstable_by(|a, b| a.relation.cmp(&b.relation));
     Ok(rows)
 }
 

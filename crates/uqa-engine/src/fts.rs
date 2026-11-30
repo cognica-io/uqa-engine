@@ -72,7 +72,7 @@ impl Engine {
         for table_name in self.fts_stats_table_names(table_filter)? {
             let table = bind(&table_name)?;
             let mut fields = table.fts_fields();
-            fields.sort();
+            fields.sort_unstable();
             let index = table.inverted_index.read();
             let index = uqa_execution::serializable::text::ObservedTextIndex::new(
                 index.as_ref(),

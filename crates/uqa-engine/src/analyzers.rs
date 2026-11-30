@@ -186,7 +186,7 @@ impl Engine {
             .keys()
             .cloned()
             .collect();
-        names.sort();
+        names.sort_unstable();
         Ok(names)
     }
 

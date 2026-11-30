@@ -36,7 +36,9 @@ impl Tables {
             let columns = if row.columns_json.is_empty() {
                 Vec::new()
             } else {
-                serde_json::from_str(&row.columns_json)?
+                uqa_sql::ast::read_stored_columns_json_uncontrolled(&row.columns_json).map_err(
+                    |error| StorageBackendError::backend("restored table columns", error),
+                )?
             };
             let constraints = names.decode(row)?;
             declarations.insert(name.clone(), (columns, constraints));

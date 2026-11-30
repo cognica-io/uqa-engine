@@ -129,16 +129,29 @@ pub(crate) struct Work<'a> {
 }
 
 impl<'a> Work<'a> {
+    fn prepare_submit(&self) -> Result<(Self, SetPlacementMode)> {
+        self.control.check()?;
+        Ok((self.clone(), SetPlacementMode::capture()))
+    }
+
+    fn enqueue(&self, task: Task<'a>) {
+        let queue = self.queue.upgrade().expect("active constructor driver");
+        let mut queue = queue.lock().expect("private constructor queue");
+        assert!(
+            queue.child.is_none() && !queue.checkpoint,
+            "one pending constructor operation"
+        );
+        queue.child = Some(task);
+    }
+
     pub(crate) fn submit<T, F>(&mut self, constructor: impl FnOnce(Self) -> F) -> Result<Output<T>>
     where
         T: Send + 'a,
         F: Future<Output = T> + Send + 'a,
     {
-        self.control.check()?;
+        let (work, mode) = self.prepare_submit()?;
         let output = shared(None, self.control)?;
         let returned = Arc::clone(&output);
-        let work = self.clone();
-        let mode = SetPlacementMode::capture();
         let constructor = constructor(work);
         let future = async move {
             let value = constructor.await;
@@ -148,13 +161,7 @@ impl<'a> Work<'a> {
             future: Read::new(self.control, future)?,
             mode,
         };
-        let queue = self.queue.upgrade().expect("active constructor driver");
-        let mut queue = queue.lock().expect("private constructor queue");
-        assert!(
-            queue.child.is_none() && !queue.checkpoint,
-            "one pending constructor operation"
-        );
-        queue.child = Some(task);
+        self.enqueue(task);
         Ok(returned)
     }
 

@@ -103,7 +103,7 @@ pub(super) fn build_histogram(values: &[&Value]) -> Vec<Value> {
         return Vec::new();
     }
     let mut sorted = values.to_vec();
-    sorted.sort();
+    sorted.sort_unstable();
     let count = sorted.len();
     let bucket_count = HISTOGRAM_BUCKETS.min(count);
     if bucket_count <= 1 {

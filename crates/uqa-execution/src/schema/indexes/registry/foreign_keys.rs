@@ -77,7 +77,9 @@ fn bind_one(
         } else if name.as_ref().is_some_and(|name| name != &row.relation.name) {
             continue;
         }
-        let keys = serde_json::from_str::<Vec<IndexKey>>(&row.columns_json)?;
+        let keys = IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(|error| {
+            uqa_storage::StorageBackendError::backend("foreign key index keys", error)
+        })?;
         if !definition.unique
             || definition.predicate.is_some()
             || keys.len() != columns.len()

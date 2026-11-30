@@ -107,7 +107,7 @@ impl CatalogReadView {
             schemas.push(temporary.schema.clone());
             schemas.push(temporary.toast_schema());
         }
-        schemas.sort();
+        schemas.sort_unstable();
         schemas.dedup();
         schemas
     }

@@ -6,21 +6,25 @@
 
 //! Versioned routine authority converts legacy names only during initial restoration.
 
-use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use serde::Deserialize;
+use serde::Serialize;
 use std::collections::BTreeMap;
+#[cfg(test)]
 use uqa_sql::catalog::roles::RoleDefinitions;
+#[cfg(test)]
+use uqa_sql::routines::security::binding::{
+    bind_legacy_authority, validate_routine_authority, LegacyRoutineAclEntry,
+};
 use uqa_sql::{
-    ast::CreateFunction,
-    routines::security::binding::{
-        bind_legacy_authority, validate_routine_authority, validate_routine_authority_identities,
-        LegacyRoutineAclEntry,
-    },
+    ast::CreateFunction, routines::security::binding::validate_routine_authority_identities,
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
-type Definitions = BTreeMap<String, Vec<CreateFunction>>;
+pub(super) type Definitions = BTreeMap<String, Vec<CreateFunction>>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
+#[cfg_attr(test, derive(Deserialize))]
 #[serde(deny_unknown_fields)]
 struct RoutineCatalog<Definitions> {
     routine_catalog_format: u32,
@@ -67,6 +71,7 @@ impl std::fmt::Display for MissingObjectIdentity<'_> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn decode(
     json: Option<&str>,
     roles: &RoleDefinitions,
@@ -134,6 +139,7 @@ pub(super) fn validate_migration(format: u32, allows_migration: bool) -> Storage
     ))
 }
 
+#[cfg(test)]
 fn bind_legacy_definition(
     definition: &mut serde_json::Value,
     roles: &RoleDefinitions,

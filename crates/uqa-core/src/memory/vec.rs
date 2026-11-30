@@ -45,6 +45,15 @@ impl<T> BudgetedVec<T> {
     }
 
     pub fn reserve(&mut self, additional: usize) -> Result<(), MemoryError> {
+        if additional <= self.values.capacity() - self.values.len() {
+            return Ok(());
+        }
+        self.reserve_slow(additional)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn reserve_slow(&mut self, additional: usize) -> Result<(), MemoryError> {
         if let Some(buffer) = self.growth_buffer(additional)? {
             self.replace_buffer(buffer)?;
         }

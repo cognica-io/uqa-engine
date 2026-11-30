@@ -41,7 +41,10 @@ pub(super) fn preserve_derived_names(
             .expect("converted address")
             .identity
             .object_id;
-        let parent_keys: Vec<IndexKey> = serde_json::from_str(&parent.columns_json)?;
+        let parent_keys =
+            IndexKey::read_stored_uncontrolled(&parent.columns_json).map_err(|error| {
+                uqa_storage::StorageBackendError::backend("legacy parent index keys", error)
+            })?;
         let mut row = if let Some(row) = rows.get(&old.relation) {
             row.clone()
         } else {
@@ -74,7 +77,9 @@ pub(super) fn preserve_derived_names(
             }
         };
         let mut definition = index_definition(&row)?;
-        let keys: Vec<IndexKey> = serde_json::from_str(&row.columns_json)?;
+        let keys = IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(|error| {
+            uqa_storage::StorageBackendError::backend("legacy index keys", error)
+        })?;
         if can_attach_index(
             &IndexAttachmentShape {
                 method: &parent.index_type,

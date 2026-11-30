@@ -358,20 +358,21 @@ impl<'a> Copying<'a> {
         RewriteMemory::fields(direct, fields)
     }
 
-    fn field<T>(
-        &mut self,
-        name: &'static str,
-        copy: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<T> {
-        let Some(fields) = &mut self.fields else {
-            return copy(self);
-        };
+    #[inline(never)]
+    fn enter_rewrite_field(&mut self) -> Result<Option<Self>> {
+        if self.fields.is_none() {
+            return Ok(None);
+        }
         self.control.check()?;
-        fields.reserve(1)?;
+        self.fields.as_mut().expect("mutable copy").reserve(1)?;
         let mut child = Self::for_rewrite(self.control).expect("controlled rewrite");
         child.parameters = self.parameters;
         child.plan_retirement.clone_from(&self.plan_retirement);
-        let value = copy(&mut child)?;
+        Ok(Some(child))
+    }
+
+    #[inline(never)]
+    fn finish_rewrite_field(&mut self, name: &'static str, child: Self) -> Result<()> {
         self.fields
             .as_mut()
             .expect("mutable copy")
@@ -379,6 +380,19 @@ impl<'a> Copying<'a> {
                 name,
                 memory: Some(child.into_rewrite_memory()),
             })?;
+        Ok(())
+    }
+
+    fn field<T>(
+        &mut self,
+        name: &'static str,
+        copy: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        let mut child = self.enter_rewrite_field()?;
+        let value = copy(child.as_mut().unwrap_or(self))?;
+        if let Some(child) = child {
+            self.finish_rewrite_field(name, child)?;
+        }
         Ok(value)
     }
 
@@ -476,9 +490,14 @@ impl<'a> Copying<'a> {
         self.finish_box(value, take)
     }
 
-    fn admit_box<T>(&mut self) -> Result<()> {
+    #[inline(never)]
+    fn admit_bytes(&mut self, bytes: usize) -> Result<()> {
         self.check()?;
-        self.reserve(size_of::<T>())
+        self.reserve(bytes)
+    }
+
+    fn admit_box<T>(&mut self) -> Result<()> {
+        self.admit_bytes(size_of::<T>())
     }
 
     fn finish_box<T, O>(&self, value: O, take: impl FnOnce(O) -> T) -> Result<Box<T>> {

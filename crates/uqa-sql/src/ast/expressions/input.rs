@@ -76,6 +76,15 @@ impl Expr {
         };
         Ok(read_query(text, 128, &values)?.into())
     }
+
+    /// Decode stored expression syntax without an external allocation or cancellation scope.
+    pub fn from_stored_query_json_uncontrolled(text: &str) -> Result<Self, SQLError> {
+        let memory = MemoryBudget::new(usize::MAX);
+        let token = CancellationToken::new();
+        Ok(Self::from_stored_query_json(text, &memory, &token, &token)?
+            .into_parts()
+            .0)
+    }
 }
 
 /// Validate one scalar constructor using the original field readers and expose its unevaluated child ranges to the complete stored-key validator. No placeholder expression escapes this boundary.
