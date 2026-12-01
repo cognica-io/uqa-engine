@@ -155,9 +155,9 @@ fn apache_age_style_cypher_rejects_literal_parameter_map() {
 #[test]
 fn apache_age_create_graph_returns_void_and_validates_name() {
     let eng = Engine::new();
-    // AGE returns void (SQL NULL) from create_graph / drop_graph.
+    // AGE returns one non-null void value from graph management functions.
     let created = eng.sql("SELECT create_graph('social') AS ok", &[]).unwrap();
-    assert_eq!(created.rows[0].get("ok"), Some(&Value::Null));
+    assert_eq!(created.rows[0].get("ok"), Some(&Value::Void));
     // Duplicate names are rejected.
     let err = eng
         .sql("SELECT create_graph('social') AS ok", &[])
@@ -167,7 +167,7 @@ fn apache_age_create_graph_returns_void_and_validates_name() {
     let dropped = eng
         .sql("SELECT drop_graph('social', true) AS ok", &[])
         .unwrap();
-    assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Null));
+    assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Void));
 
     // Name validation: >= 3 chars, first char letter or underscore.
     for invalid in ["ab", "a1", "1ab"] {
@@ -216,7 +216,7 @@ fn apache_age_drop_graph_requires_cascade() {
     let dropped = eng
         .sql("SELECT drop_graph('social', true) AS ok", &[])
         .unwrap();
-    assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Null));
+    assert_eq!(dropped.rows[0].get("ok"), Some(&Value::Void));
     assert!(!eng.has_graph("social").unwrap());
 
     // Dropping a missing graph reports it does not exist.

@@ -61,11 +61,13 @@ fn catalog_fixture(case: &serde_json::Value) -> (CatalogReadView, RelationIdenti
 #[test]
 fn check_catalog_keys_match_postgresql_whole_rows_system_attributes_and_order() {
     for case in reference()["cases"].as_array().unwrap() {
-        let (catalog, _) = catalog_fixture(case);
+        let (catalog, identity) = catalog_fixture(case);
+        let relation_oid = i64::from(catalog.snapshot().tables[&identity].catalog_oids.relation);
         let services = CatalogServices::default();
         let rows = pg_catalog::build_pg_constraint(&catalog, &services.resolution).unwrap();
         let mut actual = rows
             .iter()
+            .filter(|row| row["conrelid"] == Value::Int(relation_oid))
             .map(|row| {
                 let Value::Str(name) = &row["conname"] else {
                     panic!("constraint name");
