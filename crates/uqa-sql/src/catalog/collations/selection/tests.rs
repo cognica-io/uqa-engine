@@ -8,15 +8,16 @@ use super::CollationSelection;
 use crate::catalog::collations::{builtin_collation_ctype, builtin_collation_name};
 
 #[test]
-fn one_byte_selects_each_builtin_collation_or_none() {
-    assert_eq!(size_of::<CollationSelection>(), 1);
+fn two_bytes_select_any_installed_collation_or_none() {
+    assert_eq!(size_of::<CollationSelection>(), 2);
     assert_eq!(size_of::<Option<CollationSelection>>(), 2);
     assert_eq!(
         CollationSelection::from_oid(0),
         Some(CollationSelection::INDETERMINATE)
     );
     assert_eq!(CollationSelection::INDETERMINATE.oid(), 0);
-    for oid in [100, 811, 950, 951, 962, 963, 6411] {
+    for collation in crate::catalog::collations::system_collations() {
+        let oid = collation.oid;
         let selection = CollationSelection::from_oid(oid).unwrap();
         assert_ne!(selection, CollationSelection::INDETERMINATE);
         assert_eq!(selection.oid(), oid);
@@ -30,7 +31,7 @@ fn one_byte_selects_each_builtin_collation_or_none() {
 
 #[test]
 fn selections_serialize_as_postgresql_collation_oids() {
-    for oid in [0, 100, 811, 950, 951, 962, 963, 6411] {
+    for oid in [0, 100, 811, 950, 951, 962, 963, 6411, 12362, 13151, 13231] {
         let selection = CollationSelection::from_oid(oid).unwrap();
         let encoded = serde_json::to_string(&selection).unwrap();
         assert_eq!(encoded, oid.to_string());

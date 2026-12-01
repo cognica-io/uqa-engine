@@ -71,7 +71,10 @@ pub fn system_collation(oid: i64) -> Option<SystemCollation> {
     if let Some(fixed) = super::builtin_collation(oid) {
         return Some(fixed.catalog_entry());
     }
-    let oid = u32::try_from(oid).ok()?;
+    installed_icu(u32::try_from(oid).ok()?)
+}
+
+pub(super) fn installed_icu(oid: u32) -> Option<SystemCollation> {
     let index = ICU.binary_search_by_key(&oid, |entry| entry.oid).ok()?;
     Some(ICU[index])
 }

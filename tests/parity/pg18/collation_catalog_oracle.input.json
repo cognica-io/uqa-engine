@@ -71,6 +71,10 @@
     {
       "id": "version_routine",
       "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,procost FROM pg_proc WHERE oid='pg_catalog.pg_collation_actual_version(oid)'::regprocedure"
+    },
+    {
+      "id": "installed_expression_collations",
+      "sql": "SELECT length('i' COLLATE \"tr-x-icu\") AS n, lower('Iİ' COLLATE \"tr-x-icu\") AS lower_tr, upper('iı' COLLATE \"tr-x-icu\") AS upper_tr, casefold('Iİ' COLLATE \"tr-x-icu\") AS fold_tr, initcap('istanbul ıhlamur' COLLATE \"tr-x-icu\") AS title_tr, initcap('ijssel' COLLATE \"nl-x-icu\") AS title_nl, 'I' ~* ('i' COLLATE \"tr-x-icu\") AS re, COLLATION FOR (lower('I' COLLATE \"tr-x-icu\")) AS coll, ('Ö' COLLATE \"und-x-icu\") < 'Z' AS root_order, ('Ö' COLLATE \"tr-x-icu\") = 'O' AS same"
     }
   ]
 }

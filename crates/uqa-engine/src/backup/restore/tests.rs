@@ -409,5 +409,6 @@ mod routine_bodies;
 mod routine_declarations;
 mod routine_types;
 mod rule_bindings;
+mod collation_catalog;
 mod sequence_catalog;
 mod statistics_and_catalogs;

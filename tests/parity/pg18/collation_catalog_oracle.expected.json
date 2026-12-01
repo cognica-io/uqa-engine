@@ -903,6 +903,56 @@
         }
       ],
       "id": "version_routine"
+    },
+    {
+      "sql": "SELECT length('i' COLLATE \"tr-x-icu\") AS n, lower('Iİ' COLLATE \"tr-x-icu\") AS lower_tr, upper('iı' COLLATE \"tr-x-icu\") AS upper_tr, casefold('Iİ' COLLATE \"tr-x-icu\") AS fold_tr, initcap('istanbul ıhlamur' COLLATE \"tr-x-icu\") AS title_tr, initcap('ijssel' COLLATE \"nl-x-icu\") AS title_nl, 'I' ~* ('i' COLLATE \"tr-x-icu\") AS re, COLLATION FOR (lower('I' COLLATE \"tr-x-icu\")) AS coll, ('Ö' COLLATE \"und-x-icu\") < 'Z' AS root_order, ('Ö' COLLATE \"tr-x-icu\") = 'O' AS same",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "lower_tr",
+            "upper_tr",
+            "fold_tr",
+            "title_tr",
+            "title_nl",
+            "re",
+            "coll",
+            "root_order",
+            "same"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            25,
+            25,
+            25,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "ıi",
+              "İI",
+              "ıi",
+              "İstanbul Ihlamur",
+              "IJssel",
+              "t",
+              "\"tr-x-icu\"",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "installed_expression_collations"
     }
   ]
 }

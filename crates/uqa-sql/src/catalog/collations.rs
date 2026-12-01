@@ -170,13 +170,34 @@ pub fn builtin_collation_name(oid: i64) -> Option<&'static str> {
 pub enum BuiltinCollationOrder {
     Bytes,
     Unicode,
+    /// Ordering whose locale-specific rules are selected by ICU.
+    IcuLocale(&'static str),
 }
 
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
-    builtin_collation(i64::from(oid)).map(|collation| collation.order)
+    if let Some(fixed) = builtin_collation(i64::from(oid)) {
+        return Some(fixed.order);
+    }
+    Some(match installed_icu_locale(oid)? {
+        "und" => BuiltinCollationOrder::Unicode,
+        locale => BuiltinCollationOrder::IcuLocale(locale),
+    })
 }
 
 /// The character semantics of a built-in collation selected by its catalog OID.
 pub fn builtin_collation_ctype(oid: u32) -> Option<BuiltinCollationCtype> {
-    builtin_collation(i64::from(oid)).map(|collation| collation.ctype)
+    if let Some(fixed) = builtin_collation(i64::from(oid)) {
+        return Some(fixed.ctype);
+    }
+    Some(match installed_icu_locale(oid)? {
+        "und" => BuiltinCollationCtype::IcuRoot,
+        locale => BuiltinCollationCtype::IcuLocale(locale),
+    })
+}
+
+pub(crate) fn installed_icu_locale(oid: u32) -> Option<&'static str> {
+    match system::installed_icu(oid)?.definition.locale {
+        CollationLocale::Icu { locale, .. } => Some(locale),
+        _ => unreachable!("installed ICU locale"),
+    }
 }

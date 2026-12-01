@@ -78,6 +78,14 @@ fn each_builtin_collation_selects_its_provider() {
     );
 }
 
+#[test]
+fn all_installed_icu_locales_select_a_language_for_case_mapping() {
+    for entry in crate::catalog::collations::system_collations() {
+        let mapping = CaseMapping::select(entry.oid, "lower() function").unwrap();
+        assert_eq!(apply(mapping, "lower", "Ab"), "ab", "{}", entry.name);
+    }
+}
+
 /// Every single-character result of every provider agrees with `PostgreSQL` 18.4's exhaustive digest.
 #[test]
 fn single_character_mappings_match_postgresql_for_every_code_point() {

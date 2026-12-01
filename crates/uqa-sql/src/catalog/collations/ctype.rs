@@ -15,4 +15,6 @@ pub enum BuiltinCollationCtype {
     UnicodeFull,
     /// ICU root locale `und` (`unicode`): ICU case mappings and word boundaries.
     IcuRoot,
+    /// An installed ICU language with locale-sensitive case mappings.
+    IcuLocale(&'static str),
 }

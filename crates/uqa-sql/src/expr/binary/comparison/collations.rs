@@ -53,6 +53,11 @@ pub(super) fn compare_text(
         (BuiltinCollationOrder::Unicode, EnumKeyOrder::Declaration) => {
             crate::expr::compare_unicode_with_control(left, right, control)
         }
+        (BuiltinCollationOrder::IcuLocale(locale), EnumKeyOrder::Declaration) => {
+            Err(crate::SQLError::Unsupported(format!(
+                "locale-specific ordering for ICU locale {locale}"
+            )))
+        }
         _ => uqa_core::compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)
             .map_err(Into::into),
     }
