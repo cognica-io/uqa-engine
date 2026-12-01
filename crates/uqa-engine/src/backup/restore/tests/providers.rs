@@ -45,7 +45,7 @@ pub(super) fn capture_provider(
 pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + PartialEq>(
     provider: Provider,
     setup: &str,
-    changes: &str,
+    mutation_sql: &str,
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
@@ -55,7 +55,7 @@ pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + Partial
     let initial = observe(&source);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
-    source.sql(changes, &[]).unwrap();
+    source.sql(mutation_sql, &[]).unwrap();
     let changed = observe(&source);
     let child = capture(&source, &repository, Some(unchanged.backup()));
     let full = capture(&source, &repository, None);

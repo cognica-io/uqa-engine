@@ -5,8 +5,8 @@
 //
 
 use super::{
-    read_sequence, RelationIdentity, RelationPersistence, RoleCatalogSnapshot, SequenceDataType,
-    SequenceSecurity, SequenceSnapshotSource, SequenceState, StorageBackendResult,
+    read_sequence, RelationIdentity, RelationPersistence, RoleCatalogSnapshot, SequenceSecurity,
+    SequenceSnapshotSource, SequenceState, StorageBackendResult,
 };
 use crate::catalog::projection::legacy_sequence_relation_oid;
 use crate::catalog::sequence::{
@@ -14,6 +14,7 @@ use crate::catalog::sequence::{
     snapshot::SequenceReadSnapshot,
 };
 use std::cell::{Cell, RefCell};
+use uqa_sql::ast::SequenceDataType;
 use uqa_sql::catalog::roles::RoleDefinition;
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 
