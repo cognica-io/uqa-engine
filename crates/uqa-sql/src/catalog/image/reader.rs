@@ -49,6 +49,13 @@ pub(super) enum Entries<'a> {
     TableSecurity(Option<&'a CapturedTableSecurity>),
     FunctionBinding(Option<&'a FunctionBinding>),
     SequenceAuthorities(CapturedDefinitionIter<'a, RelationIdentity, SequenceAuthority>),
+    RoleSettings(
+        CapturedDefinitionIter<
+            'a,
+            crate::catalog::roles::settings::RoleSettingKey,
+            crate::catalog::roles::settings::RoleSettingValues,
+        >,
+    ),
     Roles(CapturedDefinitionIter<'a, String, RoleDefinition>),
     Memberships(CapturedDefinitionIter<'a, RoleMembershipKey, RoleMembership>),
     Schemas(CapturedDefinitionIter<'a, String, BoundSchemaSecurity>),
@@ -377,6 +384,7 @@ impl<'a> CatalogImageReader<'a> {
                 }
             }
             Entries::FunctionBinding(_)
+            | Entries::RoleSettings(_)
             | Entries::Transforms(_)
             | Entries::Composites(_)
             | Entries::Ranges(_)

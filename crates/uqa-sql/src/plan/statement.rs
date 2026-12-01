@@ -523,6 +523,9 @@ impl UnifiedPlan {
             Statement::GrantRole(value) => Self::Command(Box::new(CommandPlan::GrantRole(value))),
             Statement::CreateRole(value) => Self::Command(Box::new(CommandPlan::CreateRole(value))),
             Statement::AlterRole(value) => Self::Command(Box::new(CommandPlan::AlterRole(value))),
+            Statement::AlterRoleSetting(value) => {
+                Self::Command(Box::new(CommandPlan::AlterRoleSetting(value)))
+            }
             Statement::RenameRole(value) => Self::Command(Box::new(CommandPlan::RenameRole(value))),
             Statement::DropRole(value) => Self::Command(Box::new(CommandPlan::DropRole(value))),
             Statement::AlterDefaultPrivileges(value) => {
@@ -648,6 +651,7 @@ impl CommandPlan {
             Self::GrantRole(_) => "GrantRole",
             Self::CreateRole(_) => "CreateRole",
             Self::AlterRole(_) => "AlterRole",
+            Self::AlterRoleSetting(_) => "AlterRoleSetting",
             Self::RenameRole(_) => "RenameRole",
             Self::DropRole(_) => "DropRole",
             Self::AlterDefaultPrivileges(_) => "AlterDefaultPrivileges",

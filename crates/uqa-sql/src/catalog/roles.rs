@@ -18,6 +18,7 @@ pub use registry::{
 pub mod identity;
 pub mod rename;
 pub mod session;
+pub mod settings;
 mod stored;
 pub mod tuple;
 use identity::RoleBinding;

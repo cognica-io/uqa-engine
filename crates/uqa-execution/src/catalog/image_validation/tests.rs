@@ -287,6 +287,40 @@ fn native_catalog_authority_rejects_missing_and_recreated_table_owners() {
 }
 
 #[test]
+fn native_role_defaults_require_the_original_role_even_when_the_oid_is_reused() {
+    use uqa_sql::catalog::roles::settings::{RoleSettingKey, RoleSettingValues};
+
+    let mut snapshot = snapshot();
+    let memory = MemoryBudget::new(64 << 10);
+    let cancellation = CancellationToken::new();
+    let mut login = RoleDefinition::bootstrap();
+    login.oid = 20000;
+    login.object_id = [20; 16];
+    login.name = "saved_login".into();
+    let key = RoleSettingKey {
+        database: 0,
+        role: Some(login.identity()),
+    };
+    RetainedValue::make_mut(&mut snapshot.definitions.role_settings)
+        .insert(
+            key,
+            RoleSettingValues(vec![("work_mem".into(), "8MB".into())]),
+        )
+        .unwrap();
+    assert!(validate_authority(&snapshot, &memory, &cancellation).is_err());
+    RetainedValue::make_mut(&mut snapshot.definitions.roles)
+        .insert(login.name.clone(), login.clone())
+        .unwrap();
+    validate_authority(&snapshot, &memory, &cancellation).unwrap();
+    login.object_id = [21; 16];
+    RetainedValue::make_mut(&mut snapshot.definitions.roles)
+        .insert(login.name.clone(), login)
+        .unwrap();
+    assert!(validate_authority(&snapshot, &memory, &cancellation).is_err());
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn native_catalog_authority_validation_is_read_only_and_cancellation_releases_workspace() {
     let snapshot = snapshot();
     let memory = MemoryBudget::new(64 << 10);

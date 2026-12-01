@@ -16,25 +16,11 @@ use crate::{
 };
 use std::io::Read;
 use uqa_core::{
-    memory::{Budgeted, BudgetedMap, MemoryBudget},
+    memory::{Budgeted, MemoryBudget},
     CancellationToken,
 };
 
 impl Fields<'_> {
-    async fn wrapper_options(
-        &mut self,
-        count: usize,
-    ) -> Result<Budgeted<Vec<(String, String)>>, SQLError> {
-        let options = self.image_values::<(String, String)>(count).await?;
-        let mut names = BudgetedMap::new(self.binary.memory);
-        for (name, _) in options.iter() {
-            self.binary.checkpoint().await?;
-            if names.insert(name.as_str(), ())?.is_some() {
-                return Err(invalid("duplicate foreign option"));
-            }
-        }
-        Ok(options)
-    }
     async fn foreign_wrapper(
         &mut self,
         key: &str,
@@ -81,7 +67,10 @@ impl Fields<'_> {
         } else {
             None
         };
-        let (options, reservation) = self.wrapper_options(count).await?.into_parts();
+        let (options, reservation) = self
+            .named_options(count, "foreign option name", "duplicate foreign option")
+            .await?
+            .into_parts();
         memory.absorb(reservation);
         Ok(Budgeted::new(
             ForeignWrapperDefinition {
@@ -135,19 +124,5 @@ impl super::continuation::CatalogEntries for ForeignWrappers {
     }
     fn finish(self, mutations: &MemoryBudget) -> Self {
         self.into_mutation_budget(mutations)
-    }
-}
-
-impl super::collections::ImageValue for (String, String) {
-    async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
-        let name = input.binary.text().await?;
-        let value = input.binary.text().await?;
-        if name.is_empty() || name.contains(['\0', '=']) {
-            return Err(invalid("foreign option name"));
-        }
-        let (name, mut memory) = name.into_parts();
-        let (value, reservation) = value.into_parts();
-        memory.absorb(reservation);
-        Ok(Budgeted::new((name, value), memory))
     }
 }

@@ -22,6 +22,7 @@ use uqa_sql::catalog::{
     foreign_wrapper::ForeignWrappers,
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
+    roles::settings::RoleSettings,
     roles::{RoleDefinitions, RoleMemberships},
     security::{
         builtin_routines::BuiltinRoutineSecurities, database::DatabaseAuthority,
@@ -47,6 +48,7 @@ pub(super) enum DefinitionInput {
     Memberships(CatalogImageInput<RoleMemberships>),
     Database(CatalogImageInput<DatabaseAuthority>),
     DefaultAcls(CatalogImageInput<DefaultAcls>),
+    RoleSettings(CatalogImageInput<RoleSettings>),
     Transforms(CatalogImageInput<Transforms>),
     BuiltinRoutines(CatalogImageInput<BuiltinRoutineSecurities>),
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
@@ -99,6 +101,7 @@ impl DefinitionInput {
             24 => Self::Scoring(ScoringParameters::image_input(control, mutations)?),
             25 => input!(DefaultAcls, DefaultAcls),
             26 => input!(Transforms, Transforms),
+            27 => input!(RoleSettings, RoleSettings),
             _ => return Err(invalid()),
         })
     }
@@ -147,6 +150,7 @@ impl DefinitionInput {
             Self::Memberships(input) => publish!(input, role_memberships, RoleMemberships),
             Self::Database(input) => publish!(input, database_security, DatabaseAuthority),
             Self::DefaultAcls(input) => publish!(input, default_acls, DefaultAcls),
+            Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::BuiltinRoutines(input) => {
                 publish!(input, builtin_routine_security, BuiltinRoutineSecurities);

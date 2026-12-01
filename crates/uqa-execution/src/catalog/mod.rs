@@ -181,6 +181,7 @@ pub struct CatalogDefinitionSnapshot {
     pub catalog_indexes: RetainedValue<crate::catalog::index::registry::CatalogIndexes>,
     pub database_security: RetainedValue<uqa_sql::catalog::security::database::DatabaseAuthority>,
     pub default_acls: RetainedValue<uqa_sql::catalog::security::default_acl::DefaultAcls>,
+    pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub schemas: RetainedValue<SchemaRegistry>,
     pub sequences: RetainedValue<sequence::registry::SequenceCatalog>,

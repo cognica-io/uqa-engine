@@ -21,6 +21,7 @@ use uqa_core::memory::BudgetedMapIter;
 
 pub(super) enum Tail<'a> {
     None,
+    Settings(Iter<'a, (String, String)>),
     TableRevisions(Iter<'a, (String, [u8; 16])>),
     NativeTableRevisions(BudgetedMapIter<'a, String, [u8; 16]>),
     Wrapper(Wrapper<'a>),
@@ -44,6 +45,13 @@ impl<'a> Tail<'a> {
     ) -> Result<bool, SQLError> {
         match self {
             Self::None => {}
+            Self::Settings(settings) => {
+                if let Some((name, value)) = settings.next() {
+                    fields.text(name);
+                    fields.text(value);
+                    return Ok(true);
+                }
+            }
             Self::NativeTableRevisions(revisions) => {
                 if let Some((column, revision)) = revisions.next() {
                     fields.text(column);
@@ -127,6 +135,18 @@ impl<'a> CatalogImageReader<'a> {
                     return false;
                 };
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
+            }
+            Entries::RoleSettings(entries) => {
+                let Some((key, settings)) = entries.next() else {
+                    return false;
+                };
+                self.fields.scalar(key.database.to_le_bytes());
+                self.fields.flag(key.role.is_some());
+                if let Some(role) = key.role {
+                    self.fields.identity(role);
+                }
+                self.fields.count(settings.0.len());
+                self.tail = Tail::Settings(settings.0.iter());
             }
             Entries::Transforms(entries) => {
                 let Some((&key, row)) = entries.next() else {

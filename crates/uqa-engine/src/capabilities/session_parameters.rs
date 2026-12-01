@@ -61,7 +61,8 @@ impl SessionContext {
         read(
             self.parameters
                 .lock()
-                .client_setting(key)
+                .startup_setting(key)
+                .map(|(value, _)| value)
                 .unwrap_or(default),
         )
     }
@@ -91,7 +92,7 @@ impl SessionContext {
         })
     }
 
-    /// The setting of the ordinary parameter `name` in base units: the session's own, the client's startup setting, the engine's default or the boot value.
+    /// The setting of the ordinary parameter `name` in base units: the session's own, the effective login setting, the engine's default or the boot value.
     pub(crate) fn setting(&self, name: &str) -> String {
         let definition = find_parameter(name).expect("the engine defines the parameter");
         if let Some(setting) = self
@@ -105,9 +106,9 @@ impl SessionContext {
         self.reset_setting(definition)
     }
 
-    /// The setting `RESET` restores: the client's startup setting, the engine's default or the boot value.
+    /// The setting `RESET` restores: the effective login setting, the engine's default or the boot value.
     pub(crate) fn reset_setting(&self, definition: &ParameterDefinition) -> String {
-        if let Some(setting) = self.parameters.lock().client_setting(definition.name) {
+        if let Some((setting, _)) = self.parameters.lock().startup_setting(definition.name) {
             return setting.to_string();
         }
         engine_default(definition).map_or_else(|| definition.boot_setting(), str::to_string)
@@ -160,7 +161,7 @@ impl SessionExecutionView<'_> {
         })
     }
 
-    /// The setting `RESET` restores: the client's startup setting, the engine's default or the boot value.
+    /// The setting `RESET` restores: the effective login setting, the engine's default or the boot value.
     pub(crate) fn reset_setting(&self, definition: &ParameterDefinition) -> String {
         self.session.reset_setting(definition)
     }
@@ -190,26 +191,33 @@ impl SessionExecutionView<'_> {
             return (setting.clone(), "session");
         }
         drop(state);
-        if let Some(setting) = self
+        if let Some((setting, source)) = self
             .session
             .parameters
             .lock()
-            .client_setting(definition.name)
+            .startup_setting(definition.name)
         {
-            return (setting.to_string(), "client");
+            return (setting.to_string(), source.name());
         }
         (self.reset_setting(definition), "default")
     }
 
     /// The setting of a placeholder, empty until the session assigns one.
     pub(crate) fn placeholder_setting(&self, name: &str) -> String {
-        self.session
+        if let Some(setting) = self
+            .session
             .state
             .read()
             .session_vars
             .get(&setting_key(name))
-            .cloned()
-            .unwrap_or_default()
+        {
+            return setting.clone();
+        }
+        self.session
+            .parameters
+            .lock()
+            .startup_setting(name)
+            .map_or_else(String::new, |(value, _)| value.to_owned())
     }
 
     /// The canonical name of the parameter `name` refers to and its value as `SHOW` reports it.
@@ -265,7 +273,7 @@ impl SessionExecutionView<'_> {
                     .session
                     .parameters
                     .lock()
-                    .client_setting_with_control(definition.name, control)?
+                    .startup_setting_with_control(definition.name, control)?
                 {
                     return Ok(Some(control.copy_text(setting)?));
                 }

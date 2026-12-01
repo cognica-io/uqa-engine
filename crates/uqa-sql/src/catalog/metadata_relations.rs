@@ -29,6 +29,13 @@ pub(super) fn visit_columns(
             visit_pg_available_extension_versions_columns(visit);
         }
         VirtualRelation::PgInitPrivs => visit_pg_init_privs_columns(visit),
+        VirtualRelation::PgDbRoleSetting => {
+            emit_columns!(visit,
+                "setdatabase" => Inline(ColumnType::Oid),
+                "setrole" => Inline(ColumnType::Oid),
+                "setconfig" => Array(ColumnType::Text),
+            );
+        }
         VirtualRelation::PgGroup => visit_pg_group_columns(visit),
         VirtualRelation::PgStatistic => visit_pg_statistic_columns(visit),
         VirtualRelation::PgStats => visit_pg_stats_columns(visit),

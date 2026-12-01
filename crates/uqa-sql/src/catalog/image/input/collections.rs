@@ -9,7 +9,7 @@
 use super::{Fields, Input};
 use crate::SQLError;
 use std::future::Future;
-use uqa_core::memory::{Budgeted, BudgetedVec};
+use uqa_core::memory::{Budgeted, BudgetedMap, BudgetedVec};
 
 pub(super) trait ImageValue: Sized + Send {
     fn read(
@@ -22,6 +22,26 @@ pub(super) trait ImageValue: Sized + Send {
 }
 
 impl Fields<'_> {
+    pub(super) async fn named_options(
+        &mut self,
+        count: usize,
+        name_error: &'static str,
+        duplicate_error: &'static str,
+    ) -> Result<Budgeted<Vec<(String, String)>>, SQLError> {
+        let options = self.image_values::<(String, String)>(count).await?;
+        let mut names = BudgetedMap::new(self.binary.memory);
+        for (name, _) in options.iter() {
+            self.binary.checkpoint().await?;
+            if name.is_empty() || name.contains(['\0', '=']) {
+                return Err(super::invalid(name_error));
+            }
+            if names.insert(name.as_str(), ())?.is_some() {
+                return Err(super::invalid(duplicate_error));
+            }
+        }
+        Ok(options)
+    }
+
     pub(super) async fn image_values<T: ImageValue>(
         &mut self,
         count: usize,
@@ -70,5 +90,16 @@ impl ImageValue for String {
 impl ImageValue for Option<String> {
     async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
         input.optional_text().await
+    }
+}
+
+impl ImageValue for (String, String) {
+    async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
+        let name = input.binary.text().await?;
+        let value = input.binary.text().await?;
+        let (name, mut memory) = name.into_parts();
+        let (value, reservation) = value.into_parts();
+        memory.absorb(reservation);
+        Ok(Budgeted::new((name, value), memory))
     }
 }

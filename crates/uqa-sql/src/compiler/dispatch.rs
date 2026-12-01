@@ -269,6 +269,23 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::GrantRoleStmt(stmt) => compile_grant_role(stmt),
         NodeEnum::CreateRoleStmt(stmt) => compile_create_role(stmt),
         NodeEnum::AlterRoleStmt(stmt) => compile_alter_role(stmt),
+        NodeEnum::AlterRoleSetStmt(stmt) => {
+            let role = stmt
+                .role
+                .as_ref()
+                .map(|role| super::routines::compile_role_specification(role, "ALTER ROLE"))
+                .transpose()?;
+            let target = crate::ast::RoleSettingTarget::Role {
+                role,
+                database: (!stmt.database.is_empty()).then(|| stmt.database.clone()),
+            };
+            super::routines::compile_role_setting(target, stmt.setstmt.as_ref(), "ALTER ROLE")
+        }
+        NodeEnum::AlterDatabaseSetStmt(stmt) => super::routines::compile_role_setting(
+            crate::ast::RoleSettingTarget::Database(stmt.dbname.clone()),
+            stmt.setstmt.as_ref(),
+            "ALTER DATABASE",
+        ),
         NodeEnum::DropRoleStmt(stmt) => compile_drop_role(stmt),
         NodeEnum::DropOwnedStmt(stmt) => compile_drop_owned(stmt),
         NodeEnum::AlterDefaultPrivilegesStmt(stmt) => compile_default_privileges(stmt),

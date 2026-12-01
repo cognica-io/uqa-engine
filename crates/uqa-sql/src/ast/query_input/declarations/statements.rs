@@ -337,6 +337,7 @@ stored_enum!(Statement {
     GrantRole (value),
     CreateRole (value),
     AlterRole (value),
+    AlterRoleSetting (value),
     RenameRole (value),
     DropRole (value),
     AlterDefaultPrivileges (value),

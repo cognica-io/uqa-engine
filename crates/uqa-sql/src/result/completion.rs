@@ -206,6 +206,10 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         }
         CommandPlan::CreateRole(_) => "CREATE ROLE",
         CommandPlan::AlterRole(_) | CommandPlan::RenameRole(_) => "ALTER ROLE",
+        CommandPlan::AlterRoleSetting(statement) => match &statement.target {
+            crate::ast::RoleSettingTarget::Role { .. } => "ALTER ROLE",
+            crate::ast::RoleSettingTarget::Database(_) => "ALTER DATABASE",
+        },
         CommandPlan::DropRole(_) => "DROP ROLE",
         CommandPlan::AlterDefaultPrivileges(_) => "ALTER DEFAULT PRIVILEGES",
         CommandPlan::DropOwned(_) => "DROP OWNED",

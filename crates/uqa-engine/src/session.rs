@@ -24,7 +24,7 @@ mod portals;
 pub(crate) use portals::{RetainedCatalogSnapshot, StatementReadSnapshot};
 mod parameter_registry;
 mod schemas;
-pub(crate) use parameter_registry::SessionParameterRegistry;
+pub(crate) use parameter_registry::{SessionParameterRegistry, StartupSource};
 mod parameters;
 mod search_path;
 mod statement_gate_guard;

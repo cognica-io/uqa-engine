@@ -277,6 +277,13 @@ impl Engine {
                 &snapshot.default_acls,
             )?,
         );
+        snapshot.role_settings = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::security::role_settings::persistence::merge_private(
+                self.storage.catalog.as_deref(),
+                &current.role_settings,
+                &snapshot.role_settings,
+            )?,
+        );
         snapshot.transforms = crate::state::CatalogGeneration::new(
             uqa_execution::catalog::transforms::persistence::merge_private(
                 self.storage.catalog.as_deref(),

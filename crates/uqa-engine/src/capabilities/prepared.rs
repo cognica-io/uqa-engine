@@ -219,7 +219,7 @@ impl uqa_planner::statement_planning::prepared::selection::PreparedPlanSession f
             .session
             .parameters
             .lock()
-            .client_setting_with_control("plan_cache_mode", control)?
+            .startup_setting_with_control("plan_cache_mode", control)?
         {
             return Ok(control.copy_text(mode)?);
         }

@@ -8,14 +8,36 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// What a session's transactions leave in place: the custom parameters it has created, which `PostgreSQL` keeps as placeholders for the life of the session even when the transaction that created one rolls back; the libraries it has loaded, which define their parameters and reserve their prefixes; and the settings its client gave at startup, which `RESET` restores.
+/// The origin PostgreSQL reports for a setting installed at login.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StartupSource {
+    Global,
+    Database,
+    User,
+    DatabaseUser,
+    Client,
+}
+
+impl StartupSource {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Database => "database",
+            Self::User => "user",
+            Self::DatabaseUser => "database user",
+            Self::Client => "client",
+        }
+    }
+}
+
+/// What a session's transactions leave in place: the custom parameters it has created, which `PostgreSQL` keeps as placeholders for the life of the session even when the transaction that created one rolls back; the libraries it has loaded, which define their parameters and reserve their prefixes; and the database, role and client settings installed at login, which `RESET` restores.
 #[derive(Default)]
 pub(crate) struct SessionParameterRegistry {
     /// Lowercase name to the name as the session first spelled it.
     placeholders: BTreeMap<String, String>,
     libraries: BTreeSet<&'static str>,
-    /// Lowercase name to the setting the client gave at startup.
-    client_settings: BTreeMap<String, String>,
+    /// Effective login settings under lowercase parameter names.
+    startup_settings: BTreeMap<String, (String, StartupSource)>,
 }
 
 impl SessionParameterRegistry {
@@ -71,24 +93,31 @@ impl SessionParameterRegistry {
         self.libraries.iter().copied()
     }
 
-    pub(crate) fn client_setting(&self, name: &str) -> Option<&str> {
-        self.client_settings
+    pub(crate) fn startup_setting(&self, name: &str) -> Option<(&str, StartupSource)> {
+        self.startup_settings
             .get(&name.to_ascii_lowercase())
-            .map(String::as_str)
+            .map(|(setting, source)| (setting.as_str(), *source))
     }
 
-    pub(crate) fn client_setting_with_control(
+    pub(crate) fn startup_setting_with_control(
         &self,
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<&str>, uqa_core::ValueRetentionError> {
         let key = folded_key(name, control)?;
-        Ok(self.client_settings.get(key.as_str()).map(String::as_str))
+        Ok(self
+            .startup_settings
+            .get(key.as_str())
+            .map(|(setting, _)| setting.as_str()))
     }
 
-    pub(crate) fn set_client_setting(&mut self, name: &str, setting: String) {
-        self.client_settings
-            .insert(name.to_ascii_lowercase(), setting);
+    pub(crate) fn set_startup_setting(&mut self, name: &str, value: String, source: StartupSource) {
+        self.startup_settings
+            .insert(name.to_ascii_lowercase(), (value, source));
+    }
+
+    pub(crate) fn take_startup_setting(&mut self, name: &str) -> Option<(String, StartupSource)> {
+        self.startup_settings.remove(&name.to_ascii_lowercase())
     }
 }
 

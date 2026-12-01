@@ -483,6 +483,12 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 )?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::AlterRoleSetting(statement) => {
+                self.context
+                    .role_settings
+                    .with_role_settings_write(Box::new(|context| context.alter(statement)))?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::RenameRole(statement) => {
                 crate::catalog::security::role_lifecycle::rename_role(
                     &self.context.roles,

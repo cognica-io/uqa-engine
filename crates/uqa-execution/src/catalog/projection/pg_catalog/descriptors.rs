@@ -41,6 +41,9 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
                 0.0,
                 is_table,
             );
+            if relation == VirtualRelation::PgDbRoleSetting {
+                row.insert("relisshared".into(), uqa_core::Value::Bool(true));
+            }
             if has_roles {
                 let security = catalog.relation_security_names(
                     &catalog.system_relation_security(SystemRelation::Projected(relation)),

@@ -6,9 +6,10 @@
 
 //! Complete physical metadata families precede their owner's semantic interpretation.
 
+use std::sync::Arc;
 use uqa_core::{
-    image_io::AsyncImageInput,
-    memory::{Budgeted, BudgetedVec},
+    image_io::{AsyncImageInput, ImageDecoder},
+    memory::{Budgeted, BudgetedVec, ProductionControl},
 };
 use uqa_storage::{
     catalog::{
@@ -16,7 +17,7 @@ use uqa_storage::{
         text_input::{CatalogTextRow, CatalogTextStep},
     },
     read_control::StorageReadControl,
-    CatalogFacade, StorageBackendResult,
+    CatalogFacade, StorageBackendError, StorageBackendResult,
 };
 
 pub(crate) async fn rows(
@@ -37,6 +38,46 @@ pub(crate) async fn rows(
             CatalogTextStep::Complete => return Ok(rows),
         }
     }
+}
+
+/// Decode a catalog family after reading its physical records, yielding between rows under the original input allowance.
+pub(crate) fn decode_rows<S, T>(
+    catalog: Arc<dyn CatalogFacade>,
+    prefix: &'static str,
+    limits: CatalogInputLimits,
+    control: &StorageReadControl,
+    mut state: S,
+    mut entry: impl FnMut(&mut S, &CatalogTextRow, &ProductionControl<'_>) -> StorageBackendResult<()>
+        + Send
+        + 'static,
+    finish: impl FnOnce(S) -> T + Send + 'static,
+) -> StorageBackendResult<ImageDecoder<T, StorageBackendError>>
+where
+    S: Send + 'static,
+    T: Send + 'static,
+{
+    control.check()?;
+    limits.validate()?;
+    let retained = control.clone();
+    Ok(ImageDecoder::new(
+        control.memory(),
+        control.cancellation(),
+        |mut reader| async move {
+            let mut work = reader.input();
+            let production = ProductionControl::new(
+                retained.memory(),
+                retained.cancellation(),
+                work.cancellation,
+            );
+            let records = rows(catalog.as_ref(), prefix, limits, &retained, &mut work).await?;
+            let (records, _memory) = records.into_parts();
+            for record in records {
+                work.checkpoint().await?;
+                entry(&mut state, &record, &production)?;
+            }
+            Ok(finish(state))
+        },
+    )?)
 }
 
 pub(crate) fn claim_oid(text: &str) -> Option<u32> {

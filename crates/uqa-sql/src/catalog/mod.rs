@@ -105,6 +105,7 @@ impl VirtualRelation {
             | Self::PgAvailableExtensionVersions
             | Self::PgInitPrivs
             | Self::PgGroup
+            | Self::PgDbRoleSetting
             | Self::PgStatistic
             | Self::PgTimezoneNames
             | Self::PgTimezoneAbbrevs

@@ -78,6 +78,7 @@ syntax_enum!(crate::plan::CommandPlan {
     GrantRole(value0),
     CreateRole(value0),
     AlterRole(value0),
+    AlterRoleSetting(value0),
     RenameRole(value0),
     DropRole(value0),
     AlterDefaultPrivileges(value0),

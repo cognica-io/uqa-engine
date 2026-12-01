@@ -38,6 +38,12 @@ pub(super) async fn validate(
     authority
         .database_with_work(&definitions.database_security, work)
         .await?;
+    for (key, _) in definitions.role_settings.iter() {
+        authority.checkpoint(work).await?;
+        if let Some(identity) = key.role {
+            authority.role(identity)?;
+        }
+    }
     for schema in definitions.schemas.values() {
         authority.checkpoint(work).await?;
         authority.schema_with_work(schema, work).await?;

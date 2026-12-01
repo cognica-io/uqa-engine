@@ -271,7 +271,7 @@ impl Engine {
             .session
             .parameters
             .lock()
-            .client_setting_with_control("session_replication_role", control)?
+            .startup_setting_with_control("session_replication_role", control)?
             .is_some_and(|role| role == "replica"))
     }
 

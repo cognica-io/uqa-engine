@@ -6,6 +6,12 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_enum!(crate::ast::RoleSettingTarget {
+    Role { role, database },
+    Database(value0)
+});
+syntax_struct!(crate::ast::AlterRoleSettingStmt { target, action });
+
 syntax_struct!(crate::ast::AlterRoleStmt {
     name,
     attributes,

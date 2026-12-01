@@ -22,6 +22,7 @@ pub use uqa_sql::catalog::security::{BoundTableSecurity, TableSecurity};
 pub use uqa_sql::catalog::security::{BoundSchemaSecurity, SchemaSecurity};
 
 pub mod role_lifecycle;
+pub mod role_settings;
 pub mod roles;
 
 pub mod database_lifecycle;

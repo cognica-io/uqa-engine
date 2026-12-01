@@ -61,6 +61,7 @@ pub fn drop_roles(
         let name = tuple.revalidate(&roles)?.name.clone();
         let mut next = roles.clone();
         next.remove(&name)?;
+        super::super::role_settings::drop_role(context.publication, target.identity())?;
         context.publication.persist_roles(&roles, &next)?;
         **roles = next;
         drop(roles);

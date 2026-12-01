@@ -763,6 +763,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::GrantRole(_)
         | CommandPlan::CreateRole(_)
         | CommandPlan::AlterRole(_)
+        | CommandPlan::AlterRoleSetting(_)
         | CommandPlan::RenameRole(_)
         | CommandPlan::DropRole(_)
         | CommandPlan::AlterDefaultPrivileges(_)

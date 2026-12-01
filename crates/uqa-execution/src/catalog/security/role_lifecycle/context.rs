@@ -20,7 +20,7 @@ pub trait RoleRegistry {
     fn write_roles(&self) -> RoleDefinitionWrite<'_>;
     fn write_memberships(&self) -> RoleMembershipWrite<'_>;
 }
-pub trait RolePublication {
+pub trait RolePublication: super::super::role_settings::RoleSettingsPublication {
     fn prepare_writer(&self) -> Result<(), SQLError>;
     fn persist_roles(
         &self,

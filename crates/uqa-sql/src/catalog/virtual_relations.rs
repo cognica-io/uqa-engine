@@ -85,6 +85,7 @@ virtual_relations! {
     PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328),
     PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118),
+    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964),
     PgDatabase => ("pg_catalog", "pg_database", 1262),
     PgAuthid => ("pg_catalog", "pg_authid", 1260),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261),
@@ -212,6 +213,18 @@ impl SystemCatalogDescriptor {
             required_columns: 5,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgDbRoleSetting,
+            row_type: 10_054,
+            array_type: 10_053,
+            required_columns: 2,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgShadow,
+            row_type: 12_007,
+            array_type: 12_006,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgGroup,
             row_type: 12_012,
             array_type: 12_011,
@@ -312,6 +325,7 @@ impl VirtualRelation {
                 | Self::PgForeignDataWrapper
                 | Self::PgForeignServer
                 | Self::PgForeignTable
+                | Self::PgDbRoleSetting
                 | Self::PgDatabase
                 | Self::PgAuthid
                 | Self::PgAuthMembers

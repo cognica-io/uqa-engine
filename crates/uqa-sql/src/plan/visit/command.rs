@@ -119,6 +119,7 @@ impl CommandPlan {
             | Self::GrantRole(_)
             | Self::CreateRole(_)
             | Self::AlterRole(_)
+            | Self::AlterRoleSetting(_)
             | Self::RenameRole(_)
             | Self::DropRole(_)
             | Self::AlterDefaultPrivileges(_)

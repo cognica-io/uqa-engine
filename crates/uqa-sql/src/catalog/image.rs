@@ -59,6 +59,7 @@ pub use triggers::TriggerImageReader;
 
 const FUNCTION_BINDING: [u8; 8] = *b"UQAFNB01";
 
+const ROLE_SETTINGS: [u8; 8] = *b"UQARGS01";
 const ROLES: [u8; 8] = *b"UQAROL01";
 const MEMBERSHIPS: [u8; 8] = *b"UQARMB01";
 const SCHEMAS: [u8; 8] = *b"UQASCH01";
@@ -243,6 +244,13 @@ catalog_image!(
     DefaultAcls,
     DEFAULT_ACLS,
     default_acls
+);
+catalog_image!(
+    super::roles::settings::CapturedRoleSettings,
+    super::roles::settings::RoleSettings,
+    RoleSettings,
+    ROLE_SETTINGS,
+    role_settings
 );
 catalog_image!(
     CapturedTransforms,

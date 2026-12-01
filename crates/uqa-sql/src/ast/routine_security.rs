@@ -237,6 +237,21 @@ pub struct AlterRoleStmt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoleSettingTarget {
+    Role {
+        role: Option<RoleSpecification>,
+        database: Option<String>,
+    },
+    Database(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlterRoleSettingStmt {
+    pub target: RoleSettingTarget,
+    pub action: RoutineConfigAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RenameRoleStmt {
     pub name: String,
     pub new_name: String,

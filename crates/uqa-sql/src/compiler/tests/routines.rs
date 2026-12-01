@@ -35,6 +35,60 @@ fn role_rename_preserves_literal_names_and_unifies_role_user_and_group_aliases()
     assert_eq!(rename.new_name, "destination");
 }
 
+#[test]
+fn role_and_database_settings_preserve_scope_action_and_quoted_names() {
+    use crate::ast::{AlterRoleSettingStmt, RoleSettingTarget, RoleSpecification};
+    let cases = [
+        (
+            "ALTER ROLE ALL SET work_mem TO '9MB'",
+            RoleSettingTarget::Role {
+                role: None,
+                database: None,
+            },
+            RoutineConfigAction::Set {
+                name: "work_mem".into(),
+                value: "9MB".into(),
+            },
+        ),
+        (
+            "ALTER ROLE CURRENT_USER IN DATABASE \"Mixed\" SET statement_timeout FROM CURRENT",
+            RoleSettingTarget::Role {
+                role: Some(RoleSpecification::CurrentUser),
+                database: Some("Mixed".into()),
+            },
+            RoutineConfigAction::FromCurrent {
+                name: "statement_timeout".into(),
+            },
+        ),
+        (
+            "ALTER USER \"Reader\" SET work_mem TO DEFAULT",
+            RoleSettingTarget::Role {
+                role: Some(RoleSpecification::Named("Reader".into())),
+                database: None,
+            },
+            RoutineConfigAction::Reset {
+                name: "work_mem".into(),
+            },
+        ),
+        (
+            "ALTER DATABASE \"Mixed\" RESET ALL",
+            RoleSettingTarget::Database("Mixed".into()),
+            RoutineConfigAction::ResetAll,
+        ),
+    ];
+    for (sql, target, action) in cases {
+        let stmt = first(sql);
+        let encoded = serde_json::to_string(&stmt).unwrap();
+        let expected = AlterRoleSettingStmt { target, action };
+        for command in [stmt, serde_json::from_str(&encoded).unwrap()] {
+            let Statement::AlterRoleSetting(setting) = command else {
+                panic!("expected a role or database setting for {sql}");
+            };
+            assert_eq!(setting, expected);
+        }
+    }
+}
+
 fn variadic_value(expression: &Expr) -> &Expr {
     crate::expr::variadic_argument_value(expression)
         .unwrap_or_else(|| panic!("expected VARIADIC marker, got {expression:?}"))

@@ -7,12 +7,22 @@
 use super::special::read_estimate;
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::routine_security::{
-    AlterDefaultPrivilegesStmt, AlterRoleStmt, AlterRoutineKind, AlterRoutineOwnerStmt,
-    AlterRoutineStmt, CreateRoleStmt, DefaultAclObject, DropOwnedStmt, DropRoleStmt,
-    FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt, RenameRoleStmt,
-    RenameRoutineStmt, RoleAttribute, RoleMembershipAction, RoleMembershipOptions,
-    RoutineConfigAction, RoutinePrivilege, RoutineRevokeBehavior, RoutineSecurityAttributes,
+    AlterDefaultPrivilegesStmt, AlterRoleSettingStmt, AlterRoleStmt, AlterRoutineKind,
+    AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultAclObject, DropOwnedStmt,
+    DropRoleStmt, FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt,
+    RenameRoleStmt, RenameRoutineStmt, RoleAttribute, RoleMembershipAction, RoleMembershipOptions,
+    RoleSettingTarget, RoutineConfigAction, RoutinePrivilege, RoutineRevokeBehavior,
+    RoutineSecurityAttributes,
 };
+
+stored_enum!(RoleSettingTarget {
+    Role { role: optional, database: optional },
+    Database (value),
+});
+stored_struct!(AlterRoleSettingStmt {
+    target: required,
+    action: required,
+});
 
 stored_struct!(AlterRoleStmt {
     name: required,

@@ -13,6 +13,7 @@ use uqa_execution::{
         domain::DomainRestoreState, security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultAclInput,
+        security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
@@ -41,6 +42,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     DefaultAcls {
         input: DefaultAclInput,
+        domains: DomainRestoreState,
+    },
+    RoleSettings {
+        input: RoleSettingsInput,
         domains: DomainRestoreState,
     },
     Transforms {
@@ -150,6 +155,22 @@ impl PersistentAuthorityInput {
                 None => Self::DefaultAcls { input, domains },
                 Some(defaults) => {
                     durable.default_acls.write().replace_durable(defaults);
+                    Self::RoleSettings {
+                        input: RoleSettingsInput::new(
+                            Arc::clone(catalog),
+                            durable.roles.read().clone(),
+                            limits,
+                            durable.role_settings.read().budget(),
+                            control,
+                        )?,
+                        domains,
+                    }
+                }
+            },
+            Self::RoleSettings { mut input, domains } => match input.advance(1)? {
+                None => Self::RoleSettings { input, domains },
+                Some(settings) => {
+                    durable.role_settings.write().replace_durable(settings);
                     Self::Transforms {
                         input: TransformCatalogInput::new(
                             Arc::clone(catalog),
