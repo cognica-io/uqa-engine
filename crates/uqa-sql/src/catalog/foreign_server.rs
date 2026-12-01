@@ -16,6 +16,23 @@ use uqa_core::memory::OwnedMap;
 mod registry;
 pub use registry::{CapturedForeignServers, ForeignServers};
 
+/// A foreign server OID bound to the incarnation that owns dependent objects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForeignServerReference {
+    pub oid: u32,
+    pub object_id: [u8; 16],
+}
+
+impl From<&ForeignServerDefinition> for ForeignServerReference {
+    fn from(server: &ForeignServerDefinition) -> Self {
+        Self {
+            oid: server.metadata.oid,
+            object_id: server.metadata.object_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ForeignServerMetadata {
@@ -25,6 +42,8 @@ pub struct ForeignServerMetadata {
     #[serde(default, skip_serializing_if = "initial_revision")]
     pub revision: u64,
     pub owner: RoleIdentity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
     pub server_type: Option<String>,
     pub version: Option<String>,
     /// Written option names, absent only in preceding map-only records.
@@ -46,6 +65,16 @@ pub struct ForeignServerDefinition {
     pub fdw_type: String,
     pub options: OwnedMap<String, String>,
     pub metadata: ForeignServerMetadata,
+}
+
+impl ForeignServerMetadata {
+    pub fn advance_revision(&mut self) -> Result<(), SQLError> {
+        self.revision = self
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| SQLError::Internal("foreign server tuple revision exhausted".into()))?;
+        Ok(())
+    }
 }
 
 impl ForeignServerDefinition {

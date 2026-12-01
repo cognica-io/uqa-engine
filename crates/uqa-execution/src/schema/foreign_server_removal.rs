@@ -6,8 +6,9 @@
 
 //! Bind foreign catalog lifetimes in written order before deleting their combined dependency closure.
 
-mod targets;
-use targets::ForeignKind;
+pub(super) mod targets;
+use targets::ForeignTarget;
+use uqa_sql::ast::ForeignUsageTarget as ForeignKind;
 
 use crate::{
     row_locks::{
@@ -58,7 +59,7 @@ impl ForeignCatalogRemovalContext<'_> {
     }
 
     pub fn drop_wrappers(&self, statement: &DropStmt) -> Result<(), SQLError> {
-        self.drop_objects(statement, ForeignKind::Wrapper)
+        self.drop_objects(statement, ForeignKind::DataWrapper)
     }
 
     fn drop_objects(&self, statement: &DropStmt, kind: ForeignKind) -> Result<(), SQLError> {
@@ -100,7 +101,7 @@ impl ForeignCatalogRemovalContext<'_> {
         kind: ForeignKind,
     ) -> Result<Option<ObjectAddress>, SQLError> {
         loop {
-            let initial = kind.lookup(self, name);
+            let initial = ForeignTarget::lookup(kind, self.publication.registry, name);
             let Some(initial) = initial else {
                 return if if_exists {
                     Ok(None)
@@ -116,7 +117,7 @@ impl ForeignCatalogRemovalContext<'_> {
                 RelationLockMode::AccessExclusive,
             )?;
             self.locks.refresh_shared_catalog()?;
-            let current = kind.lookup(self, name);
+            let current = ForeignTarget::lookup(kind, self.publication.registry, name);
             let Some(current) = current.filter(|current| {
                 current.address() == initial.address()
                     && current.incarnation() == initial.incarnation()
@@ -143,6 +144,30 @@ impl ForeignCatalogRemovalContext<'_> {
 }
 
 impl ForeignServerRemovalPublication<'_> {
+    pub fn remove_user_mapping(
+        &self,
+        key: uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
+        object_id: [u8; 16],
+    ) -> Result<(), SQLError> {
+        let mappings = self.registry.user_mappings().clone();
+        if mappings
+            .get(&key)
+            .is_none_or(|mapping| mapping.object_id != object_id)
+        {
+            return Err(SQLError::Internal(
+                "foreign user mapping changed before catalog removal".into(),
+            ));
+        }
+        crate::catalog::foreign::user_mappings::publish(
+            self.registry,
+            self.catalog,
+            self.changes,
+            mappings,
+            key,
+            None,
+        )
+    }
+
     /// The dependency plan has removed every dependent and retains this server's object lock; do not reauthorize those dependents against the invoking role.
     pub fn remove(&self, name: &str, object_id: [u8; 16]) -> Result<(), SQLError> {
         let tuple = self

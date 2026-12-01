@@ -261,6 +261,12 @@ impl Copying<'_> {
             Statement::AlterForeignServer(value) => CommandPlan::AlterForeignServer(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::UserMapping(value) => CommandPlan::UserMapping(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
+            Statement::GrantForeignUsage(value) => CommandPlan::GrantForeignUsage(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::CreateForeignTable(value) => CommandPlan::CreateForeignTable(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),

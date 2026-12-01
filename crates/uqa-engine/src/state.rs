@@ -237,6 +237,10 @@ pub(super) struct DurableCatalogState {
         uqa_sql::catalog::foreign_wrapper::ForeignWrappers,
         uqa_sql::catalog::foreign_wrapper::CapturedForeignWrappers,
     >,
+    pub(super) user_mappings: CatalogCell<
+        uqa_sql::catalog::foreign_user_mapping::UserMappings,
+        uqa_sql::catalog::foreign_user_mapping::CapturedUserMappings,
+    >,
     pub(super) foreign_servers: CatalogCell<
         uqa_sql::catalog::foreign_server::ForeignServers,
         uqa_sql::catalog::foreign_server::CapturedForeignServers,
@@ -300,6 +304,8 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) table_field_analyzers: CatalogGeneration<TableFieldAnalyzerRegistry>,
     pub(super) foreign_wrappers:
         CatalogGeneration<uqa_sql::catalog::foreign_wrapper::ForeignWrappers>,
+    pub(super) user_mappings:
+        CatalogGeneration<uqa_sql::catalog::foreign_user_mapping::UserMappings>,
     pub(super) foreign_servers: CatalogGeneration<uqa_sql::catalog::foreign_server::ForeignServers>,
     pub(super) foreign_catalog: CatalogGeneration<uqa_execution::catalog::foreign::ForeignCatalog>,
     pub(super) builtin_routine_security:
@@ -351,6 +357,9 @@ impl DurableCatalogState {
             ),
             table_field_analyzers: CatalogCell::new(TableFieldAnalyzerRegistry::default()),
             foreign_wrappers: CatalogCell::new(uqa_sql::catalog::foreign_wrapper::native_wrappers()),
+            user_mappings: CatalogCell::new(
+                uqa_sql::catalog::foreign_user_mapping::UserMappings::new(),
+            ),
             foreign_servers: CatalogCell::new(
                 uqa_sql::catalog::foreign_server::ForeignServers::new(),
             ),
@@ -381,6 +390,7 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.foreign_servers
             .track_view_revision(&self.view_revision);
+        self.user_mappings.track_view_revision(&self.view_revision);
         self.sql_user_functions
             .track_view_revision(&self.view_revision);
         self.role_memberships
@@ -440,6 +450,7 @@ impl DurableCatalogState {
             table_field_analyzers: self.table_field_analyzers.snapshot(),
             foreign_wrappers: self.foreign_wrappers.snapshot(),
             foreign_servers: self.foreign_servers.snapshot(),
+            user_mappings: self.user_mappings.snapshot(),
             foreign_catalog: self.foreign_catalog.snapshot(),
             builtin_routine_security: self.builtin_routine_security.snapshot(),
             system_relation_security: self.system_relation_security.snapshot(),
@@ -480,6 +491,7 @@ impl DurableCatalogState {
             .restore(&snapshot.table_field_analyzers);
         self.foreign_wrappers.restore(&snapshot.foreign_wrappers);
         self.foreign_servers.restore(&snapshot.foreign_servers);
+        self.user_mappings.restore(&snapshot.user_mappings);
         self.foreign_catalog.restore(&snapshot.foreign_catalog);
         self.builtin_routine_security
             .restore(&snapshot.builtin_routine_security);

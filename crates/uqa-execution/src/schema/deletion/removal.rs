@@ -99,6 +99,11 @@ impl DeletionPlan {
                 CatalogObject::ForeignServer { name, object_id } => {
                     context.foreign_servers.remove(name, *object_id)?;
                 }
+                CatalogObject::UserMapping { key, object_id } => {
+                    context
+                        .foreign_servers
+                        .remove_user_mapping(*key, *object_id)?;
+                }
                 CatalogObject::ForeignWrapper { name, object_id } => {
                     context.foreign_wrappers.remove(name, *object_id)?;
                 }

@@ -164,6 +164,7 @@ pub struct CatalogDefinitionSnapshot {
         RetainedValue<uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities>,
     pub foreign_tables: Arc<foreign::ForeignTables>,
     pub foreign_wrappers: RetainedValue<uqa_sql::catalog::foreign_wrapper::ForeignWrappers>,
+    pub user_mappings: RetainedValue<uqa_sql::catalog::foreign_user_mapping::UserMappings>,
     pub foreign_servers: RetainedValue<uqa_sql::catalog::foreign_server::ForeignServers>,
     pub sql_user_functions: RetainedValue<uqa_sql::routines::registry::RoutineRegistry>,
     pub role_memberships: RetainedValue<RoleMemberships>,

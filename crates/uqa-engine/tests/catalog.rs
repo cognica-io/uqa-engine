@@ -26,6 +26,8 @@ mod diagnostic_fields;
 mod drop_dependencies;
 #[path = "catalog/event_definitions.rs"]
 mod event_definitions;
+#[path = "catalog/foreign_user_mappings.rs"]
+mod foreign_user_mappings;
 #[path = "catalog/function_sqlbody.rs"]
 mod function_sqlbody;
 #[path = "catalog/legacy_type_names.rs"]

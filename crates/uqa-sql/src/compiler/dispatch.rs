@@ -174,6 +174,9 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == pg_query::protobuf::ObjectType::ObjectForeignServer {
+        return super::foreign_servers::compile_owner(statement);
+    }
     match type_lifecycle::type_object_kind(statement.object_type()) {
         Some(kind) => type_lifecycle::compile_type_owner(statement, kind),
         None => compile_alter_routine_owner(statement),
@@ -243,6 +246,11 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::AlterForeignServerStmt(stmt) => {
             super::foreign_servers::compile_alter(stmt).map(Statement::AlterForeignServer)
+        }
+        NodeEnum::CreateUserMappingStmt(_)
+        | NodeEnum::AlterUserMappingStmt(_)
+        | NodeEnum::DropUserMappingStmt(_) => {
+            super::foreign_servers::compile_user_mapping(inner).map(Statement::UserMapping)
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),

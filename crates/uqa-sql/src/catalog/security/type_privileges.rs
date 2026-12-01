@@ -14,6 +14,16 @@ pub fn requested_type_usage(
     privileges: &[TypePrivilege],
     kind: TypeObjectKind,
 ) -> Result<bool, SQLError> {
+    requested_usage(
+        privileges,
+        match kind {
+            TypeObjectKind::Type => "type",
+            TypeObjectKind::Domain => "domain",
+        },
+    )
+}
+
+pub fn requested_usage(privileges: &[TypePrivilege], object_kind: &str) -> Result<bool, SQLError> {
     let mut usage = false;
     for privilege in privileges {
         let name = match privilege {
@@ -39,13 +49,7 @@ pub fn requested_type_usage(
         };
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
-            message: format!(
-                "invalid privilege type {display} for {}",
-                match kind {
-                    TypeObjectKind::Type => "type",
-                    TypeObjectKind::Domain => "domain",
-                }
-            ),
+            message: format!("invalid privilege type {display} for {object_kind}"),
         });
     }
     Ok(usage)

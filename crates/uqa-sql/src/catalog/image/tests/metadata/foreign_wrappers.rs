@@ -46,6 +46,7 @@ fn wrapper() -> ForeignWrapperDefinition {
             oid: 65536,
             object_id: [13; 16],
         },
+        usage_acl: None,
         owner: RoleIdentity::BOOTSTRAP,
         handler: ForeignWrapperHandler::None,
         validator: None,

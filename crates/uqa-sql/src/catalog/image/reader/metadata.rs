@@ -122,6 +122,10 @@ impl<'a> Tail<'a> {
 impl<'a> CatalogImageReader<'a> {
     fn optional_object_acl(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
         self.fields.flag(acl.is_some());
+        self.object_acl_entries(acl);
+    }
+
+    fn object_acl_entries(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
         if let Some(acl) = acl {
             self.fields.count(acl.len());
             self.acl = Acl::Object(acl.iter());
@@ -190,6 +194,7 @@ impl<'a> CatalogImageReader<'a> {
                     return false;
                 };
                 self.fields.foreign_wrapper(key, value);
+                self.object_acl_entries(value.usage_acl.as_deref());
                 self.tail = Tail::Wrapper(Wrapper::new(value));
             }
             Entries::ForeignServers(entries) => {
@@ -197,6 +202,7 @@ impl<'a> CatalogImageReader<'a> {
                     return false;
                 };
                 self.fields.foreign_server(key, value);
+                self.object_acl_entries(value.metadata.usage_acl.as_deref());
                 self.tail = Tail::Server {
                     options: value.options.iter(),
                     order: value

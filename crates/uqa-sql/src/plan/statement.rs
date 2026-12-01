@@ -450,6 +450,12 @@ impl UnifiedPlan {
             Statement::AlterForeignServer(value) => {
                 Self::Command(Box::new(CommandPlan::AlterForeignServer(value)))
             }
+            Statement::UserMapping(value) => {
+                Self::Command(Box::new(CommandPlan::UserMapping(value)))
+            }
+            Statement::GrantForeignUsage(value) => {
+                Self::Command(Box::new(CommandPlan::GrantForeignUsage(value)))
+            }
             Statement::CreateForeignTable(value) => {
                 Self::Command(Box::new(CommandPlan::CreateForeignTable(value)))
             }
@@ -634,6 +640,8 @@ impl CommandPlan {
             Self::CreateForeignWrapper(_) => "CreateForeignWrapper",
             Self::CreateForeignServer(_) => "CreateForeignServer",
             Self::AlterForeignServer(_) => "AlterForeignServer",
+            Self::UserMapping(_) => "UserMapping",
+            Self::GrantForeignUsage(_) => "GrantForeignUsage",
             Self::CreateForeignTable(_) => "CreateForeignTable",
             Self::CreateForeignTableDefinition(_) => "CreateForeignTableDefinition",
             Self::AlterForeignTable(_) => "AlterForeignTable",

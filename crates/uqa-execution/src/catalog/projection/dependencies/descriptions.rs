@@ -18,9 +18,9 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 23] = [
-    1213, 1418, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601,
-    3602, 3764, 6100, 6104, 6106, 6237, 6243,
+const EMPTY_CLASSES: [u32; 22] = [
+    1213, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601, 3602,
+    3764, 6100, 6104, 6106, 6237, 6243,
 ];
 
 pub(super) fn describe(
@@ -48,6 +48,17 @@ pub(super) fn describe(
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
             .map(|name| format!("schema {name}")),
+        uqa_sql::catalog::dependencies::USER_MAPPING_CLASS => objects
+            .user_mappings
+            .get(&object.object_id)
+            .and_then(|(key, _)| {
+                let role = match key.role {
+                    None => "public",
+                    Some(role) => objects.role_name(u32::try_from(role.oid).ok()?)?,
+                };
+                let server = objects.foreign_server_name(key.server.oid)?;
+                Some(format!("user mapping for {role} on server {server}"))
+            }),
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)
             .map(|name| format!("server {name}")),

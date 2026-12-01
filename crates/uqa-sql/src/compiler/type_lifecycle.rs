@@ -7,16 +7,12 @@
 //! Type declarations, descriptions, ownership, names and privileges share their object-kind lowering.
 
 use pg_query::protobuf::{
-    AlterObjectSchemaStmt, AlterOwnerStmt, DropBehavior, GrantStmt, GrantTargetType, Node,
-    ObjectType, RenameStmt,
+    AlterObjectSchemaStmt, AlterOwnerStmt, GrantStmt, Node, ObjectType, RenameStmt,
 };
 
-use super::routines::{compile_acl_role_specification, compile_role_specification};
+use super::routines::compile_role_specification;
 use super::{domains::qualified_name, NodeEnum, Result, SQLError, Statement};
-use crate::ast::{
-    AlterTypeObject, AlterTypeObjectAction, GrantTypeStmt, TypeObjectKind, TypePrivilege,
-    TypeRevokeBehavior,
-};
+use crate::ast::{AlterTypeObject, AlterTypeObjectAction, TypeObjectKind};
 
 /// The type object named by `TYPE` or `DOMAIN`; other object kinds keep their own lowering.
 pub(super) fn type_object_kind(object_type: ObjectType) -> Option<TypeObjectKind> {
@@ -123,67 +119,8 @@ pub(super) fn compile_type_owner(stmt: &AlterOwnerStmt, kind: TypeObjectKind) ->
 }
 
 pub(super) fn compile_grant_type(stmt: &GrantStmt, kind: TypeObjectKind) -> Result<Statement> {
-    if stmt.targtype() != GrantTargetType::AclTargetObject {
-        return Err(SQLError::Internal(
-            "type privileges have only object targets".into(),
-        ));
-    }
-    // An empty privilege list is ALL [PRIVILEGES]; USAGE is the only type privilege.
-    let mut privileges = Vec::with_capacity(stmt.privileges.len().max(1));
-    for privilege in &stmt.privileges {
-        let Some(NodeEnum::AccessPriv(privilege)) = privilege.node.as_ref() else {
-            return Err(SQLError::Internal(
-                "GRANT/REVOKE contains a malformed privilege".into(),
-            ));
-        };
-        let privilege =
-            if privilege.priv_name.eq_ignore_ascii_case("usage") && privilege.cols.is_empty() {
-                TypePrivilege::Usage
-            } else {
-                TypePrivilege::Unsupported(privilege.priv_name.to_ascii_uppercase())
-            };
-        if !privileges.contains(&privilege) {
-            privileges.push(privilege);
-        }
-    }
-    if privileges.is_empty() {
-        privileges.push(TypePrivilege::Usage);
-    }
-    let names = stmt
-        .objects
-        .iter()
-        .map(|object| type_name(Some(object), "GRANT/REVOKE ON TYPE"))
-        .collect::<Result<Vec<_>>>()?;
-    let grantees = stmt
-        .grantees
-        .iter()
-        .map(|grantee| {
-            let Some(NodeEnum::RoleSpec(role)) = grantee.node.as_ref() else {
-                return Err(SQLError::Internal(
-                    "GRANT/REVOKE contains a malformed grantee".into(),
-                ));
-            };
-            compile_acl_role_specification(role, "GRANT/REVOKE")
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let grantor = stmt
-        .grantor
-        .as_ref()
-        .map(|role| compile_role_specification(role, "GRANTED BY"))
-        .transpose()?;
-    Ok(Statement::GrantType(GrantTypeStmt {
-        kind,
-        is_grant: stmt.is_grant,
-        grant_option: stmt.grant_option,
-        grant_option_only: !stmt.is_grant && stmt.grant_option,
-        privileges,
-        names,
-        grantees,
-        grantor,
-        revoke_behavior: if matches!(stmt.behavior(), DropBehavior::DropCascade) {
-            TypeRevokeBehavior::Cascade
-        } else {
-            TypeRevokeBehavior::Restrict
-        },
-    }))
+    super::routines::compile_usage_grant(stmt, kind, |node| {
+        type_name(Some(node), "GRANT/REVOKE ON TYPE")
+    })
+    .map(Statement::GrantType)
 }

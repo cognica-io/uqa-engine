@@ -252,6 +252,7 @@ impl Engine {
             foreign_tables: durable.foreign_catalog.tables_snapshot(),
             foreign_wrappers: durable.foreign_wrappers.clone(),
             foreign_servers: durable.foreign_servers.clone(),
+            user_mappings: durable.user_mappings.clone(),
             sql_user_functions: durable.sql_user_functions.clone(),
             role_memberships: durable.role_memberships.clone(),
 

@@ -84,6 +84,8 @@ virtual_relations! {
     PgAvailableExtensionVersions => ("pg_catalog", "pg_available_extension_versions", 12085),
     PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328),
     PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417),
+    PgUserMapping => ("pg_catalog", "pg_user_mapping", 1418),
+    PgUserMappings => ("pg_catalog", "pg_user_mappings", 12338),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118),
     PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964),
     PgDatabase => ("pg_catalog", "pg_database", 1262),
@@ -249,6 +251,18 @@ impl SystemCatalogDescriptor {
             required_columns: 0,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgUserMapping,
+            row_type: 10_080,
+            array_type: 10_079,
+            required_columns: 3,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgUserMappings,
+            row_type: 12_340,
+            array_type: 12_339,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgTimezoneAbbrevs,
             row_type: 12_124,
             array_type: 12_123,
@@ -287,13 +301,14 @@ impl VirtualRelation {
     pub fn attribute_collation(self, column: &str, ty: &crate::ColumnType) -> i64 {
         let oid = super::type_metadata::pg_type_collation_oid(ty);
         let catalog_column = self.namespace() == "pg_catalog" && self.accepts_row_lock();
-        let role_view_column = matches!(
+        let view_column = matches!(
             (self, column),
-            (Self::PgShadow, "passwd" | "useconfig")
+            (Self::PgUserMappings, _)
+                | (Self::PgShadow, "passwd" | "useconfig")
                 | (Self::PgUser, "useconfig")
                 | (Self::PgRoles, "rolconfig")
         );
-        if oid != 0 && (catalog_column || role_view_column) {
+        if oid != 0 && (catalog_column || view_column) {
             return i64::from(super::collations::C_COLLATION_OID);
         }
         oid
@@ -341,6 +356,7 @@ impl VirtualRelation {
             | Self::PgExtension
             | Self::PgForeignDataWrapper
             | Self::PgForeignServer
+            | Self::PgUserMapping
             | Self::PgDatabase
             | Self::PgAuthid
             | Self::PgAuthMembers

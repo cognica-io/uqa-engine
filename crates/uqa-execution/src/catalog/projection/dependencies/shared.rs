@@ -195,23 +195,49 @@ impl DependencyBuilder<'_> {
             );
         }
         for server in snapshot.definitions.foreign_servers.values() {
-            self.record_role(
-                database,
-                ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),
-                server.metadata.owner.oid,
-                SharedDependencyKind::Owner,
+            self.record_owned(
+                (
+                    database,
+                    ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),
+                ),
+                server.metadata.owner,
+                server
+                    .metadata
+                    .usage_acl
+                    .iter()
+                    .flatten()
+                    .map(|entry| (entry.role, entry.grantor)),
             );
         }
         for wrapper in snapshot.definitions.foreign_wrappers.values() {
-            self.record_role(
-                database,
-                ObjectAddress::whole(
-                    uqa_sql::catalog::dependencies::FOREIGN_WRAPPER_CLASS,
-                    wrapper.identity.oid,
+            self.record_owned(
+                (
+                    database,
+                    ObjectAddress::whole(
+                        uqa_sql::catalog::dependencies::FOREIGN_WRAPPER_CLASS,
+                        wrapper.identity.oid,
+                    ),
                 ),
-                wrapper.owner.oid,
-                SharedDependencyKind::Owner,
+                wrapper.owner,
+                wrapper
+                    .usage_acl
+                    .iter()
+                    .flatten()
+                    .map(|entry| (entry.role, entry.grantor)),
             );
+        }
+        for (key, mapping) in snapshot.definitions.user_mappings.iter() {
+            if let Some(role) = key.role {
+                self.record_role(
+                    database,
+                    ObjectAddress::whole(
+                        uqa_sql::catalog::dependencies::USER_MAPPING_CLASS,
+                        mapping.oid,
+                    ),
+                    role.oid,
+                    SharedDependencyKind::Owner,
+                );
+            }
         }
         for function in catalog.all_sql_functions() {
             let oid = super::catalog_oid(super::super::user_routine_catalog_oid(&function)?)?;

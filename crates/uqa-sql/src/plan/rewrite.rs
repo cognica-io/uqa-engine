@@ -367,6 +367,8 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::CreateForeignWrapper(_)
         | CommandPlan::CreateForeignServer(_)
         | CommandPlan::AlterForeignServer(_)
+        | CommandPlan::UserMapping(_)
+        | CommandPlan::GrantForeignUsage(_)
         | CommandPlan::CreateForeignTable(_)
         | CommandPlan::CreateForeignTableDefinition(_)
         | CommandPlan::CreateFunction(_)

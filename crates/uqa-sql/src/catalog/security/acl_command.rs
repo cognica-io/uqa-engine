@@ -17,6 +17,30 @@ use crate::{
 };
 use uqa_core::catalog_acl::AclGrantee;
 
+/// `GRANTED BY` is checked before the command resolves its target objects or recipients.
+pub fn validate_grantor(
+    requested: Option<&str>,
+    current: &(impl crate::catalog::roles::identity::RoleSubject + ?Sized),
+    roles: &RoleDefinitions,
+) -> Result<(), SQLError> {
+    let Some(requested) = requested else {
+        return Ok(());
+    };
+    if !roles.contains_key(requested) {
+        return Err(SQLError::Routine {
+            sqlstate: "42704".into(),
+            message: format!("role \"{requested}\" does not exist"),
+        });
+    }
+    if current.role_name(roles) != Some(requested) {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "grantor must be current user".into(),
+        });
+    }
+    Ok(())
+}
+
 #[derive(Clone, Default)]
 pub struct AclCommandRoles {
     bound: Option<BoundAclRoles>,

@@ -142,6 +142,7 @@ fn server_value() -> ForeignServerDefinition {
             revision: 0,
             oid: 65541,
             object_id: [9; 16],
+            usage_acl: None,
             owner: RoleIdentity::BOOTSTRAP,
             server_type: Some(String::new()),
             version: None,

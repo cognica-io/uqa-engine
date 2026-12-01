@@ -13,31 +13,24 @@ use uqa_sql::catalog::{
     foreign_wrapper::ForeignWrapperDefinition,
 };
 
-#[derive(Clone, Copy)]
-pub(super) enum ForeignKind {
-    Server,
-    Wrapper,
-}
-
-pub(super) enum ForeignTarget {
+pub(in crate::schema) enum ForeignTarget {
     Server(ForeignServerDefinition),
     Wrapper(ForeignWrapperDefinition),
 }
 
-impl ForeignKind {
+impl ForeignTarget {
     pub fn lookup(
-        self,
-        context: &ForeignCatalogRemovalContext<'_>,
+        kind: uqa_sql::ast::ForeignUsageTarget,
+        registry: &dyn crate::catalog::foreign::reads::ForeignRegistryReads,
         name: &str,
     ) -> Option<ForeignTarget> {
-        let registry = context.publication.registry;
-        match self {
-            Self::Server => registry
+        match kind {
+            uqa_sql::ast::ForeignUsageTarget::Server => registry
                 .servers()
                 .get(name)
                 .cloned()
                 .map(ForeignTarget::Server),
-            Self::Wrapper => registry
+            uqa_sql::ast::ForeignUsageTarget::DataWrapper => registry
                 .wrappers()
                 .get(name)
                 .cloned()
@@ -45,22 +38,6 @@ impl ForeignKind {
         }
     }
 
-    pub fn missing(self, name: &str) -> SQLError {
-        match self {
-            Self::Server => uqa_sql::schema::foreign_servers::missing_server(name),
-            Self::Wrapper => uqa_sql::schema::foreign_wrappers::missing_wrapper(name),
-        }
-    }
-
-    pub fn notice(self, name: &str) -> uqa_sql::SQLNotice {
-        match self {
-            Self::Server => uqa_sql::schema::foreign_servers::missing_server_notice(name),
-            Self::Wrapper => uqa_sql::schema::foreign_wrappers::missing_wrapper_notice(name),
-        }
-    }
-}
-
-impl ForeignTarget {
     pub fn address(&self) -> ObjectAddress {
         match self {
             Self::Server(server) => ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),

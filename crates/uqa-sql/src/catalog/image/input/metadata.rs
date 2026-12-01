@@ -97,7 +97,14 @@ impl Fields<'_> {
     pub(super) async fn optional_object_acl(
         &mut self,
     ) -> Result<Budgeted<Option<Vec<ObjectAclEntry>>>, SQLError> {
-        if self.flag().await? {
+        let present = self.flag().await?;
+        self.object_acl_if(present).await
+    }
+    pub(super) async fn object_acl_if(
+        &mut self,
+        present: bool,
+    ) -> Result<Budgeted<Option<Vec<ObjectAclEntry>>>, SQLError> {
+        if present {
             let (value, reservation) = self.object_acl().await?.into_parts();
             Ok(Budgeted::new(Some(value), reservation))
         } else {

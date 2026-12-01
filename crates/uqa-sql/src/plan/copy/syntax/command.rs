@@ -61,6 +61,8 @@ syntax_enum!(crate::plan::CommandPlan {
     CreateForeignWrapper(value0),
     CreateForeignServer(value0),
     AlterForeignServer(value0),
+    UserMapping(value0),
+    GrantForeignUsage(value0),
     CreateForeignTable(value0),
     CreateForeignTableDefinition(value0),
     AlterForeignTable(value0),

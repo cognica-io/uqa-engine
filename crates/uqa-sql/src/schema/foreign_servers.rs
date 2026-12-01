@@ -29,6 +29,13 @@ pub fn creation_options(
     Ok(result)
 }
 
+pub fn ordered_creation_options(
+    options: &[(String, String)],
+) -> Result<Vec<(String, String)>, SQLError> {
+    creation_options(options)?;
+    Ok(options.to_vec())
+}
+
 /// Read server and table options in their stored declaration order, using key order for older map-only records.
 pub fn ordered_option_pairs<'a>(
     options: &'a uqa_core::memory::OwnedMap<String, String>,
@@ -80,9 +87,19 @@ pub fn altered_options(
     server: &ForeignServerDefinition,
     changes: &[crate::ast::ForeignOptionChange],
 ) -> Result<Vec<(String, String)>, SQLError> {
+    alter_ordered_options(
+        ordered_option_pairs(&server.options, server.metadata.option_order.as_deref()),
+        changes,
+    )
+}
+
+/// Apply the same ordered ADD, SET and DROP semantics to foreign servers and user mappings.
+pub fn alter_ordered_options<'a>(
+    current: impl Iterator<Item = Result<(&'a str, &'a str), SQLError>>,
+    changes: &'a [crate::ast::ForeignOptionChange],
+) -> Result<Vec<(String, String)>, SQLError> {
     use crate::ast::ForeignOptionChange::{Add, Drop, Set};
     use std::collections::btree_map::Entry;
-    let current = ordered_option_pairs(&server.options, server.metadata.option_order.as_deref());
     let mut slots: BTreeMap<_, _> = current
         .enumerate()
         .map(|(position, pair)| pair.map(|(name, value)| (name, (position, value))))
@@ -139,6 +156,23 @@ pub fn require_owner(
 
 pub use require_owner as ensure_drop_authority;
 
+/// The grantable USAGE privilege shared by foreign servers and foreign-data wrappers.
+pub fn usage_allowed(
+    owner: &crate::catalog::roles::RoleIdentity,
+    acl: Option<&[crate::ast::ObjectAclEntry]>,
+    role: &crate::catalog::roles::RoleReference,
+    roles: &crate::catalog::roles::RoleDefinitions,
+    memberships: &crate::catalog::roles::RoleMemberships,
+) -> bool {
+    crate::catalog::security::object_acl::ObjectAclDefault::OwnerOnly.allowed(
+        owner,
+        acl,
+        false,
+        crate::catalog::roles::memberships::role_is_superuser(roles, role),
+        |candidate| role_inherits(roles, memberships, role, candidate),
+    )
+}
+
 pub fn missing_server(name: &str) -> SQLError {
     SQLError::Routine {
         sqlstate: "42704".into(),
@@ -148,6 +182,29 @@ pub fn missing_server(name: &str) -> SQLError {
 
 pub fn missing_server_notice(name: &str) -> SQLNotice {
     SQLNotice::notice(format!("server \"{name}\" does not exist, skipping"))
+}
+
+impl crate::ast::ForeignUsageTarget {
+    pub const fn object_kind(self) -> &'static str {
+        match self {
+            Self::Server => "foreign server",
+            Self::DataWrapper => "foreign-data wrapper",
+        }
+    }
+
+    pub fn missing(self, name: &str) -> SQLError {
+        match self {
+            Self::Server => crate::schema::foreign_servers::missing_server(name),
+            Self::DataWrapper => crate::schema::foreign_wrappers::missing_wrapper(name),
+        }
+    }
+
+    pub fn notice(self, name: &str) -> crate::SQLNotice {
+        match self {
+            Self::Server => crate::schema::foreign_servers::missing_server_notice(name),
+            Self::DataWrapper => crate::schema::foreign_wrappers::missing_wrapper_notice(name),
+        }
+    }
 }
 
 #[cfg(test)]

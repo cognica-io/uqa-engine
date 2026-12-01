@@ -17,6 +17,21 @@ syntax_struct!(crate::ast::GrantTypeStmt {
     grantor,
     revoke_behavior
 });
+syntax_struct!(crate::ast::GrantForeignUsageStmt {
+    kind,
+    is_grant,
+    grant_option,
+    grant_option_only,
+    privileges,
+    names,
+    grantees,
+    grantor,
+    revoke_behavior
+});
+syntax_enum!(crate::ast::ForeignUsageTarget {
+    Server,
+    DataWrapper
+});
 
 syntax_enum!(crate::ast::TypePrivilege {
     Usage,

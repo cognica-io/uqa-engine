@@ -92,6 +92,11 @@ impl DurableCatalogState {
             Some(registry),
             uqa_sql::catalog::foreign_wrapper::ForeignWrappers::capture,
         )?;
+        self.user_mappings = CatalogCell::capture_source(
+            self.user_mappings.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::foreign_user_mapping::UserMappings::capture,
+        )?;
         self.foreign_servers = CatalogCell::capture_source(
             self.foreign_servers.snapshot(),
             Some(registry),

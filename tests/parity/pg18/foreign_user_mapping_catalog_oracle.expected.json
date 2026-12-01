@@ -1,0 +1,1613 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_user_mapping LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "umuser",
+            "umserver",
+            "umoptions"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            1009
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_base"
+    },
+    {
+      "sql": "SELECT * FROM pg_user_mapping LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "umuser",
+            "umserver",
+            "umoptions"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            1009
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path_base"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_user_mappings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "umid",
+            "srvid",
+            "srvname",
+            "umuser",
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            26,
+            19,
+            1009
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_view"
+    },
+    {
+      "sql": "SELECT * FROM pg_user_mappings LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "umid",
+            "srvid",
+            "srvname",
+            "umuser",
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            26,
+            26,
+            19,
+            26,
+            19,
+            1009
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "path_view"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,has_table_privilege('public',c.oid,'SELECT') AS public_read FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid IN ('pg_catalog.pg_user_mapping'::regclass,'pg_catalog.pg_user_mappings'::regclass) ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "relkind",
+            "relnatts",
+            "reltype",
+            "typarray",
+            "typrelid",
+            "public_read"
+          ],
+          "type_oids": [
+            19,
+            26,
+            18,
+            21,
+            26,
+            26,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "pg_user_mapping",
+              "1418",
+              "r",
+              "4",
+              "10080",
+              "10079",
+              "1418",
+              "f"
+            ],
+            [
+              "pg_user_mappings",
+              "12338",
+              "v",
+              "6",
+              "12340",
+              "12339",
+              "12338",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descriptors"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE a.attnum>0 AND c.oid IN ('pg_catalog.pg_user_mapping'::regclass,'pg_catalog.pg_user_mappings'::regclass) ORDER BY c.relname,a.attnum",
+      "command_tags": [
+        "SELECT 10"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "pg_user_mapping",
+              "1",
+              "oid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_user_mapping",
+              "2",
+              "umuser",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_user_mapping",
+              "3",
+              "umserver",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "pg_user_mapping",
+              "4",
+              "umoptions",
+              "1009",
+              "f",
+              "950"
+            ],
+            [
+              "pg_user_mappings",
+              "1",
+              "umid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_user_mappings",
+              "2",
+              "srvid",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_user_mappings",
+              "3",
+              "srvname",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_user_mappings",
+              "4",
+              "umuser",
+              "26",
+              "f",
+              "0"
+            ],
+            [
+              "pg_user_mappings",
+              "5",
+              "usename",
+              "19",
+              "f",
+              "950"
+            ],
+            [
+              "pg_user_mappings",
+              "6",
+              "umoptions",
+              "1009",
+              "f",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT c.relname,i.indexrelid,i.indisunique,i.indisprimary,i.indkey::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid=1418 ORDER BY i.indexrelid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indexrelid",
+            "indisunique",
+            "indisprimary",
+            "indkey"
+          ],
+          "type_oids": [
+            19,
+            26,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_user_mapping_oid_index",
+              "174",
+              "t",
+              "t",
+              "1"
+            ],
+            [
+              "pg_user_mapping_user_server_index",
+              "175",
+              "t",
+              "f",
+              "2 3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "indexes"
+    },
+    {
+      "sql": "SELECT conname,oid,contype,conkey::text,conindid FROM pg_constraint WHERE conrelid=1418 ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "conname",
+            "oid",
+            "contype",
+            "conkey",
+            "conindid"
+          ],
+          "type_oids": [
+            19,
+            26,
+            18,
+            25,
+            26
+          ],
+          "rows": [
+            [
+              "pg_user_mapping_oid_not_null",
+              "10249",
+              "n",
+              "{1}",
+              "0"
+            ],
+            [
+              "pg_user_mapping_oid_index",
+              "10250",
+              "p",
+              "{1}",
+              "174"
+            ],
+            [
+              "pg_user_mapping_user_server_index",
+              "10251",
+              "u",
+              "{2,3}",
+              "175"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "constraints"
+    },
+    {
+      "sql": "CREATE ROLE mapping_catalog_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "CREATE ROLE mapping_catalog_role LOGIN",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mapped"
+    },
+    {
+      "sql": "CREATE ROLE mapping_catalog_member LOGIN",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "member"
+    },
+    {
+      "sql": "CREATE ROLE mapping_catalog_reader LOGIN",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "other"
+    },
+    {
+      "sql": "GRANT mapping_catalog_role TO mapping_catalog_member",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "membership"
+    },
+    {
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_catalog_wrapper",
+      "command_tags": [
+        "CREATE FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "wrapper"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_catalog_wrapper TO mapping_catalog_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "wrapper_usage"
+    },
+    {
+      "sql": "CREATE SERVER mapping_catalog_server FOREIGN DATA WRAPPER mapping_catalog_wrapper",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "server"
+    },
+    {
+      "sql": "ALTER SERVER mapping_catalog_server OWNER TO mapping_catalog_owner",
+      "command_tags": [
+        "ALTER SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "transfer"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR PUBLIC SERVER mapping_catalog_server OPTIONS (remote_name 'public fixture', route 'one')",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_public"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server OPTIONS (remote_name 'role fixture', route 'two')",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_named"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_owner SERVER mapping_catalog_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_owner"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "user mapping for \"mapping_catalog_role\" already exists for server \"mapping_catalog_server\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "CREATE USER MAPPING IF NOT EXISTS FOR mapping_catalog_role SERVER mapping_catalog_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42710",
+          "message": "user mapping for \"mapping_catalog_role\" already exists for server \"mapping_catalog_server\", skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "duplicate_skipped"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=two}"
+            ],
+            [
+              "public",
+              "{\"remote_name=public fixture\",route=one}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "superuser_view"
+    },
+    {
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mapped_role",
+            "umoptions",
+            "allocated"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null,
+              "t"
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=two}",
+              "t"
+            ],
+            [
+              "public",
+              "{\"remote_name=public fixture\",route=one}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "superuser_base"
+    },
+    {
+      "sql": "CREATE TEMP TABLE mapping_catalog_saved_id AS SELECT umid FROM pg_user_mappings WHERE srvname='mapping_catalog_server' AND usename='mapping_catalog_role'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_mapping_identity"
+    },
+    {
+      "sql": "CREATE ROLE mapping_catalog_dependency",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_role"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_dependency SERVER mapping_catalog_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "add_dependency"
+    },
+    {
+      "sql": "DROP ROLE mapping_catalog_dependency",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"mapping_catalog_dependency\" cannot be dropped because some objects depend on it",
+        "detail": "owner of user mapping for mapping_catalog_dependency on server mapping_catalog_server",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "role_restrict"
+    },
+    {
+      "sql": "ALTER ROLE mapping_catalog_dependency RENAME TO mapping_catalog_renamed",
+      "command_tags": [
+        "ALTER ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_role"
+    },
+    {
+      "sql": "SELECT usename FROM pg_user_mappings WHERE srvname='mapping_catalog_server' AND usename='mapping_catalog_renamed'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "mapping_catalog_renamed"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mapped_rename"
+    },
+    {
+      "sql": "DROP USER MAPPING FOR mapping_catalog_renamed SERVER mapping_catalog_server",
+      "command_tags": [
+        "DROP USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_dependency"
+    },
+    {
+      "sql": "DROP ROLE mapping_catalog_renamed",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_role"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_owner"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              null
+            ],
+            [
+              "public",
+              "{\"remote_name=public fixture\",route=one}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owner_view"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore1"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_role",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_mapped"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              null
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before_usage"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_user_mapping LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_user_mapping",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "private_denial"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore2"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_catalog_server TO mapping_catalog_role",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "usage"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_role",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_mapped2"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=two}"
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "with_usage"
+    },
+    {
+      "sql": "ALTER USER MAPPING FOR CURRENT_USER SERVER mapping_catalog_server OPTIONS (SET route 'changed', ADD extra 'three')",
+      "command_tags": [
+        "ALTER USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "own_edit"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=changed,extra=three}"
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "edited"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore3"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_member",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_member"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              null
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "member_view"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_role",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_to_mapped"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=changed,extra=three}"
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "effective_user_view"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore4"
+    },
+    {
+      "sql": "SET ROLE mapping_catalog_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_other"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null
+            ],
+            [
+              "mapping_catalog_role",
+              null
+            ],
+            [
+              "public",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unrelated_view"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore5"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "ALTER USER MAPPING FOR PUBLIC SERVER mapping_catalog_server OPTIONS (DROP route)",
+      "command_tags": [
+        "ALTER USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_public_option"
+    },
+    {
+      "sql": "DROP USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server",
+      "command_tags": [
+        "DROP USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_named"
+    },
+    {
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mapped_role",
+            "umoptions",
+            "allocated"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null,
+              "t"
+            ],
+            [
+              "public",
+              "{\"remote_name=public fixture\"}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "before_rollback"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mapped_role",
+            "umoptions",
+            "allocated"
+          ],
+          "type_oids": [
+            25,
+            1009,
+            16
+          ],
+          "rows": [
+            [
+              "mapping_catalog_owner",
+              null,
+              "t"
+            ],
+            [
+              "mapping_catalog_role",
+              "{\"remote_name=role fixture\",route=changed,extra=three}",
+              "t"
+            ],
+            [
+              "public",
+              "{\"remote_name=public fixture\",route=one}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_rollback"
+    },
+    {
+      "sql": "SELECT m.umid=o.umid AS same_oid FROM pg_user_mappings m CROSS JOIN mapping_catalog_saved_id o WHERE m.srvname='mapping_catalog_server' AND m.usename='mapping_catalog_role'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "same_oid"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stable_mapping_identity"
+    },
+    {
+      "sql": "DROP TABLE mapping_catalog_saved_id",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_saved_identity"
+    },
+    {
+      "sql": "DROP SERVER mapping_catalog_server RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop server mapping_catalog_server because other objects depend on it",
+        "detail": "user mapping for public on server mapping_catalog_server depends on server mapping_catalog_server\nuser mapping for mapping_catalog_role on server mapping_catalog_server depends on server mapping_catalog_server\nuser mapping for mapping_catalog_owner on server mapping_catalog_server depends on server mapping_catalog_server",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "restrict_server"
+    },
+    {
+      "sql": "DROP USER MAPPING FOR PUBLIC SERVER mapping_catalog_server",
+      "command_tags": [
+        "DROP USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_public"
+    },
+    {
+      "sql": "DROP USER MAPPING IF EXISTS FOR PUBLIC SERVER mapping_catalog_server",
+      "command_tags": [
+        "DROP USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "user mapping for \"public\" does not exist for server \"mapping_catalog_server\", skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "remove_public_again"
+    },
+    {
+      "sql": "DROP SERVER mapping_catalog_server CASCADE",
+      "command_tags": [
+        "DROP SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 2 other objects",
+          "detail": "drop cascades to user mapping for mapping_catalog_role on server mapping_catalog_server\ndrop cascades to user mapping for mapping_catalog_owner on server mapping_catalog_server",
+          "hint": null
+        }
+      ],
+      "id": "cascade_server"
+    },
+    {
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "usename",
+            "umoptions"
+          ],
+          "type_oids": [
+            19,
+            1009
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "after_drop"
+    },
+    {
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_catalog_wrapper",
+      "command_tags": [
+        "DROP FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_wrapper"
+    },
+    {
+      "sql": "DROP ROLE mapping_catalog_member,mapping_catalog_role,mapping_catalog_reader,mapping_catalog_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_roles"
+    }
+  ]
+}

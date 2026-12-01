@@ -748,6 +748,8 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CreateForeignWrapper(_)
         | CommandPlan::CreateForeignServer(_)
         | CommandPlan::AlterForeignServer(_)
+        | CommandPlan::UserMapping(_)
+        | CommandPlan::GrantForeignUsage(_)
         | CommandPlan::CreateForeignTable(_)
         | CommandPlan::CreateForeignTableDefinition(_)
         | CommandPlan::CreateFunction(_)

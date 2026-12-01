@@ -93,6 +93,8 @@ pub struct ForeignWrapperDefinition {
     pub name: String,
     pub identity: ForeignWrapperReference,
     pub owner: RoleIdentity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
     pub handler: ForeignWrapperHandler,
     pub validator: Option<ForeignWrapperFunction>,
     /// Catalog option arrays retain declaration order, even when execution later needs a map.
@@ -100,6 +102,26 @@ pub struct ForeignWrapperDefinition {
 }
 
 impl ForeignWrapperDefinition {
+    /// The installation grants USAGE on the original native wrappers to PUBLIC. Replacements have the ordinary owner-only FDW default.
+    pub fn catalog_usage_acl(&self) -> Option<std::borrow::Cow<'_, [crate::ast::ObjectAclEntry]>> {
+        if let Some(acl) = &self.usage_acl {
+            return Some(std::borrow::Cow::Borrowed(acl));
+        }
+        if matches!(self.handler, ForeignWrapperHandler::Native(native) if self.identity == native.reference())
+        {
+            let entry = |role| crate::ast::ObjectAclEntry {
+                role,
+                grantor: self.owner,
+                grant_option: false,
+            };
+            return Some(std::borrow::Cow::Owned(vec![
+                entry(Some(self.owner)),
+                entry(None),
+            ]));
+        }
+        None
+    }
+
     pub fn require_handler(&self) -> Result<(), SQLError> {
         if matches!(self.handler, ForeignWrapperHandler::None) {
             return Err(SQLError::Routine {
@@ -127,6 +149,7 @@ pub fn native_wrappers() -> ForeignWrappers {
                     name,
                     identity: native.reference(),
                     owner: RoleIdentity::BOOTSTRAP,
+                    usage_acl: None,
                     handler: ForeignWrapperHandler::Native(native),
                     validator: None,
                     options: Vec::new(),

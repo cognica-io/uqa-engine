@@ -102,6 +102,8 @@ impl CommandPlan {
             | Self::CreateForeignWrapper(_)
             | Self::CreateForeignServer(_)
             | Self::AlterForeignServer(_)
+            | Self::UserMapping(_)
+            | Self::GrantForeignUsage(_)
             | Self::CreateForeignTable(_)
             | Self::CreateForeignTableDefinition(_)
             | Self::CreateFunction(_)

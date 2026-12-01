@@ -13,28 +13,12 @@ pub(crate) use input::check_format_with_control;
 pub(crate) use live::{
     servers_with_work, validate_live_servers, validate_live_wrappers, wrappers_with_work,
 };
-use serde::{Deserialize, Serialize};
+pub use uqa_sql::catalog::foreign_server::ForeignServerReference;
 use uqa_sql::{catalog::foreign_server::ForeignServerDefinition, SQLError};
 use uqa_storage::{CatalogFacade, StorageBackendError, StorageBackendResult};
 
 const FORMAT_KEY: &str = "foreign-table-server-reference-format";
 const FORMAT_MARKER: &str = r#"{"version":2}"#;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ForeignServerReference {
-    pub oid: u32,
-    pub object_id: [u8; 16],
-}
-
-impl From<&ForeignServerDefinition> for ForeignServerReference {
-    fn from(server: &ForeignServerDefinition) -> Self {
-        Self {
-            oid: server.metadata.oid,
-            object_id: server.metadata.object_id,
-        }
-    }
-}
 
 impl StoredForeignTable {
     pub fn server_oid(&self) -> Result<u32, SQLError> {

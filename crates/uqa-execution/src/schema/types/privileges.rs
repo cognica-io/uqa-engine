@@ -19,8 +19,7 @@ use std::collections::BTreeSet;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{
-    ast::{GrantTypeStmt, ObjectAclEntry, TypeRevokeBehavior},
-    catalog::roles::{identity::RoleSubject, memberships::role_is_superuser, role_inherits},
+    ast::{GrantTypeStmt, ObjectAclEntry},
     catalog::security::{
         acl_command::{AclCommandRoles, ResolvedAclRoles},
         object_acl,
@@ -41,7 +40,11 @@ pub fn grant_type(
         let requested =
             uqa_sql::catalog::roles::resolve_role_specification(context.creation.names, grantor)
                 .catalog_name(&roles)?;
-        validate_requested_grantor(&requested, &context.creation.names.current_role(), &roles)?;
+        uqa_sql::catalog::security::acl_command::validate_grantor(
+            Some(&requested),
+            &context.creation.names.current_role(),
+            &roles,
+        )?;
     }
     let mut targets = Vec::with_capacity(statement.names.len());
     for name in &statement.names {
@@ -96,7 +99,11 @@ fn prepare<'a>(
         statement.grantor.as_ref(),
         |resolved| {
             if let Some(grantor) = resolved.requested_grantor.as_deref() {
-                validate_requested_grantor(grantor, &resolved.current_user, &roles)?;
+                uqa_sql::catalog::security::acl_command::validate_grantor(
+                    Some(grantor),
+                    &resolved.current_user,
+                    &roles,
+                )?;
             }
             validate_grantees(resolved, &roles)
         },
@@ -104,7 +111,6 @@ fn prepare<'a>(
     let usage = requested_type_usage(&statement.privileges, statement.kind)?;
     let grantees = object_acl::bind_grantees(&grantees, &roles)?;
     let memberships = context.creation.roles.role_memberships();
-    let superuser = role_is_superuser(&roles, &current_user);
     let mut changes: Vec<TypeObject> = Vec::new();
     let mut notices = Vec::new();
     let mut dependencies = BTreeSet::new();
@@ -127,31 +133,25 @@ fn prepare<'a>(
         let owner = object.owner();
         let before = object.usage_acl().map(<[ObjectAclEntry]>::to_vec);
         let local_name = object.identity().name.clone();
-        let grantor = object_acl::select_grantor(
+        let (acl, notice) = object_acl::UsagePrivilegeObject {
             owner,
-            before.as_deref(),
-            &current_user,
-            &roles,
-            &memberships,
-        );
-        let mut acl = before.clone();
-        if let Some(grantor) = grantor.filter(|_| usage) {
-            apply_privileges(statement, owner, &mut acl, &grantees, grantor)?;
-        } else {
-            let has_role =
-                |role: &RoleIdentity| role_inherits(&roles, &memberships, &current_user, role);
-            // restrict_and_check_grant: holding no privilege at all is an error, otherwise nothing is granted.
-            if !object_acl::privilege_allowed(&owner, before.as_deref(), false, superuser, has_role)
-            {
-                return Err(SQLError::Routine {
-                    sqlstate: "42501".into(),
-                    message: format!("permission denied for type {local_name}"),
-                });
-            }
-            notices.push(object_acl::acl_warning(statement.is_grant, &local_name));
+            acl: before.as_deref(),
+            default: object_acl::ObjectAclDefault::PublicAndOwner,
+            kind: "type",
+            name: &local_name,
         }
-        // The default privileges become explicit even when nothing is granted, and no role other than the owner and PUBLIC enters the list then.
-        let acl = object_acl::explicit_acl(owner, acl);
+        .change(
+            statement,
+            usage,
+            &object_acl::UsageGrantRoles {
+                roles: &roles,
+                memberships: &memberships,
+                current: &current_user,
+                grantees: &grantees,
+            },
+        )?;
+        notices.extend(notice);
+        let acl = Some(acl);
         object_acl::added_acl_roles(
             (owner, before.as_deref()),
             (owner, acl.as_deref()),
@@ -171,27 +171,6 @@ fn prepare<'a>(
         roles,
         dependencies,
     })
-}
-
-/// `GRANTED BY` names an existing role, and only the current user.
-fn validate_requested_grantor(
-    grantor: &str,
-    current_user: &uqa_sql::catalog::roles::RoleReference,
-    roles: &RoleDefinitions,
-) -> Result<(), SQLError> {
-    if !roles.contains_key(grantor) {
-        return Err(SQLError::Routine {
-            sqlstate: "42704".into(),
-            message: format!("role \"{grantor}\" does not exist"),
-        });
-    }
-    if current_user.role_name(roles) != Some(grantor) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "grantor must be current user".into(),
-        });
-    }
-    Ok(())
 }
 
 fn validate_grantees(resolved: &ResolvedAclRoles, roles: &RoleDefinitions) -> Result<(), SQLError> {
@@ -228,30 +207,6 @@ pub(crate) fn remove_role_grants(
 }
 
 /// Grant or revoke the command's privileges from `grantor` in `acl`. Returns whether anything was granted or revoked: a revocation that finds no entry of the grantor removes nothing.
-fn apply_privileges(
-    statement: &GrantTypeStmt,
-    owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
-    grantees: &[Option<RoleIdentity>],
-    grantor: RoleIdentity,
-) -> Result<(), SQLError> {
-    for grantee in grantees {
-        if statement.is_grant {
-            object_acl::grant(owner, acl, *grantee, grantor, statement.grant_option);
-        } else {
-            object_acl::revoke(
-                owner,
-                acl,
-                *grantee,
-                grantor,
-                statement.grant_option_only,
-                statement.revoke_behavior == TypeRevokeBehavior::Cascade,
-            )?;
-        }
-    }
-    Ok(())
-}
-
 fn with_acl(object: TypeObject, acl: Option<Vec<ObjectAclEntry>>) -> TypeObject {
     match object {
         TypeObject::Shell(mut definition) => {

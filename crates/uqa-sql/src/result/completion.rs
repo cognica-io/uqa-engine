@@ -172,6 +172,8 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         CommandPlan::CreateForeignWrapper(_) => "CREATE FOREIGN DATA WRAPPER",
         CommandPlan::CreateForeignServer(_) => "CREATE SERVER",
         CommandPlan::AlterForeignServer(_) => "ALTER SERVER",
+        CommandPlan::UserMapping(mapping) => mapping.action.command_tag(),
+        CommandPlan::GrantForeignUsage(grant) => grant_completion(grant.is_grant),
         CommandPlan::CreateForeignTable(_) | CommandPlan::CreateForeignTableDefinition(_) => {
             "CREATE FOREIGN TABLE"
         }

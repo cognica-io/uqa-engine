@@ -13,8 +13,46 @@ use crate::{
 use pg_query::protobuf::{AlterForeignServerStmt, DefElemAction, Token};
 
 pub(super) fn compile_alter(stmt: &AlterForeignServerStmt) -> Result<AlterForeignServer, SQLError> {
-    let options = stmt
-        .options
+    Ok(AlterForeignServer {
+        name: stmt.servername.clone(),
+        new_owner: None,
+        version: if stmt.has_version {
+            ForeignServerVersion::Set(stmt.version.clone())
+        } else {
+            ForeignServerVersion::Unchanged
+        },
+        options: compile_option_changes(&stmt.options)?,
+    })
+}
+
+pub(super) fn compile_owner(
+    stmt: &pg_query::protobuf::AlterOwnerStmt,
+) -> Result<crate::ast::Statement, SQLError> {
+    let server = stmt
+        .object
+        .as_deref()
+        .ok_or_else(|| SQLError::Internal("ALTER SERVER requires a server name".into()))?;
+    let role = stmt
+        .newowner
+        .as_ref()
+        .ok_or_else(|| SQLError::Internal("ALTER SERVER requires an owner".into()))?;
+    Ok(crate::ast::Statement::AlterForeignServer(
+        AlterForeignServer {
+            name: super::extract_string(server)?,
+            version: ForeignServerVersion::Unchanged,
+            options: Vec::new(),
+            new_owner: Some(super::routines::compile_role_specification(
+                role,
+                "ALTER SERVER OWNER TO",
+            )?),
+        },
+    ))
+}
+
+pub(super) fn compile_option_changes(
+    nodes: &[pg_query::protobuf::Node],
+) -> Result<Vec<ForeignOptionChange>, SQLError> {
+    nodes
         .iter()
         .map(|node| {
             let elem = super::relations::option_element(node)?;
@@ -36,15 +74,46 @@ pub(super) fn compile_alter(stmt: &AlterForeignServerStmt) -> Result<AlterForeig
                 }
             })
         })
-        .collect::<Result<_, _>>()?;
-    Ok(AlterForeignServer {
-        name: stmt.servername.clone(),
-        version: if stmt.has_version {
-            ForeignServerVersion::Set(stmt.version.clone())
-        } else {
-            ForeignServerVersion::Unchanged
-        },
-        options,
+        .collect()
+}
+
+pub(super) fn compile_user_mapping(
+    node: &super::NodeEnum,
+) -> Result<crate::ast::UserMappingStmt, SQLError> {
+    use super::NodeEnum;
+    use crate::ast::{UserMappingAction, UserMappingStmt};
+    let (role, server, action) = match node {
+        NodeEnum::CreateUserMappingStmt(stmt) => (
+            &stmt.user,
+            &stmt.servername,
+            UserMappingAction::Create {
+                options: super::relations::collect_def_elem_options(&stmt.options)?,
+                if_not_exists: stmt.if_not_exists,
+            },
+        ),
+        NodeEnum::AlterUserMappingStmt(stmt) => (
+            &stmt.user,
+            &stmt.servername,
+            UserMappingAction::Alter {
+                options: compile_option_changes(&stmt.options)?,
+            },
+        ),
+        NodeEnum::DropUserMappingStmt(stmt) => (
+            &stmt.user,
+            &stmt.servername,
+            UserMappingAction::Drop {
+                if_exists: stmt.missing_ok,
+            },
+        ),
+        _ => unreachable!("user mapping statement"),
+    };
+    let role = role
+        .as_ref()
+        .ok_or_else(|| SQLError::Internal("user mapping requires a role".into()))?;
+    Ok(UserMappingStmt {
+        role: super::routines::compile_acl_role_specification(role, action.command_tag())?,
+        server: server.clone(),
+        action,
     })
 }
 

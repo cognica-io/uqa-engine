@@ -114,7 +114,8 @@ impl Fields<'_> {
             None
         };
         let count = self.binary.count().await?;
-        let (revision, has_order) = match self.binary.array::<1>().await?[0] {
+        let tag = self.binary.array::<1>().await?[0];
+        let (revision, has_order) = match tag & 0x7f {
             0 => (0, false),
             1 => (0, true),
             2 => {
@@ -131,6 +132,8 @@ impl Fields<'_> {
         } else {
             None
         };
+        let (usage_acl, acl_memory) = self.object_acl_if(tag & 0x80 != 0).await?.into_parts();
+        reservation.absorb(acl_memory);
         let (options, options_memory) = self.server_options(count).await?.into_parts();
         reservation.absorb(options_memory);
         let (option_order, order_memory) =
@@ -146,6 +149,7 @@ impl Fields<'_> {
                     object_id,
                     revision,
                     owner,
+                    usage_acl,
                     server_type,
                     version,
                     option_order,

@@ -92,6 +92,7 @@ impl ForeignCreationContext<'_> {
                 )
                 .map_err(storage_error)?,
             },
+            usage_acl: None,
             owner: owner.identity(),
             handler: functions
                 .handler
@@ -116,10 +117,18 @@ impl ForeignCreationContext<'_> {
             }),
             options,
         };
+        self.publish_wrapper(definition)
+    }
+
+    pub(super) fn publish_wrapper(
+        &self,
+        definition: ForeignWrapperDefinition,
+    ) -> Result<(), SQLError> {
+        let name = definition.name.clone();
         let mut next = self.registry.wrappers().clone();
-        next.insert(statement.name.clone(), definition)?;
+        next.insert(name.clone(), definition)?;
         if let Some(catalog) = self.catalog {
-            crate::catalog::foreign::wrappers::persist(catalog, &next[&statement.name])
+            crate::catalog::foreign::wrappers::persist(catalog, &next[&name])
                 .map_err(storage_error)?;
         }
         **self.registry.wrappers_write() = next;

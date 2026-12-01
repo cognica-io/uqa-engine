@@ -26,6 +26,7 @@ fn server(index: u32) -> ForeignServerDefinition {
             revision: 0,
             oid: 20000 + index,
             object_id: u128::from(index + 1).to_be_bytes(),
+            usage_acl: None,
             owner: RoleIdentity::BOOTSTRAP,
             server_type: (!index.is_multiple_of(3)).then(|| "Original.Type".into()),
             version: (index % 3 != 1).then(String::new),

@@ -150,6 +150,8 @@ fn project_catalog_rows(
         | VirtualRelation::PgAvailableExtensionVersions
         | VirtualRelation::PgForeignDataWrapper
         | VirtualRelation::PgForeignServer
+        | VirtualRelation::PgUserMapping
+        | VirtualRelation::PgUserMappings
         | VirtualRelation::PgForeignTable
         | VirtualRelation::PgDatabase
         | VirtualRelation::PgAuthid
@@ -163,7 +165,7 @@ fn project_catalog_rows(
         | VirtualRelation::PgGroup
         | VirtualRelation::PgStatistic
         | VirtualRelation::PgStats => {
-            project_pg_metadata_rows(context, catalog, resolution, relation)?
+            project_pg_metadata_rows(context, catalog, resolution, session, relation)?
         }
         VirtualRelation::PgSettings => build_pg_settings(session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
@@ -236,6 +238,7 @@ fn project_pg_metadata_rows(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
+    session: &dyn CatalogSession,
     relation: VirtualRelation,
 ) -> Result<Vec<ResultRow>, SQLError> {
     Ok(match relation {
@@ -251,6 +254,10 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgForeignDataWrapper => pg_catalog::foreign::wrappers(catalog)?,
         VirtualRelation::PgForeignServer => pg_catalog::foreign::servers(catalog)?,
         VirtualRelation::PgForeignTable => pg_catalog::foreign::tables(catalog)?,
+        VirtualRelation::PgUserMapping => pg_catalog::foreign::user_mappings(catalog)?,
+        VirtualRelation::PgUserMappings => {
+            pg_catalog::foreign::visible_user_mappings(catalog, &session.current_role())?
+        }
         VirtualRelation::PgDatabase => build_pg_database(catalog)?,
         VirtualRelation::PgDbRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),

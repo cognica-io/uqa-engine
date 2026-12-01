@@ -126,6 +126,8 @@ pub fn forbidden_command(
         | CommandPlan::CreateForeignWrapper(_)
         | CommandPlan::CreateForeignServer(_)
         | CommandPlan::AlterForeignServer(_)
+        | CommandPlan::UserMapping(_)
+        | CommandPlan::GrantForeignUsage(_)
         | CommandPlan::CreateForeignTable(_)
         | CommandPlan::CreateForeignTableDefinition(_)
         | CommandPlan::CreateFunction(_)

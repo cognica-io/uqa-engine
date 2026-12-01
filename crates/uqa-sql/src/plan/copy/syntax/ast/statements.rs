@@ -6,10 +6,22 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_struct!(crate::ast::UserMappingStmt {
+    role,
+    server,
+    action
+});
+syntax_enum!(crate::ast::UserMappingAction {
+    Create { options, if_not_exists },
+    Alter { options },
+    Drop { if_exists }
+});
+
 syntax_struct!(crate::ast::AlterForeignServer {
     name,
     version,
-    options
+    options,
+    new_owner
 });
 syntax_enum!(crate::ast::ForeignServerVersion { Unchanged, Set(value0), Clear });
 syntax_enum!(crate::ast::ForeignOptionChange {
@@ -323,6 +335,8 @@ syntax_enum!(crate::ast::Statement {
     CreateForeignWrapper(value0),
     CreateForeignServer(value0),
     AlterForeignServer(value0),
+    UserMapping(value0),
+    GrantForeignUsage(value0),
     CreateForeignTable(value0),
     CreateForeignTableDefinition(value0),
     Merge(value0),

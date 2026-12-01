@@ -89,6 +89,7 @@ impl<'a> Fields<'a> {
             version,
             option_order,
             wrapper_reference,
+            usage_acl,
         } = metadata;
         self.text(key);
         self.text(name);
@@ -104,12 +105,14 @@ impl<'a> Fields<'a> {
             self.scalar(*object_id);
         }
         self.count(options.len());
-        if *revision != 0 {
-            // Initial tuples retain the original absent/present order tag.
-            self.scalar([2]);
+        let acl_flag = u8::from(usage_acl.is_some()) << 7;
+        if *revision == 0 {
+            self.scalar([acl_flag | u8::from(option_order.is_some())]);
+        } else {
+            self.scalar([acl_flag | 2]);
             self.scalar(revision.to_le_bytes());
+            self.flag(option_order.is_some());
         }
-        self.flag(option_order.is_some());
         if let Some(order) = option_order {
             self.count(order.len());
         }
