@@ -315,7 +315,11 @@ fn native_graph_replacement_and_removal_match_legacy_and_restore_savepoints() {
 fn native_graph_failed_replacement_does_not_publish_partial_entities_or_selectors() {
     let connection = ManagedConnection::open_in_memory().unwrap();
     let catalog = Catalog::open(connection.clone()).unwrap();
-    bind(&connection);
+    connection
+        .bind_native_records(VersionedSessionOptions {
+            retained_bytes: 256 << 10,
+        })
+        .unwrap();
     catalog.save_named_graph("g").unwrap();
     catalog.save_vertex(1, "kept", "{}").unwrap();
     catalog.save_graph_membership("vertex", 1, "g").unwrap();
@@ -329,9 +333,9 @@ fn native_graph_failed_replacement_does_not_publish_partial_entities_or_selector
         edges: vec![EdgeRow {
             edge_id: 10,
             source_id: 2,
-            target_id: u64::MAX,
-            label: "invalid".into(),
-            properties_json: "{}".into(),
+            target_id: 2,
+            label: "oversize".into(),
+            properties_json: format!(r#"{{"payload":"{}"}}"#, "x".repeat(1 << 20)),
         }],
         label_registry_json: String::new(),
     };

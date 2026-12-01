@@ -643,7 +643,7 @@ fn catalog_index_storage_enforces_schema_parent_and_shared_namespace_identity() 
 }
 
 #[test]
-fn negative_graph_ids_are_reported_as_catalog_corruption() {
+fn negative_sqlite_graph_keys_retain_all_identity_bits_on_read() {
     let cat = fresh();
     cat.conn
         .with(|connection| {
@@ -655,11 +655,7 @@ fn negative_graph_ids_are_reported_as_catalog_corruption() {
             Ok(())
         })
         .unwrap();
-    assert!(matches!(
-        cat.load_vertices(),
-        Err(SQLiteError::StorageBackend(message))
-            if message.contains("negative vertex id -1")
-    ));
+    assert_eq!(cat.load_vertices().unwrap()[0].0, u64::MAX);
 
     cat.conn
         .with(|connection| {
@@ -673,11 +669,7 @@ fn negative_graph_ids_are_reported_as_catalog_corruption() {
             Ok(())
         })
         .unwrap();
-    assert!(matches!(
-        cat.load_edges(),
-        Err(SQLiteError::StorageBackend(message))
-            if message.contains("negative edge source vertex id -2")
-    ));
+    assert_eq!(cat.load_edges().unwrap()[0].source_id, u64::MAX - 1);
 
     cat.conn
         .with(|connection| {
@@ -689,21 +681,107 @@ fn negative_graph_ids_are_reported_as_catalog_corruption() {
             Ok(())
         })
         .unwrap();
-    assert!(matches!(
-        cat.load_graph_memberships(),
-        Err(SQLiteError::StorageBackend(message))
-            if message.contains("negative graph membership entity id -3")
-    ));
+    assert_eq!(cat.load_graph_memberships().unwrap()[0].1, u64::MAX - 2);
 }
 
 #[test]
-fn graph_ids_beyond_sqlite_integer_range_are_rejected_before_write() {
+fn graph_identity_pages_and_maximum_use_unsigned_order() {
     let cat = fresh();
+    let ids = [
+        0,
+        i64::MAX.cast_unsigned(),
+        i64::MIN.cast_unsigned(),
+        u64::MAX,
+    ];
+    let filter = uqa_storage::GraphEntityFilter::new(uqa_storage::GraphEntityKind::Vertex, None);
+    for id in ids {
+        cat.save_vertex(id, "person", "{}").unwrap();
+    }
+    assert_eq!(
+        cat.graph_entity_max_id(filter.kind).unwrap(),
+        Some(u64::MAX)
+    );
+    for (at, expected) in ids.iter().enumerate() {
+        let after = at.checked_sub(1).map(|i| ids[i]);
+        assert_eq!(cat.graph_entity_ids(filter, after, 1).unwrap(), [*expected]);
+        assert_eq!(cat.graph_entity_ids(filter, after, 4).unwrap(), ids[at..]);
+    }
+    assert!(cat
+        .graph_entity_ids(filter, Some(u64::MAX), 4)
+        .unwrap()
+        .is_empty());
+}
 
-    assert!(matches!(
-        cat.save_vertex(u64::MAX, "person", "{}"),
-        Err(SQLiteError::StorageBackend(message))
-            if message.contains("exceeds the SQLite INTEGER range")
-    ));
-    assert_eq!(cat.load_vertices().unwrap().len(), 0);
+#[test]
+fn hydrated_graphs_keep_unsigned_order_for_each_kind_and_graph() {
+    let ids = [
+        1,
+        i64::MAX.cast_unsigned(),
+        i64::MIN.cast_unsigned(),
+        u64::MAX,
+    ];
+    for native in [false, true] {
+        let cat = fresh();
+        if native {
+            cat.conn
+                .bind_native_records(uqa_storage::mvcc::VersionedSessionOptions::default())
+                .unwrap();
+        }
+        for &id in ids.iter().rev() {
+            cat.save_vertex(id, "person", "{}").unwrap();
+            cat.save_edge(id, ids[0], id, "knows", "{}").unwrap();
+        }
+        for name in ["a", "b"] {
+            cat.save_named_graph(name).unwrap();
+            for &id in &ids {
+                for kind in ["vertex", "edge"] {
+                    cat.save_graph_membership(kind, id, name).unwrap();
+                }
+            }
+            let snapshot = cat.load_named_graph_snapshot(name).unwrap().unwrap();
+            assert_eq!(
+                snapshot
+                    .vertices
+                    .iter()
+                    .map(|row| row.vertex_id)
+                    .collect::<Vec<_>>(),
+                ids
+            );
+            assert_eq!(
+                snapshot
+                    .edges
+                    .iter()
+                    .map(|row| row.edge_id)
+                    .collect::<Vec<_>>(),
+                ids
+            );
+        }
+        assert_eq!(
+            cat.load_vertices()
+                .unwrap()
+                .iter()
+                .map(|row| row.0)
+                .collect::<Vec<_>>(),
+            ids
+        );
+        assert_eq!(
+            cat.load_edges()
+                .unwrap()
+                .iter()
+                .map(|row| row.edge_id)
+                .collect::<Vec<_>>(),
+            ids
+        );
+        let members = cat.load_graph_memberships().unwrap();
+        let expected: Vec<_> = ["a", "b"]
+            .into_iter()
+            .flat_map(|name| {
+                ["edge", "vertex"].into_iter().flat_map(move |kind| {
+                    ids.into_iter()
+                        .map(move |id| (kind.to_owned(), id, name.to_owned()))
+                })
+            })
+            .collect();
+        assert_eq!(members, expected);
+    }
 }

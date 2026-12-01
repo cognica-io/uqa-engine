@@ -10,8 +10,8 @@ use uqa_core::memory::BudgetedVec;
 use uqa_storage::{mvcc::VersionError, GraphSnapshot};
 
 use super::{
-    decode_catalog_id, edge, edge_row, integer, named_graph_exists, owner, string, text, vertex,
-    vertex_row, EdgeRow, Family, GraphEntityKind, NativeSnapshot, Result, ValueRef,
+    edge, edge_row, integer, named_graph_exists, owner, string, text, vertex, vertex_row, EdgeRow,
+    Family, GraphEntityKind, NativeSnapshot, Result, ValueRef,
 };
 use crate::{mvcc::native::NativeRecordIdentity, SQLiteError};
 
@@ -56,7 +56,7 @@ pub(in crate::catalog) fn load_memberships(
         |row| {
             members.push((
                 string(row[3])?,
-                decode_catalog_id("graph membership entity", integer(row[4])?)?,
+                integer(row[4])?.cast_unsigned(),
                 string(row[1])?,
             ));
             Ok(())
@@ -90,7 +90,7 @@ pub(in crate::catalog) fn load_snapshot(
                 "graph membership references unregistered graph `{name}`"
             )));
         }
-        let id = decode_catalog_id("graph membership entity", id)?;
+        let id = id.cast_unsigned();
         let missing = || {
             SQLiteError::StorageBackend(format!(
                 "graph `{name}` references missing {} {id}",

@@ -28,7 +28,7 @@ fn identifier(value: ValueRef<'_>) -> Result<u64> {
     value
         .as_i64()
         .ok()
-        .and_then(|id| u64::try_from(id).ok())
+        .map(i64::cast_unsigned)
         .ok_or_else(|| SQLiteError::StorageBackend("invalid graph reference identity".into()))
 }
 
@@ -46,9 +46,7 @@ impl NativeSnapshot {
         let marker = self.graph_guard_metadata(scope, &guard.references())?;
         batch.touch_marker(marker.key(), marker.row())?;
         if let Some(graph) = graph {
-            let id = ValueRef::Integer(i64::try_from(id).map_err(|_| {
-                SQLiteError::StorageBackend("graph reference identity is out of range".into())
-            })?);
+            let id = ValueRef::Integer(id.cast_signed());
             let components = [
                 text(scope.unwrap_or_default()),
                 text(kind.as_str()),

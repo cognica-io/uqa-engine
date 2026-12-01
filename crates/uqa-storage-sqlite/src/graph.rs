@@ -12,6 +12,7 @@
 //! multi-read queries pin one storage snapshot. Owned query results belong to the caller, not the store.
 
 mod access;
+pub(crate) mod ids;
 mod native;
 #[cfg(test)]
 mod observations_tests;
@@ -562,12 +563,6 @@ impl GraphStore for SQLiteGraphStore {
     }
 }
 
-fn decode_graph_id(kind: &str, id: i64) -> Result<u64, SQLiteError> {
-    u64::try_from(id).map_err(|_| {
-        SQLiteError::StorageBackend(format!("invalid negative {kind} id {id} in graph store"))
-    })
-}
-
 fn decode_properties(
     properties_json: &str,
     properties_format: i64,
@@ -629,12 +624,6 @@ fn decode_legacy_value(raw: serde_json::Value) -> Result<Value, SQLiteError> {
         }
         scalar => serde_json::from_value(scalar).map_err(SQLiteError::from),
     }
-}
-
-pub(crate) fn encode_graph_id(kind: &str, id: u64) -> Result<i64, SQLiteError> {
-    i64::try_from(id).map_err(|_| {
-        SQLiteError::StorageBackend(format!("{kind} id {id} exceeds SQLite INTEGER range"))
-    })
 }
 
 #[cfg(test)]

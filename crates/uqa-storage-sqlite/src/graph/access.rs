@@ -9,8 +9,7 @@
 use std::fmt::Write as _;
 
 use super::{
-    decode_graph_id, decode_properties, encode_graph_id, sqlite_graph_error,
-    LEGACY_PROPERTIES_FORMAT, TAGGED_PROPERTIES_FORMAT,
+    decode_properties, sqlite_graph_error, LEGACY_PROPERTIES_FORMAT, TAGGED_PROPERTIES_FORMAT,
 };
 use crate::{ManagedConnection, SQLiteError};
 use rusqlite::{params, params_from_iter, types::Value as SQLValue, OptionalExtension};
@@ -39,12 +38,7 @@ fn kind_key(kind: GraphEntityKind) -> &'static str {
     }
 }
 
-struct Selection {
-    from: String,
-    id: String,
-    stored_id: String,
-    values: Vec<SQLValue>,
-}
+use crate::graph::ids::Selection;
 
 impl SQLiteGraphStorage {
     fn sql<T>(
@@ -199,9 +193,7 @@ impl SQLiteGraphStorage {
         for (column, id) in [("source_id", filter.source), ("target_id", filter.target)] {
             if let Some(id) = id {
                 write!(from, " AND e.{column} = ?").expect("write endpoint predicate");
-                values.push(SQLValue::Integer(
-                    encode_graph_id("endpoint", id).map_err(sqlite_graph_error)?,
-                ));
+                values.push(SQLValue::Integer(id.cast_signed()));
             }
         }
         if index.is_some() {
@@ -222,7 +214,7 @@ impl SQLiteGraphStorage {
     fn delete_entity(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<()> {
         let (table, key) = self.entity_table(kind);
         self.sql(|conn| {
-            let id = encode_graph_id("entity", id)?;
+            let id = id.cast_signed();
             conn.execute(
                 &format!(
                     "DELETE FROM \"{}\" WHERE entity_kind = ?1 AND entity_id = ?2",
@@ -325,7 +317,7 @@ impl GraphStorage for SQLiteGraphStorage {
     }
     fn vertex(&self, id: u64) -> GraphStoreResult<Option<Vertex>> {
         self.sql(|conn| {
-            let encoded = encode_graph_id("vertex", id)?;
+            let encoded = id.cast_signed();
             let row = conn.query_row(
                 &format!("SELECT label, properties_json, properties_format FROM \"{}\" WHERE vertex_id = ?1", self.vtx_table),
                 [encoded], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?)),
@@ -335,13 +327,13 @@ impl GraphStorage for SQLiteGraphStorage {
     }
     fn edge(&self, id: u64) -> GraphStoreResult<Option<Edge>> {
         self.sql(|conn| {
-            let encoded = encode_graph_id("edge", id)?;
+            let encoded = id.cast_signed();
             let row = conn.query_row(
                 &format!("SELECT source_id, target_id, label, properties_json, properties_format FROM \"{}\" WHERE edge_id = ?1", self.edge_table),
                 [encoded], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?, row.get::<_, i64>(4)?)),
             ).optional()?;
             row.map(|(source, target, label, json, format)| Ok(Edge {
-                edge_id: id, source_id: decode_graph_id("source", source)?, target_id: decode_graph_id("target", target)?,
+                edge_id: id, source_id: source.cast_unsigned(), target_id: target.cast_unsigned(),
                 label, properties: decode_properties(&json, format)?,
             })).transpose()
         })
@@ -350,7 +342,7 @@ impl GraphStorage for SQLiteGraphStorage {
         self.sql(|conn| {
             conn.execute(
                 &format!("INSERT INTO \"{}\" (vertex_id, label, properties_json, properties_format) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(vertex_id) DO UPDATE SET label = excluded.label, properties_json = excluded.properties_json, properties_format = excluded.properties_format", self.vtx_table),
-                params![encode_graph_id("vertex", vertex.vertex_id)?, vertex.label, serde_json::to_string(&vertex.properties)?, TAGGED_PROPERTIES_FORMAT],
+                params![vertex.vertex_id.cast_signed(), vertex.label, serde_json::to_string(&vertex.properties)?, TAGGED_PROPERTIES_FORMAT],
             )?;
             Ok(())
         })
@@ -359,7 +351,7 @@ impl GraphStorage for SQLiteGraphStorage {
         self.sql(|conn| {
             conn.execute(
                 &format!("INSERT INTO \"{}\" (edge_id, source_id, target_id, label, properties_json, properties_format) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(edge_id) DO UPDATE SET source_id = excluded.source_id, target_id = excluded.target_id, label = excluded.label, properties_json = excluded.properties_json, properties_format = excluded.properties_format", self.edge_table),
-                params![encode_graph_id("edge", edge.edge_id)?, encode_graph_id("source", edge.source_id)?, encode_graph_id("target", edge.target_id)?, edge.label, serde_json::to_string(&edge.properties)?, TAGGED_PROPERTIES_FORMAT],
+                params![edge.edge_id.cast_signed(), edge.source_id.cast_signed(), edge.target_id.cast_signed(), edge.label, serde_json::to_string(&edge.properties)?, TAGGED_PROPERTIES_FORMAT],
             )?;
             Ok(())
         })
@@ -381,39 +373,8 @@ impl GraphStorage for SQLiteGraphStorage {
                 "graph page size must be between 1 and {MAX_GRAPH_ID_PAGE}"
             )));
         }
-        let mut query = self.selection(filter)?;
-        if let Some(after) = after {
-            write!(query.from, " AND {} > ?", query.id).expect("write graph cursor predicate");
-            query.values.push(SQLValue::Integer(
-                encode_graph_id("cursor", after).map_err(sqlite_graph_error)?,
-            ));
-        }
-        query
-            .values
-            .push(SQLValue::Integer(i64::try_from(limit).map_err(
-                |error| GraphStoreError::InvalidQuery(error.to_string()),
-            )?));
-        let sql = format!(
-            "SELECT {}, {} {} ORDER BY {} LIMIT ?",
-            query.id, query.stored_id, query.from, query.id
-        );
-        self.sql(|conn| {
-            let mut statement = conn.prepare_cached(&sql)?;
-            let mut rows = statement.query(params_from_iter(query.values))?;
-            let mut ids = Vec::new();
-            while let Some(row) = rows.next()? {
-                let id = decode_graph_id("entity", row.get(0)?)?;
-                if row.get::<_, Option<i64>>(1)?.is_none() {
-                    return Err(SQLiteError::StorageBackend(format!(
-                        "graph {:?} references missing {} {id}",
-                        filter.graph,
-                        filter.kind.as_str()
-                    )));
-                }
-                ids.push(id);
-            }
-            Ok(ids)
-        })
+        let query = self.selection(filter)?;
+        self.sql(|conn| query.page(conn, filter, after, limit))
     }
     fn count(&self, filter: GraphEntityFilter<'_>) -> GraphStoreResult<u64> {
         let query = self.selection(filter)?;
@@ -430,20 +391,12 @@ impl GraphStorage for SQLiteGraphStorage {
                     filter.kind.as_str()
                 )));
             }
-            decode_graph_id("count", count)
+            u64::try_from(count).map_err(|e| SQLiteError::StorageBackend(e.to_string()))
         })
     }
     fn max_id(&self, kind: GraphEntityKind) -> GraphStoreResult<Option<u64>> {
         let (table, key) = self.entity_table(kind);
-        self.sql(|conn| {
-            let value: Option<i64> =
-                conn.query_row(&format!("SELECT max({key}) FROM \"{table}\""), [], |row| {
-                    row.get(0)
-                })?;
-            value
-                .map(|value| decode_graph_id("entity", value))
-                .transpose()
-        })
+        self.sql(|conn| crate::graph::ids::maximum(conn, table, key))
     }
     fn memberships(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<Vec<String>> {
         self.sql(|conn| {
@@ -451,10 +404,8 @@ impl GraphStorage for SQLiteGraphStorage {
                 "SELECT graph FROM \"{}\" WHERE entity_kind = ?1 AND entity_id = ?2 ORDER BY graph",
                 self.member_table
             ))?;
-            let rows = statement.query_map(
-                params![kind_key(kind), encode_graph_id("entity", id)?],
-                |row| row.get(0),
-            )?;
+            let rows =
+                statement.query_map(params![kind_key(kind), id.cast_signed()], |row| row.get(0))?;
             Ok(rows.collect::<Result<_, _>>()?)
         })
     }
@@ -466,13 +417,13 @@ impl GraphStorage for SQLiteGraphStorage {
     ) -> GraphStoreResult<bool> {
         self.sql(|conn| Ok(conn.query_row(
             &format!("SELECT EXISTS(SELECT 1 FROM \"{}\" WHERE graph = ?1 AND entity_kind = ?2 AND entity_id = ?3)", self.member_table),
-            params![graph, kind_key(kind), encode_graph_id("entity", id)?], |row| row.get(0),
+            params![graph, kind_key(kind), id.cast_signed()], |row| row.get(0),
         )?))
     }
     fn attach(&self, kind: GraphEntityKind, id: u64, graph: &str) -> GraphStoreResult<()> {
         self.sql(|conn| {
             conn.execute(&format!("INSERT INTO \"{}\" (graph, entity_kind, entity_id) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", self.member_table),
-                params![graph, kind_key(kind), encode_graph_id("entity", id)?])?;
+                params![graph, kind_key(kind), id.cast_signed()])?;
             Ok(())
         })
     }
@@ -483,7 +434,7 @@ impl GraphStorage for SQLiteGraphStorage {
                     "DELETE FROM \"{}\" WHERE graph = ?1 AND entity_kind = ?2 AND entity_id = ?3",
                     self.member_table
                 ),
-                params![graph, kind_key(kind), encode_graph_id("entity", id)?],
+                params![graph, kind_key(kind), id.cast_signed()],
             )?;
             Ok(())
         })
