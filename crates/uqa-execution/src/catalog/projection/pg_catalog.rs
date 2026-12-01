@@ -45,8 +45,7 @@ pub use extensions::{
 };
 pub(crate) use indexes::legacy::catalog_index_relations as legacy_index_relations;
 pub use indexes::{
-    build_pg_index, build_pg_indexes, catalog_index_relations, index_access_method_oid,
-    CatalogIndexRelation,
+    build_pg_index, build_pg_indexes, catalog_index_relations, CatalogIndexRelation,
 };
 pub use languages::build_pg_language;
 pub(super) use languages::language_class_row;
@@ -64,6 +63,7 @@ pub use types::build_pg_range_with_catalog;
 pub(crate) use types::build_requested_pg_type;
 pub use types::{build_pg_enum, build_pg_type_without_defaults};
 pub(super) use types::{builtin_type_identity_by_name, builtin_type_oid_in_use};
+pub use uqa_sql::catalog::access_methods::index_access_method_oid;
 
 #[cfg(test)]
 pub(crate) use types::TYPE_PROJECTION_BUILDS;

@@ -1,0 +1,80 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "methods",
+      "sql": "SELECT oid, amname, amhandler, amhandler::oid, amtype FROM pg_catalog.pg_am WHERE oid < 16000 ORDER BY oid"
+    },
+    {
+      "id": "method_handlers",
+      "sql": "SELECT a.amname, p.oid, p.proname, p.prorettype, t.typname, p.proargtypes, p.proisstrict, p.provolatile, p.proparallel FROM pg_am a JOIN pg_proc p ON a.amhandler = p.oid JOIN pg_type t ON t.oid = p.prorettype WHERE a.oid < 16000 ORDER BY a.oid"
+    },
+    {
+      "id": "catalog_identity",
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.relam, c.reltype, c.relnatts, t.typarray, t.typrelid, t.typname FROM pg_class c JOIN pg_type t ON t.oid = c.reltype WHERE c.oid IN (2601,2616,2753) ORDER BY c.oid"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT attrelid, attnum, attname, atttypid, attnotnull FROM pg_attribute WHERE attrelid IN (2601,2616,2753) AND attnum > 0 ORDER BY attrelid, attnum"
+    },
+    {
+      "id": "family_counts",
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname"
+    },
+    {
+      "id": "class_families",
+      "sql": "SELECT c.oid, c.opcname, f.oid, f.opfname, a.amname FROM pg_opclass c JOIN pg_opfamily f ON c.opcfamily = f.oid JOIN pg_am a ON f.opfmethod = a.oid WHERE c.oid IN (1978,1979,1981,3122) ORDER BY c.oid"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE method_reader"
+    },
+    {
+      "id": "privileges",
+      "sql": "SELECT relname, has_table_privilege('method_reader', oid, 'SELECT') AS can_read, has_table_privilege('method_reader', oid, 'INSERT') AS can_write FROM pg_class WHERE oid IN (2601,2616,2753) ORDER BY oid"
+    },
+    {
+      "id": "select_role",
+      "sql": "SET ROLE method_reader"
+    },
+    {
+      "id": "public_select",
+      "sql": "SELECT amname FROM pg_am WHERE oid = 403"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_am FROM PUBLIC"
+    },
+    {
+      "id": "restricted_role",
+      "sql": "SET LOCAL ROLE method_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT amname FROM pg_catalog.pg_am WHERE oid = 403"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "read_restored",
+      "sql": "SELECT has_table_privilege('method_reader', 'pg_catalog.pg_am', 'SELECT')"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE method_reader"
+    }
+  ]
+}

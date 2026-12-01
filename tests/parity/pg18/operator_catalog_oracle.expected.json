@@ -1,0 +1,779 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT oid, amname, amhandler, amhandler::oid, amtype FROM pg_catalog.pg_am WHERE oid < 16000 ORDER BY oid",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "amname",
+            "amhandler",
+            "amhandler",
+            "amtype"
+          ],
+          "type_oids": [
+            26,
+            19,
+            24,
+            26,
+            18
+          ],
+          "rows": [
+            [
+              "2",
+              "heap",
+              "heap_tableam_handler",
+              "3",
+              "t"
+            ],
+            [
+              "403",
+              "btree",
+              "bthandler",
+              "330",
+              "i"
+            ],
+            [
+              "405",
+              "hash",
+              "hashhandler",
+              "331",
+              "i"
+            ],
+            [
+              "783",
+              "gist",
+              "gisthandler",
+              "332",
+              "i"
+            ],
+            [
+              "2742",
+              "gin",
+              "ginhandler",
+              "333",
+              "i"
+            ],
+            [
+              "3580",
+              "brin",
+              "brinhandler",
+              "335",
+              "i"
+            ],
+            [
+              "4000",
+              "spgist",
+              "spghandler",
+              "334",
+              "i"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "methods"
+    },
+    {
+      "sql": "SELECT a.amname, p.oid, p.proname, p.prorettype, t.typname, p.proargtypes, p.proisstrict, p.provolatile, p.proparallel FROM pg_am a JOIN pg_proc p ON a.amhandler = p.oid JOIN pg_type t ON t.oid = p.prorettype WHERE a.oid < 16000 ORDER BY a.oid",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amname",
+            "oid",
+            "proname",
+            "prorettype",
+            "typname",
+            "proargtypes",
+            "proisstrict",
+            "provolatile",
+            "proparallel"
+          ],
+          "type_oids": [
+            19,
+            26,
+            19,
+            26,
+            19,
+            30,
+            16,
+            18,
+            18
+          ],
+          "rows": [
+            [
+              "heap",
+              "3",
+              "heap_tableam_handler",
+              "269",
+              "table_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "btree",
+              "330",
+              "bthandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "hash",
+              "331",
+              "hashhandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "gist",
+              "332",
+              "gisthandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "gin",
+              "333",
+              "ginhandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "brin",
+              "335",
+              "brinhandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ],
+            [
+              "spgist",
+              "334",
+              "spghandler",
+              "325",
+              "index_am_handler",
+              "2281",
+              "t",
+              "v",
+              "s"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "method_handlers"
+    },
+    {
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.relam, c.reltype, c.relnatts, t.typarray, t.typrelid, t.typname FROM pg_class c JOIN pg_type t ON t.oid = c.reltype WHERE c.oid IN (2601,2616,2753) ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "relam",
+            "reltype",
+            "relnatts",
+            "typarray",
+            "typrelid",
+            "typname"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21,
+            26,
+            26,
+            19
+          ],
+          "rows": [
+            [
+              "2601",
+              "pg_am",
+              "r",
+              "2",
+              "10015",
+              "4",
+              "10014",
+              "2601",
+              "pg_am"
+            ],
+            [
+              "2616",
+              "pg_opclass",
+              "r",
+              "2",
+              "10013",
+              "9",
+              "10012",
+              "2616",
+              "pg_opclass"
+            ],
+            [
+              "2753",
+              "pg_opfamily",
+              "r",
+              "2",
+              "10011",
+              "5",
+              "10010",
+              "2753",
+              "pg_opfamily"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_identity"
+    },
+    {
+      "sql": "SELECT attrelid, attnum, attname, atttypid, attnotnull FROM pg_attribute WHERE attrelid IN (2601,2616,2753) AND attnum > 0 ORDER BY attrelid, attnum",
+      "command_tags": [
+        "SELECT 18"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attrelid",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            26,
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "2601",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2601",
+              "2",
+              "amname",
+              "19",
+              "t"
+            ],
+            [
+              "2601",
+              "3",
+              "amhandler",
+              "24",
+              "t"
+            ],
+            [
+              "2601",
+              "4",
+              "amtype",
+              "18",
+              "t"
+            ],
+            [
+              "2616",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "2",
+              "opcmethod",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "3",
+              "opcname",
+              "19",
+              "t"
+            ],
+            [
+              "2616",
+              "4",
+              "opcnamespace",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "5",
+              "opcowner",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "6",
+              "opcfamily",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "7",
+              "opcintype",
+              "26",
+              "t"
+            ],
+            [
+              "2616",
+              "8",
+              "opcdefault",
+              "16",
+              "t"
+            ],
+            [
+              "2616",
+              "9",
+              "opckeytype",
+              "26",
+              "t"
+            ],
+            [
+              "2753",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2753",
+              "2",
+              "opfmethod",
+              "26",
+              "t"
+            ],
+            [
+              "2753",
+              "3",
+              "opfname",
+              "19",
+              "t"
+            ],
+            [
+              "2753",
+              "4",
+              "opfnamespace",
+              "26",
+              "t"
+            ],
+            [
+              "2753",
+              "5",
+              "opfowner",
+              "26",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amname",
+            "count"
+          ],
+          "type_oids": [
+            19,
+            20
+          ],
+          "rows": [
+            [
+              "brin",
+              "57"
+            ],
+            [
+              "btree",
+              "35"
+            ],
+            [
+              "gin",
+              "4"
+            ],
+            [
+              "gist",
+              "9"
+            ],
+            [
+              "hash",
+              "34"
+            ],
+            [
+              "spgist",
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "family_counts"
+    },
+    {
+      "sql": "SELECT c.oid, c.opcname, f.oid, f.opfname, a.amname FROM pg_opclass c JOIN pg_opfamily f ON c.opcfamily = f.oid JOIN pg_am a ON f.opfmethod = a.oid WHERE c.oid IN (1978,1979,1981,3122) ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "opcname",
+            "oid",
+            "opfname",
+            "amname"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "1978",
+              "int4_ops",
+              "1976",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "1979",
+              "int2_ops",
+              "1976",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "1981",
+              "oid_ops",
+              "1989",
+              "oid_ops",
+              "btree"
+            ],
+            [
+              "3122",
+              "date_ops",
+              "434",
+              "datetime_ops",
+              "btree"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "class_families"
+    },
+    {
+      "sql": "CREATE ROLE method_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader"
+    },
+    {
+      "sql": "SELECT relname, has_table_privilege('method_reader', oid, 'SELECT') AS can_read, has_table_privilege('method_reader', oid, 'INSERT') AS can_write FROM pg_class WHERE oid IN (2601,2616,2753) ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "can_read",
+            "can_write"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "pg_am",
+              "t",
+              "f"
+            ],
+            [
+              "pg_opclass",
+              "t",
+              "f"
+            ],
+            [
+              "pg_opfamily",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "privileges"
+    },
+    {
+      "sql": "SET ROLE method_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "select_role"
+    },
+    {
+      "sql": "SELECT amname FROM pg_am WHERE oid = 403",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "btree"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "public_select"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_am FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "SET LOCAL ROLE method_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restricted_role"
+    },
+    {
+      "sql": "SELECT amname FROM pg_catalog.pg_am WHERE oid = 403",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_am",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT has_table_privilege('method_reader', 'pg_catalog.pg_am', 'SELECT')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_table_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_restored"
+    },
+    {
+      "sql": "DROP ROLE method_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup"
+    }
+  ]
+}

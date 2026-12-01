@@ -535,6 +535,19 @@ impl VirtualRelation {
                 "opcdefault" => Inline(ColumnType::Boolean),
                 "opckeytype" => Inline(ColumnType::Oid),
             ],
+            Self::PgOpfamily => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "opfmethod" => Inline(ColumnType::Oid),
+                "opfname" => Inline(ColumnType::Name),
+                "opfnamespace" => Inline(ColumnType::Oid),
+                "opfowner" => Inline(ColumnType::Oid),
+            ],
+            Self::PgAm => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "amname" => Inline(ColumnType::Name),
+                "amhandler" => Inline(ColumnType::Regproc),
+                "amtype" => Inline(ColumnType::InternalChar),
+            ],
             Self::PgRange => columns![
                 "rngtypid" => Inline(ColumnType::Oid),
                 "rngsubtype" => Inline(ColumnType::Oid),

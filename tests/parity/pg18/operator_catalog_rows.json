@@ -1,0 +1,25 @@
+{
+  "postgresql_version": "18.4",
+  "image": "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15",
+  "format": "SHA-256 of COPY (query) TO STDOUT in text format",
+  "catalogs": [
+    {
+      "relation": "pg_am",
+      "sql": "select oid, amname, amhandler::oid, amtype from pg_catalog.pg_am where oid < 16000 order by oid",
+      "rows": 7,
+      "sha256": "5976da548a13874568affd2dfff82388afabd13e1c01adc5e2641b81756d817a"
+    },
+    {
+      "relation": "pg_opclass",
+      "sql": "select oid, opcmethod, opcname, opcnamespace, opcowner, opcfamily, opcintype, opcdefault, opckeytype from pg_catalog.pg_opclass order by oid",
+      "rows": 177,
+      "sha256": "8f3366d395bbb6031fd12d824d5574fd210dc2ce673dbd9d4cd8c89c48ffcd11"
+    },
+    {
+      "relation": "pg_opfamily",
+      "sql": "select oid, opfmethod, opfname, opfnamespace, opfowner from pg_catalog.pg_opfamily order by oid",
+      "rows": 146,
+      "sha256": "8040ceb83abd8e90803f51b7207da8b1605360bc7b183c8c0e0d20e50e21975e"
+    }
+  ]
+}

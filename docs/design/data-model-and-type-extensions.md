@@ -713,6 +713,12 @@ $$
 
 Under an unchanged binding environment, structural induction on a typed old query proves conservative behavior. Constants and inputs are preserved by $\iota$; each scalar node follows the primitive condition; relational nodes preserve their existing row multiplicity, carrier operations, and transaction observations; composition preserves the equality. Thus an old query's values, errors, and effects remain unchanged. Installing a new overload or implicit cast may intentionally change the binding environment according to PostgreSQL; the theorem does not incorrectly claim invariance after such a catalog change.
 
+### Access method and operator family identities
+
+For a catalog snapshot $S$, let $A$ be the finite set of built-in access method descriptors. Its OID and name projections are injective. The seven PostgreSQL entries use their bootstrap OIDs. The three UQA vector entries use distinct bootstrap OIDs below the first user OID. A handler belongs to exactly one of these methods and `pg_proc` constructs its row from that method's descriptor. Each built-in operator class names one family by OID, and both specify the same method. The projections emit one row per descriptor, so joining a class to its family and method has exactly one matching pair for each input class. The same argument applies to an index whose stored method is in $A$. Its name and OID come from the index visible in $S$, and its method OID comes from the stored method name. Renaming the index changes the visible name while preserving that OID pair. Rollback restores the previous snapshot, and reopening the database decodes the same stored method. Dropping the index removes its input row from the join.
+
+These catalog scans read $S$ and perform no writes. On a fixed snapshot their output is a relation with multiplicity one per descriptor, independent of scan order. Selection restricts that bag, projection adds the multiplicities of equal projected rows, and join multiplies matching multiplicities by the ordinary relational definitions. Since these definitions operate on the projected rows alone, substituting the descriptor projection for the corresponding finite relation preserves the result of any composition of those operations. References to other relations continue to use the same name resolution, privilege checks, and storage operations.
+
 ### Canonical rational values and semantic consistency
 
 The canonical rational carrier is

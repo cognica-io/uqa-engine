@@ -53,10 +53,20 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(201, "float4out", &[700], 2275, "i", false),
     routine(214, "float8in", &[2275], 701, "i", false),
     routine(215, "float8out", &[701], 2275, "i", false),
+    BuiltinRoutineCatalogEntry {
+        strict: false,
+        ..routine(267, "table_am_handler_in", &[2275], 269, "i", false)
+    },
+    routine(268, "table_am_handler_out", &[269], 2275, "i", false),
     routine(321, "json_in", &[2275], 114, "i", false),
     routine(322, "json_out", &[114], 2275, "i", false),
     routine(323, "json_recv", &[2281], 114, "i", false),
     routine(324, "json_send", &[114], 17, "i", false),
+    BuiltinRoutineCatalogEntry {
+        strict: false,
+        ..routine(326, "index_am_handler_in", &[2275], 325, "i", false)
+    },
+    routine(327, "index_am_handler_out", &[325], 2275, "i", false),
     routine(460, "int8in", &[2275], 20, "i", false),
     routine(461, "int8out", &[20], 2275, "i", false),
     routine(1031, "aclitemin", &[2275], 1033, "s", false),

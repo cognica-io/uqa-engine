@@ -131,6 +131,8 @@ fn project_catalog_rows(
         }
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(),
+        VirtualRelation::PgOpfamily => pg_catalog::operator_classes::families(),
+        VirtualRelation::PgAm => pg_catalog::operator_classes::access_methods(),
         VirtualRelation::PgRange => pg_catalog::build_pg_range_with_catalog(catalog),
         VirtualRelation::PgEnum => build_pg_enum(catalog),
         VirtualRelation::PgProc => {

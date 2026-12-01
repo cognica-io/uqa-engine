@@ -67,6 +67,8 @@ virtual_relations! {
     PgType => ("pg_catalog", "pg_type", 1247),
     PgCast => ("pg_catalog", "pg_cast", 2605),
     PgOpclass => ("pg_catalog", "pg_opclass", 2616),
+    PgOpfamily => ("pg_catalog", "pg_opfamily", 2753),
+    PgAm => ("pg_catalog", "pg_am", 2601),
     PgRange => ("pg_catalog", "pg_range", 3541),
     PgEnum => ("pg_catalog", "pg_enum", 3501),
     PgProc => ("pg_catalog", "pg_proc", 1255),
@@ -111,6 +113,24 @@ pub struct SystemCatalogDescriptor {
 /// Bootstrap relations with non-null leading attributes and a named composite row type.
 pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
     const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgOpclass,
+            row_type: 10_013,
+            array_type: 10_012,
+            required_columns: 9,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgOpfamily,
+            row_type: 10_011,
+            array_type: 10_010,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgAm,
+            row_type: 10_015,
+            array_type: 10_014,
+            required_columns: 4,
+        },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgDefaultAcl,
             row_type: 10_088,
@@ -195,6 +215,8 @@ impl VirtualRelation {
                 | Self::PgType
                 | Self::PgCast
                 | Self::PgOpclass
+                | Self::PgOpfamily
+                | Self::PgAm
                 | Self::PgRange
                 | Self::PgEnum
                 | Self::PgProc

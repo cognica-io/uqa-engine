@@ -234,7 +234,14 @@ pub fn pg_class_catalog_row(
         ("reltype", int_value(reltype)),
         ("reloftype", int_value(0)),
         ("relowner", int_value(current_user_oid())),
-        ("relam", int_value(0)),
+        (
+            "relam",
+            int_value(if matches!(relkind, "r" | "m" | "t") {
+                i64::from(uqa_sql::catalog::access_methods::HEAP.oid)
+            } else {
+                0
+            }),
+        ),
         ("relfilenode", int_value(0)),
         ("reltablespace", int_value(0)),
         ("relpages", int_value(0)),

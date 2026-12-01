@@ -13,6 +13,7 @@ pub use identities::{
 };
 
 use uqa_sql::catalog::{
+    access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
     languages::{INTERNAL_LANGUAGE, SQL_LANGUAGE},
 };
@@ -244,6 +245,37 @@ mod temporal;
 mod text;
 mod type_io;
 
+const fn access_method_handler(method: AccessMethod) -> BuiltinRoutineCatalogEntry {
+    BuiltinRoutineCatalogEntry {
+        oid: method.handler_oid as i64,
+        name: method.handler_name,
+        kind: "f",
+        strict: true,
+        volatility: "v",
+        parallel: "s",
+        leakproof: false,
+        return_type: match method.kind {
+            AccessMethodKind::Table => 269,
+            AccessMethodKind::Index => 325,
+        },
+        argument_types: &[2281],
+        argument_names: &[],
+        default_arguments: 0,
+        argument_defaults: None,
+        source: method.handler_name,
+    }
+}
+
+const ACCESS_METHOD_HANDLERS: [BuiltinRoutineCatalogEntry; ACCESS_METHODS.len()] = {
+    let mut handlers = [access_method_handler(ACCESS_METHODS[0]); ACCESS_METHODS.len()];
+    let mut i = 1;
+    while i < handlers.len() {
+        handlers[i] = access_method_handler(ACCESS_METHODS[i]);
+        i += 1;
+    }
+    handlers
+};
+
 const fn subscript_handler(oid: i64, name: &'static str) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
         oid,
@@ -292,6 +324,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     regular_expressions::ROUTINES,
     text::ROUTINES,
     type_io::ROUTINES,
+    &ACCESS_METHOD_HANDLERS,
     substrings::ROUTINES,
     scalar::ROUTINES,
     aggregate_windows::ROUTINES,

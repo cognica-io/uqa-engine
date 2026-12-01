@@ -11,6 +11,38 @@ use super::{schema_oid, PgTypeCatalogMetadata, PgTypeRoutineOids};
 pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>> {
     [
         (
+            269,
+            "table_am_handler",
+            4,
+            true,
+            "p",
+            "P",
+            0,
+            0,
+            267,
+            268,
+            0,
+            0,
+            "i",
+            "p",
+        ),
+        (
+            325,
+            "index_am_handler",
+            4,
+            true,
+            "p",
+            "P",
+            0,
+            0,
+            326,
+            327,
+            0,
+            0,
+            "i",
+            "p",
+        ),
+        (
             2279, "trigger", 4, true, "p", "P", 0, 0, 2300, 2301, 0, 0, "i", "p",
         ),
         (
