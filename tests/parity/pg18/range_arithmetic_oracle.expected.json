@@ -254,6 +254,419 @@
       ],
       "notices": [],
       "id": "declared_range_drop"
+    },
+    {
+      "sql": "CREATE TYPE saved_interval AS RANGE (subtype = numeric, multirange_type_name = saved_intervals)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "saved_range_type"
+    },
+    {
+      "sql": "CREATE TYPE current_interval AS RANGE (subtype = numeric, multirange_type_name = current_intervals)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "replacement_range_type"
+    },
+    {
+      "sql": "CREATE TYPE saved_bounds AS (r numrange, m nummultirange, dr saved_interval, dm saved_intervals)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "saved_range_fields"
+    },
+    {
+      "sql": "CREATE VIEW range_values AS SELECT '(\"[1.25,4.50]\",\"{[1.25,4.50]}\",\"[1.25,4.50]\",\"{[1.25,4.50]}\")'::saved_bounds AS v",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "saved_range_view"
+    },
+    {
+      "sql": "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE int4range, ALTER ATTRIBUTE m TYPE int4multirange, ALTER ATTRIBUTE dr TYPE current_interval, ALTER ATTRIBUTE dm TYPE current_intervals",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_range_fields"
+    },
+    {
+      "sql": "SELECT ((v).r + (v).r)::text AS r_union, ((v).r - (v).r)::text AS r_minus, ((v).r * (v).r)::text AS r_intersection, pg_typeof((v).r * (v).r)::text AS r_type, ((v).m + (v).m)::text AS m_union, ((v).m - (v).m)::text AS m_minus, ((v).m * (v).m)::text AS m_intersection, pg_typeof((v).m * (v).m)::text AS m_type FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r_union",
+            "r_minus",
+            "r_intersection",
+            "r_type",
+            "m_union",
+            "m_minus",
+            "m_intersection",
+            "m_type"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[1.25,4.50]",
+              "empty",
+              "[1.25,4.50]",
+              "int4range",
+              "{[1.25,4.50]}",
+              "{}",
+              "{[1.25,4.50]}",
+              "int4multirange"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_native_ranges"
+    },
+    {
+      "sql": "SELECT ((v).dr + (v).dr)::text AS dr_union, ((v).dr - (v).dr)::text AS dr_minus, ((v).dr * (v).dr)::text AS dr_intersection, pg_typeof((v).dr * (v).dr)::text AS dr_type, ((v).dm + (v).dm)::text AS dm_union, ((v).dm - (v).dm)::text AS dm_minus, ((v).dm * (v).dm)::text AS dm_intersection, pg_typeof((v).dm * (v).dm)::text AS dm_type FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dr_union",
+            "dr_minus",
+            "dr_intersection",
+            "dr_type",
+            "dm_union",
+            "dm_minus",
+            "dm_intersection",
+            "dm_type"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[1.25,4.50]",
+              "empty",
+              "[1.25,4.50]",
+              "current_interval",
+              "{[1.25,4.50]}",
+              "{}",
+              "{[1.25,4.50]}",
+              "current_intervals"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retained_declared_ranges"
+    },
+    {
+      "sql": "SELECT ((v).dm + '{[3.00,6.50]}'::current_intervals)::text AS united, ('{[3.00,6.50]}'::current_intervals - (v).dm)::text AS difference FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "united",
+            "difference"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{[1.25,6.50]}",
+              "{(4.50,6.50]}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_multiranges_with_distinct_declarations"
+    },
+    {
+      "sql": "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE current_interval, ALTER ATTRIBUTE m TYPE current_intervals, ALTER ATTRIBUTE dr TYPE numrange, ALTER ATTRIBUTE dm TYPE nummultirange",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change_native_and_declared_fields"
+    },
+    {
+      "sql": "SELECT ((v).r + (v).r)::text AS r_union, ((v).r - (v).r)::text AS r_minus, ((v).r * (v).r)::text AS r_intersection, pg_typeof((v).r * (v).r)::text AS r_type, ((v).m + (v).m)::text AS m_union, ((v).m - (v).m)::text AS m_minus, ((v).m * (v).m)::text AS m_intersection, pg_typeof((v).m * (v).m)::text AS m_type FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r_union",
+            "r_minus",
+            "r_intersection",
+            "r_type",
+            "m_union",
+            "m_minus",
+            "m_intersection",
+            "m_type"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[1.25,4.50]",
+              "empty",
+              "[1.25,4.50]",
+              "current_interval",
+              "{[1.25,4.50]}",
+              "{}",
+              "{[1.25,4.50]}",
+              "current_intervals"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_native_bounds_in_declared_fields"
+    },
+    {
+      "sql": "SELECT ((v).dr + (v).dr)::text AS dr_union, ((v).dr - (v).dr)::text AS dr_minus, ((v).dr * (v).dr)::text AS dr_intersection, pg_typeof((v).dr * (v).dr)::text AS dr_type, ((v).dm + (v).dm)::text AS dm_union, ((v).dm - (v).dm)::text AS dm_minus, ((v).dm * (v).dm)::text AS dm_intersection, pg_typeof((v).dm * (v).dm)::text AS dm_type FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dr_union",
+            "dr_minus",
+            "dr_intersection",
+            "dr_type",
+            "dm_union",
+            "dm_minus",
+            "dm_intersection",
+            "dm_type"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[1.25,4.50]",
+              "empty",
+              "[1.25,4.50]",
+              "numrange",
+              "{[1.25,4.50]}",
+              "{}",
+              "{[1.25,4.50]}",
+              "nummultirange"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_declared_bounds_in_native_fields"
+    },
+    {
+      "sql": "SELECT (v).dr * '[1.25,4.50]'::numrange FROM range_values",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "range types do not match",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "different_stored_range_types"
+    },
+    {
+      "sql": "SELECT ((v).dm + '{[3.00,6.50]}'::nummultirange)::text AS united, ('{[3.00,6.50]}'::nummultirange - (v).dm)::text AS difference, ((v).dm * '{[3.00,6.50]}'::nummultirange)::text AS intersection FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "united",
+            "difference",
+            "intersection"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{[1.25,6.50]}",
+              "{(4.50,6.50]}",
+              "{[3.00,4.50]}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "different_stored_multirange_types"
+    },
+    {
+      "sql": "SELECT (((v).dm - (v).dm) + '{[3,6]}'::nummultirange)::text AS empty_left, ((v).dm + '{}'::nummultirange)::text AS empty_right, ((v).dm * '{}'::nummultirange)::text AS intersection, (((v).dm - (v).dm) - '{[3,6]}'::nummultirange)::text AS difference FROM range_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "empty_left",
+            "empty_right",
+            "intersection",
+            "difference"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "{[3,6]}",
+              "{[1.25,4.50]}",
+              "{}",
+              "{}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mixed_empty_multiranges"
+    },
+    {
+      "sql": "DROP VIEW range_values; DROP TYPE saved_bounds; DROP TYPE current_interval; DROP TYPE saved_interval",
+      "command_tags": [
+        "DROP VIEW",
+        "DROP TYPE",
+        "DROP TYPE",
+        "DROP TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_retained_ranges"
     }
   ]
 }

@@ -140,20 +140,16 @@ impl uqa_sql::expr::EngineHook for ScopedEngineHook<'_> {
 
     fn range_arithmetic(
         &self,
-        oid: u32,
         operation: uqa_sql::expr::RangeArithmetic,
-        left: &Value,
-        right: &Value,
+        operands: uqa_sql::expr::DeclaredRangeOperands,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
         uqa_execution::catalog::range_type::input::range_arithmetic(
             &self
                 .engine
                 .range_input_context(&self.ctes.catalog_read_view()?, self),
-            oid,
             operation,
-            left,
-            right,
+            operands,
             control,
         )
     }

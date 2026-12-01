@@ -51,7 +51,7 @@ impl RangeComparisonValue {
         Self::catalog_range_oid(oid, catalog)
     }
 
-    /// A physical range retains its SQL identity even when its surrounding expression has no row schema.
+    /// The carrier supplies the selected field type when a row schema is unavailable. Reading the field resolves the range identity stored with its bounds.
     pub fn physical_oid(
         value: &Value,
         catalog: Option<&dyn SQLValueCatalog>,

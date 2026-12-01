@@ -62,8 +62,8 @@ pub use range::{
     parse_multirange, parse_multirange_with_operations, parse_range, parse_range_with_operations,
     range_arithmetic_with_operations, range_bound_flags, range_from_bounds_with_operations,
     range_type_oid, range_value_from_bounds_with_control, CanonicalMultirange, CanonicalRange,
-    RangeArithmetic, RangeBoundValues, RangeBoundsInput, RangeComparisonValue, RangeConstruction,
-    RangeValueDescriptor,
+    DeclaredRangeOperands, RangeArithmetic, RangeBoundValues, RangeBoundsInput,
+    RangeComparisonValue, RangeConstruction, RangeValueDescriptor,
 };
 pub use time::IntervalFields;
 use time::{

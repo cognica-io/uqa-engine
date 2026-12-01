@@ -178,7 +178,7 @@ pub fn convert_declared_value_to_column_type(
     }
 }
 
-/// Whether converting a value to `ty` needs the statement's catalog or session: enum labels, domain constraints, composite attributes, role names or the current time zone.
+/// Whether conversion needs catalog type input, name resolution or session settings.
 pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
     match ty {
         // The OID alias types read a name through the catalog, so an assigned text value becomes the object's OID, as `regclassin` and its siblings read it.
@@ -193,6 +193,8 @@ pub(crate) fn type_requires_catalog_resolution(ty: &ColumnType) -> bool {
         | ColumnType::Domain { .. }
         | ColumnType::Enum(_)
         | ColumnType::Composite(_)
+        | ColumnType::DeclaredRange(_)
+        | ColumnType::DeclaredMultirange(_)
         | ColumnType::TimestampTz
         | ColumnType::TimestampTzPrecision(_) => true,
         ColumnType::Array(element) => type_requires_catalog_resolution(element),

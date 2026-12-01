@@ -36,6 +36,40 @@ impl RangeArithmetic {
     }
 }
 
+pub(super) enum EmptyMultirangeResult {
+    Left,
+    Right,
+    EmptyLeftType,
+}
+
+impl RangeArithmetic {
+    pub(super) fn empty_multirange_result(
+        self,
+        left_empty: bool,
+        right_empty: bool,
+    ) -> Option<EmptyMultirangeResult> {
+        use EmptyMultirangeResult::{EmptyLeftType, Left, Right};
+        match (self, left_empty, right_empty) {
+            (Self::Union, true, _) => Some(Right),
+            (Self::Intersection, false, true) => Some(EmptyLeftType),
+            (_, true, _) | (_, _, true) => Some(Left),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn mismatched_types(multirange: bool) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "XX000".into(),
+        message: if multirange {
+            "multirange types do not match"
+        } else {
+            "range types do not match"
+        }
+        .into(),
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Span<'a> {
     lower: Bound<'a>,
@@ -178,10 +212,7 @@ pub fn range_arithmetic_with_operations<O: RangeConstruction + ?Sized>(
 ) -> Result<Produced<CanonicalRange<O::Identity>>> {
     control.check()?;
     if left.subtype != ops.identity() || right.subtype != ops.identity() {
-        return Err(SQLError::Routine {
-            sqlstate: "XX000".into(),
-            message: "range types do not match".into(),
-        });
+        return Err(mismatched_types(false));
     }
     if left.empty || right.empty {
         return Ok(match op {
@@ -239,16 +270,12 @@ pub fn multirange_arithmetic_with_operations<O: RangeConstruction + ?Sized>(
 ) -> Result<Produced<CanonicalMultirange<O::Identity>>> {
     control.check()?;
     if left.subtype != ops.identity() || right.subtype != ops.identity() {
-        return Err(SQLError::Routine {
-            sqlstate: "XX000".into(),
-            message: "multirange types do not match".into(),
-        });
+        return Err(mismatched_types(true));
     }
-    if left.is_empty() || right.is_empty() {
-        return Ok(match op {
-            RangeArithmetic::Union if left.is_empty() => right,
-            RangeArithmetic::Intersection if !left.is_empty() => right,
-            _ => left,
+    if let Some(result) = op.empty_multirange_result(left.is_empty(), right.is_empty()) {
+        return Ok(match result {
+            EmptyMultirangeResult::Left => left,
+            EmptyMultirangeResult::Right | EmptyMultirangeResult::EmptyLeftType => right,
         });
     }
     let mut output = ProductionVec::new(*control);

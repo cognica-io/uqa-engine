@@ -19,6 +19,7 @@ pub use algebra::{
 };
 mod arithmetic_input;
 pub(super) use arithmetic_input::eval_range_arithmetic;
+pub use arithmetic_input::DeclaredRangeOperands;
 mod comparison;
 mod construction;
 pub use construction::{

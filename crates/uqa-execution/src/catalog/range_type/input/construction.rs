@@ -15,7 +15,8 @@ use uqa_sql::{
     expr::{
         declared_multirange_datum_with_control, declared_range_datum_with_control,
         multirange_arithmetic_with_operations, multirange_from_ranges_with_operations,
-        range_arithmetic_with_operations, RangeArithmetic, RangeBoundsInput, RangeComparisonValue,
+        range_arithmetic_with_operations, DeclaredRangeOperands, RangeArithmetic, RangeBoundsInput,
+        RangeComparisonValue,
     },
     SQLError,
 };
@@ -101,46 +102,27 @@ pub fn construct_multirange(
 /// The selected catalog generation supplies endpoint comparison, canonicalization and physical output for declared operators.
 pub fn range_arithmetic(
     context: &RangeInputContext<'_>,
-    oid: u32,
     operation: RangeArithmetic,
-    left: &Value,
-    right: &Value,
+    operands: DeclaredRangeOperands,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
-    let (definition, descriptor) = selected(context, oid)?;
+    let (definition, descriptor) = selected(context, operands.range_oid())?;
     let ops = SelectedInput {
         context,
         definition,
         descriptor: &descriptor,
     };
-    let read = |value| {
-        RangeComparisonValue::from_declared_with_control(
-            value,
-            oid,
-            context.expressions.enum_labels(),
-            control,
-        )
-    };
     let composites = context.expressions.composite_types();
-    match (read(left)?, read(right)?) {
-        (
-            Some(RangeComparisonValue::DeclaredRange(left)),
-            Some(RangeComparisonValue::DeclaredRange(right)),
-        ) => {
+    match operands {
+        DeclaredRangeOperands::Ranges(left, right) => {
             let result = range_arithmetic_with_operations(operation, left, right, &ops, control)?;
             declared_range_datum_with_control(&result, &descriptor, composites, control)
         }
-        (
-            Some(RangeComparisonValue::DeclaredMultirange(left)),
-            Some(RangeComparisonValue::DeclaredMultirange(right)),
-        ) => {
+        DeclaredRangeOperands::Multiranges(left, right) => {
             let result =
                 multirange_arithmetic_with_operations(operation, left, right, &ops, control)?;
             declared_multirange_datum_with_control(&result, &descriptor, composites, control)
         }
-        _ => Err(SQLError::Internal(
-            "inconsistent declared range operator operands".into(),
-        )),
     }
 }

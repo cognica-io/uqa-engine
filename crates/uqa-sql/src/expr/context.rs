@@ -154,14 +154,13 @@ pub trait EngineHook {
     /// Evaluate a declared range operator using its statement-local comparison and canonical functions.
     fn range_arithmetic(
         &self,
-        oid: u32,
         _operation: super::RangeArithmetic,
-        _left: &Value,
-        _right: &Value,
+        operands: super::DeclaredRangeOperands,
         _control: &ProductionControl<'_>,
     ) -> Result<Produced<Value>> {
         Err(SQLError::Internal(format!(
-            "cache lookup failed for range type {oid}"
+            "cache lookup failed for range type {}",
+            operands.range_oid()
         )))
     }
 
