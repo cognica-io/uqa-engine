@@ -14,8 +14,7 @@ use uqa_core::{
 use uqa_sql::{
     expr::{
         declared_multirange_datum_with_control, declared_range_datum_with_control,
-        multirange_arithmetic_with_operations, multirange_from_ranges_with_operations,
-        range_arithmetic_with_operations, RangeArithmetic, RangeBoundsInput, RangeComparisonValue,
+        multirange_from_ranges_with_operations, RangeBoundsInput, RangeComparisonValue,
     },
     SQLError,
 };
@@ -96,51 +95,4 @@ pub fn construct_multirange(
         context.expressions.composite_types(),
         control,
     )
-}
-
-/// The selected catalog generation supplies endpoint comparison, canonicalization and physical output for declared operators.
-pub fn range_arithmetic(
-    context: &RangeInputContext<'_>,
-    oid: u32,
-    operation: RangeArithmetic,
-    left: &Value,
-    right: &Value,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Value>, SQLError> {
-    control.check()?;
-    let (definition, descriptor) = selected(context, oid)?;
-    let ops = SelectedInput {
-        context,
-        definition,
-        descriptor: &descriptor,
-    };
-    let read = |value| {
-        RangeComparisonValue::from_declared_with_control(
-            value,
-            oid,
-            context.expressions.enum_labels(),
-            control,
-        )
-    };
-    let composites = context.expressions.composite_types();
-    match (read(left)?, read(right)?) {
-        (
-            Some(RangeComparisonValue::DeclaredRange(left)),
-            Some(RangeComparisonValue::DeclaredRange(right)),
-        ) => {
-            let result = range_arithmetic_with_operations(operation, left, right, &ops, control)?;
-            declared_range_datum_with_control(&result, &descriptor, composites, control)
-        }
-        (
-            Some(RangeComparisonValue::DeclaredMultirange(left)),
-            Some(RangeComparisonValue::DeclaredMultirange(right)),
-        ) => {
-            let result =
-                multirange_arithmetic_with_operations(operation, left, right, &ops, control)?;
-            declared_multirange_datum_with_control(&result, &descriptor, composites, control)
-        }
-        _ => Err(SQLError::Internal(
-            "inconsistent declared range operator operands".into(),
-        )),
-    }
 }

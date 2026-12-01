@@ -151,20 +151,6 @@ pub trait EngineHook {
         )))
     }
 
-    /// Evaluate a declared range operator using its statement-local comparison and canonical functions.
-    fn range_arithmetic(
-        &self,
-        oid: u32,
-        _operation: super::RangeArithmetic,
-        _left: &Value,
-        _right: &Value,
-        _control: &ProductionControl<'_>,
-    ) -> Result<Produced<Value>> {
-        Err(SQLError::Internal(format!(
-            "cache lookup failed for range type {oid}"
-        )))
-    }
-
     /// Apply the explicit cast selected by the source and destination type OIDs. A missing cast lets SQL report its ordinary coercion diagnostic.
     fn cast_range_to_multirange(
         &self,
@@ -672,13 +658,6 @@ impl<'a> EvalContext<'a> {
         slot: usize,
     ) -> Option<&super::enums::EnumComparisonState> {
         self.enum_comparison_states[slot]
-    }
-
-    pub(super) fn with_type_schema<R>(&self, read: impl FnOnce(&crate::RowSchema) -> R) -> R {
-        match self.row_lookup.and_then(RowLookup::resolution_schema) {
-            Some(schema) => read(schema),
-            None => read(&crate::RowSchema::default()),
-        }
     }
 
     pub(super) fn row_lookup(&self) -> Result<&'a dyn RowLookup> {

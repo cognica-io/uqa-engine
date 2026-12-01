@@ -6,7 +6,6 @@
 
 //! Range relationships compare admitted numeric bounds; covers copy only their selected endpoints.
 
-use super::construction::copy_bound;
 use super::{
     CanonicalMultirange, CanonicalRange, Ordering, Produced, ProductionControl, RangeSemantics,
     RangeSubtype, Result, Value,
@@ -98,17 +97,27 @@ impl CanonicalRange {
         if self.empty {
             return Ok(false);
         }
-        let compare = |a: &Value, b: &Value, control: &ProductionControl<'_>| {
-            self.semantics().compare(a, b, control)
+        let lower = match (self.lower(), other.lower()) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(left), Some(right)) => match self.semantics().compare(left, right, control)? {
+                Ordering::Less => true,
+                Ordering::Greater => false,
+                Ordering::Equal => self.lower_inclusive || !other.lower_inclusive,
+            },
         };
-        Ok(!self
-            .lower_bound()
-            .compare(other.lower_bound(), control, compare)?
-            .is_gt()
-            && !self
-                .upper_bound()
-                .compare(other.upper_bound(), control, compare)?
-                .is_lt())
+        if !lower {
+            return Ok(false);
+        }
+        Ok(match (self.upper(), other.upper()) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(left), Some(right)) => match self.semantics().compare(left, right, control)? {
+                Ordering::Greater => true,
+                Ordering::Less => false,
+                Ordering::Equal => self.upper_inclusive || !other.upper_inclusive,
+            },
+        })
     }
 
     pub(in crate::expr) fn merge_cover_with_control(
@@ -142,12 +151,14 @@ fn upper_before_lower(
     right: &CanonicalRange,
     control: &ProductionControl<'_>,
 ) -> Result<bool> {
-    Ok(left
-        .upper_bound()
-        .compare(right.lower_bound(), control, |a, b, control| {
-            left.semantics().compare(a, b, control)
-        })?
-        .is_lt())
+    Ok(match (left.upper(), right.lower()) {
+        (None, _) | (_, None) => false,
+        (Some(upper), Some(lower)) => match left.semantics().compare(upper, lower, control)? {
+            Ordering::Less => true,
+            Ordering::Greater => false,
+            Ordering::Equal => !(left.upper_inclusive && right.lower_inclusive),
+        },
+    })
 }
 
 fn touching(
@@ -256,4 +267,15 @@ impl<'a> BorrowedCover<'a> {
         }
         Ok(())
     }
+}
+
+fn copy_bound(
+    value: Option<&Value>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Option<Value>>> {
+    let Some(value) = value else {
+        return Ok(control.finish(None, control.empty_reservation())?);
+    };
+    let (value, memory) = control.copy_value(value)?.into_parts();
+    Ok(control.finish(Some(value), memory)?)
 }

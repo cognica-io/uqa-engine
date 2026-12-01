@@ -24,7 +24,7 @@ use uqa_sql::{
 };
 
 mod construction;
-pub use construction::{construct_multirange, construct_range, range_arithmetic};
+pub use construction::{construct_multirange, construct_range};
 
 /// Catalog support calls retain their selected routine identity and execute as callbacks, without another name lookup or EXECUTE privilege check.
 pub trait RangeCanonicalInvocation {

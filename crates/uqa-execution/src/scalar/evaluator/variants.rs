@@ -19,7 +19,7 @@ use uqa_sql::ast::BinaryOp;
 use uqa_sql::expr::RowLookup;
 use uqa_sql::expr::{
     cast_value_with_resolution_with_control, cast_value_with_scoped_resolution,
-    eval_typed_binary_values_with_engine, truthy,
+    eval_binary_values_with_engine, truthy,
 };
 
 pub(super) fn array(
@@ -129,22 +129,6 @@ fn type_observation<'a>(
     } else {
         uqa_sql::type_resolution::ScalarTypeObservation::live(context.function_hook())
     }
-}
-
-fn operand_type(
-    expression: &ScalarExpr,
-    context: &ScalarEvalContext<'_>,
-    control: &ProductionControl<'_>,
-) -> Result<Option<Produced<uqa_sql::ColumnType>>, SQLError> {
-    context.with_type_schema(|schema| {
-        uqa_sql::type_resolution::scalar_operand_type_with_engine_and_control(
-            expression,
-            schema,
-            context.params(),
-            context.function_hook(),
-            control,
-        )
-    })
 }
 
 fn row_field_type(
@@ -291,14 +275,13 @@ fn binary_values(
     } else {
         None
     };
-    eval_typed_binary_values_with_engine(
+    eval_binary_values_with_engine(
         op,
         left,
         right,
         integer_width,
         context.function_hook(),
         control,
-        |index| operand_type([lhs, rhs][index], context, control),
     )
 }
 
@@ -693,7 +676,15 @@ pub(super) fn in_subquery(
         let Some(output) = output else {
             return Ok(false);
         };
-        let input = operand_type(expr, context, control)?;
+        let input = context.with_type_schema(|schema| {
+            uqa_sql::type_resolution::scalar_operand_type_with_engine_and_control(
+                expr,
+                schema,
+                context.params(),
+                context.function_hook(),
+                control,
+            )
+        })?;
         Ok(input.as_ref().is_some_and(|input| {
             uqa_sql::type_resolution::equality_types_share_hash_key(input, output)
         }))

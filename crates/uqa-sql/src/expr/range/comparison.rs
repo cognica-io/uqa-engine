@@ -49,8 +49,13 @@ impl<I: PartialEq> CanonicalRange<I> {
         if !lower.is_eq() {
             return Ok(lower);
         }
-        self.upper_bound()
-            .compare(other.upper_bound(), control, compare)
+        Ok(match (&self.upper, &other.upper) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => Ordering::Greater,
+            (Some(_), None) => Ordering::Less,
+            (Some(left), Some(right)) => compare(left, right, control)?
+                .then_with(|| self.upper_inclusive.cmp(&other.upper_inclusive)),
+        })
     }
 }
 
@@ -96,78 +101,16 @@ pub(super) fn compare_lower_bounds_by<I>(
     left: &CanonicalRange<I>,
     right: &CanonicalRange<I>,
     control: &ProductionControl<'_>,
-    compare: impl FnMut(&Value, &Value, &ProductionControl<'_>) -> Result<Ordering>,
+    mut compare: impl FnMut(&Value, &Value, &ProductionControl<'_>) -> Result<Ordering>,
 ) -> Result<Ordering> {
-    left.lower_bound()
-        .compare(right.lower_bound(), control, compare)
-}
-
-/// `PostgreSQL` orders an exclusive upper endpoint before the point itself and an exclusive lower endpoint after it.
-#[derive(Clone, Copy)]
-pub(super) struct Bound<'a> {
-    pub(super) value: Option<&'a Value>,
-    pub(super) inclusive: bool,
-    lower: bool,
-}
-
-impl<I> CanonicalRange<I> {
-    pub(super) fn lower_bound(&self) -> Bound<'_> {
-        Bound {
-            value: self.lower(),
-            inclusive: self.lower_inclusive,
-            lower: true,
-        }
-    }
-
-    pub(super) fn upper_bound(&self) -> Bound<'_> {
-        Bound {
-            value: self.upper(),
-            inclusive: self.upper_inclusive,
-            lower: false,
-        }
-    }
-}
-
-impl Bound<'_> {
-    pub(super) fn complement(self) -> Self {
-        Self {
-            lower: !self.lower,
-            inclusive: !self.inclusive,
-            ..self
-        }
-    }
-
-    fn direction(self) -> Ordering {
-        if self.lower {
-            Ordering::Less
-        } else {
-            Ordering::Greater
-        }
-    }
-
-    fn finite_position(self) -> Ordering {
-        if self.inclusive {
-            Ordering::Equal
-        } else {
-            self.direction().reverse()
-        }
-    }
-
-    pub(super) fn compare(
-        self,
-        other: Self,
-        control: &ProductionControl<'_>,
-        mut compare: impl FnMut(&Value, &Value, &ProductionControl<'_>) -> Result<Ordering>,
-    ) -> Result<Ordering> {
-        control.check()?;
-        Ok(match (self.value, other.value) {
-            (None, None) => self.direction().cmp(&other.direction()),
-            (None, Some(_)) => self.direction(),
-            (Some(_), None) => other.direction().reverse(),
-            (Some(left), Some(right)) => compare(left, right, control)?
-                .then_with(|| self.finite_position().cmp(&other.finite_position())),
-        })
-    }
+    control.check()?;
+    Ok(match (left.lower(), right.lower()) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+        (Some(left_value), Some(right_value)) => compare(left_value, right_value, control)?
+            .then_with(|| right.lower_inclusive.cmp(&left.lower_inclusive)),
+    })
 }
 
 #[cfg(test)]

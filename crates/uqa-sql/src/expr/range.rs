@@ -13,13 +13,6 @@ use uqa_core::{
     Value,
 };
 
-mod algebra;
-pub use algebra::{
-    multirange_arithmetic_with_operations, range_arithmetic_with_operations, RangeArithmetic,
-};
-mod arithmetic_input;
-pub(super) use arithmetic_input::eval_range_arithmetic;
-pub use arithmetic_input::range_arithmetic_type_oid;
 mod comparison;
 mod construction;
 pub use construction::{

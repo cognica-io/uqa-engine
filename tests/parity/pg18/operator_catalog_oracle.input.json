@@ -45,6 +45,14 @@
       "sql": "SELECT m.oid,m.amoppurpose,op.oprname,f.opfname FROM pg_amop m JOIN pg_operator op ON op.oid=m.amopopr JOIN pg_opfamily f ON f.oid=m.amopsortfamily WHERE m.amoppurpose='o' ORDER BY m.oid LIMIT 6"
     },
     {
+      "id": "operator_class_key_types",
+      "sql": "SELECT c.opcname, t.typname FROM pg_opclass c JOIN pg_type t ON t.oid=COALESCE(NULLIF(c.opckeytype,0::oid),c.opcintype) WHERE c.opcmethod=403 AND c.opcname IN ('int4_ops','name_ops') ORDER BY c.opcname"
+    },
+    {
+      "id": "array_concatenation",
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays"
+    },
+    {
       "id": "support_overloads",
       "sql": "SELECT oid, proname, proargtypes, oid::regproc AS regproc_name FROM pg_proc WHERE proname IN ('ginarrayextract','tsquery_phrase') ORDER BY oid"
     },
@@ -59,10 +67,6 @@
     {
       "id": "operand_type_aliases",
       "sql": "SELECT 'pg_catalog.box'::regtype::oid AS box_oid, 'pg_catalog.box[]'::regtype::oid AS array_oid, 4072::regtype AS path_type, typname, typdelim, typinput, typoutput, typsubscript FROM pg_type WHERE oid IN (603,1020) ORDER BY oid"
-    },
-    {
-      "id": "array_and_multirange_operators",
-      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays, '{[1,4)}'::int4multirange * '{[3,7)}'::int4multirange AS intersection, '{[1,4)}'::int4multirange + '{[3,7)}'::int4multirange AS combined, '{[1,4)}'::int4multirange - '{[3,7)}'::int4multirange AS difference"
     },
     {
       "id": "invalid",
@@ -123,26 +127,6 @@
     {
       "id": "cleanup",
       "sql": "DROP ROLE method_reader"
-    },
-    {
-      "id": "range_operator_table_inputs",
-      "sql": "SELECT a + b AS combined, a - b AS difference, a * b AS intersection FROM (VALUES ('{[1,9)}'::int4multirange, '{[3,5)}'::int4multirange), ('{}'::int4multirange, '{}'::int4multirange)) AS bounds(a, b) WHERE NOT isempty(a * b)"
-    },
-    {
-      "id": "range_operator_null_and_unknown",
-      "sql": "SELECT NULL::int4range + '[1,2)' AS strict, '[1,2)' + '[2,3)'::int4range AS inferred_left, '{[1,4)}'::int4multirange - '{[2,3)}' AS inferred_right"
-    },
-    {
-      "id": "declared_range_setup",
-      "sql": "CREATE TYPE uqa_opref_range AS RANGE (subtype = integer, multirange_type_name = uqa_opref_multi)"
-    },
-    {
-      "id": "declared_range_operators",
-      "sql": "SELECT ('[1,5]'::uqa_opref_range - '[4,9)'::uqa_opref_range)::text AS single_diff, ('{[1,7]}'::uqa_opref_multi - '{(2,5)}'::uqa_opref_multi)::text AS split, ('{[1,3)}'::uqa_opref_multi + '{[3,7)}'::uqa_opref_multi)::text AS united, ('{[1,4]}'::uqa_opref_multi * '{[4,7)}'::uqa_opref_multi)::text AS shared_point"
-    },
-    {
-      "id": "declared_range_drop",
-      "sql": "DROP TYPE uqa_opref_range CASCADE"
     }
   ]
 }
