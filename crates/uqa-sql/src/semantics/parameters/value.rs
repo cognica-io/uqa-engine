@@ -11,9 +11,6 @@ use super::units::{parse_integer, show_integer_with_control};
 use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
 
-/// The longest identifier, `NAMEDATALEN - 1` bytes, to which a `GUC_IS_NAME` string is truncated.
-const MAX_IDENTIFIER_BYTES: usize = 63;
-
 /// Read `raw` as a value of `definition` and return the setting it stands for, or the error `SET` reports for it.
 pub fn parse_setting(definition: &ParameterDefinition, raw: &str) -> Result<String, SQLError> {
     parse_setting_with_context(
@@ -77,7 +74,7 @@ pub fn parse_setting_with_context(
                 )),
             }),
         ParameterKind::String { .. } => Ok(if definition.has_flag(ParameterFlags::IS_NAME) {
-            truncate_identifier(raw).to_string()
+            crate::catalog::name::prefix(raw, 0).to_string()
         } else {
             raw.to_string()
         }),
@@ -86,7 +83,7 @@ pub fn parse_setting_with_context(
 
 /// The notice `PostgreSQL` raises before it truncates a `GUC_IS_NAME` string that is longer than an identifier.
 pub fn name_truncation_notice(definition: &ParameterDefinition, raw: &str) -> Option<String> {
-    let truncated = truncate_identifier(raw);
+    let truncated = crate::catalog::name::prefix(raw, 0);
     (matches!(definition.kind, ParameterKind::String { .. })
         && definition.has_flag(ParameterFlags::IS_NAME)
         && truncated.len() < raw.len())
@@ -155,18 +152,6 @@ fn parse_bool(raw: &str) -> Option<bool> {
         b'0' if lower.len() == 1 => Some(false),
         _ => None,
     }
-}
-
-/// `truncate_identifier`: the longest prefix of at most `NAMEDATALEN - 1` bytes that ends on a character boundary.
-fn truncate_identifier(raw: &str) -> &str {
-    if raw.len() <= MAX_IDENTIFIER_BYTES {
-        return raw;
-    }
-    let mut end = MAX_IDENTIFIER_BYTES;
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    &raw[..end]
 }
 
 #[cfg(test)]

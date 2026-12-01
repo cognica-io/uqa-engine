@@ -128,6 +128,14 @@ impl<'a> CatalogImageReader<'a> {
                 };
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
             }
+            Entries::Transforms(entries) => {
+                let Some((&key, row)) = entries.next() else {
+                    return false;
+                };
+                for field in row.catalog_oids(key) {
+                    self.fields.scalar(field.to_le_bytes());
+                }
+            }
             Entries::Composites(entries) => {
                 let Some((key, value)) = entries.next() else {
                     return false;

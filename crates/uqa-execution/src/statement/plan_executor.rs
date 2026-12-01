@@ -804,6 +804,8 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             | CommandPlan::AlterDomain(_)
             | CommandPlan::CreateEnum(_)
             | CommandPlan::CreateRange(_)
+            | CommandPlan::CreateTransform(_)
+            | CommandPlan::DropTransform(_)
             | CommandPlan::CommentType(_)
             | CommandPlan::CreateShellType(_)
             | CommandPlan::CreateCompositeType(_)

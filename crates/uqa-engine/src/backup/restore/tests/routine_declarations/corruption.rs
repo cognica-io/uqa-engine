@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::super::providers::{capture_provider, destination};
+use super::super::providers::{capture_provider_since, destination};
 use super::*;
 use uqa_sql::{
     ast::{CreateFunction, FunctionParamMode, FunctionReturns},
@@ -20,6 +20,7 @@ fn damage(definition: &mut CreateFunction, kind: &str) {
         "scalar_rows" => definition.rows = Some(2.0),
         "support" => definition.support = Some("missing_support".into()),
         "missing_language" => definition.language.clear(),
+        "missing_transform" => definition.transform_type_oids = vec![3802],
         "language" => definition.language = "missing_language".into(),
         "duplicate" => definition.params[1].name = definition.params[0].name.clone(),
         "early_duplicate" | "late_duplicate" => {
@@ -81,6 +82,15 @@ fn capture_definition(
 ) -> BackupRoot {
     let source = provider.open(path);
     source.sql(sql, &[]).unwrap();
+    capture_edited_definition(source, repository, None, edit)
+}
+
+fn capture_edited_definition(
+    source: Engine,
+    repository: &LocalRepository,
+    parent: Option<BackupId>,
+    edit: impl FnOnce(&mut CreateFunction),
+) -> BackupRoot {
     if let Some(persistent) = source.storage.provider.clone() {
         drop(source);
         let session = persistent.open_session().unwrap();
@@ -96,7 +106,7 @@ fn capture_definition(
             .set_metadata(key, &record.to_string())
             .unwrap();
         drop(session);
-        capture_provider(persistent.as_ref(), repository)
+        capture_provider_since(persistent.as_ref(), repository, parent)
     } else {
         {
             let mut routines = source.durable.sql_user_functions.write();
@@ -108,7 +118,7 @@ fn capture_definition(
                 .insert("public.saved".into(), vec![changed])
                 .unwrap();
         }
-        let root = capture(&source, repository, None);
+        let root = capture(&source, repository, parent);
         drop(source);
         root
     }
@@ -169,6 +179,7 @@ fn restored_variadic_catalog_array_alias_accepts_expanded_and_explicit_calls(
 #[case::scalar_rows("scalar_rows", "ROWS is not applicable")]
 #[case::support("support", "missing_support")]
 #[case::missing_language("missing_language", "no language specified")]
+#[case::missing_transform("missing_transform", "missing transform for type 3802 in language sql")]
 #[case::language("language", "language")]
 #[case::duplicate("duplicate", "used more than once")]
 #[case::output_default("output_default", "only input parameters")]
@@ -226,6 +237,39 @@ fn reject(provider: Provider, kind: &str, expected: &str) -> usize {
     );
     let path = directory.path().join("restored");
     reject_root(provider, &repository, root, &path, kind, expected)
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn incremental_routine_restore_rejects_an_orphaned_transform_after_parent_retirement(
+    #[case] provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = repository(&directory.path().join("repository"));
+    let source = provider.open(&directory.path().join("source"));
+    source
+        .sql(
+            "CREATE FUNCTION saved() RETURNS integer LANGUAGE sql AS 'SELECT 1'",
+            &[],
+        )
+        .unwrap();
+    let parent = capture(&source, &repository, None);
+    let child = capture_edited_definition(source, &repository, Some(parent.backup()), |routine| {
+        routine.transform_type_oids = vec![3802];
+    });
+    let control = StorageReadControl::with_limit(32 << 20);
+    retire_ancestor(&repository, parent, &control);
+    reject_root(
+        provider,
+        &repository,
+        child,
+        &directory.path().join("restored"),
+        "orphaned transform",
+        "missing transform for type 3802 in language sql",
+    );
 }
 
 fn reject_root(

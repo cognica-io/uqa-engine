@@ -111,3 +111,22 @@ mod temporary_namespace_oids;
 
 #[path = "catalog/sql_schema_authorization.rs"]
 mod sql_schema_authorization;
+
+/// Compare every ordered catalog row against the SHA-256 of the `PostgreSQL` `COPY` text stream.
+fn verify_catalog_copy(engine: &uqa_engine::Engine, transcript: &str) {
+    use sha2::{Digest, Sha256};
+    let reference: serde_json::Value = serde_json::from_str(transcript).unwrap();
+    for catalog in reference["catalogs"].as_array().unwrap() {
+        let query = catalog["sql"].as_str().unwrap();
+        let mut output = Vec::new();
+        let count = engine
+            .copy_to(&format!("COPY ({query}) TO STDOUT"), &mut output)
+            .unwrap();
+        assert_eq!(count, catalog["rows"].as_u64().unwrap(), "{query}");
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&output)),
+            catalog["sha256"].as_str().unwrap(),
+            "{query}"
+        );
+    }
+}

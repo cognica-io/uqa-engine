@@ -91,6 +91,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
+        ObjectType::ObjectTransform => {
+            return super::transforms::drop_target(stmt).map(Statement::DropTransform)
+        }
         ObjectType::ObjectFunction => return compile_drop_function(stmt, false),
         ObjectType::ObjectProcedure => return compile_drop_function(stmt, true),
         other => {

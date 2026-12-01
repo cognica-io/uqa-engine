@@ -266,6 +266,7 @@ impl Engine {
             catalog_indexes: durable.catalog_indexes.clone(),
             database_security: durable.database_security.clone(),
             default_acls: durable.default_acls.clone(),
+            transforms: durable.transforms.clone(),
             schemas: durable.schemas.clone(),
             sequences: durable.sequences.clone(),
             graph_catalog_oids: durable.graph_catalog_oids.clone(),

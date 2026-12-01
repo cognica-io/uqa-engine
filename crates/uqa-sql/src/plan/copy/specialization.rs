@@ -67,6 +67,7 @@ pub(crate) fn copy_specialized_function(
         config: definition.config.copy_syntax(&mut copying)?,
         config_actions: definition.config_actions.copy_syntax(&mut copying)?,
         attribute_clauses: definition.attribute_clauses.copy_syntax(&mut copying)?,
+        transform_type_oids: definition.transform_type_oids.copy_syntax(&mut copying)?,
         execute_acl: definition.execute_acl.copy_syntax(&mut copying)?,
     };
     copying.finish(result)

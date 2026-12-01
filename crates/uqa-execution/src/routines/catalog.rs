@@ -106,7 +106,7 @@ pub fn persist_sql_functions_snapshot(
         .map_err(|err| SQLError::Internal(format!("persist function catalog: {err}")))
 }
 
-fn temporary_routine_name(name: &str) -> bool {
+pub(crate) fn temporary_routine_name(name: &str) -> bool {
     uqa_core::RelationIdentity::from_legacy_name(name).is_ok_and(|identity| {
         uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(&identity.schema)
     })

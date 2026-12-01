@@ -14,6 +14,22 @@ use uqa_sql::catalog::dependencies::{
 use uqa_sql::SQLError;
 
 impl DependencyBuilder<'_> {
+    pub(super) fn record_transforms(&mut self) {
+        for (&key, row) in self.catalog.snapshot().definitions.transforms.iter() {
+            let mut references = References::default();
+            for target in row.references(key) {
+                references.add(target);
+            }
+            self.recorder.record_references(
+                ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::TRANSFORM_CLASS,
+                    row.oid.get(),
+                ),
+                references,
+                DependencyKind::Normal,
+            );
+        }
+    }
     pub(super) fn record_types(&mut self) -> Result<(), SQLError> {
         let catalog = self.catalog;
         for definition in catalog.shells() {

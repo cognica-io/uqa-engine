@@ -349,7 +349,9 @@ syntax_enum!(crate::ast::Statement {
     DropRule(value0),
     DoBlock { language, body },
     Call { name, args },
-    Empty
+    Empty,
+    CreateTransform(value0),
+    DropTransform(value0)
 });
 
 syntax_struct!(crate::ast::TransactionCharacteristics {

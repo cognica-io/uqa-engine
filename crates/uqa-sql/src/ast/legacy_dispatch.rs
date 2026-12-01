@@ -181,6 +181,8 @@ impl Statement {
             Self::Select(select) => select.upgrade_legacy_serialized_dispatches(),
             Self::CreateEnum(_)
             | Self::CreateRange(_)
+            | Self::CreateTransform(_)
+            | Self::DropTransform(_)
             | Self::CreateCompositeType(_)
             | Self::AlterEnum(_)
             | Self::AlterTypeObject(_)

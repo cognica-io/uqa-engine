@@ -71,30 +71,9 @@ pub fn merge_private(
     current: &DefaultAcls,
     committed: &DefaultAcls,
 ) -> StorageBackendResult<DefaultAcls> {
-    let mut merged = current.temporary_only();
-    merged.replace_durable(committed.clone());
-    if let Some(catalog) = catalog {
-        for (&key, row) in current.iter() {
-            if !row.temporary
-                && !current.shares_definition(&key, committed)
-                && catalog.metadata_has_private_changes(&metadata_key(key))?
-            {
-                merged
-                    .insert(key, row.clone())
-                    .map_err(|error| StorageBackendError::backend("default ACL", error))?;
-            }
-        }
-        for key in committed.keys() {
-            if !current.contains_key(key)
-                && catalog.metadata_has_private_changes(&metadata_key(*key))?
-            {
-                merged
-                    .remove(key)
-                    .map_err(|error| StorageBackendError::backend("default ACL", error))?;
-            }
-        }
-    }
-    Ok(merged)
+    crate::catalog::text_records::merge_private(catalog, current, committed, "default ACL", |key| {
+        metadata_key(*key)
+    })
 }
 
 struct Decoder<'a> {

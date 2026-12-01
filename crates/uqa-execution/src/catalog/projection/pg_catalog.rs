@@ -12,12 +12,14 @@ pub(super) mod casts;
 mod composites;
 mod constraint_definitions;
 mod constraints;
+pub(super) mod conversions;
 pub(super) mod default_acl;
 pub(super) mod descriptors;
 mod extensions;
 pub(crate) mod foreign;
 mod indexes;
 pub(super) mod init_privs;
+pub(super) mod transforms;
 pub(in crate::catalog) use indexes::IndexRelations;
 pub(crate) use indexes::{
     catalog_index_by_name, catalog_index_by_oid, catalog_index_for_constraint,
@@ -61,8 +63,10 @@ pub use roles::{
 };
 pub use sequences::build_pg_sequences;
 pub use types::build_pg_range_with_catalog;
-pub(crate) use types::build_requested_pg_type;
 pub use types::{build_pg_enum, build_pg_type_without_defaults};
+pub(crate) use types::{
+    build_requested_pg_type, builtin_accepts_transform, builtin_type_is_pseudo,
+};
 pub(super) use types::{builtin_type_identity_by_name, builtin_type_oid_in_use};
 pub use uqa_sql::catalog::access_methods::index_access_method_oid;
 

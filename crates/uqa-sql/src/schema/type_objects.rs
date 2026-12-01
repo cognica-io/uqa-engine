@@ -242,6 +242,13 @@ fn classify(context: &TypeObjectBinding<'_>, oid: u32) -> ResolvedKind {
 }
 
 impl ResolvedTypeObject {
+    /// Domain types include fixed catalog domains and exclude their generated arrays.
+    pub fn is_domain(&self) -> bool {
+        matches!(self.kind, ResolvedKind::User(TypeObject::Domain(_)))
+            || matches!(self.kind, ResolvedKind::System)
+                && crate::catalog::system_catalog_domain(self.oid).is_some()
+    }
+
     /// ALTER TYPE name and namespace operations require a completed type, while owner and ACL operations can name a shell.
     pub fn require_defined(&self, name: &str) -> Result<(), SQLError> {
         if matches!(self.kind, ResolvedKind::User(TypeObject::Shell(_))) {

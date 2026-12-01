@@ -523,6 +523,7 @@ fn routine_identity_and_call_parameters_are_distinct() {
         config: Vec::new(),
         config_actions: Vec::new(),
         attribute_clauses: crate::ast::RoutineAttributeClauses::default(),
+        transform_type_oids: Vec::new(),
         execute_acl: None,
     };
 

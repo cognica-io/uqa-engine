@@ -63,5 +63,6 @@ pub struct SchemaStatements<'a, S: Clone + 'static> {
     pub sequence_alteration: &'a dyn crate::schema::sequences::entry::SequenceAlterTransactions,
     pub owners: &'a dyn SchemaOwnerTransactions,
     pub renames: &'a dyn SchemaRenameTransactions,
+    pub transforms: &'a dyn crate::catalog::transforms::TransformTransactions,
     pub inputs: &'a dyn SchemaStatementInputs<S>,
 }

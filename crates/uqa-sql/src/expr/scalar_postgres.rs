@@ -43,10 +43,30 @@ pub(super) fn eval_postgres_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    match (name, args) {
+        ("pg_char_to_encoding", [Value::Str(spelling)]) => {
+            let id = crate::catalog::conversions::encoding_id(spelling);
+            return Some(
+                control
+                    .finish(Value::Int(id), control.empty_reservation())
+                    .map_err(Into::into),
+            );
+        }
+        ("pg_encoding_to_char", [Value::Int(id)]) => {
+            return Some(encoding_name_value(*id, control));
+        }
+        _ => (),
+    }
     if let Some(result) = eval_postgres_immutable_with_control(name, args, control) {
         return Some(result);
     }
     eval_postgres_arrays_with_control(name, args, control)
+}
+
+fn encoding_name_value(id: i64, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+    let name = crate::catalog::conversions::encoding_name(id);
+    let (text, memory) = control.copy_text(name)?.into_parts();
+    Ok(control.finish(Value::Str(text), memory)?)
 }
 
 #[cfg(test)]

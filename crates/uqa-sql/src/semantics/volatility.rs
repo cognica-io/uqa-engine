@@ -186,11 +186,18 @@ fn normalized_builtin_volatility(
     if builtin_is_volatile(lower) {
         return FunctionVolatility::Volatile;
     }
+    if builtin_is_stable(lower) || builtin_overload_is_stable(lower, binding, argument_count) {
+        FunctionVolatility::Stable
+    } else {
+        FunctionVolatility::Immutable
+    }
+}
 
+fn builtin_is_stable(lower: &str) -> bool {
     // UQA retrieval/graph functions not listed above read the statement's
     // catalog snapshot.  Session/catalog introspection functions have the same
     // statement-stable contract.  All remaining built-ins are value-pure.
-    if crate::registry::is_registered(lower)
+    crate::registry::is_registered(lower)
         || matches!(
             lower,
             "current_schema"
@@ -258,6 +265,8 @@ fn normalized_builtin_volatility(
             | "obj_description"
                 | "pg_has_role"
                 | "pg_get_userbyid"
+                | "pg_char_to_encoding"
+                | "pg_encoding_to_char"
                 | "has_database_privilege"
                 | "has_table_privilege"
                 | "has_column_privilege"
@@ -270,12 +279,6 @@ fn normalized_builtin_volatility(
                 | "enum_last"
                 | "enum_range"
         )
-        || builtin_overload_is_stable(lower, binding, argument_count)
-    {
-        FunctionVolatility::Stable
-    } else {
-        FunctionVolatility::Immutable
-    }
 }
 
 fn builtin_overload_is_stable(

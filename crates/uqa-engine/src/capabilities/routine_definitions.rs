@@ -26,6 +26,13 @@ impl Engine {
     }
 }
 impl RoutineTypeCatalog for Engine {
+    fn transform_oid(
+        &self,
+        key: uqa_sql::catalog::transforms::TransformKey,
+    ) -> Option<std::num::NonZeroU32> {
+        self.durable.transforms.read().get(&key).map(|row| row.oid)
+    }
+
     fn domain_has_constraints_with_control(
         &self,
         oid: u32,

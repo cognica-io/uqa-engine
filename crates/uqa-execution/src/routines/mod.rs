@@ -38,6 +38,7 @@ pub mod removal;
 pub mod rename;
 pub mod restoration;
 pub mod rewrites;
+pub(crate) mod targets;
 pub mod transaction;
 pub use context::RoutineContext;
 mod blocks;

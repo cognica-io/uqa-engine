@@ -1,0 +1,18 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Storage width of the `PostgreSQL` SQL type `name` and generated identifiers.
+
+pub(crate) const MAX_BYTES: usize = 63;
+
+/// Keep complete UTF-8 characters in the available bytes of a `name` value.
+pub(crate) fn prefix(value: &str, reserved: usize) -> &str {
+    let mut end = value.len().min(MAX_BYTES.saturating_sub(reserved));
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    &value[..end]
+}

@@ -80,6 +80,7 @@ pub(crate) fn register_range_constructors(
             config: Vec::new(),
             config_actions: Vec::new(),
             attribute_clauses: RoutineAttributeClauses::default(),
+            transform_type_oids: Vec::new(),
             execute_acl: None,
         };
         let published = register(

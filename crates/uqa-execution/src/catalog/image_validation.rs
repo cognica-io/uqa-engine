@@ -17,6 +17,8 @@ mod relationships;
 pub use relationships::{validate as validate_relationships, RelationshipValidation};
 mod type_dependencies;
 pub use type_dependencies::validate as validate_types;
+mod transform_links;
+pub use transform_links::validate_catalog as validate_transforms;
 mod plan_dependencies;
 pub use plan_dependencies::validate as validate_plan_relations;
 mod event_bindings;

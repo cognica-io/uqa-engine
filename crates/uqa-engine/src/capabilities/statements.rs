@@ -40,6 +40,7 @@ impl Engine {
                 sequence_alteration: self,
                 owners: self,
                 renames: self,
+                transforms: self,
                 inputs: self,
             },
             routines: context::routines::RoutineStatements {

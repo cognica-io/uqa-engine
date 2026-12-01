@@ -75,7 +75,7 @@ impl CatalogInput {
             self.active_slot = Some(slot);
         }
         match slot {
-            1..=18 | 21..=25 => {
+            1..=18 | 21..=26 => {
                 let mut definition = match self.definition.take() {
                     Some(definition) => definition,
                     None => DefinitionInput::new(slot, destination)?,
