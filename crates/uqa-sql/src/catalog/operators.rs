@@ -163,7 +163,7 @@ mod tests {
             if member.sort_family != 0 {
                 assert_eq!(
                     families.get(&member.sort_family),
-                    Some(&crate::catalog::access_methods::BTREE.oid)
+                    Some(&crate::catalog::access_methods::BTREE.oid.0)
                 );
             }
         }

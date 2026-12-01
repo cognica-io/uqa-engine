@@ -36,7 +36,7 @@ const MEMBER_COUNT: usize = {
     let mut i = 0;
     while i < FAMILY_OPERATORS.len() {
         let member = FAMILY_OPERATORS[i];
-        if member.method == BTREE.oid && member.sort_family == 0 {
+        if member.method == BTREE.oid.0 && member.sort_family == 0 {
             count += 1 + (equality_negator(member) != 0) as usize;
         }
         i += 1;
@@ -52,7 +52,7 @@ static MEMBERS: LazyLock<[Interpretation; MEMBER_COUNT]> = LazyLock::new(|| {
     }; MEMBER_COUNT];
     let mut next = entries.iter_mut();
     for &member in FAMILY_OPERATORS {
-        if member.method == BTREE.oid && member.sort_family == 0 {
+        if member.method == BTREE.oid.0 && member.sort_family == 0 {
             *next.next().expect("B-tree search strategy") = Interpretation {
                 operator: member.operator,
                 family: member.family,

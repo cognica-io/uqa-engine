@@ -18,9 +18,9 @@ pub(in crate::catalog::projection) fn access_methods() -> Vec<ResultRow> {
         .iter()
         .map(|method| {
             row([
-                ("oid", int_value(i64::from(method.oid))),
+                ("oid", int_value(i64::from(method.oid.0))),
                 ("amname", str_value(method.name)),
-                ("amhandler", int_value(i64::from(method.handler_oid))),
+                ("amhandler", int_value(i64::from(method.handler_oid.0))),
                 (
                     "amtype",
                     str_value(match method.kind {

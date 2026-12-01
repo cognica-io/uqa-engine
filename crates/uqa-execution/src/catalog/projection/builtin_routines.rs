@@ -294,7 +294,7 @@ const fn strict_scalar(
 
 const fn access_method_handler(method: AccessMethod) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
-        oid: method.handler_oid as i64,
+        oid: i64::from(method.handler_oid.0),
         name: method.handler_name,
         kind: "f",
         strict: true,

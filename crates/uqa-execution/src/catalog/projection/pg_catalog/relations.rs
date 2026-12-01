@@ -237,7 +237,7 @@ pub fn pg_class_catalog_row(
         (
             "relam",
             int_value(if matches!(relkind, "r" | "m" | "t") {
-                i64::from(uqa_sql::catalog::access_methods::HEAP.oid)
+                i64::from(uqa_sql::catalog::access_methods::HEAP.oid.0)
             } else {
                 0
             }),
