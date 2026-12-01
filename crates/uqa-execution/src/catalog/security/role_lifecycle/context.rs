@@ -45,6 +45,7 @@ pub trait RoleSharedDependencies {
 pub struct RoleExecutionContext<'a> {
     pub analysis: RoleValidationContext<'a>,
     pub password_settings: uqa_sql::catalog::roles::password::PasswordSettings,
+    pub cancellation: &'a uqa_core::CancellationToken,
     pub registry: &'a dyn RoleRegistry,
     pub publication: &'a dyn RolePublication,
     pub dependencies: &'a dyn RoleSharedDependencies,

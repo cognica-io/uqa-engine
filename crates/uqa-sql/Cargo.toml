@@ -20,7 +20,6 @@ uqa-pg-query = { workspace = true }
 uqa-pg-regex = { workspace = true }
 ahash = { workspace = true }
 hmac = { workspace = true }
-pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 sha2 = { workspace = true }
 stringprep = "0.1"
 serde = { workspace = true, features = ["rc"] }
@@ -49,6 +48,7 @@ cc = "1.2.61"
 cmake = "0.1.58"
 
 [dev-dependencies]
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 ciborium = { workspace = true }
 serde_json = { workspace = true }
 allocation-counter = "=0.8.1"

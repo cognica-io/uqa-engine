@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{RoleSettingKey, RoleSettingValues, RoleSettings};
+use super::{RoleSettingKey, RoleSettingNames, RoleSettingValues, RoleSettings};
 use crate::{
     ast::stored_input::{invalid, number, Input, Parts},
     catalog::roles::{identity::RoleSubject, RoleDefinitions},
@@ -12,7 +12,7 @@ use crate::{
 };
 use uqa_core::{
     json::JsonToken,
-    memory::{Budgeted, BudgetedMap, ProductionControl},
+    memory::{Budgeted, ProductionControl},
 };
 
 impl RoleSettings {
@@ -72,17 +72,10 @@ impl RoleSettings {
                 "empty or duplicate role setting tuple".into(),
             ));
         }
-        let mut names = BudgetedMap::new(self.budget());
+        let mut names = RoleSettingNames::new(self.budget());
         for (name, _) in &settings.0 {
             control.check()?;
-            if name.is_empty()
-                || name.contains(['\0', '='])
-                || names.insert(name.as_str(), ())?.is_some()
-            {
-                return Err(SQLError::Internal(
-                    "invalid or duplicate role setting name".into(),
-                ));
-            }
+            names.insert(name)?;
         }
         drop(names);
         let entry = parts.finish(settings)?.into_budgeted().map_err(|_| {

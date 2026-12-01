@@ -1871,6 +1871,46 @@
       "id": "restore_encryption"
     },
     {
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'clear fixture'",
+      "command_tags": [
+        "ALTER ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "password_before_empty"
+    },
+    {
+      "sql": "SELECT passwd IS NOT NULL AS stored FROM pg_shadow WHERE usename='catalog_login_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stored"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_before_empty"
+    },
+    {
       "sql": "ALTER ROLE catalog_login_reader PASSWORD ''",
       "command_tags": [
         "ALTER ROLE"
@@ -1895,6 +1935,70 @@
       "id": "clear_empty"
     },
     {
+      "sql": "SELECT passwd IS NULL AS cleared FROM pg_shadow WHERE usename='catalog_login_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cleared"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleared_after_empty"
+    },
+    {
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'clear fixture'",
+      "command_tags": [
+        "ALTER ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "password_before_null"
+    },
+    {
+      "sql": "SELECT passwd IS NOT NULL AS stored FROM pg_shadow WHERE usename='catalog_login_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "stored"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stored_before_null"
+    },
+    {
       "sql": "ALTER ROLE catalog_login_reader PASSWORD NULL",
       "command_tags": [
         "ALTER ROLE"
@@ -1909,6 +2013,30 @@
       ],
       "notices": [],
       "id": "clear_null"
+    },
+    {
+      "sql": "SELECT passwd IS NULL AS cleared FROM pg_shadow WHERE usename='catalog_login_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cleared"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cleared_after_null"
     },
     {
       "sql": "ALTER ROLE catalog_login_reader VALID UNTIL 'infinity'",
@@ -1970,7 +2098,7 @@
       "id": "drop_reader"
     },
     {
-      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') OR (s.setrole<>0 AND r.oid IS NULL) ORDER BY db,role",
       "command_tags": [
         "SELECT 0"
       ],
@@ -2055,7 +2183,7 @@
       "id": "drop_rest"
     },
     {
-      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') OR (s.setrole<>0 AND r.oid IS NULL) ORDER BY db,role",
       "command_tags": [
         "SELECT 0"
       ],

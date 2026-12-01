@@ -8,7 +8,7 @@
 
 use super::{continuation, invalid, Fields};
 use crate::{
-    catalog::roles::settings::{RoleSettingKey, RoleSettingValues, RoleSettings},
+    catalog::roles::settings::{RoleSettingKey, RoleSettingNames, RoleSettingValues, RoleSettings},
     SQLError,
 };
 use std::io::Read;
@@ -65,9 +65,13 @@ impl continuation::CatalogEntries for RoleSettings {
         if count == 0 {
             return Err(invalid("empty role settings"));
         }
-        let values = input
-            .named_options(count, "role setting name", "duplicate role setting")
-            .await?;
+        let values = input.image_values::<(String, String)>(count).await?;
+        let mut names = RoleSettingNames::new(input.binary.memory);
+        for (name, _) in values.iter() {
+            input.binary.checkpoint().await?;
+            names.insert(name)?;
+        }
+        drop(names);
         let (values, memory) = values.into_parts();
         registry.insert_image_entry(
             Budgeted::new(key, input.binary.memory.empty_reservation()),

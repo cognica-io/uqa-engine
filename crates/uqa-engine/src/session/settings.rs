@@ -194,15 +194,25 @@ impl Engine {
         let prior_role = (key == "session_authorization").then(|| {
             RuntimeParameterValue::Role(self.session.state.read().authorization.selected().cloned())
         });
+        let authorization_default =
+            if value.is_none() && matches!(key.as_str(), "role" | "session_authorization") {
+                self.session
+                    .parameters
+                    .lock()
+                    .startup_setting(&key)
+                    .map(|(setting, _)| setting.to_owned())
+            } else {
+                None
+            };
         if key == "session_authorization" {
             uqa_execution::catalog::security::role_lifecycle::set_session_authorization(
                 &self.role_execution_context(),
-                value,
+                value.or(authorization_default.as_deref()),
             )?;
         } else if key == "role" {
             uqa_execution::catalog::security::role_lifecycle::set_role(
                 &self.role_execution_context(),
-                value,
+                value.or(authorization_default.as_deref()),
             )?;
         } else if let Some(value) = value {
             self.assign_parameter(name, value)?;

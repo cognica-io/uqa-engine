@@ -1,10 +1,24 @@
 # PG18 differential probes
 
-`role_settings_catalog_oracle.input.json` covers scoped login defaults, role credentials, permissions, catalog descriptors and transactional role changes. Capture it in a fresh PostgreSQL 18.4 database named `uqa` with `capture_command_completion_oracle.py --rows --details --notices`. All four embedded backends replay the expected transcript.
+`role_settings_catalog_oracle.input.json` covers scoped login defaults, role credentials, permissions, catalog descriptors and transactional role changes. From this directory, set `PG_COMPLETION_CONNECTION` to a libpq connection string for a fresh PostgreSQL 18.4 database named `uqa`. All four embedded backends replay the expected transcript.
 
-`sequence_catalog_oracle.input.json` covers PostgreSQL 18.4 sequence definitions, type and attribute identities, catalog privileges, allocation, transactional DDL and temporary and identity sequences. `age_sequence_catalog_oracle.input.json` covers the graph and label allocators on PostgreSQL 18.4 with Apache AGE 1.8.0 loaded. Capture each in a fresh database with `capture_command_completion_oracle.py --rows --details`. The sequence integration tests replay both transcripts on all four embedded backends.
+```sh
+export PG_COMPLETION_CONNECTION='dbname=uqa user=postgres'
+python3 capture_command_completion_oracle.py --case-ids --rows --details --notices < role_settings_catalog_oracle.input.json > role_settings_catalog_oracle.expected.json
+```
 
-`union_output_demand_oracle.input.json` and its independent PostgreSQL 18.4 transcript contain 56 observations for unused UNION ALL/derived outputs, conditional and unconditional members, LIMIT/OFFSET/WITH boundaries, type coercion and numeric modifiers, positional aliases, DISTINCT, ordering, aggregate cardinality, SRFs and sequence effects. Capture with `capture_command_completion_oracle.py --rows --details` in a disposable Docker database. The expected fixture records input and collector hashes; machine reports remain outside git. The existing `queries::projection_demand` integration submodule owns the four-provider replay.
+`sequence_catalog_oracle.input.json` covers PostgreSQL 18.4 sequence definitions, type and attribute identities, catalog privileges, allocation, transactional DDL and temporary and identity sequences. The AGE fixture covers graph and label allocators and requires Apache AGE 1.8.0. Point `PG_COMPLETION_CONNECTION` at a fresh database for each capture. The sequence integration tests replay both transcripts on all four embedded backends.
+
+```sh
+python3 capture_command_completion_oracle.py --case-ids --rows --details < sequence_catalog_oracle.input.json > sequence_catalog_oracle.expected.json
+python3 capture_command_completion_oracle.py --case-ids --rows --details < age_sequence_catalog_oracle.input.json > age_sequence_catalog_oracle.expected.json
+```
+
+`union_output_demand_oracle.input.json` contains 56 observations for unused UNION ALL and derived outputs, conditional and unconditional members, LIMIT/OFFSET/WITH boundaries, type coercion, positional aliases, DISTINCT, ordering, aggregate cardinality, SRFs and sequence effects. For a disposable PostgreSQL 18.4 Docker database, the following command records the fixture and collector hashes with the reference rows. The `queries::projection_demand` integration submodule replays them on four providers.
+
+```sh
+python3 capture_command_completion_oracle.py --case-ids --rows --details --provenance 'PostgreSQL 18.4 disposable Docker database' < union_output_demand_oracle.input.json > union_output_demand_oracle.expected.json
+```
 
 The [official upstream regression harness](upstream/README.md) separately imports all 354 PostgreSQL 18.4 core and isolation tests, preserves their original scripts and expected files, validates the PostgreSQL reference with the official drivers, and accounts for every UQA test in a complete burn-down ledger.
 

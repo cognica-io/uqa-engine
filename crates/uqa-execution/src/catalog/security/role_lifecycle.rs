@@ -166,6 +166,7 @@ pub fn alter_role(
         &statement.credentials,
         context.password_settings,
         context.analysis.notices,
+        context.cancellation,
     )?;
     tuples::lock(context, &original)?;
     context.publication.prepare_writer()?;

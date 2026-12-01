@@ -79,6 +79,23 @@ fn login_defaults_follow_database_and_role_precedence(#[case] provider: usize) {
     execute(&db, "ALTER ROLE setting_login IN DATABASE uqa RESET ALL");
     check_work_mem(&login(), "8192", "8192", "user");
     check_work_mem(&user, "11264", "11264", "client");
+    execute(&db, "CREATE ROLE global_login_role");
+    execute(&db, "CREATE ROLE database_login_role");
+    execute(
+        &db,
+        "GRANT global_login_role, database_login_role TO setting_login",
+    );
+    execute(&db, "ALTER ROLE ALL SET role TO 'global_login_role'");
+    execute(
+        &db,
+        "ALTER ROLE setting_login IN DATABASE uqa SET role TO 'database_login_role'",
+    );
+    let user = login();
+    assert_eq!(user.show_variable("role").unwrap(), "database_login_role");
+    execute(&user, "SET ROLE NONE");
+    assert_eq!(user.show_variable("role").unwrap(), "none");
+    execute(&user, "RESET ROLE");
+    assert_eq!(user.show_variable("role").unwrap(), "database_login_role");
 }
 
 #[rstest::rstest]

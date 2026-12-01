@@ -102,6 +102,7 @@ pub(super) fn reserve_oid(
         &statement.credentials,
         context.password_settings,
         context.analysis.notices,
+        context.cancellation,
     )?;
     Ok(definition)
 }

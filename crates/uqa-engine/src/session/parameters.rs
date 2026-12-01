@@ -316,7 +316,13 @@ impl Engine {
                 if is_transaction_characteristic(definition)
                     || matches!(definition.name, "role" | "session_authorization") =>
             {
-                self.set_variable(definition.name, value)
+                self.set_variable(definition.name, value)?;
+                self.session.parameters.lock().set_startup_setting(
+                    definition.name,
+                    value.to_owned(),
+                    source,
+                );
+                Ok(())
             }
             Some(SessionParameter::Defined(definition)) => {
                 // Catalog entries were authorized when the default was written.

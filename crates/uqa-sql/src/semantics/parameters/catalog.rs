@@ -391,7 +391,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
     ),
     define(
         "scram_iterations", ParameterKind::Integer { boot: 4096, min: 1, max: i32::MAX, unit: None },
-        ParameterContext::User, AUTHENTICATION, "Sets the iteration count for SCRAM secret generation.", None, ParameterFlags::NONE,
+        ParameterContext::User, AUTHENTICATION, "Sets the iteration count for SCRAM secret generation.", None, ParameterFlags::REPORT,
     ),
     define(
         "search_path",

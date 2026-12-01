@@ -353,6 +353,7 @@ fn startup_reports_every_reported_parameter_and_reset_restores_client_settings()
             "in_hot_standby",
             "integer_datetimes",
             "is_superuser",
+            "scram_iterations",
             "search_path",
             "server_encoding",
             "server_version",
@@ -363,6 +364,9 @@ fn startup_reports_every_reported_parameter_and_reset_restores_client_settings()
     assert_eq!(reported["IntervalStyle"], "postgres");
     assert_eq!(reported["application_name"], "wire-test");
     assert_eq!(reported["is_superuser"], "on");
+    assert_eq!(reported["scram_iterations"], "4096");
+    let changed = parameter_statuses(&client.query("SET scram_iterations = 8192"));
+    assert_eq!(changed["scram_iterations"], "8192");
     assert_eq!(reported["search_path"], "\"$user\", public");
     assert_eq!(reported["session_authorization"], "uqa");
     let changed = parameter_statuses(&client.query("SET IntervalStyle = iso_8601"));

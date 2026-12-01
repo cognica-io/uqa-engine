@@ -18,7 +18,28 @@ impl RoleNotices for Notices {
 
 #[test]
 fn scram_keys_match_independent_pbkdf2_vectors_and_normalize_unicode() {
-    let (stored, server) = scram_keys("catalog verifier", b"role catalog fixture", 4101);
+    let cancel = uqa_core::CancellationToken::new();
+    let (stored, server) =
+        scram_keys("catalog verifier", b"role catalog fixture", 4101, &cancel).unwrap();
+    for iterations in [1, 2, 63, 64, 65, 129] {
+        let reference = pbkdf2::pbkdf2_hmac_array::<Sha256, 32>(
+            b"catalog verifier",
+            b"role catalog fixture",
+            iterations,
+        );
+        let expected = Hmac::<Sha256>::new_from_slice(&reference).unwrap();
+        let derived = salted_hmac(
+            "catalog verifier",
+            b"role catalog fixture",
+            iterations,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(
+            server_key(derived).finalize().into_bytes(),
+            server_key(expected).finalize().into_bytes()
+        );
+    }
     assert_eq!(
         base64_encode(&stored),
         "oFDVAQSlNHRiYKn0CEmZ9VHQi4bEdaIYkVV3OSMsIFA="
@@ -28,9 +49,20 @@ fn scram_keys_match_independent_pbkdf2_vectors_and_normalize_unicode() {
         "9prqPHk2bdVJDdwoOJdKQFuP6C4DP23fGFvp5eW0zio="
     );
     assert_eq!(
-        scram_keys("catalog\u{00A0}verifier", b"role catalog fixture", 4101),
+        scram_keys(
+            "catalog\u{00A0}verifier",
+            b"role catalog fixture",
+            4101,
+            &cancel
+        )
+        .unwrap(),
         (stored, server)
     );
+    cancel.cancel();
+    assert!(matches!(
+        scram_keys("catalog verifier", b"role catalog fixture", 129, &cancel),
+        Err(SQLError::Cancelled(_))
+    ));
 }
 
 #[test]
@@ -38,12 +70,14 @@ fn assignments_preserve_encoded_secrets_and_clear_all_forms_of_empty_password() 
     let role = "settings_test";
     let settings = PasswordSettings::default();
     let notices = Notices::default();
+    let cancel = uqa_core::CancellationToken::new();
     let set = |value: &str| {
         stored_password(
             role,
             &RolePassword::Value(value.to_owned()),
             settings,
             &notices,
+            &cancel,
         )
         .unwrap()
     };
@@ -64,7 +98,7 @@ fn assignments_preserve_encoded_secrets_and_clear_all_forms_of_empty_password() 
         assert_eq!(set(value), None);
     }
     assert_eq!(
-        stored_password(role, &RolePassword::Null, settings, &notices).unwrap(),
+        stored_password(role, &RolePassword::Null, settings, &notices, &cancel).unwrap(),
         None
     );
     assert_eq!(notices.0.borrow().len(), 3);

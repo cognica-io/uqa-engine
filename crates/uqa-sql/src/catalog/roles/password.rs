@@ -123,11 +123,36 @@ fn md5(password: &str, role: &str) -> Result<String, SQLError> {
     Ok(format!("md5{digest}"))
 }
 
-fn salted_hmac(password: &str, salt: &[u8], iterations: u32) -> Hmac<Sha256> {
+fn salted_hmac(
+    password: &str,
+    salt: &[u8],
+    iterations: u32,
+    cancel: &uqa_core::CancellationToken,
+) -> Result<Hmac<Sha256>, SQLError> {
+    cancel.check()?;
     // PostgreSQL retains the original bytes when the input cannot be SASLprepped.
     let normalized = stringprep::saslprep(password).unwrap_or(std::borrow::Cow::Borrowed(password));
-    let salted = pbkdf2::pbkdf2_hmac_array::<Sha256, 32>(normalized.as_bytes(), salt, iterations);
-    Hmac::<Sha256>::new_from_slice(&salted).expect("HMAC accepts a SHA-256 key")
+    // SCRAM Hi() derives one SHA-256 block. Poll between groups of rounds so a running statement can be cancelled without changing the stored verifier.
+    let password_key =
+        Hmac::<Sha256>::new_from_slice(normalized.as_bytes()).expect("HMAC accepts any key length");
+    let mut first = password_key.clone();
+    first.update(salt);
+    first.update(&1_u32.to_be_bytes());
+    let mut previous = first.finalize().into_bytes();
+    let mut salted = previous;
+    for round in 1..iterations {
+        if round % 64 == 0 {
+            cancel.check()?;
+        }
+        let mut next = password_key.clone();
+        next.update(&previous);
+        previous = next.finalize().into_bytes();
+        for (byte, value) in salted.iter_mut().zip(&previous) {
+            *byte ^= value;
+        }
+    }
+    cancel.check()?;
+    Ok(Hmac::<Sha256>::new_from_slice(&salted).expect("HMAC accepts a SHA-256 key"))
 }
 
 fn server_key(mut keyed: Hmac<Sha256>) -> Hmac<Sha256> {
@@ -135,19 +160,28 @@ fn server_key(mut keyed: Hmac<Sha256>) -> Hmac<Sha256> {
     keyed
 }
 
-fn scram_keys(password: &str, salt: &[u8], iterations: u32) -> ([u8; 32], [u8; 32]) {
-    let keyed = salted_hmac(password, salt, iterations);
+fn scram_keys(
+    password: &str,
+    salt: &[u8],
+    iterations: u32,
+    cancel: &uqa_core::CancellationToken,
+) -> Result<([u8; 32], [u8; 32]), SQLError> {
+    let keyed = salted_hmac(password, salt, iterations, cancel)?;
     let mut client = keyed.clone();
     client.update(b"Client Key");
     let stored = Sha256::digest(client.finalize().into_bytes()).into();
-    (stored, server_key(keyed).finalize().into_bytes().into())
+    Ok((stored, server_key(keyed).finalize().into_bytes().into()))
 }
 
-fn new_scram(password: &str, iterations: u32) -> Result<String, SQLError> {
+fn new_scram(
+    password: &str,
+    iterations: u32,
+    cancel: &uqa_core::CancellationToken,
+) -> Result<String, SQLError> {
     let mut salt = [0u8; 16];
     getrandom::fill(&mut salt)
         .map_err(|error| SQLError::Internal(format!("generate SCRAM salt: {error}")))?;
-    let (stored, server) = scram_keys(password, &salt, iterations);
+    let (stored, server) = scram_keys(password, &salt, iterations, cancel)?;
     Ok(format!(
         "SCRAM-SHA-256${iterations}:{}${}:{}",
         base64_encode(&salt),
@@ -161,6 +195,7 @@ fn stored_password(
     input: &RolePassword,
     settings: PasswordSettings,
     notices: &dyn RoleNotices,
+    cancel: &uqa_core::CancellationToken,
 ) -> Result<Option<String>, SQLError> {
     let RolePassword::Value(value) = input else {
         return Ok(None);
@@ -184,7 +219,7 @@ fn stored_password(
                 },
             )?;
             let count = u32::try_from((*iterations).max(1)).expect("positive iteration count");
-            server_key(salted_hmac("", &bytes, count))
+            server_key(salted_hmac("", &bytes, count, cancel)?)
                 .verify_slice(expected)
                 .is_ok()
         }
@@ -198,7 +233,7 @@ fn stored_password(
     }
     let stored = match kind {
         Verifier::Plain(text) if settings.md5 => md5(text, role)?,
-        Verifier::Plain(text) => new_scram(text, settings.iterations)?,
+        Verifier::Plain(text) => new_scram(text, settings.iterations, cancel)?,
         Verifier::Md5 | Verifier::Scram { .. } => value.clone(),
     };
     if settings.warn_md5 && is_md5(&stored) {
@@ -217,6 +252,7 @@ impl RoleDefinition {
         options: &crate::ast::RoleCredentialOptions,
         settings: PasswordSettings,
         notices: &dyn RoleNotices,
+        cancel: &uqa_core::CancellationToken,
     ) -> Result<(), SQLError> {
         if let Some(text) = &options.valid_until {
             let value = crate::expr::cast_value_with_type_resolution(
@@ -234,7 +270,7 @@ impl RoleDefinition {
             self.valid_until = Some(postgres_micros);
         }
         if let Some(input) = &options.password {
-            self.password = stored_password(&self.name, input, settings, notices)?;
+            self.password = stored_password(&self.name, input, settings, notices, cancel)?;
         }
         Ok(())
     }

@@ -92,6 +92,7 @@ impl Catalog {
     pub fn context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
             password_settings: uqa_sql::catalog::roles::password::PasswordSettings::default(),
+            cancellation: &self.cancel,
             analysis: RoleValidationContext {
                 names: self,
                 roles: self,

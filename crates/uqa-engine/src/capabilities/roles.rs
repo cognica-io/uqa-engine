@@ -93,6 +93,7 @@ impl uqa_sql::catalog::roles::RoleReferenceNames for Engine {
 impl Engine {
     pub(crate) fn role_execution_context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
+            cancellation: &self.runtime.cancellation,
             password_settings: uqa_sql::catalog::roles::password::PasswordSettings {
                 md5: self.session.setting("password_encryption") == "md5",
                 iterations: self
