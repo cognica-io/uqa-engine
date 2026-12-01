@@ -6,6 +6,21 @@
 
 //! Error types surfaced by the SQL compiler and executor.
 
+/// `PostgreSQL` prints the decoded schema and relation in an undefined-table diagnostic.
+struct MissingRelationName<'a>(&'a str);
+
+impl std::fmt::Display for MissingRelationName<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Some(reference) = uqa_core::RelationIdentity::borrowed_reference(self.0) else {
+            return formatter.write_str(self.0);
+        };
+        if let Some(schema) = reference.schema {
+            write!(formatter, "{schema}.")?;
+        }
+        write!(formatter, "{}", reference.name)
+    }
+}
+
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum SQLError {
     #[error("{0}")]
@@ -18,7 +33,7 @@ pub enum SQLError {
     /// The host configured this SQL session to require an independently owned notification subscription.
     #[error("LISTEN and UNLISTEN require a notification subscription")]
     NotificationRequiresSubscription,
-    #[error("relation \"{0}\" does not exist")]
+    #[error("relation \"{}\" does not exist", MissingRelationName(.0))]
     UnknownTable(String),
     #[error("column \"{0}\" does not exist")]
     UnknownColumn(String),
@@ -420,6 +435,24 @@ impl From<uqa_core::ValueRetentionError> for SQLError {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn undefined_table_displays_decoded_names_and_retains_the_lookup_reference() {
+        for (reference, displayed) in [
+            ("pg_catalog.missing", "pg_catalog.missing"),
+            (r#""PG_OPERATOR""#, "PG_OPERATOR"),
+            (r#""a.b""#, "a.b"),
+            (r#""M.ixed"."Q""R.S""#, "M.ixed.Q\"R.S"),
+        ] {
+            let error = super::SQLError::UnknownTable(reference.into());
+            assert_eq!(error.sqlstate(), Some("42P01"));
+            assert_eq!(
+                error.to_string(),
+                format!("relation \"{displayed}\" does not exist")
+            );
+            assert!(matches!(error, super::SQLError::UnknownTable(name) if name == reference));
+        }
+    }
+
     #[test]
     fn host_cause_survives_clone_context_position_and_cleanup() {
         #[derive(Debug, thiserror::Error)]

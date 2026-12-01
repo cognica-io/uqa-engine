@@ -130,12 +130,15 @@ fn project_catalog_rows(
             pg_catalog::build_requested_pg_type(context, catalog, resolution, request)?
         }
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
+        VirtualRelation::PgOperator => pg_catalog::operators::operators(request),
+        VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
+        VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),
         VirtualRelation::PgOpclass => pg_catalog::operator_classes::rows(),
+        VirtualRelation::PgOpfamily => pg_catalog::operator_classes::families(),
+        VirtualRelation::PgAm => pg_catalog::operator_classes::access_methods(),
         VirtualRelation::PgRange => pg_catalog::build_pg_range_with_catalog(catalog),
         VirtualRelation::PgEnum => build_pg_enum(catalog),
-        VirtualRelation::PgProc => {
-            pg_proc::build_requested_pg_proc(context, catalog, resolution, request)?
-        }
+        VirtualRelation::PgProc => pg_proc::build_requested_pg_proc(context, catalog, request)?,
         VirtualRelation::PgAggregate
         | VirtualRelation::PgLanguage
         | VirtualRelation::PgExtension

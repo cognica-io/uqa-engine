@@ -6,7 +6,7 @@
 
 //! Immutable builtin type identities shared with the complete catalog projection.
 
-use super::{pg_type_array_oid, pg_type_oid, polymorphic, routine_internal, special};
+use super::{pg_type_array_oid, pg_type_oid, routine_and_operator_types, special};
 use std::{collections::BTreeSet, sync::OnceLock};
 use uqa_sql::ast::{ColumnType, RangeSubtype};
 
@@ -29,6 +29,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::OidVector, "A", false, "b"),
     (ColumnType::Json, "U", false, "b"),
     (ColumnType::Xml, "U", false, "b"),
+    (ColumnType::TsVector, "U", false, "b"),
     (ColumnType::PgNodeTree, "Z", false, "b"),
     (ColumnType::Real, "N", false, "b"),
     (ColumnType::DoublePrecision, "N", true, "b"),
@@ -115,8 +116,7 @@ pub(in crate::catalog::projection) fn builtin_type_oid_in_use(oid: i64) -> bool 
                 std::iter::once(pg_type_oid(ty)).chain(array.filter(|oid| *oid != 0))
             })
             .collect::<BTreeSet<_>>();
-        oids.extend(polymorphic::metadata().map(|ty| ty.oid));
-        oids.extend(routine_internal::metadata().map(|ty| ty.oid));
+        oids.extend(routine_and_operator_types().map(|ty| ty.oid));
         oids.extend(special::metadata().map(|ty| ty.oid));
         let domains = super::super::super::schema::information_schema_domains()
             .into_iter()

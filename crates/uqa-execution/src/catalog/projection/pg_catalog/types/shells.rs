@@ -25,6 +25,7 @@ pub(super) fn rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError
                 kind: "p",
                 category: "P",
                 preferred: false,
+                delimiter: ",",
                 relation_oid: 0,
                 subscript: 0,
                 element_oid: 0,

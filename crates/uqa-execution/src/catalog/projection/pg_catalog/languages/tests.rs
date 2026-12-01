@@ -7,7 +7,6 @@
 use super::*;
 use crate::catalog::{
     projection::pg_proc::build_requested_pg_proc, test_support::empty_catalog, CatalogReadView,
-    RelationLookupMode, RelationNameResolution,
 };
 use uqa_sql::{
     ast::Statement,
@@ -112,20 +111,12 @@ fn user_sql_and_procedural_routines_join_the_same_language_identities() {
         ).unwrap();
     }
     let catalog = CatalogReadView::new(snapshot);
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        current_user: "uqa".into(),
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        lookup_mode: RelationLookupMode::Bound,
-    };
     let languages = build_pg_language();
     let services = crate::catalog::test_support::CatalogServices::default();
     let cache = crate::catalog::cache::RegtypeOutputCache::default();
     let mut rows = build_requested_pg_proc(
         &services.context(&catalog, &cache),
         &catalog,
-        &resolution,
         &crate::catalog::projection::CatalogRequest::default(),
     )
     .unwrap()

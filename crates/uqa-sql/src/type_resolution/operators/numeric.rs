@@ -81,23 +81,7 @@ pub(super) fn prefix_by_oid(oid: i64) -> Option<UnaryOperatorCatalogEntry> {
         })
 }
 
-// PostgreSQL 18.4 pg_operator identities; prefix numeric operators return their operand type.
-const PREFIX_SIGNATURES: &[(&str, &str, i64, i64)] = &[
-    ("~", "int8", 1889, 1907),
-    ("~", "int2", 1877, 1895),
-    ("~", "int4", 1883, 1901),
-    ("+", "float4", 1919, 1913),
-    ("+", "float8", 1920, 1914),
-    ("+", "int2", 1917, 1911),
-    ("+", "int4", 1918, 1912),
-    ("+", "int8", 1916, 1910),
-    ("+", "numeric", 1921, 1915),
-    ("@", "float4", 590, 207),
-    ("@", "float8", 595, 221),
-    ("@", "int2", 682, 1253),
-    ("@", "int4", 773, 1251),
-    ("@", "int8", 473, 1230),
-    ("@", "numeric", 1763, 1704),
-    ("|/", "float8", 596, 230),
-    ("||/", "float8", 597, 231),
-];
+// Prefix numeric operators return their operand type.
+const PREFIX_SIGNATURES: &[super::catalog::PrefixSignature] = &super::catalog::prefix_signatures([
+    1889, 1877, 1883, 1919, 1920, 1917, 1918, 1916, 1921, 590, 595, 682, 773, 473, 1763, 596, 597,
+]);
