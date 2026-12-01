@@ -14,6 +14,8 @@ use super::{
 };
 use crate::ast::BinaryOp;
 use std::cmp::Ordering;
+use std::iter::Peekable;
+use std::slice::Iter;
 use uqa_core::memory::ProductionVec;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +119,17 @@ enum Difference<'a> {
         head: Option<Span<'a>>,
         tail: Option<Span<'a>>,
     },
+}
+
+// A canonical function can leave an observable empty member. It contributes no endpoints to set arithmetic.
+fn peek_nonempty<'a, I>(
+    members: &mut Peekable<Iter<'a, CanonicalRange<I>>>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<&'a CanonicalRange<I>>> {
+    while members.next_if(|member| member.is_empty()).is_some() {
+        control.check()?;
+    }
+    Ok(members.peek().copied())
 }
 
 fn order<O: RangeConstruction + ?Sized>(
@@ -248,7 +261,10 @@ pub fn multirange_arithmetic_with_operations<O: RangeConstruction + ?Sized>(
         RangeArithmetic::Intersection => {
             let mut left = left.ranges().iter().peekable();
             let mut right = right.ranges().iter().peekable();
-            while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
+            while let (Some(a), Some(b)) = (
+                peek_nonempty(&mut left, control)?,
+                peek_nonempty(&mut right, control)?,
+            ) {
                 let (a, b) = (Span::of(a), Span::of(b));
                 if let Some(span) = a.intersection(b, ops, control)? {
                     output.push_produced(span.build(ops, control)?)?;
@@ -276,13 +292,15 @@ fn subtract_members<O: RangeConstruction + ?Sized>(
     ops: &O,
     control: &ProductionControl<'_>,
 ) -> Result<()> {
+    let mut sources = left.iter().peekable();
     let mut cuts = right.iter().peekable();
-    for original in left {
+    while let Some(original) = peek_nonempty(&mut sources, control)? {
+        sources.next();
         let mut remainder: Option<Produced<CanonicalRange<O::Identity>>> = None;
         loop {
             control.check()?;
             let current = remainder.as_deref().unwrap_or(original);
-            let difference = match cuts.peek() {
+            let difference = match peek_nonempty(&mut cuts, control)? {
                 Some(cut) => Span::of(current).subtract(Span::of(cut), ops, control)?,
                 None => Difference::Before,
             };

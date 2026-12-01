@@ -282,7 +282,10 @@ fn reference() -> serde_json::Value {
 
 #[test]
 fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
-    use uqa_sql::expr::{RangeArithmetic, RangeComparisonValue};
+    use uqa_sql::expr::{
+        RangeArithmetic::{Difference, Intersection, Union},
+        RangeComparisonValue,
+    };
     let mut inputs = Inputs::new(&reference());
     inputs.empty_merged = true;
     let memory = MemoryBudget::new(262_144);
@@ -293,15 +296,7 @@ fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
     let context = inputs.context();
     let left = read_input(&context, oid, "{[1,2)}", &control).unwrap();
     let right = read_input(&context, oid, "{[2,3)}", &control).unwrap();
-    let union = range_arithmetic(
-        &context,
-        oid,
-        RangeArithmetic::Union,
-        &left,
-        &right,
-        &control,
-    )
-    .unwrap();
+    let union = range_arithmetic(&context, oid, Union, &left, &right, &control).unwrap();
     let constructed = read_input(&context, oid, "{[1,2),[2,3)}", &control).unwrap();
     for value in [&union, &constructed] {
         assert_eq!(
@@ -326,7 +321,27 @@ fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
             Value::Str("empty".into())
         );
     }
-    drop((left, right, union, constructed));
+    let span = read_input(&context, oid, "{[5,7)}", &control).unwrap();
+    let empty = read_input(&context, oid, "{}", &control).unwrap();
+    for (op, a, b, expected) in [
+        (Intersection, &union, &span, "{}"),
+        (Intersection, &span, &union, "{}"),
+        (Difference, &span, &union, "{[5,7)}"),
+        (Difference, &union, &span, "{}"),
+        (Intersection, &union, &union, "{}"),
+        (Union, &union, &empty, "{empty}"),
+        (Union, &empty, &union, "{empty}"),
+        (Difference, &union, &empty, "{empty}"),
+        (Union, &union, &union, "{}"),
+    ] {
+        let actual = range_arithmetic(&context, oid, op, a, b, &control).unwrap();
+        assert_eq!(
+            *inputs.output(&actual, &multi, &control),
+            Value::Str(expected.into()),
+            "{op:?}"
+        );
+    }
+    drop((left, right, union, constructed, span, empty));
     assert_eq!(memory.used(), 0);
 }
 
