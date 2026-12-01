@@ -57,11 +57,16 @@ pub fn drop_roles(
     for target in targets {
         let tuple = tuples::prepare_drop(context, &target)?;
         tuples::lock(context, &tuple)?;
+        // The role object is held exclusively. Wait for any readers of its settings before taking the registry write guard.
+        super::super::role_settings::drop_role(
+            context.locks,
+            context.publication,
+            target.identity(),
+        )?;
         let mut roles = context.registry.write_roles();
         let name = tuple.revalidate(&roles)?.name.clone();
         let mut next = roles.clone();
         next.remove(&name)?;
-        super::super::role_settings::drop_role(context.publication, target.identity())?;
         context.publication.persist_roles(&roles, &next)?;
         **roles = next;
         drop(roles);

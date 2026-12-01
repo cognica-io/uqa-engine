@@ -7,7 +7,7 @@
 //! Allocation-light physical row fragments and projections.
 
 use super::{
-    concat_lock_origins, Arc, ResultRow, RowLockOrigin, RowSchema, SmallVec, Value,
+    concat_lock_origins, Arc, ResultRow, RowLockOrigins, RowSchema, SmallVec, Value,
     INLINE_ROW_FRAGMENTS, NULL_SLOT, NULL_VALUE,
 };
 
@@ -183,7 +183,7 @@ pub(super) type RowFragments = SmallVec<[RowFragment; INLINE_ROW_FRAGMENTS]>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PhysicalRow {
     pub(super) fragments: RowFragments,
-    pub(super) lock_origins: Option<Arc<Vec<RowLockOrigin>>>,
+    pub(super) lock_origins: Option<Arc<RowLockOrigins>>,
 }
 
 /// One output position in a mixed physical projection.

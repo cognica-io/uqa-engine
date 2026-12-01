@@ -160,3 +160,207 @@ fn login_defaults_and_credentials_survive_persistent_reopen(#[case] provider: us
         "default",
     );
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn role_setting_row_locks_coordinate_sessions_and_savepoints(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let holder = crate::open_test_provider(provider, &directory.path().join("source"));
+    let probe = holder.new_session().unwrap();
+    execute(&holder, "CREATE ROLE catalog_lock_member");
+    execute(&holder, "ALTER ROLE ALL SET work_mem = '5MB'");
+    execute(
+        &holder,
+        "ALTER ROLE ALL IN DATABASE uqa SET work_mem = '6MB'",
+    );
+    execute(&holder, "BEGIN");
+    execute(&holder, "SAVEPOINT before_setting_lock");
+    let q = "SELECT 1 FROM pg_catalog.pg_db_role_setting AS s WHERE s.setdatabase = 0";
+    let result = holder.sql(&format!("{q} FOR UPDATE OF s"), &[]).unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(probe.sql(q, &[]).unwrap().rows.len(), 1);
+    assert_eq!(
+        probe
+            .sql(&format!("{q} FOR KEY SHARE NOWAIT"), &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("55P03")
+    );
+    assert!(probe
+        .sql(&format!("{q} FOR UPDATE SKIP LOCKED"), &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    assert_eq!(
+        probe
+            .sql(
+                "SELECT 1 FROM pg_db_role_setting WHERE setdatabase <> 0 FOR UPDATE NOWAIT",
+                &[]
+            )
+            .unwrap()
+            .rows
+            .len(),
+        1
+    );
+    execute(&holder, "ROLLBACK TO before_setting_lock");
+    assert_eq!(
+        probe
+            .sql(&format!("{q} FOR UPDATE NOWAIT"), &[])
+            .unwrap()
+            .rows
+            .len(),
+        1
+    );
+    execute(&holder, "ROLLBACK");
+    execute(&holder, "BEGIN");
+    let joined = holder
+        .sql(
+            "SELECT 1 FROM pg_authid a JOIN pg_db_role_setting s ON s.setdatabase = 0
+         WHERE a.rolname = 'catalog_lock_member' FOR SHARE OF a,s",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(joined.rows.len(), 1);
+    for query in [
+        "SELECT 1 FROM pg_authid WHERE rolname = 'catalog_lock_member' FOR UPDATE NOWAIT",
+        "SELECT 1 FROM pg_db_role_setting WHERE setdatabase = 0 FOR UPDATE NOWAIT",
+    ] {
+        assert_eq!(probe.sql(query, &[]).unwrap_err().sqlstate(), Some("55P03"));
+    }
+    execute(&holder, "ROLLBACK");
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn role_setting_locks_follow_catalog_writes(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = crate::open_test_provider(provider, &directory.path().join("source"));
+    let reader = db.new_session().unwrap();
+    execute(&db, "ALTER ROLE ALL SET work_mem = '5MB'");
+    execute(&db, "BEGIN");
+    execute(&db, "ALTER ROLE ALL SET work_mem = '9MB'");
+    let q = "SELECT setconfig[1] AS value FROM pg_db_role_setting WHERE setdatabase = 0";
+    assert_eq!(
+        reader.sql(q, &[]).unwrap().rows[0]["value"],
+        Value::Str("work_mem=5MB".into())
+    );
+    assert_eq!(
+        reader
+            .sql(&format!("{q} FOR KEY SHARE NOWAIT"), &[])
+            .unwrap()
+            .rows
+            .len(),
+        1
+    );
+    assert_eq!(
+        reader
+            .sql(&format!("{q} FOR SHARE NOWAIT"), &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("55P03")
+    );
+    assert_eq!(
+        reader
+            .sql(&format!("{q} FOR UPDATE NOWAIT"), &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("55P03")
+    );
+    execute(&db, "COMMIT");
+    assert_eq!(
+        reader
+            .sql(&format!("{q} FOR UPDATE NOWAIT"), &[])
+            .unwrap()
+            .rows[0]["value"],
+        Value::Str("work_mem=9MB".into())
+    );
+    execute(&db, "BEGIN; ALTER ROLE ALL RESET work_mem");
+    assert_eq!(
+        reader
+            .sql(&format!("{q} FOR KEY SHARE NOWAIT"), &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("55P03")
+    );
+    execute(&db, "ROLLBACK");
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn role_setting_lock_rechecks_the_selected_generation(#[case] provider: usize) {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex,
+    };
+    use uqa_engine::{SQLFunctionOptions, SQLFunctionVolatility};
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("source"));
+    execute(&writer, "ALTER ROLE ALL SET work_mem = '5MB'");
+    for (fixed, keep_row, delete) in [
+        (false, true, false),
+        (false, false, false),
+        (true, true, false),
+        (false, true, true),
+    ] {
+        execute(&writer, "ALTER ROLE ALL SET work_mem = '5MB'");
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release = Mutex::new(release_rx);
+        let first = AtomicBool::new(true);
+        let gate_name = format!("setting_scan_{fixed}_{keep_row}_{delete}");
+        writer
+            .register_scalar_function_with_options(
+                &gate_name,
+                SQLFunctionOptions::read_only(SQLFunctionVolatility::Volatile),
+                move |_args: &[Value]| {
+                    if first.swap(false, Ordering::SeqCst) {
+                        ready_tx.send(()).unwrap();
+                        release
+                            .lock()
+                            .unwrap()
+                            .recv_timeout(crate::waits::COMPLETION)
+                            .unwrap();
+                    }
+                    Ok(Value::Int(1))
+                },
+            )
+            .unwrap();
+        let reader = writer.new_session().unwrap();
+        if fixed {
+            execute(&reader, "BEGIN ISOLATION LEVEL REPEATABLE READ");
+        }
+        let predicate = if keep_row {
+            "s.setdatabase = 0"
+        } else {
+            "s.setconfig[1] = 'work_mem=5MB'"
+        };
+        let query = format!("SELECT s.setconfig[1] AS setting, {gate_name}() AS gate FROM pg_db_role_setting s WHERE {predicate} ORDER BY gate FOR UPDATE OF s");
+        let worker = std::thread::spawn(move || reader.sql(&query, &[]));
+        ready_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
+        execute(
+            &writer,
+            if delete {
+                "ALTER ROLE ALL RESET work_mem"
+            } else {
+                "ALTER ROLE ALL SET work_mem = '9MB'"
+            },
+        );
+        release_tx.send(()).unwrap();
+        let result = worker.join().unwrap();
+        if fixed {
+            assert_eq!(result.unwrap_err().sqlstate(), Some("40001"));
+        } else if keep_row && !delete {
+            let rows = result.unwrap().rows;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["setting"], Value::Str("work_mem=9MB".into()));
+        } else {
+            assert!(result.unwrap().rows.is_empty());
+        }
+    }
+}

@@ -313,52 +313,72 @@ impl VirtualRelation {
     }
 
     pub const fn accepts_row_lock(self) -> bool {
-        matches!(
-            self,
+        self.tuple_key_columns().is_some()
+    }
+
+    /// Identity of one projected catalog tuple. Dependency catalogs use their complete edge, as retained by the dependency graph.
+    pub const fn tuple_key_columns(self) -> Option<&'static [&'static str]> {
+        match self {
             Self::PgNamespace
-                | Self::PgClass
-                | Self::PgInherits
-                | Self::PgPartitionedTable
-                | Self::PgAttribute
-                | Self::PgAttrdef
-                | Self::PgConstraint
-                | Self::PgIndex
-                | Self::PgTrigger
-                | Self::PgRewrite
-                | Self::PgType
-                | Self::PgCast
-                | Self::PgConversion
-                | Self::PgTransform
-                | Self::PgOperator
-                | Self::PgAmop
-                | Self::PgAmproc
-                | Self::PgOpclass
-                | Self::PgOpfamily
-                | Self::PgAm
-                | Self::PgRange
-                | Self::PgEnum
-                | Self::PgProc
-                | Self::PgAggregate
-                | Self::PgLanguage
-                | Self::PgExtension
-                | Self::PgForeignDataWrapper
-                | Self::PgForeignServer
-                | Self::PgForeignTable
-                | Self::PgDbRoleSetting
-                | Self::PgDatabase
-                | Self::PgAuthid
-                | Self::PgAuthMembers
-                | Self::PgDefaultAcl
-                | Self::PgInitPrivs
-                | Self::PgStatistic
-                | Self::PgCollation
-                | Self::PgSequence
-                | Self::PgDescription
-                | Self::PgDepend
-                | Self::PgShdepend
-                | Self::AgGraph
-                | Self::AgLabel
-        )
+            | Self::PgClass
+            | Self::PgAttrdef
+            | Self::PgConstraint
+            | Self::PgTrigger
+            | Self::PgRewrite
+            | Self::PgType
+            | Self::PgCast
+            | Self::PgConversion
+            | Self::PgTransform
+            | Self::PgOperator
+            | Self::PgAmop
+            | Self::PgAmproc
+            | Self::PgOpclass
+            | Self::PgOpfamily
+            | Self::PgAm
+            | Self::PgEnum
+            | Self::PgProc
+            | Self::PgLanguage
+            | Self::PgExtension
+            | Self::PgForeignDataWrapper
+            | Self::PgForeignServer
+            | Self::PgDatabase
+            | Self::PgAuthid
+            | Self::PgAuthMembers
+            | Self::PgDefaultAcl
+            | Self::PgCollation => Some(&["oid"]),
+            Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
+            Self::PgPartitionedTable => Some(&["partrelid"]),
+            Self::PgAttribute => Some(&["attrelid", "attnum"]),
+            Self::PgIndex => Some(&["indexrelid"]),
+            Self::PgRange => Some(&["rngtypid"]),
+            Self::PgAggregate => Some(&["aggfnoid"]),
+            Self::PgForeignTable => Some(&["ftrelid"]),
+            Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
+            Self::PgInitPrivs | Self::PgDescription => Some(&["objoid", "classoid", "objsubid"]),
+            Self::PgStatistic => Some(&["starelid", "staattnum", "stainherit"]),
+            Self::PgSequence => Some(&["seqrelid"]),
+            Self::PgDepend => Some(&[
+                "classid",
+                "objid",
+                "objsubid",
+                "refclassid",
+                "refobjid",
+                "refobjsubid",
+                "deptype",
+            ]),
+            Self::PgShdepend => Some(&[
+                "dbid",
+                "classid",
+                "objid",
+                "objsubid",
+                "refclassid",
+                "refobjid",
+                "deptype",
+            ]),
+            Self::AgGraph => Some(&["graphid"]),
+            Self::AgLabel => Some(&["graph", "id"]),
+            _ => None,
+        }
     }
 
     pub const fn kind(self) -> &'static str {

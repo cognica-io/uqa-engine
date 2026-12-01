@@ -6,25 +6,49 @@
 
 //! Tuple acquisition and `EvalPlanQual` recheck execution.
 
+use super::catalog::CatalogImage;
 use super::{
     collect_source_leaf_plans, collect_source_leaves, copy_recheck_source_row, merge_lock_wait,
     recheck_storage_names_match, LockAcquire, LockRows, LockStrength, LockWait, PhysicalOperator,
     PhysicalRow, ResolvedRowLock, RowLockContext, RowSchema, SQLError,
 };
-use crate::RowSchemaExecution;
+use crate::row_locks::shared_objects::CatalogTupleKey;
+use crate::{RowLockTuple, RowSchemaExecution};
+
+struct CatalogCandidate {
+    key: CatalogTupleKey,
+    qualifiers: Vec<crate::RowLockName>,
+    current: Option<CatalogImage>,
+}
 
 /// One physical tuple this candidate row must lock. A self-join names the same tuple through several visible qualifiers; the tuple is locked once at the strongest requested strength while every qualifier stays known so each marked alias is pinned to the substituted image during a recheck.
-struct LockCandidate {
+struct LockCandidate<T = uqa_core::DocId> {
     qualifiers: Vec<crate::RowLockName>,
     /// Base-scan qualifiers that produced this tuple, so identity-source rechecks pin exactly the inner scans that emitted it.
     scan_qualifiers: Vec<crate::RowLockName>,
     storage_name: crate::RowLockName,
-    doc_id: uqa_core::DocId,
+    tuple: T,
     display_name: String,
     strength: LockStrength,
     wait: LockWait,
     identity_source: bool,
     foreign_waited: bool,
+}
+
+impl<T> LockCandidate<T> {
+    fn with_tuple<U>(self, tuple: U) -> LockCandidate<U> {
+        LockCandidate {
+            qualifiers: self.qualifiers,
+            scan_qualifiers: self.scan_qualifiers,
+            storage_name: self.storage_name,
+            tuple,
+            display_name: self.display_name,
+            strength: self.strength,
+            wait: self.wait,
+            identity_source: self.identity_source,
+            foreign_waited: self.foreign_waited,
+        }
+    }
 }
 
 enum CandidateRecheckTarget {
@@ -49,15 +73,14 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         &mut self,
         row: PhysicalRow,
     ) -> Result<Option<PhysicalRow>, SQLError> {
-        let mut candidates: Vec<LockCandidate> = Vec::new();
+        let mut candidates: Vec<LockCandidate<RowLockTuple>> = Vec::new();
         for target in self.targets.iter() {
-            for origin in row.lock_origins() {
+            for origin in row.tuple_origins() {
                 if !lock_origin_matches_target(origin, target) {
                     continue;
                 }
                 if let Some(candidate) = candidates.iter_mut().find(|candidate| {
-                    candidate.storage_name == origin.storage_name
-                        && candidate.doc_id == origin.doc_id
+                    candidate.storage_name == origin.storage_name && candidate.tuple == origin.tuple
                 }) {
                     candidate.strength = candidate.strength.max(target.strength);
                     candidate.wait = merge_lock_wait(candidate.wait, target.wait);
@@ -76,7 +99,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     qualifiers: vec![origin.qualifier.clone()],
                     scan_qualifiers: vec![origin.scan_qualifier.clone()],
                     storage_name: origin.storage_name.clone(),
-                    doc_id: origin.doc_id,
+                    tuple: origin.tuple.clone(),
                     display_name: target.display_name.clone(),
                     strength: target.strength,
                     wait: target.wait,
@@ -98,10 +121,36 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         }
         let mut acquired = Vec::new();
         let mut waited = false;
-        for candidate in &mut candidates {
+        let mut documents = Vec::new();
+        let mut catalog = Vec::new();
+        for candidate in candidates {
+            let mut candidate = match &candidate.tuple {
+                RowLockTuple::Document(id) => {
+                    let id = *id;
+                    candidate.with_tuple(id)
+                }
+                RowLockTuple::Catalog(key) => {
+                    match self.context.session.lock_catalog_tuple(
+                        key,
+                        candidate.strength,
+                        candidate.wait,
+                        &candidate.display_name,
+                    ) {
+                        Ok(true) => {}
+                        Ok(false) => return Ok(None),
+                        Err(error) => {
+                            rollback_row_acquisitions(self.context, acquired);
+                            return Err(error);
+                        }
+                    }
+                    let key = key.clone();
+                    catalog.push(candidate.with_tuple(key));
+                    continue;
+                }
+            };
             match self.context.session.lock_row(
                 candidate.storage_name.as_ref(),
-                candidate.doc_id,
+                candidate.tuple,
                 candidate.strength,
                 candidate.wait,
                 &candidate.display_name,
@@ -126,7 +175,12 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     return Err(error);
                 }
             }
+            documents.push(candidate);
         }
+        let candidates = documents;
+        let Some((catalog, catalog_changed)) = self.catalog_rechecks(&catalog)? else {
+            return Ok(None);
+        };
         // Inside one process, change epochs identify candidates changed after the statement snapshot. Durable candidates also verify their latest committed image unconditionally: an external writer may already have exited by the time this row acquires its lock.
         let foreign_waited = candidates.iter().any(|candidate| candidate.foreign_waited);
         let durable_coordination = self
@@ -137,15 +191,28 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         let requires_recheck = self.context.session.row_lock_change_requires_recheck()?
             || foreign_waited
             || durable_coordination;
-        if let Some(cache) = self.retry_cache.as_deref().filter(|_| requires_recheck) {
-            return self.recheck_changed_candidates(row, candidates, cache);
+        if let Some(cache) = self
+            .retry_cache
+            .as_deref()
+            .filter(|_| requires_recheck || catalog_changed)
+        {
+            return self.recheck_changed_candidates(
+                row,
+                candidates,
+                cache,
+                &catalog,
+                catalog_changed,
+            );
+        }
+        if catalog_changed {
+            return self.run_candidate_recheck(&row, &candidates, &[], &catalog);
         }
         if waited {
             for candidate in &candidates {
                 match self
                     .context
                     .rows
-                    .get_document(candidate.storage_name.as_ref(), candidate.doc_id)
+                    .get_document(candidate.storage_name.as_ref(), candidate.tuple)
                 {
                     Ok(Some(_)) => {}
                     Ok(None) => {
@@ -162,6 +229,69 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         Ok(Some(row))
     }
 
+    fn catalog_rechecks(
+        &self,
+        candidates: &[LockCandidate<CatalogTupleKey>],
+    ) -> Result<Option<(Vec<CatalogCandidate>, bool)>, SQLError> {
+        if candidates.is_empty() {
+            return Ok(Some((Vec::new(), false)));
+        }
+        let source = self.recheck_source.as_ref().ok_or_else(|| {
+            SQLError::Internal("catalog tuple lock has no statement snapshot".into())
+        })?;
+        let original = source.ctes.catalog_read_view()?;
+        let projection = self.context.projection;
+        // Refresh the transaction's lock target after acquisition. The retained input and its join partners keep the original statement generation.
+        self.context.session.refresh_after_wait()?;
+        let latest = projection.catalog.current_catalog_snapshot();
+        let resolution = source
+            .ctes
+            .relation_name_resolution_with_control(&source.resources.control())?;
+        let mut pinned = Vec::with_capacity(candidates.len());
+        let mut changed = false;
+        for candidate in candidates {
+            let current = if std::ptr::eq(original.snapshot(), latest.snapshot()) {
+                None
+            } else {
+                let control = source.resources.control();
+                let current = self.latest_catalog_rows.borrow_mut().get(
+                    &projection,
+                    &latest,
+                    &resolution,
+                    &candidate.storage_name,
+                    &candidate.tuple,
+                    &control,
+                )?;
+                let old = self.original_catalog_rows.borrow_mut().get(
+                    &projection,
+                    &original,
+                    &resolution,
+                    &candidate.storage_name,
+                    &candidate.tuple,
+                    &control,
+                )?;
+                if current.is_none() || old != current {
+                    if self.context.session.uses_fixed_snapshot() {
+                        return Err(
+                            crate::mutation::locking::concurrent_update_serialization_failure(),
+                        );
+                    }
+                    changed = true;
+                }
+                if current.is_none() {
+                    return Ok(None);
+                }
+                current
+            };
+            pinned.push(CatalogCandidate {
+                key: candidate.tuple.clone(),
+                qualifiers: candidate.qualifiers.clone(),
+                current,
+            });
+        }
+        Ok(Some((pinned, changed)))
+    }
+
     /// `PostgreSQL` 18 `EvalPlanQual`: when a selected tuple was concurrently updated by a committed transaction whose mutation strength conflicts with the requested row lock, re-evaluate this candidate in place. The candidate keeps its original scan and sort position, its original join partners stay pinned, `LIMIT` membership is decided by the recheck outcome, and a primary-key rewrite is followed to the successor row.
     // Keep successor traversal separate from candidate acquisition and committed-image comparison.
     #[inline(never)]
@@ -170,6 +300,8 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         row: PhysicalRow,
         mut candidates: Vec<LockCandidate>,
         cache: &crate::row_locks::retry_cache::RowLockRetryCache,
+        catalog: &[CatalogCandidate],
+        catalog_changed: bool,
     ) -> Result<Option<PhysicalRow>, SQLError> {
         let mut overrides: Vec<Option<crate::row_locks::retry_cache::RetryRowOverride>> =
             Vec::new();
@@ -178,9 +310,9 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         let mut handled = vec![false; candidates.len()];
         let mut visited_doc_ids = candidates
             .iter()
-            .map(|candidate| std::collections::BTreeSet::from([candidate.doc_id]))
+            .map(|candidate| std::collections::BTreeSet::from([candidate.tuple]))
             .collect::<Vec<_>>();
-        let mut any_changed = false;
+        let mut any_changed = catalog_changed;
         // Commits from other OS processes bypass the in-process change epochs, so every durable candidate verifies its latest committed image even after the writer process exits.
         let durable_coordination = self
             .context
@@ -238,7 +370,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         if !any_changed {
             return Ok(Some(row));
         }
-        self.run_candidate_recheck(&row, &candidates, &overrides)
+        self.run_candidate_recheck(&row, &candidates, &overrides, catalog)
     }
 
     // Resolve one candidate's post-snapshot state without combining cache observation with successor locking.
@@ -251,7 +383,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
     ) -> Result<CandidateRecheckTarget, SQLError> {
         match cache.conflicting_change_target_since_snapshot(
             candidate.storage_name.as_ref(),
-            candidate.doc_id,
+            candidate.tuple,
             candidate.strength,
         )? {
             crate::row_locks::RowChangeTarget::Deleted => Ok(CandidateRecheckTarget::Missing),
@@ -263,7 +395,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     return Ok(CandidateRecheckTarget::Unchanged);
                 }
                 if self.cross_process_candidate_changed(candidate, cache)? {
-                    Ok(CandidateRecheckTarget::Changed(candidate.doc_id))
+                    Ok(CandidateRecheckTarget::Changed(candidate.tuple))
                 } else {
                     Ok(CandidateRecheckTarget::Unchanged)
                 }
@@ -285,7 +417,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         let committed = cache.committed_override(
             self.context.rows,
             candidate.storage_name.as_ref(),
-            candidate.doc_id,
+            candidate.tuple,
             target_doc_id,
             candidate.strength,
         )?;
@@ -295,7 +427,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                 Ok(CandidateRecheckAdvance::Missing)
             }
             crate::row_locks::retry_cache::RetryRowOverride::Present { doc_id, .. } => {
-                if doc_id == candidate.doc_id {
+                if doc_id == candidate.tuple {
                     *row_override = Some(committed);
                     *handled = true;
                     return Ok(CandidateRecheckAdvance::Retained);
@@ -318,7 +450,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                     LockAcquire::Skipped => return Ok(CandidateRecheckAdvance::Missing),
                 }
                 *row_override = Some(committed);
-                candidate.doc_id = doc_id;
+                candidate.tuple = doc_id;
                 Ok(CandidateRecheckAdvance::Retained)
             }
         }
@@ -336,15 +468,15 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         if self
             .context
             .session
-            .row_changed_in_open_transaction(table, candidate.doc_id)?
+            .row_changed_in_open_transaction(table, candidate.tuple)?
         {
             return Ok(false);
         }
         let committed = cache.committed_override(
             self.context.rows,
             table,
-            candidate.doc_id,
-            candidate.doc_id,
+            candidate.tuple,
+            candidate.tuple,
             candidate.strength,
         )?;
         let committed_document = match &committed {
@@ -355,7 +487,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         let Some(snapshot_document) = self
             .context
             .rows
-            .get_document_for_mutation(table, candidate.doc_id)?
+            .get_document_for_mutation(table, candidate.tuple)?
         else {
             return Ok(true);
         };
@@ -394,6 +526,7 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
         row: &PhysicalRow,
         candidates: &[LockCandidate],
         overrides: &[Option<crate::row_locks::retry_cache::RetryRowOverride>],
+        catalog_rows: &[CatalogCandidate],
     ) -> Result<Option<PhysicalRow>, SQLError> {
         let Some(source) = self.recheck_source.as_ref() else {
             return Err(SQLError::Internal(
@@ -429,7 +562,14 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                         .iter()
                         .any(|qualifier| qualifier.as_ref() == leaf.qualifier)
                 });
-                if is_lock_target {
+                if is_lock_target
+                    || catalog_rows.iter().any(|candidate| {
+                        candidate
+                            .qualifiers
+                            .iter()
+                            .any(|q| q.as_ref() == leaf.qualifier)
+                    })
+                {
                     continue;
                 }
                 let (schema, source_row) = copy_recheck_source_row(
@@ -444,14 +584,50 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                 pins.pin_source_row(path, leaf.qualifier.to_owned(), schema, source_row);
             }
         }
-        for origin in row.lock_origins() {
+        for origin in row.tuple_origins() {
+            let identity_source = source_leaves
+                .iter()
+                .find(|leaf| leaf.qualifier == origin.qualifier.as_ref())
+                .is_some_and(|leaf| leaf.kind.is_identity_source())
+                || origin.qualifier != origin.scan_qualifier;
+            let original_id = match &origin.tuple {
+                RowLockTuple::Document(id) => *id,
+                RowLockTuple::Catalog(key) => {
+                    if let Some(candidate) = catalog_rows.iter().find(|candidate| {
+                        candidate.key == *key && candidate.qualifiers.contains(&origin.qualifier)
+                    }) {
+                        let image = match &candidate.current {
+                            Some(image) => image.clone(),
+                            None => self
+                                .original_catalog_rows
+                                .borrow_mut()
+                                .get(
+                                    &self.context.projection,
+                                    &catalog,
+                                    &resolution,
+                                    &origin.storage_name,
+                                    key,
+                                    &control,
+                                )?
+                                .ok_or_else(|| {
+                                    SQLError::Internal(format!(
+                                        "missing selected catalog tuple in {}",
+                                        origin.storage_name
+                                    ))
+                                })?,
+                        };
+                        pins.pin_catalog(origin, identity_source, image.iter().cloned().collect());
+                    }
+                    continue;
+                }
+            };
             let changed_target = candidates.iter().zip(overrides).find(|(candidate, _)| {
                 candidate.storage_name == origin.storage_name
                     && candidate.qualifiers.contains(&origin.qualifier)
                     && candidate.scan_qualifiers.contains(&origin.scan_qualifier)
             });
             let (doc_id, document) =
-                changed_target.map_or((origin.doc_id, None), |(candidate, row_override)| {
+                changed_target.map_or((original_id, None), |(candidate, row_override)| {
                     let document = match row_override {
                         Some(crate::row_locks::retry_cache::RetryRowOverride::Present {
                             document,
@@ -459,13 +635,8 @@ impl<S: Clone + Send + Sync + 'static> LockRows<'_, S> {
                         }) => Some(std::sync::Arc::new(document.clone())),
                         _ => None,
                     };
-                    (candidate.doc_id, document)
+                    (candidate.tuple, document)
                 });
-            let identity_source = source_leaves
-                .iter()
-                .find(|leaf| leaf.qualifier == origin.qualifier.as_ref())
-                .is_some_and(|leaf| leaf.kind.is_identity_source())
-                || origin.qualifier != origin.scan_qualifier;
             pins.pin_target(
                 origin.qualifier.as_ref(),
                 origin.storage_name.as_ref(),
@@ -592,7 +763,10 @@ fn align_recheck_schema<'a>(
     })
 }
 
-fn lock_origin_matches_target(origin: &crate::RowLockOrigin, target: &ResolvedRowLock) -> bool {
+fn lock_origin_matches_target(
+    origin: &crate::RowLockTupleOrigin,
+    target: &ResolvedRowLock,
+) -> bool {
     if origin.qualifier.as_ref() != target.qualifier {
         return false;
     }

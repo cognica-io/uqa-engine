@@ -56,6 +56,13 @@ pub trait LockingCatalog: RoutineResolution + RelationLockCatalog {
 
 pub trait QueryRowLockSession: RowLockSession + RelationLockSession + Sync {
     fn lock_relation(&self, table: &str, mode: RelationLockMode) -> Result<(), SQLError>;
+    fn lock_catalog_tuple(
+        &self,
+        key: &crate::row_locks::shared_objects::CatalogTupleKey,
+        strength: uqa_sql::ast::LockStrength,
+        wait: uqa_sql::ast::LockWait,
+        display_name: &str,
+    ) -> Result<bool, SQLError>;
     fn rollback_row_lock_acquisition(&self, acquisition: RowLockAcquisition);
     fn row_changed_in_open_transaction(&self, table: &str, doc_id: DocId)
         -> Result<bool, SQLError>;
@@ -96,6 +103,7 @@ pub trait RowRecheckBuilder<S: Clone>: Sync {
 #[derive(Clone)]
 pub struct RowLockContext<'a, S: Clone> {
     pub catalog: &'a dyn LockingCatalog,
+    pub projection: crate::catalog::context::CatalogContext<'a>,
     pub session: &'a dyn QueryRowLockSession,
     pub rows: &'a dyn RowLockReadSource,
     pub scopes: &'a dyn RowLockScopeSource<S>,

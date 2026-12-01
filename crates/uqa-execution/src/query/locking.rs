@@ -26,6 +26,7 @@ pub fn query_has_row_locks(query: &QueryPlan) -> bool {
     query_plan_has_row_locks(query)
 }
 
+mod catalog;
 mod relations;
 mod targets;
 pub use relations::{lock_explained_relations, lock_query_relations};
@@ -203,6 +204,8 @@ pub struct LockRows<'a, S: Clone> {
     schema: RowSchema,
     /// Base relations that already hold this statement's `RowShare` lock. A view or derived-table target reveals its base relations only through row origins, so the relation lock is taken on first sight of each.
     relation_locked: std::collections::BTreeSet<crate::RowLockName>,
+    original_catalog_rows: std::cell::RefCell<catalog::CatalogTupleImages>,
+    latest_catalog_rows: std::cell::RefCell<catalog::CatalogTupleImages>,
 }
 
 impl<'a, S: Clone> LockRows<'a, S> {
@@ -234,6 +237,8 @@ impl<'a, S: Clone> LockRows<'a, S> {
             recheck_source,
             schema,
             relation_locked: std::collections::BTreeSet::new(),
+            original_catalog_rows: std::cell::RefCell::default(),
+            latest_catalog_rows: std::cell::RefCell::default(),
         }
     }
 }

@@ -28,13 +28,19 @@ pub struct RowLockRecheckPins {
     source_rows: Vec<SourceRowPin>,
 }
 
+#[derive(Clone)]
+pub(crate) enum RecheckTuples {
+    Documents(Arc<Vec<RecheckDoc>>),
+    Catalog(Arc<Vec<uqa_sql::ResultRow>>),
+}
+
 struct TargetPins {
     qualifier: String,
     storage_name: String,
     /// Qualifier of the base scan these tuples belong to. For a direct table target it equals `qualifier`; for an identity-source target it names the inner scan inside the view or derived table.
     scan_qualifier: String,
     identity_source: bool,
-    docs: Arc<Vec<RecheckDoc>>,
+    tuples: RecheckTuples,
 }
 
 /// Exact output of one top-level FROM leaf that is not a row-lock target. `PostgreSQL` represents these as copy row marks during `EvalPlanQual`; keeping the positional row shares its physical fragments and preserves duplicate and volatile source values without named-row materialization.
@@ -96,38 +102,79 @@ impl RowLockRecheckPins {
         identity_source: bool,
         docs: Vec<RecheckDoc>,
     ) {
-        if let Some(target) = self.targets.iter_mut().find(|target| {
+        let target = self.target(
+            qualifier,
+            storage_name,
+            scan_qualifier,
+            identity_source,
+            || RecheckTuples::Documents(Arc::new(Vec::new())),
+        );
+        let RecheckTuples::Documents(previous) = target else {
+            unreachable!("one storage kind per relation")
+        };
+        for doc in docs {
+            if !previous
+                .iter()
+                .any(|existing| existing.doc_id == doc.doc_id)
+            {
+                Arc::make_mut(previous).push(doc);
+            }
+        }
+    }
+
+    pub(crate) fn pin_catalog(
+        &mut self,
+        origin: &crate::RowLockTupleOrigin,
+        identity_source: bool,
+        row: uqa_sql::ResultRow,
+    ) {
+        let target = self.target(
+            &origin.qualifier,
+            &origin.storage_name,
+            &origin.scan_qualifier,
+            identity_source,
+            || RecheckTuples::Catalog(Arc::new(Vec::new())),
+        );
+        let RecheckTuples::Catalog(previous) = target else {
+            unreachable!("one storage kind per relation")
+        };
+        if !previous.contains(&row) {
+            Arc::make_mut(previous).push(row);
+        }
+    }
+
+    fn target(
+        &mut self,
+        qualifier: &str,
+        storage_name: &str,
+        scan_qualifier: &str,
+        identity_source: bool,
+        create: impl FnOnce() -> RecheckTuples,
+    ) -> &mut RecheckTuples {
+        if let Some(i) = self.targets.iter().position(|target| {
             target.qualifier == qualifier
                 && target.storage_name == storage_name
                 && target.scan_qualifier == scan_qualifier
                 && target.identity_source == identity_source
         }) {
-            for doc in docs {
-                if !target
-                    .docs
-                    .iter()
-                    .any(|existing| existing.doc_id == doc.doc_id)
-                {
-                    Arc::make_mut(&mut target.docs).push(doc);
-                }
-            }
-            return;
+            return &mut self.targets[i].tuples;
         }
         self.targets.push(TargetPins {
             qualifier: qualifier.to_string(),
             storage_name: storage_name.to_string(),
             scan_qualifier: scan_qualifier.to_string(),
             identity_source,
-            docs: Arc::new(docs),
+            tuples: create(),
         });
+        &mut self.targets.last_mut().expect("inserted pin").tuples
     }
 
     /// Pinned tuples for a base scan addressed by its own qualifier. Direct table targets match here; identity-source targets pin base scans through [`Self::storage_pins_for_identity_source`] instead because the origin qualifier was rebound at the derived-table boundary.
-    pub fn docs_for_scan(
+    pub(crate) fn tuples_for_scan(
         &self,
         qualifier: &str,
         storage_name: &str,
-    ) -> Option<Arc<Vec<RecheckDoc>>> {
+    ) -> Option<RecheckTuples> {
         self.targets
             .iter()
             .find(|target| {
@@ -135,14 +182,14 @@ impl RowLockRecheckPins {
                     && target.qualifier == qualifier
                     && recheck_storage_names_match(&target.storage_name, storage_name)
             })
-            .map(|target| Arc::clone(&target.docs))
+            .map(|target| target.tuples.clone())
     }
 
     /// Scan-level pins for the subtree of one identity-source target (a view, derived table, or locked subquery visible as `qualifier`). Each entry names a base storage plus the inner scan qualifier whose emitted tuples it pins.
-    pub fn storage_pins_for_identity_source(
+    pub(crate) fn storage_pins_for_identity_source(
         &self,
         qualifier: &str,
-    ) -> Vec<(String, String, Arc<Vec<RecheckDoc>>)> {
+    ) -> Vec<(String, String, RecheckTuples)> {
         self.targets
             .iter()
             .filter(|target| target.identity_source && target.qualifier == qualifier)
@@ -150,7 +197,7 @@ impl RowLockRecheckPins {
                 (
                     target.storage_name.clone(),
                     target.scan_qualifier.clone(),
-                    Arc::clone(&target.docs),
+                    target.tuples.clone(),
                 )
             })
             .collect()

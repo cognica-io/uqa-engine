@@ -24,7 +24,7 @@ use uqa_sql::{
             settings::{RoleSettingKey, RoleSettings},
             RoleIdentity,
         },
-        VirtualRelation, DATABASE_NAME, DATABASE_OID,
+        DATABASE_NAME, DATABASE_OID,
     },
     semantics::parameters::setting::{remove_stored_value, set_stored_value},
     SQLError,
@@ -145,15 +145,7 @@ impl RoleSettingsContext<'_> {
 
     pub fn alter(&self, statement: &AlterRoleSettingStmt) -> Result<(), SQLError> {
         let key = self.target(&statement.target)?;
-        let name = format!("{}:{}", key.database, key.role.map_or(0, |r| r.oid));
-        let row_lock = self.roles.locks.acquire_shared_catalog(
-            SharedCatalogLock::Name {
-                class_id: u32::try_from(VirtualRelation::PgDbRoleSetting.oid())
-                    .expect("catalog OID"),
-                name: &name,
-            },
-            RelationLockMode::AccessExclusive,
-        )?;
+        lock_setting(self.roles.locks, key, RelationLockMode::Exclusive)?.retain();
         self.roles.locks.refresh_shared_catalog()?;
         self.roles.publication.prepare_writer()?;
         let mut next = self.publication.role_settings();
@@ -205,6 +197,8 @@ impl RoleSettingsContext<'_> {
         }
         if previous != Some(&values) && (previous.is_some() || !values.0.is_empty()) {
             if values.0.is_empty() {
+                // Removing the last setting deletes the tuple, which also conflicts with FOR KEY SHARE.
+                lock_setting(self.roles.locks, key, RelationLockMode::AccessExclusive)?.retain();
                 next.remove(&key)?;
             } else {
                 next.insert(key, values)?;
@@ -214,31 +208,52 @@ impl RoleSettingsContext<'_> {
             }
             self.publication.publish_role_settings(next);
         }
-        row_lock.retain();
         Ok(())
     }
 }
 
+fn lock_setting(
+    locks: &dyn crate::row_locks::shared_objects::SharedObjectLockSession,
+    key: RoleSettingKey,
+    mode: RelationLockMode,
+) -> Result<crate::row_locks::ScopedRelationLock<'_>, SQLError> {
+    let tuple = crate::row_locks::shared_objects::CatalogTupleKey::role_setting(
+        key.database,
+        u32::try_from(key.role.map_or(0, |role| role.oid))
+            .map_err(|_| SQLError::Internal("invalid role OID in setting".into()))?,
+    );
+    locks.acquire_shared_catalog(tuple.lock(), mode)
+}
+
 pub fn drop_role(
+    locks: &dyn crate::row_locks::shared_objects::SharedObjectLockSession,
     publication: &dyn RoleSettingsPublication,
     role: RoleIdentity,
 ) -> Result<(), SQLError> {
+    let databases = [0, u32::try_from(DATABASE_OID).expect("database OID")];
+    let keys = databases.map(|database| RoleSettingKey {
+        database,
+        role: Some(role),
+    });
+    let existing = publication.role_settings();
+    if !keys.iter().any(|key| existing.get(key).is_some()) {
+        return Ok(());
+    }
+    for &key in &keys {
+        if existing.get(&key).is_some() {
+            lock_setting(locks, key, RelationLockMode::AccessExclusive)?.retain();
+        }
+    }
+    // Other roles can change while this deletion waits for a locked setting.
+    locks.refresh_shared_catalog()?;
     let mut next = publication.role_settings();
-    let mut changed = false;
-    for database in [0, u32::try_from(DATABASE_OID).expect("database OID")] {
-        let key = RoleSettingKey {
-            database,
-            role: Some(role),
-        };
+    for key in keys {
         if next.remove(&key)? {
             if let Some(catalog) = publication.settings_catalog() {
                 persistence::write(catalog, key, None)?;
             }
-            changed = true;
         }
     }
-    if changed {
-        publication.publish_role_settings(next);
-    }
+    publication.publish_role_settings(next);
     Ok(())
 }

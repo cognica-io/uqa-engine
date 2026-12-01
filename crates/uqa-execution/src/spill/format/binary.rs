@@ -6,6 +6,9 @@
 
 //! Exact typed binary batch codec.
 
+// A spill row containing catalog tuples tags each origin. Document-only rows retain their original encoding.
+const TYPED_ORIGINS: u64 = 1 << 63;
+
 mod collations;
 mod decode;
 mod encode;
