@@ -7,8 +7,8 @@
 //! Atomic graph replacement and removal evaluate their selected identities before staging publication.
 
 use super::{
-    encode_catalog_id, owner, paths, source, text, write, Family, GraphEntityFilter,
-    GraphEntityKind, NativeSnapshot, Result, ValueRef,
+    owner, paths, source, text, write, Family, GraphEntityFilter, GraphEntityKind, NativeSnapshot,
+    Result, ValueRef,
 };
 use crate::mvcc::native::NativeRecordIdentity;
 use uqa_core::memory::BudgetedVec;
@@ -23,7 +23,6 @@ fn final_rows<T>(
     for (slot, row) in rows.iter().enumerate() {
         snapshot.control.check()?;
         let id = id(row);
-        encode_catalog_id("graph entity", id)?;
         order.push((id, slot))?;
     }
     order.sort_unstable();
@@ -58,7 +57,7 @@ pub(in crate::catalog) fn purge(
 ) -> Result<()> {
     for kind in [GraphEntityKind::Vertex, GraphEntityKind::Edge] {
         snapshot.visit_graph_ids(None, GraphEntityFilter::new(kind, None), None, |id| {
-            let decoded = super::decode_catalog_id("graph entity", id)?;
+            let decoded = id.cast_unsigned();
             let mut retained = keep(kind, decoded);
             if !retained {
                 snapshot.visit_paged_rows(
@@ -195,10 +194,6 @@ pub(in crate::catalog) fn replace(
     snapshot.fence_graph_definition(batch, None, graph)?;
     snapshot.observe_graph_registry(batch, None, graph, &replacement.label_registry_json)?;
     let edges = final_rows(snapshot, &replacement.edges, |row| row.edge_id)?;
-    for edge in &replacement.edges {
-        encode_catalog_id("edge source", edge.source_id)?;
-        encode_catalog_id("edge target", edge.target_id)?;
-    }
     let keep = |kind, id| {
         let selected = if kind == GraphEntityKind::Vertex {
             &vertices
@@ -216,7 +211,7 @@ pub(in crate::catalog) fn replace(
     })?;
     for &(id, slot) in vertices.iter() {
         let row = &replacement.vertices[slot];
-        let id = encode_catalog_id("vertex", id)?;
+        let id = id.cast_signed();
         source(
             snapshot,
             batch,
@@ -244,7 +239,7 @@ pub(in crate::catalog) fn replace(
     }
     for &(id, slot) in edges.iter() {
         let row = &replacement.edges[slot];
-        let id = encode_catalog_id("edge", id)?;
+        let id = id.cast_signed();
         source(
             snapshot,
             batch,
@@ -252,8 +247,8 @@ pub(in crate::catalog) fn replace(
             id,
             Some(&[
                 ValueRef::Integer(id),
-                ValueRef::Integer(encode_catalog_id("edge source", row.source_id)?),
-                ValueRef::Integer(encode_catalog_id("edge target", row.target_id)?),
+                ValueRef::Integer(row.source_id.cast_signed()),
+                ValueRef::Integer(row.target_id.cast_signed()),
                 text(&row.label),
                 text(&row.properties_json),
             ]),

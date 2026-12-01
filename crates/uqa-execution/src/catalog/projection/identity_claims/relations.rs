@@ -44,6 +44,15 @@ fn collect_relation_claims(
             oid: relation.oid(),
         })
         .collect::<Vec<_>>();
+    claims.extend(
+        uqa_sql::catalog::index::system::SystemKey::ALL
+            .iter()
+            .map(|key| RelationClaim {
+                relation: RelationIdentity::new(key.relation.namespace(), key.name),
+                object_id: None,
+                oid: key.index_oid,
+            }),
+    );
     let mut append = |relation: &RelationIdentity, object_id: [u8; 16], oid: i64| {
         claims.push(RelationClaim {
             relation: relation.clone(),
@@ -103,37 +112,12 @@ fn collect_relation_claims(
             oid,
         });
     }
-    for graph in crate::catalog::graph::graph_catalog_entries(catalog)? {
-        // A graph's relations hold the OIDs it recorded, or for a graph or label created before OIDs were recorded the ones their names derive.
-        let recorded = catalog.graph_catalog_oids(&graph.name);
-        let derived =
-            |kind, name: &str| uqa_sql::catalog::oids::relation_oid(kind, &graph.name, name);
+    super::super::ag_catalog::visit_age_relation_identities(catalog, |relation, oid, _| {
         claims.push(RelationClaim {
-            relation: RelationIdentity::new(&graph.name, "_label_id_seq"),
+            relation,
             object_id: None,
-            oid: recorded.map_or_else(
-                || derived("S", "_label_id_seq"),
-                |oids| i64::from(oids.label_sequence),
-            ),
+            oid,
         });
-        for label in &graph.labels {
-            let label_oids = recorded.and_then(|oids| oids.labels.get(&label.id));
-            let sequence = format!("{}_id_seq", label.name);
-            claims.push(RelationClaim {
-                relation: RelationIdentity::new(&graph.name, &label.name),
-                object_id: None,
-                oid: label_oids.map_or_else(
-                    || derived("r", &label.name),
-                    |oids| i64::from(oids.relation.relation),
-                ),
-            });
-            claims.push(RelationClaim {
-                relation: RelationIdentity::new(&graph.name, &sequence),
-                object_id: None,
-                oid: label_oids
-                    .map_or_else(|| derived("S", &sequence), |oids| i64::from(oids.sequence)),
-            });
-        }
-    }
+    })?;
     Ok(claims)
 }

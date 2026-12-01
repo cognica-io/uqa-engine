@@ -10,7 +10,7 @@ use uqa_core::memory::BudgetedVec;
 use uqa_storage::{catalog::GraphEntitySelector, mvcc::VersionError};
 
 use super::{Family, NativeRecordOwner, NativeSnapshot, Result};
-use crate::{graph::encode_graph_id, mvcc::native::NativeRecordIdentity};
+use crate::mvcc::native::NativeRecordIdentity;
 use rusqlite::types::ValueRef;
 use uqa_storage::{GraphEntityFilter, GraphEntityKind};
 
@@ -42,14 +42,8 @@ struct Selection<'a> {
 impl<'a> Selection<'a> {
     fn new(scope: Option<&'a str>, filter: GraphEntityFilter<'a>) -> Result<Self> {
         let selector = filter.selector().map_err(crate::SQLiteError::from)?;
-        let source = filter
-            .source
-            .map(|id| encode_graph_id("edge source", id))
-            .transpose()?;
-        let target = filter
-            .target
-            .map(|id| encode_graph_id("edge target", id))
-            .transpose()?;
+        let source = filter.source.map(u64::cast_signed);
+        let target = filter.target.map(u64::cast_signed);
         let kind = text(filter.kind.as_str());
         let zero = ValueRef::Integer(0);
         let parts = match selector {
@@ -99,6 +93,7 @@ impl<'a> Selection<'a> {
         &self,
         snapshot: &NativeSnapshot,
         after: Option<i64>,
+        end: i64,
         limit: usize,
     ) -> Result<(BudgetedVec<i64>, Option<i64>)> {
         let identity = NativeRecordIdentity::new(self.family, owner(snapshot))?;
@@ -119,6 +114,7 @@ impl<'a> Selection<'a> {
             limit,
             &snapshot.control,
             &mut |key, record| {
+                let mut in_range = true;
                 NativeRecordIdentity::visit_key_components(
                     key,
                     &snapshot.control,
@@ -129,6 +125,10 @@ impl<'a> Selection<'a> {
                                     "graph selector identity is not an integer",
                                 )
                             })?;
+                            if id > end {
+                                in_range = false;
+                                return Ok(());
+                            }
                             last = Some(id);
                             if record.live {
                                 ids.push(id)?;
@@ -137,7 +137,7 @@ impl<'a> Selection<'a> {
                         Ok(())
                     },
                 )?;
-                Ok(true)
+                Ok(in_range)
             },
         )?;
         Ok((ids, last))
@@ -153,33 +153,33 @@ pub(super) fn visit(
     mut visit: impl FnMut(i64) -> Result<bool>,
 ) -> Result<()> {
     let selection = Selection::new(scope, filter)?;
-    let mut after = after
-        .map(|id| encode_graph_id("graph scan cursor", id))
-        .transpose()?;
-    loop {
-        let (ids, last) = selection.page(snapshot, after, page_size)?;
-        let Some(last) = last else {
-            break;
-        };
-        after = Some(last);
-        let dense = dense::presence(snapshot, filter, &selection, &ids)?;
-        for (position, id) in ids.iter().copied().enumerate() {
-            let keep = if let Some(presence) = dense.as_ref() {
-                if presence[position] & 1 == 0 {
-                    return Err(crate::SQLiteError::StorageBackend(format!(
-                        "graph lookup references missing {} {id}",
-                        filter.kind.as_str()
-                    )));
-                }
-                presence[position] & 2 != 0
-            } else {
-                matches(snapshot, filter, &selection, id)?
+    for (first, end) in crate::graph::ids::ranges_after(after) {
+        let mut cursor = first.checked_sub(1);
+        loop {
+            let (ids, last) = selection.page(snapshot, cursor, end, page_size)?;
+            let Some(last) = last else {
+                break;
             };
-            if !keep {
-                continue;
-            }
-            if !visit(id)? {
-                return Ok(());
+            cursor = Some(last);
+            let dense = dense::presence(snapshot, filter, &selection, &ids)?;
+            for (position, id) in ids.iter().copied().enumerate() {
+                let keep = if let Some(presence) = dense.as_ref() {
+                    if presence[position] & 1 == 0 {
+                        return Err(crate::SQLiteError::StorageBackend(format!(
+                            "graph lookup references missing {} {id}",
+                            filter.kind.as_str()
+                        )));
+                    }
+                    presence[position] & 2 != 0
+                } else {
+                    matches(snapshot, filter, &selection, id)?
+                };
+                if !keep {
+                    continue;
+                }
+                if !visit(id)? {
+                    return Ok(());
+                }
             }
         }
     }
@@ -235,14 +235,14 @@ fn matches(
     }
     if let Some(source) = filter.source {
         if selection.selector != GraphEntitySelector::Source(source)
-            && !lookup("source", "", encode_graph_id("edge source", source)?)?
+            && !lookup("source", "", source.cast_signed())?
         {
             return Ok(false);
         }
     }
     if let Some(target) = filter.target {
         if selection.selector != GraphEntitySelector::Target(target)
-            && !lookup("target", "", encode_graph_id("edge target", target)?)?
+            && !lookup("target", "", target.cast_signed())?
         {
             return Ok(false);
         }

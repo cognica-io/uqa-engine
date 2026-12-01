@@ -6,8 +6,24 @@
 
 //! Stable catalog identity and OID policy.
 
-use uqa_core::RelationIdentity;
+use uqa_core::{RelationIdentity, Value};
 use uqa_sql::SQLError;
+
+pub(in crate::catalog::projection) fn oid_argument(
+    name: &str,
+    arguments: &[Value],
+) -> Result<Option<i64>, SQLError> {
+    match arguments {
+        [Value::Null] => Ok(None),
+        [Value::Int(oid)] => Ok(Some(*oid)),
+        [_] => Err(SQLError::TypeMismatch(format!("{name} requires an oid"))),
+        _ => Err(SQLError::BadArity {
+            name: name.into(),
+            expected: "1".into(),
+            actual: arguments.len(),
+        }),
+    }
+}
 
 /// Resolve namespace references from the same catalog snapshot as their owning rows. A graph's schema and the session's temporary namespaces have the OIDs their creation allocated.
 pub fn namespace_oid(catalog: &crate::catalog::CatalogReadView, name: &str) -> i64 {

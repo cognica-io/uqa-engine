@@ -52,18 +52,18 @@ pub(super) fn capture_provider_since(
 /// Compare both snapshots, including an unchanged child and a changed child restored after parent retirement.
 pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + PartialEq>(
     provider: Provider,
-    setup_sql: &str,
-    mutation_sql: &str,
+    setup: impl FnOnce(&Engine),
+    change: impl FnOnce(&Engine),
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
     let source = provider.open(&directory.path().join("source"));
-    source.sql(setup_sql, &[]).unwrap();
+    setup(&source);
     let initial = observe(&source);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
-    source.sql(mutation_sql, &[]).unwrap();
+    change(&source);
     let changed = observe(&source);
     let child = capture(&source, &repository, Some(unchanged.backup()));
     let full = capture(&source, &repository, None);
@@ -104,7 +104,8 @@ pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + Partial
 fn incremental_restore_preserves_computed_multiranges(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
-        r#"CREATE TYPE saved_span AS RANGE (subtype=numeric, multirange_type_name=saved_spans);
+        |engine| {
+            engine.sql(r#"CREATE TYPE saved_span AS RANGE (subtype=numeric, multirange_type_name=saved_spans);
              CREATE TYPE prunable_span AS RANGE (subtype=numeric, multirange_type_name=prunable_spans);
              CREATE TYPE saved_bounds AS (r numrange, m saved_spans);
              CREATE VIEW retained_bounds AS
@@ -113,8 +114,12 @@ fn incremental_restore_preserves_computed_multiranges(#[case] provider: Provider
              INSERT INTO spans VALUES
                  (1, '{[1,4)}'::int4multirange + '{[3,9)}'::int4multirange),
                  (2, '{[10,14)}'::int4multirange * '{[12,15)}'::int4multirange),
-                 (3, '{[20,30)}'::int4multirange - '{[22,24)}'::int4multirange)"#,
-        "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE saved_span,
+                 (3, '{[20,30)}'::int4multirange - '{[22,24)}'::int4multirange)"#, &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE saved_span,
                                      ALTER ATTRIBUTE m TYPE nummultirange;
              CREATE OR REPLACE FUNCTION saved_span(numeric,numeric) RETURNS saved_span
                  LANGUAGE sql AS 'SELECT ''empty''::saved_span';
@@ -124,6 +129,10 @@ fn incremental_restore_preserves_computed_multiranges(#[case] provider: Provider
              UPDATE spans SET span = span - '{[3,6)}'::int4multirange WHERE id = 1;
              DELETE FROM spans WHERE id = 2;
              INSERT INTO spans VALUES (4, '{[4,8)}'::int4multirange * '{[5,9)}'::int4multirange)",
+                    &[],
+                )
+                .unwrap();
+        },
         |engine: &Engine| {
             engine
             .sql(

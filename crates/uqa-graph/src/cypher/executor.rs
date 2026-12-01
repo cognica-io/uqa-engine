@@ -135,6 +135,9 @@ impl From<crate::store::GraphStoreError> for CypherError {
     fn from(err: crate::store::GraphStoreError) -> Self {
         match err {
             crate::store::GraphStoreError::Backend(source) => Self::Backend(source),
+            limit @ crate::store::GraphStoreError::LabelLimit => {
+                Self::Backend(uqa_storage::StorageBackendError::backend("graph", limit).into())
+            }
             crate::store::GraphStoreError::SerializationFailure(message) => {
                 Self::SerializationFailure(message)
             }
@@ -193,11 +196,6 @@ fn nonnegative_i64_to_usize(value: i64, context: &str) -> Result<usize, CypherEr
             "{context} {value} exceeds the platform index range"
         ))
     })
-}
-
-fn nonnegative_i64_to_u64(value: i64, context: &str) -> Result<u64, CypherError> {
-    u64::try_from(value)
-        .map_err(|_| CypherError::TypeError(format!("{context} must not be negative, got {value}")))
 }
 
 fn exact_i64_to_f64(value: i64, context: &str) -> Result<f64, CypherError> {

@@ -56,9 +56,10 @@ pub use index::{
     PathIndexCatalogInput, PathIndexImageSnapshot, VertexPropertyIndex,
 };
 pub use memory_store::{
-    graphid_label_id, graphid_sequence, make_graphid, GraphLabelInfo, GraphLabelRegistry,
-    LabelKind, MemoryGraphStore, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID, GRAPHID_LABEL_SHIFT,
-    VERTEX_DEFAULT_LABEL_ID,
+    graphid_label_id, graphid_sequence, label_sequence_value, make_graphid, GraphLabelInfo,
+    GraphLabelRegistry, GraphSequence, GraphSequenceReservations, LabelKind, MemoryGraphStore,
+    EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID, GRAPHID_LABEL_SHIFT, MAX_GRAPHID_LABEL_ID,
+    MAX_GRAPHID_SEQUENCE, VERTEX_DEFAULT_LABEL_ID,
 };
 pub use message_passing::{AggregationKind, MessagePassing, MAX_MESSAGE_PASSING_LAYERS};
 pub use operator_impls::{CypherQueryOperator, WeightedPathQueryOperator};

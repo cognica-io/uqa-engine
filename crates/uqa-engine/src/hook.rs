@@ -316,6 +316,19 @@ impl uqa_sql::expr::EngineHook for Engine {
         self.call_registered_scalar_function(name, args)
     }
 
+    fn call_age_lifecycle(
+        &self,
+        command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
+        args: &[Value],
+    ) -> Result<Value, SQLError> {
+        uqa_execution::query::graph_lifecycle::run_age_lifecycle(
+            self,
+            command,
+            args,
+            &mut |value| Ok(value.clone()),
+        )
+    }
+
     fn call_bound_builtin_function(
         &self,
         binding: &uqa_sql::ast::FunctionBinding,

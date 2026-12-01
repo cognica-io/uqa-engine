@@ -10,9 +10,7 @@ use rusqlite::{params_from_iter, types::Value as SQLValue};
 use std::fmt::Write as _;
 
 use super::native::graph;
-use super::{
-    decode_catalog_id, encode_catalog_id, Catalog, EdgeRow, OptionalExtension, Result, SQLiteError,
-};
+use super::{Catalog, EdgeRow, OptionalExtension, Result, SQLiteError};
 use uqa_storage::catalog::GraphEntitySelector;
 use uqa_storage::{GraphEntityFilter, GraphEntityKind, GraphVertexRow};
 
@@ -23,12 +21,7 @@ fn entity_table(kind: GraphEntityKind) -> (&'static str, &'static str) {
     }
 }
 
-struct Selection {
-    from: String,
-    id: String,
-    stored_id: String,
-    values: Vec<SQLValue>,
-}
+use crate::graph::ids::Selection;
 
 fn selection(filter: GraphEntityFilter<'_>) -> Result<Selection> {
     let selector = filter
@@ -63,11 +56,11 @@ fn selection(filter: GraphEntityFilter<'_>) -> Result<Selection> {
     }
     if let Some(source) = filter.source {
         from.push_str(" AND e.source_id = ?");
-        values.push(SQLValue::Integer(encode_catalog_id("edge source", source)?));
+        values.push(SQLValue::Integer(source.cast_signed()));
     }
     if let Some(target) = filter.target {
         from.push_str(" AND e.target_id = ?");
-        values.push(SQLValue::Integer(encode_catalog_id("edge target", target)?));
+        values.push(SQLValue::Integer(target.cast_signed()));
     }
     if index.is_some() {
         if let Some(graph) = filter.graph {
@@ -102,7 +95,7 @@ impl Catalog {
     }
 
     pub fn graph_vertex(&self, id: u64) -> Result<Option<GraphVertexRow>> {
-        let encoded = encode_catalog_id("vertex", id)?;
+        let encoded = id.cast_signed();
         if let Some(row) = self.read_native(|snapshot| graph::vertex(snapshot, id))? {
             return Ok(row);
         }
@@ -132,7 +125,7 @@ impl Catalog {
     }
 
     pub fn graph_edge(&self, id: u64) -> Result<Option<EdgeRow>> {
-        let encoded = encode_catalog_id("edge", id)?;
+        let encoded = id.cast_signed();
         if let Some(row) = self.read_native(|snapshot| graph::edge(snapshot, id))? {
             return Ok(row);
         }
@@ -144,8 +137,8 @@ impl Catalog {
             ).optional()?;
             row.map(|(source, target, label, properties_json)| Ok(EdgeRow {
                 edge_id: id,
-                source_id: decode_catalog_id("edge source", source)?,
-                target_id: decode_catalog_id("edge target", target)?,
+                source_id: source.cast_unsigned(),
+                target_id: target.cast_unsigned(),
                 label, properties_json,
             })).transpose()
         })
@@ -164,38 +157,9 @@ impl Catalog {
         }
         uqa_storage::catalog::validate_graph_page(limit)
             .map_err(|error| SQLiteError::StorageBackend(error.to_string()))?;
-        let mut query = selection(filter)?;
-        if let Some(after) = after {
-            write!(query.from, " AND {} > ?", query.id).expect("write graph cursor predicate");
-            query.values.push(SQLValue::Integer(encode_catalog_id(
-                "graph scan cursor",
-                after,
-            )?));
-        }
-        query.values.push(SQLValue::Integer(
-            i64::try_from(limit).map_err(|error| SQLiteError::StorageBackend(error.to_string()))?,
-        ));
-        let sql = format!(
-            "SELECT {}, {} {} ORDER BY {} LIMIT ?",
-            query.id, query.stored_id, query.from, query.id
-        );
-        self.conn.with(|conn| {
-            let mut statement = conn.prepare_cached(&sql)?;
-            let mut rows = statement.query(params_from_iter(query.values))?;
-            let mut ids = Vec::new();
-            while let Some(row) = rows.next()? {
-                let id = decode_catalog_id("graph entity", row.get(0)?)?;
-                if row.get::<_, Option<i64>>(1)?.is_none() {
-                    return Err(SQLiteError::StorageBackend(format!(
-                        "graph {:?} references missing {} {id}",
-                        filter.graph,
-                        filter.kind.as_str()
-                    )));
-                }
-                ids.push(id);
-            }
-            Ok(ids)
-        })
+        let query = selection(filter)?;
+        self.conn
+            .with(|conn| query.page(conn, filter, after, limit))
     }
 
     pub fn graph_entity_count(&self, filter: GraphEntityFilter<'_>) -> Result<u64> {
@@ -225,18 +189,12 @@ impl Catalog {
             return Ok(maximum);
         }
         let (table, key) = entity_table(kind);
-        self.conn.with(|conn| {
-            let id: Option<i64> =
-                conn.query_row(&format!("SELECT max({key}) FROM {table}"), [], |row| {
-                    row.get(0)
-                })?;
-            id.map(|id| decode_catalog_id("graph entity", id))
-                .transpose()
-        })
+        self.conn
+            .with(|conn| crate::graph::ids::maximum(conn, table, key))
     }
 
     pub fn graph_entity_memberships(&self, kind: GraphEntityKind, id: u64) -> Result<Vec<String>> {
-        let encoded = encode_catalog_id("graph entity", id)?;
+        let encoded = id.cast_signed();
         if let Some(names) = self.read_native(|snapshot| graph::memberships(snapshot, kind, id))? {
             return Ok(names);
         }
@@ -253,7 +211,7 @@ impl Catalog {
         id: u64,
         graph: &str,
     ) -> Result<bool> {
-        let encoded = encode_catalog_id("graph entity", id)?;
+        let encoded = id.cast_signed();
         if let Some(found) =
             self.read_native(|snapshot| graph::has_membership(snapshot, kind, id, graph))?
         {

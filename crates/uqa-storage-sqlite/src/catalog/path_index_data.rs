@@ -7,9 +7,27 @@
 //! Bounded physical path-index records; no reachability map is loaded at open.
 
 use super::native::graph::paths;
-use super::{decode_catalog_id, encode_catalog_id, Catalog, Result, SQLiteError};
-use rusqlite::{params, params_from_iter, types::Value as SQLValue, OptionalExtension};
+use super::{Catalog, Result, SQLiteError};
+use rusqlite::{params, OptionalExtension};
 use uqa_storage::MAX_GRAPH_ID_PAGE;
+pub(super) mod pairs;
+
+impl Catalog {
+    pub(crate) const PATH_PAIRS_SQL: &str = "CREATE TABLE _graph_path_pairs (index_key TEXT NOT NULL, sequence_key TEXT NOT NULL, source_id INTEGER NOT NULL, target_id INTEGER NOT NULL, PRIMARY KEY(index_key, sequence_key, source_id, target_id)) WITHOUT ROWID";
+
+    /// Rebuild the path-pair primary key so both endpoint columns accept the signed `INTEGER` representation of every 64-bit graph ID.
+    pub(crate) fn upgrade_path_pair_ids(conn: &rusqlite::Connection) -> Result<()> {
+        if !super::table_exists(conn, "_graph_path_pairs")? {
+            conn.execute_batch(Self::PATH_PAIRS_SQL)?;
+            return Ok(());
+        }
+        // Keep referring triggers bound to the original table name. Stage in the database file so compressed connections with temp_store=MEMORY can also migrate large path indexes.
+        conn.execute_batch("CREATE TABLE main._uqa_path_pair_copy AS SELECT index_key, sequence_key, source_id, target_id FROM main._graph_path_pairs; DROP TABLE main._graph_path_pairs")?;
+        conn.execute_batch(Self::PATH_PAIRS_SQL)?;
+        conn.execute_batch("INSERT INTO main._graph_path_pairs SELECT index_key, sequence_key, source_id, target_id FROM main._uqa_path_pair_copy; DROP TABLE main._uqa_path_pair_copy")?;
+        Ok(())
+    }
+}
 
 impl Catalog {
     /// The physical graph identity remains usable when reachability data was invalidated.
@@ -147,19 +165,10 @@ impl Catalog {
                 "path index batch exceeds the bounded page size".into(),
             ));
         }
-        let pairs = pairs
-            .iter()
-            .map(|&(source, target)| {
-                Ok((
-                    encode_catalog_id("path source", source)?,
-                    encode_catalog_id("path target", target)?,
-                ))
-            })
-            .collect::<Result<Vec<_>>>()?;
         if self
             .conn
             .with_native_write(|snapshot, batch| {
-                paths::save_pairs(snapshot, batch, index, sequence, &pairs)
+                paths::save_pairs(snapshot, batch, index, sequence, pairs)
             })?
             .is_some()
         {
@@ -169,7 +178,7 @@ impl Catalog {
             let checkpoint = conn.savepoint()?;
             {
                 let mut statement = checkpoint.prepare_cached("INSERT INTO _graph_path_pairs(index_key, sequence_key, source_id, target_id) VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING")?;
-                for (source, target) in pairs { statement.execute(params![index, sequence, source, target])?; }
+                for &(source, target) in pairs { statement.execute(params![index, sequence, source.cast_signed(), target.cast_signed()])?; }
             }
             checkpoint.commit()?;
             Ok(())
@@ -213,31 +222,7 @@ impl Catalog {
         {
             return Ok(pairs);
         }
-        let mut values = vec![
-            SQLValue::Text(index.to_owned()),
-            SQLValue::Text(sequence.to_owned()),
-        ];
-        let mut sql = "SELECT source_id, target_id FROM _graph_path_pairs WHERE index_key = ? AND sequence_key = ?".to_owned();
-        if let Some((source, target)) = after {
-            sql.push_str(" AND (source_id, target_id) > (?, ?)");
-            values.push(SQLValue::Integer(encode_catalog_id("path source", source)?));
-            values.push(SQLValue::Integer(encode_catalog_id("path target", target)?));
-        }
-        sql.push_str(" ORDER BY source_id, target_id LIMIT ?");
-        values.push(SQLValue::Integer(
-            i64::try_from(limit).map_err(|error| SQLiteError::StorageBackend(error.to_string()))?,
-        ));
-        self.conn.with(|conn| {
-            let mut statement = conn.prepare_cached(&sql)?;
-            let mut rows = statement.query(params_from_iter(values))?;
-            let mut pairs = Vec::new();
-            while let Some(row) = rows.next()? {
-                pairs.push((
-                    decode_catalog_id("path source", row.get(0)?)?,
-                    decode_catalog_id("path target", row.get(1)?)?,
-                ));
-            }
-            Ok(pairs)
-        })
+        self.conn
+            .with(|conn| pairs::sqlite_page(conn, index, sequence, after, limit))
     }
 }

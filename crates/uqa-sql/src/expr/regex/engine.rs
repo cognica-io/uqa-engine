@@ -48,8 +48,12 @@ impl<'c> RegexCall<'c> {
         // `RE_compile_and_cache` converts the pattern before `pg_regcomp` applies the collation.
         code_point_buffer_bytes(pattern.len())?;
         let collation_oid = collation;
-        let collation = RegexCollation::from_oid(collation)
-            .map_err(|error| self.failure(error, "invalid regular expression"))?;
+        let collation = if crate::catalog::collations::installed_icu_locale(collation).is_some() {
+            RegexCollation::Icu
+        } else {
+            RegexCollation::from_oid(collation)
+                .map_err(|error| self.failure(error, "invalid regular expression"))?
+        };
         let cache = current_regex_cache();
         if let Some(cache) = &cache {
             if let Some(entry) = cache.take(pattern, flags, collation_oid) {

@@ -32,9 +32,9 @@ pub enum AgtypeConversionError {
     GraphIdOutOfRange { id: u64 },
 }
 
-/// Convert a stored vertex or edge ID to an agtype integer.
+/// AGE exposes the same 64 bits as a signed agtype integer.
 pub fn graph_id(id: u64) -> Result<i64, AgtypeConversionError> {
-    i64::try_from(id).map_err(|_| AgtypeConversionError::GraphIdOutOfRange { id })
+    Ok(id.cast_signed())
 }
 
 /// Convert an edge's ID and endpoints in agtype field order.

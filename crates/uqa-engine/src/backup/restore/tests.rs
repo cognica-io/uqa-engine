@@ -392,6 +392,7 @@ fn memory_restore_job_admission_preserves_authority_and_transaction_failures() {
 mod analyzer_resources;
 mod application_priority;
 mod casts;
+mod collation_catalog;
 mod constraint_bindings;
 mod default_privileges;
 mod external_functions;
@@ -410,6 +411,7 @@ mod routine_bodies;
 mod routine_declarations;
 mod routine_types;
 mod rule_bindings;
+mod sequence_catalog;
 mod statistics_and_catalogs;
 mod timezones;
 mod transforms;

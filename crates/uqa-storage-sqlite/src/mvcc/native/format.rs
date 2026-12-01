@@ -55,11 +55,14 @@ const FORMAT_FIFTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton IN
 const FORMAT_SIXTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 16), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
 const FORMAT_SEVENTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 17), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
 
-pub(super) const CURRENT_VERSION: u32 = 18;
+const FORMAT_EIGHTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 18), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
+
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = 19;
+const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
 const STORED_EQUALITY_KEYS_VERSION: u32 = 17;
-/// The earliest format whose record image an import admits. The formats after it changed the keys of the lookup index, which are derived from the records and are no part of an image, and no record: an import derives them again.
+/// The earliest compatible native record image. Later formats changed the physical lookup keys and the path-pair table constraints while preserving the record encoding.
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) const RECORD_IMAGE_VERSION: u32 = STORED_EQUALITY_KEYS_VERSION;
 const EQUALITY_INDEX_VERSION: u32 = 16;
@@ -72,7 +75,7 @@ const SEQUENCE_VALUES_VERSION: u32 = 14;
 mod tests;
 
 const TABLES: [(&str, &str); 4] = [
-    ("_uqa_mvcc_native_format", "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 18), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))"),
+    ("_uqa_mvcc_native_format", "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 19), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))"),
     ("_uqa_mvcc_native_owners", "CREATE TABLE _uqa_mvcc_native_owners (name TEXT PRIMARY KEY NOT NULL, object_id BLOB NOT NULL CHECK(typeof(object_id) = 'blob' AND length(object_id) = 16 AND object_id != zeroblob(16)), generation BLOB NOT NULL CHECK(typeof(generation) = 'blob' AND length(generation) = 16 AND generation != zeroblob(16)), catalog_owned INTEGER NOT NULL CHECK(catalog_owned IN (0, 1))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_expected", "CREATE TABLE _uqa_mvcc_native_expected (family INTEGER NOT NULL, physical_key BLOB NOT NULL, old_key BLOB, new_key BLOB, new_value BLOB, PRIMARY KEY(family, physical_key), CHECK((new_key IS NULL) = (new_value IS NULL))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_changes", "CREATE TABLE _uqa_mvcc_native_changes (family INTEGER NOT NULL, physical_key BLOB NOT NULL, PRIMARY KEY(family, physical_key)) WITHOUT ROWID"),
@@ -328,31 +331,41 @@ pub(in crate::mvcc) fn initialize_restoration(
     Ok(mapping)
 }
 
+// Index n - 1 is the schema for mapping version n. The same table drives recognition and validation.
+const FORMAT_DEFINITIONS: [&str; CURRENT_VERSION as usize] = [
+    LEGACY_FORMAT,
+    FORMAT_TWO,
+    FORMAT_THREE,
+    FORMAT_FOUR,
+    FORMAT_FIVE,
+    FORMAT_SIX,
+    FORMAT_SEVEN,
+    FORMAT_EIGHT,
+    FORMAT_NINE,
+    FORMAT_TEN,
+    FORMAT_ELEVEN,
+    FORMAT_TWELVE,
+    FORMAT_THIRTEEN,
+    FORMAT_FOURTEEN,
+    FORMAT_FIFTEEN,
+    FORMAT_SIXTEEN,
+    FORMAT_SEVENTEEN,
+    FORMAT_EIGHTEEN,
+    TABLES[0].1,
+];
+
 fn stored_version(connection: &Connection) -> PhysicalResult<u32> {
-    for (version, definition) in (1_u32..).zip([
-        LEGACY_FORMAT,
-        FORMAT_TWO,
-        FORMAT_THREE,
-        FORMAT_FOUR,
-        FORMAT_FIVE,
-        FORMAT_SIX,
-        FORMAT_SEVEN,
-        FORMAT_EIGHT,
-        FORMAT_NINE,
-        FORMAT_TEN,
-        FORMAT_ELEVEN,
-        FORMAT_TWELVE,
-        FORMAT_THIRTEEN,
-        FORMAT_FOURTEEN,
-        FORMAT_FIFTEEN,
-        FORMAT_SIXTEEN,
-        FORMAT_SEVENTEEN,
-    ]) {
-        if schema::definition_matches(connection, TABLES[0].0, definition)? == Some(true) {
-            return Ok(version);
-        }
-    }
-    Ok(CURRENT_VERSION)
+    let definition: Option<String> = connection
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE name=?1",
+            [TABLES[0].0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    (1..=CURRENT_VERSION)
+        .zip(FORMAT_DEFINITIONS)
+        .find_map(|(version, sql)| (definition.as_deref() == Some(sql)).then_some(version))
+        .ok_or_else(|| invalid("missing or changed native materialization schema or guard").into())
 }
 
 fn record_history(connection: &Connection, restoring: bool) -> PhysicalResult<DatabaseId> {
@@ -449,6 +462,10 @@ fn reopen(
         // The keys of an earlier format are equal for equal values and in no order: every key is written again.
         install_equality_keys(connection)?;
     }
+    if version < SIGNED_PATH_IDS_VERSION {
+        crate::Catalog::upgrade_path_pair_ids(connection)?;
+        install_family_guards(connection, Family::GraphPathPairs)?;
+    }
     if version < CURRENT_VERSION {
         upgrade_format(connection, version, identity)?;
     }
@@ -508,26 +525,7 @@ fn validate_format(connection: &Connection, version: u32) -> PhysicalResult<()> 
     let legacy = version == 1;
     for (name, sql) in TABLES {
         let sql = if name == TABLES[0].0 {
-            match version {
-                1 => LEGACY_FORMAT,
-                2 => FORMAT_TWO,
-                3 => FORMAT_THREE,
-                4 => FORMAT_FOUR,
-                5 => FORMAT_FIVE,
-                6 => FORMAT_SIX,
-                7 => FORMAT_SEVEN,
-                8 => FORMAT_EIGHT,
-                9 => FORMAT_NINE,
-                10 => FORMAT_TEN,
-                11 => FORMAT_ELEVEN,
-                12 => FORMAT_TWELVE,
-                13 => FORMAT_THIRTEEN,
-                14 => FORMAT_FOURTEEN,
-                15 => FORMAT_FIFTEEN,
-                16 => FORMAT_SIXTEEN,
-                17 => FORMAT_SEVENTEEN,
-                _ => sql,
-            }
+            FORMAT_DEFINITIONS[(version - 1) as usize]
         } else {
             sql
         };
@@ -579,6 +577,13 @@ fn validate_format(connection: &Connection, version: u32) -> PhysicalResult<()> 
     }
     validate_foreign_server_metadata(connection, version)?;
     validate_equality_index(connection, version)?;
+    if version >= SIGNED_PATH_IDS_VERSION {
+        require_definition(
+            connection,
+            Family::GraphPathPairs.layout().table,
+            crate::Catalog::PATH_PAIRS_SQL,
+        )?;
+    }
     for family in families(version) {
         for action in ["INSERT", "UPDATE", "DELETE"] {
             let (name, sql) = schema::trigger(family.layout().table, action);

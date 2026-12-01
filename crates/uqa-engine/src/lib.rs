@@ -600,6 +600,7 @@ struct EngineSnapshotData {
     tables: BTreeMap<RelationIdentity, TableDataSnapshot>,
     memory_membership: Option<state::MembershipSnapshot>,
     sources: Option<state::SnapshotSources>,
+    private_graphs: Option<state::MemoryGraphCatalog>,
     durable: DurableCatalogSnapshot,
 }
 

@@ -28,17 +28,14 @@ pub(in crate::catalog) fn source(
     {
         return Ok(());
     }
-    let id = super::decode_catalog_id("graph entity", id)?;
+    let id = id.cast_unsigned();
     if row.is_some() {
         snapshot.observe_graph_entity(batch, None, kind, id)?;
     }
     batch.graph_mutation(GraphMutation::InvalidateEntity(kind, id))?;
     snapshot.visit_paged_rows(
         Family::GraphMembership,
-        &[
-            text(kind.as_str()),
-            ValueRef::Integer(super::encode_catalog_id("graph entity", id)?),
-        ],
+        &[text(kind.as_str()), ValueRef::Integer(id.cast_signed())],
         |row| {
             let graph = row[2].as_str().map_err(|_| {
                 crate::SQLiteError::StorageBackend("invalid graph membership name".into())
@@ -51,10 +48,7 @@ pub(in crate::catalog) fn source(
     snapshot.replace_graph_row(
         batch,
         entity_family(kind),
-        &[ValueRef::Integer(super::encode_catalog_id(
-            "graph entity",
-            id,
-        )?)],
+        &[ValueRef::Integer(id.cast_signed())],
         row,
         false,
     )
@@ -133,7 +127,7 @@ pub(super) fn remove_memberships(
                 crate::SQLiteError::StorageBackend("invalid graph membership kind".into())
             })?;
             let id = super::integer(row[4])?;
-            if keep(kind, super::decode_catalog_id("graph entity", id)?) {
+            if keep(kind, id.cast_unsigned()) {
                 return Ok(true);
             }
             membership(snapshot, batch, kind, id, name, false)?;

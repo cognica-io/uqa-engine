@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added the PostgreSQL 18 encoding conversion catalog, including its default conversion pairs, their routines in `pg_proc`, and the `pg_encoding_to_char` and `pg_char_to_encoding` lookup functions.
 - Added `pg_timezone_names`, `pg_timezone_abbrevs` and the `timezone_abbreviations` session setting. Time-zone conversion and both views use the same historical transitions and abbreviation definitions.
 
+- Added `pg_catalog.pg_sequence` for reading SQL and AGE sequence definitions by their `pg_class` OIDs. The catalog exposes the integer type, start, increment, bounds, cache size and cycle flag.
+
+- Added `pg_catalog.pg_collation` and `pg_collation_actual_version(oid)` for looking up built-in collations and the PostgreSQL 18 ICU locale inventory.
+
 - Exposed PostgreSQL 18 operators, access methods, operator classes and families through `pg_operator`, `pg_am`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc`. These catalogs link operators to their operand types, strategy numbers and support functions in `pg_proc`. Indexes report their method through `pg_class.relam`, including IVF, HNSW and DiskANN.
 
 - Exposed seven PostgreSQL 18 `pg_catalog` metadata and statistics relations: `pg_aggregate` (all 161 built-in aggregate entries), `pg_init_privs` (immutable `initdb` ACLs with dynamic bootstrap role rename rendering), `pg_group`, `pg_available_extensions`, `pg_available_extension_versions`, `pg_statistic` (superuser-only), and `pg_stats` (`security_barrier=true`, filtered by invoking-role column `SELECT` privileges without triggering lazy `ANALYZE`).
@@ -24,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Casts and assignments to `name` preserve complete UTF-8 characters up to the PostgreSQL limit of 63 bytes.
 - Registered the PostgreSQL relation, column, composite type and array type identities for `pg_cast`, including catalog privilege lookups.
+- AGE graph and label management functions return PostgreSQL `void`. A successful call displays an empty value and `IS NULL` returns false, including when the call is nested in a SQL expression.
+
 - Fixed range and multirange union, difference and intersection for typed SQL operands, including user-defined range types and noncontiguous multirange results. Arithmetic preserves the stored endpoint type when a composite attribute changes type.
 - Fixed full and incremental backup restoration for databases with user-defined range types. Restoration preserves generated constructors, renamed constructors and SQL replacements. A replaced constructor can be dropped under PostgreSQL’s dependency rules.
 

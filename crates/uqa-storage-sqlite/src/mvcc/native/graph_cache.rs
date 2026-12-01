@@ -23,12 +23,6 @@ fn text(value: &str) -> ValueRef<'_> {
     ValueRef::Text(value.as_bytes())
 }
 
-fn number(id: u64) -> VersionResult<ValueRef<'static>> {
-    Ok(ValueRef::Integer(i64::try_from(id).map_err(|_| {
-        invalid("graph identity exceeds SQLite integer range")
-    })?))
-}
-
 fn components(
     key: &[u8],
     control: &StorageReadControl,
@@ -91,12 +85,12 @@ impl GraphRecordLayout for NativeRecordNamespace {
                 } else {
                     Family::GraphEdges
                 },
-                &[number(id)?],
+                &[ValueRef::Integer(id.cast_signed())],
                 true,
             ),
             GraphRecordKey::EntityMemberships(kind, id) => encode(
                 Family::GraphMembership,
-                &[text(kind.as_str()), number(id)?],
+                &[text(kind.as_str()), ValueRef::Integer(id.cast_signed())],
                 false,
             ),
             GraphRecordKey::GraphMemberships(graph) => encode(
@@ -161,11 +155,7 @@ impl GraphRecordLayout for NativeRecordNamespace {
             .ok_or_else(|| invalid("native graph membership identity is missing"))?
             .as_i64()
             .map_err(|_| invalid("native graph membership identity is not an integer"))?;
-        Ok((
-            kind,
-            u64::try_from(id)
-                .map_err(|_| invalid("native graph membership identity is negative"))?,
-        ))
+        Ok((kind, id.cast_unsigned()))
     }
 
     fn path_validity_key(

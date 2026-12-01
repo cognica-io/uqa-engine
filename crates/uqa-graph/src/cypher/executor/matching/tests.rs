@@ -42,12 +42,14 @@ fn bound_start_vertex_does_not_enumerate_unrelated_vertices() {
 }
 
 #[test]
-fn unnamed_trails_validate_identifiers_in_entity_order_without_copying_properties() {
-    let mut vertex = Vertex::new(3, "item");
+fn unnamed_trails_skip_properties_and_named_trails_preserve_all_graphid_bits() {
+    let high = crate::make_graphid(32_768, 1).unwrap();
+    let last = crate::make_graphid(65_535, 1).unwrap();
+    let mut vertex = Vertex::new(last, "item");
     vertex
         .properties
         .insert("payload".into(), Value::Str("x".repeat(64 * 1024)));
-    let mut edge = Edge::new(1, 2, 3, "link");
+    let mut edge = Edge::new(high + 1, high, last, "link");
     edge.properties.clone_from(&vertex.properties);
     let mut trail = Vec::new();
     let allocated = allocation_counter::measure(|| {
@@ -65,22 +67,10 @@ fn unnamed_trails_validate_identifiers_in_entity_order_without_copying_propertie
         ]
     );
 
-    let invalid = i64::MAX as u64 + 1;
-    vertex.vertex_id = invalid + 3;
-    for (id, from, to, expected) in [
-        (invalid, invalid + 1, invalid + 2, invalid),
-        (1, invalid + 1, invalid + 2, invalid + 1),
-        (1, 2, invalid + 2, invalid + 2),
-        (1, 2, 3, invalid + 3),
-    ] {
-        let edge = Edge::new(id, from, to, "link");
-        let error =
-            CypherError::from(agtype::AgtypeConversionError::GraphIdOutOfRange { id: expected });
-        for needed in [false, true] {
-            assert_eq!(
-                push_trail_edge(&mut Vec::new(), &edge, &vertex, needed).unwrap_err(),
-                error
-            );
-        }
-    }
+    assert_eq!(
+        agtype::edge_start_id(&trail[0]),
+        Some(-9_223_372_036_854_775_807)
+    );
+    assert_eq!(agtype::edge_end_id(&trail[0]), Some(-281_474_976_710_655));
+    assert_eq!(agtype::entity_id(&trail[1]), Some(-281_474_976_710_655));
 }

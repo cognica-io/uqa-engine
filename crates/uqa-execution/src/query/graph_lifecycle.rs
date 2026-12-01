@@ -96,13 +96,31 @@ fn age_graph_catalog_error(error: StorageBackendError) -> SQLError {
     storage_error("read graph catalog", &error)
 }
 
+/// Execute the selected AGE command with projected expressions or already evaluated scalar arguments.
+pub fn run_age_lifecycle<T>(
+    runtime: &dyn GraphLifecycle,
+    command: uqa_sql::semantics::graph_commands::AgeLifecycleCommand,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
+) -> Result<Value, SQLError> {
+    use uqa_sql::semantics::graph_commands::AgeLifecycleCommand as Command;
+    match command {
+        Command::CreateGraph => run_age_create_graph_with_evaluator(runtime, args, evaluate),
+        Command::DropGraph => run_age_drop_graph_with_evaluator(runtime, args, evaluate),
+        Command::CreateVertexLabel => run_age_create_vlabel_with_evaluator(runtime, args, evaluate),
+        Command::CreateEdgeLabel => run_age_create_elabel_with_evaluator(runtime, args, evaluate),
+        Command::DropLabel => run_age_drop_label_with_evaluator(runtime, args, evaluate),
+        Command::AlterGraph => run_age_alter_graph_with_evaluator(runtime, args, evaluate),
+    }
+}
+
 /// `SELECT create_graph('name')` with AGE semantics: validates the name,
 /// rejects duplicate graphs and namespace collisions, and returns void
-/// (SQL NULL). The graph namespace is reserved like AGE's `CREATE SCHEMA`.
-pub fn run_age_create_graph_with_evaluator(
+/// on success. The graph namespace is reserved like AGE's `CREATE SCHEMA`.
+pub fn run_age_create_graph_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     require_age_arity("create_graph", args, 1..=1)?;
     let name = eval_age_graph_name_with(&args[0], evaluate)?;
@@ -130,16 +148,16 @@ pub fn run_age_create_graph_with_evaluator(
     runtime
         .create_graph(name)
         .map_err(|err| storage_error("create graph", &err))?;
-    Ok(Value::Null)
+    Ok(Value::Void)
 }
 
 /// `SELECT drop_graph('name'[, cascade])` with AGE semantics: false uses
 /// `DROP SCHEMA ... RESTRICT` and succeeds only after every label relation is
 /// gone, while true removes surviving labels; success returns void.
-pub fn run_age_drop_graph_with_evaluator(
+pub fn run_age_drop_graph_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     require_age_arity("drop_graph", args, 1..=2)?;
     let name = eval_age_graph_name_with(&args[0], evaluate)?;
@@ -168,7 +186,7 @@ pub fn run_age_drop_graph_with_evaluator(
     runtime
         .drop_graph(&name)
         .map_err(|err| storage_error("drop graph", &err))?;
-    Ok(Value::Null)
+    Ok(Value::Void)
 }
 
 /// `SELECT graph_exists('name')`: AGE returns an agtype boolean, which
@@ -185,12 +203,12 @@ pub fn run_age_graph_exists_with_evaluator(
 }
 
 /// Shared body of `create_vlabel` / `create_elabel`.
-fn run_age_create_label_with_evaluator(
+fn run_age_create_label_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
     function_name: &str,
     kind: uqa_graph::LabelKind,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     require_age_arity(function_name, args, 2..=2)?;
     let graph = eval_age_name_with(&args[0], "graph name must not be NULL", evaluate)?;
@@ -238,14 +256,14 @@ fn run_age_create_label_with_evaluator(
             format!("label \"{label}\" already exists"),
         ));
     }
-    Ok(Value::Null)
+    Ok(Value::Void)
 }
 
 /// `SELECT create_vlabel('graph', 'label')` with AGE semantics.
-pub fn run_age_create_vlabel_with_evaluator(
+pub fn run_age_create_vlabel_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     run_age_create_label_with_evaluator(
         runtime,
@@ -257,10 +275,10 @@ pub fn run_age_create_vlabel_with_evaluator(
 }
 
 /// `SELECT create_elabel('graph', 'label')` with AGE semantics.
-pub fn run_age_create_elabel_with_evaluator(
+pub fn run_age_create_elabel_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     run_age_create_label_with_evaluator(
         runtime,
@@ -275,10 +293,10 @@ pub fn run_age_create_elabel_with_evaluator(
 /// label relation is dropped together with every entity that carries the
 /// label, `force => true` is rejected exactly like AGE, and a default label
 /// is restricted only while user labels of the same kind inherit from it.
-pub fn run_age_drop_label_with_evaluator(
+pub fn run_age_drop_label_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     require_age_arity("drop_label", args, 2..=3)?;
     let graph = eval_age_name_with(&args[0], "graph name must not be NULL", evaluate)?;
@@ -335,15 +353,15 @@ pub fn run_age_drop_label_with_evaluator(
     runtime
         .drop_graph_label(&graph, &label)
         .map_err(|err| storage_error("drop label", &err))?;
-    Ok(Value::Null)
+    Ok(Value::Void)
 }
 
 /// `SELECT alter_graph('graph', 'RENAME', 'new_name')` with AGE
 /// semantics; `RENAME` is the only operation AGE implements.
-pub fn run_age_alter_graph_with_evaluator(
+pub fn run_age_alter_graph_with_evaluator<T>(
     runtime: &dyn GraphLifecycle,
-    args: &[ScalarExpr],
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    args: &[T],
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<Value, SQLError> {
     require_age_arity("alter_graph", args, 3..=3)?;
     let graph = eval_age_name_with(&args[0], "graph_name must not be NULL", evaluate)?;
@@ -381,5 +399,5 @@ pub fn run_age_alter_graph_with_evaluator(
     runtime
         .rename_graph(&graph, &new_value)
         .map_err(|err| storage_error("rename graph", &err))?;
-    Ok(Value::Null)
+    Ok(Value::Void)
 }

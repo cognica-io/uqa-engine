@@ -7,10 +7,8 @@
 //! Named graph entities, membership, and snapshot replacement.
 
 use super::native::{graph, text};
-use super::{
-    decode_catalog_id, encode_catalog_id, params, Catalog, EdgeRow, GraphSnapshot,
-    OptionalExtension, Result, SQLiteError,
-};
+use super::{params, Catalog, EdgeRow, GraphSnapshot, OptionalExtension, Result, SQLiteError};
+use crate::graph::ids::{order_memberships, order_snapshot, unsigned_order};
 use rusqlite::types::ValueRef;
 use uqa_storage::GraphEntityKind;
 
@@ -25,6 +23,7 @@ impl Catalog {
             ))
         })? {
             if let Some(snapshot) = result.as_mut() {
+                order_snapshot(snapshot);
                 snapshot.label_registry_json =
                     uqa_storage::catalog::graph_identifiers::export_registry(
                         &snapshot.label_registry_json,
@@ -65,7 +64,7 @@ impl Catalog {
                     return Err(SQLiteError::StorageBackend(format!("graph membership references unregistered graph `{name}`")));
                 }
                 let kind: String = row.get(0)?;
-                let id = decode_catalog_id("graph membership entity", row.get(1)?)?;
+                let id = row.get::<_, i64>(1)?.cast_unsigned();
                 match kind.as_str() {
                     "vertex" => {
                         if row.get::<_, Option<i64>>(2)?.is_none() {
@@ -81,14 +80,15 @@ impl Catalog {
                         }
                         snapshot.edges.push(EdgeRow {
                             edge_id: id,
-                            source_id: decode_catalog_id("edge source vertex", row.get(6)?)?,
-                            target_id: decode_catalog_id("edge target vertex", row.get(7)?)?,
+                            source_id: row.get::<_, i64>(6)?.cast_unsigned(),
+                            target_id: row.get::<_, i64>(7)?.cast_unsigned(),
                             label: row.get(8)?, properties_json: row.get(9)?,
                         });
                     }
                     _ => return Err(SQLiteError::StorageBackend(format!("graph `{name}` has invalid membership type `{kind}`"))),
                 }
             }
+            order_snapshot(&mut snapshot);
             Ok(exists.then_some(snapshot))
         })
     }
@@ -151,7 +151,7 @@ impl Catalog {
 
     /// Persist a vertex by global id, label, and JSON-encoded property map.
     pub fn save_vertex(&self, vertex_id: u64, label: &str, properties_json: &str) -> Result<()> {
-        let vertex_id = encode_catalog_id("vertex", vertex_id)?;
+        let vertex_id = vertex_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -183,7 +183,7 @@ impl Catalog {
 
     /// Delete a vertex by global id.
     pub fn delete_vertex(&self, vertex_id: u64) -> Result<()> {
-        let vertex_id = encode_catalog_id("vertex", vertex_id)?;
+        let vertex_id = vertex_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -206,7 +206,8 @@ impl Catalog {
     /// `(vertex_id, label, properties_json)` so the caller can rebuild each
     /// `Vertex` from typed columns and the JSON-encoded property map.
     pub fn load_vertices(&self) -> Result<Vec<(u64, String, String)>> {
-        if let Some(rows) = self.read_native(graph::load_vertices)? {
+        if let Some(mut rows) = self.read_native(graph::load_vertices)? {
+            unsigned_order(&mut rows, |row| row.0);
             return Ok(rows);
         }
         self.conn.with(|c| {
@@ -223,8 +224,9 @@ impl Catalog {
             let mut out = Vec::new();
             for row in rows {
                 let (id, label, props) = row?;
-                out.push((decode_catalog_id("vertex", id)?, label, props));
+                out.push((id.cast_unsigned(), label, props));
             }
+            unsigned_order(&mut out, |row| row.0);
             Ok(out)
         })
     }
@@ -239,9 +241,9 @@ impl Catalog {
         label: &str,
         properties_json: &str,
     ) -> Result<()> {
-        let edge_id = encode_catalog_id("edge", edge_id)?;
-        let source_id = encode_catalog_id("edge source vertex", source_id)?;
-        let target_id = encode_catalog_id("edge target vertex", target_id)?;
+        let edge_id = edge_id.cast_signed();
+        let source_id = source_id.cast_signed();
+        let target_id = target_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -276,7 +278,7 @@ impl Catalog {
 
     /// Delete an edge by global id.
     pub fn delete_edge(&self, edge_id: u64) -> Result<()> {
-        let edge_id = encode_catalog_id("edge", edge_id)?;
+        let edge_id = edge_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -297,7 +299,8 @@ impl Catalog {
 
     /// Return every edge row in identifier order.
     pub fn load_edges(&self) -> Result<Vec<EdgeRow>> {
-        if let Some(rows) = self.read_native(graph::load_edges)? {
+        if let Some(mut rows) = self.read_native(graph::load_edges)? {
+            unsigned_order(&mut rows, |row| row.edge_id);
             return Ok(rows);
         }
         self.conn.with(|c| {
@@ -318,13 +321,14 @@ impl Catalog {
             for row in rows {
                 let (id, src, tgt, label, props) = row?;
                 out.push(EdgeRow {
-                    edge_id: decode_catalog_id("edge", id)?,
-                    source_id: decode_catalog_id("edge source vertex", src)?,
-                    target_id: decode_catalog_id("edge target vertex", tgt)?,
+                    edge_id: id.cast_unsigned(),
+                    source_id: src.cast_unsigned(),
+                    target_id: tgt.cast_unsigned(),
                     label,
                     properties_json: props,
                 });
             }
+            unsigned_order(&mut out, |row| row.edge_id);
             Ok(out)
         })
     }
@@ -339,7 +343,7 @@ impl Catalog {
         entity_id: u64,
         graph_name: &str,
     ) -> Result<()> {
-        let entity_id = encode_catalog_id("graph membership entity", entity_id)?;
+        let entity_id = entity_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -367,7 +371,7 @@ impl Catalog {
         entity_id: u64,
         graph_name: &str,
     ) -> Result<()> {
-        let entity_id = encode_catalog_id("graph membership entity", entity_id)?;
+        let entity_id = entity_id.cast_signed();
         if self
             .conn
             .with_native_write(|snapshot, batch| {
@@ -410,7 +414,8 @@ impl Catalog {
 
     /// Every membership row, returned as `(entity_type, entity_id, graph_name)`.
     pub fn load_graph_memberships(&self) -> Result<Vec<(String, u64, String)>> {
-        if let Some(rows) = self.read_native(graph::load_memberships)? {
+        if let Some(mut rows) = self.read_native(graph::load_memberships)? {
+            order_memberships(&mut rows);
             return Ok(rows);
         }
         self.conn.with(|c| {
@@ -428,8 +433,9 @@ impl Catalog {
             let mut out = Vec::new();
             for row in rows {
                 let (ty, id, graph) = row?;
-                out.push((ty, decode_catalog_id("graph membership entity", id)?, graph));
+                out.push((ty, id.cast_unsigned(), graph));
             }
+            order_memberships(&mut out);
             Ok(out)
         })
     }
@@ -484,7 +490,7 @@ impl Catalog {
             )?;
             Self::drop_graph_path_indexes_on(&tx, graph_name)?;
             for vertex in &snapshot.vertices {
-                let vertex_id = encode_catalog_id("vertex", vertex.vertex_id)?;
+                let vertex_id = vertex.vertex_id.cast_signed();
                 tx.execute(
                     "INSERT OR REPLACE INTO _graph_vertices
                         (vertex_id, label, properties_json) VALUES (?1, ?2, ?3)",
@@ -497,9 +503,9 @@ impl Catalog {
                 )?;
             }
             for edge in &snapshot.edges {
-                let edge_id = encode_catalog_id("edge", edge.edge_id)?;
-                let source_id = encode_catalog_id("edge source vertex", edge.source_id)?;
-                let target_id = encode_catalog_id("edge target vertex", edge.target_id)?;
+                let edge_id = edge.edge_id.cast_signed();
+                let source_id = edge.source_id.cast_signed();
+                let target_id = edge.target_id.cast_signed();
                 tx.execute(
                     "INSERT OR REPLACE INTO _graph_edges
                         (edge_id, source_id, target_id, label, properties_json)

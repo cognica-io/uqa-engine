@@ -7,8 +7,8 @@
 //! `GraphStore` mutation, traversal, statistics, and id-allocation contract.
 
 use super::{
-    make_graphid, usize_to_f64_exact, BTreeMap, BTreeSet, Direction, Edge, EdgeId, GraphStore,
-    GraphStoreError, GraphStoreResult, LabelKind, MemoryGraphStore, Vertex, VertexId,
+    usize_to_f64_exact, BTreeMap, BTreeSet, Direction, Edge, EdgeId, GraphStore, GraphStoreError,
+    GraphStoreResult, LabelKind, MemoryGraphStore, Vertex, VertexId,
 };
 
 impl GraphStore for MemoryGraphStore {
@@ -155,12 +155,7 @@ impl GraphStore for MemoryGraphStore {
     fn add_vertex(&mut self, vertex: Vertex, graph: &str) -> GraphStoreResult<()> {
         self.require_partition(graph)?;
         let vid = vertex.vertex_id;
-        let next = if vid >= self.next_vertex_id {
-            vid.checked_add(1)
-                .ok_or_else(|| GraphStoreError::IdExhausted("vertex id counter overflow".into()))?
-        } else {
-            self.next_vertex_id
-        };
+        let next = self.next_vertex_id.max(vid.saturating_add(1));
         if let Some(owners) = self.vertex_membership.get(&vid) {
             for owner in owners {
                 if owner != graph {
@@ -209,12 +204,7 @@ impl GraphStore for MemoryGraphStore {
             self.require_partition_vertex(partition, edge.source_id, owner)?;
             self.require_partition_vertex(partition, edge.target_id, owner)?;
         }
-        let next = if eid >= self.next_edge_id {
-            eid.checked_add(1)
-                .ok_or_else(|| GraphStoreError::IdExhausted("edge id counter overflow".into()))?
-        } else {
-            self.next_edge_id
-        };
+        let next = self.next_edge_id.max(eid.saturating_add(1));
         self.publish(|state| {
             super::publication::membership(&mut state.edge_membership, eid, graph, true)?;
             let owners = state
@@ -606,25 +596,11 @@ impl GraphStore for MemoryGraphStore {
     }
 
     fn allocate_vertex_id(&mut self, label: &str, graph: &str) -> GraphStoreResult<VertexId> {
-        if !self.has_graph(graph) {
-            return Err(GraphStoreError::UnknownGraph(graph.to_string()));
-        }
-        let mut candidate = self.native_registry(graph);
-        let label_id = candidate.label_id(label, LabelKind::Vertex)?;
-        let id = make_graphid(label_id, candidate.next_sequence(label_id)?)?;
-        self.put_registry(graph, candidate)?;
-        Ok(id)
+        self.allocate_entity_id(graph, label, LabelKind::Vertex)
     }
 
     fn allocate_edge_id(&mut self, label: &str, graph: &str) -> GraphStoreResult<EdgeId> {
-        if !self.has_graph(graph) {
-            return Err(GraphStoreError::UnknownGraph(graph.to_string()));
-        }
-        let mut candidate = self.native_registry(graph);
-        let label_id = candidate.label_id(label, LabelKind::Edge)?;
-        let id = make_graphid(label_id, candidate.next_sequence(label_id)?)?;
-        self.put_registry(graph, candidate)?;
-        Ok(id)
+        self.allocate_entity_id(graph, label, LabelKind::Edge)
     }
 
     fn clear(&mut self) -> GraphStoreResult<()> {

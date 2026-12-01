@@ -12,6 +12,7 @@ use super::{
 };
 use crate::age_names::{EDGE_DEFAULT_LABEL_NAME, VERTEX_DEFAULT_LABEL_NAME};
 
+mod allocation;
 mod wire;
 
 pub(crate) trait Registry {
@@ -22,8 +23,8 @@ pub(crate) trait Registry {
     fn kind(&self, name: &str) -> Option<LabelKind>;
     fn sequence(&self, id: u32) -> Option<u64>;
     fn dropped(&self, id: u32) -> bool;
-    fn next_label(&self) -> u32;
-    fn set_next_label(&mut self, id: u32);
+    fn next_label(&self) -> u64;
+    fn set_next_label(&mut self, position: u64);
     fn user_labels(&self) -> impl Iterator<Item = (&str, u32)>;
     fn put_label(&mut self, name: &str, id: u32) -> Result<(), Self::Error>;
     fn put_kind(&mut self, name: &str, kind: LabelKind) -> Result<(), Self::Error>;
@@ -39,6 +40,7 @@ pub(in crate::memory_store) fn label_id<R: Registry>(
     registry: &mut R,
     label: &str,
     kind: LabelKind,
+    reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
 ) -> GraphStoreResult<u32> {
     if label.is_empty() {
         require_default(registry, kind)?;
@@ -66,10 +68,7 @@ pub(in crate::memory_store) fn label_id<R: Registry>(
         return Ok(id);
     }
     require_default(registry, kind)?;
-    let id = allocate_label(registry)?;
-    registry.put_label(label, id).map_err(Into::into)?;
-    registry.put_kind(label, kind).map_err(Into::into)?;
-    Ok(id)
+    allocation::insert(registry, label, kind, reserve)
 }
 
 fn require_default(registry: &impl Registry, kind: LabelKind) -> GraphStoreResult<()> {
@@ -91,20 +90,6 @@ fn require_kind(label: &str, existing: LabelKind, requested: LabelKind) -> Graph
         existing.entity_noun(),
         requested.entity_noun()
     )))
-}
-
-fn allocate_label(registry: &mut impl Registry) -> GraphStoreResult<u32> {
-    let id = registry.next_label();
-    if id > MAX_GRAPHID_LABEL_ID {
-        return Err(GraphStoreError::IdExhausted(format!(
-            "label id {id} exceeds {MAX_GRAPHID_LABEL_ID}"
-        )));
-    }
-    registry.set_next_label(
-        id.checked_add(1)
-            .ok_or_else(|| GraphStoreError::IdExhausted("label id counter overflow".into()))?,
-    );
-    Ok(id)
 }
 
 pub(in crate::memory_store) fn contains_label(registry: &impl Registry, label: &str) -> bool {
@@ -143,6 +128,7 @@ pub(in crate::memory_store) fn register_label<R: Registry>(
     registry: &mut R,
     label: &str,
     kind: LabelKind,
+    reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
 ) -> GraphStoreResult<Option<u32>> {
     if contains_label(registry, label) {
         return Ok(None);
@@ -153,10 +139,7 @@ pub(in crate::memory_store) fn register_label<R: Registry>(
             "default label {label} cannot be recreated without recreating the graph"
         )));
     }
-    let id = allocate_label(registry)?;
-    registry.put_label(label, id).map_err(Into::into)?;
-    registry.put_kind(label, kind).map_err(Into::into)?;
-    Ok(Some(id))
+    allocation::insert(registry, label, kind, reserve).map(Some)
 }
 
 pub(in crate::memory_store) fn remove_label<R: Registry>(
@@ -210,6 +193,7 @@ pub(in crate::memory_store) fn labels(registry: &impl Registry) -> Vec<GraphLabe
 pub(in crate::memory_store) fn next_sequence<R: Registry>(
     registry: &mut R,
     label_id: u32,
+    reserve: impl FnOnce(u64) -> GraphStoreResult<u64>,
 ) -> GraphStoreResult<u64> {
     let current = registry.sequence(label_id).unwrap_or(0);
     let next = current.checked_add(1).ok_or_else(|| {
@@ -220,6 +204,7 @@ pub(in crate::memory_store) fn next_sequence<R: Registry>(
             "sequence {next} exceeds {MAX_GRAPHID_SEQUENCE} for label id {label_id}"
         )));
     }
+    let next = reserve(next)?;
     registry.put_sequence(label_id, next).map_err(Into::into)?;
     Ok(next)
 }
@@ -235,7 +220,10 @@ pub(in crate::memory_store) fn observe<R: Registry>(
         return Ok(false);
     }
     let mut changed = false;
-    if !label.is_empty() && label_id >= FIRST_USER_LABEL_ID {
+    let user_label = !label.is_empty()
+        && label != kind.default_label_name()
+        && (label_id >= FIRST_USER_LABEL_ID || registry.dropped(label_id));
+    if user_label {
         if registry.label(label).is_none() {
             registry.put_label(label, label_id)?;
             changed = true;
@@ -245,7 +233,10 @@ pub(in crate::memory_store) fn observe<R: Registry>(
             changed = true;
         }
     }
-    changed |= registry.erase_dropped(label_id)?;
+    // Surviving edges keep their numeric endpoints after a label drop. AGE can reuse those vertex IDs. Other endpoints from the dropped label may still be absent.
+    if !user_label && label_id == kind.default_label_id() {
+        changed |= registry.erase_dropped(label_id)?;
+    }
     let sequence = graphid_sequence(id);
     if registry
         .sequence(label_id)
@@ -254,8 +245,8 @@ pub(in crate::memory_store) fn observe<R: Registry>(
         registry.put_sequence(label_id, sequence)?;
         changed = true;
     }
-    if label_id >= registry.next_label() {
-        registry.set_next_label(label_id + 1);
+    if u64::from(label_id) >= registry.next_label() {
+        registry.set_next_label(u64::from(label_id) + 1);
         changed = true;
     }
     Ok(changed)

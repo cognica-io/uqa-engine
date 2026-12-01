@@ -12,6 +12,7 @@ use super::{
 };
 use crate::catalog::{
     context::CatalogContext,
+    projection,
     security::{
         sequence_inquiry::SequencePrivilegeReadContext, table_inquiry::TablePrivilegeContext,
     },
@@ -49,10 +50,7 @@ pub struct ScalarFunctionContext<'a> {
     pub runtime: super::runtime::QueryRuntimeView<'a>,
 }
 use crate::query::graph_lifecycle::{
-    run_age_alter_graph_with_evaluator, run_age_create_elabel_with_evaluator,
-    run_age_create_graph_with_evaluator, run_age_create_vlabel_with_evaluator,
-    run_age_drop_graph_with_evaluator, run_age_drop_label_with_evaluator,
-    run_age_graph_exists_with_evaluator, run_graph_create_with_evaluator,
+    run_age_graph_exists_with_evaluator, run_age_lifecycle, run_graph_create_with_evaluator,
     run_graph_drop_with_evaluator,
 };
 use crate::query::scalar_projection::{run_uqa_highlight_with_runtime, score_projection_value};
@@ -67,6 +65,10 @@ pub fn intercept_function(
     evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
 ) -> Result<Option<Value>, SQLError> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
+    if let Some(command) = uqa_sql::semantics::graph_commands::AgeLifecycleCommand::named(&lower) {
+        let graphs = require_scalar_context(context, &lower)?.graphs;
+        return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
+    }
     if is_catalog_scalar(&lower) {
         let values = args
             .iter()
@@ -107,40 +109,8 @@ pub fn intercept_function(
                 graphs, args, evaluate,
             )?)))
         }
-        // Apache AGE-compatible functions: strict name validation and
-        // a void (SQL NULL) return value.
-        "create_graph" => Ok(Some(run_age_create_graph_with_evaluator(
-            require_scalar_context(context, "create_graph")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "drop_graph" => Ok(Some(run_age_drop_graph_with_evaluator(
-            require_scalar_context(context, "drop_graph")?.graphs,
-            args,
-            evaluate,
-        )?)),
         "graph_exists" => Ok(Some(run_age_graph_exists_with_evaluator(
             require_scalar_context(context, "graph_exists")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "create_vlabel" => Ok(Some(run_age_create_vlabel_with_evaluator(
-            require_scalar_context(context, "create_vlabel")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "create_elabel" => Ok(Some(run_age_create_elabel_with_evaluator(
-            require_scalar_context(context, "create_elabel")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "drop_label" => Ok(Some(run_age_drop_label_with_evaluator(
-            require_scalar_context(context, "drop_label")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "alter_graph" => Ok(Some(run_age_alter_graph_with_evaluator(
-            require_scalar_context(context, "alter_graph")?.graphs,
             args,
             evaluate,
         )?)),
@@ -160,6 +130,7 @@ fn is_catalog_scalar(name: &str) -> bool {
             | "pg_notify"
             | "pg_notification_queue_usage"
             | "pg_get_serial_sequence"
+            | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"
             | "pg_sequence_parameters"
@@ -203,12 +174,9 @@ pub fn catalog_scalar_value(
     Some(match lower.as_ref() {
         "pg_backend_pid" => no_scalar_arguments(&lower, arguments)
             .map(|()| Value::Int(i64::from(context.session.backend_process_id()))),
-        "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments).map(|()| {
-            crate::catalog::projection::pg_my_temp_schema_value(
-                &context.catalog.catalog_read_view(),
-            )
-        }),
-        "pg_is_other_temp_schema" => crate::catalog::projection::pg_is_other_temp_schema_value(
+        "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments)
+            .map(|()| projection::pg_my_temp_schema_value(&context.catalog.catalog_read_view())),
+        "pg_is_other_temp_schema" => projection::pg_is_other_temp_schema_value(
             &context.catalog.catalog_read_view(),
             arguments,
         ),
@@ -222,52 +190,36 @@ pub fn catalog_scalar_value(
         "pg_notification_queue_usage" => no_scalar_arguments(&lower, arguments)
             .and_then(|()| context.session.notification_queue_usage())
             .map(Value::Float),
-        "pg_get_expr" => crate::catalog::projection::pg_get_expr_value(&context.catalog, arguments),
-        "pg_get_partkeydef" => {
-            crate::catalog::projection::pg_get_partkeydef_value(&context.catalog, arguments)
-        }
-        "pg_get_triggerdef" => {
-            crate::catalog::projection::pg_get_triggerdef_value(&context.catalog, arguments)
-        }
-        "pg_get_ruledef" => {
-            crate::catalog::projection::pg_get_ruledef_value(&context.catalog, arguments)
-        }
-        "pg_get_viewdef" => {
-            crate::catalog::projection::pg_get_viewdef_value(&context.catalog, arguments)
-        }
-        "format_type" => crate::catalog::projection::format_type_value(&context.catalog, arguments),
+        "pg_get_expr" => projection::pg_get_expr_value(&context.catalog, arguments),
+        "pg_get_partkeydef" => projection::pg_get_partkeydef_value(&context.catalog, arguments),
+        "pg_get_triggerdef" => projection::pg_get_triggerdef_value(&context.catalog, arguments),
+        "pg_get_ruledef" => projection::pg_get_ruledef_value(&context.catalog, arguments),
+        "pg_get_viewdef" => projection::pg_get_viewdef_value(&context.catalog, arguments),
+        "format_type" => projection::format_type_value(&context.catalog, arguments),
         "obj_description" => crate::catalog::comments::object_description(
             &context.catalog.catalog_read_view(),
             arguments,
         ),
-        "pg_describe_object" => {
-            crate::catalog::projection::pg_describe_object_value(&context.catalog, arguments)
-        }
+        "pg_describe_object" => projection::pg_describe_object_value(&context.catalog, arguments),
         "pg_get_constraintdef" => {
-            crate::catalog::projection::pg_get_constraintdef_value(&context.catalog, arguments)
+            projection::pg_get_constraintdef_value(&context.catalog, arguments)
         }
         "pg_get_function_arguments" => {
-            crate::catalog::projection::pg_get_function_arguments_value(&context.catalog, arguments)
+            projection::pg_get_function_arguments_value(&context.catalog, arguments)
         }
         "pg_get_function_identity_arguments" => {
-            crate::catalog::projection::pg_get_function_identity_arguments_value(
-                &context.catalog,
-                arguments,
-            )
+            projection::pg_get_function_identity_arguments_value(&context.catalog, arguments)
         }
         "pg_get_function_result" => {
-            crate::catalog::projection::pg_get_function_result_value(&context.catalog, arguments)
+            projection::pg_get_function_result_value(&context.catalog, arguments)
         }
-        "pg_get_functiondef" => {
-            crate::catalog::projection::pg_get_functiondef_value(&context.catalog, arguments)
-        }
+        "pg_get_functiondef" => projection::pg_get_functiondef_value(&context.catalog, arguments),
         "pg_get_function_sqlbody" => {
-            crate::catalog::projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
+            projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
         }
-        "pg_get_indexdef" => {
-            crate::catalog::projection::pg_get_indexdef_value(&context.catalog, arguments)
-        }
+        "pg_get_indexdef" => projection::pg_get_indexdef_value(&context.catalog, arguments),
         "pg_get_serial_sequence" => context.sequences.pg_get_serial_sequence_value(arguments),
+        "pg_collation_actual_version" => projection::pg_collation_actual_version(arguments),
         "pg_get_sequence_data" => context.sequences.pg_get_sequence_data_value(arguments),
         "pg_sequence_last_value" => context.sequences.pg_sequence_last_value_value(arguments),
         "pg_sequence_parameters" => context.sequences.pg_sequence_parameters_value(arguments),

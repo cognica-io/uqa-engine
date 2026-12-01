@@ -79,17 +79,11 @@ pub(crate) fn lowercase_function_name(name: &str) -> Cow<'_, str> {
 
 /// The functions of the `ag_catalog` schema that a qualified call names.
 fn is_age_catalog_function(local: &str) -> bool {
-    matches!(
-        local,
-        "cypher"
-            | "create_graph"
-            | "drop_graph"
-            | "graph_exists"
-            | "create_vlabel"
-            | "create_elabel"
-            | "drop_label"
-            | "alter_graph"
-    )
+    matches!(local, "cypher" | "graph_exists") || is_age_lifecycle_function(local)
+}
+
+pub(crate) fn is_age_lifecycle_function(name: &str) -> bool {
+    super::graph_commands::AgeLifecycleCommand::named(name).is_some()
 }
 
 /// The built-in functions outside the scalar registry that a `pg_catalog`-qualified call names.
@@ -149,6 +143,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "pg_get_expr"
             | "pg_get_partkeydef"
             | "pg_get_serial_sequence"
+            | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"
             | "pg_sequence_parameters"

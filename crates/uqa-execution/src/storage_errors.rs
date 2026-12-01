@@ -32,29 +32,22 @@ pub fn catalog_read_error(
 
 /// Keep cancellation, memory limits and serialization conflicts typed across storage reads, observations and mutations.
 pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> SQLError {
-    use uqa_storage::mvcc::TransactionOutcome;
-    match error.transaction_outcome() {
-        Some(TransactionOutcome::Aborted(transaction)) => {
-            return SQLError::Routine {
-                sqlstate: "25000".into(),
-                message: format!(
-                    "{action} cannot commit transaction {transaction:?}: it was already aborted"
-                ),
-            };
-        }
-        Some(TransactionOutcome::Indeterminate(transaction)) => {
-            return SQLError::Routine {
-                sqlstate: "08007".into(),
-                message: format!("transaction {transaction:?} requires commit resolution: {error}"),
-            };
-        }
-        Some(TransactionOutcome::Committed(_)) => {
-            return SQLError::Internal(format!("{action} failed after storage committed: {error}"));
-        }
-        None => {}
+    if let Some(outcome) = error.transaction_outcome() {
+        return transaction_error(action, error, outcome);
     }
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(source) = cause {
+        if let Some(limit @ uqa_graph::GraphStoreError::LabelLimit) = source.downcast_ref() {
+            return SQLError::Diagnostic {
+                sqlstate: "54000".into(),
+                message: limit.to_string(),
+                detail: None,
+                hint: Some(format!(
+                    "The maximum number of labels in a graph is {}",
+                    uqa_graph::MAX_GRAPHID_LABEL_ID
+                )),
+            };
+        }
         if matches!(
             source.downcast_ref::<uqa_storage::mvcc::VersionError>(),
             Some(uqa_storage::mvcc::VersionError::ReceiptRetentionExhausted { .. })
@@ -126,6 +119,29 @@ pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> 
         cause = source.source();
     }
     uqa_sql::catalog::errors::storage_error(action, error)
+}
+
+fn transaction_error(
+    action: &str,
+    error: &uqa_storage::StorageBackendError,
+    outcome: uqa_storage::mvcc::TransactionOutcome,
+) -> SQLError {
+    use uqa_storage::mvcc::TransactionOutcome;
+    match outcome {
+        TransactionOutcome::Aborted(transaction) => SQLError::Routine {
+            sqlstate: "25000".into(),
+            message: format!(
+                "{action} cannot commit transaction {transaction:?}: it was already aborted"
+            ),
+        },
+        TransactionOutcome::Indeterminate(transaction) => SQLError::Routine {
+            sqlstate: "08007".into(),
+            message: format!("transaction {transaction:?} requires commit resolution: {error}"),
+        },
+        TransactionOutcome::Committed(_) => {
+            SQLError::Internal(format!("{action} failed after storage committed: {error}"))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -258,6 +274,22 @@ mod tests {
             assert_eq!(
                 storage_error("complete graph", &error).sqlstate(),
                 Some(state)
+            );
+        }
+    }
+
+    #[test]
+    fn age_label_exhaustion_keeps_its_sqlstate_and_hint_through_sql_and_cypher() {
+        let limit = uqa_graph::GraphStoreError::LabelLimit;
+        let cypher = uqa_graph::cypher::CypherError::from(uqa_graph::GraphStoreError::LabelLimit);
+        for error in [
+            StorageBackendError::backend("create graph label", limit),
+            StorageBackendError::backend("Cypher", cypher),
+        ] {
+            let actual = storage_error("graph mutation", &error);
+            assert!(
+                matches!(actual, SQLError::Diagnostic { ref sqlstate, ref message, detail: None, hint: Some(ref hint) } if sqlstate == "54000" && message == "no more new labels are available" && hint == "The maximum number of labels in a graph is 65535"),
+                "{actual:?}"
             );
         }
     }

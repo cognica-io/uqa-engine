@@ -6,15 +6,7 @@
 
 //! Shared graph-result identifiers and payload conversion.
 
-use super::{DocId, GraphStoreError, GraphStoreResult, Value};
-
-pub(super) fn graph_id_value(id: u64, context: &str) -> GraphStoreResult<Value> {
-    i64::try_from(id).map(Value::Int).map_err(|_| {
-        GraphStoreError::CorruptGraph(format!(
-            "{context} graph id {id} exceeds the agtype integer range"
-        ))
-    })
-}
+use super::{DocId, GraphStoreError, GraphStoreResult};
 
 pub(super) fn synthetic_doc_id(index: usize, context: &str) -> GraphStoreResult<DocId> {
     let one_based = index

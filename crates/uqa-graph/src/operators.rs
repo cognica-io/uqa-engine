@@ -36,7 +36,7 @@ pub use vertex_match::VertexMatch;
 pub use weighted_path::WeightedPathQuery;
 
 use numeric::value_as_f64;
-use result::{graph_id_value, synthetic_doc_id};
+use result::synthetic_doc_id;
 
 /// Default score lifted into traversal and match payloads.
 pub const DEFAULT_GRAPH_SCORE: f64 = 0.9;

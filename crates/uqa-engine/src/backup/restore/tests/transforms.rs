@@ -55,8 +55,12 @@ fn full_and_incremental_restores_activate_registered_transforms(#[case] provider
 
     let (before, after) = providers::compare_full_and_incremental_restores(
         provider,
-        INSTALL,
-        REPLACE,
+        |engine| {
+            engine.sql(INSTALL, &[]).unwrap();
+        },
+        |engine| {
+            engine.sql(REPLACE, &[]).unwrap();
+        },
         registered_transform,
     );
     assert_eq!(before.len(), 1);

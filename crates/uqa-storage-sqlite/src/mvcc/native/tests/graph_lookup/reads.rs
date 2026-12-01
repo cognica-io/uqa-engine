@@ -343,25 +343,35 @@ fn native_graph_reads_reject_invalid_pages_filters_and_dangling_graph_state() {
         }
         assert!(catalog
             .graph_entity_ids(vertices, Some(u64::MAX), 1)
-            .is_err());
+            .unwrap()
+            .is_empty());
         let mut invalid = vertices;
         invalid.source = Some(1);
         assert!(catalog.graph_entity_count(invalid).is_err());
         assert!(catalog.graph_entity_ids(invalid, None, 1).is_err());
-        let mut invalid = filter(GraphEntityKind::Edge, Some("missing"));
-        invalid.target = Some(u64::MAX);
-        assert!(catalog.graph_entity_count(invalid).is_err());
-        assert!(catalog.graph_entity_ids(invalid, None, 1).is_err());
-        assert!(catalog.graph_vertex(u64::MAX).is_err());
-        assert!(catalog.graph_edge(u64::MAX).is_err());
+        let mut missing = filter(GraphEntityKind::Edge, Some("missing"));
+        missing.target = Some(u64::MAX);
+        assert_eq!(catalog.graph_entity_count(missing).unwrap(), 0);
+        assert!(catalog
+            .graph_entity_ids(missing, None, 1)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            catalog.graph_vertex(u64::MAX).unwrap().unwrap().vertex_id,
+            u64::MAX
+        );
+        assert!(catalog.graph_edge(u64::MAX).unwrap().is_none());
         assert_eq!(catalog.graph_entity_count(vertices).unwrap(), 3);
         assert_eq!(
             catalog
                 .graph_entity_max_id(GraphEntityKind::Vertex)
                 .unwrap(),
-            Some(2)
+            Some(u64::MAX)
         );
-        assert!(catalog.graph_entity_ids(vertices, None, 16).is_err());
+        assert_eq!(
+            catalog.graph_entity_ids(vertices, None, 16).unwrap(),
+            [1, 2, u64::MAX]
+        );
         assert!(catalog
             .graph_entity_ids(filter(GraphEntityKind::Vertex, Some("dangling")), None, 16)
             .is_err());

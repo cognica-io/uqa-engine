@@ -1,0 +1,958 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_collation LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "collname",
+            "collnamespace",
+            "collowner",
+            "collprovider",
+            "collisdeterministic",
+            "collencoding",
+            "collcollate",
+            "collctype",
+            "colllocale",
+            "collicurules",
+            "collversion"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            23,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT * FROM pg_collation LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "collname",
+            "collnamespace",
+            "collowner",
+            "collprovider",
+            "collisdeterministic",
+            "collencoding",
+            "collcollate",
+            "collctype",
+            "colllocale",
+            "collicurules",
+            "collversion"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            23,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,c.relhasindex FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_collation'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "relnatts",
+            "reltype",
+            "typarray",
+            "typrelid",
+            "relhasindex"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            21,
+            26,
+            26,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "3456",
+              "pg_collation",
+              "r",
+              "12",
+              "10095",
+              "10094",
+              "3456",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_collation'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "oid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "2",
+              "collname",
+              "19",
+              "t",
+              "950"
+            ],
+            [
+              "3",
+              "collnamespace",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "4",
+              "collowner",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "5",
+              "collprovider",
+              "18",
+              "t",
+              "0"
+            ],
+            [
+              "6",
+              "collisdeterministic",
+              "16",
+              "t",
+              "0"
+            ],
+            [
+              "7",
+              "collencoding",
+              "23",
+              "t",
+              "0"
+            ],
+            [
+              "8",
+              "collcollate",
+              "25",
+              "f",
+              "950"
+            ],
+            [
+              "9",
+              "collctype",
+              "25",
+              "f",
+              "950"
+            ],
+            [
+              "10",
+              "colllocale",
+              "25",
+              "f",
+              "950"
+            ],
+            [
+              "11",
+              "collicurules",
+              "25",
+              "f",
+              "950"
+            ],
+            [
+              "12",
+              "collversion",
+              "25",
+              "f",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT * FROM pg_collation WHERE oid IN (100,811,950,951,962,963,6411) ORDER BY oid",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "collname",
+            "collnamespace",
+            "collowner",
+            "collprovider",
+            "collisdeterministic",
+            "collencoding",
+            "collcollate",
+            "collctype",
+            "colllocale",
+            "collicurules",
+            "collversion"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            18,
+            16,
+            23,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "100",
+              "default",
+              "11",
+              "10",
+              "d",
+              "t",
+              "-1",
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            [
+              "811",
+              "pg_c_utf8",
+              "11",
+              "10",
+              "b",
+              "t",
+              "6",
+              null,
+              null,
+              "C.UTF-8",
+              null,
+              "1"
+            ],
+            [
+              "950",
+              "C",
+              "11",
+              "10",
+              "c",
+              "t",
+              "-1",
+              "C",
+              "C",
+              null,
+              null,
+              null
+            ],
+            [
+              "951",
+              "POSIX",
+              "11",
+              "10",
+              "c",
+              "t",
+              "-1",
+              "POSIX",
+              "POSIX",
+              null,
+              null,
+              null
+            ],
+            [
+              "962",
+              "ucs_basic",
+              "11",
+              "10",
+              "b",
+              "t",
+              "6",
+              null,
+              null,
+              "C",
+              null,
+              "1"
+            ],
+            [
+              "963",
+              "unicode",
+              "11",
+              "10",
+              "i",
+              "t",
+              "-1",
+              null,
+              null,
+              "und",
+              null,
+              "153.128"
+            ],
+            [
+              "6411",
+              "pg_unicode_fast",
+              "11",
+              "10",
+              "b",
+              "t",
+              "6",
+              null,
+              null,
+              "PG_UNICODE_FAST",
+              null,
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "builtins"
+    },
+    {
+      "sql": "SELECT collname,collversion,pg_collation_actual_version(oid) FROM pg_collation WHERE oid IN (811,950,951,962,963,6411) ORDER BY oid",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "collname",
+            "collversion",
+            "pg_collation_actual_version"
+          ],
+          "type_oids": [
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "pg_c_utf8",
+              "1",
+              "1"
+            ],
+            [
+              "C",
+              null,
+              null
+            ],
+            [
+              "POSIX",
+              null,
+              null
+            ],
+            [
+              "ucs_basic",
+              "1",
+              "1"
+            ],
+            [
+              "unicode",
+              "153.128",
+              "153.128"
+            ],
+            [
+              "pg_unicode_fast",
+              "1",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "builtin_versions"
+    },
+    {
+      "sql": "SELECT collname,collprovider,collisdeterministic,collencoding,colllocale,collversion FROM pg_collation WHERE collname IN ('und-x-icu','de-x-icu','fr-x-icu','tr-x-icu','en-US-x-icu') ORDER BY collname COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "collname",
+            "collprovider",
+            "collisdeterministic",
+            "collencoding",
+            "colllocale",
+            "collversion"
+          ],
+          "type_oids": [
+            19,
+            18,
+            16,
+            23,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "de-x-icu",
+              "i",
+              "t",
+              "-1",
+              "de",
+              "153.128"
+            ],
+            [
+              "en-US-x-icu",
+              "i",
+              "t",
+              "-1",
+              "en-US",
+              "153.128"
+            ],
+            [
+              "fr-x-icu",
+              "i",
+              "t",
+              "-1",
+              "fr",
+              "153.128"
+            ],
+            [
+              "tr-x-icu",
+              "i",
+              "t",
+              "-1",
+              "tr",
+              "153.128.46"
+            ],
+            [
+              "und-x-icu",
+              "i",
+              "t",
+              "-1",
+              "und",
+              "153.128"
+            ]
+          ]
+        }
+      ],
+      "id": "root_locale"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,i.indrelid,i.indisprimary,i.indisunique,i.indkey::text,i.indclass::text,pg_get_indexdef(c.oid) AS definition FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='pg_collation'::regclass ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "indrelid",
+            "indisprimary",
+            "indisunique",
+            "indkey",
+            "indclass",
+            "definition"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "3085",
+              "pg_collation_oid_index",
+              "3456",
+              "t",
+              "t",
+              "1",
+              "1981",
+              "CREATE UNIQUE INDEX pg_collation_oid_index ON pg_catalog.pg_collation USING btree (oid)"
+            ],
+            [
+              "3164",
+              "pg_collation_name_enc_nsp_index",
+              "3456",
+              "f",
+              "t",
+              "2 7 3",
+              "10028 1978 1981",
+              "CREATE UNIQUE INDEX pg_collation_name_enc_nsp_index ON pg_catalog.pg_collation USING btree (collname, collencoding, collnamespace)"
+            ]
+          ]
+        }
+      ],
+      "id": "index_catalog"
+    },
+    {
+      "sql": "SELECT oid,conname,contype,conkey::text,conindid FROM pg_constraint WHERE conrelid='pg_collation'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "conname",
+            "contype",
+            "conkey",
+            "conindid"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            25,
+            26
+          ],
+          "rows": [
+            [
+              "10276",
+              "pg_collation_name_enc_nsp_index",
+              "u",
+              "{2,7,3}",
+              "3164"
+            ],
+            [
+              "10277",
+              "pg_collation_oid_not_null",
+              "n",
+              "{1}",
+              "0"
+            ],
+            [
+              "10278",
+              "pg_collation_oid_index",
+              "p",
+              "{1}",
+              "3085"
+            ]
+          ]
+        }
+      ],
+      "id": "constraint_catalog"
+    },
+    {
+      "sql": "SELECT has_table_privilege('public','pg_catalog.pg_collation','SELECT') AS read,has_table_privilege('public','pg_catalog.pg_collation','UPDATE') AS write",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "read",
+            "write"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "catalog_acl"
+    },
+    {
+      "sql": "SELECT 'pg_catalog.\"C\"'::regcollation::oid AS c,to_regcollation('pg_catalog.pg_unicode_fast')::oid AS unicode_fast,to_regcollation('missing_collation') AS missing",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "c",
+            "unicode_fast",
+            "missing"
+          ],
+          "type_oids": [
+            26,
+            26,
+            4191
+          ],
+          "rows": [
+            [
+              "950",
+              "6411",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "collation_alias"
+    },
+    {
+      "sql": "SELECT count(*) AS locales,md5(string_agg(oid::text||'|'||collname::text||'|'||colllocale||'|'||collversion,chr(10) ORDER BY oid)) AS catalog_digest FROM pg_collation WHERE collprovider='i' AND oid<>963",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "locales",
+            "catalog_digest"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "870",
+              "db3b737ee1a0f3e91686d4b2d07979c8"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_inventory"
+    },
+    {
+      "sql": "SELECT to_regcollation('pg_catalog.\"tr-x-icu\"')::oid AS turkish,'pg_catalog.\"en-US-x-icu\"'::regcollation::text AS english,pg_collation_actual_version('pg_catalog.\"tr-x-icu\"'::regcollation) AS turkish_version",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "turkish",
+            "english",
+            "turkish_version"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "13151",
+              "\"en-US-x-icu\"",
+              "153.128.46"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_names"
+    },
+    {
+      "sql": "SELECT attrelid,attnum,attname,atttypid,attlen,attbyval,attalign,attstorage,attcollation,attnotnull FROM pg_attribute WHERE attrelid IN ('pg_collation_oid_index'::regclass,'pg_collation_name_enc_nsp_index'::regclass) AND attnum>0 ORDER BY attrelid,attnum",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attrelid",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "attbyval",
+            "attalign",
+            "attstorage",
+            "attcollation",
+            "attnotnull"
+          ],
+          "type_oids": [
+            26,
+            21,
+            19,
+            26,
+            21,
+            16,
+            18,
+            18,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "3085",
+              "1",
+              "oid",
+              "26",
+              "4",
+              "t",
+              "i",
+              "p",
+              "0",
+              "f"
+            ],
+            [
+              "3164",
+              "1",
+              "collname",
+              "2275",
+              "-2",
+              "f",
+              "c",
+              "p",
+              "950",
+              "f"
+            ],
+            [
+              "3164",
+              "2",
+              "collencoding",
+              "23",
+              "4",
+              "t",
+              "i",
+              "p",
+              "0",
+              "f"
+            ],
+            [
+              "3164",
+              "3",
+              "collnamespace",
+              "26",
+              "4",
+              "t",
+              "i",
+              "p",
+              "0",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "index_attribute_types"
+    },
+    {
+      "sql": "SELECT pg_collation_actual_version(NULL::oid) IS NULL AS strict",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "strict"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "version_strict"
+    },
+    {
+      "sql": "SELECT pg_collation_actual_version(0::oid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation with OID 0 does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "unknown_version"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,procost FROM pg_proc WHERE oid='pg_catalog.pg_collation_actual_version(oid)'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proparallel",
+            "proisstrict",
+            "procost"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            25,
+            18,
+            18,
+            16,
+            700
+          ],
+          "rows": [
+            [
+              "3448",
+              "pg_collation_actual_version",
+              "25",
+              "26",
+              "v",
+              "s",
+              "t",
+              "100"
+            ]
+          ]
+        }
+      ],
+      "id": "version_routine"
+    },
+    {
+      "sql": "SELECT length('i' COLLATE \"tr-x-icu\") AS n, lower('Iİ' COLLATE \"tr-x-icu\") AS lower_tr, upper('iı' COLLATE \"tr-x-icu\") AS upper_tr, casefold('Iİ' COLLATE \"tr-x-icu\") AS fold_tr, initcap('istanbul ıhlamur' COLLATE \"tr-x-icu\") AS title_tr, initcap('ijssel' COLLATE \"nl-x-icu\") AS title_nl, 'I' ~* ('i' COLLATE \"tr-x-icu\") AS re, COLLATION FOR (lower('I' COLLATE \"tr-x-icu\")) AS coll, ('Ö' COLLATE \"und-x-icu\") < 'Z' AS root_order, ('Ö' COLLATE \"tr-x-icu\") = 'O' AS same",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n",
+            "lower_tr",
+            "upper_tr",
+            "fold_tr",
+            "title_tr",
+            "title_nl",
+            "re",
+            "coll",
+            "root_order",
+            "same"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            25,
+            25,
+            25,
+            16,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "ıi",
+              "İI",
+              "ıi",
+              "İstanbul Ihlamur",
+              "IJssel",
+              "t",
+              "\"tr-x-icu\"",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "installed_expression_collations"
+    }
+  ]
+}

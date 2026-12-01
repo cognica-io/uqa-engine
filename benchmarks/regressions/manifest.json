@@ -79217,12 +79217,12 @@
     {
       "package": "uqa-graph",
       "kind": "lib",
-      "test": "unnamed_trails_validate_identifiers_in_entity_order_without_copying_properties",
+      "test": "unnamed_trails_skip_properties_and_named_trails_preserve_all_graphid_bits",
       "cases": 1,
       "source": "crates/uqa-graph/src/cypher/executor/matching/tests.rs",
       "capability": "Cypher path materialization",
-      "workload": "Validate an unnamed vertex and edge with 64 KiB properties and four ordered identifier errors.",
-      "invariant": "Unnamed trail validation allocates zero times. Both path forms report the same first invalid identifier.",
+      "workload": "Build unnamed and named trails from a vertex and an edge with 64 KiB properties and label IDs 32768 and 65535.",
+      "invariant": "The unnamed trail stays empty and allocates zero buffers. The named trail preserves the edge, vertex and signed endpoint identifiers.",
       "case_names": [
         ""
       ]

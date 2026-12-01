@@ -260,6 +260,7 @@ declarations! { static LOCAL;
         "pg_get_serial_sequence" => &[Signature::new(const { &[ColumnType::Text, ColumnType::Text] },
             ColumnType::Text,
         )],
+        "pg_collation_actual_version" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Text)],
         "pg_get_sequence_data" => &[Signature::new(const { &[ColumnType::Regclass] },
             ColumnType::Record,
         )],

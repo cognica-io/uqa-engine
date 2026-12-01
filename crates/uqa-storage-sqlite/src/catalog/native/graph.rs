@@ -25,7 +25,6 @@ use rusqlite::types::ValueRef;
 use uqa_storage::{EdgeRow, GraphEntityFilter, GraphEntityKind, GraphVertexRow};
 
 use super::{string, text, Family, NativeRecordOwner, NativeSnapshot, Result};
-use crate::catalog::{decode_catalog_id, encode_catalog_id};
 
 fn entity_family(kind: GraphEntityKind) -> Family {
     match kind {
@@ -45,7 +44,7 @@ pub(in crate::catalog) fn vertex(
     snapshot: &NativeSnapshot,
     id: u64,
 ) -> Result<Option<GraphVertexRow>> {
-    let id = encode_catalog_id("vertex", id)?;
+    let id = id.cast_signed();
     snapshot.read_row(
         Family::GraphVertices,
         owner(snapshot),
@@ -56,14 +55,14 @@ pub(in crate::catalog) fn vertex(
 
 fn vertex_row(row: &[ValueRef<'_>]) -> Result<GraphVertexRow> {
     Ok(GraphVertexRow {
-        vertex_id: decode_catalog_id("vertex", integer(row[0])?)?,
+        vertex_id: integer(row[0])?.cast_unsigned(),
         label: string(row[1])?,
         properties_json: string(row[2])?,
     })
 }
 
 pub(in crate::catalog) fn edge(snapshot: &NativeSnapshot, id: u64) -> Result<Option<EdgeRow>> {
-    let id = encode_catalog_id("edge", id)?;
+    let id = id.cast_signed();
     snapshot.read_row(
         Family::GraphEdges,
         owner(snapshot),
@@ -73,11 +72,10 @@ pub(in crate::catalog) fn edge(snapshot: &NativeSnapshot, id: u64) -> Result<Opt
 }
 
 fn edge_row(row: &[ValueRef<'_>]) -> Result<EdgeRow> {
-    let id = |column: usize, kind| decode_catalog_id(kind, integer(row[column])?);
     Ok(EdgeRow {
-        edge_id: id(0, "edge")?,
-        source_id: id(1, "edge source")?,
-        target_id: id(2, "edge target")?,
+        edge_id: integer(row[0])?.cast_unsigned(),
+        source_id: integer(row[1])?.cast_unsigned(),
+        target_id: integer(row[2])?.cast_unsigned(),
         label: string(row[3])?,
         properties_json: string(row[4])?,
     })
@@ -97,21 +95,15 @@ pub(in crate::catalog) fn ids(
         filter.source,
         filter.target,
     ) {
-        let cursor = after
-            .map(|id| encode_catalog_id("graph scan cursor", id))
-            .transpose()?;
         if let Some(found) =
-            snapshot.latest_labeled_vertex_ids(graph, label, cursor, limit, &snapshot.control)?
+            snapshot.latest_labeled_vertex_ids(graph, label, after, limit, &snapshot.control)?
         {
-            return found
-                .iter()
-                .map(|id| decode_catalog_id("graph entity", *id))
-                .collect();
+            return Ok(found.iter().map(|id| id.cast_unsigned()).collect());
         }
     }
     let mut ids = Vec::new();
     snapshot.visit_graph_ids_with_page_size(None, filter, after, limit, |id| {
-        ids.push(decode_catalog_id("graph entity", id)?);
+        ids.push(id.cast_unsigned());
         Ok(ids.len() < limit)
     })?;
     Ok(ids)
@@ -140,9 +132,7 @@ pub(in crate::catalog) fn max_id(
         maximum = Some(id);
         Ok(true)
     })?;
-    maximum
-        .map(|id| decode_catalog_id("graph entity", id))
-        .transpose()
+    Ok(maximum.map(i64::cast_unsigned))
 }
 
 pub(in crate::catalog) fn memberships(
@@ -150,7 +140,7 @@ pub(in crate::catalog) fn memberships(
     kind: GraphEntityKind,
     id: u64,
 ) -> Result<Vec<String>> {
-    let id = encode_catalog_id("graph entity", id)?;
+    let id = id.cast_signed();
     let mut graphs = Vec::new();
     snapshot.visit_rows(
         Family::GraphMembership,
@@ -170,7 +160,7 @@ pub(in crate::catalog) fn has_membership(
     id: u64,
     graph: &str,
 ) -> Result<bool> {
-    let id = encode_catalog_id("graph entity", id)?;
+    let id = id.cast_signed();
     snapshot.contains_row(
         Family::GraphMembership,
         owner(snapshot),

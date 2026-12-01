@@ -175,7 +175,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
-        if matches!(self.oid, 3760 | 3761) {
+        if matches!(self.oid, 3448 | 3760 | 3761) {
             100.0
         } else {
             1.0

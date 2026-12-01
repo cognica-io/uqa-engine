@@ -29,6 +29,65 @@ fn empty_graph() -> GraphSnapshot {
 #[rstest::rstest]
 #[case::sqlite(false)]
 #[case::native(true)]
+fn graph_path_pair_cursors_use_unsigned_source_and_target_order(#[case] native: bool) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("path-pairs.db");
+    let catalog = open(&path, native);
+    let ids = [
+        0,
+        i64::MAX.cast_unsigned(),
+        i64::MIN.cast_unsigned(),
+        u64::MAX,
+    ];
+    let pairs: Vec<_> = ids
+        .iter()
+        .flat_map(|&source| ids.iter().map(move |&target| (source, target)))
+        .collect();
+    catalog
+        .save_path_index_pairs("index", "sequence", &pairs)
+        .unwrap();
+    catalog
+        .save_path_index_pairs("index", "other", &[(2, 2)])
+        .unwrap();
+    drop(catalog);
+    let catalog = open(&path, native);
+    let mut cursors = vec![None, Some((1, 5)), Some((i64::MIN.cast_unsigned(), 5))];
+    cursors.extend(pairs.iter().copied().map(Some));
+    for after in cursors {
+        for limit in [1, 3, pairs.len() + 1] {
+            let expected: Vec<_> = pairs
+                .iter()
+                .copied()
+                .filter(|&pair| after.is_none_or(|cursor| pair > cursor))
+                .take(limit)
+                .collect();
+            assert_eq!(
+                catalog
+                    .path_index_pairs("index", "sequence", after, limit)
+                    .unwrap(),
+                expected,
+                "{after:?}, limit {limit}"
+            );
+        }
+    }
+    catalog.conn.begin_transaction().unwrap();
+    catalog.clear_path_index_data("index").unwrap();
+    assert!(catalog
+        .path_index_pairs("index", "sequence", None, 2)
+        .unwrap()
+        .is_empty());
+    catalog.conn.rollback_transaction().unwrap();
+    assert_eq!(
+        catalog
+            .path_index_pairs("index", "sequence", None, 32)
+            .unwrap(),
+        pairs
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite(false)]
+#[case::native(true)]
 fn graph_registration_retains_only_unrecorded_legacy_owners_across_rollback_and_reopen(
     #[case] native: bool,
 ) {

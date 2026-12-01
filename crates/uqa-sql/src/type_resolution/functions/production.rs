@@ -449,7 +449,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
 
     let original_name = name;
     let lower = lowercase(name, control)?;
-    let name = lower.strip_prefix("pg_catalog.").unwrap_or(&lower);
+    let name = lower
+        .strip_prefix("pg_catalog.")
+        .unwrap_or_else(|| crate::semantics::normalized_builtin_dispatch_name(&lower));
     if binding.is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(original_name, control))
@@ -739,6 +741,9 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     }
     super::signatures::validate_array_call(name, args, &effective_types)?;
     match name {
+        name if crate::semantics::is_age_lifecycle_function(name) => {
+            inline(ColumnType::Void, control)
+        }
         "pg_typeof" => inline(ColumnType::Regtype, control),
         "typeof"
         | "upper"

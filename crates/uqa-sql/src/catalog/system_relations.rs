@@ -70,12 +70,18 @@ macro_rules! system_relations {
 system_relations! {
     PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, "table"),
     PgTablespace => ("pg_catalog", "pg_tablespace", 1213, "table"),
-    PgCollation => ("pg_catalog", "pg_collation", 3456, "table"),
-    PgSequence => ("pg_catalog", "pg_sequence", 2224, "table"),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view"),
 }
 
 impl SystemRelation {
+    /// The collation catalog identity shared by scans, stored ACLs and dependent views.
+    #[allow(non_upper_case_globals)] // Preserve the public spelling of the former enum variant.
+    pub const PgCollation: Self = Self::Projected(VirtualRelation::PgCollation);
+
+    /// The system relation identity used by sequence catalog and view authorization.
+    #[allow(non_upper_case_globals)] // Preserve the public spelling of the former enum variant.
+    pub const PgSequence: Self = Self::Projected(VirtualRelation::PgSequence);
+
     /// `PostgreSQL`'s pinned system catalogs and their metadata views are outside SSI. AGE catalogs are ordinary extension tables and retain data predicates.
     pub const fn tracks_serializable_reads(self) -> bool {
         matches!(

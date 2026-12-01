@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Case mapping through the provider of a call's input collation, as `PostgreSQL` 18's `str_tolower`, `str_toupper`, `str_initcap` and `str_casefold` select it (`formatting.c`, `pg_locale_builtin.c`, `pg_locale_icu.c`). Mappings admit their destination before writing into it. Every provider maps ASCII letters alike, so ASCII runs map bytewise; non-ASCII runs map as whole strings where the provider's mapping is context-free. Both cancellation scopes are observed once per bounded chunk of input.
+//! Case mapping through the provider of a call's input collation, as `PostgreSQL` 18's `str_tolower`, `str_toupper`, `str_initcap` and `str_casefold` select it (`formatting.c`, `pg_locale_builtin.c`, `pg_locale_icu.c`). Mappings admit their destination before writing into it. The builtin and root providers map ASCII runs bytewise. Installed ICU locales use whole strings to preserve language-specific context. Both cancellation scopes are observed once per bounded chunk of input.
 
 mod characters;
 mod output;
@@ -139,6 +139,19 @@ impl CaseMapping {
                 }
             }
             BuiltinCollationCtype::IcuRoot => icu_titlecase(text, &mut mapped, control)?,
+            BuiltinCollationCtype::IcuLocale(locale) => {
+                let language = icu_language(locale);
+                let titlecase = icu_casemap::TitlecaseMapper::new();
+                let boundaries = word_breaks::boundaries(text, control)?;
+                for pair in boundaries.windows(2) {
+                    control.check()?;
+                    mapped.write(&titlecase.titlecase_segment(
+                        &text[pair[0]..pair[1]],
+                        &language,
+                        icu_casemap::options::TitlecaseOptions::default(),
+                    ))?;
+                }
+            }
         }
         mapped.finish()?;
         Ok(output.finish()?)
@@ -155,10 +168,24 @@ impl CaseMapping {
         crate::expr::text_size::check_allocation_size(text.len() as u128 + 1)?;
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
-        let characters = UnicodeCharacters::new(self.sigma_rule());
-        for (start, end) in chunks(text) {
-            control.check()?;
-            self.map_range(text, start, end, kind, characters, &mut mapped, control)?;
+        if let BuiltinCollationCtype::IcuLocale(locale) = self.ctype {
+            let language = icu_language(locale);
+            let case_data = icu_casemap::CaseMapper::new();
+            match kind {
+                CaseKind::Lower => mapped.write(&case_data.lowercase(text, &language))?,
+                CaseKind::Upper => mapped.write(&case_data.uppercase(text, &language))?,
+                CaseKind::Fold if matches!(language.language.as_str(), "tr" | "az") => {
+                    mapped.write(&case_data.fold_turkic(text))?;
+                }
+                CaseKind::Fold => mapped.write(&case_data.fold(text))?,
+                CaseKind::Title => unreachable!("titlecase selects word boundaries"),
+            }
+        } else {
+            let characters = UnicodeCharacters::new(self.sigma_rule());
+            for (start, end) in chunks(text) {
+                control.check()?;
+                self.map_range(text, start, end, kind, characters, &mut mapped, control)?;
+            }
         }
         mapped.finish()?;
         Ok(output.finish()?)
@@ -211,6 +238,9 @@ impl CaseMapping {
                         mapped.push(characters.simple(character, kind))?;
                     }
                 }
+                BuiltinCollationCtype::IcuLocale(_) => {
+                    unreachable!("locale mapping consumes the whole input")
+                }
                 BuiltinCollationCtype::UnicodeFull | BuiltinCollationCtype::IcuRoot => {
                     characters.push_full_run(text, position, run_end, kind, mapped, control)?;
                 }
@@ -219,6 +249,16 @@ impl CaseMapping {
         }
         Ok(())
     }
+}
+
+fn icu_language(locale: &str) -> icu_locale_core::LanguageIdentifier {
+    // ICU selects special casing by primary language. Region, script and Unicode extensions such as en-US-u-va-posix do not change that selection.
+    locale
+        .split('-')
+        .next()
+        .expect("locale identifier")
+        .parse()
+        .expect("installed ICU primary language")
 }
 
 /// Consecutive ranges of at most [`CHUNK`] bytes that begin and end on character boundaries.

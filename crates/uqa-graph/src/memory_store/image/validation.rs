@@ -96,11 +96,11 @@ impl<'a> Validation<'a> {
                 if store
                     .vertices
                     .last_key_value()
-                    .is_some_and(|(id, _)| *id >= store.next_vertex_id)
+                    .is_some_and(|(id, _)| id.saturating_add(1) > store.next_vertex_id)
                     || store
                         .edges
                         .last_key_value()
-                        .is_some_and(|(id, _)| *id >= store.next_edge_id)
+                        .is_some_and(|(id, _)| id.saturating_add(1) > store.next_edge_id)
                 {
                     return Err(invalid());
                 }

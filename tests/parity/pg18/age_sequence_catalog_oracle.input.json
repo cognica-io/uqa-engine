@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "path",
+      "sql": "SET search_path = ag_catalog, public"
+    },
+    {
+      "id": "graph",
+      "sql": "SELECT create_graph('sequence_graph')"
+    },
+    {
+      "id": "defaults",
+      "sql": "SELECT c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_graph','renamed_sequence_graph') ORDER BY c.relname"
+    },
+    {
+      "id": "default_positions",
+      "sql": "SELECT sequencename, last_value, cycle FROM pg_sequences WHERE schemaname IN ('sequence_graph','renamed_sequence_graph') ORDER BY sequencename"
+    },
+    {
+      "id": "label",
+      "sql": "SELECT create_vlabel('sequence_graph','Person')"
+    },
+    {
+      "id": "with_label",
+      "sql": "SELECT c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_graph','renamed_sequence_graph') ORDER BY c.relname"
+    },
+    {
+      "id": "label_position",
+      "sql": "SELECT sequencename, last_value, cycle FROM pg_sequences WHERE schemaname IN ('sequence_graph','renamed_sequence_graph') ORDER BY sequencename"
+    },
+    {
+      "id": "remember",
+      "sql": "CREATE TEMP TABLE remembered_graph_sequences AS SELECT c.oid, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='sequence_graph' AND c.relkind='S'"
+    },
+    {
+      "id": "rename",
+      "sql": "SELECT alter_graph('sequence_graph','RENAME','renamed_sequence_graph')"
+    },
+    {
+      "id": "stable_relids",
+      "sql": "SELECT c.relname,c.oid=o.oid AS same_oid FROM pg_sequence s JOIN pg_class c ON s.seqrelid=c.oid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN remembered_graph_sequences o ON o.relname=c.relname WHERE n.nspname='renamed_sequence_graph' ORDER BY c.relname"
+    },
+    {
+      "id": "drop_label",
+      "sql": "SELECT drop_label('renamed_sequence_graph','Person')"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_graph','renamed_sequence_graph') ORDER BY c.relname"
+    },
+    {
+      "id": "qualified_empty_result",
+      "sql": "SELECT ag_catalog.create_graph('unused_sequence_graph') WHERE false"
+    },
+    {
+      "id": "void_result_is_present",
+      "sql": "SELECT ag_catalog.create_elabel('renamed_sequence_graph','Link') IS NULL AS result_is_null"
+    },
+    {
+      "id": "remaining_after_edge",
+      "sql": "SELECT sequencename, cycle FROM pg_sequences WHERE schemaname='renamed_sequence_graph' ORDER BY sequencename"
+    },
+    {
+      "id": "drop_graph",
+      "sql": "SELECT drop_graph('renamed_sequence_graph',true)"
+    },
+    {
+      "id": "absent",
+      "sql": "SELECT c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_graph','renamed_sequence_graph') ORDER BY c.relname"
+    }
+  ]
+}

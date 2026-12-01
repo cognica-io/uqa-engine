@@ -12,7 +12,7 @@ use uqa_storage::catalog::graph_identifiers::GraphIdentifierNamespace;
 use uqa_storage::mvcc::{IdentifierAllocator, IdentifierRequest};
 use uqa_storage::{GraphEntityFilter, GraphEntityKind};
 
-use crate::memory_store::{MAX_GRAPHID_LABEL_ID, MAX_GRAPHID_SEQUENCE as MAX_SEQUENCE};
+use crate::memory_store::MAX_GRAPHID_SEQUENCE as MAX_SEQUENCE;
 use crate::{
     graphid_label_id, graphid_sequence, GraphLabelRegistry, GraphStoreError, GraphStoreResult,
     LabelKind, GRAPHID_LABEL_SHIFT,
@@ -270,25 +270,15 @@ impl PersistentGraphStore {
         Ok(id)
     }
 
-    pub(super) fn reserve_label_definition(
+    pub(super) fn label_reservation(
         &self,
-        registry: &mut GraphLabelRegistry,
-        label: &str,
-        proposed: u32,
-    ) -> GraphStoreResult<u32> {
-        let Some(identifiers) = self.storage.identifiers()? else {
-            return Ok(proposed);
-        };
-        let allocated = identifiers.reserve(
-            &identifiers.label_key(registry.allocation_id),
-            u64::from(proposed),
-            u64::from(MAX_GRAPHID_LABEL_ID),
-        )?;
-        let allocated = u32::try_from(allocated)
-            .map_err(|_| GraphStoreError::IdExhausted("graph label id overflow".into()))?;
-        registry.labels.insert(label.to_owned(), allocated);
-        registry.next_label_id = allocated + 1;
-        Ok(allocated)
+        allocation_id: [u8; 16],
+    ) -> GraphStoreResult<impl FnMut(u64) -> GraphStoreResult<u64> + '_> {
+        let identifiers = self.storage.identifiers()?;
+        Ok(move |minimum| match &identifiers {
+            Some(scope) => scope.reserve(&scope.label_key(allocation_id), minimum, u64::MAX - 1),
+            None => Ok(minimum),
+        })
     }
 
     pub(super) fn resolve_label(
@@ -297,15 +287,7 @@ impl PersistentGraphStore {
         label: &str,
         kind: LabelKind,
     ) -> GraphStoreResult<u32> {
-        let new = !label.is_empty()
-            && label != kind.default_label_name()
-            && !registry.labels.contains_key(label);
-        let proposed = registry.label_id(label, kind)?;
-        if new {
-            self.reserve_label_definition(registry, label, proposed)
-        } else {
-            Ok(proposed)
-        }
+        registry.label_id_with(label, kind, self.label_reservation(registry.allocation_id)?)
     }
 
     pub(super) fn save_registry(
@@ -327,7 +309,7 @@ impl PersistentGraphStore {
             }
             identifiers.observe(
                 &identifiers.label_key(registry.allocation_id),
-                u64::from(registry.next_label_id.saturating_sub(1)),
+                registry.next_label_id.saturating_sub(1),
             )?;
             let previous = self.storage.registry(graph)?;
             let previous_identity = if previous.allocation_id == [0; 16] {

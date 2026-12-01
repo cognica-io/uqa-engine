@@ -18,17 +18,26 @@ fn time_zone_catalog_grants_and_converted_values_survive_incremental_restore(
 ) {
     let (before, after) = compare_full_and_incremental_restores(
         provider,
-        "CREATE TABLE zone_events (id integer PRIMARY KEY, instant timestamptz, wall timetz);
+        |engine| {
+            engine.sql("CREATE TABLE zone_events (id integer PRIMARY KEY, instant timestamptz, wall timetz);
                  INSERT INTO zone_events VALUES (1, '2026-01-01 12:00 IST', '12:00 IST');
                  CREATE VIEW saved_zone_events AS
                    SELECT e.id, (e.instant AT TIME ZONE 'UTC')::text AS instant,
                           e.wall::text AS wall, a.utc_offset::text AS session_offset
                    FROM zone_events e CROSS JOIN pg_catalog.pg_timezone_abbrevs a
-                   WHERE a.abbrev='IST'",
-        "SET timezone_abbreviations='India';
+                   WHERE a.abbrev='IST'", &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SET timezone_abbreviations='India';
                  INSERT INTO zone_events VALUES (2, '2026-01-01 12:00 IST', '12:00 IST');
                  RESET timezone_abbreviations;
                  REVOKE SELECT ON pg_catalog.pg_timezone_names FROM PUBLIC",
+                    &[],
+                )
+                .unwrap();
+        },
         |engine| {
             engine.sql(
                 "SELECT v.*, has_table_privilege('public','pg_catalog.pg_timezone_names','SELECT') AS can_read_names

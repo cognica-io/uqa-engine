@@ -105,6 +105,8 @@ virtual_relations! {
     PgDepend => ("pg_catalog", "pg_depend", 2608),
     PgShdepend => ("pg_catalog", "pg_shdepend", 1214),
     PgMatviews => ("pg_catalog", "pg_matviews", 12038),
+    PgCollation => ("pg_catalog", "pg_collation", 3456),
+    PgSequence => ("pg_catalog", "pg_sequence", 2224),
     PgSequences => ("pg_catalog", "pg_sequences", 12048),
     AgGraph => ("ag_catalog", "ag_graph", super::oids::relation_oid("relation", "ag_catalog", "ag_graph")),
     AgLabel => ("ag_catalog", "ag_label", super::oids::relation_oid("relation", "ag_catalog", "ag_label")),
@@ -186,6 +188,18 @@ impl SystemCatalogDescriptor {
             required_columns: 20,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgCollation,
+            row_type: 10_095,
+            array_type: 10_094,
+            required_columns: 7,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgSequence,
+            row_type: 10_105,
+            array_type: 10_104,
+            required_columns: 8,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgStatistic,
             row_type: 10_029,
             array_type: 10_028,
@@ -244,6 +258,15 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
+    /// Bootstrap table text is ordered with the C collation, including columns whose SQL type normally uses the database default.
+    pub fn attribute_collation(self, ty: &crate::ColumnType) -> i64 {
+        let oid = super::type_metadata::pg_type_collation_oid(ty);
+        if oid != 0 && self.namespace() == "pg_catalog" && self.accepts_row_lock() {
+            return i64::from(super::collations::C_COLLATION_OID);
+        }
+        oid
+    }
+
     pub fn qualified_name(self) -> String {
         format!("{}.{}", self.namespace(), self.name())
     }
@@ -295,6 +318,8 @@ impl VirtualRelation {
                 | Self::PgDefaultAcl
                 | Self::PgInitPrivs
                 | Self::PgStatistic
+                | Self::PgCollation
+                | Self::PgSequence
                 | Self::PgDescription
                 | Self::PgDepend
                 | Self::PgShdepend

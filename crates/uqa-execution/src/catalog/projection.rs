@@ -177,6 +177,8 @@ fn project_catalog_rows(
             dependencies::retained_dependencies(context, catalog, resolution)?.shared_depend_rows()
         }
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
+        VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),
+        VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
         VirtualRelation::AgGraph => build_ag_graph(catalog)?,
         VirtualRelation::AgLabel => build_ag_label(catalog)?,
@@ -290,6 +292,7 @@ pub(super) use events::EventDefinitions;
 mod index_definition;
 mod mutation;
 pub use index_definition::pg_get_indexdef_value;
+pub(crate) use pg_catalog::collations::actual_version as pg_collation_actual_version;
 mod routine_definitions;
 pub use mutation::virtual_relation_mutation_error;
 pub(crate) use regtypes::routine_oid_exists;

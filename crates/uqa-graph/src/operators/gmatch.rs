@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use super::{
-    graph_id_value, synthetic_doc_id, BTreeMap, BTreeSet, DocId, Edge, EdgeId, EdgePattern,
-    GraphPattern, GraphPayload, GraphPostingList, GraphStore, GraphStoreError, GraphStoreResult,
-    Payload, PostingEntry, PostingList, VertexId, DEFAULT_GRAPH_SCORE,
+    synthetic_doc_id, BTreeMap, BTreeSet, DocId, Edge, EdgeId, EdgePattern, GraphPattern,
+    GraphPayload, GraphPostingList, GraphStore, GraphStoreError, GraphStoreResult, Payload,
+    PostingEntry, PostingList, Value, VertexId, DEFAULT_GRAPH_SCORE,
 };
 
 /// Backtracking working set: which variables remain to be bound, the
@@ -108,7 +108,7 @@ impl<'a> GMatch<'a> {
             let doc_id = synthetic_doc_id(i, "GMatch")?;
             let mut fields = BTreeMap::new();
             for (var, vid) in m {
-                fields.insert(var.clone(), graph_id_value(*vid, "GMatch assignment")?);
+                fields.insert(var.clone(), Value::Int(vid.cast_signed()));
             }
             entries.push(PostingEntry::new(
                 doc_id,
@@ -192,11 +192,11 @@ impl<'a> GMatch<'a> {
             let mut fields = BTreeMap::new();
             fields.insert(
                 edge_pattern.source_var.clone(),
-                graph_id_value(edge.source_id, "GMatch source")?,
+                Value::Int(edge.source_id.cast_signed()),
             );
             fields.insert(
                 edge_pattern.target_var.clone(),
-                graph_id_value(edge.target_id, "GMatch target")?,
+                Value::Int(edge.target_id.cast_signed()),
             );
             entries.push(PostingEntry::new(
                 doc_id,
@@ -330,7 +330,7 @@ impl<'a> GMatch<'a> {
                     &second_edge,
                     doc_id,
                     &graph_name,
-                )?;
+                );
                 entries.push(entry);
                 graph_payloads.insert(doc_id, payload);
             }
@@ -350,19 +350,19 @@ impl<'a> GMatch<'a> {
         second_edge: &Edge,
         doc_id: DocId,
         graph_name: &Arc<str>,
-    ) -> GraphStoreResult<(PostingEntry, GraphPayload)> {
+    ) -> (PostingEntry, GraphPayload) {
         let mut fields = BTreeMap::new();
         fields.insert(
             first.source_var.clone(),
-            graph_id_value(first_edge.source_id, "GMatch source")?,
+            Value::Int(first_edge.source_id.cast_signed()),
         );
         fields.insert(
             first.target_var.clone(),
-            graph_id_value(first_edge.target_id, "GMatch middle")?,
+            Value::Int(first_edge.target_id.cast_signed()),
         );
         fields.insert(
             second.target_var.clone(),
-            graph_id_value(second_edge.target_id, "GMatch target")?,
+            Value::Int(second_edge.target_id.cast_signed()),
         );
         let entry = PostingEntry::new(
             doc_id,
@@ -373,7 +373,7 @@ impl<'a> GMatch<'a> {
             },
         );
 
-        Ok((
+        (
             entry,
             GraphPayload {
                 subgraph_vertices: sorted_match_ids([
@@ -385,7 +385,7 @@ impl<'a> GMatch<'a> {
                 graph_name: Arc::clone(graph_name),
                 score_override: Some(self.score),
             },
-        ))
+        )
     }
 
     fn edge_list_for_pattern<G: GraphStore>(
@@ -684,11 +684,7 @@ mod tests {
         let name: Arc<str> = Arc::from("g");
         let mut result = None;
         let allocated = allocation_counter::measure(|| {
-            result = Some(
-                operator
-                    .two_edge_path_match(&first, &second, &forward, &back, 1, &name)
-                    .unwrap(),
-            );
+            result = Some(operator.two_edge_path_match(&first, &second, &forward, &back, 1, &name));
         });
         assert_eq!(
             i64::try_from(allocated.count_total).unwrap(),

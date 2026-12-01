@@ -18,13 +18,27 @@ fn full_and_incremental_restores_preserve_range_casts_and_catalog_privileges(
 ) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
-        "CREATE ROLE cast_reader;
+        |engine| {
+            engine
+                .sql(
+                    "CREATE ROLE cast_reader;
          CREATE TYPE cast_kept AS RANGE (subtype=integer, multirange_type_name=cast_kept_multi);
          CREATE TYPE cast_old AS RANGE (subtype=integer, multirange_type_name=cast_old_multi)",
-        "ALTER TYPE cast_kept_multi RENAME TO cast_renamed_multi;
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER TYPE cast_kept_multi RENAME TO cast_renamed_multi;
          DROP TYPE cast_old;
          CREATE TYPE cast_new AS RANGE (subtype=integer, multirange_type_name=cast_new_multi);
          REVOKE SELECT ON pg_catalog.pg_cast FROM PUBLIC",
+                    &[],
+                )
+                .unwrap();
+        },
         |engine| {
             engine.sql(
                 "SELECT k.oid AS cast_oid, k.castsource, k.casttarget, k.castfunc,
@@ -67,15 +81,25 @@ fn full_and_incremental_restores_preserve_encoding_names_and_conversion_privileg
 ) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
-        "CREATE ROLE encoding_reader;
+        |engine| {
+            engine
+                .sql(
+                    "CREATE ROLE encoding_reader;
          CREATE TABLE spellings(id integer PRIMARY KEY, spelling name);
          INSERT INTO spellings VALUES (1,'U-t_F8'),(2,'latin1'),(3,'win1252')",
-        "REVOKE SELECT ON pg_catalog.pg_conversion FROM PUBLIC;
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine.sql("REVOKE SELECT ON pg_catalog.pg_conversion FROM PUBLIC;
          REVOKE EXECUTE ON FUNCTION pg_catalog.iso8859_1_to_utf8(integer,integer,cstring,internal,integer,boolean) FROM PUBLIC;
          UPDATE spellings SET spelling='latin1'||repeat('-',70) WHERE id=2;
          DELETE FROM spellings WHERE id=3;
-         INSERT INTO spellings VALUES (4,'Windows-1251')",
-        |engine| engine.sql(
+         INSERT INTO spellings VALUES (4,'Windows-1251')", &[]).unwrap();
+        },
+        |engine| {
+            engine.sql(
             "SELECT s.id,s.spelling,pg_char_to_encoding(s.spelling) AS encoding,
                     c.oid AS conversion,p.oid AS routine,p.probin,
                     has_table_privilege('encoding_reader','pg_catalog.pg_conversion','SELECT') AS readable,
@@ -84,7 +108,8 @@ fn full_and_incremental_restores_preserve_encoding_names_and_conversion_privileg
              JOIN pg_catalog.pg_proc p ON c.conproc=p.oid
              WHERE c.conname='iso_8859_1_to_utf8' ORDER BY s.id",
             &[],
-        ).unwrap().rows,
+        ).unwrap().rows
+        },
     );
     for (rows, ids, encodings, granted) in [
         (&initial, [1, 2, 3], [6, 8, 24], true),

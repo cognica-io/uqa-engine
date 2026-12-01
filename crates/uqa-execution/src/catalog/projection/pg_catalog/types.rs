@@ -24,6 +24,45 @@ fn routine_and_operator_types() -> impl Iterator<Item = PgTypeCatalogMetadata<'s
         .chain(operator_types::metadata())
 }
 
+pub(super) struct AttributeStorage {
+    pub oid: i64,
+    pub len: i64,
+    pub by_value: bool,
+    pub align: &'static str,
+    pub storage: &'static str,
+}
+
+impl AttributeStorage {
+    pub(super) fn declared(ty: &ColumnType) -> Self {
+        Self {
+            oid: pg_type_oid(ty),
+            len: pg_type_len(ty),
+            by_value: pg_type_by_value(ty),
+            align: pg_type_align(ty),
+            storage: pg_type_storage(ty),
+        }
+    }
+
+    pub(super) fn btree_key(ty: &ColumnType) -> Result<Self, uqa_sql::SQLError> {
+        let class = uqa_sql::catalog::index::operator_classes::default_btree_operator_class(ty);
+        let Some(oid) = class.and_then(|class| class.storage_type_oid()) else {
+            return Ok(Self::declared(ty));
+        };
+        let layout = routine_and_operator_types()
+            .find(|layout| layout.oid == i64::from(oid))
+            .ok_or_else(|| {
+                uqa_sql::SQLError::Internal(format!("missing B-tree key storage type {oid}"))
+            })?;
+        Ok(Self {
+            oid: layout.oid,
+            len: layout.len,
+            by_value: layout.by_value,
+            align: layout.align,
+            storage: layout.storage,
+        })
+    }
+}
+
 /// Use the same `typtype` as the catalog descriptor for the target of a transform.
 pub(crate) fn builtin_type_is_pseudo(oid: u32) -> bool {
     let oid = i64::from(oid);

@@ -18,10 +18,7 @@ use uqa_graph::{
 };
 use uqa_storage::{GraphEntityFilter, GraphEntityKind, KeyValueBatch, PersistentStorageBackend};
 
-use super::{
-    decode_graph_id, decode_properties, encode_graph_id, sqlite_graph_error,
-    TAGGED_PROPERTIES_FORMAT,
-};
+use super::{decode_properties, sqlite_graph_error, TAGGED_PROPERTIES_FORMAT};
 use crate::{
     mvcc::native::{NativeRecordFamily as Family, NativeRecordOwner, NativeSnapshot},
     ManagedConnection, Result, SQLiteError,
@@ -70,7 +67,7 @@ impl NativeGraphStorage {
             &[
                 text(&self.scope),
                 text(kind.as_str()),
-                ValueRef::Integer(encode_graph_id("entity", id)?),
+                ValueRef::Integer(id.cast_signed()),
             ],
             |row| {
                 snapshot.guard_graph_definition(batch, Some(&self.scope), Some(string(row[3])?))?;
@@ -151,7 +148,7 @@ impl NativeGraphStorage {
             .ok_or(SQLiteError::SessionMappingMismatch)
     }
     fn delete_entity(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<()> {
-        let id = encode_graph_id("entity", id).map_err(sqlite_graph_error)?;
+        let id = id.cast_signed();
         self.write(|snapshot, batch| {
             snapshot.guard_graph_definition(batch, Some(&self.scope), None)?;
             snapshot.visit_paged_rows(
@@ -193,7 +190,7 @@ impl NativeGraphStorage {
         graph: &str,
         present: bool,
     ) -> GraphStoreResult<()> {
-        let id = encode_graph_id("entity", id).map_err(sqlite_graph_error)?;
+        let id = id.cast_signed();
         self.write(|snapshot, batch| {
             snapshot.guard_graph_definition(batch, Some(&self.scope), Some(graph))?;
             let row = [
@@ -348,10 +345,7 @@ impl GraphStorage for NativeGraphStorage {
             snapshot.read_row(
                 Family::StandaloneGraphVertices,
                 owner(snapshot),
-                &[
-                    text(&self.scope),
-                    ValueRef::Integer(encode_graph_id("vertex", id)?),
-                ],
+                &[text(&self.scope), ValueRef::Integer(id.cast_signed())],
                 |row| {
                     Ok(Vertex {
                         vertex_id: id,
@@ -367,15 +361,12 @@ impl GraphStorage for NativeGraphStorage {
             snapshot.read_row(
                 Family::StandaloneGraphEdges,
                 owner(snapshot),
-                &[
-                    text(&self.scope),
-                    ValueRef::Integer(encode_graph_id("edge", id)?),
-                ],
+                &[text(&self.scope), ValueRef::Integer(id.cast_signed())],
                 |row| {
                     Ok(Edge {
                         edge_id: id,
-                        source_id: decode_graph_id("source", integer(row[2])?)?,
-                        target_id: decode_graph_id("target", integer(row[3])?)?,
+                        source_id: integer(row[2])?.cast_unsigned(),
+                        target_id: integer(row[3])?.cast_unsigned(),
                         label: string(row[4])?.to_owned(),
                         properties: decode_properties(string(row[5])?, integer(row[6])?)?,
                     })
@@ -392,7 +383,7 @@ impl GraphStorage for NativeGraphStorage {
                 GraphEntityKind::Vertex,
                 vertex.vertex_id,
             )?;
-            let id = ValueRef::Integer(encode_graph_id("vertex", vertex.vertex_id)?);
+            let id = ValueRef::Integer(vertex.vertex_id.cast_signed());
             let json = serde_json::to_string(&vertex.properties)?;
             snapshot.replace_graph_row(
                 batch,
@@ -418,7 +409,7 @@ impl GraphStorage for NativeGraphStorage {
                 GraphEntityKind::Edge,
                 edge.edge_id,
             )?;
-            let id = ValueRef::Integer(encode_graph_id("edge", edge.edge_id)?);
+            let id = ValueRef::Integer(edge.edge_id.cast_signed());
             let json = serde_json::to_string(&edge.properties)?;
             snapshot.replace_graph_row(
                 batch,
@@ -427,8 +418,8 @@ impl GraphStorage for NativeGraphStorage {
                 Some(&[
                     text(&self.scope),
                     id,
-                    ValueRef::Integer(encode_graph_id("source", edge.source_id)?),
-                    ValueRef::Integer(encode_graph_id("target", edge.target_id)?),
+                    ValueRef::Integer(edge.source_id.cast_signed()),
+                    ValueRef::Integer(edge.target_id.cast_signed()),
                     text(&edge.label),
                     text(&json),
                     ValueRef::Integer(TAGGED_PROPERTIES_FORMAT),
@@ -458,7 +449,7 @@ impl GraphStorage for NativeGraphStorage {
                 after,
                 limit,
                 |id| {
-                    ids.push(decode_graph_id("graph entity", id)?);
+                    ids.push(id.cast_unsigned());
                     Ok(ids.len() < limit)
                 },
             )?;
@@ -485,7 +476,7 @@ impl GraphStorage for NativeGraphStorage {
                 GraphEntityFilter::new(kind, None),
                 None,
                 |id| {
-                    maximum = Some(decode_graph_id("entity", id)?);
+                    maximum = Some(id.cast_unsigned());
                     Ok(true)
                 },
             )?;
@@ -500,7 +491,7 @@ impl GraphStorage for NativeGraphStorage {
                 &[
                     text(&self.scope),
                     text(kind.as_str()),
-                    ValueRef::Integer(encode_graph_id("entity", id)?),
+                    ValueRef::Integer(id.cast_signed()),
                 ],
                 3,
             )
@@ -519,7 +510,7 @@ impl GraphStorage for NativeGraphStorage {
                 &[
                     text(&self.scope),
                     text(kind.as_str()),
-                    ValueRef::Integer(encode_graph_id("entity", id)?),
+                    ValueRef::Integer(id.cast_signed()),
                     text(graph),
                 ],
             )

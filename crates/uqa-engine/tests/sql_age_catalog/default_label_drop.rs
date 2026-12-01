@@ -12,7 +12,7 @@ use uqa_graph::GraphStore as _;
 pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engine: &Engine) {
     assert_eq!(
         scalar(engine, "SELECT drop_label('labels', 'KNOWS')"),
-        Value::Null
+        Value::Void
     );
     assert_eq!(
         scalar(
@@ -31,7 +31,7 @@ pub(super) fn drop_label_removes_entities_and_preserves_incident_edge_rows(engin
     );
     assert_eq!(
         scalar(engine, "SELECT drop_label('labels', 'Person')"),
-        Value::Null
+        Value::Void
     );
     assert_eq!(
         scalar(
@@ -93,7 +93,7 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
             engine,
             "SELECT drop_label('default_nonempty', '_ag_label_vertex')"
         ),
-        Value::Null
+        Value::Void
     );
     assert_eq!(
         strings(
@@ -146,7 +146,7 @@ fn drop_nonempty_default_vertex(engine: &Engine) {
             engine,
             "SELECT create_elabel('default_nonempty', 'SURVIVING_KIND')"
         ),
-        Value::Null
+        Value::Void
     );
 }
 

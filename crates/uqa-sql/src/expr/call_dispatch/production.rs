@@ -224,6 +224,10 @@ fn eval_scalar(
     context: &super::EvalContext<'_>,
     collation: u32,
 ) -> Result<Produced<Value>> {
+    if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
+        let value = super::age_lifecycle_value(command, arguments, context)?;
+        return Ok(control.finish(value, None)?);
+    }
     if matches!(name, "nextval" | "currval" | "lastval" | "setval") {
         return super::super::scalar_dispatch::eval_sequence_function_with_control(
             name, arguments, context, control,

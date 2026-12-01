@@ -32,7 +32,7 @@ use super::catalog_lifecycle::{
 };
 
 /// Bump this every time a migration is added.
-pub const CURRENT_SCHEMA_VERSION: u32 = 50;
+pub const CURRENT_SCHEMA_VERSION: u32 = 51;
 
 const LEGACY_VIEWS_METADATA_KEY: &str = "sql_views_json";
 const LEGACY_SEQUENCES_METADATA_KEY: &str = "sql_sequences_json";
@@ -57,7 +57,7 @@ mod schema_tables;
 mod sequences_views;
 mod stats;
 
-use migration::{decode_catalog_id, encode_catalog_id, migration_relation};
+use migration::migration_relation;
 
 #[cfg(test)]
 mod tests;

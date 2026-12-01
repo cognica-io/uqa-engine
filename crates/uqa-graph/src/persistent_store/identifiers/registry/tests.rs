@@ -120,27 +120,26 @@ fn native_and_wire_registry_restoration_preserve_order_duplicates_and_unused_seq
 
 #[test]
 fn registry_label_watermark_overflow_precedes_all_sequence_reads() {
-    for last in [u64::from(u32::MAX), u64::MAX] {
-        let namespace = GraphIdentifierNamespace::new(None, [0; 16]);
-        let identity = [9; 16];
-        let source = Source {
-            values: [(namespace.label_key(identity).to_vec(), last)].into(),
-            ..Source::default()
-        };
-        let mut registry = GraphLabelRegistry {
-            allocation_id: identity,
-            ..GraphLabelRegistry::default()
-        };
-        let error = GraphIdentifierScope::catalog(&source, [0; 16])
-            .restore_registry("graph", &mut registry)
-            .unwrap_err();
-        assert!(
-            matches!(error, GraphStoreError::CorruptGraph(ref message) if message == "invalid label allocation watermark")
-        );
-        assert_eq!(
-            *source.reads.lock().unwrap(),
-            [namespace.label_key(identity).to_vec()]
-        );
-        assert_eq!(registry.next_label_id, 3);
-    }
+    let last = u64::MAX;
+    let namespace = GraphIdentifierNamespace::new(None, [0; 16]);
+    let identity = [9; 16];
+    let source = Source {
+        values: [(namespace.label_key(identity).to_vec(), last)].into(),
+        ..Source::default()
+    };
+    let mut registry = GraphLabelRegistry {
+        allocation_id: identity,
+        ..GraphLabelRegistry::default()
+    };
+    let error = GraphIdentifierScope::catalog(&source, [0; 16])
+        .restore_registry("graph", &mut registry)
+        .unwrap_err();
+    assert!(
+        matches!(error, GraphStoreError::CorruptGraph(ref message) if message == "invalid label allocation watermark")
+    );
+    assert_eq!(
+        *source.reads.lock().unwrap(),
+        [namespace.label_key(identity).to_vec()]
+    );
+    assert_eq!(registry.next_label_id, 3);
 }

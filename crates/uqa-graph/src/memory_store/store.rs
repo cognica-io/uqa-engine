@@ -197,13 +197,7 @@ impl MemoryGraphStore {
     }
 
     fn insert_raw_vertex_candidate(&mut self, vertex: Vertex) -> GraphStoreResult<()> {
-        let next = if vertex.vertex_id >= self.next_vertex_id {
-            vertex.vertex_id.checked_add(1).ok_or_else(|| {
-                GraphStoreError::IdExhausted("raw vertex id counter overflow".into())
-            })?
-        } else {
-            self.next_vertex_id
-        };
+        let next = self.next_vertex_id.max(vertex.vertex_id.saturating_add(1));
         let bytes = super::publication::entity_bytes(
             &vertex.label,
             &vertex.properties,
@@ -223,13 +217,7 @@ impl MemoryGraphStore {
     }
 
     fn insert_raw_edge_candidate(&mut self, edge: Edge) -> GraphStoreResult<()> {
-        let next = if edge.edge_id >= self.next_edge_id {
-            edge.edge_id.checked_add(1).ok_or_else(|| {
-                GraphStoreError::IdExhausted("raw edge id counter overflow".into())
-            })?
-        } else {
-            self.next_edge_id
-        };
+        let next = self.next_edge_id.max(edge.edge_id.saturating_add(1));
         let bytes =
             super::publication::entity_bytes(&edge.label, &edge.properties, self.edges.budget())?;
         self.edges.insert(edge.edge_id, edge, bytes, bytes)?;
@@ -299,6 +287,104 @@ impl MemoryGraphStore {
             .cloned()
             .unwrap_or_else(|| super::NativeLabels::new(self.label_registries.budget()))
             .into_mutation_budget(self.label_registries.budget())
+    }
+
+    /// Bind only this writer and its internal mutation candidates. An escaping clone resumes independent allocation when the operation releases its owner.
+    pub fn bind_sequence_reservations(
+        &mut self,
+        source: Option<std::sync::Weak<dyn super::GraphSequenceReservations>>,
+    ) {
+        self.sequence_reservations = source;
+    }
+
+    pub(super) fn reserve_sequence_position(
+        &self,
+        graph: &str,
+        sequence: super::GraphSequence<'_>,
+        minimum: u64,
+    ) -> GraphStoreResult<u64> {
+        self.sequence_reservations
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+            .map_or(Ok(minimum), |source| {
+                source.reserve(graph, sequence, minimum)
+            })
+    }
+
+    pub(crate) fn next_sequence_position(
+        &self,
+        graph: &str,
+        sequence: super::GraphSequence<'_>,
+    ) -> Option<u64> {
+        let empty;
+        let registry = if let Some(registry) = self.label_registries.get(graph) {
+            registry
+        } else {
+            empty = super::NativeLabels::new(self.label_registries.budget());
+            &empty
+        };
+        match sequence {
+            super::GraphSequence::LabelIds => Some(registry.next_label_id),
+            super::GraphSequence::EntityIds {
+                label_id,
+                name,
+                kind,
+            } => {
+                let name = if name.is_empty() {
+                    kind.default_label_name()
+                } else {
+                    name
+                };
+                (registry.label_identity(name) == Some((label_id, kind))).then(|| {
+                    registry
+                        .sequences
+                        .get(&label_id)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_add(1)
+                })
+            }
+        }
+    }
+
+    pub(crate) fn set_next_sequence_position(
+        &mut self,
+        graph: &str,
+        sequence: super::GraphSequence<'_>,
+        next: u64,
+    ) -> GraphStoreResult<()> {
+        let mut registry = self.native_registry(graph);
+        match sequence {
+            super::GraphSequence::LabelIds => registry.next_label_id = next,
+            super::GraphSequence::EntityIds { label_id, .. } => {
+                registry.sequences.insert(label_id, next - 1, 0, 0)?;
+            }
+        }
+        self.put_registry(graph, registry)
+    }
+
+    pub(super) fn allocate_entity_id(
+        &mut self,
+        graph: &str,
+        label: &str,
+        kind: LabelKind,
+    ) -> GraphStoreResult<u64> {
+        self.require_partition(graph)?;
+        let mut registry = self.native_registry(graph);
+        let label_id = registry.label_id(label, kind, |minimum| {
+            self.reserve_sequence_position(graph, super::GraphSequence::LabelIds, minimum)
+        })?;
+        let sequence = super::GraphSequence::EntityIds {
+            label_id,
+            name: label,
+            kind,
+        };
+        let number = registry.next_sequence(label_id, |minimum| {
+            self.reserve_sequence_position(graph, sequence, minimum)
+        })?;
+        let id = super::make_graphid(label_id, number)?;
+        self.put_registry(graph, registry)?;
+        Ok(id)
     }
 
     /// Install (merge) a persisted label registry for `graph`. Existing
@@ -374,7 +460,9 @@ impl MemoryGraphStore {
     ) -> GraphStoreResult<Option<u32>> {
         self.require_partition(graph)?;
         let mut candidate = self.native_registry(graph);
-        let id = candidate.register_label(label, kind)?;
+        let id = candidate.register_label(label, kind, |minimum| {
+            self.reserve_sequence_position(graph, super::GraphSequence::LabelIds, minimum)
+        })?;
         if id.is_some() {
             self.put_registry(graph, candidate)?;
         }

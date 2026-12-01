@@ -162,7 +162,7 @@ impl CatalogReadView {
             )
     }
 
-    pub fn graph_next_label_id(&self, graph: &str) -> Result<Option<u32>, SQLError> {
+    pub fn graph_next_label_id(&self, graph: &str) -> Result<Option<u64>, SQLError> {
         self.graph_read(graph)?
             .map(|store| {
                 store

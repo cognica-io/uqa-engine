@@ -41,6 +41,8 @@ mod table_metadata;
 pub(crate) use table_metadata::TableMetadataCell;
 mod table_membership;
 pub(crate) use catalog_cell::{CatalogCell, CatalogSnapshot};
+pub(crate) type MemoryGraphCatalog =
+    CatalogCell<uqa_graph::GraphCatalog, uqa_graph::CapturedGraphCatalog>;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use table_membership::CapturedTable;
 pub(crate) use table_membership::PersistentTableRegistrySnapshot;
@@ -445,7 +447,15 @@ impl DurableCatalogState {
 
     /// Restore shared immutable values in the transaction coordinator's lock order.
     pub(super) fn restore(&self, snapshot: &DurableCatalogSnapshot) {
-        self.graphs.restore(&snapshot.graphs);
+        self.restore_with_graphs(snapshot, &snapshot.graphs);
+    }
+
+    pub(super) fn restore_with_graphs(
+        &self,
+        snapshot: &DurableCatalogSnapshot,
+        graphs: &CatalogGeneration<uqa_graph::GraphCatalog>,
+    ) {
+        self.graphs.restore(graphs);
         self.models.restore(&snapshot.models);
         self.scoring_params.restore(&snapshot.scoring_params);
         self.views.restore(&snapshot.views);

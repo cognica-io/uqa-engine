@@ -7,7 +7,7 @@
 //! Cypher scalar-function evaluation.
 
 use super::{
-    agtype, domain_float_fn, exact_i64_to_f64, float_fn, is_aggregate_name, nonnegative_i64_to_u64,
+    agtype, domain_float_fn, exact_i64_to_f64, float_fn, is_aggregate_name,
     nonnegative_i64_to_usize, string_fn, trunc_f64_to_i64, unsupported_argument, usize_to_i64,
     validated_path_elements, BindingRow, CypherError, FunctionCall, GraphStore, StatementReader,
     Value,
@@ -128,8 +128,7 @@ impl<G: GraphStore> StatementReader<'_, G> {
                             "edge entity is missing a valid endpoint id".into(),
                         ));
                     };
-                    let id = nonnegative_i64_to_u64(id, "edge endpoint id")?;
-                    match self.store.get_vertex(id)? {
+                    match self.store.get_vertex(id.cast_unsigned())? {
                         Some(vertex) => Ok(agtype::vertex_to_value(&vertex)?),
                         None => Ok(Value::Null),
                     }

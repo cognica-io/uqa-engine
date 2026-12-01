@@ -414,11 +414,11 @@ fn create_graph_and_drop_graph_raise_age_errors() {
     );
     assert_eq!(
         scalar(&engine, "SELECT drop_graph('lifecycle', true)"),
-        Value::Null
+        Value::Void
     );
     assert_eq!(
         scalar(&engine, "SELECT ag_catalog.drop_graph('my.graph-2', true)"),
-        Value::Null
+        Value::Void
     );
     assert!(!engine.has_graph("lifecycle").unwrap());
 }
@@ -500,11 +500,11 @@ fn create_label_errors_follow_age(engine: &Engine) {
     }
     assert_eq!(
         scalar(engine, "SELECT create_vlabel('labels', 'Person')"),
-        Value::Null
+        Value::Void
     );
     assert_eq!(
         scalar(engine, "SELECT ag_catalog.create_elabel('labels', 'KNOWS')"),
-        Value::Null
+        Value::Void
     );
     assert_age_error(
         engine,
@@ -680,7 +680,7 @@ fn drop_label_follows_age(engine: &Engine) {
     );
     assert_eq!(
         scalar(engine, "SELECT drop_label('labels', 'City')"),
-        Value::Null
+        Value::Void
     );
     // ada, bob, and the unlabeled default-label vertex remain.
     assert_eq!(
@@ -751,7 +751,7 @@ fn alter_graph_follows_age(engine: &Engine) {
     );
     assert_eq!(
         scalar(engine, "SELECT alter_graph('labels', 'rename', 'renamed')"),
-        Value::Null
+        Value::Void
     );
     assert!(!engine.has_graph("labels").unwrap());
     assert!(engine.has_graph("renamed").unwrap());

@@ -703,7 +703,7 @@ fn existing_entity_observations_only_dirty_changed_label_allocations() {
     registry.kinds.remove("Item");
     assert!(registry.observe("Item", first, LabelKind::Vertex));
     registry.dropped_label_ids.insert(FIRST_USER_LABEL_ID);
-    assert!(registry.observe("Item", first, LabelKind::Vertex));
     assert!(!registry.observe("Item", first, LabelKind::Vertex));
+    assert!(registry.dropped_label_ids.contains(&FIRST_USER_LABEL_ID));
     assert_eq!(registry.sequences[&FIRST_USER_LABEL_ID], 11);
 }

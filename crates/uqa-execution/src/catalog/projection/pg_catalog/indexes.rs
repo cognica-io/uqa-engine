@@ -18,7 +18,8 @@ use super::super::helpers::oids::{relation_oid, split_schema_name};
 use super::super::helpers::rows::{
     bool_value, catalog_int2vector, catalog_oidvector, catalog_usize, int_value, row, str_value,
 };
-use super::table_relation_oid_from;
+use super::system_indexes;
+use uqa_sql::catalog::index::system::SystemKey;
 
 #[derive(Debug, Clone)]
 pub struct CatalogIndexRelation {
@@ -37,7 +38,12 @@ pub struct CatalogIndexRelation {
 impl CatalogIndexRelation {
     pub fn oid(&self) -> i64 {
         self.definition.catalog.as_ref().map_or_else(
-            || relation_oid(self.relkind, &self.relation.schema, &self.relation.name),
+            || {
+                SystemKey::named(&self.relation.schema, &self.relation.name).map_or_else(
+                    || relation_oid(self.relkind, &self.relation.schema, &self.relation.name),
+                    |key| key.index_oid,
+                )
+            },
             |catalog| catalog.identity.oid,
         )
     }
@@ -250,11 +256,12 @@ pub fn build_pg_index(
     request: &super::super::CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows = Vec::new();
-    for index in catalog_index_relations(catalog, resolution)? {
-        let table_cols = &catalog
-            .table(resolution, &index.table_name)?
-            .ok_or_else(|| SQLError::UnknownTable(index.table_name.clone()))?
-            .columns;
+    for index in catalog_index_relations(catalog, resolution)?
+        .iter()
+        .chain(system_indexes::indexes())
+    {
+        let table = system_indexes::index_table(index, catalog, resolution)?;
+        let table_cols = table.columns;
         let keys = index_key_ordinals(index, table_cols)?;
         let expressions = index
             .columns
@@ -278,14 +285,7 @@ pub fn build_pg_index(
         )?;
         rows.push(row([
             ("indexrelid", int_value(index.oid())),
-            (
-                "indrelid",
-                int_value(table_relation_oid_from(
-                    catalog,
-                    resolution,
-                    &index.table_name,
-                )?),
-            ),
+            ("indrelid", int_value(table.oid)),
             ("indnatts", int_value(total_count)),
             ("indnkeyatts", int_value(column_count)),
             ("indisunique", bool_value(index.definition.unique)),
@@ -310,7 +310,16 @@ pub fn build_pg_index(
                 )?,
             ),
             ("indcollation", index_collations(index, table_cols)?),
-            ("indclass", Value::Null),
+            (
+                "indclass",
+                match table.operator_classes {
+                    Some(classes) => catalog_oidvector(
+                        classes.iter().copied().map(Value::Int).collect(),
+                        "pg_index.indclass",
+                    )?,
+                    None => Value::Null,
+                },
+            ),
             ("indoption", index_options(index)?),
             (
                 "indexprs",
@@ -398,7 +407,10 @@ pub fn build_pg_indexes(
     resolution: &RelationNameResolution,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows = Vec::new();
-    for index in catalog_index_relations(catalog, resolution)? {
+    for index in catalog_index_relations(catalog, resolution)?
+        .iter()
+        .chain(system_indexes::indexes())
+    {
         let (schema, table) = split_schema_name(&index.table_name)?;
         let qualified_table = format!(
             "{}.{}",

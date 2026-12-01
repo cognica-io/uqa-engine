@@ -320,7 +320,8 @@ impl<'a> Encoder<'a> {
                 let registry = self.registry.ok_or_else(invalid)?;
                 let mut bytes = [0; 20];
                 bytes[..16].copy_from_slice(&registry.allocation_id);
-                bytes[16..].copy_from_slice(&registry.next_label_id.to_le_bytes());
+                let compact = u32::try_from(registry.next_label_id).unwrap_or(u32::MAX);
+                bytes[16..].copy_from_slice(&compact.to_le_bytes());
                 self.stage = Stage::LabelCount;
                 Piece::fixed(&bytes)
             }
@@ -328,7 +329,17 @@ impl<'a> Encoder<'a> {
                 let registry = self.registry.ok_or_else(invalid)?;
                 self.labels = Some(registry.labels.iter());
                 self.stage = Stage::Labels;
-                Piece::count(registry.labels.len())?
+                let count = Piece::count(registry.labels.len())?;
+                if u32::try_from(registry.next_label_id).is_ok() {
+                    count
+                } else {
+                    // An impossible label count introduces the extended reservation position.
+                    let mut bytes = [0; 24];
+                    bytes[..8].copy_from_slice(&u64::MAX.to_le_bytes());
+                    bytes[8..16].copy_from_slice(&registry.next_label_id.to_le_bytes());
+                    bytes[16..].copy_from_slice(count.bytes());
+                    Piece::fixed(&bytes)
+                }
             }
             Stage::Labels => {
                 let Some((name, id)) = self.labels.as_mut().and_then(Iterator::next) else {

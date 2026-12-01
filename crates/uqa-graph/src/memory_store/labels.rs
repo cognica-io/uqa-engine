@@ -25,7 +25,7 @@ pub(crate) struct NativeLabels {
     pub(super) kinds: NativeMap<String, LabelKind>,
     pub(super) sequences: NativeMap<u32, u64>,
     pub(super) dropped_label_ids: NativeSet<u32>,
-    pub(super) next_label_id: u32,
+    pub(super) next_label_id: u64,
 }
 
 impl NativeLabels {
@@ -46,7 +46,7 @@ impl NativeLabels {
             kinds: NativeMap::new(memory),
             sequences: NativeMap::new(memory),
             dropped_label_ids: NativeSet::new(memory),
-            next_label_id: FIRST_USER_LABEL_ID,
+            next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
     }
 
@@ -86,8 +86,13 @@ impl NativeLabels {
         }
     }
 
-    pub(super) fn label_id(&mut self, label: &str, kind: LabelKind) -> GraphStoreResult<u32> {
-        registry::label_id(self, label, kind)
+    pub(super) fn label_id(
+        &mut self,
+        label: &str,
+        kind: LabelKind,
+        reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
+    ) -> GraphStoreResult<u32> {
+        registry::label_id(self, label, kind, reserve)
     }
     pub(super) fn label_kind(&self, label: &str) -> Option<LabelKind> {
         registry::label_kind(self, label)
@@ -100,8 +105,9 @@ impl NativeLabels {
         &mut self,
         label: &str,
         kind: LabelKind,
+        reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
     ) -> GraphStoreResult<Option<u32>> {
-        registry::register_label(self, label, kind)
+        registry::register_label(self, label, kind, reserve)
     }
     pub(super) fn remove_label(&mut self, label: &str) -> Result<Option<u32>, MemoryError> {
         registry::remove_label(self, label)
@@ -109,8 +115,12 @@ impl NativeLabels {
     pub(super) fn labels(&self) -> Vec<GraphLabelInfo> {
         registry::labels(self)
     }
-    pub(super) fn next_sequence(&mut self, label_id: u32) -> GraphStoreResult<u64> {
-        registry::next_sequence(self, label_id)
+    pub(super) fn next_sequence(
+        &mut self,
+        label_id: u32,
+        reserve: impl FnOnce(u64) -> GraphStoreResult<u64>,
+    ) -> GraphStoreResult<u64> {
+        registry::next_sequence(self, label_id, reserve)
     }
     pub(super) fn observe(
         &mut self,
@@ -145,10 +155,10 @@ impl Registry for NativeLabels {
     fn dropped(&self, id: u32) -> bool {
         self.dropped_label_ids.contains(&id)
     }
-    fn next_label(&self) -> u32 {
+    fn next_label(&self) -> u64 {
         self.next_label_id
     }
-    fn set_next_label(&mut self, id: u32) {
+    fn set_next_label(&mut self, id: u64) {
         self.next_label_id = id;
     }
     fn user_labels(&self) -> impl Iterator<Item = (&str, u32)> {

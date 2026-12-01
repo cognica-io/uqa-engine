@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-/// Character classification and case mapping of a fixed built-in collation, as `PostgreSQL` derives them from the collation's provider and locale (`pg_locale_t`). The database default is UQA's builtin `PG_UNICODE_FAST`.
+/// Character classification and case mapping of an installed collation, as `PostgreSQL` derives them from the collation's provider and locale (`pg_locale_t`). The database default is UQA's builtin `PG_UNICODE_FAST`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinCollationCtype {
     /// `ctype_is_c`: libc `C` and `POSIX` and builtin `C` (`ucs_basic`) classify and map only ASCII letters.
@@ -15,4 +15,6 @@ pub enum BuiltinCollationCtype {
     UnicodeFull,
     /// ICU root locale `und` (`unicode`): ICU case mappings and word boundaries.
     IcuRoot,
+    /// An installed ICU language with locale-sensitive case mappings.
+    IcuLocale(&'static str),
 }

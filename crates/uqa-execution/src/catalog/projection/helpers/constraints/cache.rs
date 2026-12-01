@@ -61,6 +61,11 @@ pub(crate) fn constraint_catalog_row_by_oid<'a>(
     resolution: &RelationNameResolution,
     oid: i64,
 ) -> Result<Option<&'a ConstraintCatalogRow>, SQLError> {
+    if let Some(system) = crate::catalog::projection::pg_catalog::system_indexes::constraints()
+        .find(|constraint| constraint.catalog_oid == Some(oid))
+    {
+        return Ok(Some(system));
+    }
     let constraints = retained(catalog, resolution)?;
     Ok(constraints
         .by_oid

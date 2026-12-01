@@ -203,7 +203,7 @@ fn age_label_kind_with_control(
 
 impl AgeLabelRelation {
     pub fn includes_graphid(&self, graphid: u64) -> bool {
-        self.label.id == self.label.kind.default_label_id()
+        self.label.name == self.label.kind.default_label_name()
             || uqa_graph::graphid_label_id(graphid) == self.label.id
     }
 }

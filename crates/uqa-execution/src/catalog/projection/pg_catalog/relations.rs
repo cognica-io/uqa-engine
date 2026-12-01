@@ -363,7 +363,10 @@ pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
         ("datctype", str_value("C")),
         ("datlocale", str_value("PG_UNICODE_FAST")),
         ("daticurules", Value::Null),
-        ("datcollversion", str_value("1")),
+        (
+            "datcollversion",
+            str_value(uqa_sql::catalog::collations::BUILTIN_PROVIDER_VERSION),
+        ),
         ("datacl", database_acl_catalog_value(&security)?),
     ])])
 }

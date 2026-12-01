@@ -241,6 +241,9 @@ fn at(
     if let Some(relation) = uqa_sql::catalog::SystemRelation::at(schema, name) {
         return Ok(Some(relation.oid()));
     }
+    if let Some(key) = uqa_sql::catalog::index::system::SystemKey::named(schema, name) {
+        return Ok(Some(key.index_oid));
+    }
     let identity = identity(schema, name, control)?;
     let snapshot = catalog.snapshot();
     if let Some(table) = snapshot.tables.get(&*identity) {

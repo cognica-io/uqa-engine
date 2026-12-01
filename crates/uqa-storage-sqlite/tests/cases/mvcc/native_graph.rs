@@ -315,7 +315,11 @@ fn native_graph_replacement_and_removal_match_legacy_and_restore_savepoints() {
 fn native_graph_failed_replacement_does_not_publish_partial_entities_or_selectors() {
     let connection = ManagedConnection::open_in_memory().unwrap();
     let catalog = Catalog::open(connection.clone()).unwrap();
-    bind(&connection);
+    connection
+        .bind_native_records(VersionedSessionOptions {
+            retained_bytes: 256 << 10,
+        })
+        .unwrap();
     catalog.save_named_graph("g").unwrap();
     catalog.save_vertex(1, "kept", "{}").unwrap();
     catalog.save_graph_membership("vertex", 1, "g").unwrap();
@@ -329,9 +333,9 @@ fn native_graph_failed_replacement_does_not_publish_partial_entities_or_selector
         edges: vec![EdgeRow {
             edge_id: 10,
             source_id: 2,
-            target_id: u64::MAX,
-            label: "invalid".into(),
-            properties_json: "{}".into(),
+            target_id: 2,
+            label: "oversize".into(),
+            properties_json: format!(r#"{{"payload":"{}"}}"#, "x".repeat(1 << 20)),
         }],
         label_registry_json: String::new(),
     };
@@ -415,15 +419,29 @@ fn native_graph_mutations_select_dependencies_before_loading_unrelated_payloads(
     let catalog = Catalog::open(connection.clone()).unwrap();
     catalog.save_vertex(1, "changed", "{}").unwrap();
     assert!(!catalog.path_index_data_is_current("paths", "[]").unwrap());
-    assert!(catalog
-        .save_path_index_pairs("paths", "[]", &[(1, 1), (1, u64::MAX)])
-        .is_err());
+    let large_batch = vec![(1, 1); uqa_storage::MAX_GRAPH_ID_PAGE + 1];
+    let error = catalog
+        .save_path_index_pairs("paths", "[]", &large_batch)
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("path index batch exceeds the bounded page size"),
+        "{error}"
+    );
     assert_eq!(
         catalog
             .path_index_pairs("paths", "[]", None, 4)
             .unwrap()
             .len(),
         0
+    );
+    catalog
+        .save_path_index_pairs("paths", "[]", &[(1, 1), (1, u64::MAX)])
+        .unwrap();
+    assert_eq!(
+        catalog.path_index_pairs("paths", "[]", None, 4).unwrap(),
+        [(1, 1), (1, u64::MAX)]
     );
     catalog.clear_path_index_data("paths").unwrap();
     catalog.finish_path_index_data("paths", "g", "[]").unwrap();

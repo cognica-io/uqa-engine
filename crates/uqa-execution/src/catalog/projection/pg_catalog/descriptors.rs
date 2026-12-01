@@ -71,11 +71,23 @@ pub fn attribute_rows() -> Result<Vec<ResultRow>, SQLError> {
             rows.push(pg_attribute_row(
                 descriptor.relation.oid(),
                 catalog_ordinal(index, "catalog attribute")?,
-                &attribute_column(&name, ty, index < descriptor.required_columns),
+                &descriptor_column(descriptor, index, &name, ty),
             ));
         }
     }
     Ok(rows)
+}
+
+pub(super) fn descriptor_column(
+    descriptor: &uqa_sql::catalog::SystemCatalogDescriptor,
+    index: usize,
+    name: &str,
+    ty: uqa_sql::ColumnType,
+) -> uqa_sql::ast::ColumnDef {
+    let collation = descriptor.relation.attribute_collation(&ty);
+    let mut column = attribute_column(name, ty, index < descriptor.required_columns);
+    column.collation_oid = Some(u32::try_from(collation).expect("catalog attribute collation OID"));
+    column
 }
 
 pub fn type_rows(catalog: &CatalogReadView) -> Vec<ResultRow> {

@@ -9,13 +9,16 @@ use uqa_storage::mvcc::{
 };
 
 use super::{materialization::with, persistence::connection};
-use crate::mvcc::{native::format::initialize_in, schema};
+use crate::mvcc::{
+    native::{format::initialize_in, CURRENT_VERSION},
+    schema,
+};
 use crate::{ManagedConnection, SQLiteRecordStore};
 use uqa_storage::read_control::StorageReadControl;
 
 const PREDECESSOR: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 8), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49))";
 
-fn mapping_version(connection: &rusqlite::Connection) -> i64 {
+fn mapping_version(connection: &rusqlite::Connection) -> u32 {
     connection
         .query_row("SELECT format FROM _uqa_mvcc_native_format", [], |row| {
             row.get(0)
@@ -120,7 +123,7 @@ fn namespace_upgrade_preserves_record_history_receipts_and_watermarks() {
             aborted.allocation() + 1
         );
         with(&connection, |sqlite| {
-            assert_eq!(mapping_version(sqlite), 18);
+            assert_eq!(mapping_version(sqlite), CURRENT_VERSION);
             Ok(())
         });
     }
@@ -140,7 +143,7 @@ fn failed_namespace_upgrade_rolls_back_its_marker_and_guards() {
         let restored = initialize_in(&transaction, &control)?;
         assert_eq!(restored.identity, identity);
         assert_eq!(restored.namespace.0, identity);
-        assert_eq!(mapping_version(&transaction), 18);
+        assert_eq!(mapping_version(&transaction), CURRENT_VERSION);
         drop(transaction);
         assert_eq!(mapping_version(sqlite), 8);
         assert!(sqlite
