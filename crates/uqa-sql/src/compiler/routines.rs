@@ -132,7 +132,32 @@ fn compile_routine_config_action(
     compile_stored_config_action(setting, context)
 }
 
-pub(super) fn compile_role_setting(
+pub(super) fn compile_alter_role_setting(
+    stmt: &pg_query::protobuf::AlterRoleSetStmt,
+) -> Result<Statement> {
+    let role = stmt
+        .role
+        .as_ref()
+        .map(|role| compile_role_specification(role, "ALTER ROLE"))
+        .transpose()?;
+    let target = crate::ast::RoleSettingTarget::Role {
+        role,
+        database: (!stmt.database.is_empty()).then(|| stmt.database.clone()),
+    };
+    compile_role_setting(target, stmt.setstmt.as_ref(), "ALTER ROLE")
+}
+
+pub(super) fn compile_alter_database_setting(
+    stmt: &pg_query::protobuf::AlterDatabaseSetStmt,
+) -> Result<Statement> {
+    compile_role_setting(
+        crate::ast::RoleSettingTarget::Database(stmt.dbname.clone()),
+        stmt.setstmt.as_ref(),
+        "ALTER DATABASE",
+    )
+}
+
+fn compile_role_setting(
     target: crate::ast::RoleSettingTarget,
     setting: Option<&pg_query::protobuf::VariableSetStmt>,
     context: &str,

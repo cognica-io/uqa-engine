@@ -208,6 +208,29 @@ impl Engine {
         }
     }
 
+    fn merge_private_role_defaults(
+        &self,
+        current: &crate::DurableCatalogSnapshot,
+        snapshot: &mut crate::DurableCatalogSnapshot,
+    ) -> StorageBackendResult<()> {
+        let catalog = self.storage.catalog.as_deref();
+        snapshot.default_acls = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::security::default_acl::persistence::merge_private(
+                catalog,
+                &current.default_acls,
+                &snapshot.default_acls,
+            )?,
+        );
+        snapshot.role_settings = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::security::role_settings::persistence::merge_private(
+                catalog,
+                &current.role_settings,
+                &snapshot.role_settings,
+            )?,
+        );
+        Ok(())
+    }
+
     fn latest_catalog_snapshot_with_private_records(
         &self,
         current: &crate::DurableCatalogSnapshot,
@@ -270,20 +293,7 @@ impl Engine {
             &snapshot.roles,
             &self.temporary_schema_name(),
         )?;
-        snapshot.default_acls = crate::state::CatalogGeneration::new(
-            uqa_execution::catalog::security::default_acl::persistence::merge_private(
-                self.storage.catalog.as_deref(),
-                &current.default_acls,
-                &snapshot.default_acls,
-            )?,
-        );
-        snapshot.role_settings = crate::state::CatalogGeneration::new(
-            uqa_execution::catalog::security::role_settings::persistence::merge_private(
-                self.storage.catalog.as_deref(),
-                &current.role_settings,
-                &snapshot.role_settings,
-            )?,
-        );
+        self.merge_private_role_defaults(current, &mut snapshot)?;
         snapshot.transforms = crate::state::CatalogGeneration::new(
             uqa_execution::catalog::transforms::persistence::merge_private(
                 self.storage.catalog.as_deref(),

@@ -193,7 +193,7 @@ impl RoleSettingsContext<'_> {
                                     Some("42501" | "55P02" | "42704" | "42602")
                                 ) =>
                             {
-                                protected.push(entry)
+                                protected.push(entry);
                             }
                             Err(error) => return Err(error),
                         }

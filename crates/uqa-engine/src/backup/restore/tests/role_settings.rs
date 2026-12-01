@@ -8,6 +8,42 @@ use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
 
+#[test]
+fn restored_memory_login_applies_the_defaults_from_each_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = super::repository(&directory.path().join("repository"));
+    let source = crate::Engine::new();
+    source
+        .sql(
+            "ALTER ROLE ALL SET work_mem TO '5MB'; ALTER ROLE CURRENT_USER SET work_mem TO '8MB'",
+            &[],
+        )
+        .unwrap();
+    let full = super::capture(&source, &repository, None);
+    source
+        .sql("ALTER ROLE CURRENT_USER RESET work_mem", &[])
+        .unwrap();
+    let changed = super::capture(&source, &repository, Some(full.backup()));
+    let setting = "SELECT setting,reset_val,source FROM pg_settings WHERE name='work_mem'";
+    let existing = source.sql(setting, &[]).unwrap();
+    assert_eq!(existing.rows[0]["source"], Value::Str("default".into()));
+    drop(source);
+
+    let control = super::StorageReadControl::with_limit(32 << 20);
+    for (root, value, origin) in [(full, "8192", "user"), (changed, "5120", "global")] {
+        let mut job = super::begin(&repository, root, &control);
+        super::prepare(&mut job);
+        let restored = job.publish().unwrap();
+        let rows = restored.sql(setting, &[]).unwrap().rows;
+        assert_eq!(rows.len(), 1);
+        for (column, expected) in [("setting", value), ("reset_val", value), ("source", origin)] {
+            assert_eq!(rows[0][column], Value::Str(expected.to_owned()), "{column}");
+        }
+        drop((restored, job));
+        super::retire_ancestor(&repository, root, &control);
+    }
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]

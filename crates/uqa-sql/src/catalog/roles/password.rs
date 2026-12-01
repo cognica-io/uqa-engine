@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL role password verifiers and their catalog representation.
+//! `PostgreSQL` role password verifiers and their catalog representation.
 
 use super::{definition::RoleNotices, RoleDefinition};
 use crate::{

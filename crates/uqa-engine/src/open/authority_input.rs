@@ -72,6 +72,23 @@ impl PersistentAuthorityInput {
         Self::Begin(domains)
     }
 
+    fn begin_system_authority(
+        engine: &Engine,
+        domains: DomainRestoreState,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = SystemRelationCatalogInput::new(
+            Arc::clone(catalog),
+            engine.durable.roles.read().clone(),
+            limits,
+            engine.durable.system_relation_security.read().budget(),
+            control,
+        )?;
+        Ok(Self::System { input, domains })
+    }
+
     fn install_routines(
         engine: &Engine,
         domains: DomainRestoreState,
@@ -109,16 +126,7 @@ impl PersistentAuthorityInput {
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
         let next = match self {
-            Self::Begin(domains) => Self::System {
-                input: SystemRelationCatalogInput::new(
-                    Arc::clone(catalog),
-                    durable.roles.read().clone(),
-                    limits,
-                    durable.system_relation_security.read().budget(),
-                    control,
-                )?,
-                domains,
-            },
+            Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
             Self::System { mut input, domains } => match input.advance(1)? {
                 None => Self::System { input, domains },
                 Some(value) => {

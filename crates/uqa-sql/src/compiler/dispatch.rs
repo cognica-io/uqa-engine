@@ -22,9 +22,10 @@ use super::relations::{
     defer_create_table,
 };
 use super::routines::{
-    compile_alter_role, compile_alter_routine, compile_alter_routine_owner, compile_call,
-    compile_create_function, compile_create_role, compile_default_privileges, compile_do,
-    compile_drop_owned, compile_drop_role, compile_grant, compile_grant_role,
+    compile_alter_database_setting, compile_alter_role, compile_alter_role_setting,
+    compile_alter_routine, compile_alter_routine_owner, compile_call, compile_create_function,
+    compile_create_role, compile_default_privileges, compile_do, compile_drop_owned,
+    compile_drop_role, compile_grant, compile_grant_role,
 };
 use super::schema_moves::compile_alter_object_schema;
 use super::sequences::{compile_alter_sequence, compile_create_sequence};
@@ -266,26 +267,17 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::AlterOwnerStmt(stmt) => compile_alter_owner_statement(stmt),
         NodeEnum::GrantStmt(stmt) => compile_grant_statement(stmt),
+        other => compile_role_or_session_statement(other),
+    }
+}
+
+fn compile_role_or_session_statement(node: &NodeEnum) -> Result<Statement> {
+    match node {
         NodeEnum::GrantRoleStmt(stmt) => compile_grant_role(stmt),
         NodeEnum::CreateRoleStmt(stmt) => compile_create_role(stmt),
         NodeEnum::AlterRoleStmt(stmt) => compile_alter_role(stmt),
-        NodeEnum::AlterRoleSetStmt(stmt) => {
-            let role = stmt
-                .role
-                .as_ref()
-                .map(|role| super::routines::compile_role_specification(role, "ALTER ROLE"))
-                .transpose()?;
-            let target = crate::ast::RoleSettingTarget::Role {
-                role,
-                database: (!stmt.database.is_empty()).then(|| stmt.database.clone()),
-            };
-            super::routines::compile_role_setting(target, stmt.setstmt.as_ref(), "ALTER ROLE")
-        }
-        NodeEnum::AlterDatabaseSetStmt(stmt) => super::routines::compile_role_setting(
-            crate::ast::RoleSettingTarget::Database(stmt.dbname.clone()),
-            stmt.setstmt.as_ref(),
-            "ALTER DATABASE",
-        ),
+        NodeEnum::AlterRoleSetStmt(stmt) => compile_alter_role_setting(stmt),
+        NodeEnum::AlterDatabaseSetStmt(stmt) => compile_alter_database_setting(stmt),
         NodeEnum::DropRoleStmt(stmt) => compile_drop_role(stmt),
         NodeEnum::DropOwnedStmt(stmt) => compile_drop_owned(stmt),
         NodeEnum::AlterDefaultPrivilegesStmt(stmt) => compile_default_privileges(stmt),

@@ -38,7 +38,7 @@ fn roles() -> RoleDefinitions {
                         name: name.into(),
                         attributes: attributes.into_iter().collect(),
                         connection_limit: -1,
-                        credentials: Default::default(),
+                        credentials: crate::ast::RoleCredentialOptions::default(),
                         in_roles: Vec::new(),
                         role_members: Vec::new(),
                         admin_members: Vec::new(),

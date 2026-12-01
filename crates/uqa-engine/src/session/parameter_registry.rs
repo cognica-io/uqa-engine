@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The origin PostgreSQL reports for a setting installed at login.
+/// Source reported in `pg_settings` for a setting installed at login.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StartupSource {
     Global,

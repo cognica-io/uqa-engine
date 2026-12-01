@@ -103,6 +103,12 @@ impl<'a> Fields<'a> {
         self.scalar(value.oid.to_le_bytes());
         self.scalar(value.object_id);
     }
+    pub fn optional_role(&mut self, role: Option<RoleIdentity>) {
+        self.flag(role.is_some());
+        if let Some(role) = role {
+            self.identity(role);
+        }
+    }
     pub fn binding(&mut self, value: &'a RoleBinding) {
         let RoleBinding {
             name,
@@ -121,10 +127,7 @@ impl<'a> Fields<'a> {
             privileges,
             grant_options,
         } = value;
-        self.flag(role.is_some());
-        if let Some(role) = role {
-            self.identity(*role);
-        }
+        self.optional_role(*role);
         self.identity(*grantor);
         self.scalar([privileges.bits(), grant_options.bits()]);
     }
@@ -134,10 +137,7 @@ impl<'a> Fields<'a> {
             grantor,
             grant_option,
         } = value;
-        self.flag(role.is_some());
-        if let Some(role) = role {
-            self.identity(*role);
-        }
+        self.optional_role(*role);
         self.identity(*grantor);
         self.flag(*grant_option);
     }

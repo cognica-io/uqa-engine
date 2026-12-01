@@ -271,7 +271,7 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
-    /// Shared PostgreSQL catalogs reside in the pg_global tablespace with their indexes.
+    /// Shared `PostgreSQL` catalogs reside in the `pg_global` tablespace with their indexes.
     pub const fn is_shared_catalog(self) -> bool {
         matches!(
             self,

@@ -87,7 +87,7 @@ impl<'a> Input<'a, '_> {
                     }
                     5 => value.connection_limit = number(token)?,
                     6 if token != JsonToken::Null => {
-                        value.password = Some(parts.take(input.text(token)?))
+                        value.password = Some(parts.take(input.text(token)?));
                     }
                     7 if token != JsonToken::Null => value.valid_until = Some(number(token)?),
                     _ => (),

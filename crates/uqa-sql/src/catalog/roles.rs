@@ -39,10 +39,10 @@ pub struct RoleDefinition {
     pub name: String,
     pub attributes: OwnedSet<RoleAttribute>,
     pub connection_limit: i32,
-    /// Stored PostgreSQL password verifier; a role without a verifier cannot use password authentication.
+    /// Password verifier stored by `PostgreSQL` role DDL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
-    /// PostgreSQL timestamp-with-time-zone microseconds, including its two infinity values.
+    /// `PostgreSQL` timestamp-with-time-zone microseconds, including its two infinity values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub valid_until: Option<i64>,
 }

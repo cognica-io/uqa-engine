@@ -246,7 +246,7 @@ pub(crate) enum Base64Whitespace {
     Reject,
 }
 
-/// SQL bytea and SCRAM use the same PostgreSQL decoding rules, with different treatment of whitespace.
+/// SQL bytea and SCRAM use the same `PostgreSQL` decoding rules, with different treatment of whitespace.
 pub(crate) fn decode_base64(
     input: &str,
     whitespace: Base64Whitespace,

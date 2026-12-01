@@ -91,7 +91,7 @@ impl Catalog {
     }
     pub fn context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
-            password_settings: Default::default(),
+            password_settings: uqa_sql::catalog::roles::password::PasswordSettings::default(),
             analysis: RoleValidationContext {
                 names: self,
                 roles: self,
@@ -191,7 +191,7 @@ pub(super) fn create(name: &str) -> CreateRoleStmt {
         name: name.into(),
         attributes: uqa_core::memory::OwnedSet::from([RoleAttribute::Inherit]),
         connection_limit: -1,
-        credentials: Default::default(),
+        credentials: uqa_sql::ast::RoleCredentialOptions::default(),
         in_roles: Vec::new(),
         role_members: Vec::new(),
         admin_members: Vec::new(),

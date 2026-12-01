@@ -141,10 +141,7 @@ impl<'a> CatalogImageReader<'a> {
                     return false;
                 };
                 self.fields.scalar(key.database.to_le_bytes());
-                self.fields.flag(key.role.is_some());
-                if let Some(role) = key.role {
-                    self.fields.identity(role);
-                }
+                self.fields.optional_role(key.role);
                 self.fields.count(settings.0.len());
                 self.tail = Tail::Settings(settings.0.iter());
             }

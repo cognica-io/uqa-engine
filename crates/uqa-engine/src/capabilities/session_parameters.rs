@@ -62,8 +62,7 @@ impl SessionContext {
             self.parameters
                 .lock()
                 .startup_setting(key)
-                .map(|(value, _)| value)
-                .unwrap_or(default),
+                .map_or(default, |(value, _)| value),
         )
     }
 

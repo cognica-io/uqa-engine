@@ -38,7 +38,7 @@ impl RoleSettings {
                 match index {
                     0 => key.database = number(token)?,
                     1 if token != JsonToken::Null => {
-                        key.role = Some(input.stored_role_identity(token)?)
+                        key.role = Some(input.stored_role_identity(token)?);
                     }
                     1 => (),
                     _ => {
