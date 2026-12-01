@@ -517,6 +517,14 @@ SELECT '"C"'::regcollation AS collation_name,
        to_regcollation('pg_catalog."POSIX"')::oid AS collation_oid;
 ```
 
+`pg_catalog.pg_collation` lists installed collations with their OID, provider, encoding, locale and stored version. Use `pg_collation_actual_version(oid)` to read the provider's version for a collation.
+
+```sql execute
+SELECT collname, colllocale, collversion, pg_collation_actual_version(oid)
+FROM pg_catalog.pg_collation
+WHERE collname = 'und-x-icu';
+```
+
 `pg_collation_for(expression)` (also written `COLLATION FOR (expression)`) returns the expression's selected collation name as `text`, with identifier quoting. It observes the declared type even when the value is NULL: `pg_collation_for(NULL::text COLLATE "C")` returns `"C"`. An unknown literal or an expression with conflicting implicit collations returns NULL. A noncollatable argument raises `42804` when evaluated; explicit collation conflicts retain their analysis errors. The argument evaluates normally before the observation, preserving its effects and error ordering. The observer itself does not change database state.
 
 ```sql execute

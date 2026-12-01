@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Project collation provider declarations into PostgreSQL catalog columns.
+//! Project collation provider declarations into `pg_catalog.pg_collation` rows.
 
 use super::super::helpers::rows::{bool_value, int_value, row, str_value};
 use uqa_core::{catalog_role::RoleIdentity, Value};

@@ -12,6 +12,7 @@ use super::{
 };
 use crate::catalog::{
     context::CatalogContext,
+    projection,
     security::{
         sequence_inquiry::SequencePrivilegeReadContext, table_inquiry::TablePrivilegeContext,
     },
@@ -173,12 +174,9 @@ pub fn catalog_scalar_value(
     Some(match lower.as_ref() {
         "pg_backend_pid" => no_scalar_arguments(&lower, arguments)
             .map(|()| Value::Int(i64::from(context.session.backend_process_id()))),
-        "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments).map(|()| {
-            crate::catalog::projection::pg_my_temp_schema_value(
-                &context.catalog.catalog_read_view(),
-            )
-        }),
-        "pg_is_other_temp_schema" => crate::catalog::projection::pg_is_other_temp_schema_value(
+        "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments)
+            .map(|()| projection::pg_my_temp_schema_value(&context.catalog.catalog_read_view())),
+        "pg_is_other_temp_schema" => projection::pg_is_other_temp_schema_value(
             &context.catalog.catalog_read_view(),
             arguments,
         ),
@@ -192,55 +190,36 @@ pub fn catalog_scalar_value(
         "pg_notification_queue_usage" => no_scalar_arguments(&lower, arguments)
             .and_then(|()| context.session.notification_queue_usage())
             .map(Value::Float),
-        "pg_get_expr" => crate::catalog::projection::pg_get_expr_value(&context.catalog, arguments),
-        "pg_get_partkeydef" => {
-            crate::catalog::projection::pg_get_partkeydef_value(&context.catalog, arguments)
-        }
-        "pg_get_triggerdef" => {
-            crate::catalog::projection::pg_get_triggerdef_value(&context.catalog, arguments)
-        }
-        "pg_get_ruledef" => {
-            crate::catalog::projection::pg_get_ruledef_value(&context.catalog, arguments)
-        }
-        "pg_get_viewdef" => {
-            crate::catalog::projection::pg_get_viewdef_value(&context.catalog, arguments)
-        }
-        "format_type" => crate::catalog::projection::format_type_value(&context.catalog, arguments),
+        "pg_get_expr" => projection::pg_get_expr_value(&context.catalog, arguments),
+        "pg_get_partkeydef" => projection::pg_get_partkeydef_value(&context.catalog, arguments),
+        "pg_get_triggerdef" => projection::pg_get_triggerdef_value(&context.catalog, arguments),
+        "pg_get_ruledef" => projection::pg_get_ruledef_value(&context.catalog, arguments),
+        "pg_get_viewdef" => projection::pg_get_viewdef_value(&context.catalog, arguments),
+        "format_type" => projection::format_type_value(&context.catalog, arguments),
         "obj_description" => crate::catalog::comments::object_description(
             &context.catalog.catalog_read_view(),
             arguments,
         ),
-        "pg_describe_object" => {
-            crate::catalog::projection::pg_describe_object_value(&context.catalog, arguments)
-        }
+        "pg_describe_object" => projection::pg_describe_object_value(&context.catalog, arguments),
         "pg_get_constraintdef" => {
-            crate::catalog::projection::pg_get_constraintdef_value(&context.catalog, arguments)
+            projection::pg_get_constraintdef_value(&context.catalog, arguments)
         }
         "pg_get_function_arguments" => {
-            crate::catalog::projection::pg_get_function_arguments_value(&context.catalog, arguments)
+            projection::pg_get_function_arguments_value(&context.catalog, arguments)
         }
         "pg_get_function_identity_arguments" => {
-            crate::catalog::projection::pg_get_function_identity_arguments_value(
-                &context.catalog,
-                arguments,
-            )
+            projection::pg_get_function_identity_arguments_value(&context.catalog, arguments)
         }
         "pg_get_function_result" => {
-            crate::catalog::projection::pg_get_function_result_value(&context.catalog, arguments)
+            projection::pg_get_function_result_value(&context.catalog, arguments)
         }
-        "pg_get_functiondef" => {
-            crate::catalog::projection::pg_get_functiondef_value(&context.catalog, arguments)
-        }
+        "pg_get_functiondef" => projection::pg_get_functiondef_value(&context.catalog, arguments),
         "pg_get_function_sqlbody" => {
-            crate::catalog::projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
+            projection::pg_get_function_sqlbody_value(&context.catalog, arguments)
         }
-        "pg_get_indexdef" => {
-            crate::catalog::projection::pg_get_indexdef_value(&context.catalog, arguments)
-        }
+        "pg_get_indexdef" => projection::pg_get_indexdef_value(&context.catalog, arguments),
         "pg_get_serial_sequence" => context.sequences.pg_get_serial_sequence_value(arguments),
-        "pg_collation_actual_version" => {
-            crate::catalog::projection::pg_collation_actual_version(arguments)
-        }
+        "pg_collation_actual_version" => projection::pg_collation_actual_version(arguments),
         "pg_get_sequence_data" => context.sequences.pg_get_sequence_data_value(arguments),
         "pg_sequence_last_value" => context.sequences.pg_sequence_last_value_value(arguments),
         "pg_sequence_parameters" => context.sequences.pg_sequence_parameters_value(arguments),

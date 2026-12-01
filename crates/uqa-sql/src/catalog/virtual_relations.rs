@@ -115,106 +115,107 @@ pub struct SystemCatalogDescriptor {
     pub required_columns: usize,
 }
 
+const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgOperator,
+        row_type: 10_009,
+        array_type: 10_008,
+        required_columns: 15,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAmop,
+        row_type: 10_017,
+        array_type: 10_016,
+        required_columns: 9,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAmproc,
+        row_type: 10_019,
+        array_type: 10_018,
+        required_columns: 6,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgOpclass,
+        row_type: 10_013,
+        array_type: 10_012,
+        required_columns: 9,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgOpfamily,
+        row_type: 10_011,
+        array_type: 10_010,
+        required_columns: 5,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAm,
+        row_type: 10_015,
+        array_type: 10_014,
+        required_columns: 4,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgDefaultAcl,
+        row_type: 10_088,
+        array_type: 10_087,
+        required_columns: 5,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAggregate,
+        row_type: 10_027,
+        array_type: 10_026,
+        required_columns: 20,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgCollation,
+        row_type: 10_095,
+        array_type: 10_094,
+        required_columns: 7,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgSequence,
+        row_type: 10_105,
+        array_type: 10_104,
+        required_columns: 8,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgStatistic,
+        row_type: 10_029,
+        array_type: 10_028,
+        required_columns: 21,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgInitPrivs,
+        row_type: 10_090,
+        array_type: 10_089,
+        required_columns: 5,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgGroup,
+        row_type: 12_012,
+        array_type: 12_011,
+        required_columns: 0,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgStats,
+        row_type: 12_055,
+        array_type: 12_054,
+        required_columns: 0,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAvailableExtensions,
+        row_type: 12_083,
+        array_type: 12_082,
+        required_columns: 0,
+    },
+    SystemCatalogDescriptor {
+        relation: VirtualRelation::PgAvailableExtensionVersions,
+        row_type: 12_087,
+        array_type: 12_086,
+        required_columns: 0,
+    },
+];
+
 /// Bootstrap relations with non-null leading attributes and a named composite row type.
 pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
-    const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOperator,
-            row_type: 10_009,
-            array_type: 10_008,
-            required_columns: 15,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAmop,
-            row_type: 10_017,
-            array_type: 10_016,
-            required_columns: 9,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAmproc,
-            row_type: 10_019,
-            array_type: 10_018,
-            required_columns: 6,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOpclass,
-            row_type: 10_013,
-            array_type: 10_012,
-            required_columns: 9,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOpfamily,
-            row_type: 10_011,
-            array_type: 10_010,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAm,
-            row_type: 10_015,
-            array_type: 10_014,
-            required_columns: 4,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgDefaultAcl,
-            row_type: 10_088,
-            array_type: 10_087,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAggregate,
-            row_type: 10_027,
-            array_type: 10_026,
-            required_columns: 20,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgCollation,
-            row_type: 10_095,
-            array_type: 10_094,
-            required_columns: 7,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgSequence,
-            row_type: 10_105,
-            array_type: 10_104,
-            required_columns: 8,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgStatistic,
-            row_type: 10_029,
-            array_type: 10_028,
-            required_columns: 21,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgInitPrivs,
-            row_type: 10_090,
-            array_type: 10_089,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgGroup,
-            row_type: 12_012,
-            array_type: 12_011,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgStats,
-            row_type: 12_055,
-            array_type: 12_054,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAvailableExtensions,
-            row_type: 12_083,
-            array_type: 12_082,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAvailableExtensionVersions,
-            row_type: 12_087,
-            array_type: 12_086,
-            required_columns: 0,
-        },
-    ];
     super::foreign_relations::FOREIGN_CATALOGS
         .iter()
         .chain(SYSTEM_CATALOGS.iter())
