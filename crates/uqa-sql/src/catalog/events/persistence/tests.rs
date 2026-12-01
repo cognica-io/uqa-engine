@@ -62,6 +62,23 @@ fn stored_trigger(name: &str) -> StoredTrigger {
     }
 }
 #[test]
+fn stored_trigger_and_rule_definitions_round_trip_in_cbor_and_json() {
+    fn check<T: serde::Serialize + serde::de::DeserializeOwned>(event: &T) {
+        let json = serde_json::to_string(event).unwrap();
+        let from_json: T = serde_json::from_str(&json).unwrap();
+        assert_eq!(serde_json::to_string(&from_json).unwrap(), json);
+
+        let mut bytes = Vec::new();
+        ciborium::ser::into_writer(event, &mut bytes).unwrap();
+        let from_cbor: T = ciborium::de::from_reader(bytes.as_slice()).unwrap();
+        assert_eq!(serde_json::to_string(&from_cbor).unwrap(), json);
+    }
+
+    check(&stored_trigger("items"));
+    check(&stored_rule("items"));
+}
+
+#[test]
 fn empty_event_envelopes_preserve_legacy_defaults_and_current_json_shape() {
     let rules: StoredRuleCatalog = serde_json::from_str("{}").unwrap();
     let triggers: StoredTriggerCatalog = serde_json::from_str("{}").unwrap();
