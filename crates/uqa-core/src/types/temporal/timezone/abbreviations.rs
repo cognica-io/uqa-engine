@@ -9,7 +9,7 @@ use super::{TemporalTimeZone, Zone};
 mod catalog;
 pub use catalog::TimeZoneAbbreviations;
 
-/// The abbreviation definitions shipped with PostgreSQL for the session setting.
+/// The abbreviation definitions shipped with `PostgreSQL` for the session setting.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum TimeZoneAbbreviationSet {
     #[default]
@@ -19,7 +19,7 @@ pub enum TimeZoneAbbreviationSet {
 }
 
 impl TimeZoneAbbreviationSet {
-    /// PostgreSQL resolves these configuration file names case-sensitively.
+    /// `PostgreSQL` resolves these configuration file names case-sensitively.
     #[must_use]
     pub fn from_setting(name: &str) -> Option<Self> {
         match name {

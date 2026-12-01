@@ -74,7 +74,7 @@ pub enum ParameterKind {
         options: &'static [EnumOption],
     },
     String {
-        boot: &'static str,
+        boot: Option<&'static str>,
     },
 }
 
@@ -160,7 +160,7 @@ impl ParameterDefinition {
             ParameterKind::Enum { boot, options } => {
                 control.copy_text(super::value::enum_display(options, boot))?
             }
-            ParameterKind::String { boot } => control.copy_text(boot)?,
+            ParameterKind::String { boot } => control.copy_text(boot.unwrap_or_default())?,
         })
     }
 

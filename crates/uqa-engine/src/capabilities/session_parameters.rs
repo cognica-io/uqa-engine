@@ -29,6 +29,7 @@ pub(crate) fn engine_default(definition: &ParameterDefinition) -> Option<&'stati
     match definition.name {
         "client_encoding" | "server_encoding" => Some("UTF8"),
         "TimeZone" => Some("UTC"),
+        "timezone_abbreviations" => Some("Default"),
         "work_mem" => Some("65536"),
         _ => None,
     }
@@ -48,33 +49,46 @@ pub(crate) fn parameter_key(name: &str) -> String {
 }
 
 impl SessionContext {
+    fn read_temporal_setting<T>(
+        &self,
+        key: &str,
+        default: &str,
+        read: impl FnOnce(&str) -> T,
+    ) -> T {
+        if let Some(setting) = self.state.read().session_vars.get(key) {
+            return read(setting);
+        }
+        read(
+            self.parameters
+                .lock()
+                .client_setting(key)
+                .unwrap_or(default),
+        )
+    }
+
     /// Borrow the validated session zone without allocating a setting string for each operation.
     pub(crate) fn time_zone(&self) -> uqa_core::TemporalTimeZone {
-        let decode = |setting: &str| {
+        self.read_temporal_setting("timezone", "UTC", |setting| {
             uqa_core::TemporalTimeZone::named(setting).expect("validated session TimeZone")
-        };
-        if let Some(setting) = self.state.read().session_vars.get("timezone") {
-            return decode(setting);
-        }
-        self.parameters
-            .lock()
-            .client_setting("TimeZone")
-            .map_or_else(|| decode("UTC"), decode)
+        })
+    }
+
+    pub(crate) fn time_zone_abbreviations(&self) -> uqa_core::TimeZoneAbbreviations {
+        let set = self.read_temporal_setting("timezone_abbreviations", "Default", |setting| {
+            uqa_core::TimeZoneAbbreviationSet::from_setting(setting)
+                .expect("validated abbreviation set")
+        });
+        self.read_temporal_setting("timezone", "UTC", |name| {
+            uqa_core::TimeZoneAbbreviations::new(set, name).expect("validated session TimeZone")
+        })
     }
 
     /// Borrow the validated interval setting without allocating a SHOW result for each converted value.
     pub(crate) fn interval_style(&self) -> uqa_core::TemporalIntervalStyle {
-        let decode = |setting: &str| {
+        self.read_temporal_setting("intervalstyle", "postgres", |setting| {
             uqa_sql::semantics::parameters::intervalstyle::style(setting)
                 .expect("validated session IntervalStyle")
-        };
-        if let Some(setting) = self.state.read().session_vars.get("intervalstyle") {
-            return decode(setting);
-        }
-        self.parameters
-            .lock()
-            .client_setting("IntervalStyle")
-            .map_or_else(uqa_core::TemporalIntervalStyle::default, decode)
+        })
     }
 
     /// The setting of the ordinary parameter `name` in base units: the session's own, the client's startup setting, the engine's default or the boot value.

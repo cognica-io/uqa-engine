@@ -164,6 +164,15 @@ ORDER BY c.relname;
 
 The `pg_proc` and `information_schema.routines` surfaces expose the PostgreSQL 18 identities and exact `reg*` return aliases for `to_regprocedure(text)` (3479), `to_regtype(text)` (3493), `to_regproc(text)` (3494), `to_regclass(text)` (3495), `to_regnamespace(text)` (4086), and `to_regrole(text)` (4093), including strictness, stable volatility, parallel safety, leakproofness, and internal source names. `pg_type` and `pg_proc` additionally expose the exact PostgreSQL 18 `regrole` (4096), `_regrole` (4097), `regroleout` (4092), `regrolerecv` (4094), `regrolesend` (4095), and `regrolein` (4098) identities and type I/O metadata.
 
+`pg_catalog.pg_timezone_names` lists each installed time zone and alias with its current abbreviation, UTC offset and daylight-saving flag. `pg_catalog.pg_timezone_abbrevs` lists the abbreviations available in the session, including historical abbreviations from its `TimeZone`. Both views evaluate offsets at the beginning of the transaction.
+
+```sql
+SELECT name, abbrev, utc_offset, is_dst
+FROM pg_catalog.pg_timezone_names
+WHERE name IN ('UTC', 'Asia/Kathmandu', 'America/New_York')
+ORDER BY name;
+```
+
 [Configuration parameters](08-transactions-and-routines.md#set-and-show) follow PostgreSQL 18's definitions, contexts, units and errors, with custom placeholders, `set_config`, `SHOW ALL` and `pg_settings`. A PostgreSQL parameter the engine does not define reports `42704`, as an unknown single-part name does.
 
 `DISCARD TEMP` removes the current session's temporary tables, views, sequences, and sequence state. It is rejected after an explicit `BEGIN` and permitted inside a multi-statement simple query's implicit transaction segment, as PostgreSQL requires.

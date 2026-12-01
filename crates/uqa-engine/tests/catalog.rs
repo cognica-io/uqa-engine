@@ -108,6 +108,8 @@ mod sql_value_index;
 mod sql_views;
 #[path = "catalog/temporary_namespace_oids.rs"]
 mod temporary_namespace_oids;
+#[path = "catalog/timezones.rs"]
+mod timezones;
 
 #[path = "catalog/sql_schema_authorization.rs"]
 mod sql_schema_authorization;

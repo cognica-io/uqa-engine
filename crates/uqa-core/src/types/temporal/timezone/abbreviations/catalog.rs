@@ -91,8 +91,8 @@ impl TimeZoneAbbreviations {
                 }
             };
             rows.push(TimeZoneInfo {
-                abbreviation: name,
                 utc_offset_seconds,
+                abbreviation: name,
                 is_dst,
             });
         }
@@ -148,8 +148,8 @@ fn session_rows<'a>(
     let mut insert = |abbreviation, utc_offset_seconds, is_dst| {
         if str::bytes(abbreviation).all(|byte| byte.is_ascii_uppercase()) {
             rows.push(TimeZoneInfo {
-                abbreviation,
                 utc_offset_seconds,
+                abbreviation,
                 is_dst,
             });
         }

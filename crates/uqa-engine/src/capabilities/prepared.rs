@@ -59,6 +59,7 @@ impl Engine {
             transaction_timestamp_micros: self.session_transaction_clock_micros(),
             interval_style: Some(self.session.interval_style()),
             time_zone: Some(self.session.time_zone()),
+            abbreviations: Some(self.session.time_zone_abbreviations()),
             date_order: Some(uqa_sql::semantics::parameters::datestyle::date_order(
                 &self.session.setting("DateStyle"),
             )),

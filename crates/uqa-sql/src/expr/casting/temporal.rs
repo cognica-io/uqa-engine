@@ -59,33 +59,30 @@ impl TemporalCastTarget {
         now_micros: i64,
         control: &ProductionControl<'_>,
     ) -> Result<std::result::Result<TemporalValue, TemporalInputError>> {
-        let order = crate::expr::temporal_date_order();
-        Ok(match self {
-            Self::Date => {
-                TemporalValue::date_input_in_order_with_control(text, now_micros, order, control)?
-            }
-            Self::Time => {
-                TemporalValue::time_input_in_order_with_control(text, now_micros, order, control)?
-            }
-            Self::TimeTz => TemporalValue::time_tz_input_in_order_with_control(
-                text, now_micros, order, control,
-            )?,
-            Self::Timestamp => TemporalValue::timestamp_input_in_order_with_control(
-                text, now_micros, order, control,
-            )?,
-            Self::TimestampTz => TemporalValue::timestamp_tz_input_in_zone_with_control(
-                text,
-                now_micros,
-                order,
-                crate::expr::temporal_time_zone(),
-                control,
-            )?,
-            Self::Interval => TemporalValue::interval_input_in_style_with_control(
+        if matches!(self, Self::Interval) {
+            return Ok(TemporalValue::interval_input_in_style_with_control(
                 text,
                 crate::expr::temporal_interval_style(),
                 control,
-            )?,
-        })
+            )?);
+        }
+        let fields = crate::expr::temporal_input::with_abbreviations(|abbreviations| {
+            uqa_core::CivilTimeInput::read_with_control(
+                text,
+                crate::expr::temporal_date_order(),
+                abbreviations,
+                control,
+            )
+        })?;
+        let zone = crate::expr::temporal_time_zone();
+        Ok(fields.and_then(|fields| match self {
+            Self::Date => fields.date(now_micros, zone),
+            Self::Time => fields.time(now_micros, zone),
+            Self::TimeTz => fields.time_tz(now_micros, zone),
+            Self::Timestamp => fields.timestamp(now_micros, zone),
+            Self::TimestampTz => fields.timestamp_tz(now_micros, zone),
+            Self::Interval => unreachable!("interval input uses its own grammar"),
+        }))
     }
 }
 
@@ -97,7 +94,7 @@ pub(crate) fn text_input_is_session_independent(
     value: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<bool> {
-    let (element, _) =
+    let (element, dimensions) =
         crate::catalog::work::inline(input_type.array_shape_with_work(control, &mut ()))?;
     let element = element.without_temporal_modifiers();
     if !matches!(
@@ -111,12 +108,19 @@ pub(crate) fn text_input_is_session_independent(
     ) {
         return Ok(false);
     }
+    if !matches!(element, ColumnType::Interval) {
+        if let Value::Str(text) = source {
+            if input_uses_abbreviation(text, dimensions != 0, control)? {
+                return Ok(false);
+            }
+        }
+    }
     let reproduces = || match super::cast_value_from_with_control(source, target, None, control) {
         Ok(other) => Ok(*other == *value),
         Err(error) if error.native_resource_error().is_some() => Err(error),
         Err(_) => Ok(false),
     };
-    if matches!(element, ColumnType::TimestampTz) {
+    if matches!(element, ColumnType::TimestampTz | ColumnType::TimeTz) {
         // Explicit offsets and absolute instants reproduce in both zones.
         for offset in [0, 3_600] {
             let zone = uqa_core::TemporalTimeZone::fixed(offset).expect("valid UTC offset");
@@ -155,6 +159,35 @@ pub(crate) fn text_input_is_session_independent(
     }
     let _clock = TransactionClockScope::enter(distant_clock(transaction_timestamp_or_clock()));
     reproduces()
+}
+
+fn input_uses_abbreviation(
+    text: &str,
+    array: bool,
+    control: &ProductionControl<'_>,
+) -> Result<bool> {
+    let reads = |token: &str| -> Result<bool> {
+        let fields = crate::expr::temporal_input::with_abbreviations(|settings| {
+            uqa_core::CivilTimeInput::read_with_control(
+                token,
+                temporal_date_order(),
+                settings,
+                control,
+            )
+        })?;
+        Ok(fields.is_ok_and(|input| input.uses_abbreviation()))
+    };
+    if !array {
+        return reads(text);
+    }
+    let mut used = false;
+    super::array::parse_pg_array_literal_with_input(text, control, |element| {
+        if let Value::Str(token) = &*element {
+            used = used || reads(token)?;
+        }
+        Ok(element)
+    })?;
+    Ok(used)
 }
 
 /// A transaction clock 10,000 days and one hour, one minute and one second away from `micros`, so `now`, `today`, `tomorrow` and `yesterday` resolve to other days and `now` to another time of day.

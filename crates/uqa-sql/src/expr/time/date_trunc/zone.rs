@@ -24,7 +24,10 @@ pub(in crate::expr) fn truncate_explicit_zone(
 ) -> Result<Value> {
     control.check()?;
     let name = zone_name(name);
-    let zone = TemporalTimeZone::named_or_abbreviation(name).ok_or_else(|| unknown_zone(name))?;
+    let zone = crate::expr::temporal_input::with_abbreviations(|definitions| {
+        definitions.named_or_abbreviation(name)
+    })
+    .ok_or_else(|| unknown_zone(name))?;
     truncate(units, value, &zone, control)
 }
 

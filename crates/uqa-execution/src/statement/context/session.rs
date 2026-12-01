@@ -60,7 +60,7 @@ pub trait PreparedPlanState {
     fn prepared_parameter_types(&self, name: &str) -> Option<Vec<Option<ColumnType>>>;
     fn deallocate_prepared(&self, name: Option<&str>);
 }
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct PreparedStatements<'a> {
     pub state: &'a dyn PreparedPlanState,
     pub arguments: &'a dyn crate::query::prepared::PreparedArgumentScopes,

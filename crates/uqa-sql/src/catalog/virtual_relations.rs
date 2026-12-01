@@ -97,6 +97,8 @@ virtual_relations! {
     PgStatistic => ("pg_catalog", "pg_statistic", 2619),
     PgStats => ("pg_catalog", "pg_stats", 12053),
     PgSettings => ("pg_catalog", "pg_settings", 12104),
+    PgTimezoneAbbrevs => ("pg_catalog", "pg_timezone_abbrevs", 12122),
+    PgTimezoneNames => ("pg_catalog", "pg_timezone_names", 12126),
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
     PgDescription => ("pg_catalog", "pg_description", 2609),
@@ -217,6 +219,18 @@ impl SystemCatalogDescriptor {
             relation: VirtualRelation::PgAvailableExtensionVersions,
             row_type: 12_087,
             array_type: 12_086,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTimezoneAbbrevs,
+            row_type: 12_124,
+            array_type: 12_123,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTimezoneNames,
+            row_type: 12_128,
+            array_type: 12_127,
             required_columns: 0,
         },
     ];

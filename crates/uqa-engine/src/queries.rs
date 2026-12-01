@@ -97,6 +97,7 @@ impl Engine {
             regex_cache: Some(self.session_regex_cache()),
             temporal_input: uqa_sql::expr::TemporalInputContext {
                 time_zone: self.session.time_zone(),
+                abbreviations: self.session.time_zone_abbreviations(),
                 transaction_clock_micros: self.session_transaction_clock_micros(),
                 interval_style: self.session.interval_style(),
                 date_order: uqa_sql::semantics::parameters::datestyle::date_order(

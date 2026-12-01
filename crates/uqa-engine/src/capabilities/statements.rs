@@ -178,6 +178,10 @@ impl context::StatementExecutionInputs<StatementReadSnapshot> for Engine {
         Some(self.session.time_zone())
     }
 
+    fn temporal_abbreviations(&self) -> Option<uqa_core::TimeZoneAbbreviations> {
+        Some(self.session.time_zone_abbreviations())
+    }
+
     fn diagnostic_search_path(&self) -> Option<Vec<String>> {
         Some(self.session.state.read().search_path.to_vec())
     }

@@ -175,12 +175,11 @@ impl CivilTimeInput {
 
     /// Resolve the UTC offset of a time with time zone using its civil date.
     pub fn time_tz(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
-        let (clock, days) = match self.date {
-            Some(DatePart::Calendar(date)) => (now_micros, i64::from(calendar_days(date)?)),
-            _ => {
-                let clock = local_clock(now_micros, zone)?;
-                (clock, clock.div_euclid(MICROS_PER_DAY))
-            }
+        let (clock, days) = if let Some(DatePart::Calendar(date)) = self.date {
+            (now_micros, i64::from(calendar_days(date)?))
+        } else {
+            let clock = local_clock(now_micros, zone)?;
+            (clock, clock.div_euclid(MICROS_PER_DAY))
         };
         let micros = time_of_day(self, clock)?;
         let civil_seconds = days * 86_400 + micros.div_euclid(MICROS_PER_SECOND);

@@ -34,6 +34,14 @@ pub fn parse_setting_with_context(
     if definition.name == "TimeZone" {
         return super::timezone::parse_setting(definition, raw);
     }
+    if definition.name == "timezone_abbreviations"
+        && uqa_core::TimeZoneAbbreviationSet::from_setting(raw).is_none()
+    {
+        return Err(SQLError::Routine {
+            sqlstate: "22023".into(),
+            message: invalid_value_message(definition, raw),
+        });
+    }
     match definition.kind {
         ParameterKind::Bool { .. } => parse_bool(raw)
             .map(|value| if value { "on" } else { "off" }.to_string())
