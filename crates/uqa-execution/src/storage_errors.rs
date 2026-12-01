@@ -32,26 +32,8 @@ pub fn catalog_read_error(
 
 /// Keep cancellation, memory limits and serialization conflicts typed across storage reads, observations and mutations.
 pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> SQLError {
-    use uqa_storage::mvcc::TransactionOutcome;
-    match error.transaction_outcome() {
-        Some(TransactionOutcome::Aborted(transaction)) => {
-            return SQLError::Routine {
-                sqlstate: "25000".into(),
-                message: format!(
-                    "{action} cannot commit transaction {transaction:?}: it was already aborted"
-                ),
-            };
-        }
-        Some(TransactionOutcome::Indeterminate(transaction)) => {
-            return SQLError::Routine {
-                sqlstate: "08007".into(),
-                message: format!("transaction {transaction:?} requires commit resolution: {error}"),
-            };
-        }
-        Some(TransactionOutcome::Committed(_)) => {
-            return SQLError::Internal(format!("{action} failed after storage committed: {error}"));
-        }
-        None => {}
+    if let Some(outcome) = error.transaction_outcome() {
+        return transaction_error(action, error, outcome);
     }
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(source) = cause {
@@ -137,6 +119,29 @@ pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> 
         cause = source.source();
     }
     uqa_sql::catalog::errors::storage_error(action, error)
+}
+
+fn transaction_error(
+    action: &str,
+    error: &uqa_storage::StorageBackendError,
+    outcome: uqa_storage::mvcc::TransactionOutcome,
+) -> SQLError {
+    use uqa_storage::mvcc::TransactionOutcome;
+    match outcome {
+        TransactionOutcome::Aborted(transaction) => SQLError::Routine {
+            sqlstate: "25000".into(),
+            message: format!(
+                "{action} cannot commit transaction {transaction:?}: it was already aborted"
+            ),
+        },
+        TransactionOutcome::Indeterminate(transaction) => SQLError::Routine {
+            sqlstate: "08007".into(),
+            message: format!("transaction {transaction:?} requires commit resolution: {error}"),
+        },
+        TransactionOutcome::Committed(_) => {
+            SQLError::Internal(format!("{action} failed after storage committed: {error}"))
+        }
+    }
 }
 
 #[cfg(test)]

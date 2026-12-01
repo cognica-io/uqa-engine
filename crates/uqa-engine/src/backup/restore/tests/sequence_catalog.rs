@@ -235,3 +235,50 @@ fn age_label_reservations_keep_committed_backup_boundaries(#[case] provider: Pro
     }
     assert_eq!(control.memory().used(), 0);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn reused_vertex_label_ids_preserve_edges_in_full_and_incremental_backups(
+    #[case] provider: Provider,
+) {
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("SELECT ag_catalog.create_graph('reuse_edges'); SELECT ag_catalog.create_vlabel('reuse_edges','Old')", &[]).unwrap();
+            engine.sql("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ CREATE (a:Old), (b:Old), (a)-[r:KEPT]->(b) RETURN id(r) $$) AS (v ag_catalog.agtype)", &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT ag_catalog.drop_label('reuse_edges','Old')", &[])
+                .unwrap();
+            engine
+                .graph_with_mut("reuse_edges", |store| {
+                    let mut registry = store.label_registry("reuse_edges")?;
+                    registry.next_label_id = 65_536;
+                    store.import_label_registry("reuse_edges", &registry)
+                })
+                .unwrap()
+                .unwrap();
+            engine
+                .sql("SELECT ag_catalog.create_vlabel('reuse_edges','New')", &[])
+                .unwrap();
+            engine.sql("SELECT * FROM ag_catalog.cypher('reuse_edges',$$ CREATE (n:New) RETURN id(n) $$) AS (v ag_catalog.agtype)", &[]).unwrap();
+            let rows = engine
+                .sql("SELECT id FROM ag_catalog.ag_label WHERE name='New'", &[])
+                .unwrap()
+                .rows;
+            assert_eq!(rows[0]["id"], Value::Int(3));
+        },
+        |engine| {
+            engine.sql("SELECT id::text AS edge, start_id::text AS source, end_id::text AS target FROM reuse_edges.\"KEPT\"", &[]).unwrap().rows
+        },
+    );
+    assert_eq!(before, after);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0]["edge"], Value::Str("1125899906842625".into()));
+    assert_eq!(after[0]["source"], Value::Str("844424930131969".into()));
+    assert_eq!(after[0]["target"], Value::Str("844424930131970".into()));
+}

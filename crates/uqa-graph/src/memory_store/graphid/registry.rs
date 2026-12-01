@@ -233,7 +233,8 @@ pub(in crate::memory_store) fn observe<R: Registry>(
             changed = true;
         }
     }
-    if label_id >= FIRST_USER_LABEL_ID || !user_label {
+    // Reusing a user label ID leaves edges of the old label pointing to its former vertices. Keep that history even after observing a vertex of the new label.
+    if !user_label && label_id == kind.default_label_id() {
         changed |= registry.erase_dropped(label_id)?;
     }
     let sequence = graphid_sequence(id);
