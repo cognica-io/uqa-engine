@@ -61,7 +61,7 @@ impl<'a> Input<'a, '_> {
             password: None,
             valid_until: None,
         };
-        self.fields(
+        self.fields_with_defaults(
             first,
             &[
                 "oid",
@@ -73,6 +73,7 @@ impl<'a> Input<'a, '_> {
                 "password",
                 "valid_until",
             ],
+            57,
             57,
             |input, field, token| {
                 match field {
