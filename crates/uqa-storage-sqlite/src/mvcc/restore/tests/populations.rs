@@ -87,11 +87,11 @@ fn interrupted_native_population_upgrade_preserves_restore_intent_and_original_h
     let connection = restored(&path, mode, backup.request, &control).unwrap();
     verify(&connection, &backup, true);
     connection.record_connection().with(|sqlite| {
-        let (format, limit, pending): (i64, i64, Option<Vec<u8>>) = sqlite.query_row(
+        let (format, limit, pending): (u32, i64, Option<Vec<u8>>) = sqlite.query_row(
             "SELECT n.format, m.receipt_limit, m.restore_target FROM _uqa_mvcc_native_format n CROSS JOIN _uqa_mvcc_metadata m", [],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
-        assert_eq!((format, limit, pending), (18, 123, None));
+        assert_eq!((format, limit, pending), (crate::mvcc::native::CURRENT_VERSION, 123, None));
         Ok(())
     }).unwrap();
     drop(connection);

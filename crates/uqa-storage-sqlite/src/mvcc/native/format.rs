@@ -57,7 +57,7 @@ const FORMAT_SEVENTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton 
 
 const FORMAT_EIGHTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 18), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
 
-pub(super) const CURRENT_VERSION: u32 = 19;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = 19;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
