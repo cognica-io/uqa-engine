@@ -16,9 +16,10 @@ mod recovery;
 mod shell;
 
 const SEED: &str = "CREATE TABLE items(id INT PRIMARY KEY, note TEXT); INSERT INTO items VALUES (1, 'old'), (2, 'untouched'), (3, 'deleted'); CREATE INDEX items_before ON items(note);";
-const CHANGE: &str = "UPDATE items SET note = 'latest' WHERE id = 1; DELETE FROM items WHERE id = 3; INSERT INTO items VALUES (4, 'new'); DROP INDEX items_before; CREATE INDEX items_after ON items(id);";
+const CHANGE: &str = "UPDATE items SET note = 'latest' WHERE id = 1; DELETE FROM items WHERE id = 3; INSERT INTO items VALUES (4, 'new'); DROP INDEX items_before; CREATE UNIQUE INDEX items_after ON items(note);";
 const ROWS: &str = "SELECT id, note FROM items ORDER BY id;";
 const INDEXES: &str = "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam WHERE i.indrelid='items'::regclass::oid AND a.amname='btree' ORDER BY c.relname;";
+const INDEX_ENTRIES: &str = "WITH attempted AS (INSERT INTO items VALUES (6, 'new') ON CONFLICT (note) DO NOTHING RETURNING id) SELECT (SELECT count(*) FROM attempted), (SELECT note FROM items WHERE id=4);";
 const RESTORED_INDEXES: &str = "items_after\nitems_pkey\n";
 const WRITE: &str = "INSERT INTO items VALUES (5, 'later');";
 const SNAPSHOT: &str = "1\tlatest\n2\tuntouched\n4\tnew\n";
@@ -137,6 +138,7 @@ fn persistent_incremental(provider: &str) {
     success(cli.backup(&[], &restore));
     assert_eq!(cli.sql(&restored, ROWS), SNAPSHOT);
     assert_eq!(cli.sql(&restored, INDEXES), RESTORED_INDEXES);
+    assert_eq!(cli.sql(&restored, INDEX_ENTRIES), "0\tnew\n");
     cli.sql(&restored, WRITE);
     assert!(!cli.backup(&[], &restore).status.success());
     assert_eq!(cli.sql(&restored, ROWS), WRITTEN);

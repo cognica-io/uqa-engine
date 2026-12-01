@@ -5,8 +5,8 @@
 //
 
 use super::{
-    is_id, retire_parent, success, Cli, CHANGE, INDEXES, RESTORED_INDEXES, ROWS, SEED, SNAPSHOT,
-    WRITE, WRITTEN,
+    is_id, retire_parent, success, Cli, CHANGE, INDEXES, INDEX_ENTRIES, RESTORED_INDEXES, ROWS,
+    SEED, SNAPSHOT, WRITE, WRITTEN,
 };
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio};
@@ -91,6 +91,7 @@ fn piped_shell_restores_standalone_memory_images_and_keeps_writes_in_a_new_captu
     restored.execute(&format!("\\set ON_ERROR_STOP on\n\\pset format unaligned\n\\t on\n\\backup restore 'memory archive' {incremental} :memory:"));
     assert_eq!(restored.execute(ROWS), SNAPSHOT.replace('\t', "|"));
     assert_eq!(restored.execute(INDEXES), RESTORED_INDEXES);
+    assert_eq!(restored.execute(INDEX_ENTRIES), "0|new\n");
     restored.execute(WRITE);
     let after_write = restored.capture("\\backup create 'later archive'");
     assert!(restored.finish().success());
