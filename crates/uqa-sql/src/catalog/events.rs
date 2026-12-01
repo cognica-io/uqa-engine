@@ -98,6 +98,10 @@ fn deserialize_create_trigger<'de, D>(deserializer: D) -> Result<CreateTrigger, 
 where
     D: serde::Deserializer<'de>,
 {
+    // The AFTER queue stores the same definition as a structured CBOR value.
+    if !deserializer.is_human_readable() {
+        return CreateTrigger::deserialize(deserializer);
+    }
     let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
     CreateTrigger::from_stored_json_uncontrolled(raw.get()).map_err(serde::de::Error::custom)
 }
@@ -106,6 +110,9 @@ fn deserialize_create_rule<'de, D>(deserializer: D) -> Result<CreateRule, D::Err
 where
     D: serde::Deserializer<'de>,
 {
+    if !deserializer.is_human_readable() {
+        return CreateRule::deserialize(deserializer);
+    }
     let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
     CreateRule::from_stored_json_uncontrolled(raw.get()).map_err(serde::de::Error::custom)
 }

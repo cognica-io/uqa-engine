@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Restored replay of queued `AFTER` row triggers, including deferred triggers and foreign-key cascades, for both in-memory and spilled events.
 - `ANALYZE` and planner statistics now match PostgreSQL 18 for exact on-disk datum average widths under active `ProductionControl` memory and cancellation limits, Haas-Stokes `stadistinct` estimates, MCV significance pruning on partial samples, MCV-excluded residual histograms with `nvals - 1` ranks, `xid` MCV equality operator `352` without scalar histograms, ordinary inheritance local-plus-inherited populations, preserved distributions and selectivity (`non_null_fraction`, `IS NULL`/`IS NOT NULL`, and entropy) after empty-sample `ANALYZE`, and descendant `ACCESS SHARE` lock retries across concurrent renames.
 - Native SQLite bulk inserts and `COPY FROM` on primary or unique B-tree keys seek matching private entries across batches in the same transaction, including when private records spill to disk.
 - Cypher decodes AGE string escapes and evaluates `=~` with PostgreSQL advanced regular expressions under the `C` collation. Invalid escapes, patterns and operands preserve their SQL diagnostics.

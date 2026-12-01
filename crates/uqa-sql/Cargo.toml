@@ -45,6 +45,7 @@ cc = "1.2.61"
 cmake = "0.1.58"
 
 [dev-dependencies]
+ciborium = { workspace = true }
 serde_json = { workspace = true }
 allocation-counter = "=0.8.1"
 proptest = { workspace = true }
