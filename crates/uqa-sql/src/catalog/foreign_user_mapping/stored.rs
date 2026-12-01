@@ -53,7 +53,7 @@ impl UserMappings {
                         };
                     }
                     1 if token != JsonToken::Null => {
-                        key.role = Some(input.stored_role_identity(token)?)
+                        key.role = Some(input.stored_role_identity(token)?);
                     }
                     1 => (),
                     2 => mapping.oid = number(token)?,

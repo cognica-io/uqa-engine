@@ -153,8 +153,8 @@ macro_rules! projected_read_field {
     };
 }
 macro_rules! projected_expected {
-    ($ty:ident) => {
-        concat!("struct ", stringify!($ty))
+    ($ty:ident $(as $wire:literal)?) => {
+        concat!("struct ", projected_wire_name!($ty $(as $wire)?))
     };
     ($ty:ident::$variant:ident) => {
         concat!(
@@ -208,7 +208,7 @@ macro_rules! projected_has_flatten {
     };
 }
 macro_rules! projected_fields {
-    ($input:ident, $work:ident, $make:ident $(::$variant:ident)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {{
+    ($input:ident, $work:ident, $make:ident $(::$variant:ident)? $(as $wire:literal)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {{
         fn read_fields<'i, 'a>(
             input: crate::ast::query_input::projected::Input<'i>, work: &'a mut crate::ast::query_input::projected::Work<'i>,
         ) -> crate::ast::query_input::projected::Result<crate::ast::query_input::projected::Read<'a, $make>> {
@@ -224,7 +224,7 @@ macro_rules! projected_fields {
                         sequence | (u64::from(sequence_required) << index),
                     ),
                 );
-                let mut cursor = p::Fields::new(input, NAMES, [map, sequence], projected_expected!($make $(::$variant)?), projected_has_flatten!($($flat_field)?), work).await?;
+                let mut cursor = p::Fields::new(input, NAMES, [map, sequence], projected_expected!($make $(::$variant)? $(as $wire)?), projected_has_flatten!($($flat_field)?), work).await?;
                 while let Some((index, value)) = cursor.next(work).await? {
                     let Some(index) = index else { projected_unknown!(input, work, cursor, value, NAMES $(, $unknown)? $(, flatten(flattened, $flat_field))?); };
                     let child = input.child(value);
@@ -296,12 +296,12 @@ macro_rules! projected_variant {
 }
 
 macro_rules! projected_struct {
-    ($ty:ident { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {
+    ($ty:ident $(as $wire:literal)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })? $(flatten($flat_field:ident, $keys:expr, $reader:path))? $(unknown($unknown:ident))?) => {
         impl crate::ast::query_input::projected::Projected for $ty {
             fn read_value<'i, 'a>(
                 input: crate::ast::query_input::projected::Input<'i>, work: &'a mut crate::ast::query_input::projected::Work<'i>,
             ) -> crate::ast::query_input::projected::Result<crate::ast::query_input::projected::Read<'a, Self>> {
-                projected_fields!(input, work, $ty { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })? $(flatten($flat_field, $keys, $reader))? $(unknown($unknown))?)
+                projected_fields!(input, work, $ty $(as $wire)? { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })? $(flatten($flat_field, $keys, $reader))? $(unknown($unknown))?)
             }
         }
     };
@@ -359,12 +359,15 @@ macro_rules! stored_enum {
     };
 }
 macro_rules! stored_struct {
-    ($ty:ident { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })?) => {
+    ([$($ty:ident),+] as $wire:literal $fields:tt) => {
+        $(stored_struct!($ty as $wire $fields);)+
+    };
+    ($ty:ident $(as $wire:literal)? { $($field:ident : $mode:ident $(($($argument:tt)*))?),* $(,)? } $(skip { $($skip:ident: $empty:expr),* $(,)? })?) => {
         impl Stored for $ty {
             fn read<'a>(input: &mut Input<'a, '_>, token: JsonToken<'a>, values: &Values<'_>) -> Result<Native<Self>, InputError> {
                 fields!(input, token, values, $ty { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })?)
             }
         }
-        projected_struct!($ty { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })?);
+        projected_struct!($ty $(as $wire)? { $($field: $mode $(($($argument)*))?),* } $(skip { $($skip: $empty),* })?);
     };
 }

@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// One explicit ACL entry. Each object kind supplies its PostgreSQL default when the ACL is absent.
+/// One explicit ACL entry. Each object kind supplies its `PostgreSQL` default when the ACL is absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObjectAclEntry {
     /// An explicit null means PUBLIC; a missing grantee is invalid.

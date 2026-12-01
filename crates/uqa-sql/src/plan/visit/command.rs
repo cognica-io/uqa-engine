@@ -33,14 +33,7 @@ impl CommandPlan {
     ) -> Result<(), E> {
         match self {
             Self::Insert(_) | Self::Update(_) | Self::Delete(_) | Self::Merge(_) => {
-                try_visit_ctes(self.ctes(), visit)?;
-                for expression in self.expressions() {
-                    visit(expression)?;
-                }
-                subqueries(self.query_inputs(), visit)?;
-                if let Some(source) = self.source_input() {
-                    source.try_visit_scalar_expressions(visit)?;
-                }
+                self.try_visit_dml_expressions(visit)?;
             }
             Self::CreateView { query, .. }
             | Self::CreateMaterializedView { query, .. }
@@ -130,6 +123,21 @@ impl CommandPlan {
             | Self::DropRule(_)
             | Self::DoBlock { .. }
             | Self::Empty => {}
+        }
+        Ok(())
+    }
+
+    fn try_visit_dml_expressions<'a, E>(
+        &'a self,
+        visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
+    ) -> Result<(), E> {
+        try_visit_ctes(self.ctes(), visit)?;
+        for expression in self.expressions() {
+            visit(expression)?;
+        }
+        subqueries(self.query_inputs(), visit)?;
+        if let Some(source) = self.source_input() {
+            source.try_visit_scalar_expressions(visit)?;
         }
         Ok(())
     }

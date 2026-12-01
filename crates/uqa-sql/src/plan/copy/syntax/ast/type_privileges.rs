@@ -6,18 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::GrantTypeStmt {
-    kind,
-    is_grant,
-    grant_option,
-    grant_option_only,
-    privileges,
-    names,
-    grantees,
-    grantor,
-    revoke_behavior
-});
-syntax_struct!(crate::ast::GrantForeignUsageStmt {
+syntax_struct!([crate::ast::GrantTypeStmt, crate::ast::GrantForeignUsageStmt] {
     kind,
     is_grant,
     grant_option,

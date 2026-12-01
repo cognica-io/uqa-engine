@@ -230,21 +230,6 @@ impl SystemRelation {
                 P(PgNamespace),
                 Self::PgTablespace,
             ],
-            P(VirtualRelation::PgRoles) | Self::Projected(VirtualRelation::PgShadow) => &[
-                Self::Projected(VirtualRelation::PgAuthid),
-                P(VirtualRelation::PgDbRoleSetting),
-            ],
-            P(VirtualRelation::PgUser) => &[Self::Projected(VirtualRelation::PgShadow)],
-            P(VirtualRelation::PgUserMappings) => &[
-                P(VirtualRelation::PgUserMapping),
-                P(VirtualRelation::PgForeignServer),
-                P(VirtualRelation::PgAuthid),
-                P(VirtualRelation::PgAuthid),
-            ],
-            P(VirtualRelation::PgGroup) => &[
-                Self::Projected(VirtualRelation::PgAuthid),
-                Self::Projected(VirtualRelation::PgAuthMembers),
-            ],
             P(
                 VirtualRelation::PgAvailableExtensions
                 | VirtualRelation::PgAvailableExtensionVersions,
@@ -257,6 +242,26 @@ impl SystemRelation {
             ],
             P(VirtualRelation::PgSequences) => &[Self::PgSequence, P(PgClass), P(PgNamespace)],
             Self::InformationEnabledRoles => &[Self::Projected(VirtualRelation::PgAuthid)],
+            _ => self.role_view_sources(),
+        }
+    }
+
+    const fn role_view_sources(self) -> &'static [Self] {
+        use SystemRelation::Projected as P;
+        use VirtualRelation::{
+            PgAuthMembers, PgAuthid, PgDbRoleSetting, PgForeignServer, PgGroup, PgRoles, PgShadow,
+            PgUser, PgUserMapping, PgUserMappings,
+        };
+        match self {
+            P(PgRoles | PgShadow) => &[P(PgAuthid), P(PgDbRoleSetting)],
+            P(PgUser) => &[P(PgShadow)],
+            P(PgGroup) => &[P(PgAuthid), P(PgAuthMembers)],
+            P(PgUserMappings) => &[
+                P(PgUserMapping),
+                P(PgForeignServer),
+                P(PgAuthid),
+                P(PgAuthid),
+            ],
             _ => &[],
         }
     }

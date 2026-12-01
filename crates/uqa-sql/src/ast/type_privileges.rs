@@ -25,6 +25,7 @@ pub enum TypeRevokeBehavior {
 
 /// `GRANT | REVOKE [GRANT OPTION FOR] privileges ON TYPE | DOMAIN names TO | FROM grantees [WITH GRANT OPTION] [GRANTED BY role] [CASCADE | RESTRICT]`. An empty privilege list is `ALL [PRIVILEGES]`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename = "GrantTypeStmt")] // The shared USAGE payload retains its original stored record name.
 pub struct GrantUsageStmt<K> {
     pub kind: K,
     pub is_grant: bool,

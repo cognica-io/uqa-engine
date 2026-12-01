@@ -400,7 +400,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::ForeignWrappers(_)
             | Entries::UserMappings(_)
             | Entries::ForeignServers(_)
-            | Entries::GraphOids(_) => return Ok(self.next_metadata()),
+            | Entries::GraphOids(_) => return Ok(self.next_metadata().is_some()),
         }
         Ok(true)
     }

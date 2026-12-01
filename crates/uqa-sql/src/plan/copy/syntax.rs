@@ -29,6 +29,9 @@ macro_rules! syntax_field {
 }
 
 macro_rules! syntax_struct {
+    ([$($ty:ty),+] $fields:tt) => {
+        $(syntax_struct!($ty $fields);)+
+    };
     ($ty:ty { $($field:ident $(= $stored:expr)?),* $(,)? }) => {
         impl SyntaxCopy for $ty {
             fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {

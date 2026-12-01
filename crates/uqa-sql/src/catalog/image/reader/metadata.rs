@@ -132,81 +132,60 @@ impl<'a> CatalogImageReader<'a> {
         }
     }
 
-    pub(super) fn next_metadata(&mut self) -> bool {
+    pub(super) fn next_metadata(&mut self) -> Option<()> {
         match &mut self.entries {
             Entries::FunctionBinding(entry) => {
-                let Some(binding) = entry.take() else {
-                    return false;
-                };
+                let binding = entry.take()?;
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
             }
             Entries::RoleSettings(entries) => {
-                let Some((key, settings)) = entries.next() else {
-                    return false;
-                };
+                let (key, settings) = entries.next()?;
                 self.fields.scalar(key.database.to_le_bytes());
                 self.fields.optional_role(key.role);
                 self.fields.count(settings.0.len());
                 self.tail = Tail::TextPairs(settings.0.iter());
             }
             Entries::Transforms(entries) => {
-                let Some((&key, row)) = entries.next() else {
-                    return false;
-                };
+                let (&key, row) = entries.next()?;
                 for field in row.catalog_oids(key) {
                     self.fields.scalar(field.to_le_bytes());
                 }
             }
             Entries::Composites(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.composite(key, value);
                 self.tail = Tail::Composite(value.attributes.iter());
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Ranges(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.range(key, value);
                 self.tail = Tail::Multirange(Some(&value.multirange));
                 self.column_type = Some(&value.subtype);
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Enums(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.enum_type(key, value);
                 self.tail = Tail::Enum(value.labels.iter());
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Shells(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.shell(key, value);
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::ForeignWrappers(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.foreign_wrapper(key, value);
                 self.object_acl_entries(value.usage_acl.as_deref());
                 self.tail = Tail::Wrapper(Wrapper::new(value));
             }
             Entries::UserMappings(entries) => {
-                let Some((key, row)) = entries.next() else {
-                    return false;
-                };
+                let (key, row) = entries.next()?;
                 self.fields.scalar(key.server.oid.to_le_bytes());
                 self.fields.scalar(key.server.object_id);
-                self.fields.flag(key.role.is_some());
-                if let Some(role) = key.role {
-                    self.fields.identity(role);
-                }
+                self.fields.optional_role(key.role);
                 self.fields.scalar(row.oid.to_le_bytes());
                 self.fields.scalar(row.object_id);
                 self.fields.scalar(row.revision.to_le_bytes());
@@ -214,9 +193,7 @@ impl<'a> CatalogImageReader<'a> {
                 self.tail = Tail::TextPairs(row.options.iter());
             }
             Entries::ForeignServers(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.foreign_server(key, value);
                 self.object_acl_entries(value.metadata.usage_acl.as_deref());
                 self.tail = Tail::Server {
@@ -229,9 +206,7 @@ impl<'a> CatalogImageReader<'a> {
                 };
             }
             Entries::GraphOids(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.graph(key, value);
                 self.tail = Tail::Graph(value.labels.iter());
             }
@@ -248,6 +223,6 @@ impl<'a> CatalogImageReader<'a> {
                 unreachable!("security entries are emitted by their native cursor")
             }
         }
-        true
+        Some(())
     }
 }

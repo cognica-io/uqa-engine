@@ -37,7 +37,7 @@ impl ObjectAclDefault {
         .unwrap_or_else(|impossible| match impossible {})
     }
 
-    /// Materialize the object's PostgreSQL default before its first GRANT or REVOKE.
+    /// Materialize the object's `PostgreSQL` default before its first GRANT or REVOKE.
     pub fn entries(self, owner: RoleIdentity) -> Vec<ObjectAclEntry> {
         let entry = |role| ObjectAclEntry {
             role,

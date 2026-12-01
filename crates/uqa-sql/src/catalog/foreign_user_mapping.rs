@@ -77,7 +77,7 @@ impl UserMappings {
         let mut oids = ProductionMap::new(*control);
         let mut objects = ProductionMap::new(*control);
         let mut users_and_servers = ProductionMap::new(*control);
-        for (key, row) in self.iter() {
+        for (key, row) in self {
             work.checkpoint().await?;
             control.check()?;
             // A validator can remove its original server. Only a surviving incarnation can contradict the recorded OID.
@@ -110,7 +110,7 @@ impl UserMappings {
 }
 
 impl UserMappingKey {
-    /// pg_user_mappings exposes another role's options only to a superuser. PUBLIC options follow ownership of the server.
+    /// `pg_user_mappings` exposes another role's options only to a superuser. PUBLIC options follow ownership of the server.
     pub fn options_visible(
         &self,
         server: &super::foreign_server::ForeignServerDefinition,
