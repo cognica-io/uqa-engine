@@ -148,7 +148,7 @@ impl CaseMapping {
                     mapped.write(&titlecase.titlecase_segment(
                         &text[pair[0]..pair[1]],
                         &language,
-                        Default::default(),
+                        icu_casemap::options::TitlecaseOptions::default(),
                     ))?;
                 }
             }

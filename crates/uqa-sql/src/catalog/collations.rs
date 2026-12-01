@@ -165,7 +165,7 @@ pub fn builtin_collation_name(oid: i64) -> Option<&'static str> {
     system_collation(oid).map(|collation| collation.name)
 }
 
-/// Executable ordering of the fixed deterministic built-ins. The database default is UQA's builtin `PG_UNICODE_FAST`; selecting `unicode` chooses root ICU instead.
+/// Ordering selected by a deterministic system collation. The database default uses `PG_UNICODE_FAST`. The `unicode` and `und-x-icu` identities select root ICU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinCollationOrder {
     Bytes,
@@ -184,7 +184,7 @@ pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
     })
 }
 
-/// The character semantics of a built-in collation selected by its catalog OID.
+/// Character semantics selected by an installed collation OID.
 pub fn builtin_collation_ctype(oid: u32) -> Option<BuiltinCollationCtype> {
     if let Some(fixed) = builtin_collation(i64::from(oid)) {
         return Some(fixed.ctype);
