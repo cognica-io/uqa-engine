@@ -10,7 +10,7 @@
 mod tests;
 
 use super::{
-    dependencies::{ObjectAddress, LANGUAGE_CLASS, PROCEDURE_CLASS, TYPE_CLASS},
+    dependencies::{ObjectAddress, LANGUAGE_CLASS, PROCEDURE_CLASS, TRANSFORM_CLASS, TYPE_CLASS},
     named_definitions::{
         sealed, CapturedDefinitions, DefinitionKey, DefinitionRegistry, StoredDefinition,
     },
@@ -132,6 +132,38 @@ pub struct BoundTransform {
 }
 
 impl Transforms {
+    /// Resolve a routine's stored transform type to the dependency selected in its language.
+    pub fn routine_dependency(
+        &self,
+        routine: &crate::ast::CreateFunction,
+        type_oid: u32,
+    ) -> Result<ObjectAddress, SQLError> {
+        super::languages::language_oid(&routine.language)
+            .and_then(|language| TransformKey::new(type_oid, language))
+            .and_then(|key| self.get(&key))
+            .map(|row| ObjectAddress::whole(TRANSFORM_CLASS, row.oid.get()))
+            .ok_or_else(|| {
+                SQLError::Internal(format!(
+                    "routine {} references a missing transform for type {type_oid} in language {}",
+                    routine.name, routine.language
+                ))
+            })
+    }
+
+    pub async fn validate_routine_dependencies(
+        &self,
+        routine: &crate::ast::CreateFunction,
+        control: &ProductionControl<'_>,
+        work: &mut (impl super::CatalogWork + Send),
+    ) -> Result<(), SQLError> {
+        for &type_oid in &routine.transform_type_oids {
+            control.check()?;
+            work.checkpoint().await?;
+            self.routine_dependency(routine, type_oid)?;
+        }
+        Ok(())
+    }
+
     /// Allocate an OID once on insertion. Replacement keeps that identity and replaces both directions.
     pub fn define(
         &mut self,

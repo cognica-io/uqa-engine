@@ -35,6 +35,15 @@ pub(crate) fn builtin_type_is_pseudo(oid: u32) -> bool {
             .any(|ty| ty.kind == "p" && ty.oid == oid)
 }
 
+pub(crate) fn builtin_accepts_transform(
+    oid: u32,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, uqa_sql::SQLError> {
+    Ok(builtin_type_oid_in_use(i64::from(oid))
+        && !builtin_type_is_pseudo(oid)
+        && uqa_sql::catalog::system_catalog_domain_with_control(oid, control)?.is_none())
+}
+
 #[cfg(test)]
 thread_local! {
     pub(crate) static TYPE_PROJECTION_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };

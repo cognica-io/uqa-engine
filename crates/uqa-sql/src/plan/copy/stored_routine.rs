@@ -314,6 +314,7 @@ impl StoredRoutineDefinition {
             || original.config.len() > Window::STEPS
             || original.config_actions.len() > Window::STEPS
             || original.attribute_clauses.transform_types.len() > Window::STEPS
+            || original.transform_type_oids.len() > Window::STEPS
             || matches!(&original.body, FunctionBody::Statements(fields) if fields.len() > Window::STEPS);
         (self.original.depth.max(1), self.original.wide || wide)
     }

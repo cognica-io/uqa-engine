@@ -20,7 +20,7 @@ macro_rules! function_fields {
             owner: custom(read_owner), parallel: defaulted, support: default(None),
             cost: custom(read_estimate), rows: custom(read_estimate), config: defaulted,
             config_actions: defaulted, attribute_clauses: defaulted,
-            execute_acl: default(None)
+            transform_type_oids: defaulted, execute_acl: default(None)
         } }
     };
 }

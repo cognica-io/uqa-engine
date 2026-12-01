@@ -39,6 +39,7 @@ pub struct TypeReferenceInput<'a> {
 
 struct Claim<'a> {
     kind: Option<UserTypeKind>,
+    defined: bool,
     array: u32,
     relation: u32,
     domain: Option<&'a StoredDomain>,
@@ -49,6 +50,7 @@ impl Claim<'_> {
     fn new(kind: Option<UserTypeKind>, array: u32) -> Self {
         Self {
             kind,
+            defined: true,
             array,
             relation: 0,
             domain: None,
@@ -133,9 +135,9 @@ impl<'a> TypeReferences<'a> {
             }
         }
         for definition in input.shells.values() {
-            result
-                .insert(definition.oid, Claim::new(None, 0), work)
-                .await?;
+            let mut shell = Claim::new(None, 0);
+            shell.defined = false;
+            result.insert(definition.oid, shell, work).await?;
         }
         for row in rows {
             cancellation.check()?;
@@ -180,6 +182,13 @@ impl<'a> TypeReferences<'a> {
 
     fn control(&self) -> ProductionControl<'a> {
         ProductionControl::new(self.memory, self.cancellation, self.cancellation)
+    }
+
+    /// A stored declaration or generated array can own a transform once it is defined. A domain can own an array type but cannot itself own a transform.
+    pub fn accepts_declared_transform(&self, oid: u32) -> bool {
+        self.claims
+            .get(&oid)
+            .is_some_and(|claim| claim.defined && claim.kind != Some(UserTypeKind::Domain))
     }
 
     pub async fn checkpoint(&self, work: &mut (impl Work + Send)) -> Result<(), SQLError> {

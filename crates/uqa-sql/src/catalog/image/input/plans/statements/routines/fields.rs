@@ -128,7 +128,7 @@ syntax_struct!(CreateFunction {
     object_id, catalog_revision, catalog_oid, name, or_replace, is_procedure, params, returns,
     return_type_reference, return_written_type, language, body, sql_body_form, creation_search_path,
     volatility, strict, owner, security, parallel, support, cost, rows, config, execute_acl
-} skip { body_origin, config_actions, attribute_clauses });
+} skip { body_origin, config_actions, attribute_clauses, transform_type_oids });
 syntax_struct!(FunctionParam {
     name,
     type_name,

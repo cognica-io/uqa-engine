@@ -122,17 +122,25 @@ pub(super) fn routine(
             ),
         ));
     }
-    current.validate_transform(&catalog, direction, type_oid)?;
+    crate::catalog::selection_work::inline(current.validate_transform(
+        &catalog,
+        direction,
+        type_oid,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+        &mut (),
+    ))?;
     guard.retain();
     Ok(SupportRoutine { oid, temporary })
 }
 
 impl RoutineTarget {
-    pub(super) fn validate_transform(
+    pub(crate) async fn validate_transform(
         &self,
         catalog: &CatalogReadView,
         direction: TransformDirection,
         type_oid: NonZeroU32,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        work: &mut (impl uqa_sql::catalog::CatalogWork + Send),
     ) -> Result<(), SQLError> {
         let mut arguments = [0; 2];
         let function = match self {
@@ -140,15 +148,27 @@ impl RoutineTarget {
                 let def = &routine.def;
                 // A second identity parameter already disqualifies the signature.
                 let mut count = 0;
-                for (slot, parameter) in arguments.iter_mut().zip(def.identity_params()) {
-                    *slot = projection::catalog_routine_type_oid(catalog, &parameter.type_name);
-                    count += 1;
+                for parameter in &def.params {
+                    control.check()?;
+                    work.checkpoint().await?;
+                    if uqa_sql::ast::CreateFunction::is_identity_param(parameter) {
+                        arguments[count] = projection::catalog_routine_type_oid_with_control(
+                            catalog,
+                            &parameter.type_name,
+                            control,
+                        )?;
+                        count += 1;
+                        if count == arguments.len() {
+                            break;
+                        }
+                    }
                 }
                 TransformFunction {
-                    return_type: projection::catalog_routine_type_oid(
+                    return_type: projection::catalog_routine_type_oid_with_control(
                         catalog,
                         result_type_name(def),
-                    ),
+                        control,
+                    )?,
                     argument_types: &arguments[..count],
                     volatile: def.volatility == FunctionVolatility::Volatile,
                     normal: !def.is_procedure,

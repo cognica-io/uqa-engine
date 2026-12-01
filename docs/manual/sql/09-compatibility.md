@@ -150,6 +150,8 @@ The virtual catalogs expose engine metadata needed by supported clients and test
 
 `pg_conversion` lists the 128 default PostgreSQL 18.4 encoding conversions. Use `pg_encoding_to_char(conforencoding)` and `pg_encoding_to_char(contoencoding)` to read the source and destination encoding names. Join `conproc` to `pg_proc.oid` to find the conversion routine, library and symbol. For the reverse lookup, `pg_char_to_encoding('UTF-8')` returns `6` and an unrecognized name returns `-1`.
 
+`pg_transform` has one row per registered combination of SQL type and procedural language. Join `trftype` to `pg_type.oid` and `trflang` to `pg_language.oid`. The `trffromsql` and `trftosql` columns identify support functions in `pg_proc`. A zero OID means that direction has no function. A fresh database has an empty transform catalog.
+
 ```sql
 SELECT c.relname, am.amname
 FROM pg_catalog.pg_class AS c

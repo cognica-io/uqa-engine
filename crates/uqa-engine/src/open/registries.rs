@@ -164,7 +164,15 @@ impl Engine {
             mode.allows_migration(),
         )
         .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        uqa_execution::catalog::range_type::validate_catalog(&self.restored_catalog_read_view())
+        let restored = self.restored_catalog_read_view();
+        uqa_execution::catalog::range_type::validate_catalog(&restored)
+            .and_then(|()| {
+                uqa_execution::catalog::image_validation::validate_transforms(
+                    &restored,
+                    restored.snapshot().definitions.transforms.budget(),
+                    &self.runtime.cancellation,
+                )
+            })
             .map_err(|error| StorageBackendError::Other(error.to_string()))
     }
 

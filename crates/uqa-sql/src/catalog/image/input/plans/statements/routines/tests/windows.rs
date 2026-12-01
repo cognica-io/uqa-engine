@@ -8,6 +8,60 @@ use super::*;
 use crate::catalog::image::tests::byte_windows::{assert_retirement, read_windowed, WINDOWS};
 
 #[test]
+fn bound_transform_types_extend_existing_routine_images_and_preserve_repetitions() {
+    let function = routine(
+        "CREATE FUNCTION f(a jsonb) RETURNS jsonb LANGUAGE SQL AS 'SELECT a'",
+        1,
+    );
+    let make_registry =
+        |function| RoutineRegistry::try_from_iter([("public.f".into(), vec![function])]).unwrap();
+    let old = encode(&make_registry(function.clone()));
+    let (old_body_tag, declaration) = old.split_last().unwrap();
+    assert_eq!(*old_body_tag, 0);
+    let mut definition = function.def.clone();
+    definition.transform_type_oids = vec![3802, 3802];
+    let bytes = encode(&make_registry(
+        SQLUserFunction::new(definition, RoutineBody::Source).shared(),
+    ));
+    let mut extended = declaration.to_vec();
+    extended.push(2);
+    extended.extend(2_u64.to_le_bytes());
+    extended.extend(3802_u32.to_le_bytes());
+    extended.extend(3802_u32.to_le_bytes());
+    extended.push(*old_body_tag);
+    assert_eq!(bytes, extended);
+
+    let memory = MemoryBudget::new(1 << 22);
+    let token = CancellationToken::new();
+    for (source, expected) in [(&old, &[][..]), (&bytes, &[3802, 3802][..])] {
+        let sync = RoutineRegistry::read_image(&mut source.as_slice(), &memory, &token).unwrap();
+        let resumed = read_windowed(
+            RoutineRegistry::image_input(&memory, &memory, &token).unwrap(),
+            source,
+            1,
+            1,
+        );
+        for decoded in [sync, resumed] {
+            assert_eq!(decoded["public.f"][0].def.transform_type_oids, expected);
+            assert_eq!(encode(&decoded), *source);
+        }
+        assert_eq!(memory.used(), 0);
+    }
+    let marker = declaration.len();
+    let mut unknown_tag = bytes.clone();
+    unknown_tag[marker] = 3;
+    let mut empty_list = bytes.clone();
+    empty_list[marker + 1..marker + 9].fill(0);
+    let mut zero_oid = bytes.clone();
+    zero_oid[marker + 9..marker + 13].fill(0);
+    let missing_body = &bytes[..bytes.len() - 1];
+    for mut damaged in [unknown_tag.as_slice(), &empty_list, &zero_oid, missing_body] {
+        assert!(RoutineRegistry::read_image(&mut damaged, &memory, &token).is_err());
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn native_routine_windows_preserve_overloads_bodies_and_destination_edits() {
     let bytes = encode(&fixture());
     for (width, steps) in WINDOWS {

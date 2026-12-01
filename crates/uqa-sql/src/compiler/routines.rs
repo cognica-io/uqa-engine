@@ -385,6 +385,7 @@ pub(super) fn compile_create_function(
         config: Vec::new(),
         config_actions,
         attribute_clauses,
+        transform_type_oids: Vec::new(),
         execute_acl: None,
     })
 }

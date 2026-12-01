@@ -2,6 +2,26 @@
   "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
   "catalog_query": "SELECT oid,trftype,trflang,trffromsql::oid,trftosql::oid FROM pg_catalog.pg_transform ORDER BY oid",
   "routine_query": "SELECT p.oid,p.proname,p.prorettype,p.proargtypes,p.provolatile,p.prokind,p.proretset FROM pg_proc p WHERE p.oid IN (SELECT trffromsql::oid FROM pg_transform UNION SELECT trftosql::oid FROM pg_transform) ORDER BY p.oid",
+  "routine_caller": {
+    "clauses": "FOR TYPE jsonb[], FOR TYPE public.nested_documents, FOR TYPE jsonb",
+    "setup": [
+      "CREATE EXTENSION plpython3u",
+      "CREATE EXTENSION jsonb_plpython3u",
+      "CREATE DOMAIN public.transform_documents AS jsonb[]",
+      "CREATE DOMAIN public.nested_documents AS public.transform_documents"
+    ],
+    "create": "CREATE FUNCTION public.transform_caller(jsonb) RETURNS jsonb LANGUAGE plpython3u TRANSFORM FOR TYPE jsonb[], FOR TYPE public.nested_documents, FOR TYPE jsonb AS 'return args[0]'",
+    "replace": "CREATE OR REPLACE FUNCTION public.transform_caller(jsonb) RETURNS jsonb LANGUAGE plpython3u AS 'return args[0]'",
+    "query": "SELECT p.protrftypes::text AS transform_types, (SELECT count(*) FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.refclassid='pg_transform'::regclass AND d.deptype='n') AS transform_dependencies FROM pg_proc p WHERE p.oid='public.transform_caller(jsonb)'::regprocedure",
+    "registered": {
+      "transform_types": "{3802,3802,3802}",
+      "transform_dependencies": 1
+    },
+    "replaced": {
+      "transform_types": null,
+      "transform_dependencies": 0
+    }
+  },
   "snapshots": [
     {"name":"empty","commands":[],"rows":[],"routines":[]},
     {"name":"registered","commands":["CREATE EXTENSION plpython3u","CREATE EXTENSION jsonb_plpython3u"],"rows":[[16426,3802,16422,16424,16425]],"routines":[["16424","jsonb_to_plpython3","2281","2281","i","f","f"],["16425","plpython3_to_jsonb","3802","2281","i","f","f"]]},

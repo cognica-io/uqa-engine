@@ -262,6 +262,9 @@ pub struct CreateFunction {
     /// The statement's attribute clauses in written order, which registration checks and consumes before persistence.
     #[serde(default, skip_serializing_if = "RoutineAttributeClauses::is_empty")]
     pub attribute_clauses: RoutineAttributeClauses,
+    /// Ordered element type OIDs selected by `TRANSFORM FOR TYPE` at registration (`pg_proc.protrftypes`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transform_type_oids: Vec<u32>,
     /// Explicit execution privileges, including the owner's revocable EXECUTE. `None` means the `PostgreSQL` default (PUBLIC and owner EXECUTE); ownership always retains implicit grant options.
     #[serde(default)]
     pub execute_acl: Option<Vec<RoutineAclEntry>>,
@@ -283,7 +286,8 @@ impl CreateFunction {
             .count()
     }
 
-    pub(crate) fn is_identity_param(param: &FunctionParam) -> bool {
+    /// An input, input/output or variadic argument contributes to the routine signature.
+    pub fn is_identity_param(param: &FunctionParam) -> bool {
         matches!(
             param.mode,
             FunctionParamMode::In | FunctionParamMode::InOut | FunctionParamMode::Variadic

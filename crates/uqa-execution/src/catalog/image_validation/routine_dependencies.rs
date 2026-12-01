@@ -76,6 +76,9 @@ pub(super) async fn validate_with_work<W: CatalogWork + Send>(
         work.checkpoint().await?;
         for routine in overloads {
             work.checkpoint().await?;
+            d.transforms
+                .validate_routine_dependencies(&routine.def, &control, work)
+                .await?;
             uqa_sql::routines::native::validate_captured_body_with_work(routine, &control, work)
                 .await?;
         }

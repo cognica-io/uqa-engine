@@ -217,7 +217,7 @@ fn validate_routine_creation(
         .is_some_and(|role| role.has(RoleAttribute::Superuser));
     analysis::validate_routine_security_attributes(def, current_user_is_superuser)?;
     let types = context.definition.compilation.analysis.types;
-    attributes::validate_transforms(types, def, &clauses)?;
+    def.transform_type_oids = attributes::bind_transform_types(types, def, &clauses)?;
     let shells = resolve_routine_type_references(&context.definition.compilation.analysis, def)?;
     attributes::validate_body_form(def, &clauses)?;
     attributes::validate_rows_applicability(def.rows, def.returns_set())?;

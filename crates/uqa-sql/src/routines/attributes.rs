@@ -13,6 +13,9 @@ use crate::ast::{
 };
 use crate::SQLError;
 
+#[cfg(test)]
+mod tests;
+
 fn definition_error(message: impl Into<String>) -> SQLError {
     SQLError::Diagnostic {
         sqlstate: "42P13".into(),
@@ -118,40 +121,64 @@ pub(super) async fn validate_routine_language_with_work(
     Ok(())
 }
 
-/// The transforms of `TRANSFORM FOR TYPE`, which `CreateFunction` looks up for the routine's language after it checks LEAKPROOF: each type must exist, and the first reports that no transform exists for its element type, since no transform exists for any type.
+/// Resolve the element type for every transform clause in written order, including repeated declarations.
+pub fn bind_transform_types(
+    catalog: &dyn RoutineTypeCatalog,
+    def: &CreateFunction,
+    clauses: &RoutineAttributeClauses,
+) -> Result<Vec<u32>, SQLError> {
+    use crate::catalog::{
+        languages::language_oid, transforms::TransformKey, type_metadata::pg_type_oid,
+    };
+    clauses
+        .transform_types
+        .iter()
+        .map(|transform| {
+            let ty = catalog
+                .resolve_catalog_column_type(&transform.type_name)
+                .ok_or_else(|| {
+                    routine_error(
+                        "42704",
+                        format!("type \"{}\" does not exist", transform.written),
+                    )
+                })?;
+            // get_base_element_type resolves nested domains over arrays; a scalar domain retains its own OID.
+            let mut base = &ty;
+            while let ColumnType::Domain { base: next, .. } = base {
+                base = next;
+            }
+            let element = match base {
+                ColumnType::Array(element) => element.as_ref(),
+                _ => &ty,
+            };
+            let oid = u32::try_from(pg_type_oid(element))
+                .map_err(|_| SQLError::Internal("invalid transform type OID".into()))?;
+            if language_oid(&def.language)
+                .and_then(|language| TransformKey::new(oid, language))
+                .and_then(|key| catalog.transform_oid(key))
+                .is_none()
+            {
+                return Err(routine_error(
+                    "42704",
+                    format!(
+                        "transform for type {} language \"{}\" does not exist",
+                        catalog.format_type(element)?,
+                        def.language
+                    ),
+                ));
+            }
+            Ok(oid)
+        })
+        .collect()
+}
+
+/// Validate a routine's transform list against the current catalog.
 pub fn validate_transforms(
     catalog: &dyn RoutineTypeCatalog,
     def: &CreateFunction,
     clauses: &RoutineAttributeClauses,
 ) -> Result<(), SQLError> {
-    let Some(transform) = clauses.transform_types.first() else {
-        return Ok(());
-    };
-    let ty = catalog
-        .resolve_catalog_column_type(&transform.type_name)
-        .ok_or_else(|| {
-            routine_error(
-                "42704",
-                format!("type \"{}\" does not exist", transform.written),
-            )
-        })?;
-    // `get_base_element_type`: an array, or a domain over one, names its element type.
-    let element = match &ty {
-        ColumnType::Array(element) => element.as_ref(),
-        ColumnType::Domain { base, .. } => match base.as_ref() {
-            ColumnType::Array(element) => element.as_ref(),
-            _ => &ty,
-        },
-        _ => &ty,
-    };
-    Err(routine_error(
-        "42704",
-        format!(
-            "transform for type {} language \"{}\" does not exist",
-            catalog.format_type(element)?,
-            def.language
-        ),
-    ))
+    bind_transform_types(catalog, def, clauses).map(drop)
 }
 
 /// The body `interpret_AS_clause` accepts: exactly one of an AS body and a SQL-standard body, a SQL-standard body only for SQL, and one AS item for the languages here.

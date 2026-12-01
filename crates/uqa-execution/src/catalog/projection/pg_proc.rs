@@ -447,7 +447,20 @@ pub(super) fn build_requested_pg_proc(
             ("proargmodes", arg_modes),
             ("proargnames", arg_names),
             ("proargdefaults", argument_defaults),
-            ("protrftypes", Value::Null),
+            (
+                "protrftypes",
+                if def.transform_type_oids.is_empty() {
+                    Value::Null
+                } else {
+                    catalog_array(
+                        def.transform_type_oids
+                            .iter()
+                            .map(|&oid| int_value(i64::from(oid)))
+                            .collect(),
+                        "pg_proc.protrftypes",
+                    )?
+                },
+            ),
             ("prosrc", str_value(source)),
             ("probin", Value::Null),
             ("prosqlbody", Value::Null),

@@ -56,6 +56,7 @@ enum Scheduled {
     Authority,
     Foreign,
     Types,
+    Transforms,
     PlanRelations,
     Hierarchies,
     Sequences,
@@ -71,6 +72,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Authority),
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
+    Predicate::Scheduled(Scheduled::Transforms),
     Predicate::Scheduled(Scheduled::PlanRelations),
     Predicate::Binding(Binding::Expressions),
     Predicate::Declarations,
@@ -297,6 +299,7 @@ impl Scheduled {
         match self {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
+            Self::Transforms => !snapshot.definitions.transforms.is_empty(),
             Self::PlanRelations => {
                 let definitions = &snapshot.definitions;
                 !definitions.views.is_empty()
@@ -367,6 +370,9 @@ impl Scheduled {
             Self::Types => {
                 reader!(input => super::type_dependencies::from_input(catalog.snapshot(), &original, input))
             }
+            Self::Transforms => {
+                reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
+            }
             Self::PlanRelations => {
                 reader!(input => super::plan_dependencies::validate_with_work(
                     &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
@@ -412,6 +418,9 @@ impl Scheduled {
             Self::Names => validate_name_uniqueness(catalog.snapshot(), memory, cancellation),
             Self::Authority => validate_authority(catalog.snapshot(), memory, cancellation),
             Self::Types => validate_types(catalog.snapshot(), memory, cancellation),
+            Self::Transforms => crate::catalog::selection_work::inline(
+                super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
+            ),
             Self::PlanRelations => validate_plan_relations(
                 catalog,
                 &ProductionControl::new(memory, cancellation, cancellation),
