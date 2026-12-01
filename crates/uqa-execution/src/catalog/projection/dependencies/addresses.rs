@@ -71,6 +71,7 @@ pub enum CatalogObject {
         name: String,
     },
     Schema(String),
+    Transform(uqa_sql::catalog::transforms::TransformKey),
     DefaultAcl(uqa_sql::catalog::security::default_acl::DefaultAclKey),
     ForeignServer {
         name: String,
@@ -143,6 +144,11 @@ impl CatalogObjects {
             PROCEDURE_CLASS => self
                 .routine_object_id(address.object_id)
                 .map(|object_id| CatalogObject::Routine { object_id }),
+            uqa_sql::catalog::dependencies::TRANSFORM_CLASS => self
+                .transforms
+                .get(&address.object_id)
+                .copied()
+                .map(CatalogObject::Transform),
             uqa_sql::catalog::dependencies::DEFAULT_ACL_CLASS => self
                 .default_acls
                 .get(&address.object_id)

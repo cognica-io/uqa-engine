@@ -52,6 +52,7 @@ mod sequence;
 mod sequence_declaration;
 pub(crate) mod stored_input;
 mod table_alteration;
+mod transforms;
 mod type_lifecycle;
 mod type_privileges;
 mod types;
@@ -96,6 +97,7 @@ pub use routines::*;
 pub use sequence::*;
 pub use sequence_declaration::{SequenceDeclaration, SequenceOptionValue};
 pub use table_alteration::*;
+pub use transforms::*;
 pub use type_lifecycle::*;
 pub use type_privileges::*;
 pub use types::*;
@@ -737,6 +739,8 @@ pub enum Statement {
     },
     /// Empty input retained by host preparation. Ordinary batch parsing returns no statements for this input.
     Empty,
+    CreateTransform(CreateTransform),
+    DropTransform(DropTransform),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

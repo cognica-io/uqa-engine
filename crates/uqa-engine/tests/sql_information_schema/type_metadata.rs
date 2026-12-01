@@ -19,6 +19,7 @@ fn cast_conversion_and_transform_catalogs_match_postgresql(#[case] provider: usi
         include_str!("../../../../tests/parity/pg18/cast_catalog_oracle.expected.json"),
         include_str!("../../../../tests/parity/pg18/encoding_conversion_oracle.expected.json"),
         include_str!("../../../../tests/parity/pg18/transform_catalog_oracle.expected.json"),
+        include_str!("../../../../tests/parity/pg18/transform_ddl_oracle.expected.json"),
     ] {
         crate::pg18_oracle::verify(&engine, transcript);
     }

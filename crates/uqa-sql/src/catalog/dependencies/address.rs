@@ -29,6 +29,8 @@ pub const CONSTRAINT_CLASS: u32 = 2606;
 pub const ATTRIBUTE_DEFAULT_CLASS: u32 = 2604;
 /// `pg_rewrite`.
 pub const REWRITE_CLASS: u32 = 2618;
+/// `pg_transform`.
+pub const TRANSFORM_CLASS: u32 = 3576;
 /// `pg_trigger`.
 pub const TRIGGER_CLASS: u32 = 2620;
 /// `pg_namespace`.

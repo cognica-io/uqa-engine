@@ -268,11 +268,11 @@ fn project_pg_metadata_rows(
 mod ag_catalog;
 pub(crate) use ag_catalog::named_label_relation_oid;
 mod builtin_routines;
-pub(crate) use builtin_routines::native_foreign_handlers;
 pub(crate) use builtin_routines::PG18_BUILTIN_ROUTINE_GROUPS;
 pub use builtin_routines::{
     builtin_routine_identities, builtin_routine_identity, BuiltinRoutineIdentity,
 };
+pub(crate) use builtin_routines::{native_foreign_handlers, BuiltinRoutineCatalogEntry};
 pub use regtypes::{catalog_routine_type_oid, catalog_routine_type_oid_with_control};
 mod cursors;
 mod dependencies;
@@ -603,7 +603,7 @@ pub use helpers::views::view_columns_for;
 pub(crate) use pg_catalog::legacy_index_relations;
 pub use pg_catalog::pg_get_constraintdef_value;
 
-pub(crate) use pg_catalog::CatalogIndexRelation;
+pub(crate) use pg_catalog::{builtin_type_is_pseudo, CatalogIndexRelation};
 
 pub(crate) use pg_catalog::visit_domain_constraint_tuples;
 

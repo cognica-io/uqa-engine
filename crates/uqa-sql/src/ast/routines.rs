@@ -403,3 +403,12 @@ pub struct DropFunctionStmt {
     pub cascade: bool,
     pub items: Vec<DropFunctionItem>,
 }
+
+/// An optional argument list distinguishes an exact signature from a unique routine name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutineTarget {
+    pub name: String,
+    pub arg_types: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arg_type_references: Vec<Option<RoutineColumnTypeReference>>,
+}

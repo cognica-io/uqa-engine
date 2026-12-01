@@ -63,8 +63,8 @@ pub use roles::{
 };
 pub use sequences::build_pg_sequences;
 pub use types::build_pg_range_with_catalog;
-pub(crate) use types::build_requested_pg_type;
 pub use types::{build_pg_enum, build_pg_type_without_defaults};
+pub(crate) use types::{build_requested_pg_type, builtin_type_is_pseudo};
 pub(super) use types::{builtin_type_identity_by_name, builtin_type_oid_in_use};
 pub use uqa_sql::catalog::access_methods::index_access_method_oid;
 

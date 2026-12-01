@@ -20,28 +20,36 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     &self.context.schemas.inputs.domain_creation_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::AlterDomain(statement) => {
                 crate::schema::domains::alteration::alter_domain(
                     &self.context.schemas.inputs.domain_alter_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
+            }
+            CommandPlan::CreateTransform(statement) => {
+                self.context
+                    .schemas
+                    .transforms
+                    .with_transform_write(Box::new(|context| context.create(statement)))?;
+            }
+            CommandPlan::DropTransform(statement) => {
+                self.context
+                    .schemas
+                    .transforms
+                    .with_transform_write(Box::new(|context| context.drop(statement)))?;
             }
             CommandPlan::CreateRange(statement) => {
                 crate::schema::ranges::create_range(
                     &self.context.schemas.inputs.range_creation_context(),
                     statement,
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::CreateEnum(statement) => {
                 crate::schema::enums::create_enum(
                     &self.context.schemas.inputs.enum_type_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::CommentType(statement) => {
                 crate::schema::types::comments::comment(
@@ -50,28 +58,24 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     &statement.name,
                     statement.description.as_deref(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::CreateShellType(name) => {
                 crate::schema::shell_types::create_shell(
                     &self.context.schemas.inputs.shell_type_context(),
                     name,
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::CreateCompositeType(statement) => {
                 crate::schema::composites::create_composite_type(
                     &self.context.schemas.inputs.composite_type_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::AlterEnum(statement) => {
                 crate::schema::enums::alter_enum(
                     &self.context.schemas.inputs.enum_type_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::AlterTypeObject(statement) => {
                 if let uqa_sql::ast::AlterTypeObjectAction::RenameAttribute { from, to } =
@@ -94,18 +98,19 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     &self.context.schemas.inputs.type_lifecycle_context(),
                     statement.clone(),
                 )?;
-                Ok(SQLResult::empty())
             }
             CommandPlan::GrantType(statement) => {
                 crate::schema::types::grant_type(
                     &self.context.schemas.inputs.type_lifecycle_context(),
                     statement,
                 )?;
-                Ok(SQLResult::empty())
             }
-            _ => Err(SQLError::Internal(
-                "non-type command reached type execution".into(),
-            )),
+            _ => {
+                return Err(SQLError::Internal(
+                    "non-type command reached type execution".into(),
+                ))
+            }
         }
+        Ok(SQLResult::empty())
     }
 }

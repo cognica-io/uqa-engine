@@ -82,6 +82,11 @@ impl Engine {
             self.durable.default_acls.read().budget(),
         )?;
         self.durable.default_acls.write().replace_durable(defaults);
+        let transforms = uqa_execution::catalog::transforms::persistence::restore(
+            catalog,
+            self.durable.transforms.read().budget(),
+        )?;
+        self.durable.transforms.write().replace_durable(transforms);
         // Install definition-only routine placeholders before any stored expression is rebound. Final compilation waits until every row-producing relation registry is present, which also permits views and routines to bind each other without recursive catalog synchronization.
         let pending_sql_functions =
             self.install_sql_function_restore_placeholders(catalog, mode)?;

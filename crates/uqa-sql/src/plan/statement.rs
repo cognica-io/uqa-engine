@@ -377,6 +377,12 @@ impl UnifiedPlan {
             Statement::CreateRange(value) => {
                 Self::Command(Box::new(CommandPlan::CreateRange(value)))
             }
+            Statement::CreateTransform(value) => {
+                Self::Command(Box::new(CommandPlan::CreateTransform(value)))
+            }
+            Statement::DropTransform(value) => {
+                Self::Command(Box::new(CommandPlan::DropTransform(value)))
+            }
             Statement::CreateCompositeType(value) => {
                 Self::Command(Box::new(CommandPlan::CreateCompositeType(value)))
             }
@@ -611,6 +617,8 @@ impl CommandPlan {
             Self::CommentType(_) => "CommentType",
             Self::CreateEnum(_) => "CreateEnum",
             Self::CreateRange(_) => "CreateRange",
+            Self::CreateTransform(_) => "CreateTransform",
+            Self::DropTransform(_) => "DropTransform",
             Self::CreateCompositeType(_) => "CreateCompositeType",
             Self::AlterEnum(_) => "AlterEnum",
             Self::AlterTypeObject(_) => "AlterTypeObject",

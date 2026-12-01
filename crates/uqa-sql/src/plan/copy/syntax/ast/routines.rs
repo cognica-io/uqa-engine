@@ -136,3 +136,9 @@ native_enum!(crate::ast::RoutineDefaultType {
 });
 
 syntax_enum!(crate::ast::SQLBodyForm { Return, Atomic });
+
+syntax_struct!(crate::ast::RoutineTarget {
+    name,
+    arg_types,
+    arg_type_references
+});

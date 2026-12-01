@@ -95,3 +95,34 @@ impl SchemaOwnerTransactions for Engine {
         self.with_implicit_transaction(|engine| operation(&engine.schema_owner_context()))
     }
 }
+
+impl uqa_execution::catalog::transforms::TransformPublication for Engine {
+    fn transforms(&self) -> uqa_sql::catalog::transforms::Transforms {
+        self.durable.transforms.read().clone()
+    }
+    fn transform_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        self.storage.catalog.as_deref()
+    }
+    fn publish_transforms(&self, next: uqa_sql::catalog::transforms::Transforms) {
+        *self.durable.transforms.write() = next;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl uqa_execution::catalog::transforms::TransformTransactions for Engine {
+    fn with_transform_write(
+        &self,
+        write: uqa_execution::catalog::transforms::TransformWrite<'_>,
+    ) -> Result<(), SQLError> {
+        self.with_implicit_definition_transaction(|engine| {
+            write(&uqa_execution::catalog::transforms::TransformContext {
+                types: engine.type_lifecycle_context(),
+                catalog: engine.catalog_execution(),
+                routine_types: engine,
+                routine_names: engine,
+                publication: engine,
+                deletion: engine,
+            })
+        })
+    }
+}
