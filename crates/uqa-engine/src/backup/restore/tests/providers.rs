@@ -43,6 +43,79 @@ pub(super) fn capture_provider(
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn incremental_restore_preserves_computed_multiranges(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = repository(&directory.path().join("repository"));
+    let source = provider.open(&directory.path().join("source"));
+    source
+        .sql(
+            "CREATE TABLE spans(id integer PRIMARY KEY, span int4multirange);
+             INSERT INTO spans VALUES
+                 (1, '{[1,4)}'::int4multirange + '{[3,9)}'::int4multirange),
+                 (2, '{[10,14)}'::int4multirange * '{[12,15)}'::int4multirange),
+                 (3, '{[20,30)}'::int4multirange - '{[22,24)}'::int4multirange)",
+            &[],
+        )
+        .unwrap();
+    let observe = |engine: &Engine| {
+        engine
+            .sql(
+                "SELECT id, span::text AS stored,
+                        (span * '{[2,25)}'::int4multirange)::text AS intersection
+                 FROM spans ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+    };
+    let initial = observe(&source);
+    let parent = capture(&source, &repository, None);
+    let unchanged = capture(&source, &repository, Some(parent.backup()));
+    source
+        .sql(
+            "UPDATE spans SET span = span - '{[3,6)}'::int4multirange WHERE id = 1;
+             DELETE FROM spans WHERE id = 2;
+             INSERT INTO spans VALUES (4, '{[4,8)}'::int4multirange * '{[5,9)}'::int4multirange)",
+            &[],
+        )
+        .unwrap();
+    let changed = observe(&source);
+    assert_ne!(initial, changed);
+    let child = capture(&source, &repository, Some(unchanged.backup()));
+    let full = capture(&source, &repository, None);
+    drop(source);
+
+    let control = StorageReadControl::with_limit(32 << 20);
+    for (name, root, expected) in [
+        ("parent", parent, &initial),
+        ("unchanged", unchanged, &initial),
+        ("changed-child", child, &changed),
+        ("changed-full", full, &changed),
+    ] {
+        let path = directory.path().join(name);
+        let mut job = Engine::new()
+            .begin_restore(
+                &repository,
+                root.backup(),
+                destination(provider, &path),
+                RestoreOptions::new(32 << 20, 8 << 20),
+                &control,
+            )
+            .unwrap();
+        prepare(&mut job);
+        let restored = job.publish().unwrap();
+        assert_eq!(&observe(&restored), expected, "{name}");
+        drop((restored, job));
+        retire_ancestor(&repository, root, &control);
+        assert_eq!(control.memory().used(), 0);
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
 #[case::native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
