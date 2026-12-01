@@ -70,8 +70,13 @@ fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: 
     writer
         .sql(
             "CREATE SERVER lookup FOREIGN DATA WRAPPER memory_fdw;
-        CREATE USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (route 'east');
-        BEGIN; ALTER USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (SET route 'west')",
+             CREATE USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (route 'east')",
+            &[],
+        )
+        .unwrap();
+    writer
+        .sql(
+            "BEGIN; ALTER USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (SET route 'west')",
             &[],
         )
         .unwrap();
@@ -80,6 +85,11 @@ fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: 
         .sql(&format!("{query} FOR KEY SHARE NOWAIT"), &[])
         .unwrap()
         .rows;
+    assert_eq!(
+        old.len(),
+        1,
+        "the committed mapping is visible during ALTER"
+    );
     assert_eq!(old[0]["route"], Value::Str("route=east".into()));
     for mode in ["SHARE", "NO KEY UPDATE", "UPDATE"] {
         assert_eq!(
@@ -96,13 +106,15 @@ fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: 
             &[],
         )
         .unwrap();
-    assert_eq!(
-        reader
-            .sql(&format!("{query} FOR KEY SHARE NOWAIT"), &[])
-            .unwrap_err()
-            .sqlstate(),
-        Some("55P03")
-    );
+    for mode in ["KEY SHARE", "SHARE", "NO KEY UPDATE", "UPDATE"] {
+        assert_eq!(
+            reader
+                .sql(&format!("{query} FOR {mode} NOWAIT"), &[])
+                .unwrap_err()
+                .sqlstate(),
+            Some("55P03")
+        );
+    }
     writer.sql("ROLLBACK", &[]).unwrap();
     assert_eq!(
         reader.sql(query, &[]).unwrap().rows[0]["route"],
@@ -110,9 +122,14 @@ fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: 
     );
     writer
         .sql(
-            "CREATE ROLE usage_reader; CREATE FOREIGN DATA WRAPPER usage_wrapper;
-        BEGIN; GRANT USAGE ON FOREIGN SERVER lookup TO usage_reader;
-        GRANT USAGE ON FOREIGN DATA WRAPPER usage_wrapper TO usage_reader",
+            "CREATE ROLE usage_reader; CREATE FOREIGN DATA WRAPPER usage_wrapper",
+            &[],
+        )
+        .unwrap();
+    writer
+        .sql(
+            "BEGIN; GRANT USAGE ON FOREIGN SERVER lookup TO usage_reader;
+             GRANT USAGE ON FOREIGN DATA WRAPPER usage_wrapper TO usage_reader",
             &[],
         )
         .unwrap();
@@ -128,13 +145,15 @@ fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: 
                 .len(),
             1
         );
-        assert_eq!(
-            reader
-                .sql(&format!("{query} FOR SHARE NOWAIT"), &[])
-                .unwrap_err()
-                .sqlstate(),
-            Some("55P03")
-        );
+        for mode in ["SHARE", "NO KEY UPDATE", "UPDATE"] {
+            assert_eq!(
+                reader
+                    .sql(&format!("{query} FOR {mode} NOWAIT"), &[])
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("55P03")
+            );
+        }
     }
     writer.sql("ROLLBACK", &[]).unwrap();
 }
