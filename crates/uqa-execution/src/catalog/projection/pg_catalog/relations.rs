@@ -227,6 +227,16 @@ pub fn pg_class_catalog_row(
     tuples: f64,
     has_index: bool,
 ) -> ResultRow {
+    use uqa_sql::catalog::{index::system::SystemKey, VirtualRelation};
+    let shared =
+        schema == "pg_catalog"
+            && match relkind {
+                "i" => SystemKey::named(schema, name)
+                    .is_some_and(|key| key.relation.is_shared_catalog()),
+                "r" => VirtualRelation::at(schema, name)
+                    .is_some_and(VirtualRelation::is_shared_catalog),
+                _ => false,
+            };
     row([
         ("oid", int_value(oid)),
         ("relname", str_value(name)),
@@ -243,14 +253,14 @@ pub fn pg_class_catalog_row(
             }),
         ),
         ("relfilenode", int_value(0)),
-        ("reltablespace", int_value(0)),
+        ("reltablespace", int_value(if shared { 1664 } else { 0 })),
         ("relpages", int_value(0)),
         ("reltuples", Value::Float(tuples)),
         ("relallvisible", int_value(0)),
         ("relallfrozen", int_value(0)),
         ("reltoastrelid", int_value(0)),
         ("relhasindex", bool_value(has_index)),
-        ("relisshared", bool_value(false)),
+        ("relisshared", bool_value(shared)),
         ("relpersistence", str_value("p")),
         ("relkind", str_value(relkind)),
         ("relnatts", int_value(natts)),

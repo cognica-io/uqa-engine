@@ -271,10 +271,29 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
+    /// Shared PostgreSQL catalogs reside in the pg_global tablespace with their indexes.
+    pub const fn is_shared_catalog(self) -> bool {
+        matches!(
+            self,
+            Self::PgDbRoleSetting
+                | Self::PgDatabase
+                | Self::PgAuthid
+                | Self::PgAuthMembers
+                | Self::PgShdepend
+        )
+    }
+
     /// Bootstrap table text is ordered with the C collation, including columns whose SQL type normally uses the database default.
-    pub fn attribute_collation(self, ty: &crate::ColumnType) -> i64 {
+    pub fn attribute_collation(self, column: &str, ty: &crate::ColumnType) -> i64 {
         let oid = super::type_metadata::pg_type_collation_oid(ty);
-        if oid != 0 && self.namespace() == "pg_catalog" && self.accepts_row_lock() {
+        let catalog_column = self.namespace() == "pg_catalog" && self.accepts_row_lock();
+        let role_view_column = matches!(
+            (self, column),
+            (Self::PgShadow, "passwd" | "useconfig")
+                | (Self::PgUser, "useconfig")
+                | (Self::PgRoles, "rolconfig")
+        );
+        if oid != 0 && (catalog_column || role_view_column) {
             return i64::from(super::collations::C_COLLATION_OID);
         }
         oid

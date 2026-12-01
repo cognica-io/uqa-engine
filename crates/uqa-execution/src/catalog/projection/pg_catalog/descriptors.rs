@@ -41,9 +41,6 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
                 0.0,
                 is_table,
             );
-            if relation == VirtualRelation::PgDbRoleSetting {
-                row.insert("relisshared".into(), uqa_core::Value::Bool(true));
-            }
             if has_roles {
                 let security = catalog.relation_security_names(
                     &catalog.system_relation_security(SystemRelation::Projected(relation)),
@@ -87,7 +84,7 @@ pub(super) fn descriptor_column(
     name: &str,
     ty: uqa_sql::ColumnType,
 ) -> uqa_sql::ast::ColumnDef {
-    let collation = descriptor.relation.attribute_collation(&ty);
+    let collation = descriptor.relation.attribute_collation(name, &ty);
     let mut column = attribute_column(name, ty, index < descriptor.required_columns);
     column.collation_oid = Some(u32::try_from(collation).expect("catalog attribute collation OID"));
     column
