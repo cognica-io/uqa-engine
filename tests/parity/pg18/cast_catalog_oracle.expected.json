@@ -1,0 +1,24 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "cases": [
+    {"sql":"SELECT version()","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["version"],"type_oids":[25],"rows":[["PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"]]}]},
+    {"sql":"SELECT c.oid, c.relname, c.relkind, c.relnamespace, c.relam, c.relhasindex, c.relnatts, c.reltype, t.typrelid, t.typname, t.typarray, a.typname AS array_name, a.typelem FROM pg_class c JOIN pg_type t ON t.oid = c.reltype JOIN pg_type a ON a.oid = t.typarray WHERE c.oid = 'pg_catalog.pg_cast'::regclass","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["oid","relname","relkind","relnamespace","relam","relhasindex","relnatts","reltype","typrelid","typname","typarray","array_name","typelem"],"type_oids":[26,19,18,26,26,16,21,26,26,19,26,19,26],"rows":[["2605","pg_cast","r","11","2","t","6","10043","2605","pg_cast","10042","_pg_cast","10043"]]}]},
+    {"sql":"SELECT attnum, attname, atttypid, atttypmod, attlen, attnotnull, attisdropped FROM pg_attribute WHERE attrelid = 'pg_cast'::regclass AND attnum > 0 ORDER BY attnum","command_tags":["SELECT 6"],"error":null,"results":[{"columns":["attnum","attname","atttypid","atttypmod","attlen","attnotnull","attisdropped"],"type_oids":[21,19,26,23,21,16,16],"rows":[["1","oid","26","-1","4","t","f"],["2","castsource","26","-1","4","t","f"],["3","casttarget","26","-1","4","t","f"],["4","castfunc","26","-1","4","t","f"],["5","castcontext","18","-1","1","t","f"],["6","castmethod","18","-1","1","t","f"]]}]},
+    {"sql":"SELECT 'pg_cast'::regclass::oid AS relation, 'pg_catalog.pg_cast'::regtype::oid AS row_type, 'pg_catalog.pg_cast[]'::regtype::oid AS array_type","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["relation","row_type","array_type"],"type_oids":[26,26,26],"rows":[["2605","10043","10042"]]}]},
+    {"sql":"SELECT count(*) AS builtin_casts FROM pg_catalog.pg_cast","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["builtin_casts"],"type_oids":[20],"rows":[["235"]]}]},
+    {"sql":"CREATE ROLE catalog_cast_reader","command_tags":["CREATE ROLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SELECT has_table_privilege('catalog_cast_reader', 'pg_cast', 'SELECT') AS can_read, has_table_privilege('catalog_cast_reader', 'pg_catalog.pg_cast', 'INSERT') AS can_write","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["can_read","can_write"],"type_oids":[16,16],"rows":[["t","f"]]}]},
+    {"sql":"BEGIN","command_tags":["BEGIN"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"REVOKE SELECT ON pg_catalog.pg_cast FROM PUBLIC","command_tags":["REVOKE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SET LOCAL ROLE catalog_cast_reader","command_tags":["SET"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SELECT oid FROM pg_cast LIMIT 0","command_tags":[],"error":{"sqlstate":"42501","message":"permission denied for table pg_cast"},"results":[]},
+    {"sql":"ROLLBACK","command_tags":["ROLLBACK"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SELECT has_table_privilege('catalog_cast_reader', 'pg_cast', 'SELECT') AS can_read","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["can_read"],"type_oids":[16],"rows":[["t"]]}]},
+    {"sql":"DROP ROLE catalog_cast_reader","command_tags":["DROP ROLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"BEGIN","command_tags":["BEGIN"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"CREATE TYPE cast_visibility_range AS RANGE (subtype=integer, multirange_type_name=cast_visibility_multi)","command_tags":["CREATE TYPE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SELECT castsource::regtype::text AS source, casttarget::regtype::text AS target, castfunc::regprocedure::text AS routine, castcontext, castmethod FROM pg_cast WHERE castsource=to_regtype('cast_visibility_range')","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["source","target","routine","castcontext","castmethod"],"type_oids":[25,25,25,18,18],"rows":[["cast_visibility_range","cast_visibility_multi","cast_visibility_multi(cast_visibility_range)","e","f"]]}]},
+    {"sql":"ROLLBACK","command_tags":["ROLLBACK"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}]},
+    {"sql":"SELECT count(*) AS casts_after_rollback FROM pg_cast","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["casts_after_rollback"],"type_oids":[20],"rows":[["235"]]}]}
+  ]
+}

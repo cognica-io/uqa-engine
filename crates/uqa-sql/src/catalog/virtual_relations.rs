@@ -117,6 +117,12 @@ pub struct SystemCatalogDescriptor {
 pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
     const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgCast,
+            row_type: 10_043,
+            array_type: 10_042,
+            required_columns: 6,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgOperator,
             row_type: 10_009,
             array_type: 10_008,

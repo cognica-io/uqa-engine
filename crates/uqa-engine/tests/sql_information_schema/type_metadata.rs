@@ -6,6 +6,20 @@
 
 use super::*;
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn cast_catalog_matches_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("cast-catalog.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/cast_catalog_oracle.expected.json"),
+    );
+}
+
 #[test]
 fn pg_catalog_type_storage_metadata_matches_postgresql_18() {
     let eng = Engine::new();
