@@ -233,7 +233,7 @@ pub(in crate::memory_store) fn observe<R: Registry>(
             changed = true;
         }
     }
-    // Reusing a user label ID leaves edges of the old label pointing to its former vertices. Keep that history even after observing a vertex of the new label.
+    // Surviving edges keep their numeric endpoints after a label drop. AGE can reuse those vertex IDs. Other endpoints from the dropped label may still be absent.
     if !user_label && label_id == kind.default_label_id() {
         changed |= registry.erase_dropped(label_id)?;
     }
