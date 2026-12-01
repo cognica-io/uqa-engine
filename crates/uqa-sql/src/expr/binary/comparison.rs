@@ -776,9 +776,9 @@ fn compare_physical_range(
     if matches!(left, Value::Null) || matches!(right, Value::Null) {
         return Ok(None);
     }
-    let oid = match RangeComparisonValue::declared_physical_oid(left, catalog)? {
+    let oid = match RangeComparisonValue::physical_oid(left, catalog)? {
         Some(oid) => Some(oid),
-        None => RangeComparisonValue::declared_physical_oid(right, catalog)?,
+        None => RangeComparisonValue::physical_oid(right, catalog)?,
     };
     compare_declared_range(left, right, oid, control, catalog)
 }

@@ -26,6 +26,7 @@ struct Inputs {
     endpoint_calls: Cell<usize>,
     canonical_calls: Cell<usize>,
     null_canonical: Cell<bool>,
+    empty_merged: bool,
     cancel_canonical: Option<CancellationToken>,
 }
 
@@ -132,6 +133,7 @@ impl Inputs {
             endpoint_calls: Cell::new(0),
             canonical_calls: Cell::new(0),
             null_canonical: Cell::new(false),
+            empty_merged: false,
             cancel_canonical: None,
         }
     }
@@ -254,6 +256,18 @@ impl RangeCanonicalInvocation for Inputs {
         if let Some(token) = &self.cancel_canonical {
             token.cancel();
         }
+        if self.empty_merged {
+            let ty = self.target("cr");
+            if *self.output(value, &ty, control) == Value::Str("[1,3)".into()) {
+                let range_oid = uqa_sql::catalog::type_metadata::pg_type_oid(&ty) as u32;
+                return construct_range(
+                    &self.context(),
+                    range_oid,
+                    uqa_sql::expr::RangeBoundsInput::Empty,
+                    control,
+                );
+            }
+        }
         Ok(control.copy_value(if self.null_canonical.get() {
             &Value::Null
         } else {
@@ -264,6 +278,56 @@ impl RangeCanonicalInvocation for Inputs {
 
 fn reference() -> serde_json::Value {
     serde_json::from_str(include_str!("input.json")).unwrap()
+}
+
+#[test]
+fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
+    use uqa_sql::expr::{RangeArithmetic, RangeComparisonValue};
+    let mut inputs = Inputs::new(&reference());
+    inputs.empty_merged = true;
+    let memory = MemoryBudget::new(262_144);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let multi = inputs.target("crs");
+    let oid = uqa_sql::catalog::type_metadata::pg_type_oid(&multi) as u32;
+    let context = inputs.context();
+    let left = read_input(&context, oid, "{[1,2)}", &control).unwrap();
+    let right = read_input(&context, oid, "{[2,3)}", &control).unwrap();
+    let union = range_arithmetic(
+        &context,
+        oid,
+        RangeArithmetic::Union,
+        &left,
+        &right,
+        &control,
+    )
+    .unwrap();
+    let constructed = read_input(&context, oid, "{[1,2),[2,3)}", &control).unwrap();
+    for value in [&union, &constructed] {
+        assert_eq!(
+            *inputs.output(value, &multi, &control),
+            Value::Str("{empty}".into())
+        );
+        let observed = RangeComparisonValue::from_type_with_control(
+            value,
+            &multi,
+            Some(&inputs.values),
+            &control,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(observed.member_count(), Some(1));
+        let member = observed
+            .member_value_with_control(0, Some(&inputs.values), &control)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            *inputs.output(&member, &inputs.target("cr"), &control),
+            Value::Str("empty".into())
+        );
+    }
+    drop((left, right, union, constructed));
+    assert_eq!(memory.used(), 0);
 }
 
 #[test]

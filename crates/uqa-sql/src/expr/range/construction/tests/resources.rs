@@ -9,7 +9,7 @@
 use super::*;
 
 struct Replacing<'a> {
-    cancel: Option<&'a CancellationToken>,
+    cancel: Option<(usize, &'a CancellationToken)>,
     fail: bool,
     calls: Cell<usize>,
 }
@@ -58,8 +58,10 @@ impl RangeConstruction for Replacing<'_> {
             },
             memory: control.combine(lower_memory, upper_memory),
         };
-        if let Some(cancel) = self.cancel {
-            cancel.cancel();
+        if let Some((at, cancel)) = self.cancel {
+            if self.calls.get() >= at {
+                cancel.cancel();
+            }
         }
         if self.fail {
             return Err(SQLError::Routine {
@@ -127,7 +129,7 @@ fn selected_range_canonical_replacement_preserves_quota_and_cancellation_owners(
     let before = memory.used();
     for cancel in [&original, &invoking] {
         let operations = Replacing {
-            cancel: Some(cancel),
+            cancel: Some((1, cancel)),
             fail: false,
             calls: Cell::new(0),
         };
@@ -149,7 +151,7 @@ fn selected_range_canonical_replacement_preserves_quota_and_cancellation_owners(
         assert_eq!(memory.used(), before);
         cancel.reset();
         let operations = Replacing {
-            cancel: Some(cancel),
+            cancel: Some((1, cancel)),
             fail: true,
             calls: Cell::new(0),
         };
@@ -320,5 +322,38 @@ fn selected_multirange_ordering_bounds_work_and_releases_comparison_failures() {
     }
     assert_eq!(&**prior, "retained before sorting");
     drop(prior);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn subtraction_releases_the_retained_head_when_tail_construction_is_cancelled() {
+    use crate::expr::{multirange_arithmetic_with_operations, RangeArithmetic};
+    let memory = MemoryBudget::new(262_144);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let retained = control.copy_text("caller-owned reservation").unwrap();
+    let before = memory.used();
+    let mut ops = Replacing {
+        cancel: None,
+        fail: false,
+        calls: Cell::new(0),
+    };
+    let left = parse_multirange_with_operations("{[a,z)}", &ops, &control).unwrap();
+    let right = parse_multirange_with_operations("{[b,c)}", &ops, &control).unwrap();
+    ops.calls.set(0);
+    ops.cancel = Some((2, &invoking));
+    let error = multirange_arithmetic_with_operations(
+        RangeArithmetic::Difference,
+        left,
+        right,
+        &ops,
+        &control,
+    )
+    .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("57014"));
+    assert_eq!(ops.calls.get(), 2);
+    assert_eq!(memory.used(), before);
+    drop(retained);
     assert_eq!(memory.used(), 0);
 }

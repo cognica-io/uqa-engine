@@ -21,7 +21,7 @@ pub(super) fn encode_declared_range(
     }
     let oid = match oid {
         Some(oid) => Some(oid),
-        None => RangeComparisonValue::declared_physical_oid(value, output.enum_catalog())?,
+        None => RangeComparisonValue::physical_oid(value, output.enum_catalog())?,
     };
     let Some(oid) = oid else { return Ok(false) };
     let Some(value) = RangeComparisonValue::from_declared_with_control(

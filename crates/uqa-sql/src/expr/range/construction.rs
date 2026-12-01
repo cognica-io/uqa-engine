@@ -352,7 +352,7 @@ fn parse_bound<O: RangeConstruction + ?Sized>(
     Ok(control.finish(Some(value), memory)?)
 }
 
-fn joins<O: RangeConstruction + ?Sized>(
+pub(super) fn joins<O: RangeConstruction + ?Sized>(
     left: &CanonicalRange<O::Identity>,
     right: &CanonicalRange<O::Identity>,
     operations: &O,
@@ -415,22 +415,15 @@ fn merge_owned<O: RangeConstruction + ?Sized>(
         left.lower = right.lower.take();
         left.lower_inclusive = right.lower_inclusive;
     }
-    match (left.upper(), right.upper()) {
-        (None, _) => {}
-        (_, None) => {
-            left.upper = None;
-            left.upper_inclusive = false;
-        }
-        (Some(a), Some(b)) => match operations
-            .compare_bounds(a, b, control)?
-            .then_with(|| left.upper_inclusive.cmp(&right.upper_inclusive))
-        {
-            Ordering::Less | Ordering::Equal => {
-                left.upper = right.upper.take();
-                left.upper_inclusive = right.upper_inclusive;
-            }
-            Ordering::Greater => {}
-        },
+    if !left
+        .upper_bound()
+        .compare(right.upper_bound(), control, |a, b, control| {
+            operations.compare_bounds(a, b, control)
+        })?
+        .is_gt()
+    {
+        left.upper = right.upper.take();
+        left.upper_inclusive = right.upper_inclusive;
     }
     Ok(left)
 }

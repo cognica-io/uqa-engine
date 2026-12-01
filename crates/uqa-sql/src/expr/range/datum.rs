@@ -26,6 +26,7 @@ mod encoding;
 use catalog::PhysicalRangeType;
 pub use encoding::{declared_multirange_datum_with_control, declared_range_datum_with_control};
 pub(crate) use encoding::{encode, encode_with_control};
+pub(super) use encoding::{multirange_datum, range_datum};
 
 /// Observe already admitted bytes without rerunning input, canonicalization, or domain checks. Multirange members stream into the original output allowance.
 pub(crate) fn read(
@@ -233,9 +234,7 @@ impl<'a, I: Copy> Members<'a, I> {
         }
         self.previous = self.offset;
         let flag = self.flags[self.index];
-        if flag & EMPTY != 0 {
-            return Err(corrupt("empty multirange member"));
-        }
+        // A declared canonical function can return an empty replacement when two members merge.
         let remaining = self
             .bounds
             .get(self.offset..)

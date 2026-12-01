@@ -1,0 +1,259 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays, '{[1,4)}'::int4multirange * '{[3,7)}'::int4multirange AS intersection, '{[1,4)}'::int4multirange + '{[3,7)}'::int4multirange AS combined, '{[1,4)}'::int4multirange - '{[3,7)}'::int4multirange AS difference",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "append_element",
+            "prepend_element",
+            "combine_arrays",
+            "intersection",
+            "combined",
+            "difference"
+          ],
+          "type_oids": [
+            1007,
+            1007,
+            1007,
+            4451,
+            4451,
+            4451
+          ],
+          "rows": [
+            [
+              "{1,2}",
+              "{1,2}",
+              "{1,2}",
+              "{[3,4)}",
+              "{[1,7)}",
+              "{[1,3)}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_and_multirange_operators"
+    },
+    {
+      "sql": "SELECT (a*a) < (b*b) AS ascending, (b*b) > (a*a) AS descending, (a*a) = a AS equal, pg_typeof(a*a)::text AS result_type FROM (VALUES ('{[2,4)}'::int4multirange, '{[10,12)}'::int4multirange)) AS v(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ascending",
+            "descending",
+            "equal",
+            "result_type"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "int4multirange"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "order_of_multirange_results"
+    },
+    {
+      "sql": "SELECT (a*a) < (b*b) AS ascending, (b*b) > (a*a) AS descending, (a*a) = a AS equal, pg_typeof(a*a)::text AS result_type FROM (VALUES ('[2,4)'::int4range, '[10,12)'::int4range)) AS v(a,b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ascending",
+            "descending",
+            "equal",
+            "result_type"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "int4range"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "order_of_range_results"
+    },
+    {
+      "sql": "SELECT a + b AS combined, a - b AS difference, a * b AS intersection FROM (VALUES ('{[1,9)}'::int4multirange, '{[3,5)}'::int4multirange), ('{}'::int4multirange, '{}'::int4multirange)) AS bounds(a, b) WHERE NOT isempty(a * b)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "combined",
+            "difference",
+            "intersection"
+          ],
+          "type_oids": [
+            4451,
+            4451,
+            4451
+          ],
+          "rows": [
+            [
+              "{[1,9)}",
+              "{[1,3),[5,9)}",
+              "{[3,5)}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_operator_table_inputs"
+    },
+    {
+      "sql": "SELECT NULL::int4range + '[1,2)' AS strict, '[1,2)' + '[2,3)'::int4range AS inferred_left, '{[1,4)}'::int4multirange - '{[2,3)}' AS inferred_right",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "strict",
+            "inferred_left",
+            "inferred_right"
+          ],
+          "type_oids": [
+            3904,
+            3904,
+            4451
+          ],
+          "rows": [
+            [
+              null,
+              "[1,3)",
+              "{[1,2),[3,4)}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_operator_null_and_unknown"
+    },
+    {
+      "sql": "CREATE TYPE uqa_opref_range AS RANGE (subtype = integer, multirange_type_name = uqa_opref_multi)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declared_range_setup"
+    },
+    {
+      "sql": "SELECT ('[1,5]'::uqa_opref_range - '[4,9)'::uqa_opref_range)::text AS single_diff, ('{[1,7]}'::uqa_opref_multi - '{(2,5)}'::uqa_opref_multi)::text AS split, ('{[1,3)}'::uqa_opref_multi + '{[3,7)}'::uqa_opref_multi)::text AS united, ('{[1,4]}'::uqa_opref_multi * '{[4,7)}'::uqa_opref_multi)::text AS shared_point",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "single_diff",
+            "split",
+            "united",
+            "shared_point"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "[1,4)",
+              "{[1,2],[5,7]}",
+              "{[1,7)}",
+              "{[4,4]}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "declared_range_operators"
+    },
+    {
+      "sql": "DROP TYPE uqa_opref_range CASCADE",
+      "command_tags": [
+        "DROP TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declared_range_drop"
+    }
+  ]
+}

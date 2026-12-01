@@ -151,11 +151,28 @@ pub fn declared_range_datum_with_control(
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
     check_identity(range.subtype, descriptor)?;
+    range_datum(
+        range,
+        descriptor.range_oid,
+        &descriptor.endpoint,
+        catalog,
+        control,
+    )
+}
+
+pub(in crate::expr::range) fn range_datum<I>(
+    range: &CanonicalRange<I>,
+    oid: u32,
+    endpoint: &ColumnType,
+    catalog: Option<&dyn CompositeTypeCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
     let mut bytes = ProductionVec::new(*control);
-    append(&mut bytes, &descriptor.range_oid.to_le_bytes())?;
-    write_bounds(range, &descriptor.endpoint, catalog, &mut bytes, control)?;
+    append(&mut bytes, &oid.to_le_bytes())?;
+    write_bounds(range, endpoint, catalog, &mut bytes, control)?;
     bytes.push_copy(flags(range))?;
-    finish_datum(descriptor.range_oid, bytes, control)
+    finish_datum(oid, bytes, control)
 }
 
 /// The caller supplies an already normalized multirange; serialization neither sorts members nor invokes canonicalization.
@@ -171,10 +188,27 @@ pub fn declared_multirange_datum_with_control(
         control.check()?;
         check_identity(range.subtype, descriptor)?;
     }
+    multirange_datum(
+        ranges,
+        descriptor.multirange_oid,
+        &descriptor.endpoint,
+        catalog,
+        control,
+    )
+}
+
+pub(in crate::expr::range) fn multirange_datum<I>(
+    ranges: &CanonicalMultirange<I>,
+    oid: u32,
+    endpoint: &ColumnType,
+    catalog: Option<&dyn CompositeTypeCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
     let mut bytes = ProductionVec::new(*control);
-    append(&mut bytes, &descriptor.multirange_oid.to_le_bytes())?;
-    write_multirange(ranges, &descriptor.endpoint, catalog, &mut bytes, control)?;
-    finish_datum(descriptor.multirange_oid, bytes, control)
+    append(&mut bytes, &oid.to_le_bytes())?;
+    write_multirange(ranges, endpoint, catalog, &mut bytes, control)?;
+    finish_datum(oid, bytes, control)
 }
 
 fn check_identity(oid: u32, descriptor: &RangeValueDescriptor) -> Result<(), SQLError> {
