@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use super::{
-    graph_id_value, synthetic_doc_id, BTreeMap, BTreeSet, DocId, Edge, EdgeId, EdgePattern,
-    GraphPattern, GraphPayload, GraphPostingList, GraphStore, GraphStoreError, GraphStoreResult,
-    Payload, PostingEntry, PostingList, VertexId, DEFAULT_GRAPH_SCORE,
+    synthetic_doc_id, BTreeMap, BTreeSet, DocId, Edge, EdgeId, EdgePattern, GraphPattern,
+    GraphPayload, GraphPostingList, GraphStore, GraphStoreError, GraphStoreResult, Payload,
+    PostingEntry, PostingList, Value, VertexId, DEFAULT_GRAPH_SCORE,
 };
 
 /// Backtracking working set: which variables remain to be bound, the
@@ -108,7 +108,7 @@ impl<'a> GMatch<'a> {
             let doc_id = synthetic_doc_id(i, "GMatch")?;
             let mut fields = BTreeMap::new();
             for (var, vid) in m {
-                fields.insert(var.clone(), graph_id_value(*vid, "GMatch assignment")?);
+                fields.insert(var.clone(), Value::Int(vid.cast_signed()));
             }
             entries.push(PostingEntry::new(
                 doc_id,
@@ -192,11 +192,11 @@ impl<'a> GMatch<'a> {
             let mut fields = BTreeMap::new();
             fields.insert(
                 edge_pattern.source_var.clone(),
-                graph_id_value(edge.source_id, "GMatch source")?,
+                Value::Int(edge.source_id.cast_signed()),
             );
             fields.insert(
                 edge_pattern.target_var.clone(),
-                graph_id_value(edge.target_id, "GMatch target")?,
+                Value::Int(edge.target_id.cast_signed()),
             );
             entries.push(PostingEntry::new(
                 doc_id,
@@ -354,15 +354,15 @@ impl<'a> GMatch<'a> {
         let mut fields = BTreeMap::new();
         fields.insert(
             first.source_var.clone(),
-            graph_id_value(first_edge.source_id, "GMatch source")?,
+            Value::Int(first_edge.source_id.cast_signed()),
         );
         fields.insert(
             first.target_var.clone(),
-            graph_id_value(first_edge.target_id, "GMatch middle")?,
+            Value::Int(first_edge.target_id.cast_signed()),
         );
         fields.insert(
             second.target_var.clone(),
-            graph_id_value(second_edge.target_id, "GMatch target")?,
+            Value::Int(second_edge.target_id.cast_signed()),
         );
         let entry = PostingEntry::new(
             doc_id,

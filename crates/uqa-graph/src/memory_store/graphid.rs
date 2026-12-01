@@ -25,11 +25,21 @@ pub const EDGE_DEFAULT_LABEL_ID: u32 = 2;
 /// First label id available to user labels.
 pub const FIRST_USER_LABEL_ID: u32 = 3;
 
-/// The largest label id whose AGE graphid remains representable as a signed
-/// 64-bit agtype integer.
-pub const MAX_GRAPHID_LABEL_ID: u32 = 32_767;
+/// AGE uses all sixteen upper bits for the label identity.
+pub const MAX_GRAPHID_LABEL_ID: u32 = u16::MAX as u32;
 
-pub(crate) const MAX_GRAPHID_SEQUENCE: u64 = (1_u64 << GRAPHID_LABEL_SHIFT) - 1;
+pub const MAX_GRAPHID_SEQUENCE: u64 = (1_u64 << GRAPHID_LABEL_SHIFT) - 1;
+
+/// Value of AGE's cycling label sequence after the given number of reservations.
+#[must_use]
+pub fn label_sequence_value(position: u64) -> u32 {
+    if position == 0 {
+        return 0;
+    }
+    u32::try_from((position - 1) % u64::from(MAX_GRAPHID_LABEL_ID))
+        .expect("the remainder fits in sixteen bits")
+        + 1
+}
 const MAX_EXACT_F64_INTEGER: u64 = 9_007_199_254_740_992;
 
 pub(crate) fn usize_to_f64_exact(value: usize, context: &str) -> GraphStoreResult<f64> {
@@ -153,8 +163,8 @@ pub struct GraphLabelRegistry {
     /// label relations that owned their endpoints. Registries written before
     /// this field existed deserialize as an empty set.
     pub dropped_label_ids: BTreeSet<u32>,
-    /// Next label id handed to a previously unseen label.
-    pub next_label_id: u32,
+    /// Next reservation position in the cycling label sequence. Positions increase across wraps so durable reservations survive rollback, reopen and restore.
+    pub next_label_id: u64,
 }
 
 impl Default for GraphLabelRegistry {
@@ -165,7 +175,7 @@ impl Default for GraphLabelRegistry {
             kinds: BTreeMap::new(),
             sequences: BTreeMap::new(),
             dropped_label_ids: BTreeSet::new(),
-            next_label_id: FIRST_USER_LABEL_ID,
+            next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
     }
 }
@@ -175,8 +185,13 @@ impl GraphLabelRegistry {
     /// user label on first use. Empty labels map onto the reserved
     /// default label of the kind. Using a label registered for the
     /// other kind fails exactly like AGE's `CREATE` transform.
-    pub(crate) fn label_id(&mut self, label: &str, kind: LabelKind) -> GraphStoreResult<u32> {
-        registry::label_id(self, label, kind)
+    pub(crate) fn label_id_with(
+        &mut self,
+        label: &str,
+        kind: LabelKind,
+        reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
+    ) -> GraphStoreResult<u32> {
+        registry::label_id(self, label, kind, reserve)
     }
 
     /// Whether `label` names a registered user label or a reserved
@@ -205,7 +220,16 @@ impl GraphLabelRegistry {
         label: &str,
         kind: LabelKind,
     ) -> GraphStoreResult<Option<u32>> {
-        registry::register_label(self, label, kind)
+        self.register_label_with(label, kind, Ok)
+    }
+
+    pub(crate) fn register_label_with(
+        &mut self,
+        label: &str,
+        kind: LabelKind,
+        reserve: impl FnMut(u64) -> GraphStoreResult<u64>,
+    ) -> GraphStoreResult<Option<u32>> {
+        registry::register_label(self, label, kind, reserve)
     }
 
     /// Forget a label. Default labels leave a durable tombstone so the graph

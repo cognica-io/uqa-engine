@@ -73,6 +73,28 @@ fn edge_ids(store: &MemoryGraphStore, graph: &str) -> BTreeSet<u64> {
         .collect()
 }
 
+#[test]
+fn registry_positions_round_trip_across_old_and_extended_image_headers() {
+    let control = StorageReadControl::with_limit(1 << 20);
+    for position in [65_536, u64::from(u32::MAX), u64::from(u32::MAX) + 1] {
+        let mut store = MemoryGraphStore::new();
+        store.create_graph("g").unwrap();
+        let registry = GraphLabelRegistry {
+            next_label_id: position,
+            ..Default::default()
+        };
+        store.import_label_registry("g", &registry).unwrap();
+        let bytes = encode(&store);
+        let mut restored = decode(&bytes, &control);
+        assert_eq!(restored.label_registry("g"), registry);
+        assert_eq!(encode(&restored), bytes);
+        assert_eq!(
+            restored.allocate_vertex_id("next", "g").unwrap(),
+            store.allocate_vertex_id("next", "g").unwrap()
+        );
+    }
+}
+
 fn source() -> MemoryGraphStore {
     let mut store = MemoryGraphStore::new();
     store.create_graph("g").unwrap();

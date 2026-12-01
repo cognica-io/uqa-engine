@@ -40,12 +40,9 @@ impl GraphIdentifierScope<'_> {
             registry.set_allocation_id(work.identity(&self.namespace, graph, control).await?);
         }
         if let Some(last) = self.watermark(&self.label_key(registry.allocation_id()))? {
-            let next = last
-                .checked_add(1)
-                .and_then(|value| u32::try_from(value).ok())
-                .ok_or_else(|| {
-                    GraphStoreError::CorruptGraph("invalid label allocation watermark".into())
-                })?;
+            let next = last.checked_add(1).ok_or_else(|| {
+                GraphStoreError::CorruptGraph("invalid label allocation watermark".into())
+            })?;
             registry.set_next_label(registry.next_label().max(next));
         }
         // Ordinary labels() lists the two live defaults before user labels sorted by ID. Duplicate user IDs remain separate reads, and unrelated sequence fields are untouched.

@@ -195,11 +195,6 @@ fn nonnegative_i64_to_usize(value: i64, context: &str) -> Result<usize, CypherEr
     })
 }
 
-fn nonnegative_i64_to_u64(value: i64, context: &str) -> Result<u64, CypherError> {
-    u64::try_from(value)
-        .map_err(|_| CypherError::TypeError(format!("{context} must not be negative, got {value}")))
-}
-
 fn exact_i64_to_f64(value: i64, context: &str) -> Result<f64, CypherError> {
     if (-MAX_EXACT_F64_INTEGER..=MAX_EXACT_F64_INTEGER).contains(&value) {
         Ok(value as f64)

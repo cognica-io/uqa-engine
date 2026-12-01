@@ -439,10 +439,11 @@ impl PersistentGraphStore {
             if registry.label_kind(label).is_none() {
                 store.observe_labels(graph, Some(kind.default_label_name()))?;
             }
-            let result = registry
-                .register_label(label, kind)?
-                .map(|proposed| store.reserve_label_definition(&mut registry, label, proposed))
-                .transpose()?;
+            let result = registry.register_label_with(
+                label,
+                kind,
+                store.label_reservation(registry.allocation_id)?,
+            )?;
             if result.is_some() {
                 store.save_registry(graph, &registry)?;
             }

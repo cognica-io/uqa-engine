@@ -198,8 +198,20 @@ async fn properties(
 async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<NativeLabels> {
     let mut registry = NativeLabels::new(input.memory);
     registry.allocation_id = input.array().await?;
-    registry.next_label_id = u32::from_le_bytes(input.array().await?);
-    let count = item_count::<(String, u32)>(input).await?;
+    let compact = u32::from_le_bytes(input.array().await?);
+    let count = u64::from_le_bytes(input.array().await?);
+    let count = if compact == u32::MAX && count == u64::MAX {
+        registry.next_label_id = u64::from_le_bytes(input.array().await?);
+        if registry.next_label_id <= u64::from(u32::MAX) {
+            return Err(invalid());
+        }
+        item_count::<(String, u32)>(input).await?
+    } else {
+        registry.next_label_id = u64::from(compact);
+        checked_item_count::<(String, u32)>(
+            usize::try_from(count).map_err(|_| MemoryError::SizeOverflow)?,
+        )?
+    };
     for _ in 0..count {
         let label = input.text().await?;
         ordered_text(
@@ -255,7 +267,10 @@ async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Nativ
 }
 
 async fn item_count<T>(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<usize> {
-    let count = input.count().await?;
+    checked_item_count::<T>(input.count().await?)
+}
+
+fn checked_item_count<T>(count: usize) -> StorageBackendResult<usize> {
     count
         .checked_mul(size_of::<T>())
         .ok_or(MemoryError::SizeOverflow)?;

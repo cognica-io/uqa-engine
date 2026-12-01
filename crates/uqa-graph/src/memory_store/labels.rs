@@ -25,7 +25,7 @@ pub(crate) struct NativeLabels {
     pub(super) kinds: NativeMap<String, LabelKind>,
     pub(super) sequences: NativeMap<u32, u64>,
     pub(super) dropped_label_ids: NativeSet<u32>,
-    pub(super) next_label_id: u32,
+    pub(super) next_label_id: u64,
 }
 
 impl NativeLabels {
@@ -46,7 +46,7 @@ impl NativeLabels {
             kinds: NativeMap::new(memory),
             sequences: NativeMap::new(memory),
             dropped_label_ids: NativeSet::new(memory),
-            next_label_id: FIRST_USER_LABEL_ID,
+            next_label_id: u64::from(FIRST_USER_LABEL_ID),
         }
     }
 
@@ -87,7 +87,7 @@ impl NativeLabels {
     }
 
     pub(super) fn label_id(&mut self, label: &str, kind: LabelKind) -> GraphStoreResult<u32> {
-        registry::label_id(self, label, kind)
+        registry::label_id(self, label, kind, Ok)
     }
     pub(super) fn label_kind(&self, label: &str) -> Option<LabelKind> {
         registry::label_kind(self, label)
@@ -101,7 +101,7 @@ impl NativeLabels {
         label: &str,
         kind: LabelKind,
     ) -> GraphStoreResult<Option<u32>> {
-        registry::register_label(self, label, kind)
+        registry::register_label(self, label, kind, Ok)
     }
     pub(super) fn remove_label(&mut self, label: &str) -> Result<Option<u32>, MemoryError> {
         registry::remove_label(self, label)
@@ -145,10 +145,10 @@ impl Registry for NativeLabels {
     fn dropped(&self, id: u32) -> bool {
         self.dropped_label_ids.contains(&id)
     }
-    fn next_label(&self) -> u32 {
+    fn next_label(&self) -> u64 {
         self.next_label_id
     }
-    fn set_next_label(&mut self, id: u32) {
+    fn set_next_label(&mut self, id: u64) {
         self.next_label_id = id;
     }
     fn user_labels(&self) -> impl Iterator<Item = (&str, u32)> {

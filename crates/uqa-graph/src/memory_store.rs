@@ -29,13 +29,13 @@ mod store;
 mod trait_impl;
 
 pub use graphid::{
-    graphid_label_id, graphid_sequence, make_graphid, GraphLabelInfo, GraphLabelRegistry,
-    LabelKind, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID, GRAPHID_LABEL_SHIFT,
-    VERTEX_DEFAULT_LABEL_ID,
+    graphid_label_id, graphid_sequence, label_sequence_value, make_graphid, GraphLabelInfo,
+    GraphLabelRegistry, LabelKind, EDGE_DEFAULT_LABEL_ID, FIRST_USER_LABEL_ID, GRAPHID_LABEL_SHIFT,
+    MAX_GRAPHID_LABEL_ID, MAX_GRAPHID_SEQUENCE, VERTEX_DEFAULT_LABEL_ID,
 };
 
 pub(crate) use graphid::registry::Registry;
-pub(crate) use graphid::{usize_to_f64_exact, MAX_GRAPHID_LABEL_ID, MAX_GRAPHID_SEQUENCE};
+pub(crate) use graphid::usize_to_f64_exact;
 pub(crate) use labels::NativeLabels;
 use native::{NativeMap, NativeSet};
 use partition::Partition;

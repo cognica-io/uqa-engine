@@ -7,7 +7,7 @@
 //! Share node scans across independent input bindings without retaining a graph payload cache.
 
 use super::{
-    agtype, pattern_variables, BTreeSet, Binding, BindingRow, CypherError, CypherExpr, GraphStore,
+    pattern_variables, BTreeSet, Binding, BindingRow, CypherError, CypherExpr, GraphStore,
     MatchClause, PathElement, StatementReader, Value,
 };
 
@@ -57,7 +57,6 @@ impl<G: GraphStore> StatementReader<'_, G> {
             self.for_each_node_vertex(node, &candidates, |vertex| {
                 for (index, seed) in seeds.iter().enumerate() {
                     if self.node_matches(node, vertex, seed)? {
-                        agtype::graph_id(vertex.vertex_id)?;
                         let mut row = (*seed).clone();
                         if let Some(variable) = &node.variable {
                             row.insert(variable.clone(), Binding::Vertex(vertex.clone()));

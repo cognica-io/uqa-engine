@@ -35,10 +35,10 @@ impl Registry for GraphLabelRegistry {
     fn dropped(&self, id: u32) -> bool {
         self.dropped_label_ids.contains(&id)
     }
-    fn next_label(&self) -> u32 {
+    fn next_label(&self) -> u64 {
         self.next_label_id
     }
-    fn set_next_label(&mut self, id: u32) {
+    fn set_next_label(&mut self, id: u64) {
         self.next_label_id = id;
     }
     fn user_labels(&self) -> impl Iterator<Item = (&str, u32)> {

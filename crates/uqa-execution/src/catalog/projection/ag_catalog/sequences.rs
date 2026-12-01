@@ -66,11 +66,15 @@ impl<'a> AgeSequence<'a> {
         let (ty, maximum, cycle) = if self.label.is_some() {
             (
                 SequenceDataType::BigInt,
-                (1_i64 << uqa_graph::GRAPHID_LABEL_SHIFT) - 1,
+                i64::try_from(uqa_graph::MAX_GRAPHID_SEQUENCE).expect("48-bit sequence"),
                 false,
             )
         } else {
-            (SequenceDataType::Integer, i64::from(u16::MAX), true)
+            (
+                SequenceDataType::Integer,
+                i64::from(uqa_graph::MAX_GRAPHID_LABEL_ID),
+                true,
+            )
         };
         SequenceDefinition {
             max_value: maximum,
@@ -90,8 +94,10 @@ impl<'a> AgeSequence<'a> {
         // Graph creation allocates an ID for each of the two default labels.
         let next = catalog
             .graph_next_label_id(self.graph)?
-            .unwrap_or(uqa_graph::FIRST_USER_LABEL_ID);
-        Ok(Some(i64::from(next) - 1))
+            .unwrap_or(u64::from(uqa_graph::FIRST_USER_LABEL_ID));
+        Ok(Some(i64::from(uqa_graph::label_sequence_value(
+            next.saturating_sub(1),
+        ))))
     }
 }
 

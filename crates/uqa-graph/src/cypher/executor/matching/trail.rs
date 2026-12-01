@@ -21,8 +21,6 @@ pub(super) fn push_trail_vertex(
 ) -> Result<(), CypherError> {
     if needed {
         trail.push(agtype::vertex_to_value(vertex)?);
-    } else {
-        agtype::graph_id(vertex.vertex_id)?;
     }
     Ok(())
 }
@@ -35,8 +33,6 @@ pub(super) fn push_trail_edge(
 ) -> Result<(), CypherError> {
     if needed {
         trail.push(agtype::edge_to_value(edge)?);
-    } else {
-        agtype::edge_ids(edge)?;
     }
     push_trail_vertex(trail, vertex, needed)
 }

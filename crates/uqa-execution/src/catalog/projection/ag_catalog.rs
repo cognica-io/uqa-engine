@@ -57,15 +57,15 @@ pub fn build_age_label_relation_rows(
             .into_iter()
             .filter(|vertex| relation.includes_graphid(vertex.vertex_id))
             .map(|vertex| {
-                Ok(row([
-                    ("id", graphid_value(vertex.vertex_id)?),
+                row([
+                    ("id", Value::Int(vertex.vertex_id.cast_signed())),
                     (
                         "properties",
                         Value::Str(uqa_graph::agtype::render(&Value::Map(vertex.properties))),
                     ),
-                ]))
+                ])
             })
-            .collect::<Result<Vec<_>, SQLError>>()?,
+            .collect(),
         LabelKind::Edge => catalog
             .graph_edges(&relation.graph)?
             .ok_or_else(|| {
@@ -77,27 +77,19 @@ pub fn build_age_label_relation_rows(
             .into_iter()
             .filter(|edge| relation.includes_graphid(edge.edge_id))
             .map(|edge| {
-                Ok(row([
-                    ("id", graphid_value(edge.edge_id)?),
-                    ("start_id", graphid_value(edge.source_id)?),
-                    ("end_id", graphid_value(edge.target_id)?),
+                row([
+                    ("id", Value::Int(edge.edge_id.cast_signed())),
+                    ("start_id", Value::Int(edge.source_id.cast_signed())),
+                    ("end_id", Value::Int(edge.target_id.cast_signed())),
                     (
                         "properties",
                         Value::Str(uqa_graph::agtype::render(&Value::Map(edge.properties))),
                     ),
-                ]))
+                ])
             })
-            .collect::<Result<Vec<_>, SQLError>>()?,
+            .collect(),
     };
     Ok(Some(rows))
-}
-
-fn graphid_value(graphid: u64) -> Result<Value, SQLError> {
-    i64::try_from(graphid).map(Value::Int).map_err(|_| {
-        SQLError::Internal(format!(
-            "AGE graphid {graphid} exceeds the signed 64-bit graphid range"
-        ))
-    })
 }
 
 /// `ag_graph.graphid` of a named graph, which is the OID of its schema.
@@ -199,9 +191,7 @@ fn label_relation_tuples(
     graph: &str,
     label: &GraphLabelInfo,
 ) -> Result<f64, SQLError> {
-    let stored_label = if label.id == uqa_graph::VERTEX_DEFAULT_LABEL_ID
-        || label.id == uqa_graph::EDGE_DEFAULT_LABEL_ID
-    {
+    let stored_label = if label.name == label.kind.default_label_name() {
         ""
     } else {
         label.name.as_str()
