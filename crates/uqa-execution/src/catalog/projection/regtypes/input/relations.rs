@@ -241,7 +241,7 @@ fn at(
     if let Some(relation) = uqa_sql::catalog::SystemRelation::at(schema, name) {
         return Ok(Some(relation.oid()));
     }
-    if let Some(key) = uqa_sql::catalog::index::system::SystemPrimaryKey::named(schema, name) {
+    if let Some(key) = uqa_sql::catalog::index::system::SystemKey::named(schema, name) {
         return Ok(Some(key.index_oid));
     }
     let identity = identity(schema, name, control)?;

@@ -19,7 +19,7 @@ impl CollationSelection {
         }
         super::BUILTIN_COLLATIONS
             .iter()
-            .position(|(_, candidate, ..)| *candidate == i64::from(oid))
+            .position(|candidate| candidate.oid == oid)
             .map(|index| Self(u8::try_from(index + 1).expect("built-in collation table index")))
     }
 
@@ -28,8 +28,7 @@ impl CollationSelection {
     pub fn oid(self) -> u32 {
         match self.0 {
             0 => 0,
-            index => u32::try_from(super::BUILTIN_COLLATIONS[usize::from(index) - 1].1)
-                .expect("built-in collation OID"),
+            index => super::BUILTIN_COLLATIONS[usize::from(index) - 1].oid,
         }
     }
 }

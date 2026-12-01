@@ -12,5 +12,7 @@ Primary sources: [ICU4X 2.0.0 source archive](https://static.crates.io/crates/ic
 
 ## Source identities
 
+The installed ICU collation inventory comes from PostgreSQL 18.4 on Debian with ICU 76.1. The 870 rows in `pg18_icu_locales.tsv` include each catalog OID, SQL name, locale and version. The file's SHA-256 is `6b126c50b32e969b763fe4dea85ab87bca3f9392267f749f495b091bcaba04a8`. The catalog reference also checks the ordered SQL result's MD5 digest `db3b737ee1a0f3e91686d4b2d07979c8`.
+
 - ICU4X 2.0.0 `elements.rs`: SHA-256 `af22a6a234b0424758a584b8b6eaf9bc4bf584726efc8b05bb3dcc1ad6b62331`.
 - ICU4X 2.0.0 `provider.rs`: SHA-256 `813fae36f817f4f3c7d246302f0a19144df72c83e0d2caba72c632dd2e79533a`.

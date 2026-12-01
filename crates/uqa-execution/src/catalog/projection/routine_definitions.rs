@@ -6,6 +6,7 @@
 
 //! Routine declarations as `ruleutils.c` prints them: `pg_get_function_arguments`, `pg_get_function_identity_arguments`, `pg_get_function_result` and `pg_get_function_sqlbody`. Types print as `format_type_be` spells them in the current search path.
 
+use super::helpers::oids::oid_argument as routine_oid_argument;
 use uqa_core::Value;
 use uqa_sql::ast::{FunctionBody, FunctionParamMode, SQLBodyForm, Statement};
 use uqa_sql::expr::quote_ident;
@@ -60,19 +61,6 @@ pub(super) fn routine_parameter_default_text(
     };
     super::view_definition::stored_expression_text(output, catalog, resolution, expression)
         .map(Some)
-}
-
-fn routine_oid_argument(name: &str, arguments: &[Value]) -> Result<Option<i64>, SQLError> {
-    match arguments {
-        [Value::Null] => Ok(None),
-        [Value::Int(oid)] => Ok(Some(*oid)),
-        [_] => Err(SQLError::TypeMismatch(format!("{name} requires an oid"))),
-        _ => Err(SQLError::BadArity {
-            name: name.into(),
-            expected: "1".into(),
-            actual: arguments.len(),
-        }),
-    }
 }
 
 fn find_routine(context: &CatalogContext<'_>, oid: i64) -> Result<Option<Routine>, SQLError> {

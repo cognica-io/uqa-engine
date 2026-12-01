@@ -320,6 +320,7 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "currval"
             | "lastval"
             | "setval"
+            | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"
             | "clock_timestamp"

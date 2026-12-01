@@ -586,11 +586,13 @@ pub(crate) fn constraint_index_oid(
     indexes: &[super::CatalogIndexRelation],
 ) -> i64 {
     use super::super::helpers::constraints::ConstraintCatalogKind;
-    if constraint.kind == ConstraintCatalogKind::PrimaryKey {
-        if let Some(key) = uqa_sql::catalog::index::system::SystemPrimaryKey::named(
-            &constraint.schema,
-            &constraint.name,
-        ) {
+    if matches!(
+        constraint.kind,
+        ConstraintCatalogKind::PrimaryKey | ConstraintCatalogKind::Unique { .. }
+    ) {
+        if let Some(key) =
+            uqa_sql::catalog::index::system::SystemKey::named(&constraint.schema, &constraint.name)
+        {
             if constraint.catalog_oid == Some(key.constraint_oid) {
                 return key.index_oid;
             }

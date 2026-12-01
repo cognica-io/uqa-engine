@@ -45,7 +45,7 @@ fn collect_relation_claims(
         })
         .collect::<Vec<_>>();
     claims.extend(
-        uqa_sql::catalog::index::system::SystemPrimaryKey::ALL
+        uqa_sql::catalog::index::system::SystemKey::ALL
             .iter()
             .map(|key| RelationClaim {
                 relation: RelationIdentity::new(key.relation.namespace(), key.name),

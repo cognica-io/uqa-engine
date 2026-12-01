@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_collation LIMIT 0"
+    },
+    {
+      "id": "search_path",
+      "sql": "SELECT * FROM pg_collation LIMIT 0"
+    },
+    {
+      "id": "relation",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,c.relhasindex FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_collation'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_collation'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "builtins",
+      "sql": "SELECT * FROM pg_collation WHERE oid IN (100,811,950,951,962,963,6411) ORDER BY oid"
+    },
+    {
+      "id": "builtin_versions",
+      "sql": "SELECT collname,collversion,pg_collation_actual_version(oid) FROM pg_collation WHERE oid IN (811,950,951,962,963,6411) ORDER BY oid"
+    },
+    {
+      "id": "root_locale",
+      "sql": "SELECT collname,collprovider,collisdeterministic,collencoding,colllocale,collversion FROM pg_collation WHERE collname IN ('und-x-icu','de-x-icu','fr-x-icu','tr-x-icu','en-US-x-icu') ORDER BY collname COLLATE \"C\""
+    },
+    {
+      "id": "index_catalog",
+      "sql": "SELECT c.oid,c.relname,i.indrelid,i.indisprimary,i.indisunique,i.indkey::text,i.indclass::text,pg_get_indexdef(c.oid) AS definition FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='pg_collation'::regclass ORDER BY c.oid"
+    },
+    {
+      "id": "constraint_catalog",
+      "sql": "SELECT oid,conname,contype,conkey::text,conindid FROM pg_constraint WHERE conrelid='pg_collation'::regclass ORDER BY oid"
+    },
+    {
+      "id": "catalog_acl",
+      "sql": "SELECT has_table_privilege('public','pg_catalog.pg_collation','SELECT') AS read,has_table_privilege('public','pg_catalog.pg_collation','UPDATE') AS write"
+    },
+    {
+      "id": "collation_alias",
+      "sql": "SELECT 'pg_catalog.\"C\"'::regcollation::oid AS c,to_regcollation('pg_catalog.pg_unicode_fast')::oid AS unicode_fast,to_regcollation('missing_collation') AS missing"
+    },
+    {
+      "id": "icu_inventory",
+      "sql": "SELECT count(*) AS locales,md5(string_agg(oid::text||'|'||collname::text||'|'||colllocale||'|'||collversion,chr(10) ORDER BY oid)) AS catalog_digest FROM pg_collation WHERE collprovider='i' AND oid<>963"
+    },
+    {
+      "id": "icu_names",
+      "sql": "SELECT to_regcollation('pg_catalog.\"tr-x-icu\"')::oid AS turkish,'pg_catalog.\"en-US-x-icu\"'::regcollation::text AS english,pg_collation_actual_version('pg_catalog.\"tr-x-icu\"'::regcollation) AS turkish_version"
+    },
+    {
+      "id": "index_attribute_types",
+      "sql": "SELECT attrelid,attnum,attname,atttypid,attlen,attbyval,attalign,attstorage,attcollation,attnotnull FROM pg_attribute WHERE attrelid IN ('pg_collation_oid_index'::regclass,'pg_collation_name_enc_nsp_index'::regclass) AND attnum>0 ORDER BY attrelid,attnum"
+    },
+    {
+      "id": "version_strict",
+      "sql": "SELECT pg_collation_actual_version(NULL::oid) IS NULL AS strict"
+    },
+    {
+      "id": "unknown_version",
+      "sql": "SELECT pg_collation_actual_version(0::oid)"
+    },
+    {
+      "id": "version_routine",
+      "sql": "SELECT oid,proname,prorettype,proargtypes::text,provolatile,proparallel,proisstrict,procost FROM pg_proc WHERE oid='pg_catalog.pg_collation_actual_version(oid)'::regprocedure"
+    }
+  ]
+}

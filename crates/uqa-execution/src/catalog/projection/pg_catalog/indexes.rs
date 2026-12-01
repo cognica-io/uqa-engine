@@ -19,7 +19,7 @@ use super::super::helpers::rows::{
     bool_value, catalog_int2vector, catalog_oidvector, catalog_usize, int_value, row, str_value,
 };
 use super::system_indexes;
-use uqa_sql::catalog::index::system::SystemPrimaryKey;
+use uqa_sql::catalog::index::system::SystemKey;
 
 #[derive(Debug, Clone)]
 pub struct CatalogIndexRelation {
@@ -39,7 +39,7 @@ impl CatalogIndexRelation {
     pub fn oid(&self) -> i64 {
         self.definition.catalog.as_ref().map_or_else(
             || {
-                SystemPrimaryKey::named(&self.relation.schema, &self.relation.name).map_or_else(
+                SystemKey::named(&self.relation.schema, &self.relation.name).map_or_else(
                     || relation_oid(self.relkind, &self.relation.schema, &self.relation.name),
                     |key| key.index_oid,
                 )

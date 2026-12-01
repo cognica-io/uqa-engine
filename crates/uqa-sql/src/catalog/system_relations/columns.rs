@@ -25,20 +25,6 @@ impl SystemRelation {
             Self::Projected(relation) => return relation.column_names_with_control(control),
             Self::PgDbRoleSetting => &["setdatabase", "setrole", "setconfig"],
             Self::PgTablespace => &["oid", "spcname", "spcowner", "spcacl", "spcoptions"],
-            Self::PgCollation => &[
-                "oid",
-                "collname",
-                "collnamespace",
-                "collowner",
-                "collprovider",
-                "collisdeterministic",
-                "collencoding",
-                "collcollate",
-                "collctype",
-                "colllocale",
-                "collicurules",
-                "collversion",
-            ],
             Self::InformationEnabledRoles => &["role_name"],
         };
         let mut output = uqa_core::memory::ProductionVec::new(*control);

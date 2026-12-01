@@ -9,6 +9,7 @@
 pub(super) mod aggregates;
 mod attributes;
 pub(super) mod casts;
+pub(super) mod collations;
 mod composites;
 mod constraint_definitions;
 mod constraints;

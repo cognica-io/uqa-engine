@@ -143,6 +143,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "pg_get_expr"
             | "pg_get_partkeydef"
             | "pg_get_serial_sequence"
+            | "pg_collation_actual_version"
             | "pg_get_sequence_data"
             | "pg_sequence_last_value"
             | "pg_sequence_parameters"

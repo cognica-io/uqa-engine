@@ -23,8 +23,6 @@ pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> 
     builtin_btree_operator_classes()
         .iter()
         .map(|btree| {
-            // B-tree name_ops stores keys as cstring. Other B-tree classes store their input type.
-            let key = if btree.input_type_oid == 19 { 2275 } else { 0 };
             class(
                 btree.oid,
                 403,
@@ -32,7 +30,7 @@ pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> 
                 btree.family_oid,
                 btree.input_type_oid,
                 btree.default,
-                key,
+                btree.storage_type_oid().unwrap_or(0),
             )
         })
         .chain(OTHER_CLASSES.iter().copied())

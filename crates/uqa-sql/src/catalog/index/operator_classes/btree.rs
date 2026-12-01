@@ -30,6 +30,15 @@ pub enum BuiltinBTreeComparison {
 }
 
 impl BuiltinBTreeOperatorClass {
+    /// The B-tree packs `name` keys as `cstring`. Other classes retain their declared type.
+    pub const fn storage_type_oid(self) -> Option<u32> {
+        if self.input_type_oid == 19 {
+            Some(2275)
+        } else {
+            None
+        }
+    }
+
     pub fn comparison_kind(&self) -> BuiltinBTreeComparison {
         match self.comparison_oid {
             2166 | 2180 => BuiltinBTreeComparison::Pattern,

@@ -18,9 +18,7 @@ use super::super::helpers::oids::stable_oid;
 use super::super::helpers::rows::{
     bool_value, catalog_ordinal, catalog_usize, column_ordinal, int_value, row, str_value,
 };
-use super::super::helpers::type_metadata::{
-    pg_type_align, pg_type_by_value, pg_type_len, pg_type_modifier, pg_type_oid, pg_type_storage,
-};
+use super::super::helpers::type_metadata::pg_type_modifier;
 use super::super::helpers::views::view_columns_for;
 use super::table_relation_oid_from;
 
@@ -242,6 +240,20 @@ pub(super) fn attribute_column(name: &str, ty: ColumnType, not_null: bool) -> SQ
 }
 
 pub fn pg_attribute_row(relid: i64, attnum: i64, col: &SQLColumnDef) -> ResultRow {
+    pg_attribute_row_with_storage(
+        relid,
+        attnum,
+        col,
+        super::types::AttributeStorage::declared(&col.ty),
+    )
+}
+
+fn pg_attribute_row_with_storage(
+    relid: i64,
+    attnum: i64,
+    col: &SQLColumnDef,
+    physical: super::types::AttributeStorage,
+) -> ResultRow {
     let missing_value = col.missing_value.clone().map_or(Value::Null, |value| {
         Value::Array(
             ArrayValue::try_new(vec![value])
@@ -251,15 +263,15 @@ pub fn pg_attribute_row(relid: i64, attnum: i64, col: &SQLColumnDef) -> ResultRo
     row([
         ("attrelid", int_value(relid)),
         ("attname", str_value(col.name.clone())),
-        ("atttypid", int_value(pg_type_oid(&col.ty))),
+        ("atttypid", int_value(physical.oid)),
         ("attstattarget", Value::Null),
-        ("attlen", int_value(pg_type_len(&col.ty))),
+        ("attlen", int_value(physical.len)),
         ("attnum", int_value(attnum)),
         ("attndims", int_value(array_dimension_count(&col.ty))),
         ("atttypmod", int_value(pg_type_modifier(&col.ty))),
-        ("attbyval", bool_value(pg_type_by_value(&col.ty))),
-        ("attalign", str_value(pg_type_align(&col.ty))),
-        ("attstorage", str_value(pg_type_storage(&col.ty))),
+        ("attbyval", bool_value(physical.by_value)),
+        ("attalign", str_value(physical.align)),
+        ("attstorage", str_value(physical.storage)),
         ("attcompression", str_value("")),
         ("attnotnull", bool_value(col.not_null || col.primary_key)),
         (
@@ -467,15 +479,23 @@ fn index_attributes(
         .chain(super::system_indexes::indexes())
     {
         let table = super::system_indexes::index_table(index, catalog, resolution)?;
+        let is_btree = uqa_sql::catalog::access_methods::index_access_method_oid(&index.index_type)
+            == i64::from(uqa_sql::catalog::access_methods::BTREE.oid.0);
         for (position, column) in index
             .attributes(table.columns, table.declared)?
             .iter()
             .enumerate()
         {
-            rows.push(pg_attribute_row(
+            let physical = if is_btree && position < index.columns.len() {
+                super::types::AttributeStorage::btree_key(&column.ty)?
+            } else {
+                super::types::AttributeStorage::declared(&column.ty)
+            };
+            rows.push(pg_attribute_row_with_storage(
                 index.oid(),
                 catalog_ordinal(position, "index attribute")?,
                 column,
+                physical,
             ));
         }
     }

@@ -12,12 +12,12 @@ use uqa_sql::{
     ast::{ColumnDef, IndexKey},
     catalog::{
         catalog_descriptors,
-        index::{system::SystemPrimaryKey, IndexDefinition},
+        index::{system::SystemKey, IndexDefinition},
     },
     SQLError,
 };
 
-use super::{attributes::attribute_column, CatalogIndexRelation};
+use super::{descriptors::descriptor_column, CatalogIndexRelation};
 use crate::catalog::projection::helpers::constraints::{
     ConstraintCatalogColumn, ConstraintCatalogKind, ConstraintCatalogRow, ConstraintCatalogState,
     ConstraintDeferralState, ConstraintInheritanceState, ConstraintValidationState,
@@ -25,7 +25,7 @@ use crate::catalog::projection::helpers::constraints::{
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 
 struct SystemIndex {
-    key: &'static SystemPrimaryKey,
+    key: &'static SystemKey,
     index: CatalogIndexRelation,
     table_columns: Vec<ColumnDef>,
     operator_classes: Vec<i64>,
@@ -33,10 +33,10 @@ struct SystemIndex {
 }
 
 static INDEXES: LazyLock<Vec<SystemIndex>> =
-    LazyLock::new(|| SystemPrimaryKey::ALL.iter().map(SystemIndex::new).collect());
+    LazyLock::new(|| SystemKey::ALL.iter().map(SystemIndex::new).collect());
 
 impl SystemIndex {
-    fn new(key: &'static SystemPrimaryKey) -> Self {
+    fn new(key: &'static SystemKey) -> Self {
         let relation = key.relation;
         let descriptor = catalog_descriptors()
             .find(|descriptor| descriptor.relation == relation)
@@ -45,10 +45,10 @@ impl SystemIndex {
             .schema()
             .into_iter()
             .enumerate()
-            .map(|(i, (name, ty))| attribute_column(&name, ty, i < descriptor.required_columns))
+            .map(|(i, (name, ty))| descriptor_column(descriptor, i, &name, ty))
             .collect();
         let mut constraints = Vec::new();
-        let mut primary_columns = Vec::new();
+        let mut key_columns = Vec::new();
         let mut operator_classes = Vec::new();
         for column in key.columns {
             let index = table_columns
@@ -58,7 +58,7 @@ impl SystemIndex {
             let class = uqa_sql::catalog::index::operator_classes::default_btree_operator_class(
                 &table_columns[index].ty,
             )
-            .expect("system primary key column has a default B-tree operator class");
+            .expect("system index column has a default B-tree operator class");
             operator_classes.push(i64::from(class.oid));
             let column_ref = ConstraintCatalogColumn {
                 name: column.name.to_owned(),
@@ -73,14 +73,20 @@ impl SystemIndex {
                     vec![column_ref.clone()],
                 ));
             }
-            primary_columns.push(column_ref);
+            key_columns.push(column_ref);
         }
         constraints.push(system_constraint(
             key,
             key.constraint_oid,
             key.name,
-            ConstraintCatalogKind::PrimaryKey,
-            primary_columns,
+            if key.primary {
+                ConstraintCatalogKind::PrimaryKey
+            } else {
+                ConstraintCatalogKind::Unique {
+                    nulls_not_distinct: false,
+                }
+            },
+            key_columns,
         ));
         Self {
             key,
@@ -100,7 +106,7 @@ impl SystemIndex {
                     unique: true,
                     ..IndexDefinition::default()
                 },
-                primary: true,
+                primary: key.primary,
                 relkind: "i",
                 is_partition: false,
                 has_children: false,
@@ -111,7 +117,7 @@ impl SystemIndex {
 }
 
 fn system_constraint(
-    key: &SystemPrimaryKey,
+    key: &SystemKey,
     oid: i64,
     name: &str,
     kind: ConstraintCatalogKind,
@@ -128,7 +134,10 @@ fn system_constraint(
         state: ConstraintCatalogState::new(
             ConstraintValidationState::new(true, true),
             ConstraintDeferralState::NotDeferrable,
-            ConstraintInheritanceState::new(kind == ConstraintCatalogKind::PrimaryKey),
+            ConstraintInheritanceState::new(matches!(
+                kind,
+                ConstraintCatalogKind::PrimaryKey | ConstraintCatalogKind::Unique { .. }
+            )),
         ),
         period: false,
         foreign_key: None,
