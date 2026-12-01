@@ -793,6 +793,16 @@ impl VirtualRelation {
                 "ispopulated" => Inline(ColumnType::Boolean),
                 "definition" => Inline(ColumnType::Text),
             ],
+            Self::PgSequence => columns![
+                "seqrelid" => Inline(ColumnType::Oid),
+                "seqtypid" => Inline(ColumnType::Oid),
+                "seqstart" => Inline(ColumnType::BigInteger),
+                "seqincrement" => Inline(ColumnType::BigInteger),
+                "seqmax" => Inline(ColumnType::BigInteger),
+                "seqmin" => Inline(ColumnType::BigInteger),
+                "seqcache" => Inline(ColumnType::BigInteger),
+                "seqcycle" => Inline(ColumnType::Boolean),
+            ],
             Self::PgSequences => columns![
                 "schemaname" => Inline(ColumnType::Name),
                 "sequencename" => Inline(ColumnType::Name),

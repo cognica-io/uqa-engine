@@ -14,7 +14,7 @@ use super::{
 };
 use uqa_core::{RelationIdentity, Value};
 use uqa_sql::{
-    ast::{RelationPersistence, SequenceDataType},
+    ast::RelationPersistence,
     catalog::sequence_functions::{
         serial_sequence_owner, strict_sequence_oid, strict_sequence_regclass_oid,
     },
@@ -101,11 +101,9 @@ impl SequenceIntrospectionContext<'_> {
                 ("cache_size".into(), Value::Int(state.cache_size)),
                 (
                     "data_type".into(),
-                    Value::Int(match state.data_type {
-                        SequenceDataType::SmallInt => 21,
-                        SequenceDataType::Integer => 23,
-                        SequenceDataType::BigInt => 20,
-                    }),
+                    Value::Int(uqa_sql::catalog::type_metadata::pg_type_oid(
+                        &state.data_type.column_type(),
+                    )),
                 ),
             ]
             .into(),

@@ -20,19 +20,18 @@ use uqa_graph::{GraphLabelInfo, LabelKind};
 use uqa_sql::expr::quote_ident;
 use uqa_sql::{ResultRow, SQLError};
 
-use super::helpers::oids::{current_user_name, current_user_oid, relation_oid, schema_oid};
+use super::helpers::oids::{current_user_oid, relation_oid, schema_oid};
 use super::helpers::rows::{bool_value, catalog_name, int_value, row, str_value};
 use super::pg_catalog::pg_class_row;
+mod sequences;
 use super::schema::{ag_catalog_type_oid, AG_CATALOG_SCHEMA};
 use crate::catalog::{CatalogReadView, RelationNameResolution};
+use sequences::AgeSequence;
+pub(super) use sequences::{visit_age_relation_identities, visit_age_sequences};
 use uqa_sql::catalog::graph_oids::LabelCatalogOids;
 
 /// AGE `_label_id_seq`: the per-graph label id allocator.
 const LABEL_ID_SEQUENCE: &str = "_label_id_seq";
-/// AGE label id domain bound (`label_id` is `int` in `1..=65535`).
-const MAX_LABEL_ID: i64 = 65_535;
-/// AGE per-label sequences run over the 48-bit entry id space.
-const MAX_ENTRY_ID: i64 = (1_i64 << 48) - 1;
 
 pub use crate::catalog::graph::{
     graph_catalog_entries, resolve_age_label_relation, resolve_age_label_relation_name,
@@ -232,13 +231,7 @@ fn label_columns(kind: LabelKind) -> &'static [(&'static str, &'static str)] {
 pub fn age_pg_class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     let mut out = Vec::new();
     for entry in graph_catalog_entries(catalog)? {
-        let graph_oids = catalog.graph_catalog_oids(&entry.name);
-        let mut label_sequence =
-            pg_class_row(catalog, &entry.name, LABEL_ID_SEQUENCE, "S", 0, 0.0, false);
-        if let Some(oids) = graph_oids {
-            label_sequence.insert("oid".into(), int_value(i64::from(oids.label_sequence)));
-        }
-        out.push(label_sequence);
+        out.push(AgeSequence::new(&entry.name, None).class_row(catalog));
         for label in &entry.labels {
             let natts = i64::try_from(label_columns(label.kind).len())
                 .map_err(|_| SQLError::Internal("label column count".into()))?;
@@ -252,25 +245,15 @@ pub fn age_pg_class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQ
                 label_relation_tuples(catalog, &entry.name, label)?,
                 false,
             );
-            let mut sequence = pg_class_row(
-                catalog,
-                &entry.name,
-                &label_sequence_name(&label.name),
-                "S",
-                0,
-                0.0,
-                false,
-            );
             if let Some(oids) = recorded {
                 relation.insert("oid".into(), int_value(i64::from(oids.relation.relation)));
                 relation.insert(
                     "reltype".into(),
                     int_value(i64::from(oids.relation.reltype())),
                 );
-                sequence.insert("oid".into(), int_value(i64::from(oids.sequence)));
             }
             out.push(relation);
-            out.push(sequence);
+            out.push(AgeSequence::new(&entry.name, Some(label)).class_row(catalog));
         }
     }
     Ok(out)
@@ -331,57 +314,6 @@ fn age_pg_attribute_row(relid: i64, attnum: i64, column: &str, type_name: &str) 
         ("attoptions", Value::Null),
         ("attfdwoptions", Value::Null),
         ("attmissingval", Value::Null),
-    ])
-}
-
-/// `pg_sequences` rows for `_label_id_seq` and every `<label>_id_seq`.
-pub fn age_pg_sequences_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
-    let mut out = Vec::new();
-    for entry in graph_catalog_entries(catalog)? {
-        let next_label_id = catalog
-            .graph_next_label_id(&entry.name)?
-            .unwrap_or(uqa_graph::FIRST_USER_LABEL_ID);
-        let last_label_id = i64::from(next_label_id).saturating_sub(1);
-        out.push(age_pg_sequence_row(
-            &entry.name,
-            LABEL_ID_SEQUENCE,
-            "integer",
-            MAX_LABEL_ID,
-            (last_label_id >= i64::from(uqa_graph::FIRST_USER_LABEL_ID)).then_some(last_label_id),
-        ));
-        for label in &entry.labels {
-            let last_value = i64::try_from(label.last_sequence).unwrap_or(i64::MAX);
-            out.push(age_pg_sequence_row(
-                &entry.name,
-                &label_sequence_name(&label.name),
-                "bigint",
-                MAX_ENTRY_ID,
-                (last_value > 0).then_some(last_value),
-            ));
-        }
-    }
-    Ok(out)
-}
-
-fn age_pg_sequence_row(
-    schema: &str,
-    name: &str,
-    data_type: &str,
-    max_value: i64,
-    last_value: Option<i64>,
-) -> ResultRow {
-    row([
-        ("schemaname", str_value(schema)),
-        ("sequencename", str_value(name)),
-        ("sequenceowner", str_value(current_user_name())),
-        ("data_type", str_value(data_type)),
-        ("start_value", int_value(1)),
-        ("min_value", int_value(1)),
-        ("max_value", int_value(max_value)),
-        ("increment_by", int_value(1)),
-        ("cycle", bool_value(false)),
-        ("cache_size", int_value(1)),
-        ("last_value", last_value.map_or(Value::Null, int_value)),
     ])
 }
 

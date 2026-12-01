@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified_descriptor",
+      "sql": "SELECT * FROM pg_catalog.pg_sequence LIMIT 0"
+    },
+    {
+      "id": "unqualified_descriptor",
+      "sql": "SELECT * FROM pg_sequence LIMIT 0"
+    },
+    {
+      "id": "relation_and_row_types",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.relam,c.relnatts,c.relhasindex,c.reltype,t.typarray,t.typrelid FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid='pg_sequence'::regclass"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_sequence'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "create_schema",
+      "sql": "CREATE SCHEMA sequence_probe; CREATE SCHEMA sequence_moved; GRANT USAGE ON SCHEMA sequence_probe,sequence_moved TO PUBLIC"
+    },
+    {
+      "id": "explicit",
+      "sql": "CREATE SEQUENCE sequence_probe.small AS smallint START 10 INCREMENT -2 MINVALUE -20 MAXVALUE 30 CACHE 7 CYCLE"
+    },
+    {
+      "id": "implicit_and_default",
+      "sql": "CREATE TABLE sequence_probe.accounts (id bigint GENERATED ALWAYS AS IDENTITY); CREATE SEQUENCE sequence_probe.normal AS integer; CREATE SEQUENCE sequence_probe.large"
+    },
+    {
+      "id": "created",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "advance",
+      "sql": "SELECT nextval('sequence_probe.small') AS allocated"
+    },
+    {
+      "id": "set_position",
+      "sql": "SELECT setval('sequence_probe.large', 92) AS allocated"
+    },
+    {
+      "id": "unaffected_by_positions",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "read_without_sequence_rights",
+      "sql": "CREATE ROLE sequence_catalog_reader; SET ROLE sequence_catalog_reader"
+    },
+    {
+      "id": "reader",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "reader_denied_nextval",
+      "sql": "SELECT nextval('sequence_probe.small')"
+    },
+    {
+      "id": "reader_last_value",
+      "sql": "SELECT last_value FROM pg_sequences WHERE schemaname='sequence_probe' AND sequencename='small'"
+    },
+    {
+      "id": "reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "catalog_revoke",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_sequence FROM PUBLIC; SET ROLE sequence_catalog_reader"
+    },
+    {
+      "id": "denied_catalog",
+      "sql": "SELECT seqrelid FROM pg_sequence"
+    },
+    {
+      "id": "column_grant",
+      "sql": "RESET ROLE; GRANT SELECT (seqcycle) ON pg_sequence TO sequence_catalog_reader; SET ROLE sequence_catalog_reader"
+    },
+    {
+      "id": "allowed_column",
+      "sql": "SELECT seqcycle FROM pg_sequence ORDER BY seqcycle"
+    },
+    {
+      "id": "denied_column",
+      "sql": "SELECT seqincrement FROM pg_sequence"
+    },
+    {
+      "id": "reset_acl",
+      "sql": "RESET ROLE; REVOKE SELECT (seqcycle) ON pg_sequence FROM sequence_catalog_reader; GRANT SELECT ON pg_sequence TO PUBLIC"
+    },
+    {
+      "id": "store_identity",
+      "sql": "CREATE TEMP TABLE sequence_oids AS SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='sequence_probe' AND c.relname='normal'"
+    },
+    {
+      "id": "rename_and_alter",
+      "sql": "ALTER SEQUENCE sequence_probe.normal RENAME TO renamed; ALTER SEQUENCE sequence_probe.renamed SET SCHEMA sequence_moved; ALTER SEQUENCE sequence_probe.small AS integer START WITH 4 INCREMENT -3 MINVALUE -99 MAXVALUE 74 CACHE 3 NO CYCLE"
+    },
+    {
+      "id": "renamed_oid",
+      "sql": "SELECT count(*) FROM pg_sequence s JOIN sequence_oids o ON s.seqrelid=o.oid WHERE s.seqrelid='sequence_moved.renamed'::regclass"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "begin_drop",
+      "sql": "BEGIN; DROP TABLE sequence_probe.accounts; DROP SEQUENCE sequence_moved.renamed"
+    },
+    {
+      "id": "during_drop",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "temp",
+      "sql": "CREATE TEMP SEQUENCE temp_probe AS smallint INCREMENT -1"
+    },
+    {
+      "id": "temporary_definition",
+      "sql": "SELECT seqtypid,seqstart,seqincrement,seqmax,seqmin,seqcache,seqcycle FROM pg_sequence WHERE seqrelid='pg_temp.temp_probe'::regclass"
+    },
+    {
+      "id": "drop_temp",
+      "sql": "DROP SEQUENCE pg_temp.temp_probe"
+    },
+    {
+      "id": "temp_absent",
+      "sql": "SELECT count(*) FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid WHERE c.relname='temp_probe'"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP TABLE sequence_probe.accounts; DROP SEQUENCE sequence_moved.renamed"
+    },
+    {
+      "id": "final",
+      "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    }
+  ]
+}

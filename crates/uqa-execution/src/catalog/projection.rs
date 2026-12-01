@@ -171,6 +171,7 @@ fn project_catalog_rows(
             dependencies::retained_dependencies(context, catalog, resolution)?.shared_depend_rows()
         }
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
+        VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
         VirtualRelation::AgGraph => build_ag_graph(catalog)?,
         VirtualRelation::AgLabel => build_ag_label(catalog)?,

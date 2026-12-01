@@ -39,16 +39,6 @@ impl SystemRelation {
                 "collicurules",
                 "collversion",
             ],
-            Self::PgSequence => &[
-                "seqrelid",
-                "seqtypid",
-                "seqstart",
-                "seqincrement",
-                "seqmax",
-                "seqmin",
-                "seqcache",
-                "seqcycle",
-            ],
             Self::InformationEnabledRoles => &["role_name"],
         };
         let mut output = uqa_core::memory::ProductionVec::new(*control);

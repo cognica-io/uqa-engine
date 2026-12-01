@@ -222,6 +222,15 @@ const fn default_sequence_cache_size() -> i64 {
 
 impl SequenceDataType {
     #[must_use]
+    pub const fn column_type(self) -> super::ColumnType {
+        match self {
+            Self::SmallInt => super::ColumnType::SmallInteger,
+            Self::Integer => super::ColumnType::Integer,
+            Self::BigInt => super::ColumnType::BigInteger,
+        }
+    }
+
+    #[must_use]
     pub const fn sql_name(self) -> &'static str {
         match self {
             Self::SmallInt => "smallint",

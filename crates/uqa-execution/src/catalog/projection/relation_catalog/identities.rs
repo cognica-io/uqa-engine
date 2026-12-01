@@ -30,9 +30,7 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
 ) -> Result<Vec<RelationCatalogIdentity>, SQLError> {
-    use super::super::{
-        ag_catalog, helpers::oids::relation_oid, pg_catalog::catalog_index_relations,
-    };
+    use super::super::{ag_catalog, pg_catalog::catalog_index_relations};
     let snapshot = catalog.snapshot();
     let definitions = &snapshot.definitions;
     let mut out = vec![RelationCatalogIdentity::new(
@@ -84,35 +82,12 @@ pub(in crate::catalog::projection) fn relation_catalog_identities(
             "c",
         )
     }));
-    for graph in ag_catalog::graph_catalog_entries(catalog)? {
-        let oids = catalog.graph_catalog_oids(&graph.name);
-        let sequence = RelationIdentity::new(&graph.name, "_label_id_seq");
-        out.push(RelationCatalogIdentity::new(
-            oids.map_or_else(
-                || relation_oid("S", &sequence.schema, &sequence.name),
-                |oids| i64::from(oids.label_sequence),
-            ),
-            &sequence,
-            "S",
-        ));
-        for label in graph.labels {
-            out.push(RelationCatalogIdentity::new(
-                ag_catalog::label_relation_oid(catalog, &graph.name, &label),
-                &RelationIdentity::new(&graph.name, &label.name),
-                "r",
-            ));
-            let sequence =
-                RelationIdentity::new(&graph.name, ag_catalog::label_sequence_name(&label.name));
-            out.push(RelationCatalogIdentity::new(
-                oids.and_then(|oids| oids.labels.get(&label.id))
-                    .map_or_else(
-                        || relation_oid("S", &sequence.schema, &sequence.name),
-                        |oids| i64::from(oids.sequence),
-                    ),
-                &sequence,
-                "S",
-            ));
-        }
-    }
+    ag_catalog::visit_age_relation_identities(catalog, |relation, oid, kind| {
+        out.push(RelationCatalogIdentity {
+            oid,
+            relation,
+            kind,
+        });
+    })?;
     Ok(out)
 }

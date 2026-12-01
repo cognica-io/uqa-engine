@@ -101,6 +101,7 @@ virtual_relations! {
     PgDepend => ("pg_catalog", "pg_depend", 2608),
     PgShdepend => ("pg_catalog", "pg_shdepend", 1214),
     PgMatviews => ("pg_catalog", "pg_matviews", 12038),
+    PgSequence => ("pg_catalog", "pg_sequence", 2224),
     PgSequences => ("pg_catalog", "pg_sequences", 12048),
     AgGraph => ("ag_catalog", "ag_graph", super::oids::relation_oid("relation", "ag_catalog", "ag_graph")),
     AgLabel => ("ag_catalog", "ag_label", super::oids::relation_oid("relation", "ag_catalog", "ag_label")),
@@ -163,6 +164,12 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
             row_type: 10_027,
             array_type: 10_026,
             required_columns: 20,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgSequence,
+            row_type: 10_105,
+            array_type: 10_104,
+            required_columns: 8,
         },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgStatistic,
@@ -256,6 +263,7 @@ impl VirtualRelation {
                 | Self::PgDefaultAcl
                 | Self::PgInitPrivs
                 | Self::PgStatistic
+                | Self::PgSequence
                 | Self::PgDescription
                 | Self::PgDepend
                 | Self::PgShdepend
