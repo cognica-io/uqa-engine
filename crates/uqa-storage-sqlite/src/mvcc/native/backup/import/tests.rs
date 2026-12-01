@@ -96,8 +96,14 @@ fn native_backup_import_reader_rejects_incompatible_roots_before_input() {
 
 #[test]
 fn native_backup_import_reader_admits_the_formats_with_the_same_records() {
-    // The formats from 17 on differ in what they derive from the records, not in the records: an image names one of them.
-    for (format, admitted) in [(16_u32, false), (17, true), (18, true), (19, false)] {
+    // These three mappings share the native record encoding.
+    for (format, admitted) in [
+        (16_u32, false),
+        (17, true),
+        (18, true),
+        (19, true),
+        (20, false),
+    ] {
         let temporary = tempfile::tempdir().unwrap();
         let control = StorageReadControl::with_limit(64 << 10);
         let mut image = Image::new(vec![]);
@@ -130,7 +136,7 @@ fn native_backup_import_reader_rejects_verified_but_invalid_mapping_envelopes() 
             2 => image.units[0].bytes[8] ^= 1,
             3 => image.units[0].bytes[31] ^= 1,
             4 => image.units[0].bytes[32..48].fill(0),
-            5 => image.units[0].bytes[51] ^= 1,
+            5 => image.units[0].bytes[48..52].copy_from_slice(&u32::MAX.to_be_bytes()),
             6 => image.units[0].bytes[53] ^= 1,
             7 => image.units[0].bytes[55] ^= 1,
             8 => {

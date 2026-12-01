@@ -11,6 +11,7 @@ mod changes;
 mod diskann;
 mod equality;
 mod foreign_servers;
+mod path_pairs;
 mod populations;
 mod sequence_values;
 

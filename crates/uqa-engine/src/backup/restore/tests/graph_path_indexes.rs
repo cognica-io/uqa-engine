@@ -90,6 +90,13 @@ fn graph_path_indexes_preserve_their_owners_after_source_retirement(
     let sequence = [vec!["edge".to_owned()]];
 
     create_graph_with_edge(&source, "company", 1);
+    let high_vertex = (1_u64 << 63) + 1;
+    source
+        .add_graph_vertex(Vertex::new(high_vertex, "Endpoint"), "company")
+        .unwrap();
+    source
+        .add_graph_edge(Edge::new(102, 2, high_vertex, "edge"), "company")
+        .unwrap();
     create_graph_with_edge(&source, "company::archive", 10);
     assert!(source
         .build_path_index("archive::idx", "company", &sequence)
@@ -97,18 +104,21 @@ fn graph_path_indexes_preserve_their_owners_after_source_retirement(
     assert!(source
         .build_path_index("idx", "company::archive", &sequence)
         .unwrap());
-    assert_both_indexes(&source, &[(1, 2)]);
+    let mut expected = vec![(1, 2), (2, high_vertex)];
+    assert_both_indexes(&source, &expected);
     let parent = capture(&source, &repository, None);
-    let mut expected = vec![(1, 2)];
     let root = if incremental {
         source
             .add_graph_edge(Edge::new(201, 2, 1, "edge"), "company")
+            .unwrap();
+        source
+            .add_graph_edge(Edge::new(202, high_vertex, 1, "edge"), "company")
             .unwrap();
         assert_pairs(&source, "company::archive", "idx", &[(10, 11)]);
         assert!(source
             .build_path_index("archive::idx", "company", &sequence)
             .unwrap());
-        expected.push((2, 1));
+        expected.extend([(2, 1), (high_vertex, 1)]);
         capture(&source, &repository, Some(parent.backup()))
     } else {
         parent

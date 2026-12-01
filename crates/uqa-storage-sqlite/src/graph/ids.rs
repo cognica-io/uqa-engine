@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Graph keys use unsigned order. SQLite stores their original bits in signed integer columns.
+//! Graph keys use unsigned order. Their signed `INTEGER` columns preserve all 64 bits.
 
 use crate::SQLiteError;
 use rusqlite::{params_from_iter, types::Value as SQLValue, Connection};

@@ -77,6 +77,7 @@ impl Image {
         header.extend_from_slice(&[5; 16]);
         header.extend_from_slice(&9u64.to_be_bytes());
         header.extend_from_slice(&[11; 16]);
+        // Exercise imports of an image written before signed path endpoints were admitted.
         header.extend_from_slice(&18u32.to_be_bytes());
         header.extend_from_slice(&63u16.to_be_bytes());
         header.extend_from_slice(&49u16.to_be_bytes());

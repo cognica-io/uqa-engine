@@ -25,7 +25,6 @@ use rusqlite::types::ValueRef;
 use uqa_storage::{EdgeRow, GraphEntityFilter, GraphEntityKind, GraphVertexRow};
 
 use super::{string, text, Family, NativeRecordOwner, NativeSnapshot, Result};
-use crate::catalog::encode_catalog_id;
 
 fn entity_family(kind: GraphEntityKind) -> Family {
     match kind {

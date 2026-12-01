@@ -168,14 +168,14 @@ pub(in crate::catalog) fn save_pairs(
     batch: &mut dyn KeyValueBatch,
     index: &str,
     sequence: &str,
-    pairs: &[(i64, i64)],
+    pairs: &[(u64, u64)],
 ) -> Result<()> {
     for &(source, target) in pairs {
         let row = [
             text(index),
             text(sequence),
-            ValueRef::Integer(source),
-            ValueRef::Integer(target),
+            ValueRef::Integer(source.cast_signed()),
+            ValueRef::Integer(target.cast_signed()),
         ];
         if !snapshot.contains_row(Family::GraphPathPairs, owner(snapshot), &row)? {
             snapshot.put_row(batch, Family::GraphPathPairs, owner(snapshot), &row)?;
@@ -193,50 +193,82 @@ pub(in crate::catalog) fn pairs(
 ) -> Result<Vec<(u64, u64)>> {
     let identity = NativeRecordIdentity::new(Family::GraphPathPairs, owner(snapshot))?;
     let prefix = identity.encode_prefix(&[text(index), text(sequence)], &snapshot.control)?;
-    let cursor = after
-        .map(|(source, target)| {
-            identity
-                .encode_key(
-                    &[
-                        text(index),
-                        text(sequence),
-                        ValueRef::Integer(super::encode_catalog_id("path source", source)?),
-                        ValueRef::Integer(super::encode_catalog_id("path target", target)?),
-                    ],
-                    &snapshot.control,
-                )
-                .map_err(crate::SQLiteError::from)
-        })
-        .transpose()?;
-    let mut pairs = Vec::new();
-    snapshot.view.visit_keys(
-        &prefix,
-        cursor.as_deref(),
-        usize::MAX,
-        &snapshot.control,
-        &mut |key, record| {
-            if record.live {
-                let mut pair = [0_u64; 2];
-                NativeRecordIdentity::visit_key_components(
-                    key,
-                    &snapshot.control,
-                    |slot, value| {
-                        if slot >= 2 {
-                            pair[slot - 2] = value
-                                .as_i64()
-                                .ok()
-                                .and_then(|id| u64::try_from(id).ok())
-                                .ok_or(uqa_storage::mvcc::VersionError::InvalidEncoding(
-                                    "invalid native path pair identity",
-                                ))?;
-                        }
-                        Ok(())
-                    },
-                )?;
-                pairs.push((pair[0], pair[1]));
-            }
-            Ok(pairs.len() < limit)
+    crate::catalog::path_index_data::pairs::page(
+        after,
+        limit,
+        |first, last| {
+            // Every complete pair for the first source sorts after its shorter prefix.
+            let begin = identity.encode_prefix(
+                &[text(index), text(sequence), ValueRef::Integer(first)],
+                &snapshot.control,
+            )?;
+            let mut found = None;
+            snapshot.view.visit_keys(
+                &prefix,
+                Some(&begin),
+                usize::MAX,
+                &snapshot.control,
+                &mut |key, record| {
+                    let (source, _) = pair_components(snapshot, key)?;
+                    if source > last {
+                        return Ok(false);
+                    }
+                    if record.live {
+                        found = Some(source);
+                    }
+                    Ok(found.is_none())
+                },
+            )?;
+            Ok(found)
         },
-    )?;
-    Ok(pairs)
+        |source, first, last, remaining, rows| {
+            let parts = [text(index), text(sequence), ValueRef::Integer(source)];
+            let prefix = identity.encode_prefix(&parts, &snapshot.control)?;
+            let cursor = first
+                .checked_sub(1)
+                .map(|previous| {
+                    identity.encode_key(
+                        &[parts[0], parts[1], parts[2], ValueRef::Integer(previous)],
+                        &snapshot.control,
+                    )
+                })
+                .transpose()?;
+            let end = rows.len() + remaining;
+            snapshot.view.visit_keys(
+                &prefix,
+                cursor.as_deref(),
+                usize::MAX,
+                &snapshot.control,
+                &mut |key, record| {
+                    let (_, target) = pair_components(snapshot, key)?;
+                    if target > last {
+                        return Ok(false);
+                    }
+                    if record.live {
+                        rows.push((source.cast_unsigned(), target.cast_unsigned()));
+                    }
+                    Ok(rows.len() < end)
+                },
+            )?;
+            Ok(())
+        },
+    )
+}
+
+fn pair_components(
+    snapshot: &NativeSnapshot,
+    key: &[u8],
+) -> uqa_storage::mvcc::VersionResult<(i64, i64)> {
+    let mut pair = [0; 2];
+    NativeRecordIdentity::visit_key_components(key, &snapshot.control, |slot, value| {
+        if let 2..=3 = slot {
+            pair[slot - 2] = value.as_i64().map_err(|_| {
+                uqa_storage::mvcc::VersionError::InvalidEncoding(
+                    "invalid native path pair identity",
+                )
+            })?;
+        }
+        Ok(())
+    })?;
+    Ok((pair[0], pair[1]))
 }

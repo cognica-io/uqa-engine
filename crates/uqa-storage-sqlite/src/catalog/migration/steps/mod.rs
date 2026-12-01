@@ -89,7 +89,7 @@ impl MigrationStep {
 }
 
 /// Migrations applied in order. Each version is run in one transaction and the metadata schema-version row is bumped only after its step succeeds.
-pub(super) const MIGRATIONS: [MigrationStep; 49] = [
+pub(super) const MIGRATIONS: [MigrationStep; 50] = [
     MigrationStep::sql(1, v01::SQL),
     MigrationStep::sql(2, v02::SQL),
     MigrationStep::sql(3, v03::SQL),
@@ -140,4 +140,5 @@ pub(super) const MIGRATIONS: [MigrationStep; 49] = [
     MigrationStep::custom(48, v48::migrate),
     // Version 49 identifies catalogs already converted to native MVCC records.
     MigrationStep::custom(50, v50::migrate),
+    MigrationStep::custom(51, crate::Catalog::upgrade_path_pair_ids),
 ];
