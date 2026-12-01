@@ -13,7 +13,9 @@ use uqa_core::{
     CancellationToken,
 };
 use uqa_sql::{
-    catalog::named_definitions::NamedDefinitionIter,
+    catalog::{
+        named_definitions::NamedDefinitionIter, range_type::constructors::RangeConstructorOwners,
+    },
     routines::{
         declaration::{
             catalog_variadic_array, CapturedDeclarationCheck, CapturedDeclarationStep,
@@ -70,6 +72,7 @@ self_cell::self_cell!(
 );
 
 enum Read {
+    Constructors(ImageDecoder<RangeConstructorOwners, SQLError>),
     Group,
     Declaration(SQLRoutine, ImageDecoder<CapturedDeclarationStep, SQLError>),
     Lookup(
@@ -81,6 +84,7 @@ enum Read {
 
 pub(in crate::catalog::image_validation) struct Cursor {
     routines: Routines,
+    constructors: RangeConstructorOwners,
     read: Read,
 }
 
@@ -88,6 +92,7 @@ impl Cursor {
     pub(in crate::catalog::image_validation) fn new(
         catalog: &CatalogReadView,
         memory: &MemoryBudget,
+        cancellation: &CancellationToken,
     ) -> Result<Budgeted<Box<Self>>, SQLError> {
         // The self-referential cell holds one immutable registry handle and its iterator in one allocation.
         let mut lease = memory.reserve(size_of::<Self>())?;
@@ -99,10 +104,29 @@ impl Cursor {
                 current: [].iter(),
             },
         );
+        let ranges = &catalog.snapshot().definitions.ranges;
+        let read = if ranges.is_empty() {
+            Read::Group
+        } else {
+            let ranges = ranges.clone();
+            let original = cancellation.clone();
+            Read::Constructors(ImageDecoder::new(
+                memory,
+                cancellation,
+                |mut reader| async move {
+                    let mut input = reader.input();
+                    let control =
+                        ProductionControl::new(input.memory, &original, input.cancellation);
+                    RangeConstructorOwners::from_ranges_with_work(&ranges, &control, &mut input)
+                        .await
+                },
+            )?)
+        };
         Ok(Budgeted::new(
             Box::new(Self {
                 routines,
-                read: Read::Group,
+                constructors: RangeConstructorOwners::empty(memory),
+                read,
             }),
             lease,
         ))
@@ -134,6 +158,13 @@ impl Cursor {
         let window = ImageDecodeWindow { bytes: 1, steps: 1 };
         cancellation.check()?;
         self.read = match std::mem::replace(&mut self.read, Read::Group) {
+            Read::Constructors(mut input) => match input.advance(&mut std::io::empty(), window)? {
+                Some(owners) => {
+                    self.constructors = owners;
+                    Read::Group
+                }
+                None => Read::Constructors(input),
+            },
             Read::Group => {
                 let next = self.routines.with_dependent_mut(|_, cursor| {
                     if let Some(routine) = cursor.current.next() {
@@ -146,14 +177,15 @@ impl Cursor {
                     }
                 });
                 match next {
-                    None => return Ok(true),
+                    None => return self.constructors.finish_step(),
                     Some(None) => Read::Group,
-                    Some(Some(routine)) => declaration(
-                        routine,
-                        CapturedDeclarationCheck::default(),
-                        memory,
-                        cancellation,
-                    )?,
+                    Some(Some(routine)) => {
+                        let check = CapturedDeclarationCheck::from_catalog(
+                            &routine.def,
+                            &mut self.constructors,
+                        );
+                        declaration(routine, check, memory, cancellation)?
+                    }
                 }
             }
             Read::Declaration(routine, mut input) => {

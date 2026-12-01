@@ -109,19 +109,25 @@ pub fn copy_constant_field_with_control(
         return control.copy_value(value).map_err(Into::into);
     }
     let payload = payload(datum, control)?;
-    let size = payload
-        .bytes()
+    copy_payload(datum.type_oid(), payload.bytes(), control)
+}
+
+pub(super) fn copy_payload(
+    oid: u32,
+    bytes: &[u8],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    let size = bytes
         .len()
         .checked_add(4)
         .and_then(|size| u32::try_from(size).ok())
         .and_then(|size| size.checked_mul(4))
         .ok_or_else(|| corrupt("invalid datum length"))?;
-    let mut bytes = ProductionVec::new(*control);
-    bytes.reserve(payload.bytes().len() + 4)?;
-    bytes.extend_from_slice(&size.to_le_bytes())?;
-    bytes.extend_from_slice(payload.bytes())?;
-    let (datum, memory) =
-        DatumValue::with_control(datum.type_oid(), 0, bytes.finish()?, control)?.into_parts();
+    let mut output = ProductionVec::new(*control);
+    output.reserve(bytes.len() + 4)?;
+    output.extend_from_slice(&size.to_le_bytes())?;
+    output.extend_from_slice(bytes)?;
+    let (datum, memory) = DatumValue::with_control(oid, 0, output.finish()?, control)?.into_parts();
     Ok(control.finish(Value::Datum(datum), memory)?)
 }
 
@@ -462,7 +468,7 @@ impl Payload<'_> {
     }
 }
 
-fn payload<'a>(
+pub(super) fn payload<'a>(
     datum: &'a DatumValue,
     control: &ProductionControl<'_>,
 ) -> Result<Payload<'a>, SQLError> {

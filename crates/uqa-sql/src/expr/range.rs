@@ -13,6 +13,13 @@ use uqa_core::{
     Value,
 };
 
+mod algebra;
+pub use algebra::{
+    multirange_arithmetic_with_operations, range_arithmetic_with_operations, RangeArithmetic,
+};
+mod arithmetic_input;
+pub(super) use arithmetic_input::eval_range_arithmetic;
+pub use arithmetic_input::DeclaredRangeOperands;
 mod comparison;
 mod construction;
 pub use construction::{
@@ -39,7 +46,7 @@ pub(super) use production::{
     canonical_range_text_with_control, multirange_from_produced_ranges,
     parse_multirange_with_control, parse_range_with_control, range_from_values_with_control,
 };
-pub use typed::RangeComparisonValue;
+pub use typed::{range_type_oid, RangeComparisonValue};
 
 use semantics::RangeSemantics;
 

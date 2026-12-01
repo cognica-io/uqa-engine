@@ -14,7 +14,9 @@ use uqa_core::{
 use uqa_sql::{
     expr::{
         declared_multirange_datum_with_control, declared_range_datum_with_control,
-        multirange_from_ranges_with_operations, RangeBoundsInput, RangeComparisonValue,
+        multirange_arithmetic_with_operations, multirange_from_ranges_with_operations,
+        range_arithmetic_with_operations, DeclaredRangeOperands, RangeArithmetic, RangeBoundsInput,
+        RangeComparisonValue,
     },
     SQLError,
 };
@@ -95,4 +97,32 @@ pub fn construct_multirange(
         context.expressions.composite_types(),
         control,
     )
+}
+
+/// The selected catalog generation supplies endpoint comparison, canonicalization and physical output for declared operators.
+pub fn range_arithmetic(
+    context: &RangeInputContext<'_>,
+    operation: RangeArithmetic,
+    operands: DeclaredRangeOperands,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
+    let (definition, descriptor) = selected(context, operands.range_oid())?;
+    let ops = SelectedInput {
+        context,
+        definition,
+        descriptor: &descriptor,
+    };
+    let composites = context.expressions.composite_types();
+    match operands {
+        DeclaredRangeOperands::Ranges(left, right) => {
+            let result = range_arithmetic_with_operations(operation, left, right, &ops, control)?;
+            declared_range_datum_with_control(&result, &descriptor, composites, control)
+        }
+        DeclaredRangeOperands::Multiranges(left, right) => {
+            let result =
+                multirange_arithmetic_with_operations(operation, left, right, &ops, control)?;
+            declared_multirange_datum_with_control(&result, &descriptor, composites, control)
+        }
+    }
 }

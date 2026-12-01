@@ -105,13 +105,22 @@ pub(super) fn eval_binary(
     if is_arithmetic(op) && real_expr(lhs, ctx.params) && real_expr(rhs, ctx.params) {
         return super::eval_float_arithmetic(op, &l, &r, super::FloatWidth::Real);
     }
-    eval_binary_values_with_engine(
+    let control = ProductionControl::uncontrolled();
+    eval_typed_binary_values_with_engine(
         op,
         &l,
         &r,
         integer_binary_width(lhs, rhs),
         ctx.engine,
-        &ProductionControl::uncontrolled(),
+        &control,
+        |index| {
+            let scalar = crate::plan::ExpressionPlan::lower([lhs, rhs][index].clone()).scalar;
+            ctx.with_type_schema(|schema| {
+                crate::type_resolution::scalar_operand_type_with_engine_and_control(
+                    &scalar, schema, ctx.params, ctx.engine, &control,
+                )
+            })
+        },
     )
     .map(|value| value.into_uncontrolled().expect("ordinary binary result"))
 }
@@ -230,7 +239,7 @@ pub fn eval_binary_values_with_control(
     r: &Value,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
-    binary_values(op, l, r, None, control)
+    eval_binary_values_with_engine(op, l, r, None, None, control)
 }
 
 fn binary_values(
@@ -326,6 +335,27 @@ pub fn eval_binary_values_with_engine(
     engine: Option<&dyn super::EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
+    eval_typed_binary_values_with_engine(op, l, r, integer_width, engine, control, |_| Ok(None))
+}
+
+/// Resolve the selected range family only for carriers that can represent a range. Numeric arithmetic retains its width and fast path.
+pub fn eval_typed_binary_values_with_engine(
+    op: BinaryOp,
+    l: &Value,
+    r: &Value,
+    integer_width: Option<IntegerWidth>,
+    engine: Option<&dyn super::EngineHook>,
+    control: &ProductionControl<'_>,
+    operand_type: impl FnMut(usize) -> Result<Option<Produced<crate::ColumnType>>>,
+) -> Result<Produced<Value>> {
+    if matches!(l, Value::Datum(_) | Value::Str(_)) && matches!(r, Value::Datum(_) | Value::Str(_))
+    {
+        if let Some(value) =
+            super::range::eval_range_arithmetic(op, l, r, engine, control, operand_type)?
+        {
+            return Ok(value);
+        }
+    }
     let result = binary_values(op, l, r, engine, control)?;
     let Some(integer_width) = integer_width else {
         return Ok(result);

@@ -21,11 +21,14 @@ const LOWER_INFINITE: u8 = 8;
 const UPPER_INFINITE: u8 = 16;
 const ABSOLUTE_OFFSET: u32 = 1 << 31;
 
+mod arithmetic;
 mod catalog;
 mod encoding;
+pub(super) use arithmetic::{arithmetic_inputs, ArithmeticInputs};
 use catalog::PhysicalRangeType;
 pub use encoding::{declared_multirange_datum_with_control, declared_range_datum_with_control};
 pub(crate) use encoding::{encode, encode_with_control};
+pub(super) use encoding::{multirange_datum, range_datum};
 
 /// Observe already admitted bytes without rerunning input, canonicalization, or domain checks. Multirange members stream into the original output allowance.
 pub(crate) fn read(
@@ -91,7 +94,23 @@ pub(in crate::expr) fn comparison(
 ) -> Result<RangeComparisonValue, SQLError> {
     control.check()?;
     let multirange = catalog::is_multirange(ty)?;
-    match catalog::resolve(bytes, ty, catalog)? {
+    comparison_with_type(
+        bytes,
+        multirange,
+        catalog::resolve(bytes, ty, catalog)?,
+        catalog,
+        control,
+    )
+}
+
+fn comparison_with_type(
+    bytes: &[u8],
+    multirange: bool,
+    physical: PhysicalRangeType,
+    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<RangeComparisonValue, SQLError> {
+    match physical {
         PhysicalRangeType::Native(subtype) => {
             let endpoint = subtype.scalar_type();
             if multirange {
@@ -233,9 +252,7 @@ impl<'a, I: Copy> Members<'a, I> {
         }
         self.previous = self.offset;
         let flag = self.flags[self.index];
-        if flag & EMPTY != 0 {
-            return Err(corrupt("empty multirange member"));
-        }
+        // A declared canonical function can return an empty replacement when two members merge.
         let remaining = self
             .bounds
             .get(self.offset..)

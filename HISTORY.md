@@ -19,6 +19,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed range and multirange union, difference and intersection for typed SQL operands, including user-defined range types and noncontiguous multirange results. Arithmetic preserves the stored endpoint type when a composite attribute changes type.
+- Fixed full and incremental backup restoration for databases with user-defined range types. Restoration preserves generated constructors, renamed constructors and SQL replacements. A replaced constructor can be dropped under PostgreSQL’s dependency rules.
+
 - Reduced compiler memory during native release links with ThinLTO so the C library can be built on 16 GiB ARM64 systems.
 - Restored replay of queued `AFTER` row triggers, including deferred triggers and foreign-key cascades, for both in-memory and spilled events.
 - `ANALYZE` and planner statistics now match PostgreSQL 18 for exact on-disk datum average widths under active `ProductionControl` memory and cancellation limits, Haas-Stokes `stadistinct` estimates, MCV significance pruning on partial samples, MCV-excluded residual histograms with `nvals - 1` ranks, `xid` MCV equality operator `352` without scalar histograms, ordinary inheritance local-plus-inherited populations, preserved distributions and selectivity (`non_null_fraction`, `IS NULL`/`IS NOT NULL`, and entropy) after empty-sample `ANALYZE`, and descendant `ACCESS SHARE` lock retries across concurrent renames.

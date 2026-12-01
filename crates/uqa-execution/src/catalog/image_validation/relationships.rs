@@ -242,7 +242,9 @@ impl RelationshipValidation {
                 if let Some(steps) = steps {
                     let mut cursor = match self.reading.take() {
                         Some(Reading::Declarations(cursor)) => cursor,
-                        None => DeclarationCursor::new(&self.catalog, &self.memory)?,
+                        None => {
+                            DeclarationCursor::new(&self.catalog, &self.memory, &self.cancellation)?
+                        }
                         Some(Reading::Binding(_) | Reading::Catalog(_)) => {
                             unreachable!("declaration validation owns its cursor")
                         }

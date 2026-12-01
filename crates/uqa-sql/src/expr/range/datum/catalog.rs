@@ -37,7 +37,14 @@ pub(super) fn resolve_class(
     multirange: bool,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<PhysicalRangeType, SQLError> {
-    let oid = word(bytes)?;
+    resolve_oid(word(bytes)?, multirange, catalog)
+}
+
+pub(super) fn resolve_oid(
+    oid: u32,
+    multirange: bool,
+    catalog: Option<&dyn SQLValueCatalog>,
+) -> Result<PhysicalRangeType, SQLError> {
     let actual = type_metadata::builtin_scalar_type(oid);
     match actual {
         Some(ColumnType::Range(subtype)) if !multirange => {

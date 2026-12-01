@@ -12,6 +12,21 @@ use super::{
 };
 use crate::{expr::SQLValueCatalog, ColumnType};
 
+/// Return the selected range or multirange identity, including domains over either family.
+#[must_use]
+pub fn range_type_oid(ty: &ColumnType) -> Option<u32> {
+    match ty {
+        ColumnType::Range(_) | ColumnType::Multirange(_) => {
+            Some(crate::catalog::type_metadata::pg_type_oid(ty) as u32)
+        }
+        ColumnType::DeclaredRange(reference) | ColumnType::DeclaredMultirange(reference) => {
+            Some(reference.oid)
+        }
+        ColumnType::Domain { base, .. } => range_type_oid(base),
+        _ => None,
+    }
+}
+
 /// Admitted range bounds shared by comparison and exact SQL equality-key consumers. Parsing and normalization retain the caller's reservations until this value is released.
 pub enum RangeComparisonValue {
     Range(Produced<CanonicalRange>),
@@ -33,6 +48,25 @@ impl RangeComparisonValue {
         if crate::catalog::type_metadata::builtin_scalar_type(oid).is_some() {
             return Ok(None);
         }
+        Self::catalog_range_oid(oid, catalog)
+    }
+
+    /// The carrier supplies the selected field type when a row schema is unavailable. Reading the field resolves the range identity stored with its bounds.
+    pub fn physical_oid(
+        value: &Value,
+        catalog: Option<&dyn SQLValueCatalog>,
+    ) -> Result<Option<u32>> {
+        let Value::Datum(datum) = value else {
+            return Ok(None);
+        };
+        let oid = datum.type_oid();
+        match crate::catalog::type_metadata::builtin_scalar_type(oid) {
+            Some(ty) => Ok(range_type_oid(ty)),
+            None => Self::catalog_range_oid(oid, catalog),
+        }
+    }
+
+    fn catalog_range_oid(oid: u32, catalog: Option<&dyn SQLValueCatalog>) -> Result<Option<u32>> {
         Ok(catalog
             .map(|catalog| catalog.value_range_type(oid))
             .transpose()?

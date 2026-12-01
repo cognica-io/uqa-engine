@@ -25,6 +25,20 @@ fn multirange_constructor_inputs_match_postgresql(#[case] provider: usize) {
     );
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn range_arithmetic_matches_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("range-arithmetic.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/range_arithmetic_oracle.expected.json"),
+    );
+}
+
 pub(super) fn open(provider: usize, path: &std::path::Path) -> Engine {
     match provider {
         0 => Engine::new(),

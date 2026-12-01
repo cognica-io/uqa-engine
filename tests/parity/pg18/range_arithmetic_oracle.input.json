@@ -1,0 +1,100 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "array_and_multirange_operators",
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays, '{[1,4)}'::int4multirange * '{[3,7)}'::int4multirange AS intersection, '{[1,4)}'::int4multirange + '{[3,7)}'::int4multirange AS combined, '{[1,4)}'::int4multirange - '{[3,7)}'::int4multirange AS difference"
+    },
+    {
+      "id": "order_of_multirange_results",
+      "sql": "SELECT (a*a) < (b*b) AS ascending, (b*b) > (a*a) AS descending, (a*a) = a AS equal, pg_typeof(a*a)::text AS result_type FROM (VALUES ('{[2,4)}'::int4multirange, '{[10,12)}'::int4multirange)) AS v(a,b)"
+    },
+    {
+      "id": "order_of_range_results",
+      "sql": "SELECT (a*a) < (b*b) AS ascending, (b*b) > (a*a) AS descending, (a*a) = a AS equal, pg_typeof(a*a)::text AS result_type FROM (VALUES ('[2,4)'::int4range, '[10,12)'::int4range)) AS v(a,b)"
+    },
+    {
+      "id": "range_operator_table_inputs",
+      "sql": "SELECT a + b AS combined, a - b AS difference, a * b AS intersection FROM (VALUES ('{[1,9)}'::int4multirange, '{[3,5)}'::int4multirange), ('{}'::int4multirange, '{}'::int4multirange)) AS bounds(a, b) WHERE NOT isempty(a * b)"
+    },
+    {
+      "id": "range_operator_null_and_unknown",
+      "sql": "SELECT NULL::int4range + '[1,2)' AS strict, '[1,2)' + '[2,3)'::int4range AS inferred_left, '{[1,4)}'::int4multirange - '{[2,3)}' AS inferred_right"
+    },
+    {
+      "id": "declared_range_setup",
+      "sql": "CREATE TYPE uqa_opref_range AS RANGE (subtype = integer, multirange_type_name = uqa_opref_multi)"
+    },
+    {
+      "id": "declared_range_operators",
+      "sql": "SELECT ('[1,5]'::uqa_opref_range - '[4,9)'::uqa_opref_range)::text AS single_diff, ('{[1,7]}'::uqa_opref_multi - '{(2,5)}'::uqa_opref_multi)::text AS split, ('{[1,3)}'::uqa_opref_multi + '{[3,7)}'::uqa_opref_multi)::text AS united, ('{[1,4]}'::uqa_opref_multi * '{[4,7)}'::uqa_opref_multi)::text AS shared_point"
+    },
+    {
+      "id": "declared_range_drop",
+      "sql": "DROP TYPE uqa_opref_range CASCADE"
+    },
+    {
+      "id": "saved_range_type",
+      "sql": "CREATE TYPE saved_interval AS RANGE (subtype = numeric, multirange_type_name = saved_intervals)"
+    },
+    {
+      "id": "replacement_range_type",
+      "sql": "CREATE TYPE current_interval AS RANGE (subtype = numeric, multirange_type_name = current_intervals)"
+    },
+    {
+      "id": "saved_range_fields",
+      "sql": "CREATE TYPE saved_bounds AS (r numrange, m nummultirange, dr saved_interval, dm saved_intervals)"
+    },
+    {
+      "id": "saved_range_view",
+      "sql": "CREATE VIEW range_values AS SELECT '(\"[1.25,4.50]\",\"{[1.25,4.50]}\",\"[1.25,4.50]\",\"{[1.25,4.50]}\")'::saved_bounds AS v"
+    },
+    {
+      "id": "change_range_fields",
+      "sql": "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE int4range, ALTER ATTRIBUTE m TYPE int4multirange, ALTER ATTRIBUTE dr TYPE current_interval, ALTER ATTRIBUTE dm TYPE current_intervals"
+    },
+    {
+      "id": "retained_native_ranges",
+      "sql": "SELECT ((v).r + (v).r)::text AS r_union, ((v).r - (v).r)::text AS r_minus, ((v).r * (v).r)::text AS r_intersection, pg_typeof((v).r * (v).r)::text AS r_type, ((v).m + (v).m)::text AS m_union, ((v).m - (v).m)::text AS m_minus, ((v).m * (v).m)::text AS m_intersection, pg_typeof((v).m * (v).m)::text AS m_type FROM range_values"
+    },
+    {
+      "id": "retained_declared_ranges",
+      "sql": "SELECT ((v).dr + (v).dr)::text AS dr_union, ((v).dr - (v).dr)::text AS dr_minus, ((v).dr * (v).dr)::text AS dr_intersection, pg_typeof((v).dr * (v).dr)::text AS dr_type, ((v).dm + (v).dm)::text AS dm_union, ((v).dm - (v).dm)::text AS dm_minus, ((v).dm * (v).dm)::text AS dm_intersection, pg_typeof((v).dm * (v).dm)::text AS dm_type FROM range_values"
+    },
+    {
+      "id": "stored_multiranges_with_distinct_declarations",
+      "sql": "SELECT ((v).dm + '{[3.00,6.50]}'::current_intervals)::text AS united, ('{[3.00,6.50]}'::current_intervals - (v).dm)::text AS difference FROM range_values"
+    },
+    {
+      "id": "change_native_and_declared_fields",
+      "sql": "ALTER TYPE saved_bounds ALTER ATTRIBUTE r TYPE current_interval, ALTER ATTRIBUTE m TYPE current_intervals, ALTER ATTRIBUTE dr TYPE numrange, ALTER ATTRIBUTE dm TYPE nummultirange"
+    },
+    {
+      "id": "stored_native_bounds_in_declared_fields",
+      "sql": "SELECT ((v).r + (v).r)::text AS r_union, ((v).r - (v).r)::text AS r_minus, ((v).r * (v).r)::text AS r_intersection, pg_typeof((v).r * (v).r)::text AS r_type, ((v).m + (v).m)::text AS m_union, ((v).m - (v).m)::text AS m_minus, ((v).m * (v).m)::text AS m_intersection, pg_typeof((v).m * (v).m)::text AS m_type FROM range_values"
+    },
+    {
+      "id": "stored_declared_bounds_in_native_fields",
+      "sql": "SELECT ((v).dr + (v).dr)::text AS dr_union, ((v).dr - (v).dr)::text AS dr_minus, ((v).dr * (v).dr)::text AS dr_intersection, pg_typeof((v).dr * (v).dr)::text AS dr_type, ((v).dm + (v).dm)::text AS dm_union, ((v).dm - (v).dm)::text AS dm_minus, ((v).dm * (v).dm)::text AS dm_intersection, pg_typeof((v).dm * (v).dm)::text AS dm_type FROM range_values"
+    },
+    {
+      "id": "different_stored_range_types",
+      "sql": "SELECT (v).dr * '[1.25,4.50]'::numrange FROM range_values"
+    },
+    {
+      "id": "different_stored_multirange_types",
+      "sql": "SELECT ((v).dm + '{[3.00,6.50]}'::nummultirange)::text AS united, ('{[3.00,6.50]}'::nummultirange - (v).dm)::text AS difference, ((v).dm * '{[3.00,6.50]}'::nummultirange)::text AS intersection FROM range_values"
+    },
+    {
+      "id": "mixed_empty_multiranges",
+      "sql": "SELECT (((v).dm - (v).dm) + '{[3,6]}'::nummultirange)::text AS empty_left, ((v).dm + '{}'::nummultirange)::text AS empty_right, ((v).dm * '{}'::nummultirange)::text AS intersection, (((v).dm - (v).dm) - '{[3,6]}'::nummultirange)::text AS difference FROM range_values"
+    },
+    {
+      "id": "remove_retained_ranges",
+      "sql": "DROP VIEW range_values; DROP TYPE saved_bounds; DROP TYPE current_interval; DROP TYPE saved_interval"
+    }
+  ]
+}

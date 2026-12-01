@@ -26,6 +26,20 @@ impl uqa_sql::expr::EngineHook for Engine {
         )
     }
 
+    fn range_arithmetic(
+        &self,
+        operation: uqa_sql::expr::RangeArithmetic,
+        operands: uqa_sql::expr::DeclaredRangeOperands,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+        uqa_execution::catalog::range_type::input::range_arithmetic(
+            &self.range_input_context(&self.catalog_read_view(), self),
+            operation,
+            operands,
+            control,
+        )
+    }
+
     fn cast_range_to_multirange(
         &self,
         source: u32,
