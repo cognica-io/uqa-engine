@@ -90,6 +90,8 @@ fn setup(engine: &Engine) {
         "CREATE TABLE archive.docs (id INTEGER PRIMARY KEY, title TEXT, embedding VECTOR(2), state archive.status, quantity archive.positive)",
         "CREATE INDEX docs_text ON archive.docs USING gin (title)",
         "INSERT INTO archive.docs VALUES (1, 'original alpha', ARRAY[1.0, 0.0], 'ready', 3), (2, 'original beta', ARRAY[0.0, 1.0], 'done', 5)",
+        "CREATE TABLE archive.spans (id INTEGER PRIMARY KEY, span int4multirange)",
+        "INSERT INTO archive.spans VALUES (1, '{[1,4)}'::int4multirange + '{[3,9)}'::int4multirange), (2, '{[10,14)}'::int4multirange * '{[12,15)}'::int4multirange), (3, '{[20,30)}'::int4multirange - '{[22,24)}'::int4multirange)",
         "CREATE VIEW archive.titles AS SELECT id, title FROM archive.docs",
         "CREATE MATERIALIZED VIEW archive.saved AS SELECT id, title FROM archive.docs",
         "CREATE FUNCTION archive.double(n INTEGER) RETURNS INTEGER LANGUAGE SQL AS 'SELECT n * 2'",
@@ -134,6 +136,7 @@ fn observe(engine: &Engine, provider: &dyn PersistentStorageProvider) -> Observe
         "SELECT archive.double(7) AS value, has_table_privilege('backup_reader', 'archive.docs', 'SELECT') AS permitted",
         "SELECT value FROM archive.unlogged",
         "SELECT obj_description('archive.status'::regtype, 'pg_type') AS value",
+        "SELECT id, span::text AS stored, (span * '{[2,25)}'::int4multirange)::text AS intersection FROM archive.spans ORDER BY id",
     ]
     .map(|statement| sql(engine, statement))
     .into();
@@ -304,6 +307,12 @@ fn common_provider_images_restore_engine_state_and_independent_incremental_roots
     );
     drop(writer);
 
+    sql(
+        &engine,
+        "UPDATE archive.spans SET span=span - '{[3,6)}'::int4multirange WHERE id=1",
+    );
+    sql(&engine, "DELETE FROM archive.spans WHERE id=2");
+    sql(&engine, "INSERT INTO archive.spans VALUES (4, '{[4,8)}'::int4multirange * '{[5,9)}'::int4multirange)");
     sql(&engine, "DELETE FROM archive.docs WHERE id = 2");
     sql(
         &engine,
