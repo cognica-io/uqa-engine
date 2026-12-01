@@ -108,6 +108,11 @@ pub(crate) fn build_requested_pg_constraint(
                 }
             }
         }
+        rows.extend(
+            system_constraint_tuples(Some(context), catalog, resolution, request)?
+                .into_iter()
+                .map(ConstraintTuple::into_row),
+        );
         return Ok(rows);
     }
     build_constraint_tuples(Some(context), catalog, resolution, request)
@@ -143,6 +148,9 @@ fn build_constraint_tuples(
             )
         })
         .collect::<Result<Vec<_>, SQLError>>()?;
+    rows.extend(system_constraint_tuples(
+        context, catalog, resolution, request,
+    )?);
     rows.extend(super::constraint_definitions::domain_constraint_tuples(
         context, catalog, request,
     )?);
@@ -150,6 +158,20 @@ fn build_constraint_tuples(
         catalog, resolution,
     )?);
     Ok(rows)
+}
+
+fn system_constraint_tuples(
+    context: Option<&crate::catalog::context::CatalogContext<'_>>,
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    request: &super::super::CatalogRequest,
+) -> Result<Vec<ConstraintTuple>, SQLError> {
+    super::system_indexes::constraints()
+        .filter(|constraint| request.matches_name("conname", &constraint.name))
+        .map(|constraint| {
+            constraint_tuple(context, catalog, resolution, request, constraint, &[], None)
+        })
+        .collect()
 }
 
 fn constraint_tuple(
@@ -266,6 +288,9 @@ fn constraint_relation_oid(
     schema: &str,
     table: &str,
 ) -> Result<i64, SQLError> {
+    if let Some(relation) = uqa_sql::catalog::SystemRelation::at(schema, table) {
+        return Ok(relation.oid());
+    }
     table_relation_oid_from(
         catalog,
         resolution,
@@ -561,6 +586,16 @@ pub(crate) fn constraint_index_oid(
     indexes: &[super::CatalogIndexRelation],
 ) -> i64 {
     use super::super::helpers::constraints::ConstraintCatalogKind;
+    if constraint.kind == ConstraintCatalogKind::PrimaryKey {
+        if let Some(key) = uqa_sql::catalog::index::system::SystemPrimaryKey::named(
+            &constraint.schema,
+            &constraint.name,
+        ) {
+            if constraint.catalog_oid == Some(key.constraint_oid) {
+                return key.index_oid;
+            }
+        }
+    }
     indexes
         .iter()
         .find(|index| {

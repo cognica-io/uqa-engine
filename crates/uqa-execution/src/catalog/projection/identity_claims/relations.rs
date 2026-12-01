@@ -44,6 +44,15 @@ fn collect_relation_claims(
             oid: relation.oid(),
         })
         .collect::<Vec<_>>();
+    claims.extend(
+        uqa_sql::catalog::index::system::SystemPrimaryKey::ALL
+            .iter()
+            .map(|key| RelationClaim {
+                relation: RelationIdentity::new(key.relation.namespace(), key.name),
+                object_id: None,
+                oid: key.index_oid,
+            }),
+    );
     let mut append = |relation: &RelationIdentity, object_id: [u8; 16], oid: i64| {
         claims.push(RelationClaim {
             relation: relation.clone(),

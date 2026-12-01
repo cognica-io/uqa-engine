@@ -21,6 +21,34 @@
       "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_sequence'::regclass AND attnum>0 ORDER BY attnum"
     },
     {
+      "id": "index_identification",
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.relam,c.reltype,c.relnatts,c.relpersistence,c.relisshared FROM pg_class c WHERE c.oid='pg_catalog.pg_sequence_seqrelid_index'::regclass"
+    },
+    {
+      "id": "index_fields",
+      "sql": "SELECT * FROM pg_index WHERE indrelid='pg_sequence'::regclass"
+    },
+    {
+      "id": "index_attribute",
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_sequence_seqrelid_index'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "index_definition",
+      "sql": "SELECT pg_get_indexdef(5002) AS definition,pg_get_indexdef(5002,1,true) AS key_column"
+    },
+    {
+      "id": "indexes_view",
+      "sql": "SELECT schemaname,tablename,indexname,tablespace,indexdef FROM pg_indexes WHERE schemaname='pg_catalog' AND tablename='pg_sequence'"
+    },
+    {
+      "id": "key_constraints",
+      "sql": "SELECT oid,conname,contype,conrelid,conindid,conkey::text,conislocal,connoinherit,conenforced,convalidated,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='pg_sequence'::regclass ORDER BY oid"
+    },
+    {
+      "id": "regclass_input_output",
+      "sql": "SELECT to_regclass('pg_sequence_seqrelid_index')::oid AS index_oid, 5002::regclass::text AS index_name"
+    },
+    {
       "id": "empty",
       "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
     },
@@ -151,6 +179,10 @@
     {
       "id": "final",
       "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname"
+    },
+    {
+      "id": "drop_reader",
+      "sql": "DROP ROLE sequence_catalog_reader"
     }
   ]
 }

@@ -222,6 +222,321 @@
       "id": "attributes"
     },
     {
+      "sql": "SELECT c.oid,c.relname,c.relkind,c.relam,c.reltype,c.relnatts,c.relpersistence,c.relisshared FROM pg_class c WHERE c.oid='pg_catalog.pg_sequence_seqrelid_index'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "relkind",
+            "relam",
+            "reltype",
+            "relnatts",
+            "relpersistence",
+            "relisshared"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            21,
+            18,
+            16
+          ],
+          "rows": [
+            [
+              "5002",
+              "pg_sequence_seqrelid_index",
+              "i",
+              "403",
+              "0",
+              "1",
+              "p",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "index_identification"
+    },
+    {
+      "sql": "SELECT * FROM pg_index WHERE indrelid='pg_sequence'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelid",
+            "indrelid",
+            "indnatts",
+            "indnkeyatts",
+            "indisunique",
+            "indnullsnotdistinct",
+            "indisprimary",
+            "indisexclusion",
+            "indimmediate",
+            "indisclustered",
+            "indisvalid",
+            "indcheckxmin",
+            "indisready",
+            "indislive",
+            "indisreplident",
+            "indkey",
+            "indcollation",
+            "indclass",
+            "indoption",
+            "indexprs",
+            "indpred"
+          ],
+          "type_oids": [
+            26,
+            26,
+            21,
+            21,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            22,
+            30,
+            30,
+            22,
+            194,
+            194
+          ],
+          "rows": [
+            [
+              "5002",
+              "2224",
+              "1",
+              "1",
+              "t",
+              "f",
+              "t",
+              "f",
+              "t",
+              "f",
+              "t",
+              "f",
+              "t",
+              "t",
+              "f",
+              "1",
+              "0",
+              "1981",
+              "0",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "index_fields"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_sequence_seqrelid_index'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "seqrelid",
+              "26",
+              "f",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "id": "index_attribute"
+    },
+    {
+      "sql": "SELECT pg_get_indexdef(5002) AS definition,pg_get_indexdef(5002,1,true) AS key_column",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition",
+            "key_column"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "CREATE UNIQUE INDEX pg_sequence_seqrelid_index ON pg_catalog.pg_sequence USING btree (seqrelid)",
+              "seqrelid"
+            ]
+          ]
+        }
+      ],
+      "id": "index_definition"
+    },
+    {
+      "sql": "SELECT schemaname,tablename,indexname,tablespace,indexdef FROM pg_indexes WHERE schemaname='pg_catalog' AND tablename='pg_sequence'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "tablename",
+            "indexname",
+            "tablespace",
+            "indexdef"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "pg_sequence",
+              "pg_sequence_seqrelid_index",
+              null,
+              "CREATE UNIQUE INDEX pg_sequence_seqrelid_index ON pg_catalog.pg_sequence USING btree (seqrelid)"
+            ]
+          ]
+        }
+      ],
+      "id": "indexes_view"
+    },
+    {
+      "sql": "SELECT oid,conname,contype,conrelid,conindid,conkey::text,conislocal,connoinherit,conenforced,convalidated,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='pg_sequence'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "conname",
+            "contype",
+            "conrelid",
+            "conindid",
+            "conkey",
+            "conislocal",
+            "connoinherit",
+            "conenforced",
+            "convalidated",
+            "definition"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            26,
+            26,
+            25,
+            16,
+            16,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "10290",
+              "pg_sequence_seqrelid_not_null",
+              "n",
+              "2224",
+              "0",
+              "{1}",
+              "t",
+              "f",
+              "t",
+              "t",
+              "NOT NULL seqrelid"
+            ],
+            [
+              "10291",
+              "pg_sequence_seqrelid_index",
+              "p",
+              "2224",
+              "5002",
+              "{1}",
+              "t",
+              "t",
+              "t",
+              "t",
+              "PRIMARY KEY (seqrelid)"
+            ]
+          ]
+        }
+      ],
+      "id": "key_constraints"
+    },
+    {
+      "sql": "SELECT to_regclass('pg_sequence_seqrelid_index')::oid AS index_oid, 5002::regclass::text AS index_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "index_oid",
+            "index_name"
+          ],
+          "type_oids": [
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "5002",
+              "pg_sequence_seqrelid_index"
+            ]
+          ]
+        }
+      ],
+      "id": "regclass_input_output"
+    },
+    {
       "sql": "SELECT n.nspname, c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_catalog.pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_probe','sequence_moved') ORDER BY n.nspname,c.relname",
       "command_tags": [
         "SELECT 0"
@@ -1310,6 +1625,21 @@
         }
       ],
       "id": "final"
+    },
+    {
+      "sql": "DROP ROLE sequence_catalog_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "drop_reader"
     }
   ]
 }

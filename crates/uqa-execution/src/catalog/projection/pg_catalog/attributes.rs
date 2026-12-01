@@ -462,12 +462,13 @@ fn index_attributes(
     resolution: &RelationNameResolution,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows = Vec::new();
-    for index in super::catalog_index_relations(catalog, resolution)? {
-        let table = catalog
-            .table(resolution, &index.table_name)?
-            .ok_or_else(|| SQLError::UnknownTable(index.table_name.clone()))?;
+    for index in super::catalog_index_relations(catalog, resolution)?
+        .iter()
+        .chain(super::system_indexes::indexes())
+    {
+        let table = super::system_indexes::index_table(index, catalog, resolution)?;
         for (position, column) in index
-            .attributes(&table.columns, table.columns_declared)?
+            .attributes(table.columns, table.declared)?
             .iter()
             .enumerate()
         {

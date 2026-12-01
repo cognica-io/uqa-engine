@@ -273,7 +273,10 @@ pub fn build_pg_class(
         row.insert("relacl".into(), sequence_acl_catalog_value(&security)?);
         out.push(row);
     }
-    for index in catalog_indexes {
+    for index in catalog_indexes
+        .iter()
+        .chain(super::pg_catalog::system_indexes::indexes())
+    {
         let mut index_row = pg_class_row(
             catalog,
             &index.relation.schema,
@@ -291,10 +294,8 @@ pub fn build_pg_class(
             "relam".into(),
             int_value(index_access_method_oid(&index.index_type)),
         );
-        let table = catalog
-            .table(resolution, &index.table_name)?
-            .ok_or_else(|| SQLError::UnknownTable(index.table_name.clone()))?;
-        index_row.insert("relowner".into(), int_value(table.security.role_owner.oid));
+        let table = super::pg_catalog::system_indexes::index_table(index, catalog, resolution)?;
+        index_row.insert("relowner".into(), int_value(table.owner));
         index_row.insert("relispartition".into(), bool_value(index.is_partition));
         index_row.insert("relhassubclass".into(), bool_value(index.has_children));
         out.push(index_row);

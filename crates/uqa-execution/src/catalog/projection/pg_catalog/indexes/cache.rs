@@ -49,6 +49,9 @@ pub(crate) fn catalog_index_by_oid(
     catalog: &CatalogReadView,
     oid: i64,
 ) -> Result<Option<&CatalogIndexRelation>, SQLError> {
+    if let Some(index) = super::system_indexes::indexes().find(|index| index.oid() == oid) {
+        return Ok(Some(index));
+    }
     let indexes = retained(catalog)?;
     Ok(indexes
         .by_oid
@@ -70,6 +73,12 @@ pub(crate) fn catalog_index_by_name<'a>(
     catalog: &'a CatalogReadView,
     name: &RelationIdentity,
 ) -> Result<Option<&'a CatalogIndexRelation>, SQLError> {
+    if name.schema == "pg_catalog" {
+        if let Some(index) = super::system_indexes::indexes().find(|index| index.relation == *name)
+        {
+            return Ok(Some(index));
+        }
+    }
     let indexes = retained(catalog)?;
     Ok(indexes
         .by_name

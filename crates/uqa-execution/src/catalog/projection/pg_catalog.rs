@@ -30,6 +30,7 @@ mod roles;
 mod row_types;
 mod sequences;
 pub(super) mod statistics;
+pub(in crate::catalog::projection) mod system_indexes;
 mod types;
 pub use attributes::{
     attrdef_catalog_oid, attribute_default_oids, build_pg_attrdef, build_pg_attribute,
