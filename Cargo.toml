@@ -190,7 +190,8 @@ opt-level = 3
 
 [profile.release]
 opt-level = "z"
-lto = "fat"
+# A single fat LTO link of the C static library exhausts a 16 GiB ARM64 builder.
+lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
 
