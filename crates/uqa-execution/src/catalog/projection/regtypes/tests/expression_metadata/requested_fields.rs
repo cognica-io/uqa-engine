@@ -232,23 +232,21 @@ fn temporary_constraint_requests_skip_unselected_expression_nodes() {
         )));
         let catalog = CatalogReadView::new(snapshot).with_physical_catalog(physical);
         let before = EXPRESSION_ENCODINGS.get();
-        let rows = project(
-            &catalog,
-            "pg_catalog.pg_constraint",
-            &CatalogRequest::columns(["conname".into()]),
-        );
+        let mut request = CatalogRequest::columns(["conname".into()]);
+        request.require_name("conname".into(), "selected_check".into());
+        let rows = project(&catalog, "pg_catalog.pg_constraint", &request);
         assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["conname"], Value::Str("selected_check".into()));
         assert_eq!(rows[0]["conbin"], Value::Null);
         assert_eq!(EXPRESSION_ENCODINGS.get(), before);
         let mut request = CatalogRequest::columns(["conbin".into()]);
         request.require_name("conname".into(), "absent".into());
         assert!(project(&catalog, "pg_catalog.pg_constraint", &request).is_empty());
         assert_eq!(EXPRESSION_ENCODINGS.get(), before);
-        let rows = project(
-            &catalog,
-            "pg_catalog.pg_constraint",
-            &CatalogRequest::columns(["conbin".into()]),
-        );
+        let mut request = CatalogRequest::columns(["conbin".into()]);
+        request.require_name("conname".into(), "selected_check".into());
+        let rows = project(&catalog, "pg_catalog.pg_constraint", &request);
+        assert_eq!(rows.len(), 1);
         assert!(matches!(rows[0]["conbin"], Value::Str(_)));
         assert_eq!(EXPRESSION_ENCODINGS.get(), before + 1);
     }

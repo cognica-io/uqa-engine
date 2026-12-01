@@ -120,9 +120,6 @@ fn compile_routine_config_action(
     element: &pg_query::protobuf::DefElem,
     context: &str,
 ) -> Result<crate::ast::RoutineConfigAction> {
-    use crate::ast::RoutineConfigAction;
-    use pg_query::protobuf::VariableSetKind;
-
     let Some(NodeEnum::VariableSetStmt(setting)) = element
         .arg
         .as_ref()
@@ -132,14 +129,62 @@ fn compile_routine_config_action(
             "{context} SET expects a configuration action"
         )));
     };
+    compile_stored_config_action(setting, context)
+}
+
+pub(super) fn compile_alter_role_setting(
+    stmt: &pg_query::protobuf::AlterRoleSetStmt,
+) -> Result<Statement> {
+    let role = stmt
+        .role
+        .as_ref()
+        .map(|role| compile_role_specification(role, "ALTER ROLE"))
+        .transpose()?;
+    let target = crate::ast::RoleSettingTarget::Role {
+        role,
+        database: (!stmt.database.is_empty()).then(|| stmt.database.clone()),
+    };
+    compile_role_setting(target, stmt.setstmt.as_ref(), "ALTER ROLE")
+}
+
+pub(super) fn compile_alter_database_setting(
+    stmt: &pg_query::protobuf::AlterDatabaseSetStmt,
+) -> Result<Statement> {
+    compile_role_setting(
+        crate::ast::RoleSettingTarget::Database(stmt.dbname.clone()),
+        stmt.setstmt.as_ref(),
+        "ALTER DATABASE",
+    )
+}
+
+fn compile_role_setting(
+    target: crate::ast::RoleSettingTarget,
+    setting: Option<&pg_query::protobuf::VariableSetStmt>,
+    context: &str,
+) -> Result<Statement> {
+    let setting = setting.ok_or_else(|| SQLError::Internal(format!("{context} has no setting")))?;
+    Ok(Statement::AlterRoleSetting(
+        crate::ast::AlterRoleSettingStmt {
+            target,
+            action: compile_stored_config_action(setting, context)?,
+        },
+    ))
+}
+
+fn compile_stored_config_action(
+    setting: &pg_query::protobuf::VariableSetStmt,
+    context: &str,
+) -> Result<crate::ast::RoutineConfigAction> {
+    use crate::ast::RoutineConfigAction;
+    use pg_query::protobuf::VariableSetKind;
     match setting.kind() {
         VariableSetKind::VarSetValue => {
             let Statement::SetVariable { name, value, .. } =
                 super::administrative::compile_variable_set(setting)?
             else {
-                return Err(SQLError::Internal(
-                    "routine SET did not compile as a variable assignment".into(),
-                ));
+                return Err(SQLError::Internal(format!(
+                    "{context} SET did not compile as a variable assignment"
+                )));
             };
             Ok(RoutineConfigAction::Set { name, value })
         }

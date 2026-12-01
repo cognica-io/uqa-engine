@@ -93,6 +93,16 @@ impl uqa_sql::catalog::roles::RoleReferenceNames for Engine {
 impl Engine {
     pub(crate) fn role_execution_context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
+            cancellation: &self.runtime.cancellation,
+            password_settings: uqa_sql::catalog::roles::password::PasswordSettings {
+                md5: self.session.setting("password_encryption") == "md5",
+                iterations: self
+                    .session
+                    .setting("scram_iterations")
+                    .parse()
+                    .expect("validated SCRAM iteration count"),
+                warn_md5: self.session.setting("md5_password_warnings") == "on",
+            },
             analysis: RoleValidationContext {
                 names: self,
                 roles: self,
@@ -255,5 +265,43 @@ impl Engine {
                 cancellation: &self.runtime.cancellation,
             },
         )
+    }
+}
+
+impl uqa_execution::catalog::security::role_settings::RoleSettingsPublication for Engine {
+    fn role_settings(&self) -> uqa_sql::catalog::roles::settings::RoleSettings {
+        self.durable.role_settings.read().clone()
+    }
+    fn settings_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        self.storage.catalog.as_deref()
+    }
+    fn publish_role_settings(&self, value: uqa_sql::catalog::roles::settings::RoleSettings) {
+        *self.durable.role_settings.write() = value;
+        self.note_catalog_registry_changed();
+    }
+}
+impl uqa_execution::catalog::security::role_settings::RoleSettingParameters for Engine {
+    fn validate_role_parameter(&self, name: &str, value: Option<&str>) -> Result<String, SQLError> {
+        self.checked_role_parameter(name, value)
+    }
+    fn show_role_parameter(&self, name: &str) -> Result<String, SQLError> {
+        self.show_variable(name)
+    }
+}
+impl uqa_execution::catalog::security::role_settings::RoleSettingsTransactions for Engine {
+    fn with_role_settings_write(
+        &self,
+        write: uqa_execution::catalog::security::role_settings::RoleSettingsWrite<'_>,
+    ) -> Result<(), SQLError> {
+        self.with_implicit_definition_transaction(|engine| {
+            write(
+                &uqa_execution::catalog::security::role_settings::RoleSettingsContext {
+                    roles: engine.role_execution_context(),
+                    database: engine,
+                    publication: engine,
+                    parameters: engine,
+                },
+            )
+        })
     }
 }

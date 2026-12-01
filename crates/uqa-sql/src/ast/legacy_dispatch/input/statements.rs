@@ -122,6 +122,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::GrantRole(_)
         | Statement::CreateRole(_)
         | Statement::AlterRole(_)
+        | Statement::AlterRoleSetting(_)
         | Statement::RenameRole(_)
         | Statement::DropRole(_)
         | Statement::AlterDefaultPrivileges(_)

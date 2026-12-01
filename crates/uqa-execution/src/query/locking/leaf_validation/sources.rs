@@ -39,7 +39,10 @@ impl LockLeafKind<'_> {
         )
     }
     pub(in crate::query::locking) fn carries_row_identity(&self) -> bool {
-        matches!(self, Self::Base | Self::View(_) | Self::Subquery(_))
+        matches!(
+            self,
+            Self::Base | Self::View(_) | Self::Subquery(_) | Self::Virtual { lockable: true }
+        )
     }
     pub(in crate::query::locking) fn is_identity_source(&self) -> bool {
         matches!(self, Self::View(_) | Self::Subquery(_))

@@ -7,17 +7,28 @@
 use super::special::read_estimate;
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::routine_security::{
-    AlterDefaultPrivilegesStmt, AlterRoleStmt, AlterRoutineKind, AlterRoutineOwnerStmt,
-    AlterRoutineStmt, CreateRoleStmt, DefaultAclObject, DropOwnedStmt, DropRoleStmt,
-    FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt, RenameRoleStmt,
-    RenameRoutineStmt, RoleAttribute, RoleMembershipAction, RoleMembershipOptions,
-    RoutineConfigAction, RoutinePrivilege, RoutineRevokeBehavior, RoutineSecurityAttributes,
+    AlterDefaultPrivilegesStmt, AlterRoleSettingStmt, AlterRoleStmt, AlterRoutineKind,
+    AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultAclObject, DropOwnedStmt,
+    DropRoleStmt, FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt,
+    RenameRoleStmt, RenameRoutineStmt, RoleAttribute, RoleCredentialOptions, RoleMembershipAction,
+    RoleMembershipOptions, RolePassword, RoleSettingTarget, RoutineConfigAction, RoutinePrivilege,
+    RoutineRevokeBehavior, RoutineSecurityAttributes,
 };
+
+stored_enum!(RoleSettingTarget {
+    Role { role: optional, database: optional },
+    Database (value),
+});
+stored_struct!(AlterRoleSettingStmt {
+    target: required,
+    action: required,
+});
 
 stored_struct!(AlterRoleStmt {
     name: required,
     attributes: required,
     connection_limit: optional,
+    credentials: defaulted,
     membership_action: optional,
     members: required,
 });
@@ -57,6 +68,7 @@ stored_struct!(CreateRoleStmt {
     name: required,
     attributes: required,
     connection_limit: required,
+    credentials: defaulted,
     in_roles: defaulted,
     role_members: defaulted,
     admin_members: defaulted,
@@ -181,3 +193,9 @@ stored_struct!(RoutineSecurityAttributes {
     security_definer: defaulted,
     leakproof: defaulted,
 });
+
+stored_struct!(RoleCredentialOptions {
+    password: optional,
+    valid_until: optional
+});
+stored_enum!(RolePassword { Null, Value (value), });

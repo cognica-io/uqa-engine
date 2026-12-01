@@ -153,6 +153,7 @@ fn project_catalog_rows(
         | VirtualRelation::PgForeignTable
         | VirtualRelation::PgDatabase
         | VirtualRelation::PgAuthid
+        | VirtualRelation::PgDbRoleSetting
         | VirtualRelation::PgAuthMembers
         | VirtualRelation::PgDefaultAcl
         | VirtualRelation::PgInitPrivs
@@ -251,13 +252,14 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgForeignServer => pg_catalog::foreign::servers(catalog)?,
         VirtualRelation::PgForeignTable => pg_catalog::foreign::tables(catalog)?,
         VirtualRelation::PgDatabase => build_pg_database(catalog)?,
+        VirtualRelation::PgDbRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
         VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,
         VirtualRelation::PgInitPrivs => pg_catalog::init_privs::rows(catalog)?,
-        VirtualRelation::PgRoles => build_pg_roles(catalog),
-        VirtualRelation::PgUser => build_pg_user(catalog),
-        VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog),
+        VirtualRelation::PgRoles => build_pg_roles(catalog)?,
+        VirtualRelation::PgUser => build_pg_user(catalog)?,
+        VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,
         VirtualRelation::PgGroup => pg_catalog::build_pg_group(catalog)?,
         VirtualRelation::PgStatistic => {
             pg_catalog::statistics::build_pg_statistic(context, catalog, resolution)?

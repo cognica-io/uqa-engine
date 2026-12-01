@@ -85,6 +85,7 @@ virtual_relations! {
     PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328),
     PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118),
+    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964),
     PgDatabase => ("pg_catalog", "pg_database", 1262),
     PgAuthid => ("pg_catalog", "pg_authid", 1260),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261),
@@ -212,6 +213,18 @@ impl SystemCatalogDescriptor {
             required_columns: 5,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgDbRoleSetting,
+            row_type: 10_054,
+            array_type: 10_053,
+            required_columns: 2,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgShadow,
+            row_type: 12_007,
+            array_type: 12_006,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgGroup,
             row_type: 12_012,
             array_type: 12_011,
@@ -258,10 +271,29 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
 }
 
 impl VirtualRelation {
+    /// Shared `PostgreSQL` catalogs reside in the `pg_global` tablespace with their indexes.
+    pub const fn is_shared_catalog(self) -> bool {
+        matches!(
+            self,
+            Self::PgDbRoleSetting
+                | Self::PgDatabase
+                | Self::PgAuthid
+                | Self::PgAuthMembers
+                | Self::PgShdepend
+        )
+    }
+
     /// Bootstrap table text is ordered with the C collation, including columns whose SQL type normally uses the database default.
-    pub fn attribute_collation(self, ty: &crate::ColumnType) -> i64 {
+    pub fn attribute_collation(self, column: &str, ty: &crate::ColumnType) -> i64 {
         let oid = super::type_metadata::pg_type_collation_oid(ty);
-        if oid != 0 && self.namespace() == "pg_catalog" && self.accepts_row_lock() {
+        let catalog_column = self.namespace() == "pg_catalog" && self.accepts_row_lock();
+        let role_view_column = matches!(
+            (self, column),
+            (Self::PgShadow, "passwd" | "useconfig")
+                | (Self::PgUser, "useconfig")
+                | (Self::PgRoles, "rolconfig")
+        );
+        if oid != 0 && (catalog_column || role_view_column) {
             return i64::from(super::collations::C_COLLATION_OID);
         }
         oid
@@ -281,51 +313,72 @@ impl VirtualRelation {
     }
 
     pub const fn accepts_row_lock(self) -> bool {
-        matches!(
-            self,
+        self.tuple_key_columns().is_some()
+    }
+
+    /// Identity of one projected catalog tuple. Dependency catalogs use their complete edge, as retained by the dependency graph.
+    pub const fn tuple_key_columns(self) -> Option<&'static [&'static str]> {
+        match self {
             Self::PgNamespace
-                | Self::PgClass
-                | Self::PgInherits
-                | Self::PgPartitionedTable
-                | Self::PgAttribute
-                | Self::PgAttrdef
-                | Self::PgConstraint
-                | Self::PgIndex
-                | Self::PgTrigger
-                | Self::PgRewrite
-                | Self::PgType
-                | Self::PgCast
-                | Self::PgConversion
-                | Self::PgTransform
-                | Self::PgOperator
-                | Self::PgAmop
-                | Self::PgAmproc
-                | Self::PgOpclass
-                | Self::PgOpfamily
-                | Self::PgAm
-                | Self::PgRange
-                | Self::PgEnum
-                | Self::PgProc
-                | Self::PgAggregate
-                | Self::PgLanguage
-                | Self::PgExtension
-                | Self::PgForeignDataWrapper
-                | Self::PgForeignServer
-                | Self::PgForeignTable
-                | Self::PgDatabase
-                | Self::PgAuthid
-                | Self::PgAuthMembers
-                | Self::PgDefaultAcl
-                | Self::PgInitPrivs
-                | Self::PgStatistic
-                | Self::PgCollation
-                | Self::PgSequence
-                | Self::PgDescription
-                | Self::PgDepend
-                | Self::PgShdepend
-                | Self::AgGraph
-                | Self::AgLabel
-        )
+            | Self::PgClass
+            | Self::PgAttrdef
+            | Self::PgConstraint
+            | Self::PgTrigger
+            | Self::PgRewrite
+            | Self::PgType
+            | Self::PgCast
+            | Self::PgConversion
+            | Self::PgTransform
+            | Self::PgOperator
+            | Self::PgAmop
+            | Self::PgAmproc
+            | Self::PgOpclass
+            | Self::PgOpfamily
+            | Self::PgAm
+            | Self::PgEnum
+            | Self::PgProc
+            | Self::PgLanguage
+            | Self::PgExtension
+            | Self::PgForeignDataWrapper
+            | Self::PgForeignServer
+            | Self::PgDatabase
+            | Self::PgAuthid
+            | Self::PgAuthMembers
+            | Self::PgDefaultAcl
+            | Self::PgCollation => Some(&["oid"]),
+            Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
+            Self::PgPartitionedTable => Some(&["partrelid"]),
+            Self::PgAttribute => Some(&["attrelid", "attnum"]),
+            Self::PgIndex => Some(&["indexrelid"]),
+            Self::PgRange => Some(&["rngtypid"]),
+            Self::PgAggregate => Some(&["aggfnoid"]),
+            Self::PgForeignTable => Some(&["ftrelid"]),
+            Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
+            Self::PgInitPrivs | Self::PgDescription => Some(&["objoid", "classoid", "objsubid"]),
+            Self::PgStatistic => Some(&["starelid", "staattnum", "stainherit"]),
+            Self::PgSequence => Some(&["seqrelid"]),
+            Self::PgDepend => Some(&[
+                "classid",
+                "objid",
+                "objsubid",
+                "refclassid",
+                "refobjid",
+                "refobjsubid",
+                "deptype",
+            ]),
+            Self::PgShdepend => Some(&[
+                "dbid",
+                "classid",
+                "objid",
+                "objsubid",
+                "refclassid",
+                "refobjid",
+                "deptype",
+            ]),
+            Self::AgGraph => Some(&["graphid"]),
+            Self::AgLabel => Some(&["graph", "id"]),
+            _ => None,
+        }
     }
 
     pub const fn kind(self) -> &'static str {

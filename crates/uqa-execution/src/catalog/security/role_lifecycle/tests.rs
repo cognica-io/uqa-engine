@@ -119,6 +119,7 @@ fn alter_authorizes_before_tuple_wait_and_holds_the_write_guard_for_publication(
         name: "managed".into(),
         attributes: [(RoleAttribute::Login, true)].into_iter().collect(),
         connection_limit: Some(3),
+        credentials: uqa_sql::ast::RoleCredentialOptions::default(),
         membership_action: None,
         members: Vec::new(),
     };

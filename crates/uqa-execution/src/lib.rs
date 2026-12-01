@@ -95,6 +95,7 @@ pub use batch::{
     Batch, ColumnIdentity, OwnedPhysicalRow, PhysicalRow, PhysicalRowView, RowLockName,
     RowLockOrigin, RowProjectionValue, RowSchema, RowSchemaExecution, DEFAULT_BATCH_SIZE,
 };
+pub(crate) use batch::{RowLockTuple, RowLockTupleOrigin};
 pub use column_selection::ColumnSelection;
 pub use columnar_batch::{ColumnVector, ColumnarBatch};
 pub use distinct::{

@@ -714,6 +714,7 @@ pub enum Statement {
     GrantRole(GrantRoleStmt),
     CreateRole(CreateRoleStmt),
     AlterRole(AlterRoleStmt),
+    AlterRoleSetting(AlterRoleSettingStmt),
     RenameRole(RenameRoleStmt),
     DropRole(DropRoleStmt),
     AlterDefaultPrivileges(AlterDefaultPrivilegesStmt),

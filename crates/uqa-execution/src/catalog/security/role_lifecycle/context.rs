@@ -20,7 +20,7 @@ pub trait RoleRegistry {
     fn write_roles(&self) -> RoleDefinitionWrite<'_>;
     fn write_memberships(&self) -> RoleMembershipWrite<'_>;
 }
-pub trait RolePublication {
+pub trait RolePublication: super::super::role_settings::RoleSettingsPublication {
     fn prepare_writer(&self) -> Result<(), SQLError>;
     fn persist_roles(
         &self,
@@ -44,6 +44,8 @@ pub trait RoleSharedDependencies {
 #[derive(Clone, Copy)]
 pub struct RoleExecutionContext<'a> {
     pub analysis: RoleValidationContext<'a>,
+    pub password_settings: uqa_sql::catalog::roles::password::PasswordSettings,
+    pub cancellation: &'a uqa_core::CancellationToken,
     pub registry: &'a dyn RoleRegistry,
     pub publication: &'a dyn RolePublication,
     pub dependencies: &'a dyn RoleSharedDependencies,

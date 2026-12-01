@@ -92,7 +92,7 @@ impl Engine {
             session.state.io_timing(),
         );
         session.state.attach_cancellation(&runtime.cancellation);
-        Self {
+        let engine = Self {
             storage,
             durable: durable.into_shared(),
             extensions: super::RuntimeExtensions::new(&session, &runtime.statement_gate),
@@ -110,7 +110,9 @@ impl Engine {
             query_catalog_snapshot: None,
             query_transaction_overlay: None,
             query_transaction_origin: None,
-        }
+        };
+        engine.apply_login_settings();
+        engine
     }
 
     pub fn open(path: &Path) -> Result<Self, SQLiteError> {
@@ -231,6 +233,12 @@ impl Engine {
     /// must return catalog and data handles bound to one session transaction
     /// so every durable mutation commits atomically.
     pub fn new_session(&self) -> StorageBackendResult<Self> {
+        let session = self.new_login_session()?;
+        session.apply_login_settings();
+        Ok(session)
+    }
+
+    pub(super) fn new_login_session(&self) -> StorageBackendResult<Self> {
         let _statement = self.lock_statement_gate();
         self.new_sibling_session(false, None)
     }
@@ -388,6 +396,7 @@ impl Engine {
         self.statistics = crate::statistics::shared_statistics(&row_locks);
         self.row_locks = row_locks;
         self.install_notification_hub(notification_hub)?;
+        self.apply_login_settings();
         self.start_automatic_statistics();
         Ok(())
     }
@@ -412,6 +421,7 @@ impl Engine {
         engine.statistics = crate::statistics::shared_statistics(&row_locks);
         engine.row_locks = row_locks;
         engine.install_notification_hub(notification_hub)?;
+        engine.apply_login_settings();
         engine.start_automatic_statistics();
         Ok(engine)
     }

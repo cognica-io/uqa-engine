@@ -8,7 +8,7 @@
 
 use super::{try_visit_ctes, CommandPlan, QueryPlan, ScalarExpr};
 fn subqueries<'a, E>(
-    values: &'a [QueryPlan],
+    values: impl IntoIterator<Item = &'a QueryPlan>,
     visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
 ) -> Result<(), E> {
     for query in values {
@@ -37,9 +37,7 @@ impl CommandPlan {
                 for expression in self.expressions() {
                     visit(expression)?;
                 }
-                for query in self.query_inputs() {
-                    query.try_visit_scalar_expressions(visit)?;
-                }
+                subqueries(self.query_inputs(), visit)?;
                 if let Some(source) = self.source_input() {
                     source.try_visit_scalar_expressions(visit)?;
                 }
@@ -119,6 +117,7 @@ impl CommandPlan {
             | Self::GrantRole(_)
             | Self::CreateRole(_)
             | Self::AlterRole(_)
+            | Self::AlterRoleSetting(_)
             | Self::RenameRole(_)
             | Self::DropRole(_)
             | Self::AlterDefaultPrivileges(_)

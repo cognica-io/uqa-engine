@@ -13,7 +13,8 @@ use super::{
     recheck_storage_names_match, CteScope, RecheckDoc, RecheckSourceRow, RowLockRecheckPins,
 };
 
-type RecheckStoragePin = (String, String, Arc<Vec<RecheckDoc>>);
+use crate::row_locks::recheck::RecheckTuples;
+type RecheckStoragePin = (String, String, RecheckTuples);
 type SourceRowLocks = Arc<Produced<Vec<ResolvedRowLock>>>;
 type RecheckStoragePins = Arc<Produced<Vec<RecheckStoragePin>>>;
 
@@ -96,9 +97,31 @@ impl<S: Clone> CteScope<S> {
         qualifier: &str,
         storage_name: &str,
     ) -> Option<Arc<Vec<RecheckDoc>>> {
+        match self.recheck_tuples_for_scan(qualifier, storage_name)? {
+            RecheckTuples::Documents(docs) => Some(docs),
+            RecheckTuples::Catalog(_) => None,
+        }
+    }
+
+    pub(crate) fn recheck_catalog_for_scan(
+        &self,
+        qualifier: &str,
+        storage: &str,
+    ) -> Option<Arc<Vec<uqa_sql::ResultRow>>> {
+        match self.recheck_tuples_for_scan(qualifier, storage)? {
+            RecheckTuples::Catalog(rows) => Some(rows),
+            RecheckTuples::Documents(_) => None,
+        }
+    }
+
+    fn recheck_tuples_for_scan(
+        &self,
+        qualifier: &str,
+        storage_name: &str,
+    ) -> Option<RecheckTuples> {
         let state = self.row_lock_state()?;
         if let Some(pins) = state.recheck.as_ref() {
-            if let Some(docs) = pins.docs_for_scan(qualifier, storage_name) {
+            if let Some(docs) = pins.tuples_for_scan(qualifier, storage_name) {
                 return Some(docs);
             }
         }
@@ -110,7 +133,7 @@ impl<S: Clone> CteScope<S> {
                 pinned_scan == qualifier
                     && recheck_storage_names_match(pinned_storage, storage_name)
             })
-            .map(|(_, _, docs)| Arc::clone(docs))
+            .map(|(_, _, tuples)| tuples.clone())
     }
 
     /// Exact copy-row mark for one top-level FROM leaf in the active tuple recheck. Paths use 0/1 for left/right join descent and are scoped to the original `LockRows` source, so nested query aliases cannot collide.

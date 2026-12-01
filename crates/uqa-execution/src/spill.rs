@@ -83,7 +83,7 @@ impl EncodedBatchSizer {
     pub(crate) fn append(&mut self, row: &PhysicalRow) -> ExecResult<()> {
         self.append_size(
             encoded_physical_row_record_size(row, self.physical_width)?,
-            !row.lock_origins().is_empty(),
+            !row.tuple_origins().is_empty(),
         )
     }
 
@@ -131,7 +131,7 @@ impl EncodedBatchSizer {
     /// Remove one retained row, including the origin-count fields that disappear when the last row carrying origins leaves the batch.
     pub(crate) fn remove(&mut self, row: &PhysicalRow) -> ExecResult<()> {
         let mut removed = encoded_physical_row_record_size(row, self.physical_width)?;
-        if row.lock_origins().is_empty() {
+        if row.tuple_origins().is_empty() {
             self.origin_free_rows = self
                 .origin_free_rows
                 .checked_sub(1)

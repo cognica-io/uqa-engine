@@ -54,6 +54,28 @@ fn require_createrole(
     }
 }
 
+pub fn can_administer_role(
+    catalog: &dyn RoleCatalogGuards,
+    roles: &RoleDefinitions,
+    current: &(impl RoleSubject + ?Sized),
+    target: &str,
+) -> bool {
+    if role_is_superuser(roles, current) {
+        return true;
+    }
+    let can_create_roles = current
+        .role_definition(roles)
+        .is_some_and(|role| role.has(RoleAttribute::CreateRole));
+    let memberships = catalog.role_memberships();
+    can_create_roles
+        && current
+            .role_definition(roles)
+            .zip(roles.get(target))
+            .is_some_and(|(member, role)| {
+                role_has_transitive_admin(&memberships, member.identity(), role.identity())
+            })
+}
+
 pub fn require_role_administration_for(
     catalog: &dyn RoleCatalogGuards,
     roles: &RoleDefinitions,
@@ -61,21 +83,7 @@ pub fn require_role_administration_for(
     target: &str,
     action: &str,
 ) -> Result<(), SQLError> {
-    if role_is_superuser(roles, current) {
-        return Ok(());
-    }
-    let can_create_roles = current
-        .role_definition(roles)
-        .is_some_and(|role| role.has(RoleAttribute::CreateRole));
-    let memberships = catalog.role_memberships();
-    if can_create_roles
-        && current
-            .role_definition(roles)
-            .zip(roles.get(target))
-            .is_some_and(|(member, role)| {
-                role_has_transitive_admin(&memberships, member.identity(), role.identity())
-            })
-    {
+    if can_administer_role(catalog, roles, current, target) {
         Ok(())
     } else {
         Err(insufficient_privilege(&format!(
@@ -112,7 +120,16 @@ pub fn alter_role_candidate(
         sqlstate: "42704".into(),
         message: format!("role \"{name}\" does not exist"),
     })?;
-    require_role_administration_for(context.roles, roles, current, &name, "alter role")?;
+    let own_password_only = statement.credentials.password.is_some()
+        && statement.credentials.valid_until.is_none()
+        && statement.attributes.is_empty()
+        && statement.connection_limit.is_none()
+        && current
+            .role_definition(roles)
+            .is_some_and(|actor| actor.identity() == existing.identity());
+    if !own_password_only {
+        require_role_administration_for(context.roles, roles, current, &name, "alter role")?;
+    }
     require_role_attribute_authority(
         roles,
         current,

@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::catalog::security::database::{CapturedDatabaseAuthority, DatabaseAuthority};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
@@ -203,6 +204,7 @@ pub(super) struct DurableCatalogState {
         uqa_execution::catalog::index::registry::CapturedCatalogIndexes,
     >,
     pub(super) database_security: CatalogCell<DatabaseAuthority, CapturedDatabaseAuthority>,
+    pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) default_acls: CatalogCell<
         uqa_sql::catalog::security::default_acl::DefaultAcls,
@@ -284,6 +286,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) catalog_indexes:
         CatalogGeneration<uqa_execution::catalog::index::registry::CatalogIndexes>,
     pub(super) database_security: CatalogGeneration<DatabaseAuthority>,
+    pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
@@ -330,6 +333,7 @@ impl DurableCatalogState {
                 uqa_execution::catalog::index::registry::CatalogIndexes::default(),
             ),
             database_security: CatalogCell::new(DatabaseAuthority::bootstrap()),
+            role_settings: CatalogCell::new(RoleSettings::new()),
             transforms: CatalogCell::new(Transforms::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
@@ -394,6 +398,7 @@ impl DurableCatalogState {
         self.database_security
             .track_view_revision(&self.view_revision);
         self.default_acls.track_view_revision(&self.view_revision);
+        self.role_settings.track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
         self.sequences.track_view_revision(&self.view_revision);
@@ -425,6 +430,7 @@ impl DurableCatalogState {
             catalog_indexes: self.catalog_indexes.snapshot(),
             database_security: self.database_security.snapshot(),
             default_acls: self.default_acls.snapshot(),
+            role_settings: self.role_settings.snapshot(),
             transforms: self.transforms.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
@@ -462,6 +468,7 @@ impl DurableCatalogState {
         self.catalog_indexes.restore(&snapshot.catalog_indexes);
         self.database_security.restore(&snapshot.database_security);
         self.default_acls.restore(&snapshot.default_acls);
+        self.role_settings.restore(&snapshot.role_settings);
         self.transforms.restore(&snapshot.transforms);
         self.schemas.restore(&snapshot.schemas);
         self.path_indexes.restore(&snapshot.path_indexes);

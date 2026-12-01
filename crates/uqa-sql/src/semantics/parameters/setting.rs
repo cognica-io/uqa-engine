@@ -16,7 +16,7 @@ pub struct ParameterSetting {
     pub setting: String,
     /// The setting `RESET` restores, as `pg_settings.reset_val` reports it.
     pub reset_setting: String,
-    /// Where the setting came from, as `pg_settings.source` reports it: `default`, `client`, `override` or `session`.
+    /// Origin of the current value, as reported by `pg_settings.source`.
     pub source: &'static str,
 }
 
@@ -32,4 +32,20 @@ impl ParameterSetting {
     pub fn shown(&self) -> String {
         super::value::show_setting(self.definition, &self.setting)
     }
+}
+
+/// Assign one named default in its original position, or append its first assignment.
+pub fn set_stored_value(entries: &mut Vec<(String, String)>, name: String, value: String) {
+    if let Some((_, existing)) = entries
+        .iter_mut()
+        .find(|(existing, _)| existing.eq_ignore_ascii_case(&name))
+    {
+        *existing = value;
+    } else {
+        entries.push((name, value));
+    }
+}
+
+pub fn remove_stored_value(entries: &mut Vec<(String, String)>, name: &str) {
+    entries.retain(|(existing, _)| !existing.eq_ignore_ascii_case(name));
 }

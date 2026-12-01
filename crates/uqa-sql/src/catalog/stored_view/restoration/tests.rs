@@ -36,6 +36,8 @@ impl Roles {
                         name: "owner".into(),
                         attributes: uqa_core::memory::OwnedSet::new(),
                         connection_limit: -1,
+                        password: None,
+                        valid_until: None,
                     },
                 )])
                 .unwrap(),

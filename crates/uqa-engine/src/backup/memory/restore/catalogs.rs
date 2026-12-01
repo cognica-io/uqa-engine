@@ -11,8 +11,10 @@ use std::io::Read;
 use uqa_core::{image_io::ImageDecodeWindow, memory::MemoryBudget};
 use uqa_execution::catalog::sequence::registry::{SequenceCatalog, SequenceCatalogInput};
 use uqa_storage::{
-    backup::OPTIONAL_CATALOG_SLOT_BIT, memory_capture::MemoryCaptureRegistry,
-    read_control::StorageReadControl, StorageBackendError, StorageBackendResult,
+    backup::{MEMORY_IMAGE_CATALOG_COUNT, OPTIONAL_CATALOG_SLOT_BIT},
+    memory_capture::MemoryCaptureRegistry,
+    read_control::StorageReadControl,
+    StorageBackendError, StorageBackendResult,
 };
 
 mod definitions;
@@ -75,7 +77,7 @@ impl CatalogInput {
             self.active_slot = Some(slot);
         }
         match slot {
-            1..=18 | 21..=26 => {
+            1..=18 | 21..=MEMORY_IMAGE_CATALOG_COUNT => {
                 let mut definition = match self.definition.take() {
                     Some(definition) => definition,
                     None => DefinitionInput::new(slot, destination)?,

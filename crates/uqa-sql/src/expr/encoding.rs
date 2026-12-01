@@ -21,7 +21,7 @@ pub(super) fn md5_hex(input: &[u8]) -> String {
         .expect("ordinary MD5 owner")
 }
 
-pub(super) fn md5_hex_with_control(
+pub(crate) fn md5_hex_with_control(
     input: &[u8],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<String>> {
@@ -173,8 +173,7 @@ const BASE64_ALPHABET: &[u8; 64] =
 /// The output line length of the base64 format, after which `pg_base64_encode` starts a new line.
 const BASE64_LINE: usize = 76;
 
-#[cfg(test)]
-pub(super) fn base64_encode(input: &[u8]) -> String {
+pub(crate) fn base64_encode(input: &[u8]) -> String {
     base64_encode_with_control(input, &ProductionControl::uncontrolled())
         .expect("ordinary base64 encoding")
         .into_uncontrolled()
@@ -235,13 +234,34 @@ pub(super) fn base64_decode_with_control(
 ) -> Result<Produced<Vec<u8>>> {
     let mut decoded = ProductionVec::new(*control);
     decoded.reserve(input.len() / 4 * 3)?;
+    decode_base64(input, Base64Whitespace::Skip, control, |byte| {
+        Ok(decoded.push_copy(byte)?)
+    })?;
+    Ok(decoded.finish()?)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Base64Whitespace {
+    Skip,
+    Reject,
+}
+
+/// SQL bytea and SCRAM use the same `PostgreSQL` decoding rules, with different treatment of whitespace.
+pub(crate) fn decode_base64(
+    input: &str,
+    whitespace: Base64Whitespace,
+    control: &ProductionControl<'_>,
+    mut emit: impl FnMut(u8) -> Result<()>,
+) -> Result<()> {
     let mut buffer = 0_u32;
     let mut position = 0;
     // The padding that ended a sequence: 1 after two symbols, 2 after three. `PostgreSQL` keeps it for every later group.
     let mut end = 0;
     for symbol in input.chars() {
         control.check()?;
-        if matches!(symbol, ' ' | '\t' | '\n' | '\r') {
+        if matches!(whitespace, Base64Whitespace::Skip)
+            && matches!(symbol, ' ' | '\t' | '\n' | '\r')
+        {
             continue;
         }
         let value = if symbol == '=' {
@@ -272,12 +292,12 @@ pub(super) fn base64_decode_with_control(
         position += 1;
         if position == 4 {
             let [_, first, second, third] = buffer.to_be_bytes();
-            decoded.push_copy(first)?;
+            emit(first)?;
             if end == 0 || end > 1 {
-                decoded.push_copy(second)?;
+                emit(second)?;
             }
             if end == 0 || end > 2 {
-                decoded.push_copy(third)?;
+                emit(third)?;
             }
             buffer = 0;
             position = 0;
@@ -293,7 +313,7 @@ pub(super) fn base64_decode_with_control(
             ),
         });
     }
-    Ok(decoded.finish()?)
+    Ok(())
 }
 
 /// Read the hex format as `hex_decode_safe` does: pairs of hex digits, which spaces, tabs and line breaks may separate.

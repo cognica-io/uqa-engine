@@ -135,8 +135,11 @@ fn visit_filtered(
     let result = (|| {
         while let Some(batch) = operator.next().map_err(physical_exec_error)? {
             for row in batch.rows {
-                match row.lock_origins() {
-                    [origin] => visitor(origin.doc_id)?,
+                match row.tuple_origins() {
+                    [crate::RowLockTupleOrigin {
+                        tuple: crate::RowLockTuple::Document(doc_id),
+                        ..
+                    }] => visitor(*doc_id)?,
                     _ => {
                         return Err(SQLError::Internal(
                             "physical table filter lost its document identity".into(),

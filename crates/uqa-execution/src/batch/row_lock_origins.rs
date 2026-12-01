@@ -10,6 +10,12 @@ use std::sync::Arc;
 
 use super::{PhysicalRow, RowLockName};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RowLockTuple {
+    Document(uqa_core::DocId),
+    Catalog(crate::row_locks::shared_objects::CatalogTupleKey),
+}
+
 /// Base-table identity carried on a composite physical row for `FOR UPDATE`.
 ///
 /// Origins ride beside value fragments. Joins concatenate them; projections and schema remaps keep them. They are not SQL-visible columns and must not be rebuilt from named maps.
@@ -55,60 +61,145 @@ impl RowLockOrigin {
     }
 }
 
+/// Internal lineage for every row-lockable tuple, including catalogs with composite primary keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RowLockTupleOrigin {
+    pub(crate) qualifier: RowLockName,
+    pub(crate) scan_qualifier: RowLockName,
+    pub(crate) storage_name: RowLockName,
+    pub(crate) tuple: RowLockTuple,
+}
+
+impl From<RowLockOrigin> for RowLockTupleOrigin {
+    fn from(doc: RowLockOrigin) -> Self {
+        Self {
+            qualifier: doc.qualifier,
+            scan_qualifier: doc.scan_qualifier,
+            storage_name: doc.storage_name,
+            tuple: RowLockTuple::Document(doc.doc_id),
+        }
+    }
+}
+
+impl RowLockTupleOrigin {
+    pub(crate) fn catalog(
+        qualifier: RowLockName,
+        storage_name: RowLockName,
+        key: crate::row_locks::shared_objects::CatalogTupleKey,
+    ) -> Self {
+        Self {
+            scan_qualifier: qualifier.clone(),
+            qualifier,
+            storage_name,
+            tuple: RowLockTuple::Catalog(key),
+        }
+    }
+}
+
+/// The public document view is materialized only when a caller requests it. Physical operators share the ordered tuple lineage directly.
+#[derive(Debug)]
+pub(super) struct RowLockOrigins {
+    tuples: Vec<RowLockTupleOrigin>,
+    documents: std::sync::OnceLock<Vec<RowLockOrigin>>,
+}
+
+impl RowLockOrigins {
+    fn new(tuples: Vec<RowLockTupleOrigin>) -> Self {
+        Self {
+            tuples,
+            documents: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn documents(&self) -> &[RowLockOrigin] {
+        self.documents.get_or_init(|| {
+            self.tuples
+                .iter()
+                .filter_map(|origin| {
+                    let RowLockTuple::Document(doc_id) = origin.tuple else {
+                        return None;
+                    };
+                    Some(RowLockOrigin {
+                        qualifier: origin.qualifier.clone(),
+                        scan_qualifier: origin.scan_qualifier.clone(),
+                        storage_name: origin.storage_name.clone(),
+                        doc_id,
+                    })
+                })
+                .collect()
+        })
+    }
+}
+
+impl Clone for RowLockOrigins {
+    fn clone(&self) -> Self {
+        Self::new(self.tuples.clone())
+    }
+}
+
+impl PartialEq for RowLockOrigins {
+    fn eq(&self, other: &Self) -> bool {
+        self.tuples == other.tuples
+    }
+}
+
 pub(super) fn concat_lock_origins(
-    left: Option<&Arc<Vec<RowLockOrigin>>>,
-    right: Option<&Arc<Vec<RowLockOrigin>>>,
-) -> Option<Arc<Vec<RowLockOrigin>>> {
+    left: Option<&Arc<RowLockOrigins>>,
+    right: Option<&Arc<RowLockOrigins>>,
+) -> Option<Arc<RowLockOrigins>> {
     match (left, right) {
         (None, None) => None,
         (Some(origins), None) | (None, Some(origins)) => Some(Arc::clone(origins)),
         (Some(left), Some(right)) => {
-            let mut origins = Vec::with_capacity(left.len() + right.len());
-            origins.extend(left.iter().cloned());
-            origins.extend(right.iter().cloned());
-            Some(Arc::new(origins))
+            let mut combined = Vec::with_capacity(left.tuples.len() + right.tuples.len());
+            combined.extend_from_slice(&left.tuples);
+            combined.extend_from_slice(&right.tuples);
+            Some(Arc::new(RowLockOrigins::new(combined)))
         }
     }
 }
 
 impl PhysicalRow {
-    #[must_use]
-    pub fn with_lock_origin(mut self, origin: RowLockOrigin) -> Self {
-        self.lock_origins = match self.lock_origins.take() {
-            None => Some(Arc::new(vec![origin])),
-            Some(existing) => {
-                let mut origins = Vec::with_capacity(existing.len() + 1);
-                origins.extend(existing.iter().cloned());
-                origins.push(origin);
-                Some(Arc::new(origins))
-            }
-        };
-        self
+    pub(crate) fn has_catalog_lock_origin(&self) -> bool {
+        self.tuple_origins()
+            .iter()
+            .any(|origin| matches!(origin.tuple, RowLockTuple::Catalog(_)))
     }
 
     #[must_use]
-    pub fn with_lock_origins(mut self, origins: impl IntoIterator<Item = RowLockOrigin>) -> Self {
-        let origins = origins.into_iter().collect::<Vec<_>>();
-        if origins.is_empty() {
+    pub fn with_lock_origin(self, origin: RowLockOrigin) -> Self {
+        self.with_tuple_origins(std::iter::once(origin.into()))
+    }
+
+    #[must_use]
+    pub fn with_lock_origins(self, origins: impl IntoIterator<Item = RowLockOrigin>) -> Self {
+        self.with_tuple_origins(origins.into_iter().map(Into::into))
+    }
+
+    pub(crate) fn with_tuple_origins(
+        mut self,
+        origins: impl IntoIterator<Item = RowLockTupleOrigin>,
+    ) -> Self {
+        let tuples: Vec<_> = origins.into_iter().collect();
+        if tuples.is_empty() {
             return self;
         }
-        self.lock_origins = match self.lock_origins.take() {
-            None => Some(Arc::new(origins)),
-            Some(existing) => {
-                let mut combined = Vec::with_capacity(existing.len() + origins.len());
-                combined.extend(existing.iter().cloned());
-                combined.extend(origins);
-                Some(Arc::new(combined))
-            }
-        };
+        let added = Arc::new(RowLockOrigins::new(tuples));
+        self.lock_origins = concat_lock_origins(self.lock_origins.as_ref(), Some(&added));
         self
+    }
+
+    pub(crate) fn tuple_origins(&self) -> &[RowLockTupleOrigin] {
+        self.lock_origins
+            .as_deref()
+            .map_or(&[], |origins| &origins.tuples)
     }
 
     #[must_use]
     pub fn lock_origins(&self) -> &[RowLockOrigin] {
         self.lock_origins
             .as_deref()
-            .map_or(&[], std::vec::Vec::as_slice)
+            .map_or(&[], RowLockOrigins::documents)
     }
 
     /// Drop row-lock lineage at an execution boundary that cannot expose a lockable base-row identity, such as a set operation.
@@ -135,7 +226,9 @@ impl PhysicalRow {
         let Some(origins) = self.lock_origins.as_mut() else {
             return;
         };
-        for origin in Arc::make_mut(origins) {
+        let origins = Arc::make_mut(origins);
+        origins.documents.take();
+        for origin in &mut origins.tuples {
             origin.qualifier = qualifier.clone();
         }
     }

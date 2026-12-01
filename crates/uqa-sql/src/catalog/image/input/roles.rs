@@ -65,20 +65,35 @@ impl super::continuation::CatalogEntries for RoleDefinitions {
             return Err(invalid("role definition key"));
         }
         let [bits] = input.binary.array().await?;
-        if bits & !127 != 0 {
-            return Err(invalid("role attribute bits"));
-        }
         let connection_limit = i32::from_le_bytes(input.binary.array().await?);
         if connection_limit < -1 {
             return Err(invalid("connection limit"));
         }
+        let flags = if bits & 0x80 == 0 {
+            0
+        } else {
+            let [flags] = input.binary.array().await?;
+            if !(1..=3).contains(&flags) {
+                return Err(invalid("role credential flags"));
+            }
+            flags
+        };
+        let password = if flags & 1 != 0 {
+            Some(input.binary.text().await?)
+        } else {
+            None
+        };
+        let valid_until = if flags & 2 != 0 {
+            Some(i64::from_le_bytes(input.binary.array().await?))
+        } else {
+            None
+        };
         if oids.insert(oid, ())?.is_some() || identities.insert(object_id, ())?.is_some() {
             return Err(invalid("duplicate role identity"));
         }
-        let attribute_memory = input
-            .binary
-            .memory
-            .reserve(bits.count_ones() as usize * OwnedSet::<RoleAttribute>::entry_bytes())?;
+        let attribute_memory = input.binary.memory.reserve(
+            (bits & 127).count_ones() as usize * OwnedSet::<RoleAttribute>::entry_bytes(),
+        )?;
         let mut attributes = OwnedSet::new();
         for attribute in [
             RoleAttribute::Superuser,
@@ -95,20 +110,23 @@ impl super::continuation::CatalogEntries for RoleDefinitions {
         }
         let (name, mut reservation) = name.into_parts();
         reservation.absorb(attribute_memory);
-        result.insert_image_entry(
-            key,
-            Budgeted::new(
-                RoleDefinition {
-                    oid,
-                    object_id,
-                    revision,
-                    name,
-                    attributes,
-                    connection_limit,
-                },
-                reservation,
-            ),
-        )?;
+        let password = password.map(|value| {
+            let (text, memory) = value.into_parts();
+            reservation.absorb(memory);
+            text
+        });
+        let definition = RoleDefinition {
+            oid,
+            object_id,
+            revision,
+            name,
+            attributes,
+            connection_limit,
+            password,
+            valid_until,
+        };
+        definition.validate_credentials()?;
+        result.insert_image_entry(key, Budgeted::new(definition, reservation))?;
         Ok(())
     }
     fn finish(self, mutations: &MemoryBudget) -> Self {

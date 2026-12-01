@@ -68,7 +68,6 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, "table"),
     PgTablespace => ("pg_catalog", "pg_tablespace", 1213, "table"),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view"),
 }
@@ -232,7 +231,7 @@ impl SystemRelation {
             ],
             P(VirtualRelation::PgRoles) | Self::Projected(VirtualRelation::PgShadow) => &[
                 Self::Projected(VirtualRelation::PgAuthid),
-                Self::PgDbRoleSetting,
+                P(VirtualRelation::PgDbRoleSetting),
             ],
             P(VirtualRelation::PgUser) => &[Self::Projected(VirtualRelation::PgShadow)],
             P(VirtualRelation::PgGroup) => &[

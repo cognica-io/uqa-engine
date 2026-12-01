@@ -10,7 +10,10 @@ use crate::state::{
     CapturedDatabaseAuthority, CatalogCell, DatabaseAuthority, DurableCatalogSnapshot,
     SnapshotTableSources,
 };
-use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
+use uqa_sql::catalog::roles::{
+    settings::{CapturedRoleSettings, RoleSettings},
+    RoleDefinitions, RoleMemberships,
+};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::{
     composite_type::StoredComposite,
@@ -72,6 +75,7 @@ catalog_sources! {
     roles: RoleDefinitions => uqa_sql::catalog::roles::CapturedRoleDefinitions, RoleDefinitions::capture;
     role_memberships: RoleMemberships => uqa_sql::catalog::roles::CapturedRoleMemberships, RoleMemberships::capture;
     database_security: DatabaseAuthority => CapturedDatabaseAuthority, DatabaseAuthority::capture;
+    role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     default_acls: uqa_sql::catalog::security::default_acl::DefaultAcls => uqa_sql::catalog::security::default_acl::CapturedDefaultAcls, uqa_sql::catalog::security::default_acl::DefaultAcls::capture;
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;

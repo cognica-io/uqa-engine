@@ -6,6 +6,7 @@
 
 //! Bounded binary spill decoding.
 
+use crate::row_locks::shared_objects::CatalogTupleKey;
 use std::collections::HashSet;
 
 use uqa_core::memory::{Produced, ProductionControl};
@@ -175,7 +176,7 @@ pub(crate) fn decode_physical_row_record(
     let mut reader = BinaryReader::new(record);
     let mut row = reader.read_row(physical_width, false)?;
     if reader.remaining() != 0 {
-        row = row.with_lock_origins(reader.read_lock_origins()?);
+        row = row.with_tuple_origins(reader.read_lock_origins()?);
     }
     reader.finish("indexed spill row")?;
     Ok(row)
@@ -265,7 +266,17 @@ impl<'a> BinaryReader<'a> {
         description: &str,
         minimum_item_bytes: usize,
     ) -> ExecResult<usize> {
-        let count = usize::try_from(self.read_u64(description)?)
+        let raw = self.read_u64(description)?;
+        self.checked_count(raw, description, minimum_item_bytes)
+    }
+
+    fn checked_count(
+        &self,
+        raw: u64,
+        description: &str,
+        minimum_item_bytes: usize,
+    ) -> ExecResult<usize> {
+        let count = usize::try_from(raw)
             .map_err(|_| spill_error(format!("{description} exceeds address space")))?;
         if count > self.remaining().saturating_div(minimum_item_bytes.max(1)) {
             return Err(spill_error(format!("invalid {description} {count}")));
@@ -356,11 +367,14 @@ impl<'a> BinaryReader<'a> {
         if !has_lock_origins {
             return Ok(row);
         }
-        Ok(row.with_lock_origins(self.read_lock_origins()?))
+        Ok(row.with_tuple_origins(self.read_lock_origins()?))
     }
 
-    fn read_lock_origins(&mut self) -> ExecResult<Vec<crate::RowLockOrigin>> {
-        let origin_count = self.read_count("lock origin count", 32)?;
+    fn read_lock_origins(&mut self) -> ExecResult<Vec<crate::RowLockTupleOrigin>> {
+        let raw = self.read_u64("lock origin count")?;
+        let tagged = raw & super::TYPED_ORIGINS != 0;
+        let origin_count =
+            self.checked_count(raw & !super::TYPED_ORIGINS, "lock origin count", 32)?;
         let mut origins = Vec::new();
         origins
             .try_reserve_exact(origin_count)
@@ -369,12 +383,28 @@ impl<'a> BinaryReader<'a> {
             let qualifier = self.read_string("lock origin qualifier")?;
             let scan_qualifier = self.read_string("lock origin scan qualifier")?;
             let storage_name = self.read_string("lock origin storage")?;
-            let doc_id = self.read_u64("lock origin doc id")?;
-            origins.push(crate::RowLockOrigin {
+            let tag = if tagged {
+                self.read_u8("lock origin tag")?
+            } else {
+                0
+            };
+            let tuple = match tag {
+                0 => crate::RowLockTuple::Document(self.read_u64("lock origin doc id")?),
+                1 => crate::RowLockTuple::Catalog(CatalogTupleKey::Oid {
+                    class_id: u32::from_le_bytes(self.read_exact("catalog class")?),
+                    oid: u32::from_le_bytes(self.read_exact("catalog tuple OID")?),
+                }),
+                2 => crate::RowLockTuple::Catalog(CatalogTupleKey::Named {
+                    class_id: u32::from_le_bytes(self.read_exact("catalog class")?),
+                    name: self.read_string("catalog tuple key")?.into(),
+                }),
+                _ => return Err(spill_error(format!("invalid lock origin tag {tag}"))),
+            };
+            origins.push(crate::RowLockTupleOrigin {
                 qualifier: qualifier.into(),
                 scan_qualifier: scan_qualifier.into(),
                 storage_name: storage_name.into(),
-                doc_id,
+                tuple,
             });
         }
         Ok(origins)

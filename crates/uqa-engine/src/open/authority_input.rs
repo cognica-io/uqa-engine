@@ -13,6 +13,7 @@ use uqa_execution::{
         domain::DomainRestoreState, security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultAclInput,
+        security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
@@ -43,6 +44,10 @@ pub(super) enum PersistentAuthorityInput {
         input: DefaultAclInput,
         domains: DomainRestoreState,
     },
+    RoleSettings {
+        input: RoleSettingsInput,
+        domains: DomainRestoreState,
+    },
     Transforms {
         input: TransformCatalogInput,
         domains: DomainRestoreState,
@@ -65,6 +70,23 @@ pub(super) enum AuthorityProgress {
 impl PersistentAuthorityInput {
     pub(super) fn new(domains: DomainRestoreState) -> Self {
         Self::Begin(domains)
+    }
+
+    fn begin_system_authority(
+        engine: &Engine,
+        domains: DomainRestoreState,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = SystemRelationCatalogInput::new(
+            Arc::clone(catalog),
+            engine.durable.roles.read().clone(),
+            limits,
+            engine.durable.system_relation_security.read().budget(),
+            control,
+        )?;
+        Ok(Self::System { input, domains })
     }
 
     fn install_routines(
@@ -104,16 +126,7 @@ impl PersistentAuthorityInput {
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         let durable = &engine.durable;
         let next = match self {
-            Self::Begin(domains) => Self::System {
-                input: SystemRelationCatalogInput::new(
-                    Arc::clone(catalog),
-                    durable.roles.read().clone(),
-                    limits,
-                    durable.system_relation_security.read().budget(),
-                    control,
-                )?,
-                domains,
-            },
+            Self::Begin(domains) => Self::begin_system_authority(engine, domains, limits, control)?,
             Self::System { mut input, domains } => match input.advance(1)? {
                 None => Self::System { input, domains },
                 Some(value) => {
@@ -150,6 +163,22 @@ impl PersistentAuthorityInput {
                 None => Self::DefaultAcls { input, domains },
                 Some(defaults) => {
                     durable.default_acls.write().replace_durable(defaults);
+                    Self::RoleSettings {
+                        input: RoleSettingsInput::new(
+                            Arc::clone(catalog),
+                            durable.roles.read().clone(),
+                            limits,
+                            durable.role_settings.read().budget(),
+                            control,
+                        )?,
+                        domains,
+                    }
+                }
+            },
+            Self::RoleSettings { mut input, domains } => match input.advance(1)? {
+                None => Self::RoleSettings { input, domains },
+                Some(settings) => {
+                    durable.role_settings.write().replace_durable(settings);
                     Self::Transforms {
                         input: TransformCatalogInput::new(
                             Arc::clone(catalog),

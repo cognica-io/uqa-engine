@@ -6,10 +6,17 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_enum!(crate::ast::RoleSettingTarget {
+    Role { role, database },
+    Database(value0)
+});
+syntax_struct!(crate::ast::AlterRoleSettingStmt { target, action });
+
 syntax_struct!(crate::ast::AlterRoleStmt {
     name,
     attributes,
     connection_limit,
+    credentials,
     membership_action,
     members
 });
@@ -49,6 +56,7 @@ syntax_struct!(crate::ast::CreateRoleStmt {
     name,
     attributes,
     connection_limit,
+    credentials,
     in_roles,
     role_members,
     admin_members
@@ -152,3 +160,9 @@ syntax_struct!(crate::ast::RoutineSecurityAttributes {
     security_definer,
     leakproof
 });
+
+syntax_struct!(crate::ast::RoleCredentialOptions {
+    password,
+    valid_until
+});
+syntax_enum!(crate::ast::RolePassword { Null, Value(value) });

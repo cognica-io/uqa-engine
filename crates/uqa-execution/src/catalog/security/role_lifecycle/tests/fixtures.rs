@@ -33,6 +33,7 @@ use uqa_sql::{
 };
 
 pub(super) struct Catalog {
+    pub settings: RefCell<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub roles: RefCell<RoleDefinitions>,
     pub memberships: RefCell<RoleMemberships>,
     pub current: RefCell<String>,
@@ -59,6 +60,7 @@ pub(super) struct Catalog {
 impl Catalog {
     pub fn new() -> Self {
         Self {
+            settings: RefCell::default(),
             roles: RefCell::new(
                 RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())])
                     .unwrap(),
@@ -89,6 +91,8 @@ impl Catalog {
     }
     pub fn context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
+            password_settings: uqa_sql::catalog::roles::password::PasswordSettings::default(),
+            cancellation: &self.cancel,
             analysis: RoleValidationContext {
                 names: self,
                 roles: self,
@@ -188,6 +192,7 @@ pub(super) fn create(name: &str) -> CreateRoleStmt {
         name: name.into(),
         attributes: uqa_core::memory::OwnedSet::from([RoleAttribute::Inherit]),
         connection_limit: -1,
+        credentials: uqa_sql::ast::RoleCredentialOptions::default(),
         in_roles: Vec::new(),
         role_members: Vec::new(),
         admin_members: Vec::new(),
@@ -434,5 +439,17 @@ impl crate::row_locks::shared_objects::SharedObjectLockSession for Catalog {
     }
     fn next_catalog_oid(&self) -> Result<u32, SQLError> {
         self.locks.catalog_oids().next_oid(None, || Ok(None))
+    }
+}
+
+impl crate::catalog::security::role_settings::RoleSettingsPublication for Catalog {
+    fn role_settings(&self) -> uqa_sql::catalog::roles::settings::RoleSettings {
+        self.settings.borrow().clone()
+    }
+    fn settings_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        None
+    }
+    fn publish_role_settings(&self, value: uqa_sql::catalog::roles::settings::RoleSettings) {
+        *self.settings.borrow_mut() = value;
     }
 }

@@ -108,31 +108,15 @@ impl TransformCatalogInput {
         mutations: &MemoryBudget,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
-        control.check()?;
-        limits.validate()?;
-        let retained = control.clone();
         let mutations = mutations.clone();
-        Ok(Self(ImageDecoder::new(
-            control.memory(),
-            control.cancellation(),
-            |mut reader| async move {
-                let mut work = reader.input();
-                let rows = crate::catalog::text_records::rows(
-                    catalog.as_ref(),
-                    PREFIX,
-                    limits,
-                    &retained,
-                    &mut work,
-                )
-                .await?;
-                let (rows, _memory) = rows.into_parts();
-                let mut decoder = Decoder::new(retained.memory());
-                for row in rows {
-                    work.checkpoint().await?;
-                    decoder.entry(&row.name, &row.value)?;
-                }
-                Ok(decoder.registry.into_mutation_budget(&mutations))
-            },
+        Ok(Self(crate::catalog::text_records::decode_rows(
+            catalog,
+            PREFIX,
+            limits,
+            control,
+            Decoder::new(control.memory()),
+            |decoder, row, _| decoder.entry(&row.name, &row.value),
+            move |decoder| decoder.registry.into_mutation_budget(&mutations),
         )?))
     }
 

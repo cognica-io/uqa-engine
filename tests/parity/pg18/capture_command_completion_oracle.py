@@ -15,8 +15,10 @@ Only Python's standard library and the PostgreSQL libpq shared library are used.
 import argparse
 import ctypes
 import ctypes.util
+import hashlib
 import json
 import os
+from pathlib import Path
 import sys
 
 
@@ -150,6 +152,8 @@ def capture(queries, connection_string, include_rows=False, include_fields=False
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case-ids", action="store_true", help="preserve the input case IDs in the transcript")
+    parser.add_argument("--provenance", metavar="REFERENCE", help="record the reference description, input and collector hashes and capture options")
     parser.add_argument("--rows", action="store_true", help="also capture field names, PostgreSQL type OIDs, and every result row")
     parser.add_argument("--fields", action="store_true", help="also capture full result field descriptors and rows")
     parser.add_argument("--details", action="store_true", help="also capture the DETAIL and HINT fields of every error")
@@ -160,12 +164,23 @@ def main():
     connection_string = os.environ.get("PG_COMPLETION_CONNECTION")
     if not connection_string:
         raise RuntimeError("set PG_COMPLETION_CONNECTION to an explicit disposable reference database")
-    fixture = json.load(sys.stdin)
+    raw = sys.stdin.buffer.read()
+    fixture = json.loads(raw)
     queries = [case["sql"] for case in fixture["cases"]]
     if not queries or queries[0] != "SELECT version()":
         raise RuntimeError("the first fixture query must identify the reference with SELECT version()")
     result = capture(queries, connection_string, include_rows=args.rows, include_fields=args.fields, include_details=args.details, include_notices=args.notices, include_context=args.context, include_positions=args.positions)
-    json.dump(result, sys.stdout, indent=2)
+    if args.case_ids:
+        for case, record in zip(fixture["cases"], result["cases"]):
+            record["id"] = case["id"]
+    if args.provenance:
+        result["provenance"] = {
+            "reference": args.provenance,
+            "capture_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "input_sha256": hashlib.sha256(raw).hexdigest(),
+            "options": ["--" + flag for flag in ("rows", "fields", "details", "positions", "context", "notices") if getattr(args, flag)],
+        }
+    json.dump(result, sys.stdout, indent=2, ensure_ascii=not args.case_ids)
     sys.stdout.write("\n")
 
 

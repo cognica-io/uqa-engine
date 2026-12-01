@@ -73,6 +73,7 @@ pub use sequence_positions::{
 };
 #[cfg(test)]
 use waits::deadlock_exists;
+pub use waits::lock_unavailable;
 use waits::{deadlock_detected, relation_deadlock_exists, CrossWaitGuard};
 
 /// Cross-process coordination attachment for durable file databases. A sidecar that cannot be opened surfaces its reason on the first lock attempt instead of silently degrading to process-local locking.

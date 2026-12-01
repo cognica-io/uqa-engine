@@ -32,6 +32,7 @@ impl Engine {
     pub(crate) fn row_lock_context(&self) -> RowLockContext<'_, StatementReadSnapshot> {
         RowLockContext {
             catalog: self,
+            projection: self.catalog_execution(),
             session: self,
             rows: self,
             scopes: self,
@@ -98,6 +99,32 @@ impl LockingCatalog for Engine {
 impl QueryRowLockSession for Engine {
     fn lock_relation(&self, table: &str, mode: RelationLockMode) -> Result<(), SQLError> {
         Engine::lock_relation(self, table, mode)
+    }
+    fn lock_catalog_tuple(
+        &self,
+        key: &uqa_execution::row_locks::shared_objects::CatalogTupleKey,
+        strength: uqa_sql::ast::LockStrength,
+        wait: uqa_sql::ast::LockWait,
+        display_name: &str,
+    ) -> Result<bool, SQLError> {
+        use uqa_sql::ast::{LockStrength, LockWait};
+        // These four modes have the tuple-lock conflict matrix on a catalog tuple's private lock address.
+        let mode = match strength {
+            LockStrength::ForKeyShare => RelationLockMode::AccessShare,
+            LockStrength::ForShare => RelationLockMode::RowShare,
+            LockStrength::ForNoKeyUpdate => RelationLockMode::Exclusive,
+            LockStrength::ForUpdate => RelationLockMode::AccessExclusive,
+        };
+        match self.acquire_catalog_lock(key.lock(), mode, wait == LockWait::Block)? {
+            Some(guard) => {
+                guard.retain();
+                Ok(true)
+            }
+            None if wait == LockWait::NoWait => {
+                Err(uqa_execution::row_locks::lock_unavailable(display_name))
+            }
+            None => Ok(false),
+        }
     }
     fn rollback_row_lock_acquisition(&self, acquisition: RowLockAcquisition) {
         Engine::rollback_row_lock_acquisition(self, acquisition);

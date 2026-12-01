@@ -208,11 +208,26 @@ pub enum RoleAttribute {
     BypassRls,
 }
 
+/// Options carried by CREATE and ALTER ROLE until the catalog writer resolves them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoleCredentialOptions {
+    pub password: Option<RolePassword>,
+    pub valid_until: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RolePassword {
+    Null,
+    Value(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateRoleStmt {
     pub name: String,
     pub attributes: uqa_core::memory::OwnedSet<RoleAttribute>,
     pub connection_limit: i32,
+    #[serde(default)]
+    pub credentials: RoleCredentialOptions,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub in_roles: Vec<RoleSpecification>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -232,8 +247,25 @@ pub struct AlterRoleStmt {
     pub name: RoleSpecification,
     pub attributes: uqa_core::memory::OwnedMap<RoleAttribute, bool>,
     pub connection_limit: Option<i32>,
+    #[serde(default)]
+    pub credentials: RoleCredentialOptions,
     pub membership_action: Option<RoleMembershipAction>,
     pub members: Vec<RoleSpecification>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoleSettingTarget {
+    Role {
+        role: Option<RoleSpecification>,
+        database: Option<String>,
+    },
+    Database(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlterRoleSettingStmt {
+    pub target: RoleSettingTarget,
+    pub action: RoutineConfigAction,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

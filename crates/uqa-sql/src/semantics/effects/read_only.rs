@@ -141,6 +141,7 @@ pub fn forbidden_command(
         | CommandPlan::GrantRole(_)
         | CommandPlan::CreateRole(_)
         | CommandPlan::AlterRole(_)
+        | CommandPlan::AlterRoleSetting(_)
         | CommandPlan::RenameRole(_)
         | CommandPlan::DropRole(_)
         | CommandPlan::AlterDefaultPrivileges(_)

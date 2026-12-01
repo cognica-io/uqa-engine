@@ -870,6 +870,7 @@ pub enum CommandPlan {
     GrantRole(crate::ast::GrantRoleStmt),
     CreateRole(crate::ast::CreateRoleStmt),
     AlterRole(crate::ast::AlterRoleStmt),
+    AlterRoleSetting(crate::ast::AlterRoleSettingStmt),
     RenameRole(crate::ast::RenameRoleStmt),
     DropRole(crate::ast::DropRoleStmt),
     AlterDefaultPrivileges(crate::ast::AlterDefaultPrivilegesStmt),

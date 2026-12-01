@@ -311,6 +311,9 @@ impl Copying<'_> {
             Statement::AlterRole(value) => {
                 CommandPlan::AlterRole(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::AlterRoleSetting(value) => CommandPlan::AlterRoleSetting(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::RenameRole(value) => {
                 CommandPlan::RenameRole(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

@@ -36,11 +36,15 @@ fn equivalent<T: DeserializeOwned + PartialEq + std::fmt::Debug>(text: &str, rea
 #[test]
 fn stored_role_json_preserves_original_fields_defaults_and_container_forms() {
     let modern = serde_json::to_string(&RoleDefinition::bootstrap()).unwrap();
-    let sequence = format!(r#"[10,[{}],1,"uqa",["Login"],-1]"#, "0,".repeat(15) + "0");
+    let sequence = format!(r#"[10,[{}],1,"uqa",["Login"],-1"#, "0,".repeat(15) + "0");
+    let verifier = "md500000000000000000000000000000000";
     for text in [
         ROLE.to_owned(),
         modern,
-        sequence,
+        format!("{sequence}]"),
+        format!(r#"{sequence},"{verifier}"]"#),
+        format!(r#"{sequence},"{verifier}",123]"#),
+        format!("{sequence},null,123]"),
         ROLE.replace("41", "-1").replace("-1}", "-27}"),
         ROLE.replace("\"Login\"", "{\"Login\":null},\"Login\""),
         ROLE.replace("\"name\"", "\"ignored\":{\"nested\":[1,true,{}]},\"name\""),

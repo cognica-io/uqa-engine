@@ -11,6 +11,7 @@ use super::definition::{
 };
 use super::units::ParameterUnit;
 
+const AUTHENTICATION: &str = "Connections and Authentication / Authentication";
 const STATEMENT_BEHAVIOR: &str = "Client Connection Defaults / Statement Behavior";
 const LOCALE_AND_FORMATTING: &str = "Client Connection Defaults / Locale and Formatting";
 const PREVIOUS_VERSIONS: &str = "Version and Platform Compatibility / Previous PostgreSQL Versions";
@@ -330,6 +331,14 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the maximum allowed duration of any wait for a lock.",
     ),
     define(
+        "md5_password_warnings", boolean(true), ParameterContext::User, AUTHENTICATION,
+        "Enables deprecation warnings for MD5 passwords.", None, ParameterFlags::NONE,
+    ),
+    define(
+        "password_encryption", enumerated(1, &[EnumOption::listed("md5", 0), EnumOption::listed("scram-sha-256", 1)]),
+        ParameterContext::User, AUTHENTICATION, "Chooses the algorithm for encrypting passwords.", None, ParameterFlags::NONE,
+    ),
+    define(
         "plan_cache_mode",
         enumerated(0, PLAN_CACHE_MODES),
         ParameterContext::User,
@@ -379,6 +388,10 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Enables row security.",
         Some("When enabled, row security will be applied to all users."),
         ParameterFlags::NONE,
+    ),
+    define(
+        "scram_iterations", ParameterKind::Integer { boot: 4096, min: 1, max: i32::MAX, unit: None },
+        ParameterContext::User, AUTHENTICATION, "Sets the iteration count for SCRAM secret generation.", None, ParameterFlags::REPORT,
     ),
     define(
         "search_path",

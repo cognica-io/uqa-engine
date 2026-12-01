@@ -103,6 +103,12 @@ impl<'a> Fields<'a> {
         self.scalar(value.oid.to_le_bytes());
         self.scalar(value.object_id);
     }
+    pub fn optional_role(&mut self, role: Option<RoleIdentity>) {
+        self.flag(role.is_some());
+        if let Some(role) = role {
+            self.identity(role);
+        }
+    }
     pub fn binding(&mut self, value: &'a RoleBinding) {
         let RoleBinding {
             name,
@@ -121,10 +127,7 @@ impl<'a> Fields<'a> {
             privileges,
             grant_options,
         } = value;
-        self.flag(role.is_some());
-        if let Some(role) = role {
-            self.identity(*role);
-        }
+        self.optional_role(*role);
         self.identity(*grantor);
         self.scalar([privileges.bits(), grant_options.bits()]);
     }
@@ -134,10 +137,7 @@ impl<'a> Fields<'a> {
             grantor,
             grant_option,
         } = value;
-        self.flag(role.is_some());
-        if let Some(role) = role {
-            self.identity(*role);
-        }
+        self.optional_role(*role);
         self.identity(*grantor);
         self.flag(*grant_option);
     }
@@ -195,6 +195,8 @@ impl<'a> Fields<'a> {
             name,
             attributes,
             connection_limit,
+            password,
+            valid_until,
         } = role;
         self.text(key);
         self.scalar(oid.to_le_bytes());
@@ -204,8 +206,20 @@ impl<'a> Fields<'a> {
         let bits = attributes
             .iter()
             .fold(0, |bits, attribute| bits | attribute_bit(*attribute));
-        self.scalar([bits]);
+        // Older role tuples end at the connection limit. Only a tuple with credential fields carries the extension bit and presence flags.
+        let flags = u8::from(password.is_some()) | (u8::from(valid_until.is_some()) << 1);
+        let extension = if flags == 0 { 0 } else { 0x80 };
+        self.scalar([bits | extension]);
         self.scalar(connection_limit.to_le_bytes());
+        if flags != 0 {
+            self.scalar([flags]);
+            if let Some(password) = password {
+                self.text(password);
+            }
+            if let Some(micros) = valid_until {
+                self.scalar(micros.to_le_bytes());
+            }
+        }
     }
     pub fn membership(&mut self, key: &RoleMembershipKey, membership: &'a RoleMembership) {
         let RoleMembershipKey {

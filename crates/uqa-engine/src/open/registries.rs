@@ -82,6 +82,12 @@ impl Engine {
             self.durable.default_acls.read().budget(),
         )?;
         self.durable.default_acls.write().replace_durable(defaults);
+        let settings = uqa_execution::catalog::security::role_settings::persistence::restore(
+            catalog,
+            &self.durable.roles.read(),
+            self.durable.role_settings.read().budget(),
+        )?;
+        self.durable.role_settings.write().replace_durable(settings);
         let transforms = uqa_execution::catalog::transforms::persistence::restore(
             catalog,
             self.durable.transforms.read().budget(),

@@ -62,6 +62,16 @@ pub fn rename_candidate(
     )?;
     let mut renamed = existing.clone();
     renamed.name.clone_from(&statement.new_name);
+    if renamed
+        .password
+        .as_deref()
+        .is_some_and(super::password::is_md5)
+    {
+        renamed.password = None;
+        context.notices.notice(crate::SQLNotice::notice(
+            "MD5 password cleared because of role rename",
+        ));
+    }
     renamed.advance_revision()?;
     Ok(renamed)
 }

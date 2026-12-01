@@ -28,6 +28,12 @@ impl CatalogRequest {
             .is_none_or(|columns| columns.contains(column))
     }
 
+    pub(crate) fn retain_tuple_key(&mut self, keys: &[&str]) {
+        if let Some(columns) = &mut self.columns {
+            columns.extend(keys.iter().map(|key| (*key).to_owned()));
+        }
+    }
+
     pub(crate) fn require_name(&mut self, column: String, value: String) {
         self.names.push((column, value));
     }

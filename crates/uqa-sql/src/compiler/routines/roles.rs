@@ -9,6 +9,7 @@ use super::{
     Statement,
 };
 use crate::compiler::{extract_string, range_var_name};
+mod credentials;
 mod default_privileges;
 pub(in crate::compiler) use default_privileges::compile_default_privileges;
 
@@ -649,6 +650,7 @@ pub(in crate::compiler) fn compile_create_role(
         name: statement.role.clone(),
         attributes,
         connection_limit: -1,
+        credentials: crate::ast::RoleCredentialOptions::default(),
         in_roles: Vec::new(),
         role_members: Vec::new(),
         admin_members: Vec::new(),
@@ -659,6 +661,9 @@ pub(in crate::compiler) fn compile_create_role(
                 "CREATE ROLE has a malformed option".into(),
             ));
         };
+        if credentials::assign(&mut role.credentials, element)? {
+            continue;
+        }
         let (attribute, context) = match element.defname.to_ascii_lowercase().as_str() {
             "superuser" => (RoleAttribute::Superuser, "SUPERUSER"),
             "inherit" => (RoleAttribute::Inherit, "INHERIT"),
@@ -716,6 +721,7 @@ pub(in crate::compiler) fn compile_alter_role(
         name: compile_role_specification(role, "ALTER ROLE")?,
         attributes: uqa_core::memory::OwnedMap::new(),
         connection_limit: None,
+        credentials: crate::ast::RoleCredentialOptions::default(),
         membership_action: None,
         members: Vec::new(),
     };
@@ -747,6 +753,9 @@ pub(in crate::compiler) fn compile_alter_role(
                 "ALTER ROLE has a malformed option".into(),
             ));
         };
+        if credentials::assign(&mut alter.credentials, element)? {
+            continue;
+        }
         let (attribute, context) = match element.defname.to_ascii_lowercase().as_str() {
             "superuser" => (RoleAttribute::Superuser, "SUPERUSER"),
             "inherit" => (RoleAttribute::Inherit, "INHERIT"),

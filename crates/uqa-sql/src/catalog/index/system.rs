@@ -34,6 +34,23 @@ impl SystemKeyColumn {
 impl SystemKey {
     pub const ALL: &'static [Self] = &[
         Self {
+            relation: VirtualRelation::PgDbRoleSetting,
+            name: "pg_db_role_setting_databaseid_rol_index",
+            index_oid: 2965,
+            constraint_oid: 10_210,
+            primary: true,
+            columns: &[
+                SystemKeyColumn {
+                    name: "setdatabase",
+                    not_null_constraint: Some((10_208, "pg_db_role_setting_setdatabase_not_null")),
+                },
+                SystemKeyColumn {
+                    name: "setrole",
+                    not_null_constraint: Some((10_209, "pg_db_role_setting_setrole_not_null")),
+                },
+            ],
+        },
+        Self {
             relation: VirtualRelation::PgCollation,
             name: "pg_collation_name_enc_nsp_index",
             index_oid: 3164,

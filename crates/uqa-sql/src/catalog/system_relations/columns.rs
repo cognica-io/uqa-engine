@@ -23,7 +23,6 @@ impl SystemRelation {
         control.check()?;
         let names: &[&str] = match self {
             Self::Projected(relation) => return relation.column_names_with_control(control),
-            Self::PgDbRoleSetting => &["setdatabase", "setrole", "setconfig"],
             Self::PgTablespace => &["oid", "spcname", "spcowner", "spcacl", "spcoptions"],
             Self::InformationEnabledRoles => &["role_name"],
         };

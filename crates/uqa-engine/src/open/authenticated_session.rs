@@ -17,7 +17,7 @@ impl Engine {
     /// Open an independent session for a role authenticated by the embedding host. This checks role existence, LOGIN, and database CONNECT privileges; credential verification and connection limits belong to the host's connection manager.
     pub fn new_session_for_user(&self, user: &str) -> Result<Self, SQLError> {
         let session = self
-            .new_session()
+            .new_login_session()
             .map_err(|error| SQLError::Internal(format!("open authenticated session: {error}")))?;
         let identity = {
             let roles = session.durable.roles.read();
@@ -39,6 +39,47 @@ impl Engine {
             state.authorization = SessionAuthorization::new(identity);
             state.sql_statement_cache.clear();
         }
+        session.apply_login_settings();
         Ok(session)
+    }
+
+    /// Apply the most specific saved value for each parameter once for this login.
+    pub(super) fn apply_login_settings(&self) {
+        use crate::session::StartupSource;
+        use uqa_sql::catalog::roles::settings::RoleSettingKey;
+
+        let settings = self.durable.role_settings.read().clone();
+        if settings.is_empty() {
+            return;
+        }
+        let role = Some(self.session.state.read().authorization.session().identity());
+        let database = u32::try_from(uqa_sql::catalog::DATABASE_OID).expect("database OID");
+        for (database, role, source) in [
+            (database, role, StartupSource::DatabaseUser),
+            (0, role, StartupSource::User),
+            (database, None, StartupSource::Database),
+            (0, None, StartupSource::Global),
+        ] {
+            let Some(values) = settings.get(&RoleSettingKey { database, role }) else {
+                continue;
+            };
+            for (name, value) in &values.0 {
+                if self
+                    .session
+                    .parameters
+                    .lock()
+                    .startup_setting(name)
+                    .is_some()
+                {
+                    continue;
+                }
+                if let Err(error) = self.set_startup_parameter(name, value, source) {
+                    self.push_sql_notice(
+                        uqa_sql::SQLNotice::warning(error.to_string())
+                            .with_sqlstate(error.sqlstate().unwrap_or("22023")),
+                    );
+                }
+            }
+        }
     }
 }

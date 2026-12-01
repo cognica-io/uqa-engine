@@ -554,13 +554,31 @@ fn origin_free_batch_size_has_no_per_row_metadata_word() {
 
 #[test]
 fn spill_round_trips_optional_lock_origins() {
+    use crate::row_locks::shared_objects::CatalogTupleKey;
     let schema = RowSchema::new(vec!["id".into()]);
     let rebound = crate::RowLockOrigin::new("accounts", "public.accounts", 1);
+    let mixed = [
+        rebound.clone().into(),
+        crate::RowLockTupleOrigin::catalog(
+            "r".into(),
+            "pg_catalog.pg_authid".into(),
+            CatalogTupleKey::Oid {
+                class_id: 1260,
+                oid: 19_112,
+            },
+        ),
+        crate::RowLockTupleOrigin::catalog(
+            "s".into(),
+            "pg_catalog.pg_db_role_setting".into(),
+            CatalogTupleKey::role_setting(16384, 19_112),
+        ),
+    ];
     let rows = vec![
         PhysicalRow::from_values(vec![Value::Int(1)])
             .with_lock_origin(rebound)
             .rebind_lock_origin_qualifiers(std::sync::Arc::<str>::from("account_view")),
         PhysicalRow::from_values(vec![Value::Int(2)]),
+        PhysicalRow::from_values(vec![Value::Int(3)]).with_tuple_origins(mixed.iter().cloned()),
     ];
     let mut buffer = SpillBuffer::new(0);
     buffer
@@ -584,6 +602,7 @@ fn spill_round_trips_optional_lock_origins() {
         "accounts"
     );
     assert_eq!(restored[0].rows[1].lock_origins().len(), 0);
+    assert_eq!(restored[0].rows[2].tuple_origins(), &mixed);
 }
 
 #[test]

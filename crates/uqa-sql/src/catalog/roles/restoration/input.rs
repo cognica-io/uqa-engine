@@ -100,6 +100,8 @@ impl RoleDefinition {
                 RoleAttribute::BypassRls,
             ])?,
             connection_limit: -1,
+            password: None,
+            valid_until: None,
         };
         output.finish(value)
     }

@@ -6,6 +6,7 @@
 
 //! Binary spill sizing and encoding.
 
+use crate::row_locks::shared_objects::CatalogTupleKey;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use uqa_storage::temporary_file::TemporaryFile as File;
 
@@ -45,7 +46,7 @@ pub(crate) fn encode_physical_row_record(
         })?;
         encode_value(&mut record, value, 0)?;
     }
-    if !row.lock_origins().is_empty() {
+    if !row.tuple_origins().is_empty() {
         encode_lock_origins(&mut record, row)?;
     }
     debug_assert_eq!(record.len(), bytes);
@@ -84,7 +85,7 @@ pub(crate) fn encoded_physical_row_record_size(
 ) -> ExecResult<usize> {
     let mut values = row.values();
     let mut bytes = encoded_row_value_size(&mut values, physical_width)?;
-    if !row.lock_origins().is_empty() {
+    if !row.tuple_origins().is_empty() {
         add_lock_origins_size(&mut bytes, row)?;
     }
     check_row_end(&mut values, physical_width)?;
@@ -202,7 +203,7 @@ fn encoded_rows_size(schema: &RowSchema, rows: &[PhysicalRow]) -> ExecResult<usi
     for _ in wildcard_hidden {
         add_size(&mut bytes, 8, "schema wildcard-hidden position")?;
     }
-    let has_lock_origins = rows.iter().any(|row| !row.lock_origins().is_empty());
+    let has_lock_origins = rows.iter().any(|row| !row.tuple_origins().is_empty());
     add_size(&mut bytes, 8, "row metadata flags")?;
     add_size(
         &mut bytes,
@@ -217,7 +218,7 @@ fn encoded_rows_size(schema: &RowSchema, rows: &[PhysicalRow]) -> ExecResult<usi
     add_size(&mut bytes, 8, "batch row count")?;
     for row in rows {
         let mut row_bytes = encoded_physical_row_record_size(row, schema.physical_width())?;
-        if has_lock_origins && row.lock_origins().is_empty() {
+        if has_lock_origins && row.tuple_origins().is_empty() {
             add_size(&mut row_bytes, 8, "lock origin count")?;
         }
         add_size(&mut bytes, row_bytes, "physical row record")?;
@@ -508,7 +509,7 @@ fn encode_batch(writer: &mut impl Write, batch: &Batch) -> ExecResult<()> {
     for position in wildcard_hidden {
         write_u64(writer, position)?;
     }
-    let has_lock_origins = batch.rows.iter().any(|row| !row.lock_origins().is_empty());
+    let has_lock_origins = batch.rows.iter().any(|row| !row.tuple_origins().is_empty());
     let has_collations = batch.schema.collation_overrides().next().is_some();
     let has_presence = batch.schema.whole_row_presences().next().is_some();
     let flags = if has_lock_origins {
@@ -552,19 +553,47 @@ fn encode_batch(writer: &mut impl Write, batch: &Batch) -> ExecResult<()> {
 }
 
 fn encode_lock_origins(writer: &mut impl Write, row: &PhysicalRow) -> ExecResult<()> {
-    write_u64(writer, row.lock_origins().len())?;
-    for origin in row.lock_origins() {
+    let count = u64::try_from(row.tuple_origins().len())
+        .map_err(|_| spill_error("lock origin count exceeds u64"))?;
+    let tagged = row.has_catalog_lock_origin();
+    let header = if tagged {
+        count | super::TYPED_ORIGINS
+    } else {
+        count
+    };
+    write_raw(writer, &header.to_le_bytes(), "lock origin count")?;
+    for origin in row.tuple_origins() {
         write_bytes(writer, origin.qualifier.as_bytes())?;
         write_bytes(writer, origin.scan_qualifier.as_bytes())?;
         write_bytes(writer, origin.storage_name.as_bytes())?;
-        write_raw(writer, &origin.doc_id.to_le_bytes(), "lock origin doc id")?;
+        match &origin.tuple {
+            crate::RowLockTuple::Document(id) => {
+                if tagged {
+                    write_tag(writer, 0)?;
+                }
+                write_raw(writer, &id.to_le_bytes(), "lock origin doc id")?;
+            }
+            crate::RowLockTuple::Catalog(CatalogTupleKey::Oid { class_id, oid }) => {
+                write_tag(writer, 1)?;
+                write_raw(writer, &class_id.to_le_bytes(), "catalog class")?;
+                write_raw(writer, &oid.to_le_bytes(), "catalog tuple OID")?;
+            }
+            crate::RowLockTuple::Catalog(CatalogTupleKey::Named { class_id, name }) => {
+                write_tag(writer, 2)?;
+                write_raw(writer, &class_id.to_le_bytes(), "catalog class")?;
+                write_bytes(writer, name.as_bytes())?;
+            }
+        }
     }
     Ok(())
 }
 
 fn add_lock_origins_size(bytes: &mut usize, row: &PhysicalRow) -> ExecResult<()> {
     add_size(bytes, 8, "lock origin count")?;
-    for origin in row.lock_origins() {
+    if row.has_catalog_lock_origin() {
+        add_size(bytes, row.tuple_origins().len(), "lock origin tags")?;
+    }
+    for origin in row.tuple_origins() {
         add_string_size(bytes, origin.qualifier.as_ref(), "lock origin qualifier")?;
         add_string_size(
             bytes,
@@ -572,7 +601,15 @@ fn add_lock_origins_size(bytes: &mut usize, row: &PhysicalRow) -> ExecResult<()>
             "lock origin scan qualifier",
         )?;
         add_string_size(bytes, origin.storage_name.as_ref(), "lock origin storage")?;
-        add_size(bytes, 8, "lock origin doc id")?;
+        match &origin.tuple {
+            crate::RowLockTuple::Catalog(
+                crate::row_locks::shared_objects::CatalogTupleKey::Named { name, .. },
+            ) => {
+                add_size(bytes, 4, "catalog class")?;
+                add_string_size(bytes, name, "catalog tuple key")?;
+            }
+            _ => add_size(bytes, 8, "lock origin identity")?,
+        }
     }
     Ok(())
 }

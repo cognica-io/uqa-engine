@@ -141,22 +141,47 @@ impl RelationDefinitionSession for Engine {
     }
 }
 
+impl Engine {
+    pub(super) fn acquire_catalog_lock(
+        &self,
+        target: SharedCatalogLock<'_>,
+        mode: RelationLockMode,
+        block: bool,
+    ) -> Result<Option<ScopedRelationLock<'_>>, SQLError> {
+        self.prepare_transaction_lock_wait()?;
+        let key = self.row_locks.shared_catalog_key(target);
+        let marks = self.temporary_relation_lock_marks()?;
+        if block {
+            self.row_locks
+                .acquire_scoped_relation(
+                    self.session_id,
+                    key,
+                    mode,
+                    marks,
+                    &self.runtime.cancellation,
+                )
+                .map(Some)
+        } else {
+            self.row_locks.try_acquire_scoped_relation(
+                self.session_id,
+                key,
+                mode,
+                marks,
+                &self.runtime.cancellation,
+            )
+        }
+    }
+}
+
 impl SharedObjectLockSession for Engine {
     fn acquire_shared_catalog(
         &self,
         target: SharedCatalogLock<'_>,
         mode: RelationLockMode,
     ) -> Result<ScopedRelationLock<'_>, SQLError> {
-        self.prepare_transaction_lock_wait()?;
-        let key = self.row_locks.shared_catalog_key(target);
-        let marks = self.temporary_relation_lock_marks()?;
-        self.row_locks.acquire_scoped_relation(
-            self.session_id,
-            key,
-            mode,
-            marks,
-            &self.runtime.cancellation,
-        )
+        Ok(self
+            .acquire_catalog_lock(target, mode, true)?
+            .expect("waiting lock returns an acquisition"))
     }
 
     fn refresh_shared_catalog(&self) -> Result<(), SQLError> {

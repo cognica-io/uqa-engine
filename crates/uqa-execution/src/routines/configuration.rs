@@ -9,6 +9,7 @@
 use uqa_sql::{
     ast::{CreateFunction, RoutineConfigAction},
     routines::configuration::validate_routine_config_action,
+    semantics::parameters::setting::{remove_stored_value, set_stored_value},
     SQLError,
 };
 
@@ -43,9 +44,7 @@ pub fn apply_routine_config_actions(
                 .show_routine_variable(&name)
                 .and_then(|value| Ok(Some((session.routine_variable_name(&name)?, value)))),
             RoutineConfigAction::Reset { name } => {
-                definition
-                    .config
-                    .retain(|(existing, _)| !existing.eq_ignore_ascii_case(&name));
+                remove_stored_value(&mut definition.config, &name);
                 Ok(None)
             }
             RoutineConfigAction::ResetAll => {
@@ -54,17 +53,7 @@ pub fn apply_routine_config_actions(
             }
         });
         match applied {
-            Ok(Some((name, value))) => {
-                if let Some((_, existing)) = definition
-                    .config
-                    .iter_mut()
-                    .find(|(existing, _)| existing.eq_ignore_ascii_case(&name))
-                {
-                    *existing = value;
-                } else {
-                    definition.config.push((name, value));
-                }
-            }
+            Ok(Some((name, value))) => set_stored_value(&mut definition.config, name, value),
             Ok(None) => {}
             Err(error) => {
                 result = Err(error);

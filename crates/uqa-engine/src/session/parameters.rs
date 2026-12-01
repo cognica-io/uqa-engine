@@ -19,7 +19,7 @@ use uqa_sql::semantics::parameters::value::{
 };
 use uqa_sql::SQLNotice;
 
-use super::{default_search_path, Engine, SQLError};
+use super::{default_search_path, Engine, SQLError, StartupSource};
 use crate::capabilities::session_parameters::{setting_key, SessionParameter};
 
 /// The tablespaces of the database: its default one and the one for shared relations.
@@ -65,7 +65,7 @@ impl Engine {
                 .session_vars
                 .get(name)
                 .map(String::as_str)
-                .or_else(|| parameters.client_setting(name))
+                .or_else(|| parameters.startup_setting(name).map(|(value, _)| value))
         })
     }
 
@@ -130,6 +130,42 @@ impl Engine {
             }
             ParameterContext::Superuser | ParameterContext::User => Ok(()),
         }
+    }
+
+    /// Check a database or role default without applying it to the issuing session.
+    pub(crate) fn checked_role_parameter(
+        &self,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<String, SQLError> {
+        let placeholder = match self.session_execution_view().resolve_parameter(name) {
+            Some(SessionParameter::Defined(definition)) => {
+                self.check_parameter_change(definition)?;
+                if let Some(value) = value {
+                    self.checked_setting(definition, value)?;
+                }
+                return Ok(definition.name.to_string());
+            }
+            Some(SessionParameter::Placeholder(placeholder)) => placeholder,
+            None => {
+                if value.is_some()
+                    || !uqa_sql::semantics::parameters::custom::valid_custom_name(name)
+                {
+                    check_assignable_custom_name(
+                        name,
+                        self.session.parameters.lock().reserved_prefixes(),
+                    )?;
+                }
+                name.to_owned()
+            }
+        };
+        if !self.current_user_is_superuser() {
+            return Err(SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: format!("permission denied to set parameter \"{placeholder}\""),
+            });
+        }
+        Ok(placeholder)
     }
 
     /// Read `value` as a setting of `definition` and apply the parameter's checks, as `parse_and_validate_value` and the check hooks do.
@@ -266,15 +302,33 @@ impl Engine {
 
     /// Keep `value` as the client's startup setting of `name`, which the session starts with and `RESET` restores (`PGC_S_CLIENT`).
     pub fn set_client_parameter(&self, name: &str, value: &str) -> Result<(), SQLError> {
+        self.set_startup_parameter(name, value, StartupSource::Client)
+    }
+
+    pub(crate) fn set_startup_parameter(
+        &self,
+        name: &str,
+        value: &str,
+        source: StartupSource,
+    ) -> Result<(), SQLError> {
         match self.session_execution_view().resolve_parameter(name) {
             Some(SessionParameter::Defined(definition))
                 if is_transaction_characteristic(definition)
                     || matches!(definition.name, "role" | "session_authorization") =>
             {
-                self.set_variable(definition.name, value)
+                self.set_variable(definition.name, value)?;
+                self.session.parameters.lock().set_startup_setting(
+                    definition.name,
+                    value.to_owned(),
+                    source,
+                );
+                Ok(())
             }
             Some(SessionParameter::Defined(definition)) => {
-                self.check_parameter_change(definition)?;
+                // Catalog entries were authorized when the default was written.
+                if source == StartupSource::Client {
+                    self.check_parameter_change(definition)?;
+                }
                 let setting = self.checked_setting(definition, value)?;
                 if definition.name == "search_path" {
                     self.session.state.write().search_path = split_identifier_list(&setting, b',')
@@ -294,10 +348,11 @@ impl Engine {
                 if definition.name == "track_io_timing" {
                     self.session.state.set_reset_io_timing(setting == "on");
                 }
-                self.session
-                    .parameters
-                    .lock()
-                    .set_client_setting(definition.name, setting);
+                self.session.parameters.lock().set_startup_setting(
+                    definition.name,
+                    setting,
+                    source,
+                );
                 // A client that sets a session timeout at startup is idle from then on, as a backend that waits for its first query is.
                 if matches!(
                     definition.name,
@@ -311,12 +366,19 @@ impl Engine {
                 Ok(())
             }
             Some(SessionParameter::Placeholder(placeholder)) => {
-                self.store_placeholder(&placeholder, Some(value.to_string()));
+                self.session.parameters.lock().set_startup_setting(
+                    &placeholder,
+                    value.to_owned(),
+                    source,
+                );
                 Ok(())
             }
             None => {
                 self.create_placeholder(name)?;
-                self.store_placeholder(name, Some(value.to_string()));
+                self.session
+                    .parameters
+                    .lock()
+                    .set_startup_setting(name, value.to_owned(), source);
                 Ok(())
             }
         }
@@ -334,10 +396,11 @@ impl Engine {
         for placeholder in placeholders {
             let key = setting_key(&placeholder);
             let value = self.session.state.read().session_vars.get(&key).cloned();
-            self.session
-                .parameters
-                .lock()
-                .remove_placeholder(&placeholder);
+            let startup = {
+                let mut registry = self.session.parameters.lock();
+                registry.remove_placeholder(&placeholder);
+                registry.take_startup_setting(&placeholder)
+            };
             let definition = uqa_sql::semantics::parameters::catalog::find_parameter(&placeholder)
                 .filter(|definition| definition.library == Some(library));
             let Some(definition) = definition else {
@@ -350,6 +413,14 @@ impl Engine {
                 self.session.state.write().session_vars.remove(&key);
                 continue;
             };
+            if let Some((startup, source)) = startup {
+                if let Err(error) = self.set_startup_parameter(definition.name, &startup, source) {
+                    self.push_sql_notice(
+                        SQLNotice::warning(error.to_string())
+                            .with_sqlstate(error.sqlstate().unwrap_or("22023")),
+                    );
+                }
+            }
             let Some(value) = value else {
                 continue;
             };

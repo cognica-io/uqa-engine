@@ -8,6 +8,10 @@
 
 use uqa_core::Value;
 use uqa_sql::ast::RoleAttribute;
+use uqa_sql::catalog::roles::{
+    settings::{RoleSettingKey, RoleSettingValues},
+    RoleDefinition,
+};
 use uqa_sql::{ResultRow, SQLError};
 
 use crate::catalog::CatalogReadView;
@@ -17,41 +21,97 @@ use super::super::helpers::rows::{bool_value, catalog_array, int_value, row, str
 pub fn build_pg_authid(catalog: &CatalogReadView) -> Vec<ResultRow> {
     catalog
         .roles()
-        .map(|role| {
-            row([
-                ("oid", int_value(role.oid)),
-                ("rolname", str_value(role.name.clone())),
-                ("rolsuper", bool_value(role.has(RoleAttribute::Superuser))),
-                ("rolinherit", bool_value(role.has(RoleAttribute::Inherit))),
-                (
-                    "rolcreaterole",
-                    bool_value(role.has(RoleAttribute::CreateRole)),
-                ),
-                ("rolcreatedb", bool_value(role.has(RoleAttribute::CreateDb))),
-                ("rolcanlogin", bool_value(role.has(RoleAttribute::Login))),
-                (
-                    "rolreplication",
-                    bool_value(role.has(RoleAttribute::Replication)),
-                ),
-                ("rolconnlimit", int_value(i64::from(role.connection_limit))),
-                ("rolpassword", Value::Null),
-                ("rolvaliduntil", Value::Null),
-                (
-                    "rolbypassrls",
-                    bool_value(role.has(RoleAttribute::BypassRls)),
-                ),
-            ])
+        .map(|role| authid_row(role, false))
+        .collect()
+}
+
+fn password_column(role: &RoleDefinition, mask_password: bool) -> Value {
+    if mask_password {
+        str_value("********")
+    } else {
+        role.password.as_deref().map_or(Value::Null, str_value)
+    }
+}
+
+fn expiration_column(role: &RoleDefinition) -> Value {
+    role.valid_until.map_or(Value::Null, |postgres_micros| {
+        Value::Temporal(uqa_core::TemporalValue::TimestampTz { postgres_micros })
+    })
+}
+
+fn authid_row(role: &RoleDefinition, mask_password: bool) -> ResultRow {
+    row([
+        ("oid", int_value(role.oid)),
+        ("rolname", str_value(role.name.clone())),
+        ("rolsuper", bool_value(role.has(RoleAttribute::Superuser))),
+        ("rolinherit", bool_value(role.has(RoleAttribute::Inherit))),
+        (
+            "rolcreaterole",
+            bool_value(role.has(RoleAttribute::CreateRole)),
+        ),
+        ("rolcreatedb", bool_value(role.has(RoleAttribute::CreateDb))),
+        ("rolcanlogin", bool_value(role.has(RoleAttribute::Login))),
+        (
+            "rolreplication",
+            bool_value(role.has(RoleAttribute::Replication)),
+        ),
+        ("rolconnlimit", int_value(i64::from(role.connection_limit))),
+        ("rolpassword", password_column(role, mask_password)),
+        ("rolvaliduntil", expiration_column(role)),
+        (
+            "rolbypassrls",
+            bool_value(role.has(RoleAttribute::BypassRls)),
+        ),
+    ])
+}
+
+fn settings_array(settings: &RoleSettingValues) -> Result<Value, SQLError> {
+    catalog_array(
+        settings
+            .0
+            .iter()
+            .map(|(name, value)| str_value(format!("{name}={value}")))
+            .collect(),
+        "pg_db_role_setting.setconfig",
+    )
+}
+
+fn role_config(catalog: &CatalogReadView, role: &RoleDefinition) -> Result<Value, SQLError> {
+    let key = RoleSettingKey {
+        database: 0,
+        role: Some(role.identity()),
+    };
+    catalog
+        .snapshot()
+        .definitions
+        .role_settings
+        .get(&key)
+        .map_or(Ok(Value::Null), settings_array)
+}
+
+pub fn build_pg_db_role_setting(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    catalog
+        .snapshot()
+        .definitions
+        .role_settings
+        .iter()
+        .map(|(key, settings)| {
+            Ok(row([
+                ("setdatabase", int_value(i64::from(key.database))),
+                ("setrole", int_value(key.role.map_or(0, |role| role.oid))),
+                ("setconfig", settings_array(settings)?),
+            ]))
         })
         .collect()
 }
 
-pub fn build_pg_roles(catalog: &CatalogReadView) -> Vec<ResultRow> {
-    build_pg_authid(catalog)
-        .into_iter()
-        .map(|mut role| {
-            role.insert("rolpassword".into(), str_value("********"));
-            role.insert("rolconfig".into(), Value::Null);
-            role
+pub fn build_pg_roles(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    catalog
+        .roles()
+        .map(|role| {
+            let mut result = authid_row(role, true);
+            result.insert("rolconfig".into(), role_config(catalog, role)?);
+            Ok(result)
         })
         .collect()
 }
@@ -73,11 +133,11 @@ pub fn build_pg_auth_members(catalog: &CatalogReadView) -> Result<Vec<ResultRow>
         .collect()
 }
 
-pub fn build_pg_user(catalog: &CatalogReadView) -> Vec<ResultRow> {
+pub fn build_pg_user(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     build_login_roles(catalog, true)
 }
 
-pub fn build_pg_shadow(catalog: &CatalogReadView) -> Vec<ResultRow> {
+pub fn build_pg_shadow(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     build_login_roles(catalog, false)
 }
 
@@ -101,12 +161,15 @@ pub fn build_pg_group(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLEr
         .collect()
 }
 
-fn build_login_roles(catalog: &CatalogReadView, mask_password: bool) -> Vec<ResultRow> {
+fn build_login_roles(
+    catalog: &CatalogReadView,
+    mask_password: bool,
+) -> Result<Vec<ResultRow>, SQLError> {
     catalog
         .roles()
         .filter(|role| role.has(RoleAttribute::Login))
         .map(|role| {
-            row([
+            Ok(row([
                 ("usename", str_value(role.name.clone())),
                 ("usesysid", int_value(role.oid)),
                 ("usecreatedb", bool_value(role.has(RoleAttribute::CreateDb))),
@@ -116,17 +179,10 @@ fn build_login_roles(catalog: &CatalogReadView, mask_password: bool) -> Vec<Resu
                     "usebypassrls",
                     bool_value(role.has(RoleAttribute::BypassRls)),
                 ),
-                (
-                    "passwd",
-                    if mask_password {
-                        str_value("********")
-                    } else {
-                        Value::Null
-                    },
-                ),
-                ("valuntil", Value::Null),
-                ("useconfig", Value::Null),
-            ])
+                ("passwd", password_column(role, mask_password)),
+                ("valuntil", expiration_column(role)),
+                ("useconfig", role_config(catalog, role)?),
+            ]))
         })
         .collect()
 }

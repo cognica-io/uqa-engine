@@ -1,0 +1,348 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "timezone",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "settings_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_db_role_setting LIMIT 0"
+    },
+    {
+      "id": "settings_path",
+      "sql": "SELECT * FROM pg_db_role_setting LIMIT 0"
+    },
+    {
+      "id": "shadow_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_shadow LIMIT 0"
+    },
+    {
+      "id": "shadow_path",
+      "sql": "SELECT * FROM pg_shadow LIMIT 0"
+    },
+    {
+      "id": "descriptors",
+      "sql": "SELECT c.relname,c.oid,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,has_table_privilege('public',c.oid,'SELECT') AS public_read FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid IN ('pg_catalog.pg_shadow'::regclass,'pg_catalog.pg_db_role_setting'::regclass) ORDER BY c.relname"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid=a.attrelid WHERE a.attnum>0 AND c.oid IN ('pg_catalog.pg_shadow'::regclass,'pg_catalog.pg_db_role_setting'::regclass) ORDER BY c.relname,a.attnum"
+    },
+    {
+      "id": "shared_catalog",
+      "sql": "SELECT relname,reltablespace,relisshared,relnatts,relhasindex FROM pg_catalog.pg_class WHERE oid IN (2964,2965,12005) ORDER BY oid"
+    },
+    {
+      "id": "setting_primary_index",
+      "sql": "SELECT i.relname,i.oid,ix.indisunique,ix.indisprimary,ix.indkey::text FROM pg_catalog.pg_class i JOIN pg_catalog.pg_index ix ON ix.indexrelid=i.oid WHERE ix.indrelid=2964"
+    },
+    {
+      "id": "setting_constraints",
+      "sql": "SELECT conname,oid,contype,conkey::text,conindid FROM pg_catalog.pg_constraint WHERE conrelid=2964 ORDER BY oid"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "create_login",
+      "sql": "CREATE ROLE catalog_login_reader LOGIN CREATEDB REPLICATION BYPASSRLS PASSWORD 'md500000000000000000000000000000000' VALID UNTIL '2035-06-07 15:00:00+03'"
+    },
+    {
+      "id": "create_hidden",
+      "sql": "CREATE ROLE catalog_nonlogin NOLOGIN"
+    },
+    {
+      "id": "create_member",
+      "sql": "CREATE ROLE catalog_login_member LOGIN"
+    },
+    {
+      "id": "login_views",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd='md500000000000000000000000000000000' AS saved_password,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_shadow WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "masked_login_views",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_user WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "member",
+      "sql": "GRANT catalog_login_reader TO catalog_login_member"
+    },
+    {
+      "id": "personal",
+      "sql": "ALTER ROLE catalog_login_reader SET statement_timeout TO '5s'"
+    },
+    {
+      "id": "personal_work",
+      "sql": "ALTER ROLE catalog_login_reader SET work_mem TO '9MB'"
+    },
+    {
+      "id": "update_work",
+      "sql": "ALTER ROLE catalog_login_reader SET work_mem TO '10MB'"
+    },
+    {
+      "id": "per_database",
+      "sql": "ALTER DATABASE uqa SET work_mem TO '8192kB'"
+    },
+    {
+      "id": "role_in_database",
+      "sql": "ALTER ROLE catalog_login_reader IN DATABASE uqa SET timezone TO 'Asia/Kolkata'"
+    },
+    {
+      "id": "all_in_database",
+      "sql": "ALTER ROLE ALL IN DATABASE uqa SET statement_timeout TO '2s'"
+    },
+    {
+      "id": "all_settings",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "per_role_only",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd='md500000000000000000000000000000000' AS saved_password,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_shadow WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "user_per_role_only",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_user WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "rollback_clear",
+      "sql": "ALTER ROLE catalog_login_reader RESET ALL"
+    },
+    {
+      "id": "during_reset",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "as_reader",
+      "sql": "SET ROLE catalog_login_member"
+    },
+    {
+      "id": "private_denied",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd='md500000000000000000000000000000000' AS saved_password,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_shadow WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "public_mask",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_user WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "public_settings",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "as_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_view",
+      "sql": "GRANT SELECT ON pg_catalog.pg_shadow TO catalog_login_reader"
+    },
+    {
+      "id": "inherited",
+      "sql": "SET ROLE catalog_login_member"
+    },
+    {
+      "id": "authorized_shadow",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd='md500000000000000000000000000000000' AS saved_password,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_shadow WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "revoke_view",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_shadow FROM catalog_login_reader"
+    },
+    {
+      "id": "remove_one",
+      "sql": "ALTER ROLE catalog_login_reader RESET work_mem"
+    },
+    {
+      "id": "remaining",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "remove_per_database",
+      "sql": "ALTER ROLE catalog_login_reader IN DATABASE uqa RESET ALL"
+    },
+    {
+      "id": "remove_database",
+      "sql": "ALTER DATABASE uqa RESET ALL"
+    },
+    {
+      "id": "after_resets",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY db,role"
+    },
+    {
+      "id": "reader_session",
+      "sql": "SET ROLE catalog_login_reader"
+    },
+    {
+      "id": "denied_other_role_setting",
+      "sql": "ALTER ROLE catalog_login_member SET work_mem TO '5MB'"
+    },
+    {
+      "id": "denied_database_default",
+      "sql": "ALTER DATABASE uqa SET work_mem TO '5MB'"
+    },
+    {
+      "id": "denied_global_default",
+      "sql": "ALTER ROLE ALL SET work_mem TO '5MB'"
+    },
+    {
+      "id": "own_password",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'catalog test secret'"
+    },
+    {
+      "id": "owner_session",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "scram_default",
+      "sql": "SELECT rolpassword LIKE 'SCRAM-SHA-256$4096:%$%:%' AS encoded FROM pg_authid WHERE rolname='catalog_login_reader'"
+    },
+    {
+      "id": "validity_session_zone",
+      "sql": "SET TIME ZONE 'Asia/Kolkata'"
+    },
+    {
+      "id": "expiration_local",
+      "sql": "ALTER ROLE catalog_login_reader VALID UNTIL '2036-02-14 08:30:00'"
+    },
+    {
+      "id": "expiration_read",
+      "sql": "SELECT (valuntil AT TIME ZONE 'UTC')::text AS utc FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "validity_utc",
+      "sql": "SET TIME ZONE 'UTC'"
+    },
+    {
+      "id": "chosen_iterations",
+      "sql": "SET scram_iterations=4101"
+    },
+    {
+      "id": "password_iterations",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'another synthetic password'"
+    },
+    {
+      "id": "scram_iterations",
+      "sql": "SELECT rolpassword LIKE 'SCRAM-SHA-256$4101:%$%:%' AS encoded FROM pg_authid WHERE rolname='catalog_login_reader'"
+    },
+    {
+      "id": "restore_iterations",
+      "sql": "RESET scram_iterations"
+    },
+    {
+      "id": "set_encoded_scram",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'SCRAM-SHA-256$4101:cm9sZSBjYXRhbG9nIGZpeHR1cmU=$oFDVAQSlNHRiYKn0CEmZ9VHQi4bEdaIYkVV3OSMsIFA=:9prqPHk2bdVJDdwoOJdKQFuP6C4DP23fGFvp5eW0zip='"
+    },
+    {
+      "id": "preserved_encoded_scram",
+      "sql": "SELECT rolpassword='SCRAM-SHA-256$4101:cm9sZSBjYXRhbG9nIGZpeHR1cmU=$oFDVAQSlNHRiYKn0CEmZ9VHQi4bEdaIYkVV3OSMsIFA=:9prqPHk2bdVJDdwoOJdKQFuP6C4DP23fGFvp5eW0zip=' AS preserved FROM pg_authid WHERE rolname='catalog_login_reader'"
+    },
+    {
+      "id": "store_md5",
+      "sql": "SET password_encryption = 'md5'"
+    },
+    {
+      "id": "legacy_password",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'legacy fixture'"
+    },
+    {
+      "id": "legacy_verifier",
+      "sql": "SELECT rolpassword = 'md5' || md5('legacy fixture' || rolname::text) AS matches FROM pg_authid WHERE rolname='catalog_login_reader'"
+    },
+    {
+      "id": "rename_with_md5",
+      "sql": "ALTER ROLE catalog_login_reader RENAME TO catalog_login_renamed"
+    },
+    {
+      "id": "renamed_md5_cleared",
+      "sql": "SELECT passwd IS NULL AS cleared FROM pg_shadow WHERE usename='catalog_login_renamed'"
+    },
+    {
+      "id": "rename_back",
+      "sql": "ALTER ROLE catalog_login_renamed RENAME TO catalog_login_reader"
+    },
+    {
+      "id": "restore_encryption",
+      "sql": "RESET password_encryption"
+    },
+    {
+      "id": "password_before_empty",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'clear fixture'"
+    },
+    {
+      "id": "stored_before_empty",
+      "sql": "SELECT passwd IS NOT NULL AS stored FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "clear_empty",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD ''"
+    },
+    {
+      "id": "cleared_after_empty",
+      "sql": "SELECT passwd IS NULL AS cleared FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "password_before_null",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD 'clear fixture'"
+    },
+    {
+      "id": "stored_before_null",
+      "sql": "SELECT passwd IS NOT NULL AS stored FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "clear_null",
+      "sql": "ALTER ROLE catalog_login_reader PASSWORD NULL"
+    },
+    {
+      "id": "cleared_after_null",
+      "sql": "SELECT passwd IS NULL AS cleared FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "expiry_infinite",
+      "sql": "ALTER ROLE catalog_login_reader VALID UNTIL 'infinity'"
+    },
+    {
+      "id": "cleared_output",
+      "sql": "SELECT passwd IS NULL AS cleared, valuntil::text AS expires FROM pg_shadow WHERE usename='catalog_login_reader'"
+    },
+    {
+      "id": "drop_reader",
+      "sql": "DROP ROLE catalog_login_reader"
+    },
+    {
+      "id": "after_drop",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') OR (s.setrole<>0 AND r.oid IS NULL) ORDER BY db,role"
+    },
+    {
+      "id": "remaining_logins",
+      "sql": "SELECT usename,usecreatedb,usesuper,userepl,usebypassrls,passwd,(valuntil AT TIME ZONE 'UTC')::text AS expires,useconfig FROM pg_catalog.pg_user WHERE usename IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') ORDER BY usename"
+    },
+    {
+      "id": "drop_rest",
+      "sql": "DROP ROLE catalog_nonlogin, catalog_login_member"
+    },
+    {
+      "id": "end_state",
+      "sql": "SELECT CASE WHEN s.setdatabase=0 THEN '*' ELSE d.datname::text END AS db, CASE WHEN s.setrole=0 THEN '*' ELSE r.rolname::text END AS role, s.setconfig FROM pg_catalog.pg_db_role_setting s LEFT JOIN pg_catalog.pg_database d ON d.oid=s.setdatabase LEFT JOIN pg_catalog.pg_roles r ON r.oid=s.setrole WHERE (s.setrole=0 AND d.datname=current_database()) OR r.rolname IN ('catalog_login_reader','catalog_nonlogin','catalog_login_member') OR (s.setrole<>0 AND r.oid IS NULL) ORDER BY db,role"
+    }
+  ]
+}

@@ -470,12 +470,11 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     .map(|(column, ty)| (column, Some(ty)))
                     .unzip();
                 let schema = crate::RowSchema::with_types(columns.clone(), types);
-                let tracks_reads = catalog
-                    .virtual_relation_resolved(&resolution, name)?
-                    .is_none_or(|relation| {
-                        uqa_sql::catalog::SystemRelation::Projected(relation)
-                            .tracks_serializable_reads()
-                    });
+                let relation = catalog.virtual_relation_resolved(&resolution, name)?;
+                let tracks_reads = relation.is_none_or(|relation| {
+                    uqa_sql::catalog::SystemRelation::Projected(relation)
+                        .tracks_serializable_reads()
+                });
                 let catalog = if tracks_reads {
                     context.catalog.catalog.bind_query_reads(catalog)?
                 } else {
@@ -485,31 +484,67 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 let projection = context.catalog;
                 let name = name.clone();
                 let aliases = table_source_aliases(&columns, &[], column_aliases);
-                let request = crate::query::source_projection::catalog_request(
+                let mut request = crate::query::source_projection::catalog_request(
                     &columns, &aliases, qualifier, prune, filters,
                 );
-                let scan: Box<dyn PhysicalOperator + 'a> =
-                    Box::new(crate::query::deferred::DeferredOperator::from_rows(
+                let pinned = if ctes.row_lock_recheck_active() {
+                    relation.and_then(|relation| {
+                        ctes.recheck_catalog_for_scan(qualifier, &relation.qualified_name())
+                    })
+                } else {
+                    None
+                };
+                let tuple_source = relation
+                    .filter(|_| ctes.lock_identities.emit)
+                    .and_then(|relation| Some((relation, relation.tuple_key_columns()?)))
+                    .map(|(relation, columns)| {
+                        request.retain_tuple_key(columns);
+                        (
+                            relation,
+                            columns,
+                            crate::RowLockName::from(qualifier),
+                            crate::RowLockName::from(relation.qualified_name()),
+                        )
+                    });
+                let scan: Box<dyn PhysicalOperator + 'a> = Box::new(
+                    crate::query::deferred::DeferredOperator::new(
                         schema.clone(),
                         Box::new(move || {
-                            let rows = crate::catalog::projection::build_requested_catalog_rows(
-                                &projection,
-                                &catalog,
-                                &resolution,
-                                projection.session,
-                                &name,
-                                &request,
-                            )?
-                            .ok_or_else(|| {
-                                SQLError::Internal(format!(
-                                    "virtual relation `{name}` disappeared from retained catalog"
-                                ))
-                            })?;
-                            Ok(Box::new(crate::scan::VecSource::with_row_schema(
-                                schema, rows,
-                            )))
+                            let rows = if let Some(rows) = pinned {
+                                std::sync::Arc::unwrap_or_clone(rows)
+                            } else {
+                                crate::catalog::projection::build_requested_catalog_rows(
+                                    &projection,
+                                    &catalog,
+                                    &resolution,
+                                    projection.session,
+                                    &name,
+                                    &request,
+                                )?
+                                .ok_or_else(|| {
+                                    SQLError::Internal(format!(
+                            "virtual relation `{name}` disappeared from retained catalog"
+                        ))
+                                })?
+                            };
+                            if let Some((relation, columns, qualifier, storage)) = tuple_source {
+                                let row_schema = schema.clone();
+                                let rows = rows.into_iter().map(move |row| {
+                                let key = crate::row_locks::shared_objects::CatalogTupleKey::from_row(relation, columns, &row)?;
+                                Ok(crate::PhysicalRow::from_result_row(&row_schema, row).with_tuple_origins([crate::RowLockTupleOrigin::catalog(qualifier.clone(), storage.clone(), key)]))
+                            });
+                                Ok(Box::new(crate::PhysicalRowIteratorScan::new(
+                                    schema,
+                                    Box::new(rows),
+                                )))
+                            } else {
+                                Ok(Box::new(crate::TableScan::new(Box::new(
+                                    crate::scan::VecSource::with_row_schema(schema, rows),
+                                ))))
+                            }
                         }),
-                    ));
+                    ),
+                );
                 let operator = qualify_source_operator_with_columns(
                     scan,
                     &columns,

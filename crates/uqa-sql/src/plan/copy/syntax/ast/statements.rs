@@ -339,6 +339,7 @@ syntax_enum!(crate::ast::Statement {
     GrantRole(value0),
     CreateRole(value0),
     AlterRole(value0),
+    AlterRoleSetting(value0),
     RenameRole(value0),
     DropRole(value0),
     AlterDefaultPrivileges(value0),

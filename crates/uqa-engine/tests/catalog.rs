@@ -36,6 +36,8 @@ mod pg18_constraint_lifecycle;
 mod regcollation;
 #[path = "catalog/relation_creation_namespaces.rs"]
 mod relation_creation_namespaces;
+#[path = "catalog/role_settings.rs"]
+mod role_settings;
 #[path = "catalog/schema_rename.rs"]
 mod schema_rename;
 #[path = "sql_analyze_persistence.rs"]

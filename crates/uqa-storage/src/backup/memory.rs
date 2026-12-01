@@ -25,7 +25,7 @@ pub use table::{
 };
 
 /// Catalog component slots emitted by the current engine.
-pub const MEMORY_IMAGE_CATALOG_COUNT: u16 = 26;
+pub const MEMORY_IMAGE_CATALOG_COUNT: u16 = 27;
 /// High bit of a catalog slot marking an optional/advisory component that older readers may skip.
 pub const OPTIONAL_CATALOG_SLOT_BIT: u16 = 0x8000;
 /// Table metadata component slots emitted by the current engine (`0` is always core table properties).

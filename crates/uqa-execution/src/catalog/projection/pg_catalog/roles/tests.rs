@@ -55,7 +55,7 @@ fn private_and_public_role_projections_share_one_snapshot_and_keep_password_mask
         for attribute in ["rolcanlogin", "rolreplication"] {
             assert_eq!(private[attribute], Value::Bool(true), "{attribute}");
         }
-        let mut public = build_pg_roles(catalog).remove(0);
+        let mut public = build_pg_roles(catalog).unwrap().remove(0);
         assert_eq!(
             public.remove("rolpassword"),
             Some(Value::Str("********".into()))

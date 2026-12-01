@@ -42,6 +42,8 @@ fn role(name: &str, oid: i64) -> RoleDefinition {
         name: name.into(),
         attributes: OwnedSet::from([RoleAttribute::Superuser, RoleAttribute::Login]),
         connection_limit: 13,
+        password: None,
+        valid_until: None,
     }
 }
 fn catalog() -> RoleDefinitions {
@@ -96,6 +98,38 @@ fn role_catalog_image_matches_independent_wire_fixture() {
     assert!(roles == restored);
     assert!(memory.used() > 0);
     drop(restored);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn role_credentials_extend_only_the_native_tuple_that_contains_them() {
+    let verifier = "md500000000000000000000000000000000";
+    let mut roles = RoleDefinitions::new();
+    let mut login = role("a", 42);
+    roles.insert("a".into(), login.clone()).unwrap();
+    let mut expected = encode_roles(&roles);
+    let flags_position = expected.len() - 5;
+    expected[flags_position] |= 0x80;
+    let extension = expected.len();
+    expected.push(3);
+    expected.extend_from_slice(&35_u64.to_le_bytes());
+    expected.extend_from_slice(verifier.as_bytes());
+    expected.extend_from_slice(&i64::MAX.to_le_bytes());
+    login.password = Some(verifier.into());
+    login.valid_until = Some(i64::MAX);
+    roles.insert("a".into(), login).unwrap();
+    assert_eq!(encode_roles(&roles), expected);
+    let memory = MemoryBudget::new(64 << 10);
+    let token = CancellationToken::new();
+    let restored = RoleDefinitions::read_image(&mut expected.as_slice(), &memory, &token).unwrap();
+    assert!(restored == roles);
+    drop(restored);
+    let mut bad = expected.clone();
+    bad[extension] = 0;
+    assert!(RoleDefinitions::read_image(&mut bad.as_slice(), &memory, &token).is_err());
+    let mut bad = expected;
+    bad[extension + 9] = b'x';
+    assert!(RoleDefinitions::read_image(&mut bad.as_slice(), &memory, &token).is_err());
     assert_eq!(memory.used(), 0);
 }
 
