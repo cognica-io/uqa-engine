@@ -52,7 +52,7 @@ impl ForeignCreationContext<'_> {
                     class_id: address.class_id,
                     oid: address.object_id,
                 },
-                RelationLockMode::AccessExclusive,
+                RelationLockMode::Exclusive,
             )?;
             self.creation.locks.refresh_shared_catalog()?;
             let current = self.foreign_grant_target(statement.kind, name)?;

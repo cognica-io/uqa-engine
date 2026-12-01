@@ -190,10 +190,12 @@ impl ForeignCreationContext<'_> {
                 oid: old.oid,
             },
         );
-        let guard = self
-            .creation
-            .locks
-            .acquire_shared_catalog(target, RelationLockMode::AccessExclusive)?;
+        let mode = if previous.is_some() && next.is_some() {
+            RelationLockMode::Exclusive
+        } else {
+            RelationLockMode::AccessExclusive
+        };
+        let guard = self.creation.locks.acquire_shared_catalog(target, mode)?;
         self.creation
             .runtime
             .fence_catalog_writer_and_refresh_snapshot()?;

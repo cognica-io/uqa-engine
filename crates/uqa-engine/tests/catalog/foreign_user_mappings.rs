@@ -57,3 +57,84 @@ fn mapping_changes_and_role_visibility_survive_reopen(#[case] provider: usize) {
     assert_eq!(initial[0]["umid"], changed[0]["umid"]);
     assert_eq!(changed[0]["options"], Value::Str("{route=second}".into()));
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn option_updates_and_mapping_removal_lock_the_original_tuple(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("server"));
+    let reader = writer.new_session().unwrap();
+    writer
+        .sql(
+            "CREATE SERVER lookup FOREIGN DATA WRAPPER memory_fdw;
+        CREATE USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (route 'east');
+        BEGIN; ALTER USER MAPPING FOR PUBLIC SERVER lookup OPTIONS (SET route 'west')",
+            &[],
+        )
+        .unwrap();
+    let query = "SELECT umoptions[1] AS route FROM pg_user_mapping WHERE umuser=0";
+    let old = reader
+        .sql(&format!("{query} FOR KEY SHARE NOWAIT"), &[])
+        .unwrap()
+        .rows;
+    assert_eq!(old[0]["route"], Value::Str("route=east".into()));
+    for mode in ["SHARE", "NO KEY UPDATE", "UPDATE"] {
+        assert_eq!(
+            reader
+                .sql(&format!("{query} FOR {mode} NOWAIT"), &[])
+                .unwrap_err()
+                .sqlstate(),
+            Some("55P03")
+        );
+    }
+    writer
+        .sql(
+            "COMMIT; BEGIN; DROP USER MAPPING FOR PUBLIC SERVER lookup",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        reader
+            .sql(&format!("{query} FOR KEY SHARE NOWAIT"), &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("55P03")
+    );
+    writer.sql("ROLLBACK", &[]).unwrap();
+    assert_eq!(
+        reader.sql(query, &[]).unwrap().rows[0]["route"],
+        Value::Str("route=west".into())
+    );
+    writer
+        .sql(
+            "CREATE ROLE usage_reader; CREATE FOREIGN DATA WRAPPER usage_wrapper;
+        BEGIN; GRANT USAGE ON FOREIGN SERVER lookup TO usage_reader;
+        GRANT USAGE ON FOREIGN DATA WRAPPER usage_wrapper TO usage_reader",
+            &[],
+        )
+        .unwrap();
+    for query in [
+        "SELECT 1 FROM pg_foreign_server WHERE srvname = 'lookup'",
+        "SELECT 1 FROM pg_foreign_data_wrapper WHERE fdwname = 'usage_wrapper'",
+    ] {
+        assert_eq!(
+            reader
+                .sql(&format!("{query} FOR KEY SHARE NOWAIT"), &[])
+                .unwrap()
+                .rows
+                .len(),
+            1
+        );
+        assert_eq!(
+            reader
+                .sql(&format!("{query} FOR SHARE NOWAIT"), &[])
+                .unwrap_err()
+                .sqlstate(),
+            Some("55P03")
+        );
+    }
+    writer.sql("ROLLBACK", &[]).unwrap();
+}
