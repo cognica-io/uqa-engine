@@ -9,6 +9,7 @@
 use super::{parameters::ParameterLayout, validation, RoutineTypeCatalog};
 use crate::{
     ast::{ColumnType, CreateFunction},
+    catalog::range_type::constructors::{CapturedRangeConstructor, RangeConstructorOwners},
     routines::{attributes, registration},
     SQLError,
 };
@@ -22,15 +23,7 @@ pub fn validate_captured_declaration(
     types: &dyn RoutineTypeCatalog,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
-    let mut check = CapturedDeclarationCheck::default();
-    loop {
-        match crate::catalog::work::inline(check.read(definition, control, &mut ()))? {
-            CapturedDeclarationStep::Complete => return Ok(()),
-            CapturedDeclarationStep::Variadic(name, next) => {
-                check = next.resolve(catalog_variadic_array(types, &name, control)?)?;
-            }
-        }
-    }
+    CapturedDeclarationCheck::default().validate(definition, types, control)
 }
 
 /// The argument position and layout already checked at the exact point where a declaration needs a live catalog lookup.
@@ -39,6 +32,7 @@ pub struct CapturedDeclarationCheck {
     position: usize,
     layout: ParameterLayout,
     after_variadic: bool,
+    range_constructor: Option<CapturedRangeConstructor>,
 }
 
 pub enum CapturedDeclarationStep {
@@ -57,6 +51,31 @@ impl CapturedVariadicArgument {
 }
 
 impl CapturedDeclarationCheck {
+    /// Retain the generated signature until its declaration is checked in the current work window.
+    pub fn from_catalog(definition: &CreateFunction, owners: &mut RangeConstructorOwners) -> Self {
+        Self {
+            range_constructor: owners.take(definition),
+            ..Self::default()
+        }
+    }
+
+    pub fn validate(
+        self,
+        definition: &CreateFunction,
+        types: &dyn RoutineTypeCatalog,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        let mut check = self;
+        loop {
+            match crate::catalog::work::inline(check.read(definition, control, &mut ()))? {
+                CapturedDeclarationStep::Complete => return Ok(()),
+                CapturedDeclarationStep::Variadic(name, next) => {
+                    check = next.resolve(catalog_variadic_array(types, &name, control)?)?;
+                }
+            }
+        }
+    }
+
     pub async fn read_from_input(
         self,
         definition: &CreateFunction,
@@ -80,7 +99,11 @@ impl CapturedDeclarationCheck {
                 registration::validate_routine_support_identity_with_work(support, control, work)
                     .await?;
             }
-            attributes::validate_routine_language_with_work(definition, control, work).await?;
+            if let Some(constructor) = self.range_constructor.take() {
+                constructor.validate(definition, control, work).await?;
+            } else {
+                attributes::validate_routine_language_with_work(definition, control, work).await?;
+            }
             attributes::validate_body_form(definition, &definition.attribute_clauses)?;
         }
         while let Some(parameter) = definition.params.get(self.position) {

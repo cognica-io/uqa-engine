@@ -102,8 +102,19 @@ impl DependencyBuilder<'_> {
         self.recorder
             .record(multirange, range, DependencyKind::Internal);
         if let Some(constructors) = definition.constructor_oids {
-            for (index, oid) in constructors.into_iter().enumerate() {
-                let owner = if index < 2 { range } else { multirange };
+            use uqa_sql::catalog::range_type::constructors::RANGE_CONSTRUCTORS;
+            for (oid, constructor) in constructors.into_iter().zip(&RANGE_CONSTRUCTORS) {
+                let Some(routine) = self.catalog.sql_function_by_oid(oid)? else {
+                    continue;
+                };
+                if !constructor.owns_routine(definition, &routine.def) {
+                    continue;
+                }
+                let owner = if constructor.multirange {
+                    multirange
+                } else {
+                    range
+                };
                 self.recorder.record(
                     ObjectAddress::whole(PROCEDURE_CLASS, oid),
                     owner,

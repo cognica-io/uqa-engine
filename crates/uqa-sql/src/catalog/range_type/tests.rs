@@ -37,6 +37,123 @@ fn definition() -> StoredRange {
 }
 
 #[test]
+fn captured_range_constructor_must_match_its_owning_type_and_signature() {
+    use super::constructors::RangeConstructorOwners;
+    use crate::{
+        ast::{FunctionBody, FunctionReturns, Statement},
+        catalog::type_definitions::TypeDefinitions,
+    };
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+
+    let mut range = definition();
+    range.constructor_oids = Some([40_001, 40_002, 40_003, 40_004, 40_005]);
+    range.cast_oid = Some(40_006);
+    let ranges = TypeDefinitions::try_from_iter([("public.r".into(), range)]).unwrap();
+    let Statement::CreateFunction(routine) = crate::compile(
+        "CREATE FUNCTION other.renamed(integer, integer) RETURNS integer LANGUAGE sql AS 'SELECT 1'",
+    ).unwrap().remove(0) else { panic!("expected a routine") };
+    let mut routine = *routine;
+    routine.catalog_oid = Some(40_001);
+    routine.language = "internal".into();
+    routine.body = FunctionBody::Source("range_constructor2".into());
+    routine.returns = FunctionReturns::Scalar {
+        type_name: "range#36745".into(),
+    };
+    for param in &mut routine.params {
+        param.type_name = ColumnType::Integer.catalog_name();
+    }
+    let memory = MemoryBudget::new(16 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let mut owners = RangeConstructorOwners::from_ranges(&ranges, &control).unwrap();
+    let constructor = owners.take(&routine).unwrap();
+    crate::catalog::work::inline(constructor.validate(&routine, &control, &mut ())).unwrap();
+    drop(constructor);
+    assert!(owners.take(&routine).is_none());
+    let missing = loop {
+        match owners.finish_step() {
+            Ok(false) => {}
+            Ok(true) => panic!("expected a missing cast function"),
+            Err(error) => break error,
+        }
+    };
+    assert!(matches!(missing, crate::SQLError::Internal(message) if message.contains("40004")));
+    drop(owners);
+    for field in ["symbol", "argument", "mode"] {
+        let mut changed = routine.clone();
+        match field {
+            "symbol" => changed.body = FunctionBody::Source("range_constructor3".into()),
+            "argument" => changed.params[0].type_name = ColumnType::Text.catalog_name(),
+            "mode" => changed.params[0].mode = crate::ast::FunctionParamMode::Out,
+            _ => unreachable!(),
+        }
+        let mut owners = RangeConstructorOwners::from_ranges(&ranges, &control).unwrap();
+        assert!(
+            crate::catalog::work::inline(owners.take(&changed).unwrap().validate(
+                &changed,
+                &control,
+                &mut ()
+            ))
+            .is_err(),
+            "{field}"
+        );
+    }
+    let mut owners = RangeConstructorOwners::from_ranges(&ranges, &control).unwrap();
+    let mut unrelated = routine.clone();
+    unrelated.returns = FunctionReturns::Scalar {
+        type_name: "range#36746".into(),
+    };
+    assert!(owners.take(&unrelated).is_none());
+    assert!(owners.take(&routine).is_some());
+    drop(owners);
+    let mut replaced = routine;
+    replaced.language = "sql".into();
+    let mut owners = RangeConstructorOwners::from_ranges(&ranges, &control).unwrap();
+    assert!(owners.take(&replaced).is_none());
+    drop(owners);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn restore_yields_while_reading_a_range_constructor_endpoint_type() {
+    use crate::catalog::{
+        range_type::constructors::RangeConstructorOwners, type_definitions::TypeDefinitions,
+        work::CatalogSteps,
+    };
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+
+    let memory = MemoryBudget::new(64 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let windows = |dimensions| {
+        let mut range = definition();
+        range.constructor_oids = Some([40_001, 40_002, 40_003, 40_004, 40_005]);
+        for _ in 0..dimensions {
+            range.subtype = ColumnType::Array(Box::new(range.subtype));
+        }
+        let ranges = TypeDefinitions::try_from_iter([("public.r".into(), range)]).unwrap();
+        let mut read = CatalogSteps::read(&control, |mut work| async move {
+            RangeConstructorOwners::from_ranges_with_work(&ranges, &control, &mut work).await
+        })
+        .unwrap();
+        let mut windows = 1;
+        while read.advance_window(&control, 1).unwrap().is_none() {
+            windows += 1;
+        }
+        windows
+    };
+    let scalar = windows(0);
+    assert!(windows(32) >= scalar + 32);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn declared_range_type_names_preserve_identity_across_independent_namespaces() {
     let mut range = definition();
     let original = range.reference();

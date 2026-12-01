@@ -6,6 +6,8 @@
 
 //! Declared ranges retain four type identities and the selected support objects independently of their current names.
 
+pub mod constructors;
+
 use serde::{Deserialize, Serialize};
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 
@@ -43,7 +45,7 @@ pub struct StoredRange {
     pub multirange: StoredMultirange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_acl: Option<Vec<ObjectAclEntry>>,
-    /// The two range and three multirange constructors, in `PostgreSQL` signature order. Legacy catalog records can describe a type without SQL-generated routines.
+    /// The OIDs assigned to the two range and three multirange constructors at type creation. A SQL replacement keeps the routine OID and releases its internal type dependency. Legacy catalog records can describe a type without generated routines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constructor_oids: Option<[u32; 5]>,
     /// The explicit range-to-multirange cast in `pg_cast`.

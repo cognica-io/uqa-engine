@@ -9,52 +9,44 @@
 use super::{register, BoundRoutine, RoutineBody, RoutineRegistrationContext};
 use uqa_sql::{
     ast::{
-        CreateFunction, FunctionBody, FunctionParallel, FunctionParam, FunctionParamMode,
-        FunctionReturns, FunctionVolatility, RoutineAttributeClauses, RoutineSecurityAttributes,
+        CreateFunction, FunctionBody, FunctionParallel, FunctionParam, FunctionReturns,
+        FunctionVolatility, RoutineAttributeClauses, RoutineSecurityAttributes,
     },
-    catalog::range_type::StoredRange,
-    ColumnType, SQLError,
+    catalog::range_type::{
+        constructors::{RangeConstructorTypes, RANGE_CONSTRUCTORS},
+        StoredRange,
+    },
+    SQLError,
 };
 
 pub(crate) fn register_range_constructors(
     context: &RoutineRegistrationContext<'_>,
     definition: &StoredRange,
 ) -> Result<[u32; 5], SQLError> {
-    let range = definition.column_type();
-    let multi = definition.multirange_type();
+    let types = RangeConstructorTypes::for_range(
+        definition,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
     let multirange_constructor = uqa_core::RelationIdentity::new(
         &definition.identity.schema,
         &definition.multirange.identity.name,
     );
-    let array = ColumnType::Array(Box::new(range.clone()));
-    let subtype = &definition.subtype;
-    let signatures: [(&str, &[&ColumnType]); 5] = [
-        ("range_constructor2", &[subtype, subtype]),
-        ("range_constructor3", &[subtype, subtype, &ColumnType::Text]),
-        ("multirange_constructor0", &[]),
-        ("multirange_constructor1", &[&range]),
-        ("multirange_constructor2", &[&array]),
-    ];
     let mut identities = [0; 5];
-    for (index, (source, arguments)) in signatures.into_iter().enumerate() {
-        let multirange = index >= 2;
-        let (identity, result) = if multirange {
-            (&multirange_constructor, &multi)
+    for (index, constructor) in RANGE_CONSTRUCTORS.iter().enumerate() {
+        let identity = if constructor.multirange {
+            &multirange_constructor
         } else {
-            (&definition.identity, &range)
+            &definition.identity
         };
-        let params = arguments
+        let params = constructor
+            .arguments
             .iter()
-            .map(|ty| FunctionParam {
+            .map(|&argument| FunctionParam {
                 name: String::new(),
-                type_name: ty.catalog_name(),
+                type_name: types.argument(argument).to_owned(),
                 type_reference: None,
                 written_type: None,
-                mode: if index == 4 {
-                    FunctionParamMode::Variadic
-                } else {
-                    FunctionParamMode::In
-                },
+                mode: argument.mode(),
                 default: None,
                 default_type: None,
             })
@@ -68,17 +60,17 @@ pub(crate) fn register_range_constructors(
             is_procedure: false,
             params,
             returns: FunctionReturns::Scalar {
-                type_name: result.catalog_name(),
+                type_name: types.result(constructor).to_owned(),
             },
             return_type_reference: None,
             return_written_type: None,
             language: "internal".into(),
-            body: FunctionBody::Source(source.into()),
+            body: FunctionBody::Source(constructor.symbol.into()),
             body_origin: None,
             sql_body_form: None,
             creation_search_path: Vec::new(),
             volatility: FunctionVolatility::Immutable,
-            strict: multirange,
+            strict: constructor.multirange,
             owner: Some(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP),
             security: RoutineSecurityAttributes::default(),
             parallel: FunctionParallel::Safe,

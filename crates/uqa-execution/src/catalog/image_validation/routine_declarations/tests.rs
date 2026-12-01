@@ -73,7 +73,7 @@ fn drive(
     let memory = MemoryBudget::new(16 << 10);
     let token = CancellationToken::new();
     let calls = Cell::new(0);
-    let mut cursor = Cursor::new(catalog, &memory).unwrap();
+    let mut cursor = Cursor::new(catalog, &memory, &token).unwrap();
     for window in 1..2_000_000 {
         // Each call receives a new, short-lived lookup borrowing this counter.
         let service = Lookup {
@@ -133,14 +133,14 @@ fn captured_overload_validation_releases_cancelled_denied_and_abandoned_work() {
         answer: true,
     };
     let small = MemoryBudget::new(1);
-    assert!(Cursor::new(&catalog, &small).is_err());
+    assert!(Cursor::new(&catalog, &small, &CancellationToken::new()).is_err());
     assert_eq!(small.used(), 0);
     let memory = MemoryBudget::new(2 << 20);
     let sibling = memory.reserve(23).unwrap();
     for stop in [0, 11, 71] {
         for cancel in [false, true] {
             let token = CancellationToken::new();
-            let mut cursor = Cursor::new(&catalog, &memory).unwrap();
+            let mut cursor = Cursor::new(&catalog, &memory, &token).unwrap();
             for _ in 0..stop {
                 assert!(!cursor
                     .as_mut()
