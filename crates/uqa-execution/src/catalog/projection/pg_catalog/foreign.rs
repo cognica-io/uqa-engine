@@ -200,7 +200,7 @@ pub fn visible_user_mappings(
         .map(|(key, mapping, server)| {
             let name = match key.role {
                 None => str_value("public"),
-                Some(role) => names.get(&role).map_or(Value::Null, |name| str_value(name)),
+                Some(role) => names.get(&role).copied().map_or(Value::Null, str_value),
             };
             let options = if key.options_visible(
                 server,
