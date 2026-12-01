@@ -79,6 +79,16 @@ pub trait EngineHook {
         None
     }
 
+    fn call_age_lifecycle(
+        &self,
+        _command: crate::semantics::graph_commands::AgeLifecycleCommand,
+        _args: &[Value],
+    ) -> Result<Value> {
+        Err(SQLError::Unsupported(
+            "AGE graph management requires a logical engine session".into(),
+        ))
+    }
+
     /// Invoke an engine-backed built-in after an exact catalog binding has
     /// selected it. Unlike `call_scalar_function`, this path is also available
     /// when dynamic dispatch is disabled, so runtime callbacks cannot override

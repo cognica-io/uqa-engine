@@ -53,6 +53,18 @@
       "sql": "SELECT c.relname, s.seqtypid, s.seqstart, s.seqincrement, s.seqmax, s.seqmin, s.seqcache, s.seqcycle FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('sequence_graph','renamed_sequence_graph') ORDER BY c.relname"
     },
     {
+      "id": "qualified_empty_result",
+      "sql": "SELECT ag_catalog.create_graph('unused_sequence_graph') WHERE false"
+    },
+    {
+      "id": "void_result_is_present",
+      "sql": "SELECT ag_catalog.create_elabel('renamed_sequence_graph','Link') IS NULL AS result_is_null"
+    },
+    {
+      "id": "remaining_after_edge",
+      "sql": "SELECT sequencename, cycle FROM pg_sequences WHERE schemaname='renamed_sequence_graph' ORDER BY sequencename"
+    },
+    {
       "id": "drop_graph",
       "sql": "SELECT drop_graph('renamed_sequence_graph',true)"
     },

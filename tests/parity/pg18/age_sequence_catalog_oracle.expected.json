@@ -470,6 +470,86 @@
       "id": "remaining"
     },
     {
+      "sql": "SELECT ag_catalog.create_graph('unused_sequence_graph') WHERE false",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "create_graph"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": []
+        }
+      ],
+      "id": "qualified_empty_result"
+    },
+    {
+      "sql": "SELECT ag_catalog.create_elabel('renamed_sequence_graph','Link') IS NULL AS result_is_null",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result_is_null"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "void_result_is_present"
+    },
+    {
+      "sql": "SELECT sequencename, cycle FROM pg_sequences WHERE schemaname='renamed_sequence_graph' ORDER BY sequencename",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "sequencename",
+            "cycle"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "Link_id_seq",
+              "f"
+            ],
+            [
+              "_ag_label_edge_id_seq",
+              "f"
+            ],
+            [
+              "_ag_label_vertex_id_seq",
+              "f"
+            ],
+            [
+              "_label_id_seq",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "remaining_after_edge"
+    },
+    {
       "sql": "SELECT drop_graph('renamed_sequence_graph',true)",
       "command_tags": [
         "SELECT 1"

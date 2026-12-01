@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- AGE graph and label management functions return PostgreSQL `void`. A successful call displays an empty value and `IS NULL` returns false, including when the call is nested in a SQL expression.
+
 - Fixed range and multirange union, difference and intersection for typed SQL operands, including user-defined range types and noncontiguous multirange results. Arithmetic preserves the stored endpoint type when a composite attribute changes type.
 - Fixed full and incremental backup restoration for databases with user-defined range types. Restoration preserves generated constructors, renamed constructors and SQL replacements. A replaced constructor can be dropped under PostgreSQL’s dependency rules.
 

@@ -49,10 +49,7 @@ pub struct ScalarFunctionContext<'a> {
     pub runtime: super::runtime::QueryRuntimeView<'a>,
 }
 use crate::query::graph_lifecycle::{
-    run_age_alter_graph_with_evaluator, run_age_create_elabel_with_evaluator,
-    run_age_create_graph_with_evaluator, run_age_create_vlabel_with_evaluator,
-    run_age_drop_graph_with_evaluator, run_age_drop_label_with_evaluator,
-    run_age_graph_exists_with_evaluator, run_graph_create_with_evaluator,
+    run_age_graph_exists_with_evaluator, run_age_lifecycle, run_graph_create_with_evaluator,
     run_graph_drop_with_evaluator,
 };
 use crate::query::scalar_projection::{run_uqa_highlight_with_runtime, score_projection_value};
@@ -67,6 +64,10 @@ pub fn intercept_function(
     evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
 ) -> Result<Option<Value>, SQLError> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
+    if let Some(command) = uqa_sql::semantics::graph_commands::AgeLifecycleCommand::named(&lower) {
+        let graphs = require_scalar_context(context, &lower)?.graphs;
+        return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
+    }
     if is_catalog_scalar(&lower) {
         let values = args
             .iter()
@@ -107,40 +108,8 @@ pub fn intercept_function(
                 graphs, args, evaluate,
             )?)))
         }
-        // Apache AGE-compatible functions: strict name validation and
-        // a void (SQL NULL) return value.
-        "create_graph" => Ok(Some(run_age_create_graph_with_evaluator(
-            require_scalar_context(context, "create_graph")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "drop_graph" => Ok(Some(run_age_drop_graph_with_evaluator(
-            require_scalar_context(context, "drop_graph")?.graphs,
-            args,
-            evaluate,
-        )?)),
         "graph_exists" => Ok(Some(run_age_graph_exists_with_evaluator(
             require_scalar_context(context, "graph_exists")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "create_vlabel" => Ok(Some(run_age_create_vlabel_with_evaluator(
-            require_scalar_context(context, "create_vlabel")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "create_elabel" => Ok(Some(run_age_create_elabel_with_evaluator(
-            require_scalar_context(context, "create_elabel")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "drop_label" => Ok(Some(run_age_drop_label_with_evaluator(
-            require_scalar_context(context, "drop_label")?.graphs,
-            args,
-            evaluate,
-        )?)),
-        "alter_graph" => Ok(Some(run_age_alter_graph_with_evaluator(
-            require_scalar_context(context, "alter_graph")?.graphs,
             args,
             evaluate,
         )?)),

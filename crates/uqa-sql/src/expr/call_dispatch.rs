@@ -100,6 +100,19 @@ fn eval_function_call_inner(
     )?;
     let evaluated = &*moved.values;
 
+    if !named {
+        if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(lower) {
+            if let Some(result) = ctx
+                .engine
+                .filter(|_| allow_dynamic_dispatch)
+                .and_then(|engine| engine.call_scalar_function(lower, evaluated))
+            {
+                return result;
+            }
+            return age_lifecycle_value(command, evaluated, ctx);
+        }
+    }
+
     if let Some(result) = super::current_time::eval_current_time(lower, evaluated, Some(ctx)) {
         return result;
     }
@@ -310,6 +323,19 @@ fn eval_function_call_inner(
         }
         other => other,
     }
+}
+
+fn age_lifecycle_value(
+    command: crate::semantics::graph_commands::AgeLifecycleCommand,
+    arguments: &[Value],
+    context: &EvalContext<'_>,
+) -> Result<Value> {
+    context
+        .engine
+        .ok_or_else(|| {
+            SQLError::Unsupported("AGE graph management requires a logical engine session".into())
+        })?
+        .call_age_lifecycle(command, arguments)
 }
 
 /// A call no scalar routine evaluated. A set-returning built-in exists but cannot produce the one value a scalar expression needs.

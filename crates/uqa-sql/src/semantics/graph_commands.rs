@@ -9,6 +9,30 @@
 use crate::{semantics::retrieval::expect_evaluated_string, SQLError, ScalarExpr};
 use uqa_core::Value;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgeLifecycleCommand {
+    CreateGraph,
+    DropGraph,
+    CreateVertexLabel,
+    CreateEdgeLabel,
+    DropLabel,
+    AlterGraph,
+}
+
+impl AgeLifecycleCommand {
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.strip_prefix("ag_catalog.").unwrap_or(name) {
+            "create_graph" => Self::CreateGraph,
+            "drop_graph" => Self::DropGraph,
+            "create_vlabel" => Self::CreateVertexLabel,
+            "create_elabel" => Self::CreateEdgeLabel,
+            "drop_label" => Self::DropLabel,
+            "alter_graph" => Self::AlterGraph,
+            _ => return None,
+        })
+    }
+}
+
 pub const AGE_INVALID_PARAMETER_VALUE: &str = "22023";
 pub const AGE_UNDEFINED_SCHEMA: &str = "3F000";
 pub const AGE_DUPLICATE_SCHEMA: &str = "42P06";
@@ -25,10 +49,10 @@ pub fn age_error(sqlstate: &str, message: impl Into<String>) -> SQLError {
 
 /// Evaluate a `name`/`cstring` argument of an AGE management function.
 /// `null_message` is the AGE error for a SQL NULL argument.
-pub fn eval_age_name_with(
-    expr: &ScalarExpr,
+pub fn eval_age_name_with<T>(
+    expr: &T,
     null_message: &str,
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<String, SQLError> {
     match evaluate(expr)? {
         Value::Null => Err(age_error(AGE_INVALID_PARAMETER_VALUE, null_message)),
@@ -39,17 +63,17 @@ pub fn eval_age_name_with(
     }
 }
 
-pub fn eval_age_graph_name_with(
-    expr: &ScalarExpr,
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+pub fn eval_age_graph_name_with<T>(
+    expr: &T,
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<String, SQLError> {
     eval_age_name_with(expr, "graph name can not be NULL", evaluate)
 }
 
-pub fn eval_age_bool_with(
-    expr: &ScalarExpr,
+pub fn eval_age_bool_with<T>(
+    expr: &T,
     argument: &str,
-    evaluate: &mut dyn FnMut(&ScalarExpr) -> Result<Value, SQLError>,
+    evaluate: &mut dyn FnMut(&T) -> Result<Value, SQLError>,
 ) -> Result<bool, SQLError> {
     match evaluate(expr)? {
         Value::Bool(value) => Ok(value),
@@ -59,9 +83,9 @@ pub fn eval_age_bool_with(
     }
 }
 
-pub fn require_age_arity(
+pub fn require_age_arity<T>(
     name: &str,
-    args: &[ScalarExpr],
+    args: &[T],
     range: std::ops::RangeInclusive<usize>,
 ) -> Result<(), SQLError> {
     if range.contains(&args.len()) {
