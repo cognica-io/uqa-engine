@@ -38,6 +38,7 @@ pub(super) fn describe(pseudo: P) -> PgTypeCatalogMetadata<'static> {
         kind: "p",
         category: if pseudo == P::Unknown { "X" } else { "P" },
         preferred: false,
+        delimiter: ",",
         relation_oid: 0,
         subscript: 0,
         element_oid: 0,

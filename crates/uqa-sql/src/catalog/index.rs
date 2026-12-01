@@ -50,6 +50,7 @@ mod enforced_key;
 pub use enforced_key::{referenceable_keys, EnforcedKey};
 
 pub mod operator_classes;
+pub mod operator_families;
 mod output;
 pub mod stored;
 pub use output::format_key_value;

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Exposed PostgreSQL 18 operators, access methods, operator classes and families through `pg_operator`, `pg_am`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc`. These catalogs link operators to their operand types, strategy numbers and support functions in `pg_proc`. Indexes report their method through `pg_class.relam`, including IVF, HNSW and DiskANN.
+
 - Exposed seven PostgreSQL 18 `pg_catalog` metadata and statistics relations: `pg_aggregate` (all 161 built-in aggregate entries), `pg_init_privs` (immutable `initdb` ACLs with dynamic bootstrap role rename rendering), `pg_group`, `pg_available_extensions`, `pg_available_extension_versions`, `pg_statistic` (superuser-only), and `pg_stats` (`security_barrier=true`, filtered by invoking-role column `SELECT` privileges without triggering lazy `ANALYZE`).
 
 ### Changed

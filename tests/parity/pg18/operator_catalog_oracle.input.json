@@ -1,0 +1,132 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "methods",
+      "sql": "SELECT oid, amname, amhandler, amhandler::oid, amtype FROM pg_catalog.pg_am WHERE oid < 16000 ORDER BY oid"
+    },
+    {
+      "id": "method_handlers",
+      "sql": "SELECT a.amname, p.oid, p.proname, p.prorettype, t.typname, p.proargtypes, p.proisstrict, p.provolatile, p.proparallel FROM pg_am a JOIN pg_proc p ON a.amhandler = p.oid JOIN pg_type t ON t.oid = p.prorettype WHERE a.oid < 16000 ORDER BY a.oid"
+    },
+    {
+      "id": "catalog_identity",
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.relam, c.reltype, c.relnatts, t.typarray, t.typrelid, t.typname FROM pg_class c JOIN pg_type t ON t.oid = c.reltype WHERE c.oid IN (2601,2602,2603,2616,2617,2753) ORDER BY c.oid"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT attrelid, attnum, attname, atttypid, attnotnull FROM pg_attribute WHERE attrelid IN (2601,2602,2603,2616,2617,2753) AND attnum > 0 ORDER BY attrelid, attnum"
+    },
+    {
+      "id": "family_counts",
+      "sql": "SELECT a.amname, count(*) FROM pg_opfamily f JOIN pg_am a ON a.oid = f.opfmethod GROUP BY a.amname ORDER BY a.amname"
+    },
+    {
+      "id": "class_families",
+      "sql": "SELECT c.oid, c.opcname, f.oid, f.opfname, a.amname FROM pg_opclass c JOIN pg_opfamily f ON c.opcfamily = f.oid JOIN pg_am a ON f.opfmethod = a.oid WHERE c.oid IN (1978,1979,1981,3122) ORDER BY c.oid"
+    },
+    {
+      "id": "operator_identities",
+      "sql": "SELECT oid, oprname, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin FROM pg_catalog.pg_operator WHERE oid IN (96, 558, 664, 3211) ORDER BY oid"
+    },
+    {
+      "id": "btree_integer_members",
+      "sql": "SELECT m.amopstrategy, m.amoppurpose, op.oprname, op.oprcode, f.opfname, a.amname FROM pg_amop m JOIN pg_operator op ON op.oid=m.amopopr JOIN pg_opfamily f ON f.oid=m.amopfamily JOIN pg_am a ON a.oid=m.amopmethod WHERE f.oid=1976 AND m.amoplefttype=23 AND m.amoprighttype=23 ORDER BY m.amopstrategy"
+    },
+    {
+      "id": "support_identities",
+      "sql": "SELECT m.amprocnum,m.amproc,p.oid,p.proname,p.proargtypes,p.prorettype FROM pg_amproc m JOIN pg_proc p ON p.oid=m.amproc WHERE m.amprocfamily=1976 AND m.amproclefttype=23 AND m.amprocrighttype=23 ORDER BY m.amprocnum"
+    },
+    {
+      "id": "order_by_members",
+      "sql": "SELECT m.oid,m.amoppurpose,op.oprname,f.opfname FROM pg_amop m JOIN pg_operator op ON op.oid=m.amopopr JOIN pg_opfamily f ON f.oid=m.amopsortfamily WHERE m.amoppurpose='o' ORDER BY m.oid LIMIT 6"
+    },
+    {
+      "id": "operator_class_key_types",
+      "sql": "SELECT c.opcname, t.typname FROM pg_opclass c JOIN pg_type t ON t.oid=COALESCE(NULLIF(c.opckeytype,0::oid),c.opcintype) WHERE c.opcmethod=403 AND c.opcname IN ('int4_ops','name_ops') ORDER BY c.opcname"
+    },
+    {
+      "id": "array_concatenation",
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays"
+    },
+    {
+      "id": "support_overloads",
+      "sql": "SELECT oid, proname, proargtypes, oid::regproc AS regproc_name FROM pg_proc WHERE proname IN ('ginarrayextract','tsquery_phrase') ORDER BY oid"
+    },
+    {
+      "id": "operator_sql_routine",
+      "sql": "SELECT oid,proname,prolang,prosrc,prosqlbody FROM pg_proc WHERE oid IN (1296,2003) ORDER BY oid"
+    },
+    {
+      "id": "operand_type_references",
+      "sql": "WITH types(oid) AS (SELECT oprleft FROM pg_operator UNION SELECT oprright FROM pg_operator UNION SELECT oprresult FROM pg_operator UNION SELECT opcintype FROM pg_opclass UNION SELECT opckeytype FROM pg_opclass UNION SELECT amoplefttype FROM pg_amop UNION SELECT amoprighttype FROM pg_amop UNION SELECT amproclefttype FROM pg_amproc UNION SELECT amprocrighttype FROM pg_amproc) SELECT count(*) AS missing_types FROM types r LEFT JOIN pg_type t ON t.oid=r.oid WHERE r.oid<>0 AND t.oid IS NULL"
+    },
+    {
+      "id": "operand_type_aliases",
+      "sql": "SELECT 'pg_catalog.box'::regtype::oid AS box_oid, 'pg_catalog.box[]'::regtype::oid AS array_oid, 4072::regtype AS path_type, typname, typdelim, typinput, typoutput, typsubscript FROM pg_type WHERE oid IN (603,1020) ORDER BY oid"
+    },
+    {
+      "id": "invalid",
+      "sql": "SELECT * FROM pg_catalog.\"PG_OPERATOR\""
+    },
+    {
+      "id": "missing_quoted_local",
+      "sql": "SELECT * FROM \"pg.operator\""
+    },
+    {
+      "id": "missing_escaped_components",
+      "sql": "SELECT * FROM \"M.ixed\".\"Q\"\"R.S\""
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE method_reader"
+    },
+    {
+      "id": "privileges",
+      "sql": "SELECT relname, has_table_privilege('method_reader', oid, 'SELECT') AS can_read, has_table_privilege('method_reader', oid, 'INSERT') AS can_write FROM pg_class WHERE oid IN (2601,2602,2603,2616,2617,2753) ORDER BY oid"
+    },
+    {
+      "id": "select_role",
+      "sql": "SET ROLE method_reader"
+    },
+    {
+      "id": "public_select",
+      "sql": "SELECT amname FROM pg_am WHERE oid = 403"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "revoke",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_am FROM PUBLIC"
+    },
+    {
+      "id": "restricted_role",
+      "sql": "SET LOCAL ROLE method_reader"
+    },
+    {
+      "id": "denied",
+      "sql": "SELECT amname FROM pg_catalog.pg_am WHERE oid = 403"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "read_restored",
+      "sql": "SELECT has_table_privilege('method_reader', 'pg_catalog.pg_am', 'SELECT')"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE method_reader"
+    }
+  ]
+}

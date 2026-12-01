@@ -39,7 +39,7 @@ use crate::catalog::{CatalogReadView, RelationNameResolution};
 
 use super::pg_catalog::build_pg_type_without_defaults;
 use super::pg_namespace::build_pg_namespace;
-use super::pg_proc::build_pg_proc_without_defaults;
+use super::pg_proc::visit_routine_signatures;
 use super::relation_catalog::relation_catalog_identities;
 
 mod procedures;
@@ -440,20 +440,6 @@ fn catalog_int(row: &ResultRow, column: &str) -> Option<i64> {
     }
 }
 
-fn catalog_int_list(row: &ResultRow, column: &str) -> Option<Vec<i64>> {
-    let Some(Value::LegacyVector(vector)) = row.get(column) else {
-        return None;
-    };
-    vector
-        .elements()
-        .iter()
-        .map(|value| match value {
-            Value::Int(value) => Some(*value),
-            _ => None,
-        })
-        .collect()
-}
-
 fn catalog_str<'a>(row: &'a ResultRow, column: &str) -> Option<&'a str> {
     match row.get(column) {
         Some(Value::Str(value) | Value::FixedChar(value)) => Some(value),
@@ -558,47 +544,34 @@ impl RegtypeOutputCatalog {
             })
             .collect();
         let mut procs = BTreeMap::new();
-        let mut proc_name_counts = BTreeMap::new();
         let mut proc_names_by_namespace = BTreeMap::<i64, BTreeSet<String>>::new();
-        for row in build_pg_proc_without_defaults(catalog, resolution)? {
-            let Some(oid) = catalog_int(&row, "oid") else {
-                continue;
-            };
-            let Some(name) = catalog_str(&row, "proname").map(str::to_string) else {
-                continue;
-            };
-            let Some(namespace_oid) = catalog_int(&row, "pronamespace") else {
-                continue;
-            };
-            *proc_name_counts
-                .entry((namespace_oid, name.clone()))
-                .or_insert(0_usize) += 1;
-            proc_names_by_namespace
-                .entry(namespace_oid)
-                .or_default()
-                .insert(name.clone());
+        let mut overloaded = BTreeMap::<i64, BTreeSet<String>>::new();
+        visit_routine_signatures(catalog, |oid, namespace_oid, name, argument_types| {
+            let names = proc_names_by_namespace.entry(namespace_oid).or_default();
+            if !names.insert(name.clone()) {
+                overloaded
+                    .entry(namespace_oid)
+                    .or_default()
+                    .insert(name.clone());
+            }
             procs.insert(
                 oid,
                 RegtypeCatalogEntry {
                     name,
                     namespace_oid,
                     overloaded: false,
-                    argument_types: catalog_int_list(&row, "proargtypes").ok_or_else(|| {
-                        SQLError::Internal(format!(
-                            "pg_proc row {oid} has a malformed proargtypes value"
-                        ))
-                    })?,
+                    argument_types,
                     array_oid: 0,
                     element_oid: 0,
                     length: 0,
                     is_defined: true,
                 },
             );
-        }
+        })?;
         for entry in procs.values_mut() {
-            entry.overloaded = proc_name_counts
-                .get(&(entry.namespace_oid, entry.name.clone()))
-                .is_some_and(|count| *count > 1);
+            entry.overloaded = overloaded
+                .get(&entry.namespace_oid)
+                .is_some_and(|names| names.contains(&entry.name));
         }
 
         let types = build_pg_type_without_defaults(catalog, resolution)?

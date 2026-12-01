@@ -52,44 +52,52 @@ pub fn routine_oid_in_use(
         .any(|name| stable_oid("proc", name) == oid))
 }
 
-/// The `pg_proc` rows with `proargdefaults` left NULL, for the `reg*` output catalog: printing an argument default may print a `reg*` constant, whose output function reads that catalog.
-pub fn build_pg_proc_without_defaults(
-    catalog: &CatalogReadView,
-    resolution: &crate::catalog::RelationNameResolution,
-) -> Result<Vec<ResultRow>, SQLError> {
-    build_pg_proc_rows(
-        None,
-        catalog,
-        resolution,
-        false,
-        &super::CatalogRequest::default(),
-    )
+fn user_routine_argument_oids<'a>(
+    catalog: &'a CatalogReadView,
+    def: &'a uqa_sql::ast::CreateFunction,
+) -> impl Iterator<Item = i64> + 'a {
+    def.identity_params()
+        .map(|parameter| catalog_routine_type_oid(catalog, &parameter.type_name))
 }
 
-pub(super) fn build_requested_pg_proc(
-    context: &crate::catalog::context::CatalogContext<'_>,
+/// OID alias output only needs routine identities. Reading default expressions here would recursively format any OID alias in a default.
+pub(super) fn visit_routine_signatures(
     catalog: &CatalogReadView,
-    resolution: &crate::catalog::RelationNameResolution,
-    request: &super::CatalogRequest,
-) -> Result<Vec<ResultRow>, SQLError> {
-    build_pg_proc_rows(
-        Some(context),
-        catalog,
-        resolution,
-        request.includes("proargdefaults"),
-        request,
-    )
+    mut visit: impl FnMut(i64, i64, String, Vec<i64>),
+) -> Result<(), SQLError> {
+    for routine in super::builtin_routines::builtin_routine_identities() {
+        visit(
+            i64::from(routine.oid),
+            schema_oid("pg_catalog"),
+            routine.name.into(),
+            routine.argument_types.to_vec(),
+        );
+    }
+    for function in catalog
+        .snapshot()
+        .definitions
+        .sql_user_functions
+        .values()
+        .flatten()
+    {
+        let (schema, name) = split_schema_name(&function.def.name)?;
+        visit(
+            user_routine_catalog_oid(function)?,
+            namespace_oid(catalog, &schema),
+            name,
+            user_routine_argument_oids(catalog, &function.def).collect(),
+        );
+    }
+    Ok(())
 }
 
 #[expect(
     clippy::too_many_lines,
     reason = "preserves catalog column and OID order"
 )]
-fn build_pg_proc_rows(
-    context: Option<&crate::catalog::context::CatalogContext<'_>>,
+pub(super) fn build_requested_pg_proc(
+    context: &crate::catalog::context::CatalogContext<'_>,
     catalog: &CatalogReadView,
-    _resolution: &crate::catalog::RelationNameResolution,
-    with_defaults: bool,
     request: &super::CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows: Vec<ResultRow> = PG18_BUILTIN_ROUTINE_GROUPS
@@ -105,7 +113,7 @@ fn build_pg_proc_rows(
                 ("pronamespace", int_value(schema_oid("pg_catalog"))),
                 ("proowner", int_value(current_user_oid())),
                 ("prolang", int_value(routine.language())),
-                ("procost", Value::Float(1.0)),
+                ("procost", Value::Float(routine.cost())),
                 ("prorows", Value::Float(routine.estimated_rows())),
                 ("provariadic", int_value(routine.variadic_type())),
                 ("prosupport", int_value(routine.support_oid())),
@@ -280,7 +288,7 @@ fn build_pg_proc_rows(
             .count();
         let argument_defaults = input_params
             .clone()
-            .filter(|_| with_defaults)
+            .filter(|_| request.includes("proargdefaults"))
             .filter_map(|parameter| {
                 parameter
                     .default
@@ -288,9 +296,6 @@ fn build_pg_proc_rows(
                     .map(|expression| (parameter, expression))
             })
             .map(|(parameter, expression)| {
-                let context = context.ok_or_else(|| {
-                    SQLError::Internal("routine default projection has no context".into())
-                })?;
                 let ty =
                     super::regtypes::resolve_catalog_column_type(context, &parameter.type_name)
                         .map(Ok)
@@ -306,9 +311,8 @@ fn build_pg_proc_rows(
         } else {
             str_value(uqa_sql::catalog::node_tree::Field::List(argument_defaults).to_string())
         };
-        let argument_type_oids = input_params
-            .clone()
-            .map(|parameter| int_value(catalog_routine_type_oid(catalog, &parameter.type_name)))
+        let argument_type_oids = user_routine_argument_oids(catalog, def)
+            .map(int_value)
             .collect::<Vec<_>>();
         let has_non_input_mode = def
             .params

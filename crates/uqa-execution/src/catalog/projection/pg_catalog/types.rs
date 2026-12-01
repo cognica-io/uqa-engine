@@ -15,7 +15,14 @@ mod shells;
 pub use ranges::build_pg_range_with_catalog;
 mod special;
 pub(in crate::catalog::projection) use builtins::builtin_type_oid_in_use;
+mod operator_types;
 mod routine_internal;
+
+fn routine_and_operator_types() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>> {
+    polymorphic::metadata()
+        .chain(routine_internal::metadata())
+        .chain(operator_types::metadata())
+}
 
 #[cfg(test)]
 thread_local! {
@@ -103,8 +110,7 @@ fn build_pg_type_rows(
             )
         })
         .collect::<Vec<_>>();
-    types.extend(polymorphic::metadata().map(special_pg_type_catalog_row));
-    types.extend(routine_internal::metadata().map(special_pg_type_catalog_row));
+    types.extend(routine_and_operator_types().map(special_pg_type_catalog_row));
     for domain in super::super::schema::information_schema_domains() {
         let ColumnType::Domain { oid, base, .. } = &domain else {
             unreachable!("information schema type constructor returned a non-domain")
@@ -372,6 +378,7 @@ struct PgTypeCatalogMetadata<'a> {
     kind: &'a str,
     category: &'a str,
     preferred: bool,
+    delimiter: &'a str,
     relation_oid: i64,
     subscript: i64,
     element_oid: i64,
@@ -402,6 +409,7 @@ pub(super) fn pg_type_catalog_row(
         kind,
         category,
         preferred,
+        delimiter: ",",
         relation_oid: 0,
         subscript: pg_type_subscript_handler(ty),
         element_oid: pg_type_element_oid(ty),
@@ -427,7 +435,7 @@ fn special_pg_type_catalog_row(metadata: PgTypeCatalogMetadata<'_>) -> ResultRow
         ("typcategory", str_value(metadata.category)),
         ("typispreferred", bool_value(metadata.preferred)),
         ("typisdefined", bool_value(true)),
-        ("typdelim", str_value(",")),
+        ("typdelim", str_value(metadata.delimiter)),
         ("typrelid", int_value(metadata.relation_oid)),
         ("typsubscript", int_value(metadata.subscript)),
         ("typelem", int_value(metadata.element_oid)),

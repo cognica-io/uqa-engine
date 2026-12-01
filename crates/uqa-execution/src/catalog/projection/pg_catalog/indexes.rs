@@ -216,18 +216,6 @@ fn build_index_relations(catalog: &CatalogReadView) -> Result<Vec<CatalogIndexRe
         .collect()
 }
 
-pub fn index_access_method_oid(method: &str) -> i64 {
-    match method.to_ascii_lowercase().as_str() {
-        "" | "btree" => 403,
-        "hash" => 405,
-        "gist" => 783,
-        "gin" => 2_742,
-        "spgist" => 4_000,
-        "brin" => 3_580,
-        _ => 0,
-    }
-}
-
 fn index_key_ordinals(
     index: &CatalogIndexRelation,
     table_cols: &[uqa_sql::ast::ColumnDef],

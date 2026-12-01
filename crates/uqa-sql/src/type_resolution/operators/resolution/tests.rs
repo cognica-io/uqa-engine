@@ -463,6 +463,23 @@ fn operator_name_index_keeps_catalog_order_and_lookup_visits_only_its_overloads(
         assert!(catalog::by_oid(-1).is_none());
     });
     assert_eq!(allocation.count_total, 0);
+    assert!(catalog::named("||")
+        .take(3)
+        .map(|entry| entry.4)
+        .eq([349, 374, 375]));
+    for (symbol, operator, function) in [("*", 4394, 4272), ("+", 4392, 4270), ("-", 4393, 4271)] {
+        assert!(catalog::named(symbol).any(|entry| {
+            *entry
+                == (
+                    symbol,
+                    "anymultirange",
+                    "anymultirange",
+                    "anymultirange",
+                    operator,
+                    function,
+                )
+        }));
+    }
     let names: std::collections::BTreeSet<_> = SIGNATURES.iter().map(|entry| entry.0).collect();
     for name in names {
         assert!(catalog::named(name).eq(SIGNATURES.iter().filter(|entry| entry.0 == name)));
