@@ -283,6 +283,7 @@ fn reference() -> serde_json::Value {
 #[test]
 fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
     use uqa_sql::expr::{
+        DeclaredRangeOperands,
         RangeArithmetic::{Difference, Intersection, Union},
         RangeComparisonValue,
     };
@@ -294,9 +295,27 @@ fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
     let multi = inputs.target("crs");
     let oid = uqa_sql::catalog::type_metadata::pg_type_oid(&multi) as u32;
     let context = inputs.context();
+    let arithmetic = |operation, left: &Value, right: &Value| {
+        let read = |value: &Value| {
+            let Some(RangeComparisonValue::DeclaredMultirange(ranges)) =
+                RangeComparisonValue::from_type_with_control(
+                    value,
+                    &multi,
+                    Some(&inputs.values),
+                    &control,
+                )
+                .unwrap()
+            else {
+                panic!("expected a declared multirange")
+            };
+            ranges
+        };
+        let operands = DeclaredRangeOperands::Multiranges(read(left), read(right));
+        range_arithmetic(&context, operation, operands, &control).unwrap()
+    };
     let left = read_input(&context, oid, "{[1,2)}", &control).unwrap();
     let right = read_input(&context, oid, "{[2,3)}", &control).unwrap();
-    let union = range_arithmetic(&context, oid, Union, &left, &right, &control).unwrap();
+    let union = arithmetic(Union, &left, &right);
     let constructed = read_input(&context, oid, "{[1,2),[2,3)}", &control).unwrap();
     for value in [&union, &constructed] {
         assert_eq!(
@@ -334,7 +353,7 @@ fn declared_canonical_empty_member_survives_multirange_union_and_observation() {
         (Difference, &union, &empty, "{empty}"),
         (Union, &union, &union, "{}"),
     ] {
-        let actual = range_arithmetic(&context, oid, op, a, b, &control).unwrap();
+        let actual = arithmetic(op, a, b);
         assert_eq!(
             *inputs.output(&actual, &multi, &control),
             Value::Str(expected.into()),
