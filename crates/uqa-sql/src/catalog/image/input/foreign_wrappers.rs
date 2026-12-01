@@ -75,7 +75,12 @@ impl Fields<'_> {
             None
         };
         let (options, reservation) = self
-            .named_options(count, "foreign option name", "duplicate foreign option")
+            .named_options(
+                count,
+                "foreign option name",
+                "duplicate foreign option",
+                |_| true,
+            )
             .await?
             .into_parts();
         memory.absorb(reservation);

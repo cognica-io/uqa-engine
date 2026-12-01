@@ -8,6 +8,7 @@
 
 use super::ForeignCreationContext;
 use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
+use crate::schema::foreign_objects::ForeignTarget;
 use uqa_sql::{
     ast::CreateForeignWrapper,
     catalog::{
@@ -117,23 +118,7 @@ impl ForeignCreationContext<'_> {
             }),
             options,
         };
-        self.publish_wrapper(definition)
-    }
-
-    pub(super) fn publish_wrapper(
-        &self,
-        definition: ForeignWrapperDefinition,
-    ) -> Result<(), SQLError> {
-        let name = definition.name.clone();
-        let mut next = self.registry.wrappers().clone();
-        next.insert(name.clone(), definition)?;
-        if let Some(catalog) = self.catalog {
-            crate::catalog::foreign::wrappers::persist(catalog, &next[&name])
-                .map_err(storage_error)?;
-        }
-        **self.registry.wrappers_write() = next;
-        self.changes.catalog_registry_changed();
-        Ok(())
+        ForeignTarget::Wrapper(definition).publish(self.registry, self.catalog, self.changes)
     }
 
     pub(super) fn invoke_foreign_validator(

@@ -14,6 +14,7 @@ pub(crate) fn has_bindings(snapshot: &CatalogReadSnapshot) -> bool {
     let definitions = &snapshot.definitions;
     !definitions.foreign_tables.is_empty()
         || !definitions.foreign_servers.is_empty()
+        || !definitions.user_mappings.is_empty()
         || (!definitions.foreign_wrappers.is_empty() && !definitions.sql_user_functions.is_empty())
 }
 
@@ -44,5 +45,14 @@ pub(crate) async fn validate(
         &control,
         input,
     )
-    .await
+    .await?;
+    definitions
+        .user_mappings
+        .validate_references_with_work(
+            &definitions.foreign_servers,
+            &definitions.roles,
+            &control,
+            input,
+        )
+        .await
 }

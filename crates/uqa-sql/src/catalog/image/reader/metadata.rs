@@ -21,9 +21,9 @@ use uqa_core::memory::BudgetedMapIter;
 
 pub(super) enum Tail<'a> {
     None,
-    Settings(Iter<'a, (String, String)>),
     TableRevisions(Iter<'a, (String, [u8; 16])>),
     NativeTableRevisions(BudgetedMapIter<'a, String, [u8; 16]>),
+    TextPairs(Iter<'a, (String, String)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
     Composite(Iter<'a, StoredCompositeAttribute>),
@@ -45,8 +45,8 @@ impl<'a> Tail<'a> {
     ) -> Result<bool, SQLError> {
         match self {
             Self::None => {}
-            Self::Settings(settings) => {
-                if let Some((name, value)) = settings.next() {
+            Self::TextPairs(values) => {
+                if let Some((name, value)) = values.next() {
                     fields.text(name);
                     fields.text(value);
                     return Ok(true);
@@ -147,7 +147,7 @@ impl<'a> CatalogImageReader<'a> {
                 self.fields.scalar(key.database.to_le_bytes());
                 self.fields.optional_role(key.role);
                 self.fields.count(settings.0.len());
-                self.tail = Tail::Settings(settings.0.iter());
+                self.tail = Tail::TextPairs(settings.0.iter());
             }
             Entries::Transforms(entries) => {
                 let Some((&key, row)) = entries.next() else {
@@ -196,6 +196,22 @@ impl<'a> CatalogImageReader<'a> {
                 self.fields.foreign_wrapper(key, value);
                 self.object_acl_entries(value.usage_acl.as_deref());
                 self.tail = Tail::Wrapper(Wrapper::new(value));
+            }
+            Entries::UserMappings(entries) => {
+                let Some((key, row)) = entries.next() else {
+                    return false;
+                };
+                self.fields.scalar(key.server.oid.to_le_bytes());
+                self.fields.scalar(key.server.object_id);
+                self.fields.flag(key.role.is_some());
+                if let Some(role) = key.role {
+                    self.fields.identity(role);
+                }
+                self.fields.scalar(row.oid.to_le_bytes());
+                self.fields.scalar(row.object_id);
+                self.fields.scalar(row.revision.to_le_bytes());
+                self.fields.count(row.options.len());
+                self.tail = Tail::TextPairs(row.options.iter());
             }
             Entries::ForeignServers(entries) => {
                 let Some((key, value)) = entries.next() else {

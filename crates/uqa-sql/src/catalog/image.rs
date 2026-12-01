@@ -10,6 +10,7 @@ use super::{
     composite_type::StoredComposite,
     enum_type::StoredEnum,
     foreign_server::{CapturedForeignServers, ForeignServers},
+    foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::{CapturedForeignWrappers, ForeignWrappers},
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
     range_type::StoredRange,
@@ -73,6 +74,7 @@ const RANGES: [u8; 8] = *b"UQARNG01";
 const ENUMS: [u8; 8] = *b"UQAENU01";
 const SHELLS: [u8; 8] = *b"UQASHL01";
 const FOREIGN_WRAPPERS: [u8; 8] = *b"UQAFWR01";
+const USER_MAPPINGS: [u8; 8] = *b"UQAFUM01";
 const FOREIGN_SERVERS: [u8; 8] = *b"UQAFSR01";
 const GRAPH_OIDS: [u8; 8] = *b"UQAGOI01";
 const SEQUENCE_AUTHORITIES: [u8; 8] = *b"UQASQA01";
@@ -286,6 +288,13 @@ catalog_image!(
     Shells,
     SHELLS,
     shells
+);
+catalog_image!(
+    CapturedUserMappings,
+    UserMappings,
+    UserMappings,
+    USER_MAPPINGS,
+    user_mappings
 );
 catalog_image!(
     CapturedForeignServers,

@@ -398,6 +398,7 @@ mod default_privileges;
 mod external_functions;
 mod foreign_bindings;
 mod foreign_callbacks;
+mod foreign_user_mappings;
 mod function_origins;
 mod graph_path_indexes;
 mod index_bindings;

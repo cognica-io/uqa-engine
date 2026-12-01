@@ -45,6 +45,7 @@ mod tables;
 mod transforms;
 mod triggers;
 mod types;
+mod user_mappings;
 mod views;
 #[cfg(test)]
 pub(super) mod window_tests;
@@ -81,6 +82,7 @@ pub use tables::{
 pub(super) use transforms::transforms;
 pub(super) use triggers::triggers;
 pub(super) use types::{enums, shells};
+pub(super) use user_mappings::user_mappings;
 pub(super) use views::views;
 
 struct Fields<'a> {

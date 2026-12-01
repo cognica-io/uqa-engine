@@ -75,7 +75,7 @@ pub(super) async fn validate(
             .system_relation_with_work(relation, security, work)
             .await?;
     }
-    foreign_owners(definitions, &authority, work).await?;
+    foreign_objects(definitions, &authority, work).await?;
     cancellation.check()?;
     authority.retire(work).await
 }
@@ -142,7 +142,7 @@ async fn routines(
     Ok(())
 }
 
-async fn foreign_owners(
+async fn foreign_objects(
     definitions: &CatalogDefinitionSnapshot,
     authority: &AuthorityCatalog<'_>,
     work: &mut (impl CatalogWork + Send),
@@ -150,14 +150,14 @@ async fn foreign_owners(
     let wrappers = definitions
         .foreign_wrappers
         .values()
-        .map(|wrapper| wrapper.owner);
+        .map(|wrapper| (wrapper.owner, wrapper.usage_acl.as_deref()));
     let servers = definitions
         .foreign_servers
         .values()
-        .map(|server| server.metadata.owner);
-    for owner in wrappers.chain(servers) {
+        .map(|server| (server.metadata.owner, server.metadata.usage_acl.as_deref()));
+    for (owner, acl) in wrappers.chain(servers) {
         authority.checkpoint(work).await?;
-        authority.role(owner)?;
+        authority.object_with_work(owner, acl, work).await?;
     }
     Ok(())
 }

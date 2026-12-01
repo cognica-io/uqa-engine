@@ -8,6 +8,7 @@
 
 use super::ForeignCreationContext;
 use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
+use crate::schema::foreign_objects::ForeignTarget;
 use uqa_sql::{
     ast::{AlterForeignServer, CreateForeignServer, ForeignServerVersion},
     catalog::{
@@ -140,7 +141,7 @@ impl ForeignCreationContext<'_> {
                 version: statement.version.clone(),
             },
         };
-        self.publish_server(definition)
+        ForeignTarget::Server(definition).publish(self.registry, self.catalog, self.changes)
     }
 
     pub fn alter_server(&self, statement: &AlterForeignServer) -> Result<(), SQLError> {
@@ -225,20 +226,7 @@ impl ForeignCreationContext<'_> {
             .runtime
             .fence_catalog_writer_and_refresh_snapshot()?;
         server.metadata.advance_revision()?;
-        self.publish_server(server)
-    }
-
-    pub(super) fn publish_server(&self, server: ForeignServerDefinition) -> Result<(), SQLError> {
-        let name = server.name.clone();
-        let mut next = self.registry.servers().clone();
-        next.insert(name.clone(), server)?;
-        if let Some(catalog) = self.catalog {
-            crate::catalog::foreign::servers::persist(catalog, &next[&name])
-                .map_err(storage_error)?;
-        }
-        **self.registry.servers_write() = next;
-        self.changes.catalog_registry_changed();
-        Ok(())
+        ForeignTarget::Server(server).publish(self.registry, self.catalog, self.changes)
     }
 
     fn bind_server_wrapper(

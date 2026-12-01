@@ -19,6 +19,7 @@ use uqa_execution::catalog::{
 use uqa_sql::catalog::{
     events::{RuleCatalog, TriggerCatalog},
     foreign_server::ForeignServers,
+    foreign_user_mapping::UserMappings,
     foreign_wrapper::ForeignWrappers,
     graph_oids::GraphOidRegistry,
     image::CatalogImageInput,
@@ -54,6 +55,7 @@ pub(super) enum DefinitionInput {
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
     ForeignWrappers(CatalogImageInput<ForeignWrappers>),
     ForeignServers(CatalogImageInput<ForeignServers>),
+    UserMappings(CatalogImageInput<UserMappings>),
     GraphOids(CatalogImageInput<GraphOidRegistry>),
     Indexes(ImageDecoder<CatalogIndexes, SQLError>),
     Comments(ImageDecoder<CommentRegistry, SQLError>),
@@ -102,6 +104,7 @@ impl DefinitionInput {
             25 => input!(DefaultAcls, DefaultAcls),
             26 => input!(Transforms, Transforms),
             27 => input!(RoleSettings, RoleSettings),
+            28 => input!(UserMappings, UserMappings),
             _ => return Err(invalid()),
         })
     }
@@ -160,6 +163,7 @@ impl DefinitionInput {
             }
             Self::ForeignWrappers(input) => publish!(input, foreign_wrappers, ForeignWrappers),
             Self::ForeignServers(input) => publish!(input, foreign_servers, ForeignServers),
+            Self::UserMappings(input) => publish!(input, user_mappings, UserMappings),
             Self::GraphOids(input) => publish!(input, graph_catalog_oids, GraphOidRegistry),
             Self::Indexes(input) => publish!(
                 input

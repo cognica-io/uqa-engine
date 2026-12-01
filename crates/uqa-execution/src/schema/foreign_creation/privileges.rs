@@ -13,9 +13,9 @@ use crate::{
         locking::RoleLockContext,
     },
     row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
-    schema::foreign_server_removal::targets::ForeignTarget,
+    schema::foreign_objects::ForeignTarget,
 };
-use std::{borrow::Cow, collections::BTreeSet};
+use std::collections::BTreeSet;
 use uqa_sql::{
     ast::{ForeignUsageTarget, GrantForeignUsageStmt},
     catalog::{
@@ -75,10 +75,7 @@ impl ForeignCreationContext<'_> {
             || self.foreign_acl_candidate(statement, &mut command_roles),
         )?;
         for target in candidate.value.targets {
-            match target {
-                ForeignTarget::Server(server) => self.publish_server(server)?,
-                ForeignTarget::Wrapper(wrapper) => self.publish_wrapper(wrapper)?,
-            }
+            target.publish(self.registry, self.catalog, self.changes)?;
         }
         for notice in candidate.value.notices {
             self.notices.push(notice);
@@ -147,13 +144,7 @@ impl ForeignCreationContext<'_> {
                 .iter()
                 .position(|entry| entry.address() == stored.address())
                 .map_or(stored, |index| targets.remove(index));
-            let (owner, before) = match &object {
-                ForeignTarget::Server(server) => (
-                    server.metadata.owner,
-                    server.metadata.usage_acl.as_deref().map(Cow::Borrowed),
-                ),
-                ForeignTarget::Wrapper(wrapper) => (wrapper.owner, wrapper.catalog_usage_acl()),
-            };
+            let (owner, before) = object.usage_acl();
             let (acl, notice) = UsagePrivilegeObject {
                 owner,
                 acl: before.as_deref(),
@@ -170,13 +161,7 @@ impl ForeignCreationContext<'_> {
                 kind,
                 &mut dependencies,
             )?;
-            match &mut object {
-                ForeignTarget::Server(server) => {
-                    server.metadata.usage_acl = Some(acl);
-                    server.metadata.advance_revision()?;
-                }
-                ForeignTarget::Wrapper(wrapper) => wrapper.usage_acl = Some(acl),
-            }
+            object.set_usage_acl(Some(acl))?;
             targets.push(object);
         }
         Ok(RoleDependencyCandidate {

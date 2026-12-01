@@ -1608,6 +1608,407 @@
       ],
       "notices": [],
       "id": "drop_roles"
+    },
+    {
+      "sql": "CREATE ROLE mapping_owned_grantor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_grantor"
+    },
+    {
+      "sql": "CREATE ROLE mapping_owned_leaf",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_leaf"
+    },
+    {
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_owned_wrapper",
+      "command_tags": [
+        "CREATE FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_wrapper"
+    },
+    {
+      "sql": "CREATE SERVER mapping_owned_server FOREIGN DATA WRAPPER mapping_owned_wrapper",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_server"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_grantor WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_grant_server"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_grantor WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_grant_wrapper"
+    },
+    {
+      "sql": "SET ROLE mapping_owned_grantor",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_as_grantor"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_leaf",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_delegate_server"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_leaf",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_delegate_wrapper"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_back_to_owner"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_owned_grantor SERVER mapping_owned_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_mapping"
+    },
+    {
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "server_grantor",
+            "server_leaf"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owned_before_server"
+    },
+    {
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "wrapper_grantor",
+            "wrapper_leaf"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owned_before_wrapper"
+    },
+    {
+      "sql": "DROP ROLE mapping_owned_grantor",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"mapping_owned_grantor\" cannot be dropped because some objects depend on it",
+        "detail": "privileges for foreign-data wrapper mapping_owned_wrapper\nprivileges for server mapping_owned_server\nowner of user mapping for mapping_owned_grantor on server mapping_owned_server",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "owned_restrict_role"
+    },
+    {
+      "sql": "DROP OWNED BY mapping_owned_grantor",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_cleanup"
+    },
+    {
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "server_grantor",
+            "server_leaf"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owned_after_server"
+    },
+    {
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "wrapper_grantor",
+            "wrapper_leaf"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owned_after_wrapper"
+    },
+    {
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mappings WHERE srvname='mapping_owned_server'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mappings"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owned_after_mapping"
+    },
+    {
+      "sql": "DROP ROLE mapping_owned_grantor",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_drop_grantor"
+    },
+    {
+      "sql": "DROP ROLE mapping_owned_leaf",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_drop_leaf"
+    },
+    {
+      "sql": "DROP SERVER mapping_owned_server",
+      "command_tags": [
+        "DROP SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_drop_server"
+    },
+    {
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_owned_wrapper",
+      "command_tags": [
+        "DROP FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_drop_wrapper"
     }
   ]
 }

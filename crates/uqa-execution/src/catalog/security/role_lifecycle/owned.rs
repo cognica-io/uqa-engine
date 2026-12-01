@@ -189,6 +189,24 @@ impl DropOwnedContext<'_> {
             Some(CatalogObject::Type(oid)) => {
                 types::remove_role_grants(&self.types, oid, &targets.identities)
             }
+            Some(CatalogObject::ForeignServer { name, object_id }) => {
+                self.removal.foreign_servers.remove_role_grants(
+                    uqa_sql::ast::ForeignUsageTarget::Server,
+                    &name,
+                    address,
+                    object_id,
+                    &targets.identities,
+                )
+            }
+            Some(CatalogObject::ForeignWrapper { name, object_id }) => {
+                self.removal.foreign_servers.remove_role_grants(
+                    uqa_sql::ast::ForeignUsageTarget::DataWrapper,
+                    &name,
+                    address,
+                    object_id,
+                    &targets.identities,
+                )
+            }
             Some(CatalogObject::DefaultAcl(key)) => {
                 crate::catalog::security::default_acl::remove_grantees(
                     self.removal.default_acls,

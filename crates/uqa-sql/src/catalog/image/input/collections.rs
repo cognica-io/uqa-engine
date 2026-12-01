@@ -27,12 +27,13 @@ impl Fields<'_> {
         count: usize,
         name_error: &'static str,
         duplicate_error: &'static str,
+        valid_value: impl Fn(&str) -> bool + Send,
     ) -> Result<Budgeted<Vec<(String, String)>>, SQLError> {
         let options = self.image_values::<(String, String)>(count).await?;
         let mut names = BudgetedMap::new(self.binary.memory);
-        for (name, _) in options.iter() {
+        for (name, value) in options.iter() {
             self.binary.checkpoint().await?;
-            if name.is_empty() || name.contains(['\0', '=']) {
+            if name.is_empty() || name.contains(['\0', '=']) || !valid_value(value) {
                 return Err(super::invalid(name_error));
             }
             if names.insert(name.as_str(), ())?.is_some() {

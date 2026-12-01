@@ -89,6 +89,7 @@ pub(super) fn image(
         25 => sql_catalog!(&source.catalogs.default_acls),
         26 => sql_catalog!(&source.catalogs.transforms),
         27 => sql_catalog!(&source.catalogs.role_settings),
+        28 => sql_catalog!(&source.catalogs.user_mappings),
         _ => return Ok(None),
     };
     source.cut.check()?;

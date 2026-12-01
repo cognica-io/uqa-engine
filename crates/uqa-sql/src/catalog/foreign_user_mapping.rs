@@ -45,35 +45,63 @@ impl UserMappings {
         roles: &super::roles::RoleDefinitions,
         cancellation: &uqa_core::CancellationToken,
     ) -> Result<(), SQLError> {
-        use uqa_core::memory::BudgetedMap;
+        let control = ProductionControl::new(self.budget(), cancellation, cancellation);
+        super::work::inline(self.validate_references_with_work(servers, roles, &control, &mut ()))
+    }
+
+    /// Check the same relationships while yielding to the restore operation between rows.
+    pub async fn validate_references_with_work(
+        &self,
+        servers: &super::foreign_server::ForeignServers,
+        roles: &super::roles::RoleDefinitions,
+        control: &ProductionControl<'_>,
+        work: &mut (impl super::CatalogWork + Send),
+    ) -> Result<(), SQLError> {
+        use uqa_core::memory::ProductionMap;
+        control.check()?;
         if self.is_empty() {
             return Ok(());
         }
-        let budget = self.budget();
-        let mut known_servers = BudgetedMap::new(budget);
+        let mut server_oids = ProductionMap::new(*control);
         for server in servers.values() {
-            cancellation.check()?;
-            known_servers.insert(ForeignServerReference::from(server), ())?;
+            work.checkpoint().await?;
+            control.check()?;
+            server_oids.insert_copy(server.metadata.object_id, server.metadata.oid)?;
         }
-        let mut known_roles = BudgetedMap::new(budget);
+        let mut known_roles = ProductionMap::new(*control);
         for role in roles.values() {
-            cancellation.check()?;
-            known_roles.insert(role.identity(), ())?;
+            work.checkpoint().await?;
+            control.check()?;
+            known_roles.insert_copy(role.identity(), ())?;
         }
-        let mut oids = BudgetedMap::new(budget);
-        let mut objects = BudgetedMap::new(budget);
+        let mut oids = ProductionMap::new(*control);
+        let mut objects = ProductionMap::new(*control);
+        let mut users_and_servers = ProductionMap::new(*control);
         for (key, row) in self.iter() {
-            cancellation.check()?;
-            if !known_servers.contains_key(&key.server)
-                || key
-                    .role
-                    .is_some_and(|role| !known_roles.contains_key(&role))
+            work.checkpoint().await?;
+            control.check()?;
+            // A validator can remove its original server. Only a surviving incarnation can contradict the recorded OID.
+            if server_oids
+                .get(&key.server.object_id)
+                .is_some_and(|oid| *oid != key.server.oid)
             {
                 return Err(SQLError::Internal(
-                    "user mapping references a missing server or role incarnation".into(),
+                    "user mapping disagrees with its live server incarnation".into(),
                 ));
             }
-            if oids.insert(row.oid, ())?.is_some() || objects.insert(row.object_id, ())?.is_some() {
+            if key
+                .role
+                .is_some_and(|role| known_roles.get(&role).is_none())
+            {
+                return Err(SQLError::Internal(
+                    "user mapping references a missing role incarnation".into(),
+                ));
+            }
+            let tuple = (key.role.map_or(0, |role| role.oid), key.server.oid);
+            if users_and_servers.insert_copy(tuple, ())?.is_some()
+                || oids.insert_copy(row.oid, ())?.is_some()
+                || objects.insert_copy(row.object_id, ())?.is_some()
+            {
                 return Err(SQLError::Internal("duplicate user mapping identity".into()));
             }
         }

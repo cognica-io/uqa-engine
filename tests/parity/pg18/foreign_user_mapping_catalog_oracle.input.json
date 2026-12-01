@@ -275,6 +275,94 @@
     {
       "id": "drop_roles",
       "sql": "DROP ROLE mapping_catalog_member,mapping_catalog_role,mapping_catalog_reader,mapping_catalog_owner"
+    },
+    {
+      "id": "owned_grantor",
+      "sql": "CREATE ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_leaf",
+      "sql": "CREATE ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_server",
+      "sql": "CREATE SERVER mapping_owned_server FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_grant_server",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_grantor WITH GRANT OPTION"
+    },
+    {
+      "id": "owned_grant_wrapper",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_grantor WITH GRANT OPTION"
+    },
+    {
+      "id": "owned_as_grantor",
+      "sql": "SET ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_delegate_server",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_leaf"
+    },
+    {
+      "id": "owned_delegate_wrapper",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_leaf"
+    },
+    {
+      "id": "owned_back_to_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owned_mapping",
+      "sql": "CREATE USER MAPPING FOR mapping_owned_grantor SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_before_server",
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_before_wrapper",
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'"
+    },
+    {
+      "id": "owned_restrict_role",
+      "sql": "DROP ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_cleanup",
+      "sql": "DROP OWNED BY mapping_owned_grantor"
+    },
+    {
+      "id": "owned_after_server",
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_after_wrapper",
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'"
+    },
+    {
+      "id": "owned_after_mapping",
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mappings WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_drop_grantor",
+      "sql": "DROP ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_drop_leaf",
+      "sql": "DROP ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_drop_server",
+      "sql": "DROP SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_drop_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_owned_wrapper"
     }
   ]
 }

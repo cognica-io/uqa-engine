@@ -192,15 +192,15 @@ pub fn visible_user_mappings(
     definitions
         .user_mappings
         .iter()
-        .map(|(key, mapping)| {
-            let server = servers.get(&key.server).ok_or_else(|| {
-                SQLError::Internal("user mapping references a missing server incarnation".into())
-            })?;
+        .filter_map(|(key, mapping)| {
+            servers
+                .get(&key.server)
+                .map(|server| (key, mapping, *server))
+        })
+        .map(|(key, mapping, server)| {
             let name = match key.role {
-                None => "public",
-                Some(role) => names.get(&role).copied().ok_or_else(|| {
-                    SQLError::Internal("user mapping references a missing role incarnation".into())
-                })?,
+                None => str_value("public"),
+                Some(role) => names.get(&role).map_or(Value::Null, |name| str_value(name)),
             };
             let options = if key.options_visible(
                 server,
@@ -217,7 +217,7 @@ pub fn visible_user_mappings(
                 ("srvid", int_value(i64::from(key.server.oid))),
                 ("srvname", str_value(&server.name)),
                 ("umuser", int_value(key.role.map_or(0, |role| role.oid))),
-                ("usename", str_value(name)),
+                ("usename", name),
                 ("umoptions", options),
             ]))
         })

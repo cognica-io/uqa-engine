@@ -68,6 +68,13 @@ pub(super) enum Entries<'a> {
     Ranges(CapturedDefinitionIter<'a, String, StoredRange>),
     Enums(CapturedDefinitionIter<'a, String, StoredEnum>),
     Shells(CapturedDefinitionIter<'a, String, StoredShellType>),
+    UserMappings(
+        CapturedDefinitionIter<
+            'a,
+            crate::catalog::foreign_user_mapping::UserMappingKey,
+            crate::catalog::foreign_user_mapping::UserMapping,
+        >,
+    ),
     ForeignServers(CapturedDefinitionIter<'a, String, ForeignServerDefinition>),
     ForeignWrappers(CapturedDefinitionIter<'a, String, ForeignWrapperDefinition>),
     GraphOids(CapturedDefinitionIter<'a, String, GraphCatalogOids>),
@@ -391,6 +398,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::Enums(_)
             | Entries::Shells(_)
             | Entries::ForeignWrappers(_)
+            | Entries::UserMappings(_)
             | Entries::ForeignServers(_)
             | Entries::GraphOids(_) => return Ok(self.next_metadata()),
         }
