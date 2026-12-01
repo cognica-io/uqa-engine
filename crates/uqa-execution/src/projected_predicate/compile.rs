@@ -74,10 +74,16 @@ pub(super) fn compile(
                 }
                 Err(_) => None,
             };
-            let real_arithmetic = matches!(
-                uqa_sql::scalar_type_with_control(expression, schema, params, control)?.as_deref(),
-                Some(uqa_sql::ast::ColumnType::Real)
-            );
+            let result = uqa_sql::scalar_type_with_control(expression, schema, params, control)?;
+            // Range endpoints require their selected subtype. The value-only positional evaluator delegates these expressions to the typed scalar evaluator.
+            if result
+                .as_deref()
+                .and_then(uqa_sql::expr::range_arithmetic_type_oid)
+                .is_some()
+            {
+                return Ok(None);
+            }
+            let real_arithmetic = matches!(result.as_deref(), Some(uqa_sql::ast::ColumnType::Real));
             construction::binary(
                 *op,
                 require(lhs, schema, params, control)?,

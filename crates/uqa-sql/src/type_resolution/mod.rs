@@ -102,8 +102,9 @@ pub use scalar_input::{
     scalar_integer_operation_width, scalar_integer_operation_width_with_control,
     scalar_negation_source_with_control, scalar_operand_is_real_with_control,
     scalar_operand_type_name, scalar_operand_type_name_with_control,
-    scalar_operand_type_with_engine_and_control, scalar_record_field_type_with_control,
-    OperandTypeScope, ScalarNegationSource, ScalarTypeObservation,
+    scalar_operand_type_with_engine_and_control, scalar_range_arithmetic_type_oid,
+    scalar_record_field_type_with_control, OperandTypeScope, ScalarNegationSource,
+    ScalarTypeObservation,
 };
 pub(crate) use stored_constants::store_syntax_operand_coercions;
 pub use stored_constants::{
