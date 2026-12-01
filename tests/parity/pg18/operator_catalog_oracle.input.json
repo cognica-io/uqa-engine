@@ -53,6 +53,18 @@
       "sql": "SELECT oid,proname,prolang,prosrc,prosqlbody FROM pg_proc WHERE oid IN (1296,2003) ORDER BY oid"
     },
     {
+      "id": "operand_type_references",
+      "sql": "WITH types(oid) AS (SELECT oprleft FROM pg_operator UNION SELECT oprright FROM pg_operator UNION SELECT oprresult FROM pg_operator UNION SELECT opcintype FROM pg_opclass UNION SELECT opckeytype FROM pg_opclass UNION SELECT amoplefttype FROM pg_amop UNION SELECT amoprighttype FROM pg_amop UNION SELECT amproclefttype FROM pg_amproc UNION SELECT amprocrighttype FROM pg_amproc) SELECT count(*) AS missing_types FROM types r LEFT JOIN pg_type t ON t.oid=r.oid WHERE r.oid<>0 AND t.oid IS NULL"
+    },
+    {
+      "id": "operand_type_aliases",
+      "sql": "SELECT 'pg_catalog.box'::regtype::oid AS box_oid, 'pg_catalog.box[]'::regtype::oid AS array_oid, 4072::regtype AS path_type, typname, typdelim, typinput, typoutput, typsubscript FROM pg_type WHERE oid IN (603,1020) ORDER BY oid"
+    },
+    {
+      "id": "array_and_multirange_operators",
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays, '{[1,4)}'::int4multirange * '{[3,7)}'::int4multirange AS intersection, '{[1,4)}'::int4multirange + '{[3,7)}'::int4multirange AS combined, '{[1,4)}'::int4multirange - '{[3,7)}'::int4multirange AS difference"
+    },
+    {
       "id": "invalid",
       "sql": "SELECT * FROM pg_catalog.\"PG_OPERATOR\""
     },

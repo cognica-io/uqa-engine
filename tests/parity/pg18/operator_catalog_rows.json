@@ -56,6 +56,18 @@
       "sql": "WITH referenced(oid) AS (SELECT oprcode::oid FROM pg_operator UNION SELECT oprrest::oid FROM pg_operator UNION SELECT oprjoin::oid FROM pg_operator UNION SELECT amproc::oid FROM pg_amproc UNION SELECT amhandler::oid FROM pg_am WHERE oid < 16000) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
       "rows": 1158,
       "sha256": "9a3fb16194a0c6c9000b3de4401612d4f6bd3c20972af072f69c5f02c8a82a9d"
+    },
+    {
+      "relation": "pg_type",
+      "sql": "SELECT oid,typname,typnamespace,typowner,typlen,typbyval,typtype,typcategory,typispreferred,typisdefined,typdelim,typrelid,typsubscript::oid,typelem,typarray,typinput::oid,typoutput::oid,typreceive::oid,typsend::oid,typmodin::oid,typmodout::oid,typanalyze::oid,typalign,typstorage,typnotnull,typbasetype,typtypmod,typndims,typcollation,typdefaultbin,typdefault,typacl FROM pg_type WHERE oid IN (16,17,18,19,20,21,23,25,26,27,28,29,30,114,271,600,601,602,603,604,628,629,650,651,700,701,718,719,774,775,790,791,829,869,1009,1010,1012,1017,1018,1019,1020,1027,1033,1034,1040,1041,1042,1082,1083,1114,1184,1186,1266,1560,1562,1700,2249,2275,2276,2277,2278,2281,2283,2776,2950,3220,3221,3500,3614,3615,3642,3643,3644,3645,3802,3831,4072,4073,4537,5069,5077,5078) ORDER BY oid",
+      "rows": 82,
+      "sha256": "9cca7b39a919060e72051d432078a0df7492515552dc98f8d9461d47c9529017"
+    },
+    {
+      "relation": "pg_proc",
+      "sql": "WITH types AS (SELECT * FROM pg_type WHERE oid IN (27,29,271,600,601,602,603,604,628,629,650,651,718,719,774,775,790,791,829,869,1010,1012,1017,1018,1019,1020,1027,1040,1041,3220,3221,3614,3615,3642,3643,3644,3645,4072,4073,5069)), referenced(oid) AS (SELECT typinput::oid FROM types UNION SELECT typoutput::oid FROM types UNION SELECT typreceive::oid FROM types UNION SELECT typsend::oid FROM types UNION SELECT typsubscript::oid FROM types UNION SELECT typmodin::oid FROM types UNION SELECT typmodout::oid FROM types UNION SELECT typanalyze::oid FROM types) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
+      "rows": 86,
+      "sha256": "46c1f9bb7852473e67c6334cded1827233254a08db166bb8612ff981c661b1dd"
     }
   ]
 }

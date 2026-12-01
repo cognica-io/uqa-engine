@@ -13,7 +13,7 @@ macro_rules! operand_types {
         pub enum OperandType { $($variant = $oid),* }
 
         impl OperandType {
-            pub(crate) const fn catalog_name(self) -> &'static str {
+            pub const fn catalog_name(self) -> &'static str {
                 match self { $(Self::$variant => $name),* }
             }
         }
@@ -43,6 +43,7 @@ operand_types! {
     Box = 603 => "box",
     Polygon = 604 => "polygon",
     Line = 628 => "line",
+    Cidr = 650 => "cidr",
     Float4 = 700 => "float4",
     Float8 = 701 => "float8",
     Circle = 718 => "circle",
@@ -72,6 +73,7 @@ operand_types! {
     AnyEnum = 3500 => "anyenum",
     TsVector = 3614 => "tsvector",
     TsQuery = 3615 => "tsquery",
+    GtsVector = 3642 => "gtsvector",
     JsonB = 3802 => "jsonb",
     AnyRange = 3831 => "anyrange",
     JsonPath = 4072 => "jsonpath",

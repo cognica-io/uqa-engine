@@ -6,7 +6,7 @@
 
 //! Selected builtin OIDs borrow the same declarations used to publish catalog rows.
 
-use super::{builtins, polymorphic, routine_internal, special};
+use super::{builtins, routine_and_operator_types, special};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     catalog::type_metadata::{builtin_type_name, pg_type_array_oid, pg_type_oid},
@@ -28,10 +28,7 @@ pub(in crate::catalog::projection) fn builtin_type_identity_by_name(
             return Ok(Some((array, 0)));
         }
     }
-    for entry in polymorphic::metadata()
-        .chain(routine_internal::metadata())
-        .chain(special::metadata())
-    {
+    for entry in routine_and_operator_types().chain(special::metadata()) {
         control.check()?;
         if entry.name == name {
             return Ok(Some((entry.oid, entry.array_oid)));

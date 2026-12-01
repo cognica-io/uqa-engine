@@ -1194,6 +1194,124 @@
       "id": "operator_sql_routine"
     },
     {
+      "sql": "WITH types(oid) AS (SELECT oprleft FROM pg_operator UNION SELECT oprright FROM pg_operator UNION SELECT oprresult FROM pg_operator UNION SELECT opcintype FROM pg_opclass UNION SELECT opckeytype FROM pg_opclass UNION SELECT amoplefttype FROM pg_amop UNION SELECT amoprighttype FROM pg_amop UNION SELECT amproclefttype FROM pg_amproc UNION SELECT amprocrighttype FROM pg_amproc) SELECT count(*) AS missing_types FROM types r LEFT JOIN pg_type t ON t.oid=r.oid WHERE r.oid<>0 AND t.oid IS NULL",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "missing_types"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operand_type_references"
+    },
+    {
+      "sql": "SELECT 'pg_catalog.box'::regtype::oid AS box_oid, 'pg_catalog.box[]'::regtype::oid AS array_oid, 4072::regtype AS path_type, typname, typdelim, typinput, typoutput, typsubscript FROM pg_type WHERE oid IN (603,1020) ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "box_oid",
+            "array_oid",
+            "path_type",
+            "typname",
+            "typdelim",
+            "typinput",
+            "typoutput",
+            "typsubscript"
+          ],
+          "type_oids": [
+            26,
+            26,
+            2206,
+            19,
+            18,
+            24,
+            24,
+            24
+          ],
+          "rows": [
+            [
+              "603",
+              "1020",
+              "jsonpath",
+              "box",
+              ";",
+              "box_in",
+              "box_out",
+              "raw_array_subscript_handler"
+            ],
+            [
+              "603",
+              "1020",
+              "jsonpath",
+              "_box",
+              ";",
+              "array_in",
+              "array_out",
+              "array_subscript_handler"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operand_type_aliases"
+    },
+    {
+      "sql": "SELECT ARRAY[1] || 2 AS append_element, 1 || ARRAY[2] AS prepend_element, ARRAY[1] || ARRAY[2] AS combine_arrays, '{[1,4)}'::int4multirange * '{[3,7)}'::int4multirange AS intersection, '{[1,4)}'::int4multirange + '{[3,7)}'::int4multirange AS combined, '{[1,4)}'::int4multirange - '{[3,7)}'::int4multirange AS difference",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "append_element",
+            "prepend_element",
+            "combine_arrays",
+            "intersection",
+            "combined",
+            "difference"
+          ],
+          "type_oids": [
+            1007,
+            1007,
+            1007,
+            4451,
+            4451,
+            4451
+          ],
+          "rows": [
+            [
+              "{1,2}",
+              "{1,2}",
+              "{1,2}",
+              "{[3,4)}",
+              "{[1,7)}",
+              "{[1,3)}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "array_and_multirange_operators"
+    },
+    {
       "sql": "SELECT * FROM pg_catalog.\"PG_OPERATOR\"",
       "command_tags": [],
       "error": {

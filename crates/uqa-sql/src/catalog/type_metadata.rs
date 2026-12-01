@@ -415,9 +415,18 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
         | ColumnType::Multirange(
             RangeSubtype::BigInteger | RangeSubtype::Timestamp | RangeSubtype::TimestampTz,
         ) => "d",
-        ColumnType::Array(element) if matches!(pg_type_align(element), "d") => "d",
+        ColumnType::Array(element) => pg_array_align(pg_type_align(element)),
         ColumnType::Domain { base, .. } => pg_type_align(base),
         _ => "i",
+    }
+}
+
+/// A standard array uses integer alignment, or double alignment when required by its element.
+pub fn pg_array_align(element_alignment: &str) -> &'static str {
+    if element_alignment == "d" {
+        "d"
+    } else {
+        "i"
     }
 }
 
@@ -441,6 +450,7 @@ pub fn pg_type_storage(ty: &ColumnType) -> &'static str {
         | ColumnType::Bit(_)
         | ColumnType::VarBit(_)
         | ColumnType::PgNodeTree
+        | ColumnType::TsVector
         | ColumnType::AnyArray
         | ColumnType::Array(_)
         | ColumnType::Range(_)
@@ -658,7 +668,7 @@ pub struct PgTypeRoutineOids {
 }
 
 impl PgTypeRoutineOids {
-    const fn new(input: i64, output: i64, receive: i64, send: i64) -> Self {
+    pub const fn new(input: i64, output: i64, receive: i64, send: i64) -> Self {
         Self {
             input,
             output,
@@ -675,18 +685,24 @@ impl PgTypeRoutineOids {
         self.modifier_output = output;
         self
     }
+
+    /// Array I/O and statistics use the array handlers. Element modifiers apply to arrays of non-domain elements.
+    pub const fn for_array(element: Option<Self>) -> Self {
+        let mut routines = Self::new(750, 751, 2400, 2401);
+        routines.analyze = 3816;
+        if let Some(element) = element {
+            routines = routines.with_modifier(element.modifier_input, element.modifier_output);
+        }
+        routines
+    }
 }
 
 pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
     if let ColumnType::Array(element) = ty {
-        let mut routines = PgTypeRoutineOids::new(750, 751, 2400, 2401);
-        routines.analyze = 3816;
-        if !matches!(element.as_ref(), ColumnType::Domain { .. }) {
-            let element_routines = pg_type_routine_oids(element);
-            routines.modifier_input = element_routines.modifier_input;
-            routines.modifier_output = element_routines.modifier_output;
-        }
-        return routines;
+        return PgTypeRoutineOids::for_array(
+            (!matches!(element.as_ref(), ColumnType::Domain { .. }))
+                .then(|| pg_type_routine_oids(element)),
+        );
     }
     if let ColumnType::Domain { base, .. } = ty {
         let base = pg_type_routine_oids(base);
@@ -726,7 +742,10 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
-        ColumnType::TsVector => PgTypeRoutineOids::new(3610, 3611, 3639, 3638),
+        ColumnType::TsVector => PgTypeRoutineOids {
+            analyze: 3688,
+            ..PgTypeRoutineOids::new(3610, 3611, 3639, 3638)
+        },
         ColumnType::PgNodeTree => PgTypeRoutineOids::new(195, 196, 197, 198),
         ColumnType::Real => PgTypeRoutineOids::new(200, 201, 2424, 2425),
         ColumnType::DoublePrecision => PgTypeRoutineOids::new(214, 215, 2426, 2427),

@@ -9,74 +9,20 @@
 use super::{schema_oid, PgTypeCatalogMetadata, PgTypeRoutineOids};
 
 pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>> {
-    [
+    let handlers = [
+        (269, "table_am_handler", 267, 268),
+        (325, "index_am_handler", 326, 327),
+        (2279, "trigger", 2300, 2301),
+        (3838, "event_trigger", 3594, 3595),
+        (3115, "fdw_handler", 3116, 3117),
+    ]
+    .into_iter()
+    .map(|(oid, name, input, output)| {
         (
-            269,
-            "table_am_handler",
-            4,
-            true,
-            "p",
-            "P",
-            0,
-            0,
-            267,
-            268,
-            0,
-            0,
-            "i",
-            "p",
-        ),
-        (
-            325,
-            "index_am_handler",
-            4,
-            true,
-            "p",
-            "P",
-            0,
-            0,
-            326,
-            327,
-            0,
-            0,
-            "i",
-            "p",
-        ),
-        (
-            2279, "trigger", 4, true, "p", "P", 0, 0, 2300, 2301, 0, 0, "i", "p",
-        ),
-        (
-            3838,
-            "event_trigger",
-            4,
-            true,
-            "p",
-            "P",
-            0,
-            0,
-            3594,
-            3595,
-            0,
-            0,
-            "i",
-            "p",
-        ),
-        (
-            3115,
-            "fdw_handler",
-            4,
-            true,
-            "p",
-            "P",
-            0,
-            0,
-            3116,
-            3117,
-            0,
-            0,
-            "i",
-            "p",
-        ),
+            oid, name, 4, true, "p", "P", 0, 0, input, output, 0, 0, "i", "p",
+        )
+    });
+    let internal_types = [
         (
             2275, "cstring", -2, false, "p", "P", 0, 1263, 2292, 2293, 2500, 2501, "c", "p",
         ),
@@ -86,9 +32,8 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
         (
             1263, "_cstring", -1, false, "b", "A", 2275, 0, 750, 751, 2400, 2401, "i", "x",
         ),
-    ]
-    .into_iter()
-    .map(
+    ];
+    handlers.chain(internal_types).map(
         |(
             oid,
             name,
@@ -114,6 +59,7 @@ pub(super) fn metadata() -> impl Iterator<Item = PgTypeCatalogMetadata<'static>>
                 kind,
                 category,
                 preferred: false,
+                delimiter: ",",
                 relation_oid: 0,
                 subscript: if element_oid == 0 { 0 } else { 6179 },
                 element_oid,
