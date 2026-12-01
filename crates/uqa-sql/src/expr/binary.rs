@@ -116,7 +116,7 @@ pub(super) fn eval_binary(
         |index| {
             let scalar = crate::plan::ExpressionPlan::lower([lhs, rhs][index].clone()).scalar;
             ctx.with_type_schema(|schema| {
-                crate::type_resolution::scalar_range_arithmetic_type_oid(
+                crate::type_resolution::scalar_operand_type_with_engine_and_control(
                     &scalar, schema, ctx.params, ctx.engine, &control,
                 )
             })
@@ -346,7 +346,7 @@ pub fn eval_typed_binary_values_with_engine(
     integer_width: Option<IntegerWidth>,
     engine: Option<&dyn super::EngineHook>,
     control: &ProductionControl<'_>,
-    operand_type: impl FnMut(usize) -> Result<Option<u32>>,
+    operand_type: impl FnMut(usize) -> Result<Option<Produced<crate::ColumnType>>>,
 ) -> Result<Produced<Value>> {
     if matches!(l, Value::Datum(_) | Value::Str(_)) && matches!(r, Value::Datum(_) | Value::Str(_))
     {

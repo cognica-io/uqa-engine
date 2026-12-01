@@ -26,21 +26,6 @@ pub use operand::{
     scalar_negation_source_with_control, scalar_operand_is_real_with_control, ScalarNegationSource,
 };
 
-/// Identify the range type of an arithmetic operand whose carrier no longer retains its SQL type.
-pub fn scalar_range_arithmetic_type_oid(
-    expression: &ScalarExpr,
-    schema: &dyn ScalarTypeSchema,
-    params: &[SQLParam],
-    engine: Option<&dyn crate::expr::EngineHook>,
-    control: &ProductionControl<'_>,
-) -> Result<Option<u32>, SQLError> {
-    Ok(
-        scalar_operand_type_with_engine_and_control(expression, schema, params, engine, control)?
-            .as_deref()
-            .and_then(crate::expr::range_arithmetic_type_oid),
-    )
-}
-
 /// Retain a ROW field's analyzed SQL identity before its scalar carrier erases widths and typed NULLs. Only syntax that `PostgreSQL` leaves unknown receives the unknown OID.
 pub fn scalar_record_field_type_with_control(
     expression: &ScalarExpr,

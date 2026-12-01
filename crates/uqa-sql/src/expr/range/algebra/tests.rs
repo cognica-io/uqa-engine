@@ -17,7 +17,6 @@ fn operator_results_and_diagnostics_match_postgresql() {
         let [ty, left, right, union, difference, intersection]: [&str; 6] =
             row.split('\t').collect::<Vec<_>>().try_into().unwrap();
         let ty = ColumnType::from_sql_name(ty).unwrap();
-        let oid = super::super::range_arithmetic_type_oid(&ty).unwrap();
         let left = Value::Str(left.to_owned());
         let right = Value::Str(right.to_owned());
         for (op, expected) in [
@@ -35,7 +34,7 @@ fn operator_results_and_diagnostics_match_postgresql() {
                 None,
                 None,
                 &control,
-                |_| Ok(Some(oid)),
+                |_| Ok(Some(ty.clone_with_control(&control)?)),
             );
             match result {
                 Ok(value) => assert_eq!(*value, Value::Str(expected.to_owned()), "{row} {op:?}"),
@@ -54,6 +53,7 @@ fn operator_results_and_diagnostics_match_postgresql() {
 fn multirange_difference_releases_denied_and_cancelled_outputs() {
     let left = Value::Str("{(,)}".into());
     let right = Value::Str("{[1,2),[3,4),[5,6)}".into());
+    let ty = ColumnType::Multirange(crate::ast::RangeSubtype::Integer);
     let run = |limit, cancelled| {
         let budget = MemoryBudget::new(limit);
         let cancel = CancellationToken::new();
@@ -69,7 +69,7 @@ fn multirange_difference_releases_denied_and_cancelled_outputs() {
             None,
             None,
             &control,
-            |_| Ok(Some(4451)),
+            |_| Ok(Some(ty.clone_with_control(&control)?)),
         );
         let state = result
             .as_ref()

@@ -33,7 +33,7 @@ pub(in crate::expr) fn eval_range_arithmetic(
     right: &Value,
     engine: Option<&dyn EngineHook>,
     control: &ProductionControl<'_>,
-    mut operand_type: impl FnMut(usize) -> Result<Option<u32>>,
+    mut operand_type: impl FnMut(usize) -> Result<Option<Produced<ColumnType>>>,
 ) -> Result<Option<Produced<Value>>> {
     let Some(op) = RangeArithmetic::for_operator(op) else {
         return Ok(None);
@@ -51,7 +51,10 @@ pub(in crate::expr) fn eval_range_arithmetic(
         };
         let oid = match physical {
             Some(oid) => oid,
-            None => match operand_type(index)? {
+            None => match operand_type(index)?
+                .as_deref()
+                .and_then(range_arithmetic_type_oid)
+            {
                 Some(oid) => oid,
                 None => continue,
             },

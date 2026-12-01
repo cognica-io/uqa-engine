@@ -131,6 +131,22 @@ fn type_observation<'a>(
     }
 }
 
+fn operand_type(
+    expression: &ScalarExpr,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<uqa_sql::ColumnType>>, SQLError> {
+    context.with_type_schema(|schema| {
+        uqa_sql::type_resolution::scalar_operand_type_with_engine_and_control(
+            expression,
+            schema,
+            context.params(),
+            context.function_hook(),
+            control,
+        )
+    })
+}
+
 fn row_field_type(
     item: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
@@ -282,17 +298,7 @@ fn binary_values(
         integer_width,
         context.function_hook(),
         control,
-        |index| {
-            context.with_type_schema(|schema| {
-                uqa_sql::type_resolution::scalar_range_arithmetic_type_oid(
-                    [lhs, rhs][index],
-                    schema,
-                    context.params(),
-                    context.function_hook(),
-                    control,
-                )
-            })
-        },
+        |index| operand_type([lhs, rhs][index], context, control),
     )
 }
 
@@ -687,15 +693,7 @@ pub(super) fn in_subquery(
         let Some(output) = output else {
             return Ok(false);
         };
-        let input = context.with_type_schema(|schema| {
-            uqa_sql::type_resolution::scalar_operand_type_with_engine_and_control(
-                expr,
-                schema,
-                context.params(),
-                context.function_hook(),
-                control,
-            )
-        })?;
+        let input = operand_type(expr, context, control)?;
         Ok(input.as_ref().is_some_and(|input| {
             uqa_sql::type_resolution::equality_types_share_hash_key(input, output)
         }))
