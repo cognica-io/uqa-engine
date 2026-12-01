@@ -28,6 +28,7 @@ use crate::{
             BoundSchemaSecurity,
         },
         shell_type::StoredShellType,
+        transforms::{Transform, TransformKey},
     },
     SQLError,
 };
@@ -54,6 +55,7 @@ pub(super) enum Entries<'a> {
     Database(Option<&'a BoundDatabaseSecurity>),
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
     DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
+    Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
     SystemRelations(CapturedDefinitionIter<'a, RelationIdentity, SystemRelationSecurity>),
     Composites(CapturedDefinitionIter<'a, String, StoredComposite>),
     Ranges(CapturedDefinitionIter<'a, String, StoredRange>),
@@ -375,6 +377,7 @@ impl<'a> CatalogImageReader<'a> {
                 }
             }
             Entries::FunctionBinding(_)
+            | Entries::Transforms(_)
             | Entries::Composites(_)
             | Entries::Ranges(_)
             | Entries::Enums(_)

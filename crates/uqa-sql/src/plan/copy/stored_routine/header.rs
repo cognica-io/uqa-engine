@@ -42,6 +42,12 @@ impl Item for (String, String) {
     }
 }
 
+impl Item for u32 {
+    fn start(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        self.copy_syntax(copying)
+    }
+}
+
 impl Item for RoutineAclEntry {
     fn start(&self, copying: &mut Copying<'_>) -> Result<Self> {
         self.copy_syntax(copying)
@@ -146,6 +152,7 @@ enum List {
     Clauses,
     InvalidParallel,
     Transforms,
+    BoundTransformTypes,
     Grants,
     Complete,
 }
@@ -192,6 +199,9 @@ impl Header {
                 List::Transforms
                     if self.position == source.attribute_clauses.transform_types.len() =>
                 {
+                    List::BoundTransformTypes
+                }
+                List::BoundTransformTypes if self.position == source.transform_type_oids.len() => {
                     List::Grants
                 }
                 List::Grants
@@ -253,6 +263,12 @@ impl Header {
                 List::Transforms => advance(
                     &source.attribute_clauses.transform_types,
                     &mut output.attribute_clauses.transform_types,
+                    i,
+                    copying,
+                )?,
+                List::BoundTransformTypes => advance(
+                    &source.transform_type_oids,
+                    &mut output.transform_type_oids,
                     i,
                     copying,
                 )?,

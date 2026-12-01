@@ -150,7 +150,29 @@ macro_rules! routine_input {
                     }
                     identities.oid(oid)?;
                 }
-                let bound = $read!(self.flag())?;
+                let bound = match $read!(self.binary.array::<1>())?[0] {
+                    0 => false,
+                    1 => true,
+                    2 => {
+                        let count = $read!(self.binary.count())?;
+                        if count == 0 {
+                            return Err(invalid("empty routine transform list"));
+                        }
+                        let mut oids = BudgetedVec::new(self.binary.memory);
+                        oids.reserve(count)?;
+                        for _ in 0..count {
+                            $read!(self.checkpoint())?;
+                            let oid = u32::from_le_bytes($read!(self.binary.array::<4>())?);
+                            if oid == 0 { return Err(invalid("zero routine transform type OID")); }
+                            oids.push(oid)?;
+                        }
+                        let (oids, lease) = oids.into_parts();
+                        image.value.def.transform_type_oids = oids;
+                        image.definition.memory.absorb(lease);
+                        $read!(self.flag())?
+                    }
+                    _ => return Err(invalid("routine body tag")),
+                };
                 if bound != matches!(image.value.def.body, FunctionBody::Statements(_)) {
                     return Err(invalid("routine source and bound body form"));
                 }

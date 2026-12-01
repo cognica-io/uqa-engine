@@ -10,6 +10,27 @@ mod array_literals;
 mod node_tree;
 
 #[test]
+fn long_text_and_fixed_character_name_inputs_only_retain_their_utf8_prefix() {
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    let budget = MemoryBudget::new(4096);
+    let cancel = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &cancel, &cancel);
+    let raw = format!("{}한{}", "x".repeat(62), "z".repeat(65_536));
+    let fixed = format!("a{}b", " ".repeat(65_536));
+    for (input, expected) in [
+        (Value::Str(raw), "x".repeat(62)),
+        (Value::FixedChar(fixed), "a".to_owned()),
+    ] {
+        let output = cast_value_from_with_control(&input, "name", None, &control).unwrap();
+        assert_eq!(*output, Value::Str(expected));
+        assert_eq!(budget.used(), output.reserved_bytes());
+        drop(output);
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
 fn array_literal_rejects_postgresql_unrepresentable_upper_bound() {
     let error = parse_pg_array_literal("[2147483647:2147483647]={1}").unwrap_err();
     assert_eq!(error.sqlstate(), Some("54000"));

@@ -59,6 +59,9 @@ impl crate::ast::CreateFunction {
             config: copying.field("config", |child| header.copy(&self.config, child))?,
             config_actions: header_field!(config_actions, WhenSelected),
             attribute_clauses: header_field!(attribute_clauses, WhenSelected),
+            transform_type_oids: copying.field("transform_type_oids", |child| {
+                header.copy(&self.transform_type_oids, child)
+            })?,
             execute_acl: copying.field("execute_acl", |child| {
                 self.execute_acl
                     .as_ref()
@@ -136,3 +139,9 @@ native_enum!(crate::ast::RoutineDefaultType {
 });
 
 syntax_enum!(crate::ast::SQLBodyForm { Return, Atomic });
+
+syntax_struct!(crate::ast::RoutineTarget {
+    name,
+    arg_types,
+    arg_type_references
+});

@@ -8,7 +8,7 @@
 
 use super::RoutinePrivilegeContext;
 use crate::catalog::projection::user_routine_catalog_oid;
-use std::sync::Arc;
+use crate::routines::targets::{RoutineTarget as RoutineGrantTarget, RoutineTargets};
 use uqa_sql::{
     ast::GrantRoutineStmt,
     catalog::roles::resolve_role_specification,
@@ -16,11 +16,6 @@ use uqa_sql::{
     SQLError,
 };
 
-#[derive(Clone)]
-pub(super) enum RoutineGrantTarget {
-    User(uqa_sql::routines::SQLRoutine),
-    Builtin(crate::catalog::projection::BuiltinRoutineIdentity),
-}
 pub(super) type RoutineGrantTargets = Vec<RoutineGrantTarget>;
 
 pub(super) fn bind(
@@ -39,40 +34,14 @@ pub(super) fn bind(
         ));
     }
     let snapshot = context.catalog.registry.routine_snapshot();
-    let mut targets = Vec::new();
-    let mut identities = Vec::new();
-    for (name, overloads) in &snapshot {
-        for routine in overloads {
-            let oid = u32::try_from(user_routine_catalog_oid(routine)?)
-                .map_err(|error| SQLError::Internal(error.to_string()))?;
-            let relation =
-                uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
-            let argument_types = uqa_sql::routines::routine_signature_types(&routine.def)
-                .iter()
-                .map(|ty| {
-                    crate::catalog::projection::catalog_routine_type_oid(&context.snapshot, ty)
-                })
-                .collect();
-            identities.push(grants::targets::RoutinePrivilegeIdentity {
-                oid,
-                relation,
-                argument_types,
-                kind: if routine.def.is_procedure { 'p' } else { 'f' },
-            });
-            targets.push(RoutineGrantTarget::User(Arc::clone(routine)));
-        }
-    }
-    for routine in crate::catalog::projection::builtin_routine_identities() {
-        identities.push(grants::targets::RoutinePrivilegeIdentity {
-            oid: routine.oid,
-            relation: uqa_core::RelationIdentity::new("pg_catalog", routine.name),
-            argument_types: routine.argument_types.to_vec(),
-            kind: routine.kind,
-        });
-        targets.push(RoutineGrantTarget::Builtin(routine));
-    }
+    let available = RoutineTargets::collect(&snapshot, &context.snapshot)?;
     let selected = if let Some(schemas) = &stmt.schemas {
-        grants::targets::in_schemas(context.catalog.names, &identities, schemas, stmt.kind)?
+        grants::targets::in_schemas(
+            context.catalog.names,
+            &available.identities,
+            schemas,
+            stmt.kind,
+        )?
     } else {
         stmt.items
             .iter()
@@ -83,22 +52,10 @@ pub(super) fn bind(
                     &[],
                     "GRANT routine",
                 )?;
-                let oids = types.as_ref().map(|types| {
-                    types
-                        .iter()
-                        .map(|ty| {
-                            crate::catalog::projection::catalog_routine_type_oid(
-                                &context.snapshot,
-                                ty,
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                });
-                grants::targets::named(
+                available.named(
+                    &context.snapshot,
                     context.catalog.names,
-                    &identities,
                     &item.name,
-                    oids.as_deref(),
                     types.as_deref(),
                     stmt.kind,
                 )
@@ -107,7 +64,7 @@ pub(super) fn bind(
     };
     Ok(selected
         .into_iter()
-        .map(|index| targets[index].clone())
+        .map(|index| available.targets[index].clone())
         .collect())
 }
 

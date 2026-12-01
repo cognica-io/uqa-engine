@@ -93,6 +93,8 @@ impl CommandPlan {
             | Self::CreateShellType(_)
             | Self::CreateEnum(_)
             | Self::CreateRange(_)
+            | Self::CreateTransform(_)
+            | Self::DropTransform(_)
             | Self::CreateCompositeType(_)
             | Self::AlterEnum(_)
             | Self::AlterTypeObject(_)

@@ -12,7 +12,7 @@ use uqa_core::{
     ValueRetentionError,
 };
 
-const IDENTIFIER_MAX_BYTES: usize = 63;
+use crate::catalog::name::MAX_BYTES as IDENTIFIER_MAX_BYTES;
 
 /// Parse the dotted identifier strings consumed by `PostgreSQL`'s `reg*` input functions. This follows `SplitIdentifierString`: surrounding component whitespace is ignored, quoted components collapse doubled quotes without case folding, unquoted components extend to a dot or whitespace and use ASCII case folding, and every component is clipped to `PostgreSQL`'s 63-byte identifier limit.
 #[must_use]

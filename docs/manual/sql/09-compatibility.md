@@ -146,6 +146,12 @@ The virtual catalogs expose engine metadata needed by supported clients and test
 
 `pg_amop` lists each family's operators by operand types, strategy number and purpose. Join `amopopr` to `pg_operator.oid` for the operator name, operand and result types, commutator, negator and implementation routine. `pg_amproc` lists support functions by family, operand types and support number. For example, B-tree support function 1 compares two keys. Its `amproc` value and the `oprcode`, `oprrest` and `oprjoin` values in `pg_operator` reference `pg_proc` rows when nonzero. Join operand and result type OIDs to `pg_type.oid`. For an operator class, use `COALESCE(NULLIF(opckeytype, 0::oid), opcintype)` for the stored key type. B-tree `int4_ops` stores its input type, while `name_ops` specifies `cstring`.
 
+`pg_cast` lists built-in casts and the explicit cast created with each user-defined range. Join `castsource` and `casttarget` to `pg_type.oid` for the source and target types. The catalog's six column definitions are available in `pg_attribute` under `attrelid = 'pg_catalog.pg_cast'::regclass`. Its composite row type and array type are available in `pg_type`.
+
+`pg_conversion` lists the 128 default PostgreSQL 18.4 encoding conversions. Use `pg_encoding_to_char(conforencoding)` and `pg_encoding_to_char(contoencoding)` to read the source and destination encoding names. Join `conproc` to `pg_proc.oid` to find the conversion routine, library and symbol. For the reverse lookup, `pg_char_to_encoding('UTF-8')` returns `6` and an unrecognized name returns `-1`.
+
+`pg_transform` has one row per registered combination of SQL type and procedural language. Join `trftype` to `pg_type.oid` and `trflang` to `pg_language.oid`. The `trffromsql` and `trftosql` columns identify support functions in `pg_proc`. A zero OID means that direction has no function. A fresh database has an empty transform catalog.
+
 ```sql
 SELECT c.relname, am.amname
 FROM pg_catalog.pg_class AS c

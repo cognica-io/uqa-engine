@@ -23,12 +23,7 @@ pub(in crate::compiler) fn compile_acl_role_specification(
     }
 }
 
-pub(in crate::compiler) struct CompiledRoutineTarget {
-    pub(in crate::compiler) name: String,
-    pub(in crate::compiler) arg_types: Option<Vec<String>>,
-    pub(in crate::compiler) arg_type_references:
-        Vec<Option<crate::ast::RoutineColumnTypeReference>>,
-}
+pub(in crate::compiler) use crate::ast::RoutineTarget as CompiledRoutineTarget;
 
 pub(in crate::compiler) fn compile_object_with_args(
     object: &pg_query::protobuf::ObjectWithArgs,

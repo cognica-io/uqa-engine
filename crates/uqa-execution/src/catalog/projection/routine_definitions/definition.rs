@@ -46,6 +46,7 @@ struct Attributes<'a> {
     support: i64,
     config: &'a [(String, String)],
     source: Option<&'a str>,
+    library: Option<&'a str>,
 }
 
 fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
@@ -89,6 +90,7 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
                     FunctionBody::Source(source) => Some(source),
                     FunctionBody::Statements(_) => None,
                 },
+                library: None,
             }
         }
         Routine::Builtin(entry) => Attributes {
@@ -108,6 +110,7 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
             support: entry.support_oid(),
             config: &[],
             source: Some(entry.source),
+            library: entry.library(),
         },
     })
 }
@@ -173,11 +176,12 @@ fn definition(context: &CatalogContext<'_>, routine: &Routine) -> Result<String,
     }
     match routine_sqlbody(context, routine)? {
         Value::Str(body) => output.push_str(&body),
-        Value::Null => output.push_str(&definition_output::source_clause(
+        Value::Null => output.push_str(&definition_output::source_clause_with_library(
             attributes.source.ok_or_else(|| {
                 SQLError::Internal("routine definition has no stored body".into())
             })?,
             attributes.kind == "p",
+            attributes.library,
         )),
         _ => {
             return Err(SQLError::Internal(

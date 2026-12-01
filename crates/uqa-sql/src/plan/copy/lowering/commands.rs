@@ -225,6 +225,12 @@ impl Copying<'_> {
             Statement::CreateRange(value) => CommandPlan::CreateRange(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::CreateTransform(value) => CommandPlan::CreateTransform(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
+            Statement::DropTransform(value) => CommandPlan::DropTransform(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::CreateEnum(value) => {
                 CommandPlan::CreateEnum(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

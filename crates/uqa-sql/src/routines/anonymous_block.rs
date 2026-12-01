@@ -57,6 +57,7 @@ pub fn compile_do_block(
         config: Vec::new(),
         config_actions: Vec::new(),
         attribute_clauses: crate::ast::RoutineAttributeClauses::default(),
+        transform_type_oids: Vec::new(),
         execute_acl: None,
     };
     Ok((def, parsed))

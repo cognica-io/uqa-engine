@@ -117,6 +117,8 @@ pub fn forbidden_command(
         | CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
         | CommandPlan::CreateRange(_)
+        | CommandPlan::CreateTransform(_)
+        | CommandPlan::DropTransform(_)
         | CommandPlan::CreateCompositeType(_)
         | CommandPlan::AlterEnum(_)
         | CommandPlan::AlterTypeObject(_)

@@ -8,9 +8,6 @@
 
 use super::units::is_c_space;
 
-/// The longest identifier, `NAMEDATALEN - 1` bytes.
-const MAX_IDENTIFIER_BYTES: usize = 63;
-
 /// Split `text` into identifiers separated by `separator`: a double-quoted name keeps its case and collapses doubled quotes, an unquoted name runs to the separator or white space and is downcased, and every name is truncated to the length of an identifier. An empty or blank text is an empty list; `None` for invalid list syntax.
 pub fn split_identifier_list(text: &str, separator: u8) -> Option<Vec<String>> {
     let bytes = text.as_bytes();
@@ -20,7 +17,7 @@ pub fn split_identifier_list(text: &str, separator: u8) -> Option<Vec<String>> {
         return Some(names);
     }
     loop {
-        let name = if bytes.get(index) == Some(&b'"') {
+        let mut name = if bytes.get(index) == Some(&b'"') {
             let mut name = Vec::new();
             index += 1;
             loop {
@@ -54,7 +51,8 @@ pub fn split_identifier_list(text: &str, separator: u8) -> Option<Vec<String>> {
             None => true,
             Some(_) => return None,
         };
-        names.push(truncate(name));
+        name.truncate(crate::catalog::name::prefix(&name, 0).len());
+        names.push(name);
         if done {
             return Some(names);
         }
@@ -66,17 +64,6 @@ fn skip_space(bytes: &[u8], mut index: usize) -> usize {
         index += 1;
     }
     index
-}
-
-fn truncate(mut name: String) -> String {
-    if name.len() > MAX_IDENTIFIER_BYTES {
-        let mut end = MAX_IDENTIFIER_BYTES;
-        while !name.is_char_boundary(end) {
-            end -= 1;
-        }
-        name.truncate(end);
-    }
-    name
 }
 
 #[cfg(test)]

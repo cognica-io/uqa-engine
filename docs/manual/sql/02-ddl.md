@@ -334,6 +334,12 @@ WHERE attrelid = 'tickets'::regclass AND attname = 'state';
 SELECT pg_get_viewdef('open_tickets'::regclass) AS definition;
 ```
 
+## Language transforms
+
+`CREATE TRANSFORM FOR type LANGUAGE language` registers one or both conversion directions. `FROM SQL WITH FUNCTION function(internal)` requires a function returning `internal`. `TO SQL WITH FUNCTION function(internal)` requires a function returning the SQL type. Each function must be a stable or immutable scalar function. The issuing role must own the type and support functions and have the corresponding type usage and function execution privileges.
+
+`CREATE OR REPLACE TRANSFORM` keeps the transform OID and replaces its set of directions. `DROP TRANSFORM [IF EXISTS] FOR type LANGUAGE language` removes the registration. Routines that declare `TRANSFORM FOR TYPE` depend on that registration. `RESTRICT` protects those routines and `CASCADE` drops them. The routine's `pg_proc.protrftypes` array records the declared type OIDs in order, including repetitions.
+
 ## Relation row type catalogs
 
 Tables, inherited and partitioned tables, views, materialized views and foreign tables expose their automatically created row type through `pg_class.reltype = pg_type.oid`. Its `typtype` is `c`, `typrelid` identifies the relation and `typarray` identifies the generated array type. The array's `typelem` points back to the row type. Row types use PostgreSQL's record input/output metadata; arrays use its array metadata. Sequences and indexes do not own row types.

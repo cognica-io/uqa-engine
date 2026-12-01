@@ -109,12 +109,18 @@ pub(super) fn compile_transform_types(
                     "{keyword}: TRANSFORM expects type names"
                 )));
             };
-            Ok(RoutineTransformType {
-                type_name: super::compile_function_type_name(type_name)?.name,
-                written: written_type_name(type_name)?,
-            })
+            compile_transform_type(type_name)
         })
         .collect()
+}
+
+pub(in crate::compiler) fn compile_transform_type(
+    type_name: &TypeName,
+) -> Result<RoutineTransformType> {
+    Ok(RoutineTransformType {
+        type_name: super::compile_function_type_name(type_name)?.name,
+        written: written_type_name(type_name)?,
+    })
 }
 
 /// A type as `TypeNameToString` spells it in messages: its names as written joined by dots, `%TYPE` for a column's type, and `[]` once for any array bounds.

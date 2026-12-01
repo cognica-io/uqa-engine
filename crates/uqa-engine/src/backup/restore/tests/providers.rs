@@ -29,10 +29,18 @@ pub(super) fn capture_provider(
     provider: &dyn PersistentStorageProvider,
     repository: &LocalRepository,
 ) -> BackupRoot {
+    capture_provider_since(provider, repository, None)
+}
+
+pub(super) fn capture_provider_since(
+    provider: &dyn PersistentStorageProvider,
+    repository: &LocalRepository,
+    parent: Option<BackupId>,
+) -> BackupRoot {
     let control = StorageReadControl::with_limit(32 << 20);
     let image = provider.capture_backup_image(&control).unwrap();
     let mut job = repository
-        .begin_image_backup(image, None, 32 << 20, 16 << 20, &control)
+        .begin_image_backup(image, parent, 32 << 20, 16 << 20, &control)
         .unwrap();
     while job.advance(8, 4096).unwrap() == BackupCaptureStep::Pending {}
     let root = job.publish().unwrap();

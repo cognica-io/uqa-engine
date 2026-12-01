@@ -13,6 +13,65 @@ use uqa_sql::{
     routines::{RoutineBody, SQLUserFunction},
 };
 
+#[test]
+fn routine_rows_preserve_postgresql_transform_arrays_and_null_on_replacement() {
+    let reference: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/pg18/registered_transform_catalog_rows.json"
+    )))
+    .unwrap();
+    let mut snapshot = empty_catalog().snapshot().clone();
+    let services = crate::catalog::test_support::CatalogServices::default();
+    let cache = crate::catalog::cache::RegtypeOutputCache::default();
+    let Statement::CreateFunction(mut definition) = uqa_sql::compile(
+        "CREATE FUNCTION public.transform_caller(jsonb) RETURNS jsonb LANGUAGE sql AS 'SELECT $1'",
+    )
+    .unwrap()
+    .remove(0) else {
+        panic!("routine declaration");
+    };
+    definition.catalog_oid = Some(20_005);
+    definition.owner = Some(RoleIdentity::BOOTSTRAP);
+    for (types, state) in [(vec![3802, 3802, 3802], "registered"), (vec![], "replaced")] {
+        definition.transform_type_oids = types;
+        uqa_core::memory::RetainedValue::make_mut(&mut snapshot.definitions.sql_user_functions)
+            .insert(
+                definition.name.clone(),
+                vec![SQLUserFunction::new((*definition).clone(), RoutineBody::Source).shared()],
+            )
+            .unwrap();
+        let view = CatalogReadView::new(snapshot.clone());
+        let row = build_requested_pg_proc(
+            &services.context(&view, &cache),
+            &view,
+            &crate::catalog::projection::CatalogRequest::default(),
+        )
+        .unwrap()
+        .into_iter()
+        .find(|row| row["oid"] == Value::Int(20_005))
+        .unwrap();
+        let expected = &reference["routine_caller"][state]["transform_types"];
+        match &row["protrftypes"] {
+            Value::Array(array) => {
+                let elements = array
+                    .elements()
+                    .iter()
+                    .map(|v| {
+                        let Value::Int(oid) = v else {
+                            panic!("transform type OID");
+                        };
+                        oid.to_string()
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                assert_eq!(format!("{{{elements}}}"), expected.as_str().unwrap());
+            }
+            Value::Null => assert!(expected.is_null()),
+            other => panic!("unexpected pg_proc.protrftypes {other:?}"),
+        }
+    }
+}
+
 fn reference(id: &str) -> serde_json::Value {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),

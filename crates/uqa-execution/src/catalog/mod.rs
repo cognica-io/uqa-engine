@@ -29,6 +29,7 @@ pub mod shell_type;
 pub mod table_capture;
 pub mod table_image;
 pub(crate) mod text_records;
+pub mod transforms;
 pub mod tuples;
 pub mod type_identity_restoration;
 pub(crate) mod type_records;
@@ -180,6 +181,7 @@ pub struct CatalogDefinitionSnapshot {
     pub catalog_indexes: RetainedValue<crate::catalog::index::registry::CatalogIndexes>,
     pub database_security: RetainedValue<uqa_sql::catalog::security::database::DatabaseAuthority>,
     pub default_acls: RetainedValue<uqa_sql::catalog::security::default_acl::DefaultAcls>,
+    pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub schemas: RetainedValue<SchemaRegistry>,
     pub sequences: RetainedValue<sequence::registry::SequenceCatalog>,
     /// The OIDs graphs and their labels recorded when they were created, by graph name.

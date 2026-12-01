@@ -61,6 +61,14 @@ pub(crate) async fn routine_returns_trigger_with_work(
 }
 
 pub trait RoutineTypeCatalog {
+    /// The registered transform for this type in this language, if present in the current catalog.
+    fn transform_oid(
+        &self,
+        _key: crate::catalog::transforms::TransformKey,
+    ) -> Option<std::num::NonZeroU32> {
+        None
+    }
+
     /// Whether this particular domain currently enforces a CHECK or NOT NULL. A catalog without a constraint view leaves its coercions executable.
     fn domain_has_constraints_with_control(
         &self,

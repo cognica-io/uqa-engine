@@ -72,6 +72,7 @@ impl CatalogDependencies {
             shared: Vec::new(),
         };
         builder.record_types()?;
+        builder.record_transforms();
         builder.record_bundled_extensions();
         builder.record_relations()?;
         builder.record_foreign()?;

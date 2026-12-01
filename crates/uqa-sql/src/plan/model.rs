@@ -888,6 +888,8 @@ pub enum CommandPlan {
     },
     /// An empty prepared input, with neither rows nor a command completion tag.
     Empty,
+    CreateTransform(crate::ast::CreateTransform),
+    DropTransform(crate::ast::DropTransform),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

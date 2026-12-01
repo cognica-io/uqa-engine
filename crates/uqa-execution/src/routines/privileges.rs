@@ -7,6 +7,7 @@
 //! Apply owner and EXECUTE privilege changes through retained role and registry state.
 
 use super::catalog::{RoutineMutationContext, RoutineRegistryWrite};
+use super::targets::RoutineTarget;
 use crate::{
     catalog::security::roles::{
         dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
@@ -82,7 +83,7 @@ pub fn grant_sql_routine(
     }
     if targets
         .iter()
-        .any(|target| matches!(target, targets::RoutineGrantTarget::User(_)))
+        .any(|target| matches!(target, RoutineTarget::User(_)))
     {
         context
             .catalog
@@ -106,7 +107,7 @@ pub fn grant_sql_routine(
     }
     let change = if targets
         .iter()
-        .all(|target| matches!(target, targets::RoutineGrantTarget::Builtin(_)))
+        .all(|target| matches!(target, RoutineTarget::Builtin(_)))
     {
         crate::statement::prepared::invalidation::CatalogRegistryChange::BuiltinRoutinePrivileges
     } else {

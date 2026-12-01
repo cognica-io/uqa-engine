@@ -354,6 +354,8 @@ stored_enum!(Statement {
         args: required,
     },
     Empty,
+    CreateTransform (value),
+    DropTransform (value),
 });
 
 stored_struct!(TransactionCharacteristics {

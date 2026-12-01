@@ -29,6 +29,7 @@ use uqa_sql::catalog::{
         system_relations::SystemRelationSecurities,
     },
     stored_view::ViewDefinitions,
+    transforms::Transforms,
 };
 use uqa_sql::{routines::registry::RoutineRegistry, SQLError};
 use uqa_storage::{catalog::scoring_params::ScoringParameters, StorageBackendError};
@@ -46,6 +47,7 @@ pub(super) enum DefinitionInput {
     Memberships(CatalogImageInput<RoleMemberships>),
     Database(CatalogImageInput<DatabaseAuthority>),
     DefaultAcls(CatalogImageInput<DefaultAcls>),
+    Transforms(CatalogImageInput<Transforms>),
     BuiltinRoutines(CatalogImageInput<BuiltinRoutineSecurities>),
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
     ForeignWrappers(CatalogImageInput<ForeignWrappers>),
@@ -96,6 +98,7 @@ impl DefinitionInput {
             23 => input!(Comments, CommentRegistry),
             24 => Self::Scoring(ScoringParameters::image_input(control, mutations)?),
             25 => input!(DefaultAcls, DefaultAcls),
+            26 => input!(Transforms, Transforms),
             _ => return Err(invalid()),
         })
     }
@@ -144,6 +147,7 @@ impl DefinitionInput {
             Self::Memberships(input) => publish!(input, role_memberships, RoleMemberships),
             Self::Database(input) => publish!(input, database_security, DatabaseAuthority),
             Self::DefaultAcls(input) => publish!(input, default_acls, DefaultAcls),
+            Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::BuiltinRoutines(input) => {
                 publish!(input, builtin_routine_security, BuiltinRoutineSecurities);
             }

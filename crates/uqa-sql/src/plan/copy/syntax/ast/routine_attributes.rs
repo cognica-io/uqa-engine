@@ -36,3 +36,19 @@ syntax_enum!(crate::ast::RoutineBodyError {
 });
 
 syntax_struct!(crate::ast::RoutineTransformType { type_name, written });
+
+syntax_struct!(crate::ast::TransformTarget {
+    data_type,
+    language
+});
+syntax_struct!(crate::ast::CreateTransform {
+    target,
+    replace,
+    from_sql,
+    to_sql
+});
+syntax_struct!(crate::ast::DropTransform {
+    target,
+    if_exists,
+    cascade
+});

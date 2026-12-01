@@ -18,9 +18,9 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 24] = [
-    1213, 1418, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3576, 3600,
-    3601, 3602, 3764, 6100, 6104, 6106, 6237, 6243,
+const EMPTY_CLASSES: [u32; 23] = [
+    1213, 1418, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601,
+    3602, 3764, 6100, 6104, 6106, 6237, 6243,
 ];
 
 pub(super) fn describe(
@@ -63,6 +63,14 @@ pub(super) fn describe(
         EXTENSION_CLASS => (object.object_id == PLPGSQL_EXTENSION)
             .then(|| language_name(PLPGSQL_LANGUAGE).map(|name| format!("extension {name}")))
             .flatten(),
+        uqa_sql::catalog::dependencies::TRANSFORM_CLASS => {
+            let Some(key) = objects.transforms.get(&object.object_id) else {
+                return Ok(None);
+            };
+            type_name(context, objects, key.type_oid.get())?
+                .zip(language_name(key.language_oid.get()))
+                .map(|(ty, language)| format!("transform for {ty} language {language}"))
+        }
         uqa_sql::catalog::dependencies::CAST_CLASS => {
             let types = match objects.member(object.class_id, object.object_id) {
                 Some(MemberObject::RangeCast { source, target }) => Some((*source, *target)),

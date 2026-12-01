@@ -84,7 +84,18 @@ impl Node for SQLRoutine {
 }
 impl Node for SQLUserFunction {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
-        Ok(fields(position, &[&self.def, &self.body]))
+        if self.def.transform_type_oids.is_empty() {
+            return Ok(fields(position, &[&self.def, &self.body]));
+        }
+        Ok(if position == 0 {
+            Some(Part::Node(&self.def))
+        } else {
+            variant(
+                position - 1,
+                2,
+                &[&self.def.transform_type_oids, &self.body],
+            )
+        })
     }
 }
 impl Node for RoutineBody {
@@ -129,6 +140,7 @@ impl Node for CreateFunction {
             config,
             config_actions,
             attribute_clauses,
+            transform_type_oids: _, // The owning routine writes bound transforms with its body.
             execute_acl,
         } = self;
         if position == 0 && (!config_actions.is_empty() || !attribute_clauses.is_empty()) {

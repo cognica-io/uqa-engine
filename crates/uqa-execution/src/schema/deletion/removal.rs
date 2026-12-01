@@ -89,6 +89,9 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
+                CatalogObject::Transform(key) => {
+                    crate::catalog::transforms::remove(context.transforms, *key)?;
+                }
                 CatalogObject::DefaultAcl(key) => {
                     crate::catalog::security::default_acl::remove(context.default_acls, *key)?;
                 }

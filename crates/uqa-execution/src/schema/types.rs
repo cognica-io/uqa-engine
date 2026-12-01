@@ -22,8 +22,8 @@ mod lifecycle;
 mod privileges;
 pub mod relation_arrays;
 
-pub(crate) use lifecycle::lock_named_type;
 pub use lifecycle::{alter_type_object, relocate_type_object};
+pub(crate) use lifecycle::{lock_and_resolve, lock_named_type};
 pub use privileges::grant_type;
 pub(crate) use privileges::remove_role_grants;
 

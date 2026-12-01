@@ -27,6 +27,15 @@ impl DependencyBuilder<'_> {
                 RelationIdentity::from_legacy_name(&definition.name).map_err(SQLError::Internal)?;
             self.record_namespace(address, &identity.schema);
             let mut signature = References::default();
+            for &type_oid in &definition.transform_type_oids {
+                signature.add(
+                    self.catalog
+                        .snapshot()
+                        .definitions
+                        .transforms
+                        .routine_dependency(definition, type_oid)?,
+                );
+            }
             if definition.language.eq_ignore_ascii_case("plpgsql") {
                 signature.add(ObjectAddress::whole(
                     LANGUAGE_CLASS,

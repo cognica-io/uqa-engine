@@ -8,7 +8,7 @@ use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values
 use crate::ast::routines::{
     DropFunctionItem, DropFunctionStmt, FunctionBody, FunctionParam, FunctionParamMode,
     FunctionReturns, FunctionVolatility, RoutineColumnTypeReference, RoutineDefaultType,
-    SQLBodyForm,
+    RoutineTarget, SQLBodyForm,
 };
 
 stored_struct!(DropFunctionItem {
@@ -75,3 +75,9 @@ stored_enum!(RoutineDefaultType {
 });
 
 stored_enum!(SQLBodyForm { Return, Atomic });
+
+stored_struct!(RoutineTarget {
+    name: required,
+    arg_types: optional,
+    arg_type_references: defaulted,
+});

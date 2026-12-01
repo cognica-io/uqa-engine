@@ -231,6 +231,8 @@ declarations! { static LOCAL;
         ],
         "pg_get_partkeydef" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Text)],
         "pg_get_userbyid" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Name)],
+        "pg_char_to_encoding" => &[Signature::new(const { &[ColumnType::Name] }, ColumnType::Integer)],
+        "pg_encoding_to_char" => &[Signature::new(const { &[ColumnType::Integer] }, ColumnType::Name)],
         "pg_backend_pid" => &[Signature::new(&[], ColumnType::Integer)],
         "pg_my_temp_schema" => &[Signature::new(&[], ColumnType::Oid)],
         "pg_is_other_temp_schema" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Boolean)],
