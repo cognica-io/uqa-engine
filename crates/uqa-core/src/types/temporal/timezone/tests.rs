@@ -13,6 +13,106 @@ fn seconds(year: i32, month: u8, day: u8) -> i64 {
 }
 
 #[test]
+fn catalog_names_use_the_same_transitions_as_timestamp_conversion() {
+    let winter = seconds(2025, 1, 15);
+    let summer = seconds(2025, 7, 15);
+    let names: std::collections::BTreeSet<_> = TemporalTimeZone::names().collect();
+    assert_eq!(names.len(), 599);
+    assert_eq!(names.len(), TemporalTimeZone::names().count());
+    for (name, time, offset, abbreviation, daylight) in [
+        ("UTC", winter, 0, "UTC", false),
+        ("Asia/Kathmandu", winter, 20_700, "+0545", false),
+        ("America/New_York", winter, -18_000, "EST", false),
+        ("US/Eastern", summer, -14_400, "EDT", true),
+        ("posixrules", summer, -14_400, "EDT", true),
+    ] {
+        assert!(names.contains(name));
+        let info = TemporalTimeZone::info_at(name, time).unwrap();
+        assert_eq!(
+            (info.utc_offset_seconds, info.abbreviation, info.is_dst),
+            (offset, abbreviation, daylight)
+        );
+        assert_eq!(
+            TemporalTimeZone::named(name).unwrap().offset_at(time),
+            Some(offset)
+        );
+    }
+}
+
+#[test]
+fn historical_and_configured_abbreviations_match_catalog_rows() {
+    use super::{TimeZoneAbbreviationSet as Set, TimeZoneAbbreviations};
+
+    let instant = seconds(2026, 12, 1);
+    for (zone, set, count, daylight_count) in [
+        ("UTC", Set::Default, 195, 52),
+        ("America/New_York", Set::Default, 198, 54),
+        ("Asia/Kolkata", Set::Default, 197, 52),
+        ("UTC", Set::Australia, 197, 51),
+        ("UTC", Set::India, 195, 52),
+    ] {
+        let definitions = TimeZoneAbbreviations::new(set, zone).unwrap();
+        let rows = definitions.catalog_at(instant).unwrap();
+        assert_eq!(rows.len(), count, "{zone} {set:?}");
+        assert_eq!(
+            rows.iter().filter(|row| row.is_dst).count(),
+            daylight_count,
+            "{zone} {set:?}"
+        );
+        assert!(rows
+            .windows(2)
+            .all(|pair| pair[0].abbreviation < pair[1].abbreviation));
+        for row in rows {
+            let tz = definitions.abbreviation(row.abbreviation).unwrap();
+            assert_eq!(
+                tz.offset_at(instant),
+                Some(row.utc_offset_seconds),
+                "{zone} {set:?} {}",
+                row.abbreviation
+            );
+        }
+    }
+    for (zone, set, name, offset, is_dst) in [
+        ("UTC", Set::Default, "IST", 7200, false),
+        ("UTC", Set::India, "IST", 19800, false),
+        ("Asia/Kolkata", Set::Default, "IST", 19800, false),
+        ("Asia/Kolkata", Set::Australia, "MMT", 19270, false),
+        ("UTC", Set::Australia, "CST", 34200, false),
+        ("America/New_York", Set::Australia, "EST", -18000, false),
+        ("America/New_York", Set::Default, "EPT", -14400, true),
+        ("America/New_York", Set::Default, "LMT", -17762, false),
+        ("UTC", Set::Default, "AKDT", -28800, true),
+        ("UTC", Set::Default, "AMST", 14400, false),
+        ("ABC0DEF,J1/0,J365/25", Set::Default, "DEF", 3600, true),
+    ] {
+        let definitions = TimeZoneAbbreviations::new(set, zone).unwrap();
+        let rows = definitions.catalog_at(instant).unwrap();
+        let row = rows.iter().find(|row| row.abbreviation == name).unwrap();
+        assert_eq!(
+            (row.utc_offset_seconds, row.is_dst),
+            (offset, is_dst),
+            "{zone} {name}"
+        );
+        assert_eq!(
+            definitions.abbreviation(name).unwrap().offset_at(instant),
+            Some(offset)
+        );
+    }
+    let definitions = TimeZoneAbbreviations::new(Set::Default, "XXX7XXX6,M3.2.0,M11.1.0").unwrap();
+    let duplicate = definitions.catalog_at(instant).unwrap();
+    assert_eq!(
+        duplicate
+            .iter()
+            .filter(|row| row.abbreviation == "XXX"
+                && row.utc_offset_seconds == -25200
+                && !row.is_dst)
+            .count(),
+        2
+    );
+    assert!(Set::from_setting("default").is_none());
+}
+
+#[test]
 fn bundled_names_keep_case_aliases_and_exact_punctuation() {
     assert_eq!(
         TemporalTimeZone::canonical_name("aMeRiCa/NeW_YoRk"),

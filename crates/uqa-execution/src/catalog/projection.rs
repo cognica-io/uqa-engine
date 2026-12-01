@@ -165,6 +165,8 @@ fn project_catalog_rows(
             project_pg_metadata_rows(context, catalog, resolution, relation)?
         }
         VirtualRelation::PgSettings => build_pg_settings(session)?,
+        VirtualRelation::PgTimezoneNames => timezones::names()?,
+        VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgDescription => crate::catalog::comments::rows(catalog),
@@ -278,6 +280,7 @@ pub(crate) use builtin_routines::{native_foreign_handlers, BuiltinRoutineCatalog
 pub use regtypes::{catalog_routine_type_oid, catalog_routine_type_oid_with_control};
 mod cursors;
 mod dependencies;
+mod timezones;
 pub(super) use dependencies::DependencyCatalogCache;
 pub use dependencies::{
     pg_describe_object_value, role_dependency_detail, CatalogDependencies, CatalogObject,

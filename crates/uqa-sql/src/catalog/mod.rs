@@ -106,6 +106,8 @@ impl VirtualRelation {
             | Self::PgInitPrivs
             | Self::PgGroup
             | Self::PgStatistic
+            | Self::PgTimezoneNames
+            | Self::PgTimezoneAbbrevs
             | Self::PgStats => {
                 metadata_relations::visit_columns(self, visit);
             }

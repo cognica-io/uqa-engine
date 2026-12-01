@@ -27,7 +27,7 @@ pub fn transaction_clock_micros() -> Option<i64> {
 
 /// The transaction start the special date and time inputs `now`, `today`, `tomorrow` and `yesterday` resolve against, as `GetCurrentTransactionStartTimestamp` supplies it to the input functions; an evaluation outside any statement reads the wall clock.
 #[must_use]
-pub(crate) fn transaction_timestamp_or_clock() -> i64 {
+pub fn transaction_timestamp_or_clock() -> i64 {
     transaction_clock_micros().unwrap_or_else(clock_timestamp_micros)
 }
 

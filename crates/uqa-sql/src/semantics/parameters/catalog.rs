@@ -140,7 +140,7 @@ const fn boolean(boot: bool) -> ParameterKind {
 }
 
 const fn string(boot: &'static str) -> ParameterKind {
-    ParameterKind::String { boot }
+    ParameterKind::String { boot: Some(boot) }
 }
 
 const fn enumerated(boot: u8, options: &'static [EnumOption]) -> ParameterKind {
@@ -464,6 +464,15 @@ static PARAMETERS: &[ParameterDefinition] = &[
         "Sets the time zone for displaying and interpreting time stamps.",
         None,
         ParameterFlags::REPORT,
+    ),
+    define(
+        "timezone_abbreviations",
+        ParameterKind::String { boot: None },
+        ParameterContext::User,
+        LOCALE_AND_FORMATTING,
+        "Selects a file of time zone abbreviations.",
+        None,
+        ParameterFlags::NONE,
     ),
     define(
         "track_io_timing",

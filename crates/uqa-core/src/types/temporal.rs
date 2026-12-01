@@ -28,9 +28,11 @@ pub use date_style::TemporalDateStyle;
 pub use infinite::TemporalInfinity;
 mod calendar;
 pub use calendar::{TemporalDate, TemporalDateTime};
-pub use input::{TemporalDateOrder, TemporalInputError};
+pub use input::{CivilTimeInput, TemporalDateOrder, TemporalInputError};
 pub use interval_style::TemporalIntervalStyle;
-pub use timezone::TemporalTimeZone;
+pub use timezone::{
+    TemporalTimeZone, TimeZoneAbbreviationSet, TimeZoneAbbreviations, TimeZoneInfo,
+};
 
 pub(super) const MICROS_PER_SECOND: i64 = 1_000_000;
 pub(super) const MICROS_PER_DAY: i64 = 86_400 * MICROS_PER_SECOND;

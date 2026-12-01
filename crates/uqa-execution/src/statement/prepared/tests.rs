@@ -113,6 +113,7 @@ fn register(registry: &Registry) -> Result<(), SQLError> {
             date_order: None,
             interval_style: None,
             time_zone: None,
+            abbreviations: None,
             cancellation: &registry.cancellation,
             clock,
         },
