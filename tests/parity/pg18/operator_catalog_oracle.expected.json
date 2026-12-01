@@ -218,9 +218,9 @@
       "id": "method_handlers"
     },
     {
-      "sql": "SELECT c.oid, c.relname, c.relkind, c.relam, c.reltype, c.relnatts, t.typarray, t.typrelid, t.typname FROM pg_class c JOIN pg_type t ON t.oid = c.reltype WHERE c.oid IN (2601,2616,2753) ORDER BY c.oid",
+      "sql": "SELECT c.oid, c.relname, c.relkind, c.relam, c.reltype, c.relnatts, t.typarray, t.typrelid, t.typname FROM pg_class c JOIN pg_type t ON t.oid = c.reltype WHERE c.oid IN (2601,2602,2603,2616,2617,2753) ORDER BY c.oid",
       "command_tags": [
-        "SELECT 3"
+        "SELECT 6"
       ],
       "error": null,
       "results": [
@@ -260,6 +260,28 @@
               "pg_am"
             ],
             [
+              "2602",
+              "pg_amop",
+              "r",
+              "2",
+              "10017",
+              "9",
+              "10016",
+              "2602",
+              "pg_amop"
+            ],
+            [
+              "2603",
+              "pg_amproc",
+              "r",
+              "2",
+              "10019",
+              "6",
+              "10018",
+              "2603",
+              "pg_amproc"
+            ],
+            [
               "2616",
               "pg_opclass",
               "r",
@@ -269,6 +291,17 @@
               "10012",
               "2616",
               "pg_opclass"
+            ],
+            [
+              "2617",
+              "pg_operator",
+              "r",
+              "2",
+              "10009",
+              "15",
+              "10008",
+              "2617",
+              "pg_operator"
             ],
             [
               "2753",
@@ -288,9 +321,9 @@
       "id": "catalog_identity"
     },
     {
-      "sql": "SELECT attrelid, attnum, attname, atttypid, attnotnull FROM pg_attribute WHERE attrelid IN (2601,2616,2753) AND attnum > 0 ORDER BY attrelid, attnum",
+      "sql": "SELECT attrelid, attnum, attname, atttypid, attnotnull FROM pg_attribute WHERE attrelid IN (2601,2602,2603,2616,2617,2753) AND attnum > 0 ORDER BY attrelid, attnum",
       "command_tags": [
-        "SELECT 18"
+        "SELECT 48"
       ],
       "error": null,
       "results": [
@@ -336,6 +369,111 @@
               "4",
               "amtype",
               "18",
+              "t"
+            ],
+            [
+              "2602",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "2",
+              "amopfamily",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "3",
+              "amoplefttype",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "4",
+              "amoprighttype",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "5",
+              "amopstrategy",
+              "21",
+              "t"
+            ],
+            [
+              "2602",
+              "6",
+              "amoppurpose",
+              "18",
+              "t"
+            ],
+            [
+              "2602",
+              "7",
+              "amopopr",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "8",
+              "amopmethod",
+              "26",
+              "t"
+            ],
+            [
+              "2602",
+              "9",
+              "amopsortfamily",
+              "26",
+              "t"
+            ],
+            [
+              "2603",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2603",
+              "2",
+              "amprocfamily",
+              "26",
+              "t"
+            ],
+            [
+              "2603",
+              "3",
+              "amproclefttype",
+              "26",
+              "t"
+            ],
+            [
+              "2603",
+              "4",
+              "amprocrighttype",
+              "26",
+              "t"
+            ],
+            [
+              "2603",
+              "5",
+              "amprocnum",
+              "21",
+              "t"
+            ],
+            [
+              "2603",
+              "6",
+              "amproc",
+              "24",
               "t"
             ],
             [
@@ -399,6 +537,111 @@
               "9",
               "opckeytype",
               "26",
+              "t"
+            ],
+            [
+              "2617",
+              "1",
+              "oid",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "2",
+              "oprname",
+              "19",
+              "t"
+            ],
+            [
+              "2617",
+              "3",
+              "oprnamespace",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "4",
+              "oprowner",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "5",
+              "oprkind",
+              "18",
+              "t"
+            ],
+            [
+              "2617",
+              "6",
+              "oprcanmerge",
+              "16",
+              "t"
+            ],
+            [
+              "2617",
+              "7",
+              "oprcanhash",
+              "16",
+              "t"
+            ],
+            [
+              "2617",
+              "8",
+              "oprleft",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "9",
+              "oprright",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "10",
+              "oprresult",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "11",
+              "oprcom",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "12",
+              "oprnegate",
+              "26",
+              "t"
+            ],
+            [
+              "2617",
+              "13",
+              "oprcode",
+              "24",
+              "t"
+            ],
+            [
+              "2617",
+              "14",
+              "oprrest",
+              "24",
+              "t"
+            ],
+            [
+              "2617",
+              "15",
+              "oprjoin",
+              "24",
               "t"
             ],
             [
@@ -547,6 +790,449 @@
       "id": "class_families"
     },
     {
+      "sql": "SELECT oid, oprname, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin FROM pg_catalog.pg_operator WHERE oid IN (96, 558, 664, 3211) ORDER BY oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "oprname",
+            "oprkind",
+            "oprcanmerge",
+            "oprcanhash",
+            "oprleft",
+            "oprright",
+            "oprresult",
+            "oprcom",
+            "oprnegate",
+            "oprcode",
+            "oprrest",
+            "oprjoin"
+          ],
+          "type_oids": [
+            26,
+            19,
+            18,
+            16,
+            16,
+            26,
+            26,
+            26,
+            26,
+            26,
+            24,
+            24,
+            24
+          ],
+          "rows": [
+            [
+              "96",
+              "=",
+              "b",
+              "t",
+              "t",
+              "23",
+              "23",
+              "16",
+              "96",
+              "518",
+              "int4eq",
+              "eqsel",
+              "eqjoinsel"
+            ],
+            [
+              "558",
+              "-",
+              "l",
+              "f",
+              "f",
+              "0",
+              "23",
+              "23",
+              "0",
+              "0",
+              "int4um",
+              "-",
+              "-"
+            ],
+            [
+              "664",
+              "<",
+              "b",
+              "f",
+              "f",
+              "25",
+              "25",
+              "16",
+              "666",
+              "667",
+              "text_lt",
+              "scalarltsel",
+              "scalarltjoinsel"
+            ],
+            [
+              "3211",
+              "->",
+              "b",
+              "f",
+              "f",
+              "3802",
+              "25",
+              "3802",
+              "0",
+              "0",
+              "jsonb_object_field",
+              "-",
+              "-"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operator_identities"
+    },
+    {
+      "sql": "SELECT m.amopstrategy, m.amoppurpose, op.oprname, op.oprcode, f.opfname, a.amname FROM pg_amop m JOIN pg_operator op ON op.oid=m.amopopr JOIN pg_opfamily f ON f.oid=m.amopfamily JOIN pg_am a ON a.oid=m.amopmethod WHERE f.oid=1976 AND m.amoplefttype=23 AND m.amoprighttype=23 ORDER BY m.amopstrategy",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amopstrategy",
+            "amoppurpose",
+            "oprname",
+            "oprcode",
+            "opfname",
+            "amname"
+          ],
+          "type_oids": [
+            21,
+            18,
+            19,
+            24,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "1",
+              "s",
+              "<",
+              "int4lt",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "2",
+              "s",
+              "<=",
+              "int4le",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "3",
+              "s",
+              "=",
+              "int4eq",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "4",
+              "s",
+              ">=",
+              "int4ge",
+              "integer_ops",
+              "btree"
+            ],
+            [
+              "5",
+              "s",
+              ">",
+              "int4gt",
+              "integer_ops",
+              "btree"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "btree_integer_members"
+    },
+    {
+      "sql": "SELECT m.amprocnum,m.amproc,p.oid,p.proname,p.proargtypes,p.prorettype FROM pg_amproc m JOIN pg_proc p ON p.oid=m.amproc WHERE m.amprocfamily=1976 AND m.amproclefttype=23 AND m.amprocrighttype=23 ORDER BY m.amprocnum",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "amprocnum",
+            "amproc",
+            "oid",
+            "proname",
+            "proargtypes",
+            "prorettype"
+          ],
+          "type_oids": [
+            21,
+            24,
+            26,
+            19,
+            30,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "btint4cmp",
+              "351",
+              "btint4cmp",
+              "23 23",
+              "23"
+            ],
+            [
+              "2",
+              "btint4sortsupport",
+              "3130",
+              "btint4sortsupport",
+              "2281",
+              "2278"
+            ],
+            [
+              "3",
+              "pg_catalog.in_range",
+              "4128",
+              "in_range",
+              "23 23 23 16 16",
+              "16"
+            ],
+            [
+              "4",
+              "btequalimage",
+              "5051",
+              "btequalimage",
+              "26",
+              "16"
+            ],
+            [
+              "6",
+              "btint4skipsupport",
+              "6403",
+              "btint4skipsupport",
+              "2281",
+              "2278"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "support_identities"
+    },
+    {
+      "sql": "SELECT m.oid,m.amoppurpose,op.oprname,f.opfname FROM pg_amop m JOIN pg_operator op ON op.oid=m.amopopr JOIN pg_opfamily f ON f.oid=m.amopsortfamily WHERE m.amoppurpose='o' ORDER BY m.oid LIMIT 6",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "amoppurpose",
+            "oprname",
+            "opfname"
+          ],
+          "type_oids": [
+            26,
+            18,
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "10311",
+              "o",
+              "<->",
+              "float_ops"
+            ],
+            [
+              "10319",
+              "o",
+              "<->",
+              "float_ops"
+            ],
+            [
+              "10335",
+              "o",
+              "<->",
+              "float_ops"
+            ],
+            [
+              "10348",
+              "o",
+              "<->",
+              "float_ops"
+            ],
+            [
+              "10430",
+              "o",
+              "<->",
+              "float_ops"
+            ],
+            [
+              "10439",
+              "o",
+              "<->",
+              "float_ops"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "order_by_members"
+    },
+    {
+      "sql": "SELECT oid, proname, proargtypes, oid::regproc AS regproc_name FROM pg_proc WHERE proname IN ('ginarrayextract','tsquery_phrase') ORDER BY oid",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "proargtypes",
+            "regproc_name"
+          ],
+          "type_oids": [
+            26,
+            19,
+            30,
+            24
+          ],
+          "rows": [
+            [
+              "2743",
+              "ginarrayextract",
+              "2277 2281 2281",
+              "pg_catalog.ginarrayextract"
+            ],
+            [
+              "3076",
+              "ginarrayextract",
+              "2277 2281",
+              "pg_catalog.ginarrayextract"
+            ],
+            [
+              "5003",
+              "tsquery_phrase",
+              "3615 3615",
+              "pg_catalog.tsquery_phrase"
+            ],
+            [
+              "5004",
+              "tsquery_phrase",
+              "3615 3615 23",
+              "pg_catalog.tsquery_phrase"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "support_overloads"
+    },
+    {
+      "sql": "SELECT oid,proname,prolang,prosrc,prosqlbody FROM pg_proc WHERE oid IN (1296,2003) ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prolang",
+            "prosrc",
+            "prosqlbody"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            25,
+            194
+          ],
+          "rows": [
+            [
+              "1296",
+              "timedate_pl",
+              "14",
+              "",
+              "{QUERY :commandType 1 :querySource 0 :canSetTag true :utilityStmt <> :resultRelation 0 :hasAggs false :hasWindowFuncs false :hasTargetSRFs false :hasSubLinks false :hasDistinctOn false :hasRecursive false :hasModifyingCTE false :hasForUpdate false :hasRowSecurity false :hasGroupRTE false :isReturn true :cteList <> :rtable <> :rteperminfos <> :jointree {FROMEXPR :fromlist <> :quals <>} :mergeActionList <> :mergeTargetRelation 0 :mergeJoinCondition <> :targetList ({TARGETENTRY :expr {OPEXPR :opno 1360 :opfuncid 1272 :opresulttype 1114 :opretset false :opcollid 0 :inputcollid 0 :args ({PARAM :paramkind 0 :paramid 2 :paramtype 1082 :paramtypmod -1 :paramcollid 0 :location -1} {PARAM :paramkind 0 :paramid 1 :paramtype 1083 :paramtypmod -1 :paramcollid 0 :location -1}) :location -1} :resno 1 :resname <> :ressortgroupref 0 :resorigtbl 0 :resorigcol 0 :resjunk false}) :override 0 :onConflict <> :returningOldAlias <> :returningNewAlias <> :returningList <> :groupClause <> :groupDistinct false :groupingSets <> :havingQual <> :windowClause <> :distinctClause <> :sortClause <> :limitOffset <> :limitCount <> :limitOption 0 :rowMarks <> :setOperations <> :constraintDeps <> :withCheckOptions <> :stmt_location -1 :stmt_len -1}"
+            ],
+            [
+              "2003",
+              "textanycat",
+              "14",
+              "select $1 operator(pg_catalog.||) $2::pg_catalog.text",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operator_sql_routine"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.\"PG_OPERATOR\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"pg_catalog.PG_OPERATOR\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid"
+    },
+    {
+      "sql": "SELECT * FROM \"pg.operator\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"pg.operator\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_quoted_local"
+    },
+    {
+      "sql": "SELECT * FROM \"M.ixed\".\"Q\"\"R.S\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"M.ixed.Q\"R.S\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_escaped_components"
+    },
+    {
       "sql": "CREATE ROLE method_reader",
       "command_tags": [
         "CREATE ROLE"
@@ -563,9 +1249,9 @@
       "id": "reader"
     },
     {
-      "sql": "SELECT relname, has_table_privilege('method_reader', oid, 'SELECT') AS can_read, has_table_privilege('method_reader', oid, 'INSERT') AS can_write FROM pg_class WHERE oid IN (2601,2616,2753) ORDER BY oid",
+      "sql": "SELECT relname, has_table_privilege('method_reader', oid, 'SELECT') AS can_read, has_table_privilege('method_reader', oid, 'INSERT') AS can_write FROM pg_class WHERE oid IN (2601,2602,2603,2616,2617,2753) ORDER BY oid",
       "command_tags": [
-        "SELECT 3"
+        "SELECT 6"
       ],
       "error": null,
       "results": [
@@ -587,7 +1273,22 @@
               "f"
             ],
             [
+              "pg_amop",
+              "t",
+              "f"
+            ],
+            [
+              "pg_amproc",
+              "t",
+              "f"
+            ],
+            [
               "pg_opclass",
+              "t",
+              "f"
+            ],
+            [
+              "pg_operator",
               "t",
               "f"
             ],

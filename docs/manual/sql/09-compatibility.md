@@ -144,6 +144,8 @@ The virtual catalogs expose engine metadata needed by supported clients and test
 
 `pg_catalog.pg_am` identifies table and index access methods. Join `pg_class.relam` to `pg_am.oid` to inspect an index, including an IVF, HNSW or DiskANN index after a persistent database reopens. The `amhandler` column references the handler in `pg_proc`. `pg_opclass.opcfamily` identifies the family in `pg_opfamily`, and both relations identify their access method in `pg_am`.
 
+`pg_amop` lists each family's operators by operand types, strategy number and purpose. Join `amopopr` to `pg_operator.oid` for the operator name, operand and result types, commutator, negator and implementation routine. `pg_amproc` lists support functions by family, operand types and support number. For example, B-tree support function 1 compares two keys. Its `amproc` value and the `oprcode`, `oprrest` and `oprjoin` values in `pg_operator` reference `pg_proc` rows when nonzero.
+
 ```sql
 SELECT c.relname, am.amname
 FROM pg_catalog.pg_class AS c

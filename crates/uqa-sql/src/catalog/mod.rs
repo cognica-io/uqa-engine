@@ -30,6 +30,7 @@ pub mod named_definitions;
 pub mod namespace_names;
 pub mod node_tree;
 pub mod oids;
+pub mod operators;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;
@@ -523,6 +524,42 @@ impl VirtualRelation {
                 "castfunc" => Inline(ColumnType::Oid),
                 "castcontext" => Inline(ColumnType::InternalChar),
                 "castmethod" => Inline(ColumnType::InternalChar),
+            ],
+            Self::PgOperator => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "oprname" => Inline(ColumnType::Name),
+                "oprnamespace" => Inline(ColumnType::Oid),
+                "oprowner" => Inline(ColumnType::Oid),
+                "oprkind" => Inline(ColumnType::InternalChar),
+                "oprcanmerge" => Inline(ColumnType::Boolean),
+                "oprcanhash" => Inline(ColumnType::Boolean),
+                "oprleft" => Inline(ColumnType::Oid),
+                "oprright" => Inline(ColumnType::Oid),
+                "oprresult" => Inline(ColumnType::Oid),
+                "oprcom" => Inline(ColumnType::Oid),
+                "oprnegate" => Inline(ColumnType::Oid),
+                "oprcode" => Inline(ColumnType::Regproc),
+                "oprrest" => Inline(ColumnType::Regproc),
+                "oprjoin" => Inline(ColumnType::Regproc),
+            ],
+            Self::PgAmop => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "amopfamily" => Inline(ColumnType::Oid),
+                "amoplefttype" => Inline(ColumnType::Oid),
+                "amoprighttype" => Inline(ColumnType::Oid),
+                "amopstrategy" => Inline(ColumnType::SmallInteger),
+                "amoppurpose" => Inline(ColumnType::InternalChar),
+                "amopopr" => Inline(ColumnType::Oid),
+                "amopmethod" => Inline(ColumnType::Oid),
+                "amopsortfamily" => Inline(ColumnType::Oid),
+            ],
+            Self::PgAmproc => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "amprocfamily" => Inline(ColumnType::Oid),
+                "amproclefttype" => Inline(ColumnType::Oid),
+                "amprocrighttype" => Inline(ColumnType::Oid),
+                "amprocnum" => Inline(ColumnType::SmallInteger),
+                "amproc" => Inline(ColumnType::Regproc),
             ],
             Self::PgOpclass => columns![
                 "oid" => Inline(ColumnType::Oid),

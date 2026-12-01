@@ -37,9 +37,9 @@ pub struct UnaryOperatorCatalogEntry {
 pub fn unary_operator_by_oid(oid: i64) -> Option<UnaryOperatorCatalogEntry> {
     catalog::UNARY_MINUS
         .iter()
-        .find_map(|&(name, candidate, function_oid)| {
+        .find_map(|&(symbol, name, candidate, function_oid)| {
             (candidate == oid).then(|| UnaryOperatorCatalogEntry {
-                name: "-",
+                name: symbol,
                 operand_type: resolution::catalog_type(name).expect("static unary operator type"),
                 oid,
                 function_oid,
@@ -53,7 +53,7 @@ pub fn unary_minus_catalog_entry(ty: &ColumnType) -> Result<UnaryOperatorCatalog
     let name = super::canonical_column_type_name(&operand);
     let oid = catalog::UNARY_MINUS
         .iter()
-        .find_map(|&(candidate, oid, _)| (candidate == name).then_some(oid))
+        .find_map(|&(_, candidate, oid, _)| (candidate == name).then_some(oid))
         .ok_or_else(|| SQLError::Internal("missing unary operator identity".into()))?;
     Ok(unary_operator_by_oid(oid).expect("resolved unary operator identity"))
 }

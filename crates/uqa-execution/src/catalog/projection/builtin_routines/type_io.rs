@@ -6,32 +6,7 @@
 
 //! Native type I/O identities referenced by `pg_type` and OID alias output.
 
-use super::BuiltinRoutineCatalogEntry;
-
-const fn routine(
-    oid: i64,
-    name: &'static str,
-    argument_types: &'static [i64],
-    return_type: i64,
-    volatility: &'static str,
-    leakproof: bool,
-) -> BuiltinRoutineCatalogEntry {
-    BuiltinRoutineCatalogEntry {
-        oid,
-        name,
-        kind: "f",
-        strict: true,
-        volatility,
-        parallel: "s",
-        leakproof,
-        return_type,
-        argument_types,
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: name,
-    }
-}
+use super::{strict_scalar as routine, BuiltinRoutineCatalogEntry};
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(31, "byteaout", &[17], 2275, "i", false),

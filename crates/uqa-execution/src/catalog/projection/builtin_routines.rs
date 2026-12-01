@@ -59,7 +59,8 @@ pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEn
 impl BuiltinRoutineCatalogEntry {
     pub const fn language(self) -> i64 {
         match self.oid {
-            1215 | 1348 | 1384 | 1810 | 1811 | 2074 | 3935 | 3936 => SQL_LANGUAGE as i64,
+            1215 | 1348 | 1384 | 1810 | 1811 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426 | 1848
+            | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => SQL_LANGUAGE as i64,
             _ => INTERNAL_LANGUAGE as i64,
         }
     }
@@ -74,7 +75,7 @@ impl BuiltinRoutineCatalogEntry {
             1811 => (1374, 25, 100),
             3935 => return Some(sleep_bodies::PG_SLEEP_FOR_SQL_BODY.into()),
             3936 => return Some(sleep_bodies::PG_SLEEP_UNTIL_SQL_BODY.into()),
-            _ => return None,
+            _ => return operator_support::sql_body(self.oid).map(str::to_owned),
         };
         let mut body = String::from(BIT_LENGTH_SQL_BODY_PREFIX);
         body.push_str(&function_oid.to_string());
@@ -94,6 +95,7 @@ impl BuiltinRoutineCatalogEntry {
         }
         match self.oid {
             3058 | 3059 => 2276,
+            3343 => 25,
             4282 => 3904,
             4285 => 3906,
             4288 => 3908,
@@ -109,6 +111,7 @@ impl BuiltinRoutineCatalogEntry {
             return Some(entry.argument_oids);
         }
         match self.oid {
+            3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
             3058 => Some(&[2276]),
             3059 => Some(&[25, 2276]),
@@ -124,6 +127,7 @@ impl BuiltinRoutineCatalogEntry {
             return Some(&["i", "v"]);
         }
         match self.oid {
+            3343 => Some(&["i", "v"]),
             3322 => Some(&["i", "o", "o", "o"]),
             3058 => Some(&["v"]),
             3059 => Some(&["i", "v"]),
@@ -140,6 +144,16 @@ impl BuiltinRoutineCatalogEntry {
 
     pub const fn support_oid(self) -> i64 {
         match self.oid {
+            79 | 1254 | 1658 => 1364,
+            378 => 6378,
+            379 => 6379,
+            850 | 858 | 1631 | 2005 => 1023,
+            927 | 928 | 929 | 930 => 1173,
+            1238 | 1240 | 1656 => 1024,
+            1633 | 1635 | 1660 => 1025,
+            3696 => 6242,
+            3858 => 6345,
+            3860 => 6346,
             2331 => 3996,
             1066 | 1067 => 3994,
             1068 | 1069 => 3995,
@@ -151,6 +165,14 @@ impl BuiltinRoutineCatalogEntry {
             3105 => 6308,
             6179 => 6380,
             _ => 0,
+        }
+    }
+
+    pub const fn cost(self) -> f64 {
+        if matches!(self.oid, 3760 | 3761) {
+            100.0
+        } else {
+            1.0
         }
     }
 
@@ -229,6 +251,7 @@ mod introspection;
 mod namespaces;
 mod notifications;
 mod numeric;
+mod operator_support;
 mod pattern;
 mod privileges;
 mod ranges;
@@ -244,6 +267,31 @@ mod support;
 mod temporal;
 mod text;
 mod type_io;
+
+const fn strict_scalar(
+    oid: i64,
+    name: &'static str,
+    argument_types: &'static [i64],
+    return_type: i64,
+    volatility: &'static str,
+    leakproof: bool,
+) -> BuiltinRoutineCatalogEntry {
+    BuiltinRoutineCatalogEntry {
+        oid,
+        name,
+        kind: "f",
+        strict: true,
+        volatility,
+        parallel: "s",
+        leakproof,
+        return_type,
+        argument_types,
+        argument_names: &[],
+        default_arguments: 0,
+        argument_defaults: None,
+        source: name,
+    }
+}
 
 const fn access_method_handler(method: AccessMethod) -> BuiltinRoutineCatalogEntry {
     BuiltinRoutineCatalogEntry {
@@ -325,6 +373,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     text::ROUTINES,
     type_io::ROUTINES,
     &ACCESS_METHOD_HANDLERS,
+    operator_support::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
     aggregate_windows::ROUTINES,

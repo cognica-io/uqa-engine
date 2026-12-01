@@ -20,6 +20,42 @@
       "sql": "select oid, opfmethod, opfname, opfnamespace, opfowner from pg_catalog.pg_opfamily order by oid",
       "rows": 146,
       "sha256": "8040ceb83abd8e90803f51b7207da8b1605360bc7b183c8c0e0d20e50e21975e"
+    },
+    {
+      "relation": "pg_operator",
+      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode::oid, oprrest::oid, oprjoin::oid from pg_catalog.pg_operator order by oid",
+      "rows": 799,
+      "sha256": "75515f4c70c82b8bdfac32cf287db4b4d216f13a52d21f30f0b97aec579da90b"
+    },
+    {
+      "relation": "pg_amop",
+      "sql": "select oid, amopfamily, amoplefttype, amoprighttype, amopstrategy, amoppurpose, amopopr, amopmethod, amopsortfamily from pg_catalog.pg_amop order by oid",
+      "rows": 945,
+      "sha256": "3670e2696d127a84b18e755dec48ee64bdccf226b2b5562f93a1a1655282908a"
+    },
+    {
+      "relation": "pg_amproc",
+      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc::oid from pg_catalog.pg_amproc order by oid",
+      "rows": 714,
+      "sha256": "eb838a74133ec9cf89ce584f02d4f7eb95b49f2b1f6cd2270124e418443f02cc"
+    },
+    {
+      "relation": "pg_operator",
+      "sql": "select oid, oprname, oprnamespace, oprowner, oprkind, oprcanmerge, oprcanhash, oprleft, oprright, oprresult, oprcom, oprnegate, oprcode, oprrest, oprjoin from pg_catalog.pg_operator order by oid",
+      "rows": 799,
+      "sha256": "472f798dfcc65dcf0927728a99e9fb4676a813f3d5ade64edebc236758a2fd6b"
+    },
+    {
+      "relation": "pg_amproc",
+      "sql": "select oid, amprocfamily, amproclefttype, amprocrighttype, amprocnum, amproc from pg_catalog.pg_amproc order by oid",
+      "rows": 714,
+      "sha256": "a8d8e31d69b7964e0517c94a185cb451ea05888395c3773e3d213de43d532b7b"
+    },
+    {
+      "relation": "pg_proc",
+      "sql": "WITH referenced(oid) AS (SELECT oprcode::oid FROM pg_operator UNION SELECT oprrest::oid FROM pg_operator UNION SELECT oprjoin::oid FROM pg_operator UNION SELECT amproc::oid FROM pg_amproc UNION SELECT amhandler::oid FROM pg_am WHERE oid < 16000) SELECT p.oid, p.proname, p.pronamespace, p.proowner, p.prolang, p.procost, p.prorows, p.provariadic, p.prosupport::oid, p.prokind, p.prosecdef, p.proleakproof, p.proisstrict, p.proretset, p.provolatile, p.proparallel, p.pronargs, p.pronargdefaults, p.prorettype, p.proargtypes, p.proallargtypes, p.proargmodes, p.proargnames, p.proargdefaults, p.protrftypes, p.prosrc, p.probin, p.prosqlbody, p.proconfig, p.proacl FROM pg_proc p JOIN referenced r ON p.oid=r.oid ORDER BY p.oid",
+      "rows": 1158,
+      "sha256": "9a3fb16194a0c6c9000b3de4401612d4f6bd3c20972af072f69c5f02c8a82a9d"
     }
   ]
 }

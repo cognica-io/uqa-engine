@@ -24,6 +24,7 @@ pub(crate) use indexes::{
 };
 mod languages;
 pub(super) mod operator_classes;
+pub(super) mod operators;
 mod relations;
 mod roles;
 mod row_types;

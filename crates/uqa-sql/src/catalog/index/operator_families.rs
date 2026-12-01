@@ -6,6 +6,12 @@
 
 //! Built-in operator family identities from `PostgreSQL` 18.4's `pg_opfamily`.
 
+mod members;
+mod procedures;
+pub use members::{FamilyOperator, FAMILY_OPERATORS};
+pub(crate) use procedures::btree_comparison_oid;
+pub use procedures::{SupportProcedure, SUPPORT_PROCEDURES};
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OperatorFamily {
     pub oid: u32,

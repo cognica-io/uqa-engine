@@ -45,10 +45,12 @@ const fn index(
     }
 }
 
+pub const BTREE: AccessMethod = index(403, "btree", 330, "bthandler");
+
 /// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
 pub const ACCESS_METHODS: &[AccessMethod] = &[
     HEAP,
-    index(403, "btree", 330, "bthandler"),
+    BTREE,
     index(405, "hash", 331, "hashhandler"),
     index(783, "gist", 332, "gisthandler"),
     index(2742, "gin", 333, "ginhandler"),
