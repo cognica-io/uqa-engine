@@ -15,7 +15,7 @@ pub use identities::{
 use uqa_sql::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
-    languages::{INTERNAL_LANGUAGE, SQL_LANGUAGE},
+    languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -57,7 +57,14 @@ pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEn
 }
 
 impl BuiltinRoutineCatalogEntry {
+    pub const fn library(self) -> Option<&'static str> {
+        conversions::library(self.oid)
+    }
+
     pub const fn language(self) -> i64 {
+        if self.library().is_some() {
+            return C_LANGUAGE as i64;
+        }
         match self.oid {
             1215 | 1348 | 1384 | 1810 | 1811 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426 | 1848
             | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => SQL_LANGUAGE as i64,
@@ -244,6 +251,7 @@ const FALSE_NODE: &str = "({CONST :consttype 16 :consttypmod -1 :constcollid 0 :
 mod aggregate_windows;
 mod arrays;
 mod clock_and_case;
+mod conversions;
 mod definitions;
 mod enums;
 mod introspection;
@@ -373,6 +381,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     type_io::ROUTINES,
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
+    conversions::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
     aggregate_windows::ROUTINES,

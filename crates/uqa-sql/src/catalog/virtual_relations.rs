@@ -66,6 +66,7 @@ virtual_relations! {
     PgIndexes => ("pg_catalog", "pg_indexes", 12043),
     PgType => ("pg_catalog", "pg_type", 1247),
     PgCast => ("pg_catalog", "pg_cast", 2605),
+    PgConversion => ("pg_catalog", "pg_conversion", 2607),
     PgOperator => ("pg_catalog", "pg_operator", 2617),
     PgAmop => ("pg_catalog", "pg_amop", 2602),
     PgAmproc => ("pg_catalog", "pg_amproc", 2603),
@@ -113,14 +114,19 @@ pub struct SystemCatalogDescriptor {
     pub required_columns: usize,
 }
 
-/// Bootstrap relations with non-null leading attributes and a named composite row type.
-pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
-    const SYSTEM_CATALOGS: &[SystemCatalogDescriptor] = &[
+impl SystemCatalogDescriptor {
+    const SYSTEM_CATALOGS: &'static [Self] = &[
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgCast,
             row_type: 10_043,
             array_type: 10_042,
             required_columns: 6,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgConversion,
+            row_type: 10_049,
+            array_type: 10_048,
+            required_columns: 8,
         },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgOperator,
@@ -207,9 +213,13 @@ pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescr
             required_columns: 0,
         },
     ];
+}
+
+/// Bootstrap relations with non-null leading attributes and a named composite row type.
+pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
     super::foreign_relations::FOREIGN_CATALOGS
         .iter()
-        .chain(SYSTEM_CATALOGS.iter())
+        .chain(SystemCatalogDescriptor::SYSTEM_CATALOGS)
 }
 
 impl VirtualRelation {
@@ -241,6 +251,7 @@ impl VirtualRelation {
                 | Self::PgRewrite
                 | Self::PgType
                 | Self::PgCast
+                | Self::PgConversion
                 | Self::PgOperator
                 | Self::PgAmop
                 | Self::PgAmproc

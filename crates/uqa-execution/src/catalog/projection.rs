@@ -130,6 +130,7 @@ fn project_catalog_rows(
             pg_catalog::build_requested_pg_type(context, catalog, resolution, request)?
         }
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
+        VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgOperator => pg_catalog::operators::operators(request),
         VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
         VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),

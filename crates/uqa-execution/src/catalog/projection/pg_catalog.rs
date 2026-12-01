@@ -12,6 +12,7 @@ pub(super) mod casts;
 mod composites;
 mod constraint_definitions;
 mod constraints;
+pub(super) mod conversions;
 pub(super) mod default_acl;
 pub(super) mod descriptors;
 mod extensions;

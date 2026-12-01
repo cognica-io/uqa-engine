@@ -256,6 +256,18 @@ pub fn cast_value_from_with_control(
             let source = source_ty
                 .map(str::trim)
                 .map(|source| source.strip_prefix("pg_catalog.").unwrap_or(source));
+            if target == "name" && source != Some("\"char\"") {
+                let prefix = match v {
+                    Value::Str(text) => Some(crate::catalog::name::prefix(text, 0)),
+                    Value::FixedChar(text) => {
+                        Some(crate::catalog::name::prefix(text, 0).trim_end_matches(' '))
+                    }
+                    _ => None,
+                };
+                if let Some(prefix) = prefix {
+                    return text_value(control.copy_text(prefix)?, false, control);
+                }
+            }
             let text = match (source, v) {
                 (Some("int2vector" | "oidvector"), _) => {
                     match super::conversion::vector_value_to_string_with_control(v, control)? {
@@ -272,6 +284,13 @@ pub fn cast_value_from_with_control(
                 ) => control.copy_text("-")?,
                 _ => cast_text(v, source_ty, control)?,
             };
+            if target == "name" && text.len() > crate::catalog::name::MAX_BYTES {
+                return text_value(
+                    control.copy_text(crate::catalog::name::prefix(&text, 0))?,
+                    false,
+                    control,
+                );
+            }
             return text_value(text, false, control);
         }
         "int2vector" | "pg_catalog.int2vector" => {

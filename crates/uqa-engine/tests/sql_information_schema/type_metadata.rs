@@ -11,12 +11,23 @@ use super::*;
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn cast_catalog_matches_postgresql(#[case] provider: usize) {
+fn cast_and_conversion_catalogs_match_postgresql(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
-    let engine = crate::open_test_provider(provider, &directory.path().join("cast-catalog.db"));
-    crate::pg18_oracle::verify(
-        &engine,
+    let engine =
+        crate::open_test_provider(provider, &directory.path().join("coercion-catalogs.db"));
+    for transcript in [
         include_str!("../../../../tests/parity/pg18/cast_catalog_oracle.expected.json"),
+        include_str!("../../../../tests/parity/pg18/encoding_conversion_oracle.expected.json"),
+    ] {
+        crate::pg18_oracle::verify(&engine, transcript);
+    }
+}
+
+#[test]
+fn coercion_catalog_copy_matches_all_bootstrap_rows_and_conversion_routines() {
+    crate::catalog::verify_catalog_copy(
+        &Engine::new(),
+        include_str!("../../../../tests/parity/pg18/coercion_catalog_rows.json"),
     );
 }
 

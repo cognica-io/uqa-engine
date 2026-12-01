@@ -5,7 +5,6 @@
 //
 
 use super::{Engine, TempDir};
-use sha2::{Digest, Sha256};
 use uqa_core::Value;
 
 #[test]
@@ -18,24 +17,10 @@ fn operator_catalog_matches_postgresql_18() {
 
 #[test]
 fn operator_catalog_copy_matches_every_bootstrap_row() {
-    let reference: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../tests/parity/pg18/operator_catalog_rows.json"
-    ))
-    .unwrap();
-    let engine = Engine::new();
-    for catalog in reference["catalogs"].as_array().unwrap() {
-        let query = catalog["sql"].as_str().unwrap();
-        let mut output = Vec::new();
-        let count = engine
-            .copy_to(&format!("COPY ({query}) TO STDOUT"), &mut output)
-            .unwrap();
-        assert_eq!(count, catalog["rows"].as_u64().unwrap(), "{query}");
-        assert_eq!(
-            format!("{:x}", Sha256::digest(&output)),
-            catalog["sha256"].as_str().unwrap(),
-            "{query}"
-        );
-    }
+    crate::catalog::verify_catalog_copy(
+        &Engine::new(),
+        include_str!("../../../../tests/parity/pg18/operator_catalog_rows.json"),
+    );
 }
 
 fn index_methods(engine: &Engine) -> Vec<(String, i64, String)> {

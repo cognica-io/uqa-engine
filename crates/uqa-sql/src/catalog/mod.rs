@@ -15,6 +15,7 @@ pub use work::{CatalogSteps, CatalogValidation, Work as CatalogWork};
 pub mod access_methods;
 pub mod aggregates;
 pub mod collations;
+pub mod conversions;
 pub mod definition_capture;
 pub mod expression_text;
 pub mod foreign_relations;
@@ -525,6 +526,16 @@ impl VirtualRelation {
                 "castcontext" => Inline(ColumnType::InternalChar),
                 "castmethod" => Inline(ColumnType::InternalChar),
             ],
+            Self::PgConversion => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "conname" => Inline(ColumnType::Name),
+                "connamespace" => Inline(ColumnType::Oid),
+                "conowner" => Inline(ColumnType::Oid),
+                "conforencoding" => Inline(ColumnType::Integer),
+                "contoencoding" => Inline(ColumnType::Integer),
+                "conproc" => Inline(ColumnType::Regproc),
+                "condefault" => Inline(ColumnType::Boolean),
+            ],
             Self::PgOperator => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "oprname" => Inline(ColumnType::Name),
@@ -998,6 +1009,7 @@ mod tests;
 pub mod analysis;
 
 pub mod array_type_names;
+pub(crate) mod name;
 
 pub mod composite_type;
 pub mod domain;

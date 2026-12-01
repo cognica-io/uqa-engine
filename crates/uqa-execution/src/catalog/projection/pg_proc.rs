@@ -192,7 +192,7 @@ pub(super) fn build_requested_pg_proc(
                 ),
                 ("protrftypes", Value::Null),
                 ("prosrc", str_value(routine.source)),
-                ("probin", Value::Null),
+                ("probin", routine.library().map_or(Value::Null, str_value)),
                 (
                     "prosqlbody",
                     routine.sql_body().map_or(Value::Null, str_value),

@@ -62,7 +62,11 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         "array_to_string" if argument_count == 3 => Some(false),
         "string_to_array" | "string_to_table" if matches!(argument_count, 2 | 3) => Some(false),
         "pg_has_role" if matches!(argument_count, 2 | 3) => Some(true),
-        "pg_get_userbyid" if argument_count == 1 => Some(true),
+        "pg_get_userbyid" | "pg_char_to_encoding" | "pg_encoding_to_char"
+            if argument_count == 1 =>
+        {
+            Some(true)
+        }
         "current_setting" if matches!(argument_count, 1 | 2) => Some(true),
         "set_config" if argument_count == 3 => Some(false),
         "pg_sleep" | "pg_sleep_for" | "pg_sleep_until" if argument_count == 1 => Some(true),

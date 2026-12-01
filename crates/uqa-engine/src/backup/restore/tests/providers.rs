@@ -44,18 +44,18 @@ pub(super) fn capture_provider(
 /// Compare both snapshots, including an unchanged child and a changed child restored after parent retirement.
 pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + PartialEq>(
     provider: Provider,
-    setup: &str,
-    changes: &str,
+    setup_sql: &str,
+    mutation_sql: &str,
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
     let source = provider.open(&directory.path().join("source"));
-    source.sql(setup, &[]).unwrap();
+    source.sql(setup_sql, &[]).unwrap();
     let initial = observe(&source);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));
-    source.sql(changes, &[]).unwrap();
+    source.sql(mutation_sql, &[]).unwrap();
     let changed = observe(&source);
     let child = capture(&source, &repository, Some(unchanged.backup()));
     let full = capture(&source, &repository, None);

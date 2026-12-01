@@ -6,19 +6,18 @@
 
 //! Names of the array types generated for user-defined types, as `PostgreSQL`'s `makeArrayTypeName` chooses them.
 
-/// `PostgreSQL` stores type names in a `name` column of `NAMEDATALEN - 1` bytes.
-const MAX_TYPE_NAME_BYTES: usize = 63;
+use super::name;
 
 /// A persisted `PostgreSQL` type name is a nonempty, NUL-free `name` value, at most 63 UTF-8 bytes.
 pub fn valid_type_name(name: &str) -> bool {
-    !name.is_empty() && name.len() <= MAX_TYPE_NAME_BYTES && !name.contains('\0')
+    !name.is_empty() && name.len() <= name::MAX_BYTES && !name.contains('\0')
 }
 
 /// `PostgreSQL`'s `makeArrayTypeName`: an underscore-prefixed name for `pass == 0`, then a numeric suffix, clipping the base name at a UTF-8 boundary so the result fits 63 bytes.
 pub fn array_type_name(type_name: &str, pass: u32) -> String {
     let suffix = (pass > 0).then(|| pass.to_string());
     let overhead = 1 + suffix.as_ref().map_or(0, |suffix| suffix.len() + 1);
-    let prefix = clipped_name(type_name, overhead);
+    let prefix = name::prefix(type_name, overhead);
     let mut name = String::with_capacity(prefix.len() + overhead);
     name.push('_');
     name.push_str(prefix);
@@ -31,7 +30,7 @@ pub fn array_type_name(type_name: &str, pass: u32) -> String {
 
 /// Compare the legacy first generated name without constructing a temporary catalog identifier.
 pub fn default_array_type_name_matches(type_name: &str, candidate: &str) -> bool {
-    candidate.strip_prefix('_') == Some(clipped_name(type_name, 1))
+    candidate.strip_prefix('_') == Some(name::prefix(type_name, 1))
 }
 
 /// Decode the legacy first generated name under the caller's original allowance.
@@ -40,24 +39,16 @@ pub fn default_array_type_name_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<uqa_core::memory::Produced<String>, uqa_core::ValueRetentionError> {
     control.check()?;
-    control.format(format_args!("_{}", clipped_name(type_name, 1)))
-}
-
-fn clipped_name(type_name: &str, overhead: usize) -> &str {
-    let mut length = type_name.len().min(MAX_TYPE_NAME_BYTES - overhead);
-    while !type_name.is_char_boundary(length) {
-        length -= 1;
-    }
-    &type_name[..length]
+    control.format(format_args!("_{}", name::prefix(type_name, 1)))
 }
 
 /// `PostgreSQL` inserts `multi` before the first literal `range` or appends `_multirange` to a clipped base.
 pub fn multirange_type_name(range: &str) -> String {
     if let Some((prefix, suffix)) = range.split_once("range") {
         let name = format!("{prefix}multirange{suffix}");
-        clipped_name(&name, 0).to_owned()
+        name::prefix(&name, 0).to_owned()
     } else {
-        format!("{}_multirange", clipped_name(range, "_multirange".len()))
+        format!("{}_multirange", name::prefix(range, "_multirange".len()))
     }
 }
 

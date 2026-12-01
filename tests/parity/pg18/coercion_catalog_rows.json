@@ -1,0 +1,25 @@
+{
+  "postgresql_version": "18.4",
+  "image": "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15",
+  "format": "SHA-256 of COPY (query) TO STDOUT in text format",
+  "catalogs": [
+    {
+      "relation": "pg_cast",
+      "sql": "SELECT oid, castsource, casttarget, castfunc, castcontext, castmethod FROM pg_catalog.pg_cast ORDER BY oid",
+      "rows": 235,
+      "sha256": "b8f96614f9deefdaf2ae42daa91da7890886eadb592284594d18ce0886f6c526"
+    },
+    {
+      "relation": "pg_conversion",
+      "sql": "SELECT oid, conname, connamespace, conowner, conforencoding, contoencoding, conproc, condefault FROM pg_catalog.pg_conversion ORDER BY oid",
+      "rows": 128,
+      "sha256": "3fbac32f316f7399653dbe9668a28cecaf64df27cc5d122be255fcf927a88348"
+    },
+    {
+      "relation": "pg_proc conversions",
+      "sql": "SELECT * FROM pg_catalog.pg_proc WHERE oid IN (SELECT conproc::oid FROM pg_catalog.pg_conversion) ORDER BY oid",
+      "rows": 84,
+      "sha256": "66f0e24adffb4d4182de81beb2ad736458f484ec11094d99a960c1a1f41de27f"
+    }
+  ]
+}

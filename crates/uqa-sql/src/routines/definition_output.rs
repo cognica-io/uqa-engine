@@ -12,6 +12,11 @@ use crate::SQLError;
 
 /// Dollar-quote a source body as `PostgreSQL` does, extending the delimiter when its prefix occurs anywhere in the unchanged source. The caller supplies the final newline.
 pub fn source_clause(source: &str, procedure: bool) -> String {
+    source_clause_with_library(source, procedure, None)
+}
+
+/// Render the library and entry point for a C function, or the source body on its own.
+pub fn source_clause_with_library(source: &str, procedure: bool, library: Option<&str>) -> String {
     let mut delimiter = if procedure {
         "$procedure".to_owned()
     } else {
@@ -21,7 +26,15 @@ pub fn source_clause(source: &str, procedure: bool) -> String {
         delimiter.push('x');
     }
     delimiter.push('$');
-    format!("AS {delimiter}{source}{delimiter}")
+    let mut output = String::from("AS ");
+    if let Some(library) = library {
+        append_sql_literal(&mut output, library, true);
+        output.push_str(", ");
+    }
+    output.push_str(&delimiter);
+    output.push_str(source);
+    output.push_str(&delimiter);
+    output
 }
 
 /// Render a catalog `float4` estimate with the six significant digits of `PostgreSQL`'s `%g`, including its exponent spelling and special values.
