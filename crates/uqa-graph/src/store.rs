@@ -24,6 +24,8 @@ pub enum GraphStoreError {
     UnknownGraph(String),
     #[error("graph id space exhausted: {0}")]
     IdExhausted(String),
+    #[error("no more new labels are available")]
+    LabelLimit,
     #[error("invalid graph mutation: {0}")]
     InvalidMutation(String),
     #[error("invalid graph query: {0}")]

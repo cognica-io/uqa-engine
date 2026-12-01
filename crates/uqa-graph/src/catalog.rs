@@ -73,6 +73,41 @@ impl GraphCatalog {
         self.iter().map(|(_, graph)| graph)
     }
 
+    /// The next reservation of this memory graph, independent of its label definitions and entity data.
+    pub fn next_sequence_position(
+        &self,
+        name: &str,
+        sequence: crate::GraphSequence<'_>,
+    ) -> Option<u64> {
+        match self.get(name)?.as_ref() {
+            GraphStoreHandle::Memory(store) => store.next_sequence_position(name, sequence),
+            GraphStoreHandle::Persistent(_) => None,
+        }
+    }
+
+    /// Prepare a successor for an original transaction or capture. Only the selected graph's sequence advances.
+    pub fn with_sequence_position(
+        &self,
+        name: &str,
+        sequence: crate::GraphSequence<'_>,
+        next: u64,
+    ) -> crate::GraphStoreResult<Option<Self>> {
+        let Some(GraphStoreHandle::Memory(original)) = self.get(name).map(AsRef::as_ref) else {
+            return Ok(None);
+        };
+        if original
+            .next_sequence_position(name, sequence)
+            .is_none_or(|current| next <= current)
+        {
+            return Ok(None);
+        }
+        let mut store = original.clone();
+        store.set_next_sequence_position(name, sequence, next)?;
+        let mut successor = self.clone();
+        successor.insert(name, Arc::new(GraphStoreHandle::Memory(store)))?;
+        Ok(Some(successor))
+    }
+
     /// Admit the selected name and native path before publishing matching membership, image footprint and provider capability.
     pub fn insert(&mut self, name: &str, graph: Arc<GraphStoreHandle>) -> StorageBackendResult<()> {
         let cancellation = uqa_core::CancellationToken::new();

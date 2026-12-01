@@ -271,12 +271,10 @@ impl PersistentGraphStore {
     }
 
     fn reserve_id(&self, kind: GraphEntityKind, id: u64) -> GraphStoreResult<()> {
-        let next = id.checked_add(1).ok_or_else(|| {
-            GraphStoreError::IdExhausted(format!("{} id counter overflow", kind.as_str()))
-        })?;
         if let Some(identifiers) = self.storage.identifiers()? {
             return self.observe_durable_id(&identifiers, kind, id);
         }
+        let next = id.saturating_add(1);
         let previous = self.next_counter(kind)?;
         if next > previous || self.storage.counter(kind)?.is_none() {
             self.storage.save_counter(kind, next.max(previous))?;
@@ -288,13 +286,7 @@ impl PersistentGraphStore {
         if let Some(next) = self.storage.counter(kind)? {
             return Ok(next);
         }
-        self.storage
-            .max_id(kind)?
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or_else(|| {
-                GraphStoreError::IdExhausted(format!("{} id counter overflow", kind.as_str()))
-            })
+        Ok(self.storage.max_id(kind)?.unwrap_or(0).saturating_add(1))
     }
 
     fn allocate_counter(&mut self, kind: GraphEntityKind) -> GraphStoreResult<u64> {

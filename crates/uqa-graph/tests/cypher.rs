@@ -351,16 +351,26 @@ fn batched_node_matches_keep_seed_order_before_skip_and_limit() {
 }
 
 #[test]
-fn node_match_batch_keeps_agtype_graph_id_validation() {
+fn node_match_batches_return_signed_age_graph_ids() {
     let mut graph = corpus();
     graph
-        .add_vertex(Vertex::new(u64::MAX - 1, "Invalid"), "g")
+        .add_vertex(Vertex::new(u64::MAX, "High"), "g")
         .unwrap();
-    let query = parse_cypher("UNWIND [1, 2] AS x MATCH (:Invalid) RETURN x").unwrap();
-    assert!(matches!(
-        CypherExecutor::new(&graph, "g").execute(&query),
-        Err(CypherError::Storage(_))
-    ));
+    for (label, expected) in [("n:High", "id(n)"), (":High", "-1")] {
+        let query = parse_cypher(&format!(
+            "UNWIND [1, 2] AS x MATCH ({label}) RETURN x, {expected} AS id"
+        ))
+        .unwrap();
+        let (_, rows) = CypherExecutor::new(&graph, "g").execute(&query).unwrap();
+        assert_eq!(rows.len(), 2);
+        for (row, x) in rows.iter().zip([1, 2]) {
+            assert_eq!(
+                (row["x"].clone(), row["id"].clone()),
+                (Value::Int(x), Value::Int(-1))
+            );
+        }
+    }
+    assert!(graph.next_vertex_id().is_err());
 }
 
 #[test]

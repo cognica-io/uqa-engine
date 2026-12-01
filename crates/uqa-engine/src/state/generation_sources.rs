@@ -100,6 +100,10 @@ impl SnapshotSources {
     pub(crate) fn sequence_history(&self) -> NontransactionalSequenceSource {
         self.sequences.clone()
     }
+
+    pub(crate) fn graphs(&self) -> &super::MemoryGraphCatalog {
+        self.resources.graphs()
+    }
 }
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]

@@ -89,6 +89,15 @@ impl Drop for crate::EngineSnapshotData {
         drop(self.sources.take());
     }
 }
+
+impl crate::EngineSnapshotData {
+    pub(crate) fn memory_graphs(&self) -> Option<&crate::state::MemoryGraphCatalog> {
+        self.sources
+            .as_ref()
+            .map(crate::state::SnapshotSources::graphs)
+            .or(self.private_graphs.as_ref())
+    }
+}
 #[cfg(test)]
 mod tests;
 
@@ -122,6 +131,8 @@ impl Engine {
             owners.insert(name.clone(), table.clone());
         }
         let durable = self.durable.snapshot();
+        let private_graphs = (self.storage.backend.is_none() && generation.is_none())
+            .then(|| crate::state::MemoryGraphCatalog::from_snapshot(durable.graphs.clone()));
         let sources = generation
             .map(|registry| crate::state::SnapshotSources::new(registry, &tables, &durable))
             .transpose()
@@ -132,6 +143,7 @@ impl Engine {
                 tables,
                 memory_membership: self.storage.tables.memory_snapshot(),
                 sources,
+                private_graphs,
                 durable,
             }),
             foreign_memory_tables: self.extensions.foreign_memory_tables.read().clone(),
@@ -220,7 +232,14 @@ impl Engine {
                     Self::storage_tx_error("ROLLBACK table source publication", &error)
                 })?;
         }
-        self.durable.restore(&snapshot.data.durable);
+        let graphs = snapshot
+            .data
+            .memory_graphs()
+            .map(crate::state::MemoryGraphCatalog::snapshot);
+        self.durable.restore_with_graphs(
+            &snapshot.data.durable,
+            graphs.as_ref().unwrap_or(&snapshot.data.durable.graphs),
+        );
         self.clear_regtype_output_cache();
         *self.extensions.foreign_memory_tables.write() = snapshot.foreign_memory_tables.clone();
         Ok(())

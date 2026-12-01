@@ -17,6 +17,7 @@ use uqa_storage::{CatalogFacade, PersistentStorageBackend, StorageBackendResult}
 use crate::{Engine, GraphTransactionOverlay, SQLError};
 
 type GraphHandles = uqa_graph::GraphCatalog;
+use super::sequence_reservations::GraphWriteCandidate;
 
 fn snapshot_error(error: impl std::error::Error + Send + Sync + 'static) -> SQLError {
     uqa_execution::storage_errors::storage_error(
@@ -124,7 +125,7 @@ impl Engine {
         &self,
         name: &str,
         create: bool,
-    ) -> StorageBackendResult<Option<GraphStoreHandle>> {
+    ) -> StorageBackendResult<Option<GraphWriteCandidate>> {
         self.observe_graph_definition(
             uqa_storage::catalog::graph_observations::GraphDefinitionKind::NamedGraph,
             Some(name),
@@ -136,23 +137,48 @@ impl Engine {
                         overlay.store.fork_for_mutation(),
                     ))
                 })
-                .transpose();
+                .transpose()
+                .map(|store| store.map(GraphWriteCandidate::new));
         }
         let existing = self.durable.graphs.read().get(name).cloned();
-        match existing {
-            Some(store) => self.bind_graph_reader(store.as_ref().clone()).map(Some),
-            None if create => self.bind_graph_reader(self.new_graph_store()?).map(Some),
-            None => Ok(None),
+        let store = match existing {
+            Some(store) => store.as_ref().clone(),
+            None if create => self.new_graph_store()?,
+            None => return Ok(None),
+        };
+        let memory = matches!(store, GraphStoreHandle::Memory(_));
+        let mut candidate = GraphWriteCandidate::new(self.bind_graph_reader(store)?);
+        if memory {
+            let mut frames = self.session.transactions.lock();
+            if let Some(outer) = frames.first_mut() {
+                outer
+                    .select_original_data(self)
+                    .map_err(super::graph_store_error)?;
+            }
+            let originals = frames
+                .iter()
+                .flat_map(|frame| {
+                    frame.data_snapshot.as_ref().into_iter().chain(
+                        frame
+                            .savepoints
+                            .iter()
+                            .filter_map(|point| point.data_snapshot.as_ref()),
+                    )
+                })
+                .map(|snapshot| Arc::clone(&snapshot.data))
+                .collect();
+            candidate.bind(Arc::clone(&self.durable), originals);
         }
+        Ok(Some(candidate))
     }
 
     /// Transaction overlays are session state, so catalog refresh must never
     /// publish one as the committed/live graph store of another session.
     pub(super) fn publish_graph_candidate(
         &self,
-        candidate: GraphStoreHandle,
+        candidate: GraphWriteCandidate,
     ) -> StorageBackendResult<Arc<GraphStoreHandle>> {
-        let candidate = candidate.without_serializable_read();
+        let candidate = candidate.finish();
         self.record_created_graph_oids(&candidate)?;
         if self.session.state.read().graph_overlay.is_some() {
             let names = Arc::new(

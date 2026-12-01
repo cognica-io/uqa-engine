@@ -193,6 +193,7 @@ pub(in crate::memory_store) fn labels(registry: &impl Registry) -> Vec<GraphLabe
 pub(in crate::memory_store) fn next_sequence<R: Registry>(
     registry: &mut R,
     label_id: u32,
+    reserve: impl FnOnce(u64) -> GraphStoreResult<u64>,
 ) -> GraphStoreResult<u64> {
     let current = registry.sequence(label_id).unwrap_or(0);
     let next = current.checked_add(1).ok_or_else(|| {
@@ -203,6 +204,7 @@ pub(in crate::memory_store) fn next_sequence<R: Registry>(
             "sequence {next} exceeds {MAX_GRAPHID_SEQUENCE} for label id {label_id}"
         )));
     }
+    let next = reserve(next)?;
     registry.put_sequence(label_id, next).map_err(Into::into)?;
     Ok(next)
 }

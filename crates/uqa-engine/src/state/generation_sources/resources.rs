@@ -54,3 +54,9 @@ resource_sources! {
         uqa_storage::analyzer_catalog::AnalyzerCatalog::capture;
     scoring_params: uqa_storage::catalog::scoring_params::ScoringParameters => uqa_storage::catalog::scoring_params::CapturedScoringParameters, uqa_storage::catalog::scoring_params::ScoringParameters::capture;
 }
+
+impl ResourceSources {
+    pub(super) fn graphs(&self) -> &crate::state::MemoryGraphCatalog {
+        &self.graphs
+    }
+}

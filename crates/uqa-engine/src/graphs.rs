@@ -9,6 +9,7 @@ use uqa_graph::GraphStore as _;
 use uqa_storage::catalog::path_index;
 
 mod catalog_oids;
+mod sequence_reservations;
 mod snapshots;
 
 fn graph_store_error(

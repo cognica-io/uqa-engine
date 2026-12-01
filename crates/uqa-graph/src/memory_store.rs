@@ -40,6 +40,27 @@ pub(crate) use labels::NativeLabels;
 use native::{NativeMap, NativeSet};
 use partition::Partition;
 
+/// AGE gives each graph a label-ID sequence and each label an entity-ID sequence.
+#[derive(Debug, Clone, Copy)]
+pub enum GraphSequence<'a> {
+    LabelIds,
+    EntityIds {
+        label_id: u32,
+        name: &'a str,
+        kind: LabelKind,
+    },
+}
+
+/// A write may reserve sequence values outside its transactional graph definitions.
+pub trait GraphSequenceReservations: Send + Sync {
+    fn reserve(
+        &self,
+        graph: &str,
+        sequence: GraphSequence<'_>,
+        minimum: u64,
+    ) -> GraphStoreResult<u64>;
+}
+
 #[derive(Debug)]
 pub struct MemoryGraphStore {
     vertices: NativeMap<VertexId, Vertex>,
@@ -50,6 +71,7 @@ pub struct MemoryGraphStore {
     label_registries: NativeMap<String, NativeLabels>,
     next_vertex_id: VertexId,
     next_edge_id: EdgeId,
+    sequence_reservations: Option<std::sync::Weak<dyn GraphSequenceReservations>>,
     pub(crate) image_memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
@@ -64,6 +86,7 @@ impl Clone for MemoryGraphStore {
             label_registries: self.label_registries.clone(),
             next_vertex_id: self.next_vertex_id,
             next_edge_id: self.next_edge_id,
+            sequence_reservations: self.sequence_reservations.clone(),
             image_memory: None,
         }
     }

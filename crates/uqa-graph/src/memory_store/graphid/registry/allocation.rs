@@ -60,28 +60,27 @@ fn available_position(
     for (_, id) in registry.user_labels() {
         mark(id);
     }
-    let last = first
-        .checked_add(u64::from(MAX_GRAPHID_LABEL_ID) - 1)
-        .ok_or_else(overflow)?;
     let mut position = first;
+    let mut remaining = MAX_GRAPHID_LABEL_ID;
     loop {
         let mut candidate = position;
-        while candidate <= last {
+        loop {
             let id = label_sequence_value(candidate);
             if occupied[(id / 64) as usize] & (1 << (id % 64)) == 0 {
                 break;
             }
-            candidate = candidate.checked_add(1).ok_or_else(overflow)?;
-        }
-        if candidate > last {
-            // Consume skipped values through the same nontransactional sequence on exhaustion.
-            if position < last {
-                position = reserve(last)?;
+            remaining -= 1;
+            if remaining == 0 {
+                // Account for the occupied suffix through the same sequence that owns successful reservations.
+                let consumed = if position == candidate {
+                    position
+                } else {
+                    reserve(candidate)?
+                };
+                registry.set_next_label(consumed.checked_add(1).ok_or_else(overflow)?);
+                return Err(GraphStoreError::LabelLimit);
             }
-            registry.set_next_label(position.checked_add(1).ok_or_else(overflow)?);
-            return Err(GraphStoreError::IdExhausted(
-                "no more new labels are available".into(),
-            ));
+            candidate = candidate.checked_add(1).ok_or_else(overflow)?;
         }
         if candidate == position {
             return Ok(position);

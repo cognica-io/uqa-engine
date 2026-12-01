@@ -55,6 +55,17 @@ pub fn storage_error(action: &str, error: &uqa_storage::StorageBackendError) -> 
     }
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(source) = cause {
+        if let Some(limit @ uqa_graph::GraphStoreError::LabelLimit) = source.downcast_ref() {
+            return SQLError::Diagnostic {
+                sqlstate: "54000".into(),
+                message: limit.to_string(),
+                detail: None,
+                hint: Some(format!(
+                    "The maximum number of labels in a graph is {}",
+                    uqa_graph::MAX_GRAPHID_LABEL_ID
+                )),
+            };
+        }
         if matches!(
             source.downcast_ref::<uqa_storage::mvcc::VersionError>(),
             Some(uqa_storage::mvcc::VersionError::ReceiptRetentionExhausted { .. })
@@ -258,6 +269,22 @@ mod tests {
             assert_eq!(
                 storage_error("complete graph", &error).sqlstate(),
                 Some(state)
+            );
+        }
+    }
+
+    #[test]
+    fn age_label_exhaustion_keeps_its_sqlstate_and_hint_through_sql_and_cypher() {
+        let limit = uqa_graph::GraphStoreError::LabelLimit;
+        let cypher = uqa_graph::cypher::CypherError::from(uqa_graph::GraphStoreError::LabelLimit);
+        for error in [
+            StorageBackendError::backend("create graph label", limit),
+            StorageBackendError::backend("Cypher", cypher),
+        ] {
+            let actual = storage_error("graph mutation", &error);
+            assert!(
+                matches!(actual, SQLError::Diagnostic { ref sqlstate, ref message, detail: None, hint: Some(ref hint) } if sqlstate == "54000" && message == "no more new labels are available" && hint == "The maximum number of labels in a graph is 65535"),
+                "{actual:?}"
             );
         }
     }

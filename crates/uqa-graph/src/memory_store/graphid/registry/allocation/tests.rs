@@ -70,9 +70,7 @@ fn a_full_graph_consumes_one_cycle_and_an_available_slot_can_be_claimed() {
         reserved.push(minimum);
         Ok(minimum)
     });
-    assert!(
-        matches!(result, Err(GraphStoreError::IdExhausted(s)) if s == "no more new labels are available")
-    );
+    assert_eq!(result, Err(GraphStoreError::LabelLimit));
     assert_eq!(reserved, [65_536, 131_070]);
     assert_eq!(registry.next_label_id, 131_071);
     assert!(!registry.contains_label("extra"));
@@ -100,4 +98,20 @@ fn checks_the_position_the_durable_allocator_actually_reserved() {
     assert_eq!(assigned, Some(4));
     assert_eq!(reserved, [4, 65_539]);
     assert_eq!(registry.next_label_id, 65_540);
+}
+#[test]
+fn free_slot_at_the_last_representable_reservation_can_be_allocated() {
+    let mut registry = GraphLabelRegistry {
+        next_label_id: u64::MAX - 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        registry.register_label("High", LabelKind::Vertex).unwrap(),
+        Some(65_534)
+    );
+    assert_eq!(registry.next_label_id, u64::MAX);
+    assert!(matches!(
+        registry.register_label("Overflow", LabelKind::Vertex),
+        Err(GraphStoreError::IdExhausted(_))
+    ));
 }

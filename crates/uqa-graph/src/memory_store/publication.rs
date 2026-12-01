@@ -29,6 +29,7 @@ impl MemoryGraphStore {
             label_registries: NativeMap::new(memory),
             next_vertex_id: 0,
             next_edge_id: 0,
+            sequence_reservations: None,
             image_memory: None,
         }
     }

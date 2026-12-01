@@ -202,7 +202,7 @@ async fn registry(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Nativ
     let count = u64::from_le_bytes(input.array().await?);
     let count = if compact == u32::MAX && count == u64::MAX {
         registry.next_label_id = u64::from_le_bytes(input.array().await?);
-        if registry.next_label_id <= u64::from(u32::MAX) {
+        if u32::try_from(registry.next_label_id).is_ok() {
             return Err(invalid());
         }
         item_count::<(String, u32)>(input).await?

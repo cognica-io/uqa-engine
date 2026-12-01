@@ -330,7 +330,7 @@ impl<'a> GMatch<'a> {
                     &second_edge,
                     doc_id,
                     &graph_name,
-                )?;
+                );
                 entries.push(entry);
                 graph_payloads.insert(doc_id, payload);
             }
@@ -350,7 +350,7 @@ impl<'a> GMatch<'a> {
         second_edge: &Edge,
         doc_id: DocId,
         graph_name: &Arc<str>,
-    ) -> GraphStoreResult<(PostingEntry, GraphPayload)> {
+    ) -> (PostingEntry, GraphPayload) {
         let mut fields = BTreeMap::new();
         fields.insert(
             first.source_var.clone(),
@@ -373,7 +373,7 @@ impl<'a> GMatch<'a> {
             },
         );
 
-        Ok((
+        (
             entry,
             GraphPayload {
                 subgraph_vertices: sorted_match_ids([
@@ -385,7 +385,7 @@ impl<'a> GMatch<'a> {
                 graph_name: Arc::clone(graph_name),
                 score_override: Some(self.score),
             },
-        ))
+        )
     }
 
     fn edge_list_for_pattern<G: GraphStore>(
@@ -684,11 +684,7 @@ mod tests {
         let name: Arc<str> = Arc::from("g");
         let mut result = None;
         let allocated = allocation_counter::measure(|| {
-            result = Some(
-                operator
-                    .two_edge_path_match(&first, &second, &forward, &back, 1, &name)
-                    .unwrap(),
-            );
+            result = Some(operator.two_edge_path_match(&first, &second, &forward, &back, 1, &name));
         });
         assert_eq!(
             i64::try_from(allocated.count_total).unwrap(),

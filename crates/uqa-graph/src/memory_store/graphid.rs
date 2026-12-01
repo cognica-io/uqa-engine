@@ -250,7 +250,7 @@ impl GraphLabelRegistry {
     }
 
     pub(crate) fn next_sequence(&mut self, label_id: u32) -> GraphStoreResult<u64> {
-        registry::next_sequence(self, label_id)
+        registry::next_sequence(self, label_id, Ok)
     }
 
     /// Fold an existing entity id into the allocation watermarks and report whether the registry changed.

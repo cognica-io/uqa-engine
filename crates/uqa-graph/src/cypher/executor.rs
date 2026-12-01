@@ -135,6 +135,9 @@ impl From<crate::store::GraphStoreError> for CypherError {
     fn from(err: crate::store::GraphStoreError) -> Self {
         match err {
             crate::store::GraphStoreError::Backend(source) => Self::Backend(source),
+            limit @ crate::store::GraphStoreError::LabelLimit => {
+                Self::Backend(uqa_storage::StorageBackendError::backend("graph", limit).into())
+            }
             crate::store::GraphStoreError::SerializationFailure(message) => {
                 Self::SerializationFailure(message)
             }
