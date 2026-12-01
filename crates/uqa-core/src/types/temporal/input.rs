@@ -6,7 +6,10 @@
 
 //! Date and time input as `PostgreSQL`'s input functions read it: ISO 8601 dates, times and timestamps with a UTC offset and an `AD` or `BC` era, the special values `now`, `today`, `tomorrow`, `yesterday`, `epoch` and `allballs`, and the diagnostics `DecodeDateTime`, `DecodeTimeOnly`, `DecodeTimezone` and `ValidateDate` report, each kept apart so the SQL layer names the type and the text.
 
-use super::{TemporalInfinity, TemporalTimeZone, TemporalValue, MICROS_PER_DAY, MICROS_PER_SECOND};
+use super::{
+    TemporalInfinity, TemporalTimeZone, TemporalValue, TimeZoneAbbreviations, MICROS_PER_DAY,
+    MICROS_PER_SECOND,
+};
 
 /// Field order for ambiguous numeric calendar dates. ISO and compact dates retain year-first interpretation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,20 +94,175 @@ enum DatePart {
     Special(Special),
 }
 
-/// The fields one text supplies, before a type decides which it needs.
+#[derive(Clone, Copy)]
+enum InputZone {
+    Offset(i32),
+    Abbreviation(TemporalTimeZone),
+    Named(TemporalTimeZone),
+}
+
+impl InputZone {
+    fn for_local(self, local_seconds: i64) -> Input<i32> {
+        match self {
+            Self::Offset(offset) => Ok(offset),
+            Self::Abbreviation(zone) | Self::Named(zone) => zone
+                .offset_for_local(local_seconds)
+                .ok_or(TemporalInputError::OutOfRange),
+        }
+    }
+}
+
+/// Civil date, time and zone fields read from a single SQL input value.
 #[derive(Default)]
-struct Fields {
+pub struct CivilTimeInput {
     date: Option<DatePart>,
     /// Microseconds into the day, up to and including `24:00:00`.
     time: Option<i64>,
-    /// The UTC offset in seconds east of Greenwich.
-    zone: Option<i64>,
+    /// Named zones retain their transition rules until the civil date is available.
+    zone: Option<InputZone>,
     meridian: Option<bool>,
     /// The era written after the fields: `Some(true)` for `BC`, which counts the year before the common era, `Some(false)` for `AD`.
     era: Option<bool>,
 }
 
-impl Fields {
+impl CivilTimeInput {
+    /// Parse borrowed tokens and retain the zone selected by the caller's abbreviation definitions.
+    pub fn read_with_control(
+        text: &str,
+        order: TemporalDateOrder,
+        abbreviations: &TimeZoneAbbreviations,
+        control: &crate::memory::ProductionControl<'_>,
+    ) -> Result<Input<Self>, crate::ValueRetentionError> {
+        super::production::check_input(text, control)?;
+        let fields = decode(text, order, abbreviations);
+        control.check()?;
+        Ok(fields)
+    }
+
+    /// A spelled abbreviation can change meaning when the active zone or abbreviation file changes.
+    #[must_use]
+    pub fn uses_abbreviation(&self) -> bool {
+        matches!(self.zone, Some(InputZone::Abbreviation(_)))
+    }
+
+    /// Finish a calendar date after validating the optional time and zone.
+    pub fn date(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
+        if let Some(infinity) = self.infinity() {
+            return Ok(infinity.date());
+        }
+        let days = match self.date {
+            Some(DatePart::Calendar(calendar)) => {
+                super::calendar::from_calendar(calendar.year, calendar.month, calendar.day)
+                    .ok_or(TemporalInputError::OutOfRange)?
+            }
+            Some(DatePart::Special(special)) => {
+                special_days(special, self.civil_clock(now_micros, zone)?)?
+            }
+            None => return Err(TemporalInputError::InvalidSyntax),
+        };
+        if !TemporalValue::date_days_in_range(days) {
+            return Err(TemporalInputError::OutOfRange);
+        }
+        Ok(TemporalValue::Date { days })
+    }
+
+    /// Read the civil time of day.
+    pub fn time(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
+        Ok(TemporalValue::Time {
+            micros: time_of_day(self, self.civil_clock(now_micros, zone)?)?,
+        })
+    }
+
+    /// Resolve the UTC offset of a time with time zone using its civil date.
+    pub fn time_tz(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
+        let (clock, days) = match self.date {
+            Some(DatePart::Calendar(date)) => (now_micros, i64::from(calendar_days(date)?)),
+            _ => {
+                let clock = local_clock(now_micros, zone)?;
+                (clock, clock.div_euclid(MICROS_PER_DAY))
+            }
+        };
+        let micros = time_of_day(self, clock)?;
+        let civil_seconds = days * 86_400 + micros.div_euclid(MICROS_PER_SECOND);
+        let offset = match self.zone {
+            Some(InputZone::Named(named)) if self.date.is_none() => named
+                .constant_offset()
+                .ok_or(TemporalInputError::InvalidSyntax)?,
+            Some(explicit) => explicit.for_local(civil_seconds)?,
+            None => zone
+                .offset_for_local(civil_seconds)
+                .ok_or(TemporalInputError::OutOfRange)?,
+        };
+        Ok(TemporalValue::TimeTz {
+            micros,
+            offset_seconds: offset,
+        })
+    }
+
+    /// Read a timestamp with its civil fields unchanged.
+    pub fn timestamp(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
+        if let Some(infinity) = self.infinity() {
+            return Ok(infinity.timestamp());
+        }
+        let micros = instant(self, self.civil_clock(now_micros, zone)?)?;
+        if !TemporalValue::timestamp_micros_in_range(micros) {
+            return Err(TemporalInputError::OutOfRange);
+        }
+        Ok(TemporalValue::Timestamp {
+            postgres_micros: micros,
+        })
+    }
+
+    /// Convert a civil timestamp to an instant using its explicit or session zone.
+    pub fn timestamp_tz(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<TemporalValue> {
+        if let Some(infinity) = self.infinity() {
+            return Ok(infinity.timestamp_tz());
+        }
+        let clock = if matches!(
+            self.date,
+            Some(DatePart::Special(
+                Special::Today | Special::Tomorrow | Special::Yesterday
+            ))
+        ) {
+            local_clock(now_micros, zone)?
+        } else {
+            now_micros
+        };
+        let local = instant(self, clock)?;
+        let offset = match (self.zone, self.date) {
+            (Some(explicit), _) => i64::from(explicit.for_local(
+                local.div_euclid(MICROS_PER_SECOND)
+                    + super::POSTGRES_EPOCH_MICROS / MICROS_PER_SECOND,
+            )?),
+            (None, Some(DatePart::Special(Special::Epoch | Special::Now))) => 0,
+            (None, _) => i64::from(
+                zone.offset_for_local(
+                    local.div_euclid(MICROS_PER_SECOND)
+                        + super::POSTGRES_EPOCH_MICROS / MICROS_PER_SECOND,
+                )
+                .ok_or(TemporalInputError::OutOfRange)?,
+            ),
+        };
+        let micros = local
+            .checked_sub(offset * MICROS_PER_SECOND)
+            .ok_or(TemporalInputError::OutOfRange)?;
+        if !TemporalValue::timestamp_micros_in_range(micros) {
+            return Err(TemporalInputError::OutOfRange);
+        }
+        Ok(TemporalValue::TimestampTz {
+            postgres_micros: micros,
+        })
+    }
+
+    fn civil_clock(&self, now_micros: i64, zone: TemporalTimeZone) -> Input<i64> {
+        match self.date {
+            Some(DatePart::Special(
+                Special::Now | Special::Today | Special::Tomorrow | Special::Yesterday,
+            )) => local_clock(now_micros, zone),
+            _ => Ok(now_micros),
+        }
+    }
+
     fn infinity(&self) -> Option<TemporalInfinity> {
         match self.date {
             Some(DatePart::Special(Special::Infinity(infinity))) => Some(infinity),
@@ -125,22 +283,7 @@ impl TemporalValue {
         now_micros: i64,
         order: TemporalDateOrder,
     ) -> Input<Self> {
-        let fields = decode(text, order)?;
-        if let Some(infinity) = fields.infinity() {
-            return Ok(infinity.date());
-        }
-        let days = match fields.date {
-            Some(DatePart::Calendar(calendar)) => {
-                super::calendar::from_calendar(calendar.year, calendar.month, calendar.day)
-                    .ok_or(TemporalInputError::OutOfRange)?
-            }
-            Some(DatePart::Special(special)) => special_days(special, now_micros)?,
-            None => return Err(TemporalInputError::InvalidSyntax),
-        };
-        if !Self::date_days_in_range(days) {
-            return Err(TemporalInputError::OutOfRange);
-        }
-        Ok(Self::Date { days })
+        decode(text, order, &TimeZoneAbbreviations::UTC)?.date(now_micros, TemporalTimeZone::UTC)
     }
 
     /// `time_in`: a time of day, or `now` or `allballs`; a date before it or a zone after it is read and ignored.
@@ -154,10 +297,7 @@ impl TemporalValue {
         now_micros: i64,
         order: TemporalDateOrder,
     ) -> Input<Self> {
-        let fields = decode(text, order)?;
-        Ok(Self::Time {
-            micros: time_of_day(&fields, now_micros)?,
-        })
+        decode(text, order, &TimeZoneAbbreviations::UTC)?.time(now_micros, TemporalTimeZone::UTC)
     }
 
     /// `timetz_in`: a time of day with its UTC offset, `+00` when the text names none, as the `UTC` session time zone supplies it.
@@ -171,14 +311,7 @@ impl TemporalValue {
         now_micros: i64,
         order: TemporalDateOrder,
     ) -> Input<Self> {
-        let fields = decode(text, order)?;
-        let micros = time_of_day(&fields, now_micros)?;
-        let offset = fields.zone.unwrap_or(0);
-        Ok(Self::TimeTz {
-            micros,
-            offset_seconds: i32::try_from(offset)
-                .map_err(|_| TemporalInputError::ZoneDisplacement)?,
-        })
+        decode(text, order, &TimeZoneAbbreviations::UTC)?.time_tz(now_micros, TemporalTimeZone::UTC)
     }
 
     /// `timestamp_in`: a date with an optional time of day, or `now`, `today`, `tomorrow`, `yesterday` or `epoch`; a zone is read and ignored.
@@ -192,17 +325,8 @@ impl TemporalValue {
         now_micros: i64,
         order: TemporalDateOrder,
     ) -> Input<Self> {
-        let fields = decode(text, order)?;
-        if let Some(infinity) = fields.infinity() {
-            return Ok(infinity.timestamp());
-        }
-        let micros = instant(&fields, now_micros)?;
-        if !Self::timestamp_micros_in_range(micros) {
-            return Err(TemporalInputError::OutOfRange);
-        }
-        Ok(Self::Timestamp {
-            postgres_micros: micros,
-        })
+        decode(text, order, &TimeZoneAbbreviations::UTC)?
+            .timestamp(now_micros, TemporalTimeZone::UTC)
     }
 
     /// `timestamptz_in`: as `timestamp_input`, with the UTC offset applied; a text without one is read in the `UTC` session time zone.
@@ -226,51 +350,22 @@ impl TemporalValue {
         order: TemporalDateOrder,
         zone: TemporalTimeZone,
     ) -> Input<Self> {
-        let fields = decode(text, order)?;
-        if let Some(infinity) = fields.infinity() {
-            return Ok(infinity.timestamp_tz());
-        }
-        let clock = if matches!(
-            fields.date,
-            Some(DatePart::Special(
-                Special::Today | Special::Tomorrow | Special::Yesterday
-            ))
-        ) {
-            let offset = zone
-                .offset_at(now_micros.div_euclid(MICROS_PER_SECOND))
-                .ok_or(TemporalInputError::OutOfRange)?;
-            now_micros
-                .checked_add(i64::from(offset) * MICROS_PER_SECOND)
-                .ok_or(TemporalInputError::OutOfRange)?
-        } else {
-            now_micros
-        };
-        let local = instant(&fields, clock)?;
-        let offset = match (fields.zone, fields.date) {
-            (Some(offset), _) => offset,
-            (None, Some(DatePart::Special(Special::Epoch | Special::Now))) => 0,
-            (None, _) => i64::from(
-                zone.offset_for_local(
-                    local.div_euclid(MICROS_PER_SECOND)
-                        + super::POSTGRES_EPOCH_MICROS / MICROS_PER_SECOND,
-                )
-                .ok_or(TemporalInputError::OutOfRange)?,
-            ),
-        };
-        let micros = local
-            .checked_sub(offset * MICROS_PER_SECOND)
-            .ok_or(TemporalInputError::OutOfRange)?;
-        if !Self::timestamp_micros_in_range(micros) {
-            return Err(TemporalInputError::OutOfRange);
-        }
-        Ok(Self::TimestampTz {
-            postgres_micros: micros,
-        })
+        decode(text, order, &TimeZoneAbbreviations::UTC)?.timestamp_tz(now_micros, zone)
     }
 }
 
+/// The transaction start on the session's civil clock, including the offset in effect at that instant.
+fn local_clock(now_micros: i64, zone: TemporalTimeZone) -> Input<i64> {
+    let offset = zone
+        .offset_at(now_micros.div_euclid(MICROS_PER_SECOND))
+        .ok_or(TemporalInputError::OutOfRange)?;
+    now_micros
+        .checked_add(i64::from(offset) * MICROS_PER_SECOND)
+        .ok_or(TemporalInputError::OutOfRange)
+}
+
 /// The time of day a `time` or `timetz` text supplies.
-fn time_of_day(fields: &Fields, now_micros: i64) -> Input<i64> {
+fn time_of_day(fields: &CivilTimeInput, now_micros: i64) -> Input<i64> {
     match (fields.date, fields.time) {
         (Some(DatePart::Special(Special::Now)), None) => Ok(now_micros.rem_euclid(MICROS_PER_DAY)),
         (Some(DatePart::Special(Special::Allballs)), None) => Ok(0),
@@ -281,7 +376,7 @@ fn time_of_day(fields: &Fields, now_micros: i64) -> Input<i64> {
 }
 
 /// The instant a `timestamp` text supplies, before any zone applies.
-fn instant(fields: &Fields, now_micros: i64) -> Input<i64> {
+fn instant(fields: &CivilTimeInput, now_micros: i64) -> Input<i64> {
     let days = match fields.date {
         Some(DatePart::Calendar(calendar)) => calendar_days(calendar)?,
         Some(DatePart::Special(Special::Now)) => {
@@ -324,12 +419,16 @@ fn calendar_days(calendar: Calendar) -> Input<i32> {
 }
 
 /// Split the text into its fields as `ParseDateTime` and `DecodeDateTime` do for the ISO forms: a date, a time of day with an optional glued offset, a separate offset or zone name, a meridian, or one special word.
-fn decode(text: &str, order: TemporalDateOrder) -> Input<Fields> {
+fn decode(
+    text: &str,
+    order: TemporalDateOrder,
+    abbreviations: &TimeZoneAbbreviations,
+) -> Input<CivilTimeInput> {
     let text = text.trim();
     if text.is_empty() {
         return Err(TemporalInputError::InvalidSyntax);
     }
-    let mut fields = Fields::default();
+    let mut fields = CivilTimeInput::default();
     for token in text
         .split_whitespace()
         .flat_map(split_iso_separator)
@@ -350,7 +449,7 @@ fn decode(text: &str, order: TemporalDateOrder) -> Input<Fields> {
             continue;
         }
         if token.starts_with(['+', '-']) {
-            set_zone(&mut fields, decode_zone(token)?)?;
+            set_zone(&mut fields, decode_zone(token, abbreviations)?)?;
             continue;
         }
         if token.contains(':') {
@@ -360,7 +459,7 @@ fn decode(text: &str, order: TemporalDateOrder) -> Input<Fields> {
             }
             fields.time = Some(decode_time(time)?);
             if let Some(zone) = zone {
-                set_zone(&mut fields, decode_zone(zone)?)?;
+                set_zone(&mut fields, decode_zone(zone, abbreviations)?)?;
             }
             continue;
         }
@@ -389,13 +488,18 @@ fn decode(text: &str, order: TemporalDateOrder) -> Input<Fields> {
                     }
                     fields.era = Some(token.eq_ignore_ascii_case("bc"));
                 }
-                _ => set_zone(&mut fields, decode_zone(token)?)?,
+                _ => set_zone(&mut fields, decode_zone(token, abbreviations)?)?,
             }
             continue;
         }
-        // A word with a slash is a time zone name, which the diagnostic names when the zone is unknown.
-        if token.contains('/') && token.bytes().any(|byte| byte.is_ascii_alphabetic()) {
-            return Err(TemporalInputError::UnknownZone(token.to_ascii_lowercase()));
+        if token.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
+            if let Some(zone) = TemporalTimeZone::named(token) {
+                set_zone(&mut fields, InputZone::Named(zone))?;
+                continue;
+            }
+            if token.contains('/') {
+                return Err(TemporalInputError::UnknownZone(token.to_ascii_lowercase()));
+            }
         }
         return Err(TemporalInputError::InvalidSyntax);
     }
@@ -475,7 +579,7 @@ fn split_glued_zone(token: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn set_zone(fields: &mut Fields, zone: i64) -> Input<()> {
+fn set_zone(fields: &mut CivilTimeInput, zone: InputZone) -> Input<()> {
     if fields.zone.is_some() || fields.infinity().is_some() {
         return Err(TemporalInputError::InvalidSyntax);
     }
@@ -610,12 +714,13 @@ fn fraction_micros(digits: &str) -> Input<i64> {
 }
 
 /// Read a UTC offset or zone abbreviation as `DecodeTimezone` and the abbreviation table do: `+HH`, `+HH:MM`, `+HHMM`, `+HH:MM:SS`, `Z`, `UTC` and `GMT`; an offset past 15 hours or with a minute or second field past 59 is a displacement error, and a word that is no abbreviation is a syntax error, as `DecodeSpecial` reports an unknown word.
-fn decode_zone(token: &str) -> Input<i64> {
+fn decode_zone(token: &str, abbreviations: &TimeZoneAbbreviations) -> Input<InputZone> {
     if token.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-        return match token.to_ascii_lowercase().as_str() {
-            "z" | "zulu" | "utc" | "gmt" | "ut" => Ok(0),
-            _ => Err(TemporalInputError::InvalidSyntax),
-        };
+        return abbreviations
+            .abbreviation(token)
+            .map(InputZone::Abbreviation)
+            .or_else(|| TemporalTimeZone::named(token).map(InputZone::Named))
+            .ok_or(TemporalInputError::InvalidSyntax);
     }
     let sign = match token.as_bytes().first() {
         Some(b'+') => 1,
@@ -649,7 +754,10 @@ fn decode_zone(token: &str) -> Input<i64> {
     if !(0..=59).contains(&minutes) || !(0..=59).contains(&seconds) || hours > 15 {
         return Err(TemporalInputError::ZoneDisplacement);
     }
-    Ok(sign * ((hours * 60 + minutes) * 60 + seconds))
+    Ok(InputZone::Offset(
+        i32::try_from(sign * ((hours * 60 + minutes) * 60 + seconds))
+            .map_err(|_| TemporalInputError::ZoneDisplacement)?,
+    ))
 }
 
 #[cfg(test)]

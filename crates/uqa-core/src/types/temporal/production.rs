@@ -342,7 +342,10 @@ impl TemporalValue {
     }
 }
 
-fn check_input(input: &str, control: &ProductionControl<'_>) -> Result<(), ValueRetentionError> {
+pub(super) fn check_input(
+    input: &str,
+    control: &ProductionControl<'_>,
+) -> Result<(), ValueRetentionError> {
     control.check()?;
     for _ in input.as_bytes().chunks(4096) {
         control.check()?;

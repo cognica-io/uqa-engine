@@ -15,6 +15,82 @@ fn date(days: i32) -> TemporalValue {
 }
 
 #[test]
+fn explicit_abbreviations_and_full_zones_use_their_civil_date() {
+    use crate::{memory::ProductionControl, TimeZoneAbbreviationSet};
+
+    let india = TimeZoneAbbreviations::new(TimeZoneAbbreviationSet::India, "UTC").unwrap();
+    let read = |text: &str| {
+        CivilTimeInput::read_with_control(
+            text,
+            TemporalDateOrder::default(),
+            &india,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let literal = read("2026-01-01 00:00 IST");
+    assert!(literal.uses_abbreviation());
+    assert_eq!(
+        literal.timestamp_tz(NOW, TemporalTimeZone::UTC),
+        TemporalValue::timestamp_tz_input("2025-12-31 18:30+00", NOW)
+    );
+    assert_eq!(
+        read("10:00 IST").time_tz(NOW, TemporalTimeZone::UTC),
+        TemporalValue::time_tz_input("10:00+05:30", NOW)
+    );
+    assert_eq!(
+        read("10:00 Etc/GMT-2").time_tz(NOW, TemporalTimeZone::UTC),
+        TemporalValue::time_tz_input("10:00+02", NOW)
+    );
+    assert_eq!(
+        read("10:00 America/New_York").time_tz(NOW, TemporalTimeZone::UTC),
+        Err(TemporalInputError::InvalidSyntax)
+    );
+    for (month, expected) in [("01", "10:00-05"), ("07", "10:00-04")] {
+        let fields = read(&format!("2026-{month}-01 10:00 America/New_York"));
+        assert!(!fields.uses_abbreviation());
+        assert_eq!(
+            fields.time_tz(NOW, TemporalTimeZone::UTC),
+            TemporalValue::time_tz_input(expected, NOW)
+        );
+    }
+    let kolkata = TemporalTimeZone::named("Asia/Kolkata").unwrap();
+    assert_eq!(
+        read("10:00").time_tz(NOW, kolkata),
+        TemporalValue::time_tz_input("10:00+05:30", NOW)
+    );
+}
+
+#[test]
+fn relative_civil_inputs_use_the_local_transaction_date_and_time() {
+    let new_york = TemporalTimeZone::named("America/New_York").unwrap();
+    let now = 1_710_045_000_000_000; // March 10 at 04:30 UTC, March 9 at 23:30 in New York.
+    let fields = decode(
+        "now",
+        TemporalDateOrder::default(),
+        &TimeZoneAbbreviations::UTC,
+    )
+    .unwrap();
+    assert_eq!(
+        fields.time(now, new_york),
+        TemporalValue::time_input("23:30", now)
+    );
+    assert_eq!(
+        fields.time_tz(now, new_york),
+        TemporalValue::time_tz_input("23:30-05", now)
+    );
+    assert_eq!(
+        fields.date(now, new_york),
+        TemporalValue::date_input("2024-03-09", now)
+    );
+    assert_eq!(
+        fields.timestamp(now, new_york),
+        TemporalValue::timestamp_input("2024-03-09 23:30", now)
+    );
+}
+
+#[test]
 fn timestamptz_input_applies_the_session_zone_to_civil_fields_and_relative_midnight() {
     let zone = TemporalTimeZone::named("America/New_York").unwrap();
     // At this transaction start the local calendar is still March 9.

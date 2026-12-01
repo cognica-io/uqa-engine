@@ -80,8 +80,9 @@ pub use posting::{GeneralizedPayload, GeneralizedPostingEntry, Payload, PostingE
 pub use record::{RecordDescriptor, RecordIter, RecordIterMut, RecordValue};
 pub use row::{RecordFieldType, RowDescriptor, RowValue};
 pub use temporal::{
-    clock_timestamp_micros, TemporalDate, TemporalDateOrder, TemporalDateStyle, TemporalDateTime,
-    TemporalInfinity, TemporalInputError, TemporalIntervalStyle, TemporalTimeZone, TemporalValue,
+    clock_timestamp_micros, CivilTimeInput, TemporalDate, TemporalDateOrder, TemporalDateStyle,
+    TemporalDateTime, TemporalInfinity, TemporalInputError, TemporalIntervalStyle,
+    TemporalTimeZone, TemporalValue, TimeZoneAbbreviationSet, TimeZoneAbbreviations, TimeZoneInfo,
     POSTGRES_EPOCH_DAYS, POSTGRES_EPOCH_MICROS,
 };
 pub use value::OwnedValue;
