@@ -50,6 +50,8 @@ impl StoredDefinition for RoleDefinition {
             name,
             attributes,
             connection_limit,
+            password,
+            valid_until,
         } = self;
         let output = SyntaxProduction::new(*control);
         let copied = Self {
@@ -59,6 +61,11 @@ impl StoredDefinition for RoleDefinition {
             name: output.text(name)?,
             attributes: output.set_copy(attributes.iter().copied())?,
             connection_limit: *connection_limit,
+            password: password
+                .as_deref()
+                .map(|value| output.text(value))
+                .transpose()?,
+            valid_until: *valid_until,
         };
         output.finish(copied)
     }

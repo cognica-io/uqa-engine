@@ -20,6 +20,8 @@ pub struct CapturedRoleDefinition {
     pub name: String,
     pub attributes: Vec<RoleAttribute>,
     pub connection_limit: i32,
+    pub password: Option<String>,
+    pub valid_until: Option<i64>,
 }
 
 impl RoleDefinition {
@@ -34,6 +36,8 @@ impl RoleDefinition {
             name,
             attributes,
             connection_limit,
+            password,
+            valid_until,
         } = self;
         let output = SyntaxProduction::new(*control);
         let mut copied_attributes = output.vector(attributes.len())?;
@@ -47,6 +51,11 @@ impl RoleDefinition {
             name: output.text(name)?,
             attributes: copied_attributes.finish()?,
             connection_limit: *connection_limit,
+            password: password
+                .as_deref()
+                .map(|value| output.text(value))
+                .transpose()?,
+            valid_until: *valid_until,
         };
         output.finish(copied)
     }

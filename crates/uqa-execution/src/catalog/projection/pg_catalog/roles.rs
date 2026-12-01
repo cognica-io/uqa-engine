@@ -19,10 +19,27 @@ use crate::catalog::CatalogReadView;
 use super::super::helpers::rows::{bool_value, catalog_array, int_value, row, str_value};
 
 pub fn build_pg_authid(catalog: &CatalogReadView) -> Vec<ResultRow> {
-    catalog.roles().map(authid_row).collect()
+    catalog
+        .roles()
+        .map(|role| authid_row(role, false))
+        .collect()
 }
 
-fn authid_row(role: &RoleDefinition) -> ResultRow {
+fn password_column(role: &RoleDefinition, mask_password: bool) -> Value {
+    if mask_password {
+        str_value("********")
+    } else {
+        role.password.as_deref().map_or(Value::Null, str_value)
+    }
+}
+
+fn expiration_column(role: &RoleDefinition) -> Value {
+    role.valid_until.map_or(Value::Null, |postgres_micros| {
+        Value::Temporal(uqa_core::TemporalValue::TimestampTz { postgres_micros })
+    })
+}
+
+fn authid_row(role: &RoleDefinition, mask_password: bool) -> ResultRow {
     row([
         ("oid", int_value(role.oid)),
         ("rolname", str_value(role.name.clone())),
@@ -39,8 +56,8 @@ fn authid_row(role: &RoleDefinition) -> ResultRow {
             bool_value(role.has(RoleAttribute::Replication)),
         ),
         ("rolconnlimit", int_value(i64::from(role.connection_limit))),
-        ("rolpassword", Value::Null),
-        ("rolvaliduntil", Value::Null),
+        ("rolpassword", password_column(role, mask_password)),
+        ("rolvaliduntil", expiration_column(role)),
         (
             "rolbypassrls",
             bool_value(role.has(RoleAttribute::BypassRls)),
@@ -92,8 +109,7 @@ pub fn build_pg_roles(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLEr
     catalog
         .roles()
         .map(|role| {
-            let mut result = authid_row(role);
-            result.insert("rolpassword".into(), str_value("********"));
+            let mut result = authid_row(role, true);
             result.insert("rolconfig".into(), role_config(catalog, role)?);
             Ok(result)
         })
@@ -163,15 +179,8 @@ fn build_login_roles(
                     "usebypassrls",
                     bool_value(role.has(RoleAttribute::BypassRls)),
                 ),
-                (
-                    "passwd",
-                    if mask_password {
-                        str_value("********")
-                    } else {
-                        Value::Null
-                    },
-                ),
-                ("valuntil", Value::Null),
+                ("passwd", password_column(role, mask_password)),
+                ("valuntil", expiration_column(role)),
                 ("useconfig", role_config(catalog, role)?),
             ]))
         })

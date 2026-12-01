@@ -93,6 +93,15 @@ impl uqa_sql::catalog::roles::RoleReferenceNames for Engine {
 impl Engine {
     pub(crate) fn role_execution_context(&self) -> RoleExecutionContext<'_> {
         RoleExecutionContext {
+            password_settings: uqa_sql::catalog::roles::password::PasswordSettings {
+                md5: self.session.setting("password_encryption") == "md5",
+                iterations: self
+                    .session
+                    .setting("scram_iterations")
+                    .parse()
+                    .expect("validated SCRAM iteration count"),
+                warn_md5: self.session.setting("md5_password_warnings") == "on",
+            },
             analysis: RoleValidationContext {
                 names: self,
                 roles: self,

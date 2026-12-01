@@ -227,6 +227,7 @@ fn group_checks_target_authority_before_recipients_and_accepts_inherited_admin()
         membership_action: Some(RoleMembershipAction::Add),
         attributes: uqa_core::memory::OwnedMap::new(),
         connection_limit: None,
+        credentials: Default::default(),
     };
     let authorize = |memberships: &RoleMemberships, statement: &AlterRoleStmt| {
         MembershipTarget::authorize_group(&Names("actor"), &roles, memberships, "actor", statement)

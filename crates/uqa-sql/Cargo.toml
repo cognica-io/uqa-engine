@@ -19,6 +19,10 @@ uqa-core = { workspace = true }
 uqa-pg-query = { workspace = true }
 uqa-pg-regex = { workspace = true }
 ahash = { workspace = true }
+hmac = { workspace = true }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha2 = { workspace = true }
+stringprep = "0.1"
 serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true, features = ["raw_value"] }
 crc32fast = { workspace = true }

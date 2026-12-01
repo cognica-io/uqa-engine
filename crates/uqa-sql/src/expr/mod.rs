@@ -27,6 +27,7 @@ mod array_transform;
 pub mod bit_string;
 pub mod datums;
 mod encoding;
+pub(crate) use encoding::{base64_encode, decode_base64, md5_hex_with_control, Base64Whitespace};
 mod floating;
 mod in_range;
 pub(crate) mod integer_input;

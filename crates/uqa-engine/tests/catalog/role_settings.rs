@@ -7,6 +7,20 @@
 use uqa_core::Value;
 use uqa_engine::Engine;
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn role_catalog_matches_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/role_settings_catalog_oracle.expected.json"),
+    );
+}
+
 fn execute(engine: &Engine, query: &str) {
     engine
         .sql(query, &[])
@@ -65,4 +79,67 @@ fn login_defaults_follow_database_and_role_precedence(#[case] provider: usize) {
     execute(&db, "ALTER ROLE setting_login IN DATABASE uqa RESET ALL");
     check_work_mem(&login(), "8192", "8192", "user");
     check_work_mem(&user, "11264", "11264", "client");
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn login_defaults_and_credentials_survive_persistent_reopen(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("roles");
+    let shadow = |db: &Engine| {
+        db.sql(
+            "SELECT passwd, valuntil::text AS expires, useconfig::text AS config
+             FROM pg_catalog.pg_shadow WHERE usename = 'saved_login'",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let saved = {
+        let db = crate::open_test_provider(provider, &path);
+        execute(&db, "CREATE ROLE saved_login LOGIN PASSWORD 'reopen fixture' VALID UNTIL '2035-06-07 12:00:00+00'");
+        execute(&db, "ALTER ROLE saved_login SET work_mem TO '8MB'");
+        execute(
+            &db,
+            "ALTER ROLE saved_login IN DATABASE uqa SET work_mem TO '9MB'",
+        );
+        let rows = shadow(&db);
+        assert_eq!(rows.len(), 1);
+        assert!(
+            matches!(&rows[0]["passwd"], Value::Str(value) if value.starts_with("SCRAM-SHA-256$4096:"))
+        );
+        assert_eq!(
+            rows[0]["expires"],
+            Value::Str("2035-06-07 12:00:00+00".into())
+        );
+        assert_eq!(rows[0]["config"], Value::Str("{work_mem=8MB}".into()));
+        rows
+    };
+    {
+        let db = crate::open_test_provider(provider, &path);
+        assert_eq!(shadow(&db), saved);
+        check_work_mem(
+            &db.new_session_for_user("saved_login").unwrap(),
+            "9216",
+            "9216",
+            "database user",
+        );
+        execute(&db, "BEGIN; ALTER ROLE saved_login PASSWORD NULL; ALTER ROLE saved_login RESET ALL; ROLLBACK");
+        assert_eq!(shadow(&db), saved);
+        execute(&db, "DROP ROLE saved_login; CREATE ROLE saved_login LOGIN");
+    }
+    let db = crate::open_test_provider(provider, &path);
+    let rows = shadow(&db);
+    assert_eq!(rows.len(), 1);
+    for column in ["passwd", "expires", "config"] {
+        assert_eq!(rows[0][column], Value::Null, "{column}");
+    }
+    check_work_mem(
+        &db.new_session_for_user("saved_login").unwrap(),
+        "65536",
+        "65536",
+        "default",
+    );
 }

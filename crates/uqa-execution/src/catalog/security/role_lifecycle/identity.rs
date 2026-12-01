@@ -97,5 +97,11 @@ pub(super) fn reserve_oid(
     )?;
     let object_id = crate::catalog::identity::new_nonzero_catalog_identity("role", "identity")
         .map_err(|error| SQLError::Internal(error.to_string()))?;
-    Ok(RoleDefinition::from_create(statement, oid, object_id))
+    let mut definition = RoleDefinition::from_create(statement, oid, object_id);
+    definition.apply_credentials(
+        &statement.credentials,
+        context.password_settings,
+        context.analysis.notices,
+    )?;
+    Ok(definition)
 }

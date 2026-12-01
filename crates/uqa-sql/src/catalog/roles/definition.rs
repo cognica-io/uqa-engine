@@ -120,7 +120,16 @@ pub fn alter_role_candidate(
         sqlstate: "42704".into(),
         message: format!("role \"{name}\" does not exist"),
     })?;
-    require_role_administration_for(context.roles, roles, current, &name, "alter role")?;
+    let own_password_only = statement.credentials.password.is_some()
+        && statement.credentials.valid_until.is_none()
+        && statement.attributes.is_empty()
+        && statement.connection_limit.is_none()
+        && current
+            .role_definition(roles)
+            .is_some_and(|actor| actor.identity() == existing.identity());
+    if !own_password_only {
+        require_role_administration_for(context.roles, roles, current, &name, "alter role")?;
+    }
     require_role_attribute_authority(
         roles,
         current,

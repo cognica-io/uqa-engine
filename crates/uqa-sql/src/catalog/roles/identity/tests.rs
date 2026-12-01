@@ -25,6 +25,8 @@ fn actor() -> RoleDefinition {
         revision: 1,
         attributes: [RoleAttribute::Inherit].into(),
         connection_limit: -1,
+        password: None,
+        valid_until: None,
     }
 }
 

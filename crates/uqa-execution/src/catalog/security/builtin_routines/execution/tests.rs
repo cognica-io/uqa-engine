@@ -33,6 +33,8 @@ pub(super) fn permissions() -> BuiltinRoutinePermissions {
         name: "reader".into(),
         attributes: uqa_core::memory::OwnedSet::from([RoleAttribute::Inherit]),
         connection_limit: -1,
+        password: None,
+        valid_until: None,
     };
     snapshot.definitions.roles = uqa_core::memory::RetainedValue::new(
         RoleDefinitions::try_from_iter([

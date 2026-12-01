@@ -28,6 +28,8 @@ fn role(name: &str, oid: i64, incarnation: u8) -> RoleDefinition {
         revision: 1,
         attributes: uqa_core::memory::OwnedSet::new(),
         connection_limit: -1,
+        password: None,
+        valid_until: None,
     }
 }
 

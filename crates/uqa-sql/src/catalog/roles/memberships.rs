@@ -358,6 +358,7 @@ mod tests {
                 name: name.into(),
                 attributes: uqa_core::memory::OwnedSet::new(),
                 connection_limit: -1,
+                credentials: Default::default(),
                 in_roles: Vec::new(),
                 role_members: Vec::new(),
                 admin_members: Vec::new(),

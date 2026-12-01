@@ -125,6 +125,7 @@ fn alteration() -> AlterRoleStmt {
         name: "target".into(),
         attributes: [(RoleAttribute::Login, true)].into_iter().collect(),
         connection_limit: None,
+        credentials: Default::default(),
         membership_action: None,
         members: Vec::new(),
     }

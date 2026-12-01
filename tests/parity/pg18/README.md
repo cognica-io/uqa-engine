@@ -1,5 +1,7 @@
 # PG18 differential probes
 
+`role_settings_catalog_oracle.input.json` covers scoped login defaults, role credentials, permissions, catalog descriptors and transactional role changes. Capture it in a fresh PostgreSQL 18.4 database named `uqa` with `capture_command_completion_oracle.py --rows --details --notices`. All four embedded backends replay the expected transcript.
+
 `sequence_catalog_oracle.input.json` covers PostgreSQL 18.4 sequence definitions, type and attribute identities, catalog privileges, allocation, transactional DDL and temporary and identity sequences. `age_sequence_catalog_oracle.input.json` covers the graph and label allocators on PostgreSQL 18.4 with Apache AGE 1.8.0 loaded. Capture each in a fresh database with `capture_command_completion_oracle.py --rows --details`. The sequence integration tests replay both transcripts on all four embedded backends.
 
 `union_output_demand_oracle.input.json` and its independent PostgreSQL 18.4 transcript contain 56 observations for unused UNION ALL/derived outputs, conditional and unconditional members, LIMIT/OFFSET/WITH boundaries, type coercion and numeric modifiers, positional aliases, DISTINCT, ordering, aggregate cardinality, SRFs and sequence effects. Capture with `capture_command_completion_oracle.py --rows --details` in a disposable Docker database. The expected fixture records input and collector hashes; machine reports remain outside git. The existing `queries::projection_demand` integration submodule owns the four-provider replay.

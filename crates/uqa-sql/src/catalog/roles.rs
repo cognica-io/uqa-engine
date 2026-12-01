@@ -16,6 +16,7 @@ pub use registry::{
     CapturedRoleDefinitions, CapturedRoleMemberships, RoleDefinitions, RoleMemberships,
 };
 pub mod identity;
+pub mod password;
 pub mod rename;
 pub mod session;
 pub mod settings;
@@ -38,6 +39,12 @@ pub struct RoleDefinition {
     pub name: String,
     pub attributes: OwnedSet<RoleAttribute>,
     pub connection_limit: i32,
+    /// Stored PostgreSQL password verifier; a role without a verifier cannot use password authentication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    /// PostgreSQL timestamp-with-time-zone microseconds, including its two infinity values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -91,6 +98,8 @@ impl RoleDefinition {
             name: statement.name.clone(),
             attributes: statement.attributes.iter().copied().collect(),
             connection_limit: statement.connection_limit,
+            password: None,
+            valid_until: None,
         }
     }
 

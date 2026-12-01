@@ -26,6 +26,7 @@ impl RoleDefinition {
         let first = input.next()?;
         let value = input.role_definition(first)?;
         input.end()?;
+        value.validate_credentials()?;
         Ok(value)
     }
 }
@@ -57,6 +58,8 @@ impl<'a> Input<'a, '_> {
             name: String::new(),
             attributes: OwnedSet::new(),
             connection_limit: 0,
+            password: None,
+            valid_until: None,
         };
         self.fields(
             first,
@@ -67,6 +70,8 @@ impl<'a> Input<'a, '_> {
                 "name",
                 "attributes",
                 "connection_limit",
+                "password",
+                "valid_until",
             ],
             57,
             |input, field, token| {
@@ -79,7 +84,12 @@ impl<'a> Input<'a, '_> {
                         value.attributes = parts
                             .take(input.set(token, |input, token| unit(&input.unit_tag(token)?))?);
                     }
-                    _ => value.connection_limit = number(token)?,
+                    5 => value.connection_limit = number(token)?,
+                    6 if token != JsonToken::Null => {
+                        value.password = Some(parts.take(input.text(token)?))
+                    }
+                    7 if token != JsonToken::Null => value.valid_until = Some(number(token)?),
+                    _ => (),
                 }
                 Ok(())
             },

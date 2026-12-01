@@ -44,6 +44,7 @@ pub trait RoleSharedDependencies {
 #[derive(Clone, Copy)]
 pub struct RoleExecutionContext<'a> {
     pub analysis: RoleValidationContext<'a>,
+    pub password_settings: uqa_sql::catalog::roles::password::PasswordSettings,
     pub registry: &'a dyn RoleRegistry,
     pub publication: &'a dyn RolePublication,
     pub dependencies: &'a dyn RoleSharedDependencies,

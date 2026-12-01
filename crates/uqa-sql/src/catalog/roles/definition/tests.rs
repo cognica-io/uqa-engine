@@ -165,6 +165,7 @@ fn role_creation_grants_creator_administration_without_inherit_or_set() {
         name: "created".into(),
         attributes: uqa_core::memory::OwnedSet::from([RoleAttribute::Inherit]),
         connection_limit: -1,
+        credentials: Default::default(),
         in_roles: Vec::new(),
         role_members: Vec::new(),
         admin_members: Vec::new(),

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added database and role login defaults, `pg_db_role_setting` and the private login-role fields in `pg_shadow`. Full and incremental backups retain the settings, password verifiers and expiration timestamps.
+
 - Added the PostgreSQL 18 encoding conversion catalog, including its default conversion pairs, their routines in `pg_proc`, and the `pg_encoding_to_char` and `pg_char_to_encoding` lookup functions.
 - Added `pg_timezone_names`, `pg_timezone_abbrevs` and the `timezone_abbreviations` session setting. Time-zone conversion and both views use the same historical transitions and abbreviation definitions.
 

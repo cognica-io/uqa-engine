@@ -147,7 +147,7 @@ pub fn alter_role(
     }
     let name = resolve_role_specification(context.analysis.names, &statement.name);
     let current = context.analysis.names.current_role();
-    let (original, replacement) = {
+    let (original, mut replacement) = {
         let roles = context.analysis.roles.role_definitions();
         let name = name.catalog_name(&roles)?;
         let next = definition::alter_role_candidate(
@@ -162,6 +162,11 @@ pub fn alter_role(
             next.get(&name).expect("validated role alteration").clone(),
         )
     };
+    replacement.apply_credentials(
+        &statement.credentials,
+        context.password_settings,
+        context.analysis.notices,
+    )?;
     tuples::lock(context, &original)?;
     context.publication.prepare_writer()?;
     let mut roles = context.registry.write_roles();
