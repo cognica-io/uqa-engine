@@ -11,13 +11,14 @@ use super::*;
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
-fn cast_and_conversion_catalogs_match_postgresql(#[case] provider: usize) {
+fn cast_conversion_and_transform_catalogs_match_postgresql(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine =
         crate::open_test_provider(provider, &directory.path().join("coercion-catalogs.db"));
     for transcript in [
         include_str!("../../../../tests/parity/pg18/cast_catalog_oracle.expected.json"),
         include_str!("../../../../tests/parity/pg18/encoding_conversion_oracle.expected.json"),
+        include_str!("../../../../tests/parity/pg18/transform_catalog_oracle.expected.json"),
     ] {
         crate::pg18_oracle::verify(&engine, transcript);
     }

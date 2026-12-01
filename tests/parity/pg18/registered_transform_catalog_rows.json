@@ -1,0 +1,14 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "catalog_query": "SELECT oid,trftype,trflang,trffromsql::oid,trftosql::oid FROM pg_catalog.pg_transform ORDER BY oid",
+  "routine_query": "SELECT p.oid,p.proname,p.prorettype,p.proargtypes,p.provolatile,p.prokind,p.proretset FROM pg_proc p WHERE p.oid IN (SELECT trffromsql::oid FROM pg_transform UNION SELECT trftosql::oid FROM pg_transform) ORDER BY p.oid",
+  "snapshots": [
+    {"name":"empty","commands":[],"rows":[],"routines":[]},
+    {"name":"registered","commands":["CREATE EXTENSION plpython3u","CREATE EXTENSION jsonb_plpython3u"],"rows":[[16426,3802,16422,16424,16425]],"routines":[["16424","jsonb_to_plpython3","2281","2281","i","f","f"],["16425","plpython3_to_jsonb","3802","2281","i","f","f"]]},
+    {"name":"from_sql","commands":["ALTER EXTENSION jsonb_plpython3u DROP TRANSFORM FOR jsonb LANGUAGE plpython3u","CREATE OR REPLACE TRANSFORM FOR jsonb LANGUAGE plpython3u (FROM SQL WITH FUNCTION jsonb_to_plpython3(internal))"],"rows":[[16426,3802,16422,16424,0]],"routines":[["16424","jsonb_to_plpython3","2281","2281","i","f","f"]]},
+    {"name":"to_sql","commands":["CREATE OR REPLACE TRANSFORM FOR jsonb LANGUAGE plpython3u (TO SQL WITH FUNCTION plpython3_to_jsonb(internal))"],"rows":[[16426,3802,16422,0,16425]],"routines":[["16425","plpython3_to_jsonb","3802","2281","i","f","f"]]},
+    {"name":"dropped","commands":["BEGIN","DROP TRANSFORM FOR jsonb LANGUAGE plpython3u"],"rows":[],"routines":[]},
+    {"name":"rolled_back","commands":["ROLLBACK"],"rows":[[16426,3802,16422,0,16425]],"routines":[["16425","plpython3_to_jsonb","3802","2281","i","f","f"]]},
+    {"name":"cascade","commands":["ALTER EXTENSION jsonb_plpython3u DROP FUNCTION plpython3_to_jsonb(internal)","DROP FUNCTION plpython3_to_jsonb(internal) CASCADE"],"rows":[],"routines":[]}
+  ]
+}

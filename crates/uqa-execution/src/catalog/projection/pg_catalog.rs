@@ -19,6 +19,7 @@ mod extensions;
 pub(crate) mod foreign;
 mod indexes;
 pub(super) mod init_privs;
+pub(super) mod transforms;
 pub(in crate::catalog) use indexes::IndexRelations;
 pub(crate) use indexes::{
     catalog_index_by_name, catalog_index_by_oid, catalog_index_for_constraint,

@@ -131,6 +131,9 @@ fn project_catalog_rows(
         }
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
+        VirtualRelation::PgTransform => {
+            pg_catalog::transforms::rows(&catalog.snapshot().definitions.transforms)
+        }
         VirtualRelation::PgOperator => pg_catalog::operators::operators(request),
         VirtualRelation::PgAmop => pg_catalog::operators::family_operators(),
         VirtualRelation::PgAmproc => pg_catalog::operators::support_procedures(),

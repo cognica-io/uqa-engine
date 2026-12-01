@@ -37,6 +37,7 @@ pub mod resolution;
 pub mod result_type;
 pub mod table_definition;
 pub mod table_metadata;
+pub mod transforms;
 pub mod type_definitions;
 pub mod type_metadata;
 mod type_production;
@@ -535,6 +536,13 @@ impl VirtualRelation {
                 "contoencoding" => Inline(ColumnType::Integer),
                 "conproc" => Inline(ColumnType::Regproc),
                 "condefault" => Inline(ColumnType::Boolean),
+            ],
+            Self::PgTransform => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "trftype" => Inline(ColumnType::Oid),
+                "trflang" => Inline(ColumnType::Oid),
+                "trffromsql" => Inline(ColumnType::Regproc),
+                "trftosql" => Inline(ColumnType::Regproc),
             ],
             Self::PgOperator => columns![
                 "oid" => Inline(ColumnType::Oid),

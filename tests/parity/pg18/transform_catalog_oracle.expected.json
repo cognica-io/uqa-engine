@@ -1,0 +1,27 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "cases": [
+    {"sql":"SELECT version()","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["version"],"type_oids":[25],"rows":[["PostgreSQL 18.4 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit"]]}],"notices":[]},
+    {"sql":"SELECT c.oid,c.relname,c.relkind,c.relnamespace,c.relam,c.relhasindex,c.relnatts,c.reltype,t.typrelid,t.typname,t.typarray,a.typname AS array_name,a.typelem FROM pg_class c JOIN pg_type t ON t.oid=c.reltype JOIN pg_type a ON a.oid=t.typarray WHERE c.oid='pg_catalog.pg_transform'::regclass","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["oid","relname","relkind","relnamespace","relam","relhasindex","relnatts","reltype","typrelid","typname","typarray","array_name","typelem"],"type_oids":[26,19,18,26,26,16,21,26,26,19,26,19,26],"rows":[["3576","pg_transform","r","11","2","t","5","10103","3576","pg_transform","10102","_pg_transform","10103"]]}],"notices":[]},
+    {"sql":"SELECT attnum,attname,atttypid,atttypmod,attlen,attnotnull,attisdropped FROM pg_attribute WHERE attrelid='pg_transform'::regclass AND attnum>0 ORDER BY attnum","command_tags":["SELECT 5"],"error":null,"results":[{"columns":["attnum","attname","atttypid","atttypmod","attlen","attnotnull","attisdropped"],"type_oids":[21,19,26,23,21,16,16],"rows":[["1","oid","26","-1","4","t","f"],["2","trftype","26","-1","4","t","f"],["3","trflang","26","-1","4","t","f"],["4","trffromsql","24","-1","4","t","f"],["5","trftosql","24","-1","4","t","f"]]}],"notices":[]},
+    {"sql":"SELECT 'pg_transform'::regclass::oid AS relation,'pg_catalog.pg_transform'::regtype::oid AS row_type,'pg_catalog.pg_transform[]'::regtype::oid AS array_type","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["relation","row_type","array_type"],"type_oids":[26,26,26],"rows":[["3576","10103","10102"]]}],"notices":[]},
+    {"sql":"SELECT count(*) AS transforms FROM pg_transform","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["transforms"],"type_oids":[20],"rows":[["0"]]}],"notices":[]},
+    {"sql":"SELECT trftype::regtype,trflang,trffromsql::regproc,trftosql::regproc FROM pg_catalog.pg_transform","command_tags":["SELECT 0"],"error":null,"results":[{"columns":["trftype","trflang","trffromsql","trftosql"],"type_oids":[2206,26,24,24],"rows":[]}],"notices":[]},
+    {"sql":"SELECT has_table_privilege('public','pg_catalog.pg_transform','SELECT') AS public_read","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["public_read"],"type_oids":[16],"rows":[["t"]]}],"notices":[]},
+    {"sql":"CREATE ROLE catalog_transform_reader","command_tags":["CREATE ROLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SELECT has_table_privilege('catalog_transform_reader', 'pg_transform', 'SELECT') AS can_read, has_table_privilege('catalog_transform_reader', 'pg_catalog.pg_transform', 'INSERT') AS can_write","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["can_read","can_write"],"type_oids":[16,16],"rows":[["t","f"]]}],"notices":[]},
+    {"sql":"BEGIN","command_tags":["BEGIN"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"REVOKE SELECT ON pg_catalog.pg_transform FROM PUBLIC","command_tags":["REVOKE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"GRANT SELECT ON pg_catalog.pg_transform TO catalog_transform_reader","command_tags":["GRANT"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SET LOCAL ROLE catalog_transform_reader","command_tags":["SET"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SELECT trftype, trflang FROM pg_transform","command_tags":["SELECT 0"],"error":null,"results":[{"columns":["trftype","trflang"],"type_oids":[26,26],"rows":[]}],"notices":[]},
+    {"sql":"ROLLBACK","command_tags":["ROLLBACK"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"BEGIN","command_tags":["BEGIN"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"REVOKE SELECT ON pg_catalog.pg_transform FROM PUBLIC","command_tags":["REVOKE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SET LOCAL ROLE catalog_transform_reader","command_tags":["SET"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SELECT oid FROM pg_catalog.pg_transform LIMIT 0","command_tags":[],"error":{"sqlstate":"42501","message":"permission denied for table pg_transform"},"results":[],"notices":[]},
+    {"sql":"ROLLBACK","command_tags":["ROLLBACK"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]},
+    {"sql":"SELECT has_table_privilege('catalog_transform_reader', 'pg_catalog.pg_transform', 'SELECT') AS restored","command_tags":["SELECT 1"],"error":null,"results":[{"columns":["restored"],"type_oids":[16],"rows":[["t"]]}],"notices":[]},
+    {"sql":"DROP ROLE catalog_transform_reader","command_tags":["DROP ROLE"],"error":null,"results":[{"columns":[],"type_oids":[],"rows":[]}],"notices":[]}
+  ]
+}

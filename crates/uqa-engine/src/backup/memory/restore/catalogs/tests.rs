@@ -141,7 +141,7 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let selected = source.capture_committed_memory(&source_control).unwrap();
     drop(source);
 
-    // Optional slot 25 omitted + future optional slot (OPTIONAL_CATALOG_SLOT_BIT | 1) skipped.
+    // An older image can omit the default ACLs and transforms and contain an advisory slot.
     let mut destination = Engine::new();
     let control = StorageReadControl::with_limit(16 << 20);
     let mutations = MemoryBudget::new(16 << 20);
@@ -192,7 +192,7 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     assert!(future_reader.is_empty());
     input.finish().unwrap();
 
-    // Unknown critical catalog slot (26) is rejected.
+    // A reader must reject an unknown critical slot even after every known catalog.
     let mut reject_dest = Engine::new();
     let reject_control = StorageReadControl::with_limit(16 << 20);
     let reject_mutations = MemoryBudget::new(16 << 20);
@@ -206,7 +206,8 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
         },
     };
     let mut reject_input = CatalogInput::new();
-    for slot in 1..=25 {
+    let last_known = uqa_storage::backup::MEMORY_IMAGE_CATALOG_COUNT;
+    for slot in 1..=last_known {
         let bytes = encoded(&selected, slot, &source_control);
         let mut reader = bytes.as_slice();
         loop {
@@ -227,7 +228,7 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     assert!(reject_input
         .read_step(
             Arc::get_mut(&mut reject_dest.durable).unwrap(),
-            26,
+            last_known + 1,
             &mut b"critical".as_slice(),
             &reject_ctx,
         )

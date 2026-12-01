@@ -67,6 +67,7 @@ virtual_relations! {
     PgType => ("pg_catalog", "pg_type", 1247),
     PgCast => ("pg_catalog", "pg_cast", 2605),
     PgConversion => ("pg_catalog", "pg_conversion", 2607),
+    PgTransform => ("pg_catalog", "pg_transform", 3576),
     PgOperator => ("pg_catalog", "pg_operator", 2617),
     PgAmop => ("pg_catalog", "pg_amop", 2602),
     PgAmproc => ("pg_catalog", "pg_amproc", 2603),
@@ -127,6 +128,12 @@ impl SystemCatalogDescriptor {
             row_type: 10_049,
             array_type: 10_048,
             required_columns: 8,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTransform,
+            row_type: 10_103,
+            array_type: 10_102,
+            required_columns: 5,
         },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgOperator,
@@ -252,6 +259,7 @@ impl VirtualRelation {
                 | Self::PgType
                 | Self::PgCast
                 | Self::PgConversion
+                | Self::PgTransform
                 | Self::PgOperator
                 | Self::PgAmop
                 | Self::PgAmproc
