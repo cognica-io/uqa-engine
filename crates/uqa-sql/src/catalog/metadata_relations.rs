@@ -32,6 +32,16 @@ pub(super) fn visit_columns(
         VirtualRelation::PgGroup => visit_pg_group_columns(visit),
         VirtualRelation::PgStatistic => visit_pg_statistic_columns(visit),
         VirtualRelation::PgStats => visit_pg_stats_columns(visit),
+        VirtualRelation::PgTimezoneNames | VirtualRelation::PgTimezoneAbbrevs => {
+            if relation == VirtualRelation::PgTimezoneNames {
+                visit("name", Inline(ColumnType::Text));
+            }
+            emit_columns!(visit,
+                "abbrev" => Inline(ColumnType::Text),
+                "utc_offset" => Inline(ColumnType::Interval),
+                "is_dst" => Inline(ColumnType::Boolean),
+            );
+        }
         _ => unreachable!("metadata catalog relation"),
     }
 }

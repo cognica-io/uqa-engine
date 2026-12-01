@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Added the PostgreSQL 18 encoding conversion catalog, including its default conversion pairs, their routines in `pg_proc`, and the `pg_encoding_to_char` and `pg_char_to_encoding` lookup functions.
+- Added `pg_timezone_names`, `pg_timezone_abbrevs` and the `timezone_abbreviations` session setting. Time-zone conversion and both views use the same historical transitions and abbreviation definitions.
 
 - Exposed PostgreSQL 18 operators, access methods, operator classes and families through `pg_operator`, `pg_am`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc`. These catalogs link operators to their operand types, strategy numbers and support functions in `pg_proc`. Indexes report their method through `pg_class.relam`, including IVF, HNSW and DiskANN.
 

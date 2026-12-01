@@ -6,13 +6,27 @@
 
 //! Temporal context for analysis and worker execution. Guards restore the caller's clock, date order, interval style and time zone on every exit.
 
-use std::{cell::Cell, marker::PhantomData};
-use uqa_core::{TemporalDateOrder, TemporalIntervalStyle, TemporalTimeZone};
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+};
+use uqa_core::{TemporalDateOrder, TemporalIntervalStyle, TemporalTimeZone, TimeZoneAbbreviations};
 
 thread_local! {
     static DATE_ORDER: Cell<TemporalDateOrder> = const { Cell::new(TemporalDateOrder::MonthDayYear) };
     static INTERVAL_STYLE: Cell<TemporalIntervalStyle> = const { Cell::new(TemporalIntervalStyle::Postgres) };
     static TIME_ZONE: Cell<TemporalTimeZone> = const { Cell::new(TemporalTimeZone::UTC) };
+    static ABBREVIATIONS: RefCell<TimeZoneAbbreviations> = const { RefCell::new(TimeZoneAbbreviations::UTC) };
+}
+
+/// Capture the active session abbreviation definitions for another execution thread.
+#[must_use]
+pub fn temporal_abbreviations() -> TimeZoneAbbreviations {
+    ABBREVIATIONS.with_borrow(Clone::clone)
+}
+
+pub(crate) fn with_abbreviations<T>(read: impl FnOnce(&TimeZoneAbbreviations) -> T) -> T {
+    ABBREVIATIONS.with_borrow(read)
 }
 
 /// The default zone for civil timestamp input in the current statement.
@@ -114,13 +128,14 @@ impl Drop for DateOrderScope {
     }
 }
 
-/// A copyable context passed from a statement to its workers. Entering it reproduces every captured input exactly, including the absence of a transaction clock, so a thread never keeps an earlier statement's clock.
-#[derive(Clone, Copy)]
+/// The temporal input passed from a statement to its workers. Entering it reproduces every captured input, including the absence of a transaction clock.
+#[derive(Clone)]
 pub struct TemporalInputContext {
     pub transaction_clock_micros: Option<i64>,
     pub date_order: TemporalDateOrder,
     pub interval_style: TemporalIntervalStyle,
     pub time_zone: TemporalTimeZone,
+    pub abbreviations: TimeZoneAbbreviations,
 }
 
 impl TemporalInputContext {
@@ -131,25 +146,34 @@ impl TemporalInputContext {
             date_order: temporal_date_order(),
             interval_style: temporal_interval_style(),
             time_zone: temporal_time_zone(),
+            abbreviations: temporal_abbreviations(),
         }
     }
 
     #[must_use]
-    pub fn enter(self) -> TemporalInputScope {
+    pub fn enter(&self) -> TemporalInputScope {
         TemporalInputScope {
             _clock: super::TransactionClockScope::enter(self.transaction_clock_micros),
             _order: DateOrderScope::enter(self.date_order),
             _interval: IntervalStyleScope::enter(self.interval_style),
             _zone: TimeZoneScope::enter(self.time_zone),
+            abbreviations: ABBREVIATIONS.replace(self.abbreviations.clone()),
         }
     }
 }
 
 pub struct TemporalInputScope {
+    abbreviations: TimeZoneAbbreviations,
     _clock: super::TransactionClockScope,
     _order: DateOrderScope,
     _interval: IntervalStyleScope,
     _zone: TimeZoneScope,
+}
+
+impl Drop for TemporalInputScope {
+    fn drop(&mut self) {
+        ABBREVIATIONS.with_borrow_mut(|current| std::mem::swap(current, &mut self.abbreviations));
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +188,11 @@ mod tests {
             date_order: TemporalDateOrder::DayMonthYear,
             interval_style: TemporalIntervalStyle::SqlStandard,
             time_zone: TemporalTimeZone::named("Asia/Seoul").unwrap(),
+            abbreviations: TimeZoneAbbreviations::new(
+                uqa_core::TimeZoneAbbreviationSet::India,
+                "Asia/Seoul",
+            )
+            .unwrap(),
         }
         .enter();
         {
@@ -172,14 +201,23 @@ mod tests {
                 date_order: TemporalDateOrder::YearMonthDay,
                 interval_style: TemporalIntervalStyle::Iso8601,
                 time_zone: TemporalTimeZone::UTC,
+                abbreviations: TimeZoneAbbreviations::UTC,
             }
             .enter();
             assert_eq!(super::super::transaction_clock_micros(), Some(20));
+            assert_eq!(
+                with_abbreviations(|set| set.abbreviation("IST").unwrap().offset_at(0)),
+                Some(7200)
+            );
             assert_eq!(temporal_interval_style(), TemporalIntervalStyle::Iso8601);
             assert!(crate::expr::cast_value(&Value::Str("13/02/2020".into()), "date").is_err());
         }
         assert_eq!(super::super::transaction_clock_micros(), Some(10));
         assert_eq!(temporal_date_order(), TemporalDateOrder::DayMonthYear);
+        assert_eq!(
+            with_abbreviations(|set| set.abbreviation("IST").unwrap().offset_at(0)),
+            Some(19800)
+        );
         assert_eq!(
             temporal_interval_style(),
             TemporalIntervalStyle::SqlStandard
@@ -199,6 +237,11 @@ mod tests {
             date_order: TemporalDateOrder::DayMonthYear,
             interval_style: TemporalIntervalStyle::SqlStandard,
             time_zone: TemporalTimeZone::named("Asia/Seoul").unwrap(),
+            abbreviations: TimeZoneAbbreviations::new(
+                uqa_core::TimeZoneAbbreviationSet::India,
+                "Asia/Seoul",
+            )
+            .unwrap(),
         }
         .enter();
         let captured = TemporalInputContext::current();
@@ -207,7 +250,7 @@ mod tests {
         {
             let _detached = TemporalInputContext {
                 transaction_clock_micros: None,
-                ..captured
+                ..captured.clone()
             }
             .enter();
             assert_eq!(super::super::transaction_clock_micros(), None);

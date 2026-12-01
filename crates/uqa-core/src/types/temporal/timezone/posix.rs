@@ -77,6 +77,14 @@ enum YearTransitions {
 }
 
 impl PosixTimeZone {
+    pub(super) const fn designation_offset(self, daylight: bool) -> i32 {
+        if daylight {
+            self.daylight
+        } else {
+            self.standard
+        }
+    }
+
     pub(super) fn offset_at(self, unix_seconds: i64) -> Option<i32> {
         self.offset_and_dst_at(unix_seconds)
             .map(|(offset, _)| offset)

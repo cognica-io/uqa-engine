@@ -35,7 +35,7 @@ pub trait PreparedDefinitionRegistry {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct PreparedRegistrationContext<'a> {
     pub analysis: PreparedDefinitionContext<'a>,
     pub aggregates: &'a dyn AggregateClassifier,
@@ -45,6 +45,7 @@ pub struct PreparedRegistrationContext<'a> {
     pub date_order: Option<uqa_core::TemporalDateOrder>,
     pub interval_style: Option<uqa_core::TemporalIntervalStyle>,
     pub time_zone: Option<uqa_core::TemporalTimeZone>,
+    pub abbreviations: Option<uqa_core::TimeZoneAbbreviations>,
     /// The session's cancellation, which the definition's analysis observes.
     pub cancellation: &'a uqa_core::CancellationToken,
     pub clock: fn() -> i64,
@@ -137,6 +138,10 @@ fn register_definition(
         io: uqa_core::io_usage::IOContext::current(),
         regex_cache: uqa_sql::expr::current_regex_cache(),
         temporal_input: uqa_sql::expr::TemporalInputContext {
+            abbreviations: context
+                .abbreviations
+                .clone()
+                .unwrap_or_else(uqa_sql::expr::temporal_abbreviations),
             time_zone: context
                 .time_zone
                 .unwrap_or_else(uqa_sql::expr::temporal_time_zone),

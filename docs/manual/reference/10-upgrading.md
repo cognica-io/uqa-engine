@@ -8,6 +8,8 @@ Memory backup archives now encode `UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASM
 
 Persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) are stored separately in `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, keeping `_column_stats.mcv_frequencies` a plain JSON array of numbers. Opening an existing SQLite database automatically upgrades the `_metadata` cache-revision triggers to map `uqa.statistics.extensions.v1:` to the `"statistics"` scope without requiring a record-format migration or rewriting existing `_column_stats` rows.
 
+Rust code that constructs `uqa_sql::expr::TemporalInputContext` supplies its `abbreviations` field. Use `uqa_core::TimeZoneAbbreviations::new(set, zone_name)` for a session or `TemporalInputContext::current()` to capture the complete calling context. `PreparedRegistrationContext::abbreviations` accepts `None` to inherit the current definitions. These contexts support cloning so POSIX zone names can be shared with worker threads.
+
 ## 0.7.0
 
 Upgrade the Rust crates, CLI and native language packages together. Before opening a 0.6.3 database with 0.7.0, close every process that uses the database and retain a consistent copy of its files. SQLite record format advances from 67 to 70, native SQLite mapping from 17 to 18, and redb record format from 63 to 67. Open an upgraded database only with compatible binaries. Restore the pre-upgrade copy to use 0.6.3 again.

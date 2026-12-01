@@ -107,6 +107,9 @@ pub trait StatementExecutionInputs<S: Clone + 'static> {
     fn temporal_time_zone(&self) -> Option<uqa_core::TemporalTimeZone> {
         None
     }
+    fn temporal_abbreviations(&self) -> Option<uqa_core::TimeZoneAbbreviations> {
+        None
+    }
     /// The session's `statement_timeout`, which a statement starts with; `None` lets a statement run without a limit. Reading it captures none of the statement's execution inputs.
     fn statement_timeout(&self) -> Option<std::time::Duration>;
     /// Capture scanner settings at the SQL message boundary, before its first SET can execute.
@@ -134,6 +137,9 @@ pub(super) fn statement_thread_scope<S: Clone + 'static>(
         io: statements.io_context(),
         regex_cache: statements.regex_cache(),
         temporal_input: uqa_sql::expr::TemporalInputContext {
+            abbreviations: statements
+                .temporal_abbreviations()
+                .unwrap_or_else(uqa_sql::expr::temporal_abbreviations),
             time_zone: statements
                 .temporal_time_zone()
                 .unwrap_or_else(uqa_sql::expr::temporal_time_zone),

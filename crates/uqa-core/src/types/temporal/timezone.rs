@@ -9,6 +9,7 @@
 use tz::{datetime::FoundDateTimeKind, DateTime, TimeZoneRef, UtcDateTime};
 
 mod abbreviations;
+pub use abbreviations::{TimeZoneAbbreviationSet, TimeZoneAbbreviations};
 mod posix;
 
 #[cfg(test)]
@@ -20,6 +21,14 @@ mod tests;
 /// environment variables, or the wall clock, and do not allocate.
 #[derive(Clone, Copy, Debug)]
 pub struct TemporalTimeZone(Zone);
+
+/// A zone's UTC offset, abbreviation and daylight-saving status at an instant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimeZoneInfo<'a> {
+    pub utc_offset_seconds: i32,
+    pub abbreviation: &'a str,
+    pub is_dst: bool,
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Zone {
@@ -54,7 +63,13 @@ impl TemporalTimeZone {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'+'))
         {
-            if let Some(zone) = tzdb_data::find_tz(key.as_bytes()) {
+            // The default POSIX rules file in the PostgreSQL reference installation is the America/New_York zone.
+            let zone_name = if key.eq_ignore_ascii_case("posixrules") {
+                "America/New_York"
+            } else {
+                key
+            };
+            if let Some(zone) = tzdb_data::find_tz(zone_name.as_bytes()) {
                 return Some((Zone::Named(zone), None));
             }
         }
@@ -67,15 +82,34 @@ impl TemporalTimeZone {
     /// Return the offset and abbreviation in use at an instant in a named session zone.
     #[must_use]
     pub fn local_time_type_at(name: &str, unix_seconds: i64) -> Option<(i32, &str)> {
+        let info = Self::info_at(name, unix_seconds)?;
+        Some((info.utc_offset_seconds, info.abbreviation))
+    }
+
+    /// Read all three fields from the same transition used for timestamp conversion.
+    #[must_use]
+    pub fn info_at(name: &str, unix_seconds: i64) -> Option<TimeZoneInfo<'_>> {
         match Self::resolve_name(name)? {
             (Zone::Named(zone), _) => {
                 let local = zone.find_local_time_type(unix_seconds).ok()?;
-                Some((local.ut_offset(), local.time_zone_designation()))
+                Some(TimeZoneInfo {
+                    utc_offset_seconds: local.ut_offset(),
+                    abbreviation: local.time_zone_designation(),
+                    is_dst: local.is_dst(),
+                })
             }
-            (Zone::Fixed(offset), Some((standard, _))) => Some((offset, standard)),
+            (Zone::Fixed(offset), Some((standard, _))) => Some(TimeZoneInfo {
+                utc_offset_seconds: offset,
+                abbreviation: standard,
+                is_dst: false,
+            }),
             (Zone::Posix(zone), Some((standard, daylight))) => {
                 let (offset, is_dst) = zone.offset_and_dst_at(unix_seconds)?;
-                Some((offset, if is_dst { daylight } else { standard }))
+                Some(TimeZoneInfo {
+                    utc_offset_seconds: offset,
+                    abbreviation: if is_dst { daylight } else { standard },
+                    is_dst,
+                })
             }
             _ => None,
         }
@@ -84,7 +118,16 @@ impl TemporalTimeZone {
     /// Resolve a SQL timezone argument, searching `PostgreSQL`'s Default abbreviations first.
     #[must_use]
     pub fn named_or_abbreviation(name: &str) -> Option<Self> {
-        abbreviations::lookup(name).or_else(|| Self::named(name))
+        Self::abbreviation(name)
+            .map(Self::whole_zone)
+            .or_else(|| Self::named(name))
+    }
+
+    fn whole_zone(self) -> Self {
+        match self.0 {
+            Zone::Abbreviated { zone, .. } => Self(Zone::Named(zone)),
+            _ => self,
+        }
     }
 
     /// Resolve a Default abbreviation, retaining its historical offset meanings.
@@ -93,17 +136,22 @@ impl TemporalTimeZone {
     /// abbreviation's own offset even outside the season when it was in use.
     #[must_use]
     pub fn abbreviation(name: &str) -> Option<Self> {
-        abbreviations::resolve(name)
+        abbreviations::resolve(TimeZoneAbbreviationSet::Default, name)
     }
 
     /// Return the case-correct spelling of a bundled name, preserving alias identity.
     #[must_use]
     pub fn canonical_name(name: &str) -> Option<&'static str> {
         let name = name.strip_prefix(':').unwrap_or(name);
+        Self::names().find(|candidate| candidate.eq_ignore_ascii_case(name))
+    }
+
+    /// Names accepted from the installed IANA database, including aliases.
+    pub fn names() -> impl Iterator<Item = &'static str> {
         tzdb_data::TZ_NAMES
             .iter()
             .copied()
-            .find(|candidate| candidate.eq_ignore_ascii_case(name))
+            .chain(std::iter::once("posixrules"))
     }
 
     /// Construct a fixed offset in seconds east of UTC, within the POSIX parser's range.
@@ -112,6 +160,26 @@ impl TemporalTimeZone {
         (-604_800..=604_800)
             .contains(&offset_seconds_east)
             .then_some(Self(Zone::Fixed(offset_seconds_east)))
+    }
+
+    /// A full zone can be used without a civil date when every recorded offset agrees.
+    pub(super) fn constant_offset(self) -> Option<i32> {
+        match self.0 {
+            Zone::Fixed(offset) => Some(offset),
+            Zone::Named(zone) => {
+                let types = zone.local_time_types();
+                let first = types.first()?.ut_offset();
+                types
+                    .iter()
+                    .all(|entry| entry.ut_offset() == first)
+                    .then_some(first)
+            }
+            Zone::Posix(zone) => {
+                let standard = zone.designation_offset(false);
+                (standard == zone.designation_offset(true)).then_some(standard)
+            }
+            Zone::Abbreviated { .. } => None,
+        }
     }
 
     /// Look up the UTC offset at an absolute Unix timestamp, in seconds.
@@ -124,8 +192,10 @@ impl TemporalTimeZone {
                 .find_local_time_type(unix_seconds)
                 .ok()
                 .map(tz::timezone::LocalTimeType::ut_offset),
-            Zone::Abbreviated { zone, name } => abbreviations::offset_at(zone, name, unix_seconds)
-                .or_else(|| abbreviated_fallback_offset(zone, unix_seconds)),
+            Zone::Abbreviated { zone, name } => {
+                abbreviated_local_type(zone, name, unix_seconds, unix_seconds)
+                    .map(|local| local.ut_offset())
+            }
             Zone::Posix(zone) => zone.offset_at(unix_seconds),
         }
     }
@@ -157,8 +227,7 @@ impl TemporalTimeZone {
             // timestamptz_to_time_t truncates toward zero at the PostgreSQL
             // epoch; timestamp2tm (including the fallback) floors civil time.
             let probe = seconds + i64::from(fractional_before_epoch);
-            abbreviations::offset_at(zone, name, probe)
-                .or_else(|| abbreviated_fallback_offset(zone, seconds))
+            abbreviated_local_type(zone, name, probe, seconds).map(|local| local.ut_offset())
         } else {
             self.offset_at(seconds)
         }
@@ -176,22 +245,40 @@ impl TemporalTimeZone {
             Zone::Abbreviated { zone, name } => {
                 let offset = named_local_offset(*zone, local_unix_seconds)?;
                 let utc = local_unix_seconds.checked_sub(i64::from(offset))?;
-                Some(abbreviations::offset_at(zone, name, utc).unwrap_or(offset))
+                Some(
+                    abbreviations::local_type_at(zone, name, utc)
+                        .map_or(offset, |local| local.ut_offset()),
+                )
             }
             Zone::Posix(zone) => zone.offset_for_local(local_unix_seconds),
         }
     }
 }
 
-fn abbreviated_fallback_offset(zone: &TimeZoneRef<'_>, seconds: i64) -> Option<i32> {
+fn abbreviated_local_type(
+    zone: &TimeZoneRef<'_>,
+    name: &str,
+    probe: i64,
+    seconds: i64,
+) -> Option<tz::timezone::LocalTimeType> {
+    if let Some(local) = abbreviations::local_type_at(zone, name, probe) {
+        return Some(local);
+    }
     // An abbreviation absent from the zone data uses PostgreSQL's civil-time
     // fallback: derive the local time, then resolve its offset again. At a fold
     // this selects the later side, including when the input instant is earlier.
     let offset = zone.find_local_time_type(seconds).ok()?.ut_offset();
-    named_local_offset(*zone, seconds.checked_add(i64::from(offset))?)
+    named_local_type(*zone, seconds.checked_add(i64::from(offset))?)
 }
 
 fn named_local_offset(zone: TimeZoneRef<'_>, local_seconds: i64) -> Option<i32> {
+    named_local_type(zone, local_seconds).map(|local| local.ut_offset())
+}
+
+fn named_local_type(
+    zone: TimeZoneRef<'_>,
+    local_seconds: i64,
+) -> Option<tz::timezone::LocalTimeType> {
     let local = UtcDateTime::from_timespec(local_seconds, 0).ok()?;
     let mut candidates = [None; 2];
     let found = DateTime::find_n(
@@ -214,14 +301,17 @@ fn named_local_offset(zone: TimeZoneRef<'_>, local_seconds: i64) -> Option<i32> 
         .iter()
         .flatten()
         .filter_map(|candidate| {
-            let offset = match candidate {
-                FoundDateTimeKind::Normal(value) => value.local_time_type().ut_offset(),
+            let local = match candidate {
+                FoundDateTimeKind::Normal(value) => value.local_time_type(),
                 FoundDateTimeKind::Skipped {
                     before_transition, ..
-                } => before_transition.local_time_type().ut_offset(),
+                } => before_transition.local_time_type(),
             };
-            Some((local_seconds.checked_sub(i64::from(offset))?, offset))
+            Some((
+                local_seconds.checked_sub(i64::from(local.ut_offset()))?,
+                *local,
+            ))
         })
         .max_by_key(|(utc, _)| *utc)
-        .map(|(_, offset)| offset)
+        .map(|(_, local)| local)
 }

@@ -155,8 +155,10 @@ pub(crate) use conversion::{
 pub use conversion::{
     value_to_tensor, value_to_tensor_with_control, value_to_vector, value_to_vector_with_control,
 };
-pub(crate) use current_time::transaction_timestamp_or_clock;
-pub use current_time::{clock_timestamp_micros, transaction_clock_micros, TransactionClockScope};
+pub use current_time::{
+    clock_timestamp_micros, transaction_clock_micros, transaction_timestamp_or_clock,
+    TransactionClockScope,
+};
 pub(crate) use floating::format_real_with_control;
 pub use floating::{
     eval_float_arithmetic, eval_float_arithmetic_with_control, format_real, FloatWidth,
@@ -173,8 +175,8 @@ pub use statement_cancellation::{
     check_statement_cancellation, statement_cancellation, StatementCancellationScope,
 };
 pub use temporal_input::{
-    temporal_date_order, temporal_interval_style, temporal_time_zone, DateOrderScope,
-    IntervalStyleScope, TemporalInputContext, TemporalInputScope,
+    temporal_abbreviations, temporal_date_order, temporal_interval_style, temporal_time_zone,
+    DateOrderScope, IntervalStyleScope, TemporalInputContext, TemporalInputScope,
 };
 
 mod builtin;

@@ -224,6 +224,7 @@ fn scope_thread_context() -> crate::statement::thread_context::StatementThreadCo
             date_order: uqa_core::TemporalDateOrder::DayMonthYear,
             interval_style: uqa_core::TemporalIntervalStyle::SqlStandard,
             time_zone: uqa_core::TemporalTimeZone::UTC,
+            abbreviations: uqa_core::TimeZoneAbbreviations::UTC,
         },
         cancellation: Some(uqa_core::CancellationToken::new()),
     }

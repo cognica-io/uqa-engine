@@ -62,7 +62,13 @@ fn build_pg_setting_row(setting: &ParameterSetting) -> Result<ResultRow, SQLErro
         ("min_val", min_val),
         ("max_val", max_val),
         ("enumvals", enumvals),
-        ("boot_val", str_value(definition.boot_setting())),
+        (
+            "boot_val",
+            match definition.kind {
+                ParameterKind::String { boot } => optional(boot),
+                _ => str_value(definition.boot_setting()),
+            },
+        ),
         ("reset_val", str_value(&setting.reset_setting)),
         ("sourcefile", Value::Null),
         ("sourceline", Value::Null),

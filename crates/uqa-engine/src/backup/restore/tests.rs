@@ -411,4 +411,5 @@ mod routine_declarations;
 mod routine_types;
 mod rule_bindings;
 mod statistics_and_catalogs;
+mod timezones;
 mod transforms;
