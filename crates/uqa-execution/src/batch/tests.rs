@@ -15,6 +15,17 @@ mod document_ownership;
 mod materialization;
 
 #[test]
+fn range_arithmetic_reads_the_row_lookup_schema() {
+    let ty = ColumnType::from_sql_name("int4multirange").unwrap();
+    let schema = RowSchema::with_types(vec!["r".into()], vec![Some(ty)]);
+    let value = Value::Str("{[2,4)}".into());
+    let row = OwnedPhysicalRow::new(schema, PhysicalRow::from_values(vec![value.clone()]));
+    let context = uqa_sql::expr::EvalContext::from_row_lookup(&row, &[]);
+    let expr = uqa_sql::plpgsql::compile_expression_text("r * r").unwrap();
+    assert_eq!(uqa_sql::expr::eval(&expr, &context).unwrap(), value);
+}
+
+#[test]
 fn wide_null_extension_has_no_width_sized_allocation() {
     let mut row = None;
     let allocation = allocation_counter::measure(|| {

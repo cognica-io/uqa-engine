@@ -263,7 +263,7 @@ pub fn multirange_arithmetic_with_operations<O: RangeConstruction + ?Sized>(
             }
         }
         RangeArithmetic::Difference => {
-            subtract_members(left.ranges(), right.ranges(), &mut output, ops, control)?
+            subtract_members(left.ranges(), right.ranges(), &mut output, ops, control)?;
         }
     }
     multirange_from_ranges_with_operations(output.finish()?, ops, control)

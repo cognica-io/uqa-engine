@@ -674,6 +674,13 @@ impl<'a> EvalContext<'a> {
         self.enum_comparison_states[slot]
     }
 
+    pub(super) fn with_type_schema<R>(&self, read: impl FnOnce(&crate::RowSchema) -> R) -> R {
+        match self.row_lookup.and_then(RowLookup::resolution_schema) {
+            Some(schema) => read(schema),
+            None => read(&crate::RowSchema::default()),
+        }
+    }
+
     pub(super) fn row_lookup(&self) -> Result<&'a dyn RowLookup> {
         self.row_lookup
             .ok_or_else(|| SQLError::Internal("column reference without row context".into()))

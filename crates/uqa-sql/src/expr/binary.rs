@@ -115,13 +115,11 @@ pub(super) fn eval_binary(
         &control,
         |index| {
             let scalar = crate::plan::ExpressionPlan::lower([lhs, rhs][index].clone()).scalar;
-            crate::type_resolution::scalar_range_arithmetic_type_oid(
-                &scalar,
-                &crate::RowSchema::default(),
-                ctx.params,
-                ctx.engine,
-                &control,
-            )
+            ctx.with_type_schema(|schema| {
+                crate::type_resolution::scalar_range_arithmetic_type_oid(
+                    &scalar, schema, ctx.params, ctx.engine, &control,
+                )
+            })
         },
     )
     .map(|value| value.into_uncontrolled().expect("ordinary binary result"))

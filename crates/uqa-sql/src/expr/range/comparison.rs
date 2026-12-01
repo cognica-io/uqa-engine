@@ -102,7 +102,7 @@ pub(super) fn compare_lower_bounds_by<I>(
         .compare(right.lower_bound(), control, compare)
 }
 
-/// PostgreSQL orders an exclusive upper endpoint before the point itself and an exclusive lower endpoint after it.
+/// `PostgreSQL` orders an exclusive upper endpoint before the point itself and an exclusive lower endpoint after it.
 #[derive(Clone, Copy)]
 pub(super) struct Bound<'a> {
     pub(super) value: Option<&'a Value>,
