@@ -9,7 +9,7 @@
 use super::{RelationLockMode, ScopedRelationLock};
 use uqa_sql::SQLError;
 
-/// The primary key of a pg_attribute row in the transaction row-lock table.
+/// The primary key of a `pg_attribute` row in the transaction row-lock table.
 pub(crate) fn attribute_row_id(relation: u32, number: i16) -> u64 {
     (u64::from(relation) << 16) | u64::from(number.cast_unsigned())
 }

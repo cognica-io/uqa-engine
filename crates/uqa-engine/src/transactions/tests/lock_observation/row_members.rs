@@ -60,7 +60,8 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     let holder = provider.open(&directory.path().join("catalog_writers.db"));
     holder
         .sql(
-            "CREATE ROLE reader; CREATE SCHEMA app; CREATE TABLE app.items(v integer)",
+            "CREATE ROLE reader; CREATE SCHEMA app; CREATE TABLE app.items(retired int, v int);
+             ALTER TABLE app.items DROP COLUMN retired",
             &[],
         )
         .unwrap();
@@ -82,6 +83,8 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
         .sql(&format!("{scan} FOR UPDATE NOWAIT"), &[])
         .unwrap_err();
     assert_eq!(denied.sqlstate(), Some("55P03"));
+    let dropped = observer.sql("SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attisdropped FOR UPDATE NOWAIT", &[]).unwrap();
+    assert_eq!(dropped.rows[0]["attnum"], Value::Int(1));
     assert!(observer
         .sql(&format!("{scan} FOR UPDATE SKIP LOCKED"), &[])
         .unwrap()

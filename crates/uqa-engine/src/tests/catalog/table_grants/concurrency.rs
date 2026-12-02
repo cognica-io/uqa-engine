@@ -245,7 +245,7 @@ fn attribute_wait_refresh_only_visits_columns_that_follow_the_waited_tuple() {
     for provider in 0..3 {
         for waiting_column in ["a", "b"] {
             let (_directory, first, second) = sessions(provider);
-            sql(&first, "CREATE ROLE reader; CREATE ROLE other; CREATE TABLE acl_columns(a int, b int); CREATE VIEW acl_view AS SELECT * FROM acl_columns; CREATE MATERIALIZED VIEW acl_mat AS SELECT * FROM acl_columns; CREATE SERVER remote FOREIGN DATA WRAPPER memory_fdw; CREATE FOREIGN TABLE acl_foreign(a int, b int) SERVER remote");
+            sql(&first, "CREATE ROLE reader; CREATE ROLE other; CREATE TABLE acl_columns(retired int, a int, b int); ALTER TABLE acl_columns DROP COLUMN retired; CREATE VIEW acl_view AS SELECT * FROM acl_columns; CREATE MATERIALIZED VIEW acl_mat AS SELECT * FROM acl_columns; CREATE SERVER remote FOREIGN DATA WRAPPER memory_fdw; CREATE FOREIGN TABLE acl_foreign(retired int, a int, b int) SERVER remote; ALTER FOREIGN TABLE acl_foreign DROP COLUMN retired");
             let mut second = second;
             for relation in [
                 "acl_columns",
@@ -257,6 +257,8 @@ fn attribute_wait_refresh_only_visits_columns_that_follow_the_waited_tuple() {
                 let (column, peer_column, attribute) = match (relation, waiting_column) {
                     ("pg_catalog.pg_class", "a") => ("relname", "relnamespace", 2),
                     ("pg_catalog.pg_class", _) => ("relnamespace", "relname", 3),
+                    ("acl_columns" | "acl_foreign", "a") => ("a", "b", 2),
+                    ("acl_columns" | "acl_foreign", _) => ("b", "a", 3),
                     (_, "a") => ("a", "b", 1),
                     _ => ("b", "a", 2),
                 };
@@ -315,7 +317,7 @@ fn drop_owned_locks_newly_dependent_column_grants_after_wait(#[case] provider: u
     use uqa_execution::row_locks::LockAcquire;
     use uqa_sql::ast::{LockStrength, LockWait};
     let (_directory, holder, worker) = sessions(provider);
-    sql(&holder, "CREATE ROLE source_role; CREATE ROLE relay; CREATE ROLE recipient; GRANT SELECT ON t TO source_role WITH GRANT OPTION; SET ROLE source_role; GRANT SELECT ON t TO relay WITH GRANT OPTION; RESET ROLE");
+    sql(&holder, "ALTER TABLE t RENAME COLUMN v TO retired; ALTER TABLE t ADD COLUMN v int; ALTER TABLE t DROP COLUMN retired; CREATE ROLE source_role; CREATE ROLE relay; CREATE ROLE recipient; GRANT SELECT ON t TO source_role WITH GRANT OPTION; SET ROLE source_role; GRANT SELECT ON t TO relay WITH GRANT OPTION; RESET ROLE");
     let Value::Int(oid) = sql(&holder, "SELECT 't'::regclass::oid AS oid").rows[0]["oid"] else {
         panic!("missing relation OID");
     };
@@ -348,7 +350,7 @@ fn drop_owned_locks_newly_dependent_column_grants_after_wait(#[case] provider: u
     let lock = holder
         .lock_row(
             "pg_catalog.pg_attribute",
-            (oid << 16) | 1,
+            (oid << 16) | 2,
             LockStrength::ForNoKeyUpdate,
             LockWait::SkipLocked,
             "t.v",

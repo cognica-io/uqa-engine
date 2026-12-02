@@ -379,13 +379,17 @@ impl TableGrantApplication<'_> {
     }
 }
 
-pub fn validate_requested_columns(
+pub fn validate_requested_columns<'a>(
     target: &RelationIdentity,
-    columns: &[String],
+    columns: impl IntoIterator<Item = &'a String> + Clone,
     requested: &RequestedTablePrivileges,
 ) -> Result<(), SQLError> {
     for (_, requested_column) in &requested.columns {
-        if !columns.contains(requested_column) {
+        if !columns
+            .clone()
+            .into_iter()
+            .any(|name| name == requested_column)
+        {
             return Err(SQLError::Routine {
                 sqlstate: "42703".into(),
                 message: format!(

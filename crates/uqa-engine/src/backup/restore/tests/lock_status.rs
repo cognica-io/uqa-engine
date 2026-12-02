@@ -32,7 +32,8 @@ fn restored_catalog_grants_lock_the_rows_read_by_sql(#[case] provider: Provider)
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |db| {
-            db.sql("CREATE ROLE reader; CREATE SCHEMA reports; CREATE TABLE reports.items(v int, w int);
+            db.sql("CREATE ROLE reader; CREATE SCHEMA reports; CREATE TABLE reports.items(retired int, v int, w int);
+                ALTER TABLE reports.items DROP COLUMN retired;
                 GRANT USAGE ON SCHEMA reports TO reader; GRANT SELECT(v), UPDATE(w) ON reports.items TO reader", &[]).unwrap();
         },
         |db| {
@@ -65,6 +66,8 @@ fn restored_catalog_grants_lock_the_rows_read_by_sql(#[case] provider: Provider)
                 "SELECT oid FROM pg_class WHERE oid='reports.items'::regclass",
                 "SELECT attnum FROM pg_attribute WHERE attrelid='reports.items'::regclass AND attname='v'",
             ];
+            let dropped = peer.as_ref().unwrap_or(db).sql("SELECT attnum FROM pg_attribute WHERE attrelid='reports.items'::regclass AND attisdropped FOR UPDATE NOWAIT", &[]).unwrap();
+            assert_eq!(dropped.rows[0]["attnum"], Value::Int(1));
             for scan in scans {
                 if let Some(peer) = &peer {
                     assert!(peer
