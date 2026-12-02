@@ -679,7 +679,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     )
             );
             let needs_implicit_transaction = !runs_outside_transaction
-                && (context.persistent_backend || requires_statement_transaction || has_row_locks);
+                && (context.needs_storage_read_snapshot()
+                    || requires_statement_transaction
+                    || has_row_locks);
             if needs_implicit_transaction {
                 let sets_snapshot =
                     uqa_sql::semantics::effects::read_only::plan_sets_transaction_snapshot(

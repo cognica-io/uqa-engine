@@ -218,7 +218,19 @@ fn statement_timeout_interrupts_a_long_scalar_evaluation() {
         "canceling statement due to statement timeout"
     );
     assert!(started.elapsed() < Duration::from_secs(30));
-    assert_eq!(engine.sql("SELECT 1 AS value", &[]).unwrap().rows.len(), 1);
+    assert!(!engine.is_cancelled());
+    assert_eq!(engine.show_variable("statement_timeout").unwrap(), "50ms");
+    let recovery = "SELECT 1 AS value, pg_sleep(0.1)";
+    let next_timeout = engine.sql(recovery, &[]).unwrap_err();
+    assert!(
+        matches!(next_timeout, SQLError::Cancelled(cancelled) if cancelled.reason == CancellationReason::StatementTimeout)
+    );
+    assert!(!engine.is_cancelled());
+    engine.reset_variable("statement_timeout").unwrap();
+    assert_eq!(
+        engine.sql(recovery, &[]).unwrap().value_at(0, 0),
+        Some(&Value::Int(1))
+    );
 }
 
 /// Register `cancel_and_observe_key(text)`, a host function that a stored generated column reaches through an immutable SQL function whenever a direct API writes a row. Once `armed`, it cancels its session through `Engine::cancel`, records the statement cancellation `check_statement_cancellation` then reports and the transaction clock the evaluation reads, and fails with the cancellation.

@@ -32,6 +32,7 @@ fn source_headers(table: &TableState) -> Vec<usize> {
         analyzer,
         storage_generation,
         next_id,
+        tuple_locations,
         maps_integer_keys,
         column_stats_loaded,
         column_stats_dirty,

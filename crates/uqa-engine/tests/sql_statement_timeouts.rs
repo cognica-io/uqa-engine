@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use uqa_core::Value;
+use uqa_core::{CancellationReason, Value};
 use uqa_engine::Engine;
 use uqa_sql::{NoticeLevel, SQLError, SQLResult};
 
@@ -104,10 +104,24 @@ fn a_timeout_inside_a_transaction_aborts_it() {
 #[test]
 fn a_handler_that_names_query_canceled_catches_the_timeout_and_continues() {
     let engine = Engine::new();
-    sql(&engine, "SET statement_timeout = 100");
+    // Start the real deadline inside each protected block. A top-level statement timeout can fire before PL/pgSQL installs its handler.
+    let token = engine.cancellation_token();
+    // Keep the guards alive after their callbacks return so the handler itself must consume the interrupt.
+    let (sender, deadlines) = std::sync::mpsc::channel();
+    engine
+        .register_scalar_function("start_statement_timeout", move |_: &[Value]| {
+            sender
+                .send(token.deadline(
+                    Duration::from_millis(100),
+                    CancellationReason::StatementTimeout,
+                ))
+                .unwrap();
+            Ok(Value::Null)
+        })
+        .unwrap();
     sql(
         &engine,
-        "DO $$ BEGIN PERFORM pg_sleep(60); EXCEPTION WHEN query_canceled THEN RAISE NOTICE 'caught: %', SQLERRM; PERFORM pg_sleep(0.2); RAISE NOTICE 'continued'; END $$",
+        "DO $$ BEGIN PERFORM start_statement_timeout(); PERFORM pg_sleep(60); EXCEPTION WHEN query_canceled THEN RAISE NOTICE 'caught: %', SQLERRM; PERFORM pg_sleep(0.2); RAISE NOTICE 'continued'; END $$",
     );
     let notices = engine
         .take_sql_notices()
@@ -124,12 +138,18 @@ fn a_handler_that_names_query_canceled_catches_the_timeout_and_continues() {
             (NoticeLevel::Notice, "continued".to_string()),
         ]
     );
+    assert!(!engine.is_cancelled());
     let (error, _) = timed_error(
         &engine,
-        "DO $$ BEGIN PERFORM pg_sleep(60); EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'caught'; END $$",
+        "DO $$ BEGIN PERFORM start_statement_timeout(); PERFORM pg_sleep(60); EXCEPTION WHEN OTHERS THEN RAISE NOTICE 'caught'; END $$",
     );
     assert_eq!(error.sqlstate(), Some("57014"));
+    assert_eq!(
+        error.to_string(),
+        "canceling statement due to statement timeout"
+    );
     assert_eq!(engine.take_sql_notices().len(), 0);
+    assert_eq!(deadlines.try_iter().count(), 2);
 }
 
 #[test]

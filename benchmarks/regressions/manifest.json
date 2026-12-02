@@ -40168,7 +40168,7 @@
         "case_4_redb"
       ],
       "capability": "Native view mutation target ownership",
-      "workload": "Four MiB persisted view queries on all four providers.",
+      "workload": "A four MiB view query on all four providers, including durable sessions discovering a peer's view and reading their own view inside an admitted statement.",
       "invariant": "Target selection copies the selected query once and allocates less than its payload plus 256 KiB."
     },
     {
