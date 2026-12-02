@@ -19,6 +19,7 @@ fn definition() -> ForeignServerDefinition {
             wrapper_reference: None,
             oid: 16_384,
             object_id: [1; 16],
+            usage_acl: None,
             owner: RoleIdentity::BOOTSTRAP,
             server_type: None,
             version: None,

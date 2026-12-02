@@ -23,6 +23,7 @@ syntax_struct!(crate::catalog::foreign_wrapper::ForeignWrapperDefinition {
     identity,
     owner,
     handler,
+    usage_acl,
     validator,
     options
 });
@@ -31,6 +32,7 @@ syntax_struct!(crate::catalog::foreign_server::ForeignServerMetadata {
     object_id,
     owner,
     revision,
+    usage_acl,
     server_type,
     version,
     option_order,

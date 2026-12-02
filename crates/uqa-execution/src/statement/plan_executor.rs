@@ -873,6 +873,22 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     }))?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::GrantForeignUsage(statement) => {
+                self.context
+                    .foreign
+                    .with_foreign_catalog_write(Box::new(|context| {
+                        context.grant_foreign_usage(statement)
+                    }))?;
+                Ok(SQLResult::empty())
+            }
+            CommandPlan::UserMapping(statement) => {
+                self.context
+                    .foreign
+                    .with_foreign_catalog_write(Box::new(|context| {
+                        context.modify_user_mapping(statement)
+                    }))?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::CreateForeignTable(statement) => {
                 self.execute_create_foreign_table(statement)
             }

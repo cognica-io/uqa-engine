@@ -54,6 +54,7 @@ pub mod foreign_creation;
 
 pub mod foreign_definitions;
 
+mod foreign_objects;
 pub mod foreign_removal;
 pub mod foreign_server_removal;
 pub mod foreign_wrapper_removal;

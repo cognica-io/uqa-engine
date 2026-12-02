@@ -8,6 +8,7 @@
 
 use super::ForeignCreationContext;
 use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
+use crate::schema::foreign_objects::ForeignTarget;
 use uqa_sql::{
     ast::{AlterForeignServer, CreateForeignServer, ForeignServerVersion},
     catalog::{
@@ -134,12 +135,13 @@ impl ForeignCreationContext<'_> {
                     "foreign server",
                 )
                 .map_err(storage_error)?,
+                usage_acl: None,
                 owner: owner.identity(),
                 server_type: statement.server_type.clone(),
                 version: statement.version.clone(),
             },
         };
-        self.publish_server(definition)
+        ForeignTarget::Server(definition).publish(self.registry, self.catalog, self.changes)
     }
 
     pub fn alter_server(&self, statement: &AlterForeignServer) -> Result<(), SQLError> {
@@ -147,13 +149,56 @@ impl ForeignCreationContext<'_> {
         self.namespace
             .synchronize_catalog_registries()
             .map_err(storage_error)?;
+        let new_owner = statement
+            .new_owner
+            .as_ref()
+            .map(|spec| {
+                uqa_sql::catalog::roles::resolve_role_specification(self.creation.names, spec)
+                    .bind(&self.creation.roles.role_definitions())
+            })
+            .transpose()?;
         let mut server = self
             .registry
             .servers()
             .get(&statement.name)
             .cloned()
             .ok_or_else(|| missing_server(&statement.name))?;
-        require_owner(&server, self.creation.names, self.creation.roles)?;
+        if let Some(owner) = new_owner {
+            if owner.identity() == server.metadata.owner {
+                return Ok(());
+            }
+            let current = self.creation.names.current_role();
+            let superuser = uqa_sql::catalog::roles::memberships::role_is_superuser(
+                &self.creation.roles.role_definitions(),
+                &current,
+            );
+            if !superuser {
+                require_owner(&server, self.creation.names, self.creation.roles)?;
+                uqa_sql::catalog::roles::require_set_role(
+                    &self.creation.roles.role_definitions(),
+                    &self.creation.roles.role_memberships(),
+                    &current,
+                    &owner.name,
+                )?;
+                let wrappers = self.registry.wrappers();
+                uqa_sql::schema::foreign_wrappers::ensure_wrapper_usage(
+                    server.bound_wrapper(&wrappers)?,
+                    &uqa_sql::catalog::roles::RoleReference::Bound(std::sync::Arc::new(
+                        owner.clone(),
+                    )),
+                    self.creation.roles,
+                )?;
+            }
+            self.creation.retain_owner(&owner)?;
+            uqa_sql::catalog::security::object_acl::rewrite_owner(
+                &mut server.metadata.usage_acl,
+                server.metadata.owner,
+                owner.identity(),
+            );
+            server.metadata.owner = owner.identity();
+        } else {
+            require_owner(&server, self.creation.names, self.creation.roles)?;
+        }
         match &statement.version {
             ForeignServerVersion::Unchanged => {}
             ForeignServerVersion::Set(value) => server.metadata.version = Some(value.clone()),
@@ -180,24 +225,8 @@ impl ForeignCreationContext<'_> {
         self.creation
             .runtime
             .fence_catalog_writer_and_refresh_snapshot()?;
-        server.metadata.revision =
-            server.metadata.revision.checked_add(1).ok_or_else(|| {
-                SQLError::Internal("foreign server tuple revision exhausted".into())
-            })?;
-        self.publish_server(server)
-    }
-
-    fn publish_server(&self, server: ForeignServerDefinition) -> Result<(), SQLError> {
-        let name = server.name.clone();
-        let mut next = self.registry.servers().clone();
-        next.insert(name.clone(), server)?;
-        if let Some(catalog) = self.catalog {
-            crate::catalog::foreign::servers::persist(catalog, &next[&name])
-                .map_err(storage_error)?;
-        }
-        **self.registry.servers_write() = next;
-        self.changes.catalog_registry_changed();
-        Ok(())
+        server.metadata.advance_revision()?;
+        ForeignTarget::Server(server).publish(self.registry, self.catalog, self.changes)
     }
 
     fn bind_server_wrapper(

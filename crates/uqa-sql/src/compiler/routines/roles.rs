@@ -125,6 +125,22 @@ pub(in crate::compiler) fn compile_grant(
         ObjectType::ObjectSequence => compile_grant_sequence(statement),
         ObjectType::ObjectDatabase => compile_grant_database(statement),
         ObjectType::ObjectSchema => compile_grant_schema(statement),
+        ObjectType::ObjectFdw | ObjectType::ObjectForeignServer => {
+            let target = if statement.objtype() == ObjectType::ObjectFdw {
+                crate::ast::ForeignUsageTarget::DataWrapper
+            } else {
+                crate::ast::ForeignUsageTarget::Server
+            };
+            compile_usage_grant(statement, target, |node| {
+                let Some(NodeEnum::String(name)) = node.node.as_ref() else {
+                    return Err(SQLError::Internal(
+                        "malformed foreign privilege target".into(),
+                    ));
+                };
+                Ok(name.sval.clone())
+            })
+            .map(Statement::GrantForeignUsage)
+        }
         ObjectType::ObjectFunction | ObjectType::ObjectProcedure | ObjectType::ObjectRoutine => {
             compile_grant_routine(statement)
         }
@@ -132,6 +148,66 @@ pub(in crate::compiler) fn compile_grant(
             "GRANT/REVOKE object type {other:?} is not supported"
         ))),
     }
+}
+
+pub(in crate::compiler) fn compile_usage_grant<K>(
+    stmt: &pg_query::protobuf::GrantStmt,
+    kind: K,
+    object_name: impl FnMut(&pg_query::protobuf::Node) -> Result<String>,
+) -> Result<crate::ast::GrantTypeStmt<K>> {
+    use crate::ast::{GrantTypeStmt, TypePrivilege, TypeRevokeBehavior};
+    use pg_query::protobuf::{DropBehavior, GrantTargetType};
+    if stmt.targtype() != GrantTargetType::AclTargetObject {
+        return Err(SQLError::Internal(
+            "USAGE requires explicit object targets".into(),
+        ));
+    }
+    let mut privileges = Vec::with_capacity(stmt.privileges.len().max(1));
+    for privilege in &stmt.privileges {
+        let Some(NodeEnum::AccessPriv(privilege)) = privilege.node.as_ref() else {
+            return Err(SQLError::Internal(
+                "GRANT/REVOKE contains a malformed privilege".into(),
+            ));
+        };
+        let privilege =
+            if privilege.priv_name.eq_ignore_ascii_case("usage") && privilege.cols.is_empty() {
+                TypePrivilege::Usage
+            } else {
+                TypePrivilege::Unsupported(privilege.priv_name.to_ascii_uppercase())
+            };
+        if !privileges.contains(&privilege) {
+            privileges.push(privilege);
+        }
+    }
+    if privileges.is_empty() {
+        privileges.push(TypePrivilege::Usage);
+    }
+    let names = stmt
+        .objects
+        .iter()
+        .map(object_name)
+        .collect::<Result<Vec<_>>>()?;
+    let grantees = compile_acl_grantees(stmt)?;
+    let grantor = stmt
+        .grantor
+        .as_ref()
+        .map(|role| compile_role_specification(role, "GRANTED BY"))
+        .transpose()?;
+    Ok(GrantTypeStmt {
+        kind,
+        is_grant: stmt.is_grant,
+        grant_option: stmt.grant_option,
+        grant_option_only: !stmt.is_grant && stmt.grant_option,
+        privileges,
+        names,
+        grantees,
+        grantor,
+        revoke_behavior: if matches!(stmt.behavior(), DropBehavior::DropCascade) {
+            TypeRevokeBehavior::Cascade
+        } else {
+            TypeRevokeBehavior::Restrict
+        },
+    })
 }
 
 fn compile_acl_grantees(

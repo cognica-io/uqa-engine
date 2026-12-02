@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_struct!(crate::ast::GrantTypeStmt {
+syntax_struct!([crate::ast::GrantTypeStmt, crate::ast::GrantForeignUsageStmt] {
     kind,
     is_grant,
     grant_option,
@@ -16,6 +16,10 @@ syntax_struct!(crate::ast::GrantTypeStmt {
     grantees,
     grantor,
     revoke_behavior
+});
+syntax_enum!(crate::ast::ForeignUsageTarget {
+    Server,
+    DataWrapper
 });
 
 syntax_enum!(crate::ast::TypePrivilege {

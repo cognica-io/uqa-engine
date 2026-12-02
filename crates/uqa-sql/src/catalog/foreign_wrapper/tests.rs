@@ -19,6 +19,7 @@ fn custom() -> ForeignWrapperDefinition {
             oid: 16_384,
             object_id: [1; 16],
         },
+        usage_acl: None,
         owner: RoleIdentity::BOOTSTRAP,
         handler: ForeignWrapperHandler::None,
         validator: None,

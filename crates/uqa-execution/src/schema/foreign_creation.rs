@@ -23,13 +23,17 @@ use uqa_sql::{
 use uqa_storage::{CatalogFacade, StorageBackendResult};
 
 pub mod entry;
+mod privileges;
 mod servers;
 mod tables;
+mod user_mappings;
 mod wrapper_functions;
 mod wrappers;
 pub use crate::catalog::foreign::reads::{
     ForeignRegistryReads, ForeignSecurityRead, ForeignServersRead, ForeignTablesRead,
 };
+pub type UserMappingsWrite<'a> =
+    Box<dyn DerefMut<Target = uqa_sql::catalog::foreign_user_mapping::UserMappings> + 'a>;
 pub type ForeignServersWrite<'a> =
     Box<dyn DerefMut<Target = uqa_sql::catalog::foreign_server::ForeignServers> + 'a>;
 pub type ForeignWrappersWrite<'a> =
@@ -37,6 +41,7 @@ pub type ForeignWrappersWrite<'a> =
 pub trait ForeignCreationRegistry: ForeignRegistryReads {
     fn wrappers_write(&self) -> ForeignWrappersWrite<'_>;
     fn servers_write(&self) -> ForeignServersWrite<'_>;
+    fn user_mappings_write(&self) -> UserMappingsWrite<'_>;
 }
 pub trait ForeignCreationNamespace {
     fn synchronize_catalog_registries(&self) -> StorageBackendResult<()>;
@@ -206,16 +211,8 @@ impl ForeignCreationContext<'_> {
         let (mut table, declaration) =
             self.declare_foreign_relation(&relation, &target.owner, &mut statement, persistence)?;
         self.prepare_foreign_table_definition(&relation, &mut statement, table.relation_oids())?;
-        table.server_reference = Some(
-            self.registry
-                .servers()
-                .get(&statement.server_name)
-                .map(crate::catalog::foreign::ForeignServerReference::from)
-                .ok_or_else(|| {
-                    uqa_sql::schema::foreign_servers::missing_server(&statement.server_name)
-                })?,
-        );
-        self.validate_foreign_table_options(&statement, target.sql_options)?;
+        table.server_reference =
+            Some(self.bind_foreign_table_server(&statement, target.sql_options)?);
         table.option_order = if target.sql_options {
             statement
                 .options

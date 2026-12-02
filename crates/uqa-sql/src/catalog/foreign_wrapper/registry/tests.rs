@@ -30,6 +30,7 @@ fn wrapper(index: u32) -> ForeignWrapperDefinition {
             oid: 20000 + index,
             object_id: u128::from(index + 1).to_be_bytes(),
         },
+        usage_acl: None,
         owner: RoleIdentity::BOOTSTRAP,
         handler: match index % 3 {
             0 => ForeignWrapperHandler::Native(NativeForeignWrapper::Memory),

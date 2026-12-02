@@ -322,6 +322,7 @@ fn sql_range_subtype_to_fdw(subtype: uqa_sql::ast::RangeSubtype) -> uqa_fdw::Ran
 
 pub mod lookup;
 pub mod reads;
+pub mod user_mappings;
 
 pub mod restoration;
 

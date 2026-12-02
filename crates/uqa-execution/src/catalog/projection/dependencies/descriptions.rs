@@ -13,14 +13,15 @@ use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS, EXTENSION_CLASS,
     FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS,
     RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+    USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 23] = [
-    1213, 1418, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601,
-    3602, 3764, 6100, 6104, 6106, 6237, 6243,
+const EMPTY_CLASSES: [u32; 22] = [
+    1213, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601, 3602,
+    3764, 6100, 6104, 6106, 6237, 6243,
 ];
 
 pub(super) fn describe(
@@ -48,6 +49,7 @@ pub(super) fn describe(
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
             .map(|name| format!("schema {name}")),
+        USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id)?,
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)
             .map(|name| format!("server {name}")),
@@ -126,6 +128,32 @@ pub(super) fn describe(
             })
         }
     })
+}
+
+fn user_mapping_description(
+    objects: &CatalogObjects,
+    oid: u32,
+) -> Result<Option<String>, SQLError> {
+    let Some((key, _)) = objects.user_mappings.get(&oid) else {
+        return Ok(None);
+    };
+    let server = objects
+        .foreign_server_name(key.server.oid)
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: format!("cache lookup failed for foreign server {}", key.server.oid),
+        })?;
+    let role = match key.role {
+        None => "public",
+        Some(role) => u32::try_from(role.oid)
+            .ok()
+            .and_then(|oid| objects.role_name(oid))
+            .ok_or_else(|| SQLError::Routine {
+                sqlstate: "42704".into(),
+                message: format!("invalid role OID: {}", role.oid),
+            })?,
+    };
+    Ok(Some(format!("user mapping for {role} on server {server}")))
 }
 
 fn member_description(

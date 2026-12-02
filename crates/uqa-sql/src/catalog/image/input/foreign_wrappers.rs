@@ -40,20 +40,27 @@ impl Fields<'_> {
         identities.object(identity.object_id)?;
         let owner = self.identity().await?;
         let count = self.binary.count().await?;
-        let handler = match self.binary.array::<1>().await?[0] {
-            0 => ForeignWrapperHandler::None,
-            1 => ForeignWrapperHandler::Native(match self.binary.array::<1>().await?[0] {
+        let tag = self.binary.array::<1>().await?[0];
+        let native = match tag & 0x7f {
+            0 | 2 => None,
+            1 => Some(match self.binary.array::<1>().await?[0] {
                 0 => NativeForeignWrapper::Memory,
                 1 => NativeForeignWrapper::DuckDB,
                 2 => NativeForeignWrapper::Arrow,
                 _ => return Err(invalid("native foreign handler tag")),
             }),
-            2 => {
-                let (function, reservation) = self.foreign_callback().await?.into_parts();
-                memory.absorb(reservation);
-                ForeignWrapperHandler::Function(function)
-            }
             _ => return Err(invalid("foreign handler tag")),
+        };
+        let (usage_acl, acl_memory) = self.object_acl_if(tag & 0x80 != 0).await?.into_parts();
+        memory.absorb(acl_memory);
+        let handler = if let Some(native) = native {
+            ForeignWrapperHandler::Native(native)
+        } else if tag & 0x7f == 2 {
+            let (function, reservation) = self.foreign_callback().await?.into_parts();
+            memory.absorb(reservation);
+            ForeignWrapperHandler::Function(function)
+        } else {
+            ForeignWrapperHandler::None
         };
         if identity.oid < crate::catalog::oids::FIRST_NORMAL_OBJECT_ID
             && !matches!(handler,ForeignWrapperHandler::Native(native) if identity==native.reference())
@@ -68,7 +75,12 @@ impl Fields<'_> {
             None
         };
         let (options, reservation) = self
-            .named_options(count, "foreign option name", "duplicate foreign option")
+            .named_options(
+                count,
+                "foreign option name",
+                "duplicate foreign option",
+                |_| true,
+            )
             .await?
             .into_parts();
         memory.absorb(reservation);
@@ -77,6 +89,7 @@ impl Fields<'_> {
                 name,
                 identity,
                 owner,
+                usage_acl,
                 handler,
                 validator,
                 options,

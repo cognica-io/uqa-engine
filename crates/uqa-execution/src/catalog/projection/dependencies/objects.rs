@@ -130,6 +130,13 @@ pub(super) struct CatalogObjects {
     pub(super) default_acls: BTreeMap<u32, uqa_sql::catalog::security::default_acl::DefaultAclKey>,
     foreign_servers: BTreeMap<u32, (String, [u8; 16])>,
     foreign_wrappers: BTreeMap<u32, (String, [u8; 16])>,
+    pub(super) user_mappings: BTreeMap<
+        u32,
+        (
+            uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
+            [u8; 16],
+        ),
+    >,
     unpinned: BTreeSet<(u32, u32)>,
 }
 
@@ -178,6 +185,15 @@ impl CatalogObjects {
             objects.unpin(ObjectAddress::whole(
                 uqa_sql::catalog::dependencies::FOREIGN_SERVER_CLASS,
                 server.metadata.oid,
+            ));
+        }
+        for (&key, mapping) in catalog.snapshot().definitions.user_mappings.iter() {
+            objects
+                .user_mappings
+                .insert(mapping.oid, (key, mapping.object_id));
+            objects.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::USER_MAPPING_CLASS,
+                mapping.oid,
             ));
         }
         for function in catalog.all_sql_functions() {

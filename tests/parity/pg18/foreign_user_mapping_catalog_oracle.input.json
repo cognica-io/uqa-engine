@@ -1,0 +1,748 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "qualified_base",
+      "sql": "SELECT * FROM pg_catalog.pg_user_mapping LIMIT 0"
+    },
+    {
+      "id": "path_base",
+      "sql": "SELECT * FROM pg_user_mapping LIMIT 0"
+    },
+    {
+      "id": "qualified_view",
+      "sql": "SELECT * FROM pg_catalog.pg_user_mappings LIMIT 0"
+    },
+    {
+      "id": "path_view",
+      "sql": "SELECT * FROM pg_user_mappings LIMIT 0"
+    },
+    {
+      "id": "descriptors",
+      "sql": "SELECT c.relname,c.oid,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,has_table_privilege('public',c.oid,'SELECT') AS public_read FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid IN ('pg_catalog.pg_user_mapping'::regclass,'pg_catalog.pg_user_mappings'::regclass) ORDER BY c.relname"
+    },
+    {
+      "id": "attributes",
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attnotnull,a.attcollation FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE a.attnum>0 AND c.oid IN ('pg_catalog.pg_user_mapping'::regclass,'pg_catalog.pg_user_mappings'::regclass) ORDER BY c.relname,a.attnum"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT c.relname,i.indexrelid,i.indisunique,i.indisprimary,i.indkey::text FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indrelid=1418 ORDER BY i.indexrelid"
+    },
+    {
+      "id": "constraints",
+      "sql": "SELECT conname,oid,contype,conkey::text,conindid FROM pg_constraint WHERE conrelid=1418 ORDER BY oid"
+    },
+    {
+      "id": "owner",
+      "sql": "CREATE ROLE mapping_catalog_owner"
+    },
+    {
+      "id": "mapped",
+      "sql": "CREATE ROLE mapping_catalog_role LOGIN"
+    },
+    {
+      "id": "member",
+      "sql": "CREATE ROLE mapping_catalog_member LOGIN"
+    },
+    {
+      "id": "other",
+      "sql": "CREATE ROLE mapping_catalog_reader LOGIN"
+    },
+    {
+      "id": "membership",
+      "sql": "GRANT mapping_catalog_role TO mapping_catalog_member"
+    },
+    {
+      "id": "wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_catalog_wrapper"
+    },
+    {
+      "id": "wrapper_usage",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_catalog_wrapper TO mapping_catalog_owner"
+    },
+    {
+      "id": "server",
+      "sql": "CREATE SERVER mapping_catalog_server FOREIGN DATA WRAPPER mapping_catalog_wrapper"
+    },
+    {
+      "id": "transfer",
+      "sql": "ALTER SERVER mapping_catalog_server OWNER TO mapping_catalog_owner"
+    },
+    {
+      "id": "create_public",
+      "sql": "CREATE USER MAPPING FOR PUBLIC SERVER mapping_catalog_server OPTIONS (remote_name 'public fixture', route 'one')"
+    },
+    {
+      "id": "create_named",
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server OPTIONS (remote_name 'role fixture', route 'two')"
+    },
+    {
+      "id": "create_owner",
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_owner SERVER mapping_catalog_server"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server"
+    },
+    {
+      "id": "duplicate_skipped",
+      "sql": "CREATE USER MAPPING IF NOT EXISTS FOR mapping_catalog_role SERVER mapping_catalog_server"
+    },
+    {
+      "id": "superuser_view",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "superuser_base",
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role"
+    },
+    {
+      "id": "save_mapping_identity",
+      "sql": "CREATE TEMP TABLE mapping_catalog_saved_id AS SELECT umid FROM pg_user_mappings WHERE srvname='mapping_catalog_server' AND usename='mapping_catalog_role'"
+    },
+    {
+      "id": "dependent_role",
+      "sql": "CREATE ROLE mapping_catalog_dependency"
+    },
+    {
+      "id": "add_dependency",
+      "sql": "CREATE USER MAPPING FOR mapping_catalog_dependency SERVER mapping_catalog_server"
+    },
+    {
+      "id": "role_restrict",
+      "sql": "DROP ROLE mapping_catalog_dependency"
+    },
+    {
+      "id": "rename_role",
+      "sql": "ALTER ROLE mapping_catalog_dependency RENAME TO mapping_catalog_renamed"
+    },
+    {
+      "id": "mapped_rename",
+      "sql": "SELECT usename FROM pg_user_mappings WHERE srvname='mapping_catalog_server' AND usename='mapping_catalog_renamed'"
+    },
+    {
+      "id": "remove_dependency",
+      "sql": "DROP USER MAPPING FOR mapping_catalog_renamed SERVER mapping_catalog_server"
+    },
+    {
+      "id": "release_role",
+      "sql": "DROP ROLE mapping_catalog_renamed"
+    },
+    {
+      "id": "as_owner",
+      "sql": "SET ROLE mapping_catalog_owner"
+    },
+    {
+      "id": "owner_view",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "restore1",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "as_mapped",
+      "sql": "SET ROLE mapping_catalog_role"
+    },
+    {
+      "id": "before_usage",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "private_denial",
+      "sql": "SELECT * FROM pg_catalog.pg_user_mapping LIMIT 0"
+    },
+    {
+      "id": "restore2",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "usage",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_catalog_server TO mapping_catalog_role"
+    },
+    {
+      "id": "as_mapped2",
+      "sql": "SET ROLE mapping_catalog_role"
+    },
+    {
+      "id": "with_usage",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "own_edit",
+      "sql": "ALTER USER MAPPING FOR CURRENT_USER SERVER mapping_catalog_server OPTIONS (SET route 'changed', ADD extra 'three')"
+    },
+    {
+      "id": "edited",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "restore3",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "as_member",
+      "sql": "SET ROLE mapping_catalog_member"
+    },
+    {
+      "id": "member_view",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "switch_to_mapped",
+      "sql": "SET ROLE mapping_catalog_role"
+    },
+    {
+      "id": "effective_user_view",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "restore4",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "as_other",
+      "sql": "SET ROLE mapping_catalog_reader"
+    },
+    {
+      "id": "unrelated_view",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "restore5",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "remove_public_option",
+      "sql": "ALTER USER MAPPING FOR PUBLIC SERVER mapping_catalog_server OPTIONS (DROP route)"
+    },
+    {
+      "id": "drop_named",
+      "sql": "DROP USER MAPPING FOR mapping_catalog_role SERVER mapping_catalog_server"
+    },
+    {
+      "id": "before_rollback",
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT CASE WHEN m.umuser=0 THEN 'public' ELSE r.rolname::text END AS mapped_role,m.umoptions,m.oid>0 AS allocated FROM pg_catalog.pg_user_mapping m JOIN pg_catalog.pg_foreign_server s ON s.oid=m.umserver LEFT JOIN pg_catalog.pg_roles r ON r.oid=m.umuser WHERE s.srvname='mapping_catalog_server' ORDER BY mapped_role"
+    },
+    {
+      "id": "stable_mapping_identity",
+      "sql": "SELECT m.umid=o.umid AS same_oid FROM pg_user_mappings m CROSS JOIN mapping_catalog_saved_id o WHERE m.srvname='mapping_catalog_server' AND m.usename='mapping_catalog_role'"
+    },
+    {
+      "id": "drop_saved_identity",
+      "sql": "DROP TABLE mapping_catalog_saved_id"
+    },
+    {
+      "id": "restrict_server",
+      "sql": "DROP SERVER mapping_catalog_server RESTRICT"
+    },
+    {
+      "id": "remove_public",
+      "sql": "DROP USER MAPPING FOR PUBLIC SERVER mapping_catalog_server"
+    },
+    {
+      "id": "remove_public_again",
+      "sql": "DROP USER MAPPING IF EXISTS FOR PUBLIC SERVER mapping_catalog_server"
+    },
+    {
+      "id": "cascade_server",
+      "sql": "DROP SERVER mapping_catalog_server CASCADE"
+    },
+    {
+      "id": "after_drop",
+      "sql": "SELECT usename,umoptions FROM pg_catalog.pg_user_mappings WHERE srvname='mapping_catalog_server' ORDER BY usename"
+    },
+    {
+      "id": "drop_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_catalog_wrapper"
+    },
+    {
+      "id": "drop_roles",
+      "sql": "DROP ROLE mapping_catalog_member,mapping_catalog_role,mapping_catalog_reader,mapping_catalog_owner"
+    },
+    {
+      "id": "owned_grantor",
+      "sql": "CREATE ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_leaf",
+      "sql": "CREATE ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_server",
+      "sql": "CREATE SERVER mapping_owned_server FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_grant_server",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_grantor WITH GRANT OPTION"
+    },
+    {
+      "id": "owned_grant_wrapper",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_grantor WITH GRANT OPTION"
+    },
+    {
+      "id": "owned_as_grantor",
+      "sql": "SET ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_delegate_server",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_owned_server TO mapping_owned_leaf"
+    },
+    {
+      "id": "owned_delegate_wrapper",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_owned_wrapper TO mapping_owned_leaf"
+    },
+    {
+      "id": "owned_back_to_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owned_mapping",
+      "sql": "CREATE USER MAPPING FOR mapping_owned_grantor SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_before_server",
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_before_wrapper",
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'"
+    },
+    {
+      "id": "owned_restrict_role",
+      "sql": "DROP ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_check_before_as_leaf",
+      "sql": "SET ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_check_before_server",
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_before_drop_mapping",
+      "sql": "DROP USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_before_wrapper",
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_check_before_drop_server",
+      "sql": "DROP SERVER mapping_owned_probe"
+    },
+    {
+      "id": "owned_check_before_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owned_cleanup",
+      "sql": "DROP OWNED BY mapping_owned_grantor"
+    },
+    {
+      "id": "owned_after_server",
+      "sql": "SELECT COALESCE(srvacl::text LIKE '%mapping_owned_grantor=%',false) AS server_grantor,COALESCE(srvacl::text LIKE '%mapping_owned_leaf=%',false) AS server_leaf FROM pg_foreign_server WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_after_wrapper",
+      "sql": "SELECT COALESCE(fdwacl::text LIKE '%mapping_owned_grantor=%',false) AS wrapper_grantor,COALESCE(fdwacl::text LIKE '%mapping_owned_leaf=%',false) AS wrapper_leaf FROM pg_foreign_data_wrapper WHERE fdwname='mapping_owned_wrapper'"
+    },
+    {
+      "id": "owned_after_mapping",
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mappings WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_check_after_as_leaf",
+      "sql": "SET ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_check_after_server",
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_after_wrapper",
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_check_after_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owned_drop_grantor",
+      "sql": "DROP ROLE mapping_owned_grantor"
+    },
+    {
+      "id": "owned_drop_leaf",
+      "sql": "DROP ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_drop_server",
+      "sql": "DROP SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_drop_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "acl_role_first",
+      "sql": "CREATE ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_role_second",
+      "sql": "CREATE ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_role_reader",
+      "sql": "CREATE ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_role_unused",
+      "sql": "CREATE ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "acl_server",
+      "sql": "CREATE SERVER mapping_acl_server FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "rule_server",
+      "sql": "GRANT RULE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader"
+    },
+    {
+      "id": "rule_mixed_wrapper",
+      "sql": "GRANT USAGE, RULE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_schema",
+      "sql": "CREATE SCHEMA mapping_acl_tables AUTHORIZATION mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_domain",
+      "sql": "CREATE DOMAIN mapping_acl_tables.code AS integer"
+    },
+    {
+      "id": "rule_domain",
+      "sql": "GRANT RULE ON DOMAIN mapping_acl_tables.code TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_subject",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_denied",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_deferred_denied",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_failed_rows",
+      "sql": "SELECT count(*) AS declared FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='mapping_acl_tables' AND c.relkind='f'"
+    },
+    {
+      "id": "table_usage_admin",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_member",
+      "sql": "GRANT mapping_acl_first TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_grant",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first"
+    },
+    {
+      "id": "table_usage_inherited",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_allowed",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_deferred_allowed",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_admin_after",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_revoke",
+      "sql": "REVOKE USAGE ON FOREIGN SERVER mapping_acl_server FROM mapping_acl_first"
+    },
+    {
+      "id": "table_usage_role_after",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_revoked",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.another (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_skip",
+      "sql": "CREATE FOREIGN TABLE IF NOT EXISTS mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_cleanup_admin",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_drop_foreign",
+      "sql": "DROP FOREIGN TABLE mapping_acl_tables.ordinary,mapping_acl_tables.deferred"
+    },
+    {
+      "id": "table_usage_drop_domain",
+      "sql": "DROP DOMAIN mapping_acl_tables.code"
+    },
+    {
+      "id": "table_usage_drop_schema",
+      "sql": "DROP SCHEMA mapping_acl_tables"
+    },
+    {
+      "id": "table_usage_end_membership",
+      "sql": "REVOKE mapping_acl_first FROM mapping_acl_reader"
+    },
+    {
+      "id": "acl_server_as_unused",
+      "sql": "SET ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_server_no_access_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_owner_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reader_usage",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader"
+    },
+    {
+      "id": "acl_server_as_reader",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_server_reader_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_first_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_as_first",
+      "sql": "SET ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_server_second_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_as_second",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_server_dependent_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_dependent_usage",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first"
+    },
+    {
+      "id": "acl_server_reset_second",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_independent_path",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_second_independent",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_server_independent_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reset_independent",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_as_unused",
+      "sql": "SET ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_wrapper_no_access_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_owner_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reader_usage",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader"
+    },
+    {
+      "id": "acl_wrapper_as_reader",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_wrapper_reader_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_first_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_as_first",
+      "sql": "SET ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_wrapper_second_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_as_second",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_wrapper_dependent_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_dependent_usage",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first"
+    },
+    {
+      "id": "acl_wrapper_reset_second",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_independent_path",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_second_independent",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_wrapper_independent_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reset_independent",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_drop_server",
+      "sql": "DROP SERVER mapping_acl_server"
+    },
+    {
+      "id": "acl_drop_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "acl_drop_roles",
+      "sql": "DROP ROLE mapping_acl_first, mapping_acl_second, mapping_acl_reader, mapping_acl_unused"
+    },
+    {
+      "id": "retired_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "retired_role",
+      "sql": "CREATE ROLE mapping_retired_role"
+    },
+    {
+      "id": "retired_function",
+      "sql": "CREATE FUNCTION mapping_retire_server(text[],oid) RETURNS integer LANGUAGE plpgsql AS $$ BEGIN IF $2 = 1418 THEN EXECUTE 'DROP SERVER mapping_retired_server'; END IF; RETURN 1; END $$"
+    },
+    {
+      "id": "retired_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_retired_wrapper VALIDATOR mapping_retire_server"
+    },
+    {
+      "id": "retired_server",
+      "sql": "CREATE SERVER mapping_retired_server FOREIGN DATA WRAPPER mapping_retired_wrapper"
+    },
+    {
+      "id": "retired_mapping",
+      "sql": "CREATE USER MAPPING FOR mapping_retired_role SERVER mapping_retired_server"
+    },
+    {
+      "id": "retired_base",
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')"
+    },
+    {
+      "id": "retired_view",
+      "sql": "SELECT count(*) AS visible FROM pg_user_mappings WHERE usename='mapping_retired_role'"
+    },
+    {
+      "id": "retired_edge",
+      "sql": "SELECT count(*) AS server_edges FROM pg_user_mapping m JOIN pg_depend d ON d.objid=m.oid AND d.refobjid=m.umserver WHERE d.classid=1418 AND d.refclassid=1417 AND d.deptype='n' AND m.umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')"
+    },
+    {
+      "id": "retired_description",
+      "sql": "DO $$ BEGIN PERFORM pg_describe_object(1418,oid,0) FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role'); EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$"
+    },
+    {
+      "id": "retired_drop_role",
+      "sql": "DO $$ BEGIN EXECUTE 'DROP ROLE mapping_retired_role'; EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$"
+    },
+    {
+      "id": "retired_role_retained",
+      "sql": "SELECT count(*) AS retained FROM pg_roles WHERE rolname='mapping_retired_role'"
+    },
+    {
+      "id": "retired_rollback",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

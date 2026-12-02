@@ -21,6 +21,7 @@ use uqa_sql::catalog::{
     enum_type::StoredEnum,
     events::{RuleCatalog, TriggerCatalog},
     foreign_server::ForeignServers,
+    foreign_user_mapping::{CapturedUserMappings, UserMappings},
     foreign_wrapper::ForeignWrappers,
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
     range_type::StoredRange,
@@ -81,6 +82,7 @@ catalog_sources! {
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;
     system_relation_security: uqa_sql::catalog::security::system_relations::SystemRelationSecurities => uqa_sql::catalog::security::system_relations::CapturedSystemRelationSecurities, uqa_sql::catalog::security::system_relations::SystemRelationSecurities::capture;
     foreign_wrappers: ForeignWrappers => uqa_sql::catalog::foreign_wrapper::CapturedForeignWrappers, ForeignWrappers::capture;
+    user_mappings: UserMappings => CapturedUserMappings, UserMappings::capture;
     foreign_servers: ForeignServers => uqa_sql::catalog::foreign_server::CapturedForeignServers, ForeignServers::capture;
     triggers: TriggerCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredTrigger>, TriggerCatalog::capture;
     rules: RuleCatalog => uqa_sql::catalog::events::CapturedEventCatalog<uqa_sql::catalog::events::StoredRule>, RuleCatalog::capture;

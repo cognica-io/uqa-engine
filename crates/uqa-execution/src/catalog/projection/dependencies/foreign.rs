@@ -11,7 +11,7 @@ use uqa_sql::{
     catalog::{
         dependencies::{
             DependencyKind, ObjectAddress, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS,
-            PROCEDURE_CLASS,
+            PROCEDURE_CLASS, USER_MAPPING_CLASS,
         },
         foreign_wrapper::ForeignWrapperHandler,
     },
@@ -52,6 +52,15 @@ impl DependencyBuilder<'_> {
             self.recorder.record(
                 ObjectAddress::whole(FOREIGN_SERVER_CLASS, server.metadata.oid),
                 address,
+                DependencyKind::Normal,
+            );
+        }
+        for (key, mapping) in definitions.user_mappings.iter() {
+            let server = ObjectAddress::whole(FOREIGN_SERVER_CLASS, key.server.oid);
+            self.objects.unpin(server);
+            self.recorder.record(
+                ObjectAddress::whole(USER_MAPPING_CLASS, mapping.oid),
+                server,
                 DependencyKind::Normal,
             );
         }

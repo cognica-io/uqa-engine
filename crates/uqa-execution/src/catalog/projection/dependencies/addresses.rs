@@ -11,7 +11,7 @@ use uqa_core::RelationIdentity;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, FOREIGN_SERVER_CLASS,
     FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS,
-    TRIGGER_CLASS, TYPE_CLASS,
+    TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
 
 /// A user object of the catalog.
@@ -73,6 +73,10 @@ pub enum CatalogObject {
     Schema(String),
     Transform(uqa_sql::catalog::transforms::TransformKey),
     DefaultAcl(uqa_sql::catalog::security::default_acl::DefaultAclKey),
+    UserMapping {
+        key: uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
+        object_id: [u8; 16],
+    },
     ForeignServer {
         name: String,
         object_id: [u8; 16],
@@ -100,6 +104,10 @@ impl CatalogObjects {
     /// The object `address` names; `None` for one that does not exist or is not a user object.
     pub(super) fn catalog_object(&self, address: ObjectAddress) -> Option<CatalogObject> {
         match address.class_id {
+            USER_MAPPING_CLASS if address.sub_id == 0 => self
+                .user_mappings
+                .get(&address.object_id)
+                .map(|&(key, object_id)| CatalogObject::UserMapping { key, object_id }),
             FOREIGN_WRAPPER_CLASS if address.sub_id == 0 => self
                 .foreign_wrapper_object(address.object_id)
                 .map(|(name, object_id)| CatalogObject::ForeignWrapper {

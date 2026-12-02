@@ -97,7 +97,11 @@ impl VirtualRelation {
         }
 
         match self {
-            Self::PgForeignDataWrapper | Self::PgForeignServer | Self::PgForeignTable => {
+            Self::PgForeignDataWrapper
+            | Self::PgForeignServer
+            | Self::PgForeignTable
+            | Self::PgUserMapping
+            | Self::PgUserMappings => {
                 foreign_relations::visit_columns(self, visit);
             }
             Self::PgAggregate
@@ -1051,6 +1055,7 @@ pub mod domain;
 pub mod enum_type;
 pub mod events;
 pub mod foreign_server;
+pub mod foreign_user_mapping;
 pub mod foreign_wrapper;
 pub mod index;
 pub mod range_type;

@@ -320,6 +320,13 @@ impl Engine {
             &current.views,
             snapshot.views,
         )?;
+        snapshot.user_mappings = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::foreign::user_mappings::merge_private(
+                self.storage.catalog.as_deref(),
+                &current.user_mappings,
+                &snapshot.user_mappings,
+            )?,
+        );
         snapshot.foreign_catalog =
             uqa_execution::catalog::security::relation_authority::merge_private_foreign(
                 self.storage.catalog.as_deref(),

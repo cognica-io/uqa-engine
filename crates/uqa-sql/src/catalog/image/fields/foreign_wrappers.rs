@@ -28,6 +28,7 @@ impl<'a> Fields<'a> {
             handler,
             validator: _,
             options,
+            usage_acl,
         } = value;
         let ForeignWrapperReference { oid, object_id } = identity;
         self.text(key);
@@ -36,17 +37,18 @@ impl<'a> Fields<'a> {
         self.scalar(*object_id);
         self.identity(*owner);
         self.count(options.len());
+        let acl_flag = u8::from(usage_acl.is_some()) << 7;
         match handler {
-            ForeignWrapperHandler::None => self.scalar([0]),
+            ForeignWrapperHandler::None => self.scalar([acl_flag]),
             ForeignWrapperHandler::Native(native) => {
-                self.scalar([1]);
+                self.scalar([acl_flag | 1]);
                 self.scalar([match native {
                     NativeForeignWrapper::Memory => 0,
                     NativeForeignWrapper::DuckDB => 1,
                     NativeForeignWrapper::Arrow => 2,
                 }]);
             }
-            ForeignWrapperHandler::Function(_) => self.scalar([2]),
+            ForeignWrapperHandler::Function(_) => self.scalar([acl_flag | 2]),
         }
     }
     pub fn foreign_callback(&mut self, value: &'a ForeignWrapperFunction) -> Result<(), SQLError> {

@@ -106,7 +106,8 @@ impl DeletionPlan {
                 | CatalogObject::Transform(_)
                 | CatalogObject::DefaultAcl(_)
                 | CatalogObject::ForeignWrapper { .. }
-                | CatalogObject::ForeignServer { .. } => None,
+                | CatalogObject::ForeignServer { .. }
+                | CatalogObject::UserMapping { .. } => None,
             })
             .collect()
     }
@@ -285,7 +286,8 @@ fn removed_with_another_target(
         | CatalogObject::Transform(_)
         | CatalogObject::DefaultAcl(_)
         | CatalogObject::ForeignWrapper { .. }
-        | CatalogObject::ForeignServer { .. } => false,
+        | CatalogObject::ForeignServer { .. }
+        | CatalogObject::UserMapping { .. } => false,
     }
 }
 

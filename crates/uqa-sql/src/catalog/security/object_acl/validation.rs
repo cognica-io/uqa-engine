@@ -40,6 +40,7 @@ impl<K: Copy + Ord> Set<K> for ProductionMap<'_, K, ()> {
 
 pub(super) async fn extend_from(
     acl: Option<&[ObjectAclEntry]>,
+    excluded: Option<RoleIdentity>,
     reachable: &mut impl Set<RoleIdentity>,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -54,7 +55,10 @@ pub(super) async fn extend_from(
             work.checkpoint().await?;
             control.check()?;
             if let Some(role) = entry.role {
-                if entry.grant_option && reachable.contains(&entry.grantor) {
+                if Some(role) != excluded
+                    && entry.grant_option
+                    && reachable.contains(&entry.grantor)
+                {
                     changed |= reachable.insert(role)?;
                 }
             }
@@ -80,7 +84,7 @@ pub(super) async fn validate_with<S: Set<RoleIdentity>, P: Set<GrantPath>>(
         return Err(invalid("missing owner incarnation"));
     }
     reachable.insert(owner)?;
-    extend_from(acl, &mut reachable, control, work).await?;
+    extend_from(acl, None, &mut reachable, control, work).await?;
     for entry in acl.into_iter().flatten() {
         work.checkpoint().await?;
         control.check()?;

@@ -52,6 +52,7 @@ pub const FOREIGN_WRAPPER_CLASS: u32 = 2328;
 
 /// `pg_foreign_server`.
 pub const FOREIGN_SERVER_CLASS: u32 = 1417;
+pub const USER_MAPPING_CLASS: u32 = 1418;
 /// `pg_database`, which every database shares.
 pub const DATABASE_CLASS: u32 = 1262;
 

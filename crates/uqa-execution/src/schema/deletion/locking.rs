@@ -19,24 +19,27 @@ pub(super) fn lock_foreign_definitions(
     locked: &mut BTreeSet<uqa_sql::catalog::dependencies::ObjectAddress>,
 ) -> Result<bool, SQLError> {
     use crate::row_locks::shared_objects::SharedCatalogLock;
-    use uqa_sql::catalog::dependencies::{FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS};
+    use uqa_sql::catalog::dependencies::{
+        FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, USER_MAPPING_CLASS,
+    };
     let mut acquired = false;
     for target in targets.targets() {
         let object = target.object;
-        if matches!(
-            object.class_id,
-            FOREIGN_SERVER_CLASS | FOREIGN_WRAPPER_CLASS
-        ) && locked.insert(object)
-        {
+        let lock = match object.class_id {
+            FOREIGN_SERVER_CLASS | FOREIGN_WRAPPER_CLASS => SharedCatalogLock::Object {
+                class_id: object.class_id,
+                oid: object.object_id,
+            },
+            USER_MAPPING_CLASS => SharedCatalogLock::Tuple {
+                class_id: USER_MAPPING_CLASS,
+                oid: object.object_id,
+            },
+            _ => continue,
+        };
+        if locked.insert(object) {
             context
                 .shared_locks
-                .acquire_shared_catalog(
-                    SharedCatalogLock::Object {
-                        class_id: object.class_id,
-                        oid: object.object_id,
-                    },
-                    RelationLockMode::AccessExclusive,
-                )?
+                .acquire_shared_catalog(lock, RelationLockMode::AccessExclusive)?
                 .retain();
             acquired = true;
         }

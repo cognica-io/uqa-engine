@@ -8,10 +8,12 @@
 
 use super::ForeignCreationContext;
 use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
+use crate::schema::foreign_objects::ForeignTarget;
 use uqa_sql::{
     ast::CreateForeignWrapper,
     catalog::{
         dependencies::FOREIGN_WRAPPER_CLASS,
+        foreign_server::ForeignServerReference,
         foreign_wrapper::{
             ForeignWrapperDefinition, ForeignWrapperFunction, ForeignWrapperHandler,
             ForeignWrapperReference,
@@ -92,6 +94,7 @@ impl ForeignCreationContext<'_> {
                 )
                 .map_err(storage_error)?,
             },
+            usage_acl: None,
             owner: owner.identity(),
             handler: functions
                 .handler
@@ -116,15 +119,7 @@ impl ForeignCreationContext<'_> {
             }),
             options,
         };
-        let mut next = self.registry.wrappers().clone();
-        next.insert(statement.name.clone(), definition)?;
-        if let Some(catalog) = self.catalog {
-            crate::catalog::foreign::wrappers::persist(catalog, &next[&statement.name])
-                .map_err(storage_error)?;
-        }
-        **self.registry.wrappers_write() = next;
-        self.changes.catalog_registry_changed();
-        Ok(())
+        ForeignTarget::Wrapper(definition).publish(self.registry, self.catalog, self.changes)
     }
 
     pub(super) fn invoke_foreign_validator(
@@ -149,11 +144,28 @@ impl ForeignCreationContext<'_> {
         )
     }
 
-    pub(super) fn validate_foreign_table_options(
+    pub(super) fn bind_foreign_table_server(
         &self,
         statement: &uqa_sql::ast::CreateForeignTable,
         sql_options: bool,
-    ) -> Result<(), SQLError> {
+    ) -> Result<ForeignServerReference, SQLError> {
+        let (reference, validator) = {
+            let servers = self.registry.servers();
+            let server = servers.get(&statement.server_name).ok_or_else(|| {
+                uqa_sql::schema::foreign_servers::missing_server(&statement.server_name)
+            })?;
+            uqa_sql::schema::foreign_servers::require_usage(
+                server,
+                &self.creation.names.current_role(),
+                &self.creation.roles.role_definitions(),
+                &self.creation.roles.role_memberships(),
+            )?;
+            let validator = server
+                .bound_wrapper(&self.registry.wrappers())?
+                .validator
+                .clone();
+            (ForeignServerReference::from(server), validator)
+        };
         let options = if sql_options {
             analysis::creation_options(&statement.options)?
         } else {
@@ -166,20 +178,10 @@ impl ForeignCreationContext<'_> {
                 .into_iter()
                 .collect()
         };
-        let validator = {
-            let servers = self.registry.servers();
-            let server = servers.get(&statement.server_name).ok_or_else(|| {
-                uqa_sql::schema::foreign_servers::missing_server(&statement.server_name)
-            })?;
-            server
-                .bound_wrapper(&self.registry.wrappers())?
-                .validator
-                .clone()
-        };
         if let Some(validator) = validator {
             self.invoke_foreign_validator(&validator, &options, 3118)?;
         }
-        Ok(())
+        Ok(reference)
     }
 }
 

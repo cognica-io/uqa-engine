@@ -852,6 +852,8 @@ pub enum CommandPlan {
     CreateForeignWrapper(crate::ast::CreateForeignWrapper),
     CreateForeignServer(crate::ast::CreateForeignServer),
     AlterForeignServer(crate::ast::AlterForeignServer),
+    UserMapping(crate::ast::UserMappingStmt),
+    GrantForeignUsage(crate::ast::GrantForeignUsageStmt),
     CreateForeignTable(crate::ast::CreateForeignTable),
     #[serde(alias = "CreateForeignTableIfNotExists")]
     CreateForeignTableDefinition(crate::ast::DeferredCreateForeignTable),

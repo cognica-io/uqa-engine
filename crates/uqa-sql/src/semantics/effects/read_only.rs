@@ -51,21 +51,16 @@ pub fn forbidden_command(
     context: &QueryEffectContext<'_>,
     plan: &UnifiedPlan,
 ) -> Result<Option<&'static str>, SQLError> {
-    let UnifiedPlan::Command(command) = plan else {
-        let UnifiedPlan::Query(query) = plan else {
-            unreachable!();
-        };
-        return query_may_write_database(context, query).map(|mutates| mutates.then_some("SELECT"));
+    let command = match plan {
+        UnifiedPlan::Command(command) => command.as_ref(),
+        UnifiedPlan::Query(query) => return forbidden_select(context, query),
     };
-    let command = command.as_ref();
     match command {
         CommandPlan::Insert(insert) => dml_command(context, &insert.table, command),
         CommandPlan::Update(update) => dml_command(context, &update.table, command),
         CommandPlan::Delete(delete) => dml_command(context, &delete.table, command),
         CommandPlan::Merge(merge) => dml_command(context, &merge.target, command),
-        CommandPlan::DeclareCursor { query, .. } => {
-            query_may_write_database(context, query).map(|mutates| mutates.then_some("SELECT"))
-        }
+        CommandPlan::DeclareCursor { query, .. } => forbidden_select(context, query),
         CommandPlan::Execute { name, .. } => context
             .catalog
             .lookup_prepared(name)
@@ -126,6 +121,8 @@ pub fn forbidden_command(
         | CommandPlan::CreateForeignWrapper(_)
         | CommandPlan::CreateForeignServer(_)
         | CommandPlan::AlterForeignServer(_)
+        | CommandPlan::UserMapping(_)
+        | CommandPlan::GrantForeignUsage(_)
         | CommandPlan::CreateForeignTable(_)
         | CommandPlan::CreateForeignTableDefinition(_)
         | CommandPlan::CreateFunction(_)
@@ -151,6 +148,13 @@ pub fn forbidden_command(
         | CommandPlan::CreateRule(_)
         | CommandPlan::DropRule(_) => Ok(Some(command_tag_name(command))),
     }
+}
+
+fn forbidden_select(
+    context: &QueryEffectContext<'_>,
+    query: &crate::plan::QueryPlan,
+) -> Result<Option<&'static str>, SQLError> {
+    query_may_write_database(context, query).map(|mutates| mutates.then_some("SELECT"))
 }
 
 pub fn plan_sets_transaction_snapshot(plan: &UnifiedPlan) -> bool {

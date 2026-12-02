@@ -5,9 +5,11 @@
 //
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
-use crate::ast::type_privileges::{GrantTypeStmt, TypePrivilege, TypeRevokeBehavior};
+use crate::ast::type_privileges::{
+    ForeignUsageTarget, GrantForeignUsageStmt, GrantTypeStmt, TypePrivilege, TypeRevokeBehavior,
+};
 
-stored_struct!(GrantTypeStmt {
+stored_struct!([GrantTypeStmt, GrantForeignUsageStmt] as "GrantTypeStmt" {
     kind: required,
     is_grant: required,
     grant_option: required,
@@ -17,6 +19,10 @@ stored_struct!(GrantTypeStmt {
     grantees: required,
     grantor: optional,
     revoke_behavior: required,
+});
+stored_enum!(ForeignUsageTarget {
+    Server,
+    DataWrapper,
 });
 
 stored_enum!(TypePrivilege {

@@ -219,6 +219,7 @@ pub(super) fn restore(
                 wrapper_reference: None,
                 oid,
                 object_id,
+                usage_acl: None,
                 owner: RoleIdentity::BOOTSTRAP,
                 server_type: None,
                 version: None,

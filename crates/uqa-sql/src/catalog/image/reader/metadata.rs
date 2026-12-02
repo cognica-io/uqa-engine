@@ -21,9 +21,9 @@ use uqa_core::memory::BudgetedMapIter;
 
 pub(super) enum Tail<'a> {
     None,
-    Settings(Iter<'a, (String, String)>),
     TableRevisions(Iter<'a, (String, [u8; 16])>),
     NativeTableRevisions(BudgetedMapIter<'a, String, [u8; 16]>),
+    TextPairs(Iter<'a, (String, String)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
     Composite(Iter<'a, StoredCompositeAttribute>),
@@ -45,8 +45,8 @@ impl<'a> Tail<'a> {
     ) -> Result<bool, SQLError> {
         match self {
             Self::None => {}
-            Self::Settings(settings) => {
-                if let Some((name, value)) = settings.next() {
+            Self::TextPairs(values) => {
+                if let Some((name, value)) = values.next() {
                     fields.text(name);
                     fields.text(value);
                     return Ok(true);
@@ -122,81 +122,80 @@ impl<'a> Tail<'a> {
 impl<'a> CatalogImageReader<'a> {
     fn optional_object_acl(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
         self.fields.flag(acl.is_some());
+        self.object_acl_entries(acl);
+    }
+
+    fn object_acl_entries(&mut self, acl: Option<&'a [ObjectAclEntry]>) {
         if let Some(acl) = acl {
             self.fields.count(acl.len());
             self.acl = Acl::Object(acl.iter());
         }
     }
 
-    pub(super) fn next_metadata(&mut self) -> bool {
+    pub(super) fn next_metadata(&mut self) -> Option<()> {
         match &mut self.entries {
             Entries::FunctionBinding(entry) => {
-                let Some(binding) = entry.take() else {
-                    return false;
-                };
+                let binding = entry.take()?;
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
             }
             Entries::RoleSettings(entries) => {
-                let Some((key, settings)) = entries.next() else {
-                    return false;
-                };
+                let (key, settings) = entries.next()?;
                 self.fields.scalar(key.database.to_le_bytes());
                 self.fields.optional_role(key.role);
                 self.fields.count(settings.0.len());
-                self.tail = Tail::Settings(settings.0.iter());
+                self.tail = Tail::TextPairs(settings.0.iter());
             }
             Entries::Transforms(entries) => {
-                let Some((&key, row)) = entries.next() else {
-                    return false;
-                };
+                let (&key, row) = entries.next()?;
                 for field in row.catalog_oids(key) {
                     self.fields.scalar(field.to_le_bytes());
                 }
             }
             Entries::Composites(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.composite(key, value);
                 self.tail = Tail::Composite(value.attributes.iter());
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Ranges(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.range(key, value);
                 self.tail = Tail::Multirange(Some(&value.multirange));
                 self.column_type = Some(&value.subtype);
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Enums(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.enum_type(key, value);
                 self.tail = Tail::Enum(value.labels.iter());
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::Shells(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.shell(key, value);
                 self.optional_object_acl(value.usage_acl.as_deref());
             }
             Entries::ForeignWrappers(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.foreign_wrapper(key, value);
+                self.object_acl_entries(value.usage_acl.as_deref());
                 self.tail = Tail::Wrapper(Wrapper::new(value));
             }
+            Entries::UserMappings(entries) => {
+                let (key, row) = entries.next()?;
+                self.fields.scalar(key.server.oid.to_le_bytes());
+                self.fields.scalar(key.server.object_id);
+                self.fields.optional_role(key.role);
+                self.fields.scalar(row.oid.to_le_bytes());
+                self.fields.scalar(row.object_id);
+                self.fields.scalar(row.revision.to_le_bytes());
+                self.fields.count(row.options.len());
+                self.tail = Tail::TextPairs(row.options.iter());
+            }
             Entries::ForeignServers(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.foreign_server(key, value);
+                self.object_acl_entries(value.metadata.usage_acl.as_deref());
                 self.tail = Tail::Server {
                     options: value.options.iter(),
                     order: value
@@ -207,9 +206,7 @@ impl<'a> CatalogImageReader<'a> {
                 };
             }
             Entries::GraphOids(entries) => {
-                let Some((key, value)) = entries.next() else {
-                    return false;
-                };
+                let (key, value) = entries.next()?;
                 self.fields.graph(key, value);
                 self.tail = Tail::Graph(value.labels.iter());
             }
@@ -226,6 +223,6 @@ impl<'a> CatalogImageReader<'a> {
                 unreachable!("security entries are emitted by their native cursor")
             }
         }
-        true
+        Some(())
     }
 }

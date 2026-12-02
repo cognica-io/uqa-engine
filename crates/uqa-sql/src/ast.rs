@@ -689,6 +689,9 @@ pub enum Statement {
     CreateForeignServer(CreateForeignServer),
     /// Change a foreign server version or its ordered options.
     AlterForeignServer(AlterForeignServer),
+    /// Create, alter or drop the current, named or PUBLIC user mapping for a foreign server.
+    UserMapping(UserMappingStmt),
+    GrantForeignUsage(GrantForeignUsageStmt),
     /// `CREATE FOREIGN TABLE name (...) SERVER server OPTIONS (...)`.
     CreateForeignTable(CreateForeignTable),
     /// A SQL foreign-table definition retains its original declaration until execution checks its creation namespace.
@@ -831,6 +834,39 @@ pub struct AlterForeignServer {
     pub name: String,
     pub version: ForeignServerVersion,
     pub options: Vec<ForeignOptionChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_owner: Option<RoleSpecification>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserMappingStmt {
+    pub role: AclRoleSpecification,
+    pub server: String,
+    pub action: UserMappingAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UserMappingAction {
+    Create {
+        options: Vec<(String, String)>,
+        if_not_exists: bool,
+    },
+    Alter {
+        options: Vec<ForeignOptionChange>,
+    },
+    Drop {
+        if_exists: bool,
+    },
+}
+
+impl UserMappingAction {
+    pub(crate) fn command_tag(&self) -> &'static str {
+        match self {
+            Self::Create { .. } => "CREATE USER MAPPING",
+            Self::Alter { .. } => "ALTER USER MAPPING",
+            Self::Drop { .. } => "DROP USER MAPPING",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

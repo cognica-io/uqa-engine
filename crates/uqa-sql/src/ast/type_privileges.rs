@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! `GRANT | REVOKE ... ON TYPE | DOMAIN`.
+//! GRANT and REVOKE for objects whose grantable privilege is USAGE.
 
 use serde::{Deserialize, Serialize};
 
@@ -23,17 +23,25 @@ pub enum TypeRevokeBehavior {
     Cascade,
 }
 
-/// `GRANT | REVOKE [GRANT OPTION FOR] privileges ON TYPE | DOMAIN names TO | FROM grantees [WITH GRANT OPTION] [GRANTED BY role] [CASCADE | RESTRICT]`. An empty privilege list is `ALL [PRIVILEGES]`.
+/// GRANT or REVOKE on a type, domain, foreign server or foreign data wrapper. The original struct name is part of the diagnostic for malformed stored type grants.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GrantTypeStmt {
-    pub kind: TypeObjectKind,
+pub struct GrantTypeStmt<K = TypeObjectKind> {
+    pub kind: K,
     pub is_grant: bool,
     pub grant_option: bool,
     pub grant_option_only: bool,
     pub privileges: Vec<TypePrivilege>,
-    /// Rendered, possibly qualified type names as written.
+    /// Object names as written, qualified for kinds that support schema qualification.
     pub names: Vec<String>,
     pub grantees: Vec<AclRoleSpecification>,
     pub grantor: Option<RoleSpecification>,
     pub revoke_behavior: TypeRevokeBehavior,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ForeignUsageTarget {
+    Server,
+    DataWrapper,
+}
+
+pub type GrantForeignUsageStmt = GrantTypeStmt<ForeignUsageTarget>;

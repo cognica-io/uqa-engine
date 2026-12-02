@@ -202,6 +202,7 @@ impl Engine {
         )?;
         *self.durable.foreign_wrappers.write() = restored.wrappers;
         *self.durable.foreign_servers.write() = restored.servers;
+        *self.durable.user_mappings.write() = restored.user_mappings;
         *self.durable.foreign_catalog.write() = restored.relations;
         Ok(())
     }

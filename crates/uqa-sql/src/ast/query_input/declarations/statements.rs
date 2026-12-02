@@ -13,14 +13,26 @@ use crate::ast::{
     FetchCursorStmt, ForeignOptionChange, ForeignServerVersion, GeneratedColumn,
     GeneratedColumnKind, IndexColumnOrder, SetConstraintName, Statement,
     TransactionCharacteristics, TransactionIsolationLevel, TransactionStmt, TruncateTarget,
-    VacuumOption, VacuumOptionValue, VacuumStmt, VacuumTarget,
+    UserMappingAction, UserMappingStmt, VacuumOption, VacuumOptionValue, VacuumStmt, VacuumTarget,
 };
 use uqa_core::memory::Produced;
+
+stored_struct!(UserMappingStmt {
+    role: required,
+    server: required,
+    action: required,
+});
+stored_enum!(UserMappingAction {
+    Create { options: required, if_not_exists: required, },
+    Alter { options: required, },
+    Drop { if_exists: required, },
+});
 
 stored_struct!(AlterForeignServer {
     name: required,
     version: required,
     options: required,
+    new_owner: defaulted,
 });
 stored_enum!(ForeignServerVersion { Unchanged, Set (value), Clear, });
 stored_enum!(ForeignOptionChange {
@@ -321,6 +333,8 @@ stored_enum!(Statement {
     CreateForeignWrapper (value),
     CreateForeignServer (value),
     AlterForeignServer (value),
+    UserMapping (value),
+    GrantForeignUsage (value),
     CreateForeignTable (value),
     CreateForeignTableDefinition ["CreateForeignTableIfNotExists"] (value),
     Merge (value),

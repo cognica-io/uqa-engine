@@ -86,15 +86,13 @@ pub fn ensure_wrapper_usage(
     role: &RoleReference,
     catalog: &dyn crate::catalog::roles::guards::RoleCatalogGuards,
 ) -> Result<(), SQLError> {
-    // Host-provided native wrappers retain their existing public registration contract.
-    if matches!(wrapper.handler, crate::catalog::foreign_wrapper::ForeignWrapperHandler::Native(native) if wrapper.identity == native.reference())
-        || crate::catalog::roles::role_inherits(
-            &catalog.role_definitions(),
-            &catalog.role_memberships(),
-            role,
-            &wrapper.owner,
-        )
-    {
+    if super::foreign_servers::usage_allowed(
+        &wrapper.owner,
+        wrapper.catalog_usage_acl().as_deref(),
+        role,
+        &catalog.role_definitions(),
+        &catalog.role_memberships(),
+    ) {
         return Ok(());
     }
     Err(SQLError::Routine {
@@ -179,10 +177,7 @@ fn function_name(parts: &[String]) -> Result<String, SQLError> {
         .join("."))
 }
 
-pub fn creation_options(options: &[(String, String)]) -> Result<Vec<(String, String)>, SQLError> {
-    super::foreign_servers::creation_options(options)?;
-    Ok(options.to_vec())
-}
+pub use super::foreign_servers::ordered_creation_options as creation_options;
 
 #[cfg(test)]
 mod tests;

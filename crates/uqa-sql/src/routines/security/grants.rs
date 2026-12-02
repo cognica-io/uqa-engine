@@ -6,10 +6,8 @@
 
 //! Ordered namespace expansion and declaration checks for routine privileges.
 
-use crate::catalog::roles::RoleDefinitions;
 use crate::{
     ast::{AlterRoutineKind, GrantRoutineStmt, RoutinePrivilege},
-    catalog::roles::identity::RoleSubject,
     routines::{
         lifecycle::{names::RoutineNameCatalog, RoutineRegistry},
         SQLUserFunction,
@@ -73,29 +71,7 @@ pub fn routines_in_schemas(
     Ok(targets)
 }
 
-/// `GRANTED BY` is checked before the command resolves its target objects or recipients.
-pub fn validate_grantor(
-    requested: Option<&str>,
-    current: &(impl RoleSubject + ?Sized),
-    roles: &RoleDefinitions,
-) -> Result<(), SQLError> {
-    let Some(requested) = requested else {
-        return Ok(());
-    };
-    if !roles.contains_key(requested) {
-        return Err(SQLError::Routine {
-            sqlstate: "42704".into(),
-            message: format!("role \"{requested}\" does not exist"),
-        });
-    }
-    if current.role_name(roles) != Some(requested) {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "grantor must be current user".into(),
-        });
-    }
-    Ok(())
-}
+pub use crate::catalog::security::acl_command::validate_grantor;
 
 /// Privilege validation follows target and recipient binding, even for an empty schema.
 pub fn validate_privileges(stmt: &GrantRoutineStmt) -> Result<(), SQLError> {

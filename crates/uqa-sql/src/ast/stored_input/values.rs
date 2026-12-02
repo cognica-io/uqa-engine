@@ -88,6 +88,25 @@ impl<'a> Input<'a, '_> {
             .finish(Box::new(value), self.control.combine(memory, box_memory))?)
     }
 
+    pub(crate) fn text_pairs(
+        &mut self,
+        first: JsonToken<'a>,
+    ) -> Result<Produced<Vec<(String, String)>>, InputError> {
+        self.array(first, |input, token| {
+            let mut pair = input.array_cursor(token)?;
+            let key = pair.next(input)?.ok_or_else(super::invalid)?;
+            let key = input.text(key)?;
+            let value = pair.next(input)?.ok_or_else(super::invalid)?;
+            let value = input.text(value)?;
+            if pair.next(input)?.is_some() {
+                return Err(super::invalid());
+            }
+            let mut parts = super::Parts::new(input.control);
+            let pair = (parts.take(key), parts.take(value));
+            parts.finish(pair)
+        })
+    }
+
     pub fn array<T>(
         &mut self,
         first: JsonToken<'a>,

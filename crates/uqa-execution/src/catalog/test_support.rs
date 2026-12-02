@@ -54,6 +54,7 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             builtin_routine_security: uqa_core::memory::RetainedValue::default(),
             foreign_wrappers: uqa_core::memory::RetainedValue::default(),
             foreign_servers: uqa_core::memory::RetainedValue::default(),
+            user_mappings: uqa_core::memory::RetainedValue::default(),
             foreign_tables: Arc::default(),
             sql_user_functions: uqa_core::memory::RetainedValue::default(),
             role_memberships: uqa_core::memory::RetainedValue::default(),

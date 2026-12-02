@@ -49,6 +49,9 @@ impl ForeignRegistryReads for Engine {
     fn wrappers(&self) -> uqa_execution::catalog::foreign::reads::ForeignWrappersRead<'_> {
         Box::new(self.durable.foreign_wrappers.read())
     }
+    fn user_mappings(&self) -> uqa_execution::catalog::foreign::reads::UserMappingsRead<'_> {
+        Box::new(self.durable.user_mappings.read())
+    }
     fn servers(&self) -> ForeignServersRead<'_> {
         Box::new(self.durable.foreign_servers.read())
     }
@@ -62,6 +65,11 @@ impl ForeignRegistryReads for Engine {
 impl ForeignCreationRegistry for Engine {
     fn wrappers_write(&self) -> uqa_execution::schema::foreign_creation::ForeignWrappersWrite<'_> {
         Box::new(self.durable.foreign_wrappers.write())
+    }
+    fn user_mappings_write(
+        &self,
+    ) -> uqa_execution::schema::foreign_creation::UserMappingsWrite<'_> {
+        Box::new(self.durable.user_mappings.write())
     }
     fn servers_write(&self) -> ForeignServersWrite<'_> {
         Box::new(self.durable.foreign_servers.write())

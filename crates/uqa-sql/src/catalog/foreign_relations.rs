@@ -57,6 +57,14 @@ pub(super) fn visit_columns(
         VirtualRelation::PgForeignTable => columns![
             "ftrelid" => Inline(Oid), "ftserver" => Inline(Oid), "ftoptions" => Array(Text),
         ],
+        VirtualRelation::PgUserMapping => columns![
+            "oid" => Inline(Oid), "umuser" => Inline(Oid), "umserver" => Inline(Oid),
+            "umoptions" => Array(Text),
+        ],
+        VirtualRelation::PgUserMappings => columns![
+            "umid" => Inline(Oid), "srvid" => Inline(Oid), "srvname" => Inline(Name),
+            "umuser" => Inline(Oid), "usename" => Inline(Name), "umoptions" => Array(Text),
+        ],
         _ => unreachable!("foreign catalog descriptor"),
     }
 }

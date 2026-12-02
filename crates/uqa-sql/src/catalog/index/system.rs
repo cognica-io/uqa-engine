@@ -84,6 +84,28 @@ impl SystemKey {
                 not_null_constraint: Some((10_290, "pg_sequence_seqrelid_not_null")),
             }],
         },
+        Self {
+            relation: VirtualRelation::PgUserMapping,
+            name: "pg_user_mapping_oid_index",
+            index_oid: 174,
+            constraint_oid: 10_250,
+            primary: true,
+            columns: &[SystemKeyColumn {
+                name: "oid",
+                not_null_constraint: Some((10_249, "pg_user_mapping_oid_not_null")),
+            }],
+        },
+        Self {
+            relation: VirtualRelation::PgUserMapping,
+            name: "pg_user_mapping_user_server_index",
+            index_oid: 175,
+            constraint_oid: 10_251,
+            primary: false,
+            columns: &[
+                SystemKeyColumn::new("umuser"),
+                SystemKeyColumn::new("umserver"),
+            ],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

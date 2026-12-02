@@ -69,6 +69,7 @@ impl Catalog {
                 wrapper_reference: None,
                 oid: 30_001,
                 object_id: [9; 16],
+                usage_acl: None,
                 owner: self.roles.borrow()["owner"].identity(),
                 server_type: None,
                 version: None,

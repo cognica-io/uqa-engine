@@ -20,41 +20,17 @@ pub fn wrappers(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
         .foreign_wrappers
         .values()
         .map(|wrapper| {
-            let (handler, acl) = match wrapper.handler {
-                ForeignWrapperHandler::None => (0, Value::Null),
-                ForeignWrapperHandler::Function(ref function) => {
-                    (i64::from(function.oid), Value::Null)
-                }
-                ForeignWrapperHandler::Native(native) if wrapper.identity != native.reference() => {
-                    (native.handler_oid(), Value::Null)
-                }
-                ForeignWrapperHandler::Native(native) => {
-                    let acl = [
-                        uqa_sql::ast::ObjectAclEntry {
-                            role: Some(wrapper.owner),
-                            grantor: wrapper.owner,
-                            grant_option: false,
-                        },
-                        uqa_sql::ast::ObjectAclEntry {
-                            role: None,
-                            grantor: wrapper.owner,
-                            grant_option: false,
-                        },
-                    ];
-                    (
-                        native.handler_oid(),
-                        catalog_array(
-                            object_acl_items(
-                                &definitions.roles,
-                                &acl,
-                                'U',
-                                "foreign-data wrapper",
-                            )?,
-                            "pg_foreign_data_wrapper.fdwacl",
-                        )?,
-                    )
-                }
+            let handler = match &wrapper.handler {
+                ForeignWrapperHandler::None => 0,
+                ForeignWrapperHandler::Function(function) => i64::from(function.oid),
+                ForeignWrapperHandler::Native(native) => native.handler_oid(),
             };
+            let acl = usage_acl_value(
+                catalog,
+                wrapper.catalog_usage_acl().as_deref(),
+                "foreign-data wrapper",
+                "pg_foreign_data_wrapper.fdwacl",
+            )?;
             Ok(row([
                 ("oid", int_value(i64::from(wrapper.identity.oid))),
                 ("fdwname", str_value(&wrapper.name)),
@@ -114,7 +90,15 @@ pub fn servers(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
                     "srvversion",
                     metadata.version.as_deref().map_or(Value::Null, str_value),
                 ),
-                ("srvacl", Value::Null),
+                (
+                    "srvacl",
+                    usage_acl_value(
+                        catalog,
+                        metadata.usage_acl.as_deref(),
+                        "foreign server",
+                        "pg_foreign_server.srvacl",
+                    )?,
+                ),
                 (
                     "srvoptions",
                     option_array(uqa_sql::schema::foreign_servers::ordered_option_pairs(
@@ -151,6 +135,104 @@ pub fn tables(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
             ]))
         })
         .collect()
+}
+
+fn usage_acl_value(
+    catalog: &CatalogReadView,
+    acl: Option<&[uqa_sql::ast::ObjectAclEntry]>,
+    object: &str,
+    column: &str,
+) -> Result<Value, SQLError> {
+    let Some(acl) = acl else {
+        return Ok(Value::Null);
+    };
+    catalog_array(
+        object_acl_items(&catalog.snapshot().definitions.roles, acl, 'U', object)?,
+        column,
+    )
+}
+
+pub fn user_mappings(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
+    catalog
+        .snapshot()
+        .definitions
+        .user_mappings
+        .iter()
+        .map(|(key, mapping)| {
+            Ok(row([
+                ("oid", int_value(i64::from(mapping.oid))),
+                ("umuser", int_value(key.role.map_or(0, |role| role.oid))),
+                ("umserver", int_value(i64::from(key.server.oid))),
+                ("umoptions", mapping_options(mapping)?),
+            ]))
+        })
+        .collect()
+}
+
+pub fn visible_user_mappings(
+    catalog: &CatalogReadView,
+    current: &uqa_sql::catalog::roles::RoleReference,
+) -> Result<Vec<ResultRow>, SQLError> {
+    use std::collections::BTreeMap;
+    use uqa_sql::catalog::foreign_server::ForeignServerReference;
+    let definitions = &catalog.snapshot().definitions;
+    if definitions.user_mappings.is_empty() {
+        return Ok(Vec::new());
+    }
+    let servers: BTreeMap<_, _> = definitions
+        .foreign_servers
+        .values()
+        .map(|server| (ForeignServerReference::from(server), server))
+        .collect();
+    let names: BTreeMap<_, _> = definitions
+        .roles
+        .values()
+        .map(|role| (role.identity(), role.name.as_str()))
+        .collect();
+    definitions
+        .user_mappings
+        .iter()
+        .filter_map(|(key, mapping)| {
+            servers
+                .get(&key.server)
+                .map(|server| (key, mapping, *server))
+        })
+        .map(|(key, mapping, server)| {
+            let name = match key.role {
+                None => str_value("public"),
+                Some(role) => names.get(&role).copied().map_or(Value::Null, str_value),
+            };
+            let options = if key.options_visible(
+                server,
+                current,
+                &definitions.roles,
+                &definitions.role_memberships,
+            ) {
+                mapping_options(mapping)?
+            } else {
+                Value::Null
+            };
+            Ok(row([
+                ("umid", int_value(i64::from(mapping.oid))),
+                ("srvid", int_value(i64::from(key.server.oid))),
+                ("srvname", str_value(&server.name)),
+                ("umuser", int_value(key.role.map_or(0, |role| role.oid))),
+                ("usename", name),
+                ("umoptions", options),
+            ]))
+        })
+        .collect()
+}
+
+fn mapping_options(
+    mapping: &uqa_sql::catalog::foreign_user_mapping::UserMapping,
+) -> Result<Value, SQLError> {
+    option_array(
+        mapping
+            .options
+            .iter()
+            .map(|(name, value)| Ok((name.as_str(), value.as_str()))),
+    )
 }
 
 fn option_array<'a>(

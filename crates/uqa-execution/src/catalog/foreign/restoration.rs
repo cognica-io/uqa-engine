@@ -28,6 +28,7 @@ pub struct ForeignRestoreContext<'a> {
 }
 
 pub struct RestoredForeignCatalog {
+    pub user_mappings: uqa_sql::catalog::foreign_user_mapping::UserMappings,
     pub wrappers: uqa_sql::catalog::foreign_wrapper::ForeignWrappers,
     pub servers: uqa_sql::catalog::foreign_server::ForeignServers,
     pub relations: super::ForeignCatalog,
@@ -101,6 +102,7 @@ pub fn restore(
         allow_migration,
     )?;
     let servers = &restored_servers.definitions;
+    let user_mappings = super::user_mappings::restore(catalog, context, servers)?;
     let reference_format = super::reference::restore_format(catalog, allow_migration)?;
     let current_references = reference_format.is_some();
     let mut pending_migrations = BTreeSet::new();
@@ -183,6 +185,7 @@ pub fn restore(
         super::reference::initialize_format(catalog)?;
     }
     Ok(RestoredForeignCatalog {
+        user_mappings,
         wrappers: restored_wrappers.definitions,
         servers: restored_servers.definitions,
         relations,

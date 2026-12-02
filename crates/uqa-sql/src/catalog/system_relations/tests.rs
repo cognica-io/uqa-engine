@@ -270,12 +270,14 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
             let expected = (privilege == TableAclPrivilege::Select
                 && !matches!(
                     relation,
-                    SystemRelation::Projected(crate::catalog::VirtualRelation::PgAuthid)
-                        | SystemRelation::Projected(crate::catalog::VirtualRelation::PgShadow)
-                        | SystemRelation::Projected(crate::catalog::VirtualRelation::PgStatistic)
-                        | SystemRelation::Projected(
-                            VirtualRelation::AgGraph | VirtualRelation::AgLabel
-                        )
+                    SystemRelation::Projected(
+                        VirtualRelation::PgAuthid
+                            | VirtualRelation::PgShadow
+                            | VirtualRelation::PgUserMapping
+                            | VirtualRelation::PgStatistic
+                            | VirtualRelation::AgGraph
+                            | VirtualRelation::AgLabel
+                    )
                 ))
                 || (privilege == TableAclPrivilege::Update
                     && relation == SystemRelation::Projected(VirtualRelation::PgSettings));
