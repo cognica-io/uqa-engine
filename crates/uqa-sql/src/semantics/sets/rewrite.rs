@@ -155,8 +155,8 @@ impl SetCallRewrite<'_, '_> {
         self.calls.push_produced(control.finish(
             OwnedSetCall {
                 placeholder,
-                expression,
                 level,
+                expression,
             },
             control.empty_reservation(),
         )?)?;
