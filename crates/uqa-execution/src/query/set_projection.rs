@@ -18,9 +18,11 @@ use crate::{
     ScalarExpr, SharedExpressionEvaluator,
 };
 use std::sync::Arc;
+use uqa_core::memory::ProductionControl;
 use uqa_core::Value;
+use uqa_sql::semantics::sets::rewrite::{OwnedProjection, OwnedSetProjectionPlan};
 use uqa_sql::semantics::sets::{SetFunctionCall, SetFunctionCatalog, SetProjectionPlan};
-use uqa_sql::{ast::ColumnType, SQLError, SQLParam};
+use uqa_sql::{SQLError, SQLParam};
 
 /// Function invocation and scoped expression services consumed by a set-expansion operator.
 pub trait SetFunctionRuntime:
@@ -166,7 +168,7 @@ pub fn build_set_projection<'a>(
 }
 
 pub(crate) fn build_set_projection_with_control<'a>(
-    mut operator: Box<dyn PhysicalOperator + 'a>,
+    operator: Box<dyn PhysicalOperator + 'a>,
     catalog: &dyn SetFunctionCatalog,
     runtime: Arc<dyn SetFunctionRuntime + 'a>,
     params: &'a [SQLParam],
@@ -179,50 +181,70 @@ pub(crate) fn build_set_projection_with_control<'a>(
         pass_through,
         batch_size: output_batch_size,
     } = output;
-    let (input, plan) = crate::physical::construction::OperatorBuild::run(operator, |operator| {
-        SetProjectionPlan::new(
-            catalog,
-            runtime.as_ref(),
-            projections,
-            operator.row_schema(),
-            params,
-        )
-    })?;
-    operator = input;
-    let max_level = plan.calls.iter().map(|call| call.level).max().unwrap_or(0);
-    for level in 0..=max_level {
-        let calls = plan
-            .calls
-            .iter()
-            .filter(|call| call.level == level)
-            .cloned()
-            .collect::<Vec<_>>();
-        if calls.is_empty() {
-            continue;
+    let projections = projections.into_iter().map(|(target, expression)| {
+        if control.budget().is_none() {
+            return Ok((
+                control.finish(target, None)?,
+                uqa_sql::plan::OwnedScalarExpr::uncontrolled(expression),
+            ));
         }
-        let projections = calls
-            .iter()
-            .map(|call| {
-                (
-                    ProjectionTarget::Internal(call.placeholder),
-                    ScalarExpr::InternalColumn(call.placeholder),
-                )
-            })
-            .collect();
-        operator = Box::new(SetProjection::from_plan(
+        super::projection::copy_physical_projection(&(target, expression), control)
+    });
+    build_owned_set_projection(
+        operator,
+        catalog,
+        runtime,
+        params,
+        evaluator,
+        (work_mem, control),
+        SetProjectionOutput {
+            projections,
+            pass_through,
+            batch_size: output_batch_size,
+        },
+    )
+}
+
+pub(super) fn build_owned_set_projection<'a>(
+    operator: Box<dyn PhysicalOperator + 'a>,
+    catalog: &dyn SetFunctionCatalog,
+    runtime: Arc<dyn SetFunctionRuntime + 'a>,
+    params: &'a [SQLParam],
+    evaluator: SharedExpressionEvaluator<'a>,
+    (work_mem, control): (usize, &ProductionControl<'_>),
+    output: SetProjectionOutput<impl IntoIterator<Item = Result<OwnedProjection, SQLError>>>,
+) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+    let (mut operator, plan) =
+        crate::physical::construction::OperatorBuild::run(operator, |input| {
+            OwnedSetProjectionPlan::new(
+                catalog,
+                runtime.as_ref(),
+                output.projections,
+                input.row_schema(),
+                params,
+                control,
+            )
+        })?;
+    let (mut calls, _call_slots) = plan.calls.into_parts();
+    // Calls assigned to the same level retain their left-to-right evaluation order.
+    calls.sort_unstable_by_key(|call| (call.level, call.placeholder.attribute()));
+    let mut calls = calls.into_iter().peekable();
+    while let Some(first) = calls.peek() {
+        let level = first.level;
+        let selected = std::iter::from_fn(|| calls.next_if(|call| call.level == level));
+        operator = Box::new(SetProjection::from_level(
             operator,
             Arc::clone(&runtime),
             params,
             evaluator.clone(),
-            SetProjectionPlan { projections, calls },
-            true,
-            output_batch_size,
-        ));
+            selected,
+            (None, output.batch_size),
+            control,
+        )?);
     }
-    let projections = plan
-        .projections
-        .iter()
-        .map(|p| super::projection::copy_physical_projection(p, control));
+    let (projections, _output_slots) = plan.projections.into_parts();
+    let projections = projections.into_iter().map(Ok);
+    let pass_through = output.pass_through;
     let project = if pass_through {
         Project::appending_selected_targets(operator, projections, evaluator, control)?
     } else {

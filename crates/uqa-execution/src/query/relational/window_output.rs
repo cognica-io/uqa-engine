@@ -8,7 +8,7 @@
 
 use super::aggregation::append_distinct_set_projections;
 use super::ordering::{attach_final_projection_order, order_projection, FinalProjectionExecution};
-use super::{build_set_projection, RelationalContext, RelationalResjunk};
+use super::{RelationalContext, RelationalResjunk};
 use crate::physical::construction::OperatorBuild;
 use crate::query::projection::{physical_projections, physical_work_mem_bytes};
 use crate::query::CteScope;
@@ -30,27 +30,39 @@ pub(super) fn attach_window_output<'a, S: Clone + 'static>(
     OperatorBuild::build(operator, |operator| {
         let mut plan = prepare_window_plan(&statement.projections);
         let input = operator.row_schema().clone();
+        let resources = execution.context.expressions.production_resources()?;
+        let control = resources.control();
         let keys = plan.take_set_returning_keys(&mut |expression| {
-            uqa_sql::semantics::sets::validation::expression_may_return_set(
+            uqa_sql::semantics::sets::validation::expression_may_return_set_with_control(
                 execution.context.catalog,
                 type_resolver,
                 expression,
                 &input,
                 execution.params,
+                &control,
             )
         })?;
         if !keys.is_empty() {
             // Set-returning partition and ordering keys expand the input rows before the windows see them.
+            let runtime = execution.context.expression_scope(execution.ctes)?;
+            let work_mem = physical_work_mem_bytes(execution.runtime)?;
             operator.attach(|input| {
-                build_set_projection(
+                crate::query::set_projection::build_owned_set_projection(
                     input,
-                    execution.context,
+                    execution.context.catalog,
+                    runtime,
                     execution.params,
-                    execution.ctes,
                     Arc::clone(&execution.evaluator),
+                    (work_mem, &control),
                     crate::query::set_projection::SetProjectionOutput {
-                        projections: keys.iter().cloned().map(|(column, expression)| {
-                            (crate::ProjectionTarget::Internal(column), expression)
+                        projections: keys.iter().map(|(column, expression)| {
+                            let target = control.finish(
+                                crate::ProjectionTarget::Internal(*column),
+                                control.empty_reservation(),
+                            )?;
+                            crate::query::projection::owned_physical_projection(
+                                target, expression, &control,
+                            )
                         }),
                         pass_through: true,
                         batch_size: crate::DEFAULT_BATCH_SIZE,

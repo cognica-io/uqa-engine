@@ -6,14 +6,15 @@
 
 //! Set-returning and aggregate dependency expression rewrites.
 
-use crate::plan::{ProjectionPlan, QueryBlockPlan};
+use crate::plan::{OwnedScalarExpr, ProjectionPlan, QueryBlockPlan};
 use crate::{FunctionTypeResolver, RowSchema, ScalarExpr};
 use crate::{SQLError, SQLParam};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_core::Value;
 
 use super::validation::{
-    expression_may_return_set, function_may_return_set, resolve_set_function_binding,
+    expression_may_return_set, function_may_return_set_with_control,
+    resolve_set_function_binding_with_control, SetFunctionAnalysis,
 };
 use super::{
     AggregateOutputProjectionPlan, GroupSetProjectionPlan, ProjectionTarget, SetFunctionCall,
@@ -25,40 +26,44 @@ use crate::semantics::projection_columns;
 pub fn rewrite_set_calls(
     engine: &dyn SetFunctionCatalog,
     resolver: &dyn FunctionTypeResolver,
-    mut expression: ScalarExpr,
+    expression: ScalarExpr,
     calls: &mut Vec<SetFunctionCall>,
     call_relation: crate::ast::InternalRelationId,
     schema: &RowSchema,
     params: &[SQLParam],
 ) -> Result<ScalarExpr, SQLError> {
-    SetCallRewrite {
+    let control = ProductionControl::uncontrolled();
+    let mut rewrite = SetCallRewrite {
         engine,
         resolver,
-        calls,
+        calls: ProductionVec::new(control),
+        offset: calls.len(),
         call_relation,
         schema,
         params,
+        control,
+    };
+    let (result, _) = rewrite.rewrite(OwnedScalarExpr::uncontrolled(expression))?;
+    let (selected, _) = rewrite.calls.finish()?.into_parts();
+    for call in selected {
+        calls.push(call.finish(&control)?.into_parts().0);
     }
-    .rewrite(&mut expression)?;
-    Ok(expression)
+    Ok(result.finish(&control)?.into_parts().0)
 }
 
-struct SetCallRewrite<'a> {
-    engine: &'a dyn SetFunctionCatalog,
-    resolver: &'a dyn FunctionTypeResolver,
-    calls: &'a mut Vec<SetFunctionCall>,
-    call_relation: crate::ast::InternalRelationId,
-    schema: &'a RowSchema,
-    params: &'a [SQLParam],
+/// Each extracted expression owns its argument storage until its execution level binds it.
+pub struct OwnedSetCall {
+    pub placeholder: crate::ast::InternalColumnRef,
+    pub level: usize,
+    pub expression: OwnedScalarExpr,
 }
 
-impl SetCallRewrite<'_> {
-    /// Return the deepest set-call level in this subtree. A parent can assign its level without scanning the accumulated call list again.
-    fn rewrite(&mut self, expression: &mut ScalarExpr) -> Result<Option<usize>, SQLError> {
-        let mut deepest = None;
-        for child in expression.children_mut(crate::ir::children::Scope::Complete) {
-            deepest = deepest.max(self.rewrite(child)?);
-        }
+impl OwnedSetCall {
+    pub fn finish(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<SetFunctionCall>, SQLError> {
+        let (expression, memory) = self.expression.finish(control)?.into_parts();
         let ScalarExpr::Func {
             name,
             binding,
@@ -66,40 +71,142 @@ impl SetCallRewrite<'_> {
             ..
         } = expression
         else {
-            return Ok(deepest);
+            unreachable!("only a set function is extracted")
         };
-        if !function_may_return_set(
-            self.engine,
-            self.resolver,
+        Ok(control.finish(
+            SetFunctionCall {
+                placeholder: self.placeholder,
+                level: self.level,
+                name,
+                binding,
+                args,
+            },
+            memory,
+        )?)
+    }
+}
+
+struct SetCallRewrite<'a, 'c> {
+    engine: &'a dyn SetFunctionCatalog,
+    resolver: &'a dyn FunctionTypeResolver,
+    calls: ProductionVec<'c, OwnedSetCall>,
+    offset: usize,
+    call_relation: crate::ast::InternalRelationId,
+    schema: &'a RowSchema,
+    params: &'a [SQLParam],
+    control: ProductionControl<'c>,
+}
+
+impl SetCallRewrite<'_, '_> {
+    /// Return the deepest set-call level in this subtree. A parent can assign its level without scanning the accumulated call list again.
+    fn rewrite(
+        &mut self,
+        expression: OwnedScalarExpr,
+    ) -> Result<(OwnedScalarExpr, Option<usize>), SQLError> {
+        let control = self.control;
+        let mut deepest = None;
+        let expression = expression.map_query_children(&control, |child| {
+            let (child, level) = self.rewrite(child)?;
+            deepest = deepest.max(level);
+            Ok::<_, SQLError>(child)
+        })?;
+        let ScalarExpr::Func {
             name,
-            binding.as_ref(),
-            args,
-            self.schema,
-            self.params,
-        )? {
-            return Ok(deepest);
-        }
-        let binding = resolve_set_function_binding(
-            self.engine,
-            self.resolver,
-            name,
-            binding.as_ref(),
-            args,
-            self.schema,
-            self.params,
-        )?
-        .or_else(|| binding.take());
-        let level = deepest.map_or(0, |level| level + 1);
-        let placeholder = self.call_relation.column(self.calls.len());
-        self.calls.push(SetFunctionCall {
-            placeholder,
-            name: std::mem::take(name),
             binding,
-            args: std::mem::take(args),
-            level,
-        });
-        *expression = ScalarExpr::InternalColumn(placeholder);
-        Ok(Some(level))
+            args,
+            ..
+        } = &*expression
+        else {
+            return Ok((expression, deepest));
+        };
+        let services = || SetFunctionAnalysis {
+            routines: self.engine,
+            types: self.resolver,
+        };
+        if !function_may_return_set_with_control(
+            services(),
+            name,
+            binding.as_ref(),
+            args,
+            self.schema,
+            self.params,
+            &control,
+        )? {
+            return Ok((expression, deepest));
+        }
+        self.calls.reserve(1)?;
+        let selected = resolve_set_function_binding_with_control(
+            services(),
+            name,
+            binding.as_ref(),
+            args,
+            self.schema,
+            self.params,
+            &control,
+        )?;
+        let expression = match selected {
+            Some(selected) if Some(&*selected) != binding.as_ref() => {
+                expression.replace_call_binding(Some(selected), &control)?
+            }
+            _ => expression,
+        };
+        let level = deepest.map_or(0, |level| level + 1);
+        let placeholder = self.call_relation.column(self.offset + self.calls.len());
+        self.calls.push_produced(control.finish(
+            OwnedSetCall {
+                placeholder,
+                expression,
+                level,
+            },
+            control.empty_reservation(),
+        )?)?;
+        Ok((
+            ScalarExpr::InternalColumn(placeholder).copy_for_rewrite(&control)?,
+            Some(level),
+        ))
+    }
+}
+
+pub type OwnedProjection = (Produced<ProjectionTarget>, OwnedScalarExpr);
+
+/// The rewritten outputs and extracted calls each retain their child expressions independently.
+pub struct OwnedSetProjectionPlan {
+    pub projections: Produced<Vec<OwnedProjection>>,
+    pub calls: Produced<Vec<OwnedSetCall>>,
+}
+
+impl OwnedSetProjectionPlan {
+    pub fn new(
+        engine: &dyn SetFunctionCatalog,
+        resolver: &dyn FunctionTypeResolver,
+        projections: impl IntoIterator<Item = Result<OwnedProjection, SQLError>>,
+        schema: &RowSchema,
+        params: &[SQLParam],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut rewrite = SetCallRewrite {
+            engine,
+            resolver,
+            calls: ProductionVec::new(*control),
+            offset: 0,
+            call_relation: crate::ast::InternalRelationId::allocate(),
+            schema,
+            params,
+            control: *control,
+        };
+        let mut output = ProductionVec::new(*control);
+        for projection in projections {
+            output.reserve(1)?;
+            let (target, expression) = projection?;
+            let (expression, _) = rewrite.rewrite(expression)?;
+            output.push_produced(
+                control.finish((target, expression), control.empty_reservation())?,
+            )?;
+        }
+        Ok(Self {
+            calls: rewrite.calls.finish()?,
+            projections: output.finish()?,
+        })
     }
 }
 

@@ -7,7 +7,7 @@
 use super::{providers::compare_full_and_incremental_restores, Engine, Value};
 use crate::tests::providers::Provider;
 
-const QUERIES: [&str; 12] = [
+const QUERIES: [&str; 14] = [
     "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
@@ -20,6 +20,8 @@ const QUERIES: [&str; 12] = [
     "SELECT score_key FROM (SELECT COALESCE(score, -1) AS score_key FROM ordering_input GROUP BY GROUPING SETS ((score), ()) ORDER BY count(*) DESC, COALESCE(score, -1) DESC FETCH FIRST 2 ROWS WITH TIES) AS s ORDER BY score_key",
     "SELECT id FROM (SELECT ordering_input.* FROM ordering_input WHERE score IS NOT NULL ORDER BY score DESC, id FETCH FIRST 2 ROWS ONLY) AS s ORDER BY id",
     "SELECT k FROM (SELECT min(id) AS k FROM ordering_input GROUP BY score HAVING count(*) >= 1 ORDER BY (SELECT max(id) FROM ordering_input) DESC, min(id) DESC LIMIT 2) AS s ORDER BY k",
+    "SELECT nested*100+sibling AS pair FROM (SELECT id,generate_series(1,generate_series(1,id%2+1)) AS nested,generate_series(10,11) AS sibling FROM ordering_input WHERE id IN (1,6)) AS s ORDER BY id,nested,sibling",
+    "SELECT id FROM (SELECT score::bigint AS id FROM ordering_input INTERSECT ALL SELECT val::smallint FROM (VALUES (2),(2),(3),(4),(4)) AS v(val)) AS s ORDER BY id",
 ];
 
 fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
@@ -87,7 +89,9 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
             vec![3, 5],
             vec![-1, 2],
             vec![1, 2],
-            vec![4, 5]
+            vec![4, 5],
+            vec![110, 111, 211],
+            vec![2, 2, 3],
         ]
     );
     assert_eq!(
@@ -104,7 +108,9 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
             vec![5, 6],
             vec![-1, 4],
             vec![4, 6],
-            vec![4, 5]
+            vec![4, 5],
+            vec![110],
+            vec![2, 2, 4, 4],
         ]
     );
 }

@@ -10,15 +10,12 @@ use super::aggregation::native_aggregate_keys;
 use super::filter::attach_relational_filter;
 use super::limit::attach_order_limit;
 use super::ordering::{
-    append_row_at_time_projection, attach_final_projection_order, identity_order_columns,
-    order_projection, output_selection_positions, validate_distinct_ordering_with_control,
-    FinalProjectionExecution,
+    append_row_at_time_projection, attach_final_projection_order, order_projection,
+    output_selection_positions, validate_distinct_ordering_with_control, FinalProjectionExecution,
 };
 use super::{build_set_projection, RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
-use crate::query::projection::{
-    physical_projections, physical_work_mem_bytes, projection_set_batch_size,
-};
+use crate::query::projection::{physical_work_mem_bytes, projection_set_batch_size};
 use crate::query::row_at_a_time::RowAtATime;
 use crate::query::runtime::QueryRuntimeView;
 use crate::query::CteScope;
@@ -185,8 +182,16 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         match statement.compute {
             ComputePlan::Project => {
                 if statement.order_by.is_empty() {
+                    let labels = uqa_sql::semantics::projection_labels_with_control(
+                        &statement.projections,
+                        &[],
+                        &control,
+                    )?;
                     let distinct_output =
-                        identity_order_columns(&projection_columns(&statement.projections));
+                        crate::query::ordering::identity_order_columns_with_control(
+                            labels.iter(),
+                            &control,
+                        )?;
                     let mut distinct_inputs = uqa_core::memory::ProductionVec::new(control);
                     super::aggregation::visit_distinct_set_projections(
                         statement,
@@ -202,6 +207,30 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                             .iter()
                             .map(|(index, column, _)| (*index, *column)),
                     );
+                    let owned_projections = || {
+                        labels
+                            .iter()
+                            .zip(&statement.projections)
+                            .map(|(label, projection)| {
+                                crate::query::projection::owned_physical_projection(
+                                    crate::query::projection::owned_projection_column(
+                                        label, &control,
+                                    )?,
+                                    &projection.expr,
+                                    &control,
+                                )
+                            })
+                            .chain(distinct_inputs.iter().map(|(_, column, expression)| {
+                                crate::query::projection::owned_physical_projection(
+                                    control.finish(
+                                        crate::ProjectionTarget::Internal(*column),
+                                        control.empty_reservation(),
+                                    )?,
+                                    expression,
+                                    &control,
+                                )
+                            }))
+                    };
                     if !statement.locking.is_empty() {
                         let (physical, output) =
                             order_projection(&statement.projections, operator.row_schema())?;
@@ -239,8 +268,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         statement.projections.iter().map(|projection| &projection.expr).chain(distinct_inputs.iter().map(|(_, _, expression)| *expression)),
                         operator.row_schema(), params, &control,
                     )? {
-                        let mut projections = physical_projections(&statement.projections);
-                        projections.extend(distinct_inputs.iter().map(|(_, column, expression)| (crate::ProjectionTarget::Internal(*column), (*expression).clone())));
+                        let work_mem = physical_work_mem_bytes(runtime)?;
                         // PostgreSQL evaluates set-returning target expressions above LockRows, so a rechecked tuple re-expands its rows from the substituted base tuple. Locks therefore attach below the set projection, and LIMIT is applied to the expanded output above.
                         operator.attach(|operator| {
                             super::attach_lock_rows(
@@ -256,14 +284,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                             )
                         })?;
                         operator.attach(|operator| {
-                            build_set_projection(
-                                operator,
-                                context,
-                                params,
-                                ctes,
-                                Arc::clone(&evaluator),
+                            crate::query::set_projection::build_owned_set_projection(
+                                operator, context.catalog, Arc::clone(&type_resolver), params, Arc::clone(&evaluator),
+                                (work_mem, &control),
                                 crate::query::set_projection::SetProjectionOutput {
-                                    projections,
+                                    projections: owned_projections(),
                                     pass_through: false,
                                     batch_size: projection_set_batch_size(statement, ctes),
                                 },
@@ -293,13 +318,8 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                             operator.wrap(|operator| Box::new(RowAtATime::new(operator)));
                         }
                         let work_mem = runtime.work_mem_bytes()?;
-                        let labels = uqa_sql::semantics::projection_labels_with_control(&statement.projections, &[], &control)?;
                         operator.attach(|operator| {
-                            let projections = labels.iter().zip(&statement.projections).map(|(label, projection)| {
-                                crate::query::projection::owned_physical_projection(crate::query::projection::owned_projection_column(label, &control)?, &projection.expr, &control)
-                            }).chain(distinct_inputs.iter().map(|(_, column, expression)| {
-                                crate::query::projection::owned_physical_projection(control.finish(crate::ProjectionTarget::Internal(*column), control.empty_reservation())?, expression, &control)
-                            }));
+                            let projections = owned_projections();
                             let project = Project::with_owned_target_evaluator(operator, projections, Arc::clone(&evaluator), &control)?;
                             Ok(Box::new(project.with_memory_budget(work_mem)))
                         })?;

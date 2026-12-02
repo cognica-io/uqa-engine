@@ -14,6 +14,76 @@ use uqa_sql::{plan::RelationalPlan, ScalarExpr};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn set_expansion_admits_large_arguments_before_copy_and_retires_them_with_the_operator(
+    #[case] provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("set-target.db"));
+    let scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
+    let context = engine.relational_context();
+    let storage = engine.query_retention_control().unwrap();
+    let memory = storage.memory();
+    let baseline = memory.used();
+    for sql in [
+        "SELECT unnest(ARRAY['seed'::text]) AS label",
+        "SELECT unnest(ARRAY['seed'::text]) AS label ORDER BY label",
+    ] {
+        let UnifiedPlan::Query(mut query) =
+            UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
+        else {
+            panic!("query")
+        };
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("query block")
+        };
+        let mut literals = 0;
+        block.projections[0].expr.visit_mut(&mut |node| {
+            if matches!(node, ScalarExpr::Literal(Value::Str(value)) if value == "seed") {
+                *node = ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)));
+                literals += 1;
+            }
+        });
+        assert_eq!(literals, 1);
+        let build = || {
+            uqa_execution::query::relational::build_relational_operator(
+                context,
+                Box::new(TableScan::from_physical_rows(
+                    RowSchema::default(),
+                    Vec::new(),
+                )),
+                None,
+                block,
+                &[],
+                &scope,
+                context.runtime,
+            )
+        };
+        let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+        let mut result = None;
+        let measured = allocation_counter::measure(|| result = Some(build()));
+        let error = result
+            .unwrap()
+            .err()
+            .expect("set argument exceeds planning memory");
+        assert_eq!(error.sqlstate(), Some("53200"), "{provider:?}: {sql}");
+        assert!(
+            measured.bytes_total < 256 << 10,
+            "{provider:?}: {sql}: {measured:?}"
+        );
+        assert_eq!(memory.used(), baseline + occupied.bytes());
+        drop(occupied);
+        let (operator, _) = build().unwrap();
+        assert!(memory.used() >= baseline + (4 << 20), "{provider:?}: {sql}");
+        drop(operator);
+        assert_eq!(memory.used(), baseline);
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn grouped_and_wildcard_order_borrow_the_applied_predicate(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("aggregate-order.db"));

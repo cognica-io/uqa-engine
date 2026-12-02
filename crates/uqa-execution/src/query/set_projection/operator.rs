@@ -7,13 +7,16 @@
 //! Physical set-returning projection operator.
 
 use crate::RowProjectionValue;
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_sql::plan::OwnedScalarExpr;
 use uqa_sql::routines::invocation::descriptions::RoutineCallDescriptions;
+use uqa_sql::semantics::sets::rewrite::OwnedSetCall;
 
 use super::{
-    eval_call_arguments, Arc, Batch, ColumnType, ExecResult, OwnedPhysicalRow, PhysicalOperator,
-    PhysicalRow, PlanSubqueryArena, ProjectionTarget, RowSchema, SQLError, SQLParam,
-    ScalarEvalContext, ScalarExpr, SetExpansion, SetFunctionCall, SetFunctionRuntime,
-    SetFunctionState, SetProjectionPlan, SharedExpressionEvaluator, Value,
+    eval_call_arguments, Arc, Batch, ExecResult, OwnedPhysicalRow, PhysicalOperator, PhysicalRow,
+    PlanSubqueryArena, ProjectionTarget, RowSchema, SQLError, SQLParam, ScalarEvalContext,
+    ScalarExpr, SetExpansion, SetFunctionCall, SetFunctionRuntime, SetFunctionState,
+    SetProjectionPlan, SharedExpressionEvaluator, Value,
 };
 
 pub struct SetProjection<'a> {
@@ -21,35 +24,72 @@ pub struct SetProjection<'a> {
     runtime: Arc<dyn SetFunctionRuntime + 'a>,
     params: &'a [SQLParam],
     evaluator: SharedExpressionEvaluator<'a>,
-    plan: crate::scalar::PreparedExpressions<SetProjectionPlan>,
-    routine_descriptions: Vec<RoutineCallDescriptions>,
+    plan: crate::scalar::PreparedExpressions<Produced<SetProjectionPlan>>,
+    routine_descriptions: Produced<Vec<RoutineCallDescriptions>>,
     schema: RowSchema,
     evaluation_schema: RowSchema,
-    pass_through: bool,
     output_batch_size: usize,
     input: std::vec::IntoIter<OwnedPhysicalRow>,
     expansion: Option<SetExpansion>,
     exhausted: bool,
 }
 
-fn set_call_output_type(
+struct PreparedSetCall {
+    call: Produced<SetFunctionCall>,
+    ty: Option<Produced<uqa_sql::ColumnType>>,
+}
+
+fn prepare_set_call(
+    mut call: OwnedSetCall,
+    evaluator: &dyn crate::ExpressionEvaluator,
     resolver: &dyn crate::FunctionTypeResolver,
-    call: &SetFunctionCall,
-    input_schema: &RowSchema,
+    schema: &RowSchema,
     params: &[SQLParam],
-) -> Option<ColumnType> {
-    let expression = ScalarExpr::Func {
-        order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
-        name: call.name.clone(),
-        binding: call.binding.clone(),
-        args: call.args.clone(),
-        distinct: false,
-        order_by: Vec::new(),
-        filter: None,
+    control: &ProductionControl<'_>,
+) -> Result<PreparedSetCall, SQLError> {
+    let ScalarExpr::Func { args, .. } = &*call.expression else {
+        unreachable!("set function")
     };
-    crate::scalar_type_with_resolver(&expression, input_schema, params, resolver)
-        .ok()
-        .flatten()
+    let argument_count = args.len();
+    call.expression = call.expression.map_children(control, |index, expression| {
+        if index >= argument_count {
+            return Ok(expression);
+        }
+        if control.budget().is_none() {
+            let (expression, _) = expression.finish(control)?.into_parts();
+            return Ok(OwnedScalarExpr::uncontrolled(
+                evaluator.bind_type_introspection(expression, schema),
+            ));
+        }
+        evaluator.bind_type_introspection_owned(expression, schema, control)
+    })?;
+    let ty = match uqa_sql::scalar_type_with_resolver_and_control(
+        &call.expression,
+        schema,
+        params,
+        Some(resolver),
+        control,
+    ) {
+        Ok(ty) => ty,
+        Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
+        Err(_) => None,
+    };
+    Ok(PreparedSetCall {
+        call: call.finish(control)?,
+        ty,
+    })
+}
+
+fn expansion_target(
+    (target, expression): &super::PhysicalProjection,
+) -> Option<uqa_sql::ast::InternalColumnRef> {
+    if matches!(expression, ScalarExpr::Star) {
+        return None;
+    }
+    let ProjectionTarget::Internal(column) = target else {
+        unreachable!("set-call expansion target must be an internal attribute")
+    };
+    Some(*column)
 }
 
 impl<'a> SetProjection<'a> {
@@ -58,75 +98,151 @@ impl<'a> SetProjection<'a> {
         runtime: Arc<dyn SetFunctionRuntime + 'a>,
         params: &'a [SQLParam],
         evaluator: SharedExpressionEvaluator<'a>,
-        mut plan: SetProjectionPlan,
+        plan: SetProjectionPlan,
         pass_through: bool,
         output_batch_size: usize,
     ) -> Self {
-        for call in &mut plan.calls {
-            for argument in &mut call.args {
-                *argument = evaluator.bind_type_introspection(argument.clone(), child.row_schema());
-            }
-        }
-        let projections = &plan.projections;
-        let resolver = runtime.as_ref();
-        let call_types = plan
-            .calls
-            .iter()
-            .map(|call| set_call_output_type(resolver, call, child.row_schema(), params))
-            .collect::<Vec<_>>();
-        let appended = projections
-            .iter()
-            .zip(&call_types)
-            .filter(|((_, expression), _)| !matches!(expression, ScalarExpr::Star))
-            .map(|((target, _), ty)| {
-                let ProjectionTarget::Internal(column) = target else {
-                    unreachable!("set-call expansion target must be an internal attribute");
-                };
-                (*column, ty.clone())
-            })
-            .collect::<Vec<_>>();
-        let schema = if pass_through {
-            RowSchema::append_internal_typed(child.row_schema(), &appended)
-        } else {
-            unreachable!("set-call expansion always preserves its input")
-        };
-        let evaluation_columns = plan
-            .calls
-            .iter()
-            .zip(call_types)
-            .map(|(call, ty)| (call.placeholder, ty))
-            .collect::<Vec<_>>();
-        let evaluation_schema =
-            RowSchema::append_internal_typed(child.row_schema(), &evaluation_columns);
-        let output_batch_size = output_batch_size.max(1);
-        let routine_descriptions = (0..plan.calls.len())
-            .map(|_| RoutineCallDescriptions::default())
-            .collect();
-        Self {
+        assert!(
+            pass_through,
+            "set-call expansion always preserves its input"
+        );
+        let control = ProductionControl::uncontrolled();
+        let calls = plan.calls.into_iter().map(|call| OwnedSetCall {
+            placeholder: call.placeholder,
+            level: call.level,
+            expression: OwnedScalarExpr::uncontrolled(ScalarExpr::Func {
+                order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
+                name: call.name,
+                binding: call.binding,
+                args: call.args,
+                distinct: false,
+                order_by: Vec::new(),
+                filter: None,
+            }),
+        });
+        let projections = control
+            .finish(plan.projections, None)
+            .expect("ordinary set projections");
+        Self::from_level(
             child,
             runtime,
             params,
             evaluator,
-            plan: crate::scalar::PreparedExpressions::new(plan, |plan, visit| {
-                for call in &plan.calls {
-                    for argument in &call.args {
-                        visit(argument)?;
+            calls,
+            (Some(projections), output_batch_size),
+            &control,
+        )
+        .expect("ordinary set projection")
+    }
+
+    pub(super) fn from_level(
+        child: Box<dyn PhysicalOperator + 'a>,
+        runtime: Arc<dyn SetFunctionRuntime + 'a>,
+        params: &'a [SQLParam],
+        evaluator: SharedExpressionEvaluator<'a>,
+        selected: impl IntoIterator<Item = OwnedSetCall>,
+        (targets, output_batch_size): (Option<Produced<Vec<super::PhysicalProjection>>>, usize),
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let (child, (plan, schema, evaluation_schema, routine_descriptions)) =
+            crate::physical::construction::OperatorBuild::run(child, |input| {
+                let input = input.row_schema();
+                let mut calls = ProductionVec::new(*control);
+                let mut types = ProductionVec::new(*control);
+                let mut descriptions = ProductionVec::new(*control);
+                let mut generated = ProductionVec::new(*control);
+                for call in selected {
+                    calls.reserve(1)?;
+                    let PreparedSetCall { call, ty } = prepare_set_call(
+                        call,
+                        evaluator.as_ref(),
+                        runtime.as_ref(),
+                        input,
+                        params,
+                        control,
+                    )?;
+                    types.push_produced(control.finish(ty, control.empty_reservation())?)?;
+                    if targets.is_none() {
+                        generated.push_produced(control.finish(
+                            (
+                                ProjectionTarget::Internal(call.placeholder),
+                                ScalarExpr::InternalColumn(call.placeholder),
+                            ),
+                            control.empty_reservation(),
+                        )?)?;
                     }
+                    descriptions.push_produced(control.finish(
+                        RoutineCallDescriptions::default(),
+                        control.empty_reservation(),
+                    )?)?;
+                    calls.push_produced(call)?;
                 }
-                for (_, expression) in &plan.projections {
-                    visit(expression)?;
-                }
-                Ok(())
-            }),
+                let projections = match targets {
+                    Some(targets) => targets,
+                    None => generated.finish()?,
+                };
+                let calls = calls.finish()?;
+                let columns = calls.iter().zip(types.iter());
+                let evaluation_schema = RowSchema::append_internal_typed_with_control(
+                    input,
+                    columns
+                        .clone()
+                        .map(|(call, ty)| (call.placeholder, ty.as_deref())),
+                    control,
+                )?;
+                let slots = projections.iter().map(expansion_target);
+                let schema = if slots
+                    .clone()
+                    .eq(calls.iter().map(|call| Some(call.placeholder)))
+                {
+                    evaluation_schema.clone()
+                } else {
+                    RowSchema::append_internal_typed_with_control(
+                        input,
+                        slots
+                            .zip(columns)
+                            .filter_map(|(slot, (_, ty))| Some((slot?, ty.as_deref()))),
+                        control,
+                    )?
+                };
+                let (projections, projection_memory) = projections.into_parts();
+                let (calls, call_memory) = calls.into_parts();
+                let memory = control.combine(
+                    control.combine(call_memory, projection_memory),
+                    control.reserve(size_of::<Self>())?,
+                );
+                let plan = control.finish(SetProjectionPlan { projections, calls }, memory)?;
+                let plan = crate::scalar::PreparedExpressions::new_with_control(
+                    plan,
+                    |plan, visit| {
+                        for call in &plan.calls {
+                            for argument in &call.args {
+                                visit(argument)?;
+                            }
+                        }
+                        for (_, expression) in &plan.projections {
+                            visit(expression)?;
+                        }
+                        Ok(())
+                    },
+                    control,
+                )?;
+                Ok((plan, schema, evaluation_schema, descriptions.finish()?))
+            })?;
+        Ok(Self {
+            child,
+            runtime,
+            params,
+            evaluator,
+            plan,
             routine_descriptions,
             schema,
             evaluation_schema,
-            pass_through,
-            output_batch_size,
+            output_batch_size: output_batch_size.max(1),
             input: Vec::new().into_iter(),
             expansion: None,
             exhausted: false,
-        }
+        })
     }
 
     fn next_input(&mut self, demanded: bool) -> ExecResult<Option<OwnedPhysicalRow>> {
@@ -214,7 +330,7 @@ impl<'a> SetProjection<'a> {
 
     fn start_expansion(&self, input: OwnedPhysicalRow) -> ExecResult<SetExpansion> {
         let mut calls = Vec::with_capacity(self.plan.calls.len());
-        for (call, descriptions) in self.plan.calls.iter().zip(&self.routine_descriptions) {
+        for (call, descriptions) in self.plan.calls.iter().zip(self.routine_descriptions.iter()) {
             match self.call_state(call, &input, descriptions) {
                 Ok(state) => calls.push(state),
                 Err(error) => {
@@ -245,52 +361,16 @@ impl<'a> SetProjection<'a> {
             return Ok(None);
         };
         let evaluation_row = expansion.input.row.clone().append_values(values);
-        if self.pass_through {
-            let mut output = (0..expansion.input.schema.physical_width())
-                .map(RowProjectionValue::InputSlot)
-                .collect::<Vec<_>>();
-            for (_, expression) in self
-                .plan
-                .projections
-                .iter()
-                .filter(|(_, expression)| !matches!(expression, ScalarExpr::Star))
-            {
-                if let Some(position) =
-                    crate::order_expression_position(&self.evaluation_schema, expression)
-                {
-                    output.push(self.evaluation_schema.physical_slot(position).map_or(
-                        RowProjectionValue::Owned(Value::Null),
-                        RowProjectionValue::InputSlot,
-                    ));
-                } else {
-                    output.push(RowProjectionValue::Owned(
-                        self.evaluator.evaluate_physical_with_function_states(
-                            expression,
-                            &self.evaluation_schema,
-                            &evaluation_row,
-                            self.plan.calls(),
-                        )?,
-                    ));
-                }
-            }
-            return Ok(Some(evaluation_row.project_with_values(output)));
-        }
-
-        let mut output = Vec::with_capacity(self.schema.len());
-        for (_, expression) in &self.plan.projections {
-            if matches!(expression, ScalarExpr::Star) {
-                for position in 0..expansion.input.schema.len() {
-                    if self
-                        .evaluator
-                        .star_position_visible(&expansion.input.schema, position)
-                    {
-                        output.push(expansion.input.schema.physical_slot(position).map_or(
-                            RowProjectionValue::Owned(Value::Null),
-                            RowProjectionValue::InputSlot,
-                        ));
-                    }
-                }
-            } else if let Some(position) =
+        let mut output = (0..expansion.input.schema.physical_width())
+            .map(RowProjectionValue::InputSlot)
+            .collect::<Vec<_>>();
+        for (_, expression) in self
+            .plan
+            .projections
+            .iter()
+            .filter(|(_, expression)| !matches!(expression, ScalarExpr::Star))
+        {
+            if let Some(position) =
                 crate::order_expression_position(&self.evaluation_schema, expression)
             {
                 output.push(self.evaluation_schema.physical_slot(position).map_or(
@@ -308,11 +388,7 @@ impl<'a> SetProjection<'a> {
                 ));
             }
         }
-        Ok(Some(
-            evaluation_row
-                .project_with_values(output)
-                .without_lock_origins(),
-        ))
+        Ok(Some(evaluation_row.project_with_values(output)))
     }
 }
 
