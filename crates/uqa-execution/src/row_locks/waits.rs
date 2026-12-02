@@ -13,6 +13,8 @@ use super::{
     WaitResolution, WAIT_SLICE,
 };
 
+type VersionLookup<'a> = dyn FnMut() -> Result<Option<super::TupleLockTag>, SQLError> + 'a;
+
 impl RowLockManager {
     /// Cleanup visits each grant once, keeping all released strengths for one row together.
     pub(super) fn release_row_claims(&self, session_id: u64, rows: &[(RowLockKey, LockStrength)]) {
@@ -29,6 +31,23 @@ impl RowLockManager {
     }
 
     pub fn acquire(&self, request: &LockRequest<'_>) -> Result<LockAcquire, SQLError> {
+        self.acquire_row(request, None)
+    }
+
+    /// Only a blocking conflict needs the heavyweight queue for the addressed version.
+    pub fn acquire_stored_row(
+        &self,
+        request: &LockRequest<'_>,
+        mut version: impl FnMut() -> Result<Option<super::TupleLockTag>, SQLError>,
+    ) -> Result<LockAcquire, SQLError> {
+        self.acquire_row(request, Some(&mut version))
+    }
+
+    fn acquire_row(
+        &self,
+        request: &LockRequest<'_>,
+        mut version: Option<&mut VersionLookup<'_>>,
+    ) -> Result<LockAcquire, SQLError> {
         let coordinator = self.coordinator()?;
         let retained = self.identities.retain(request.key.table);
         let relation = self.relation_bytes(request.key.table);
@@ -39,6 +58,7 @@ impl RowLockManager {
             .as_ref()
             .map(|identity| row_byte_claims(identity.identity(), request.strength))
             .unwrap_or_default();
+        let mut _tuple_wait = None;
         let cross_wait = CrossWaitGuard::new(coordinator, request.session_id);
         let mut waited = false;
         let mut foreign_waited = false;
@@ -100,6 +120,18 @@ impl RowLockManager {
                     return Err(lock_unavailable(request.relation));
                 }
                 uqa_sql::ast::LockWait::Block => {
+                    if let Some(resolve) = version.take().filter(|_| {
+                        !state.rows.get(&request.key).is_some_and(|grants| {
+                            grants.iter().any(|g| g.session_id == request.session_id)
+                        })
+                    }) {
+                        drop(state);
+                        _tuple_wait = resolve()?
+                            .map(|tag| self.acquire_tuple_queue(request, tag))
+                            .transpose()?;
+                        waited = true;
+                        continue;
+                    }
                     state
                         .waiting
                         .entry(request.session_id)

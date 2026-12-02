@@ -11,6 +11,7 @@ use super::{Arc, RelationLockMode, RowLockManager, SQLError, TransactionLockId};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LockTarget {
     Relation(Arc<str>),
+    Tuple(super::TupleLockTag),
     Index([u8; 16]),
     SharedObject { class: u32, oid: u32 },
     Transaction(TransactionLockId),
@@ -21,6 +22,9 @@ impl LockTarget {
     pub(super) fn relation(bytes: &[u8]) -> Option<Self> {
         if let Ok(name) = std::str::from_utf8(bytes) {
             return Some(Self::Relation(Arc::from(name)));
+        }
+        if let Some(tag) = super::TupleLockTag::decode(bytes) {
+            return Some(Self::Tuple(tag));
         }
         if let Some(id) = bytes.strip_prefix(b"\xffindex") {
             return Some(Self::Index(id.try_into().ok()?));
@@ -44,6 +48,24 @@ pub struct ObservedLock {
 }
 
 impl ObservedLock {
+    /// Only relation and index tags can use a relation fast-path slot.
+    pub(super) fn relation(
+        pid: i32,
+        target: LockTarget,
+        mode: RelationLockMode,
+        fastpath: bool,
+        wait_started: Option<i64>,
+    ) -> Self {
+        let fastpath = fastpath && matches!(target, LockTarget::Relation(_) | LockTarget::Index(_));
+        Self {
+            pid,
+            target,
+            mode,
+            fastpath,
+            wait_started,
+        }
+    }
+
     pub(super) fn transaction(pid: i32, id: TransactionLockId) -> Self {
         Self {
             pid,
@@ -75,13 +97,13 @@ impl RowLockManager {
                 .flatten()
             {
                 if let Some(target) = LockTarget::relation(&self.relation_bytes(table)) {
-                    locks.push(ObservedLock {
-                        pid: backend.pid,
+                    locks.push(ObservedLock::relation(
+                        backend.pid,
                         target,
-                        mode: wait.mode,
-                        fastpath: false,
-                        wait_started: Some(wait.started),
-                    });
+                        wait.mode,
+                        false,
+                        Some(wait.started),
+                    ));
                 }
             }
         }
@@ -89,12 +111,14 @@ impl RowLockManager {
             if let Some(target) = LockTarget::relation(&self.relation_bytes(table)) {
                 for holder in holders {
                     if let Some(owner) = state.backends.get(&holder.session_id) {
-                        locks.extend(holder.acquisitions.iter().map(|a| ObservedLock {
-                            pid: owner.pid,
-                            target: target.clone(),
-                            mode: a.mode,
-                            fastpath: a.fastpath,
-                            wait_started: None,
+                        locks.extend(holder.acquisitions.iter().map(|a| {
+                            ObservedLock::relation(
+                                owner.pid,
+                                target.clone(),
+                                a.mode,
+                                a.fastpath,
+                                None,
+                            )
                         }));
                     }
                 }

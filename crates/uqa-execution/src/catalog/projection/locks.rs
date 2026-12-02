@@ -79,6 +79,8 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
     let mut oids = HashMap::new();
     let mut rows = Vec::with_capacity(locks.len());
     for lock in locks {
+        let mut page = Value::Null;
+        let mut tuple = Value::Null;
         let (
             mut database,
             mut relation,
@@ -106,6 +108,13 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
                 xid = Value::Int(i64::from(*id));
                 "transactionid"
             }
+            LockTarget::Tuple(tag) => {
+                database = Value::Int(DATABASE_OID);
+                relation = Value::Int(i64::from(tag.relation));
+                page = Value::Int(i64::from(tag.location.block().cast_signed()));
+                tuple = Value::Int(i64::from(tag.location.offset()));
+                "tuple"
+            }
             LockTarget::Relation(_) | LockTarget::Index(_) => {
                 let cached = match oids.entry(lock.target.clone()) {
                     std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
@@ -132,7 +141,6 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
                 class = Value::Int(i64::from(*class_id));
                 object = Value::Int(i64::from(*oid));
                 sub_id = Value::Int(0);
-                fastpath = false;
                 "object"
             }
         };
@@ -140,8 +148,8 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
             Value::Str(kind.into()),
             database,
             relation,
-            Value::Null,
-            Value::Null,
+            page,
+            tuple,
             virtual_xid,
             xid,
             class,

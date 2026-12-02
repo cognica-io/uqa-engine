@@ -161,6 +161,38 @@ impl RelationLockGrant {
 }
 
 impl RowLockManager {
+    /// The scoped grant drops before its transient identity, preserving the native name through release.
+    pub(super) fn acquire_tuple_queue(
+        &self,
+        request: &super::LockRequest<'_>,
+        tag: super::TupleLockTag,
+    ) -> Result<
+        (
+            ScopedRelationLock<'_>,
+            super::Arc<super::identity_registry::Retained>,
+        ),
+        SQLError,
+    > {
+        let identity = self
+            .identities
+            .temporary(super::LockRelationIdentity::Tuple(tag));
+        let grant = self
+            .scoped_mode(
+                RelationRequest {
+                    session_id: request.session_id,
+                    table: identity.table,
+                    mode: RelationLockMode::for_tuple(request.strength),
+                    mark: request.mark,
+                    cancel: request.cancel,
+                    tuple_mark: false,
+                },
+                None,
+                true,
+            )?
+            .expect("blocking acquisition");
+        Ok((grant, identity))
+    }
+
     pub fn acquire_scoped_relation(
         &self,
         session_id: u64,
@@ -179,7 +211,7 @@ impl RowLockManager {
                     cancel,
                     tuple_mark: false,
                 },
-                marks.0,
+                Some(marks.0),
                 true,
             )?
             .expect("blocking acquisition"))
@@ -202,7 +234,7 @@ impl RowLockManager {
                 cancel,
                 tuple_mark: false,
             },
-            marks.0,
+            Some(marks.0),
             false,
         )
     }
@@ -226,7 +258,7 @@ impl RowLockManager {
                 cancel,
                 tuple_mark: true,
             },
-            marks.0,
+            Some(marks.0),
             wait == uqa_sql::ast::LockWait::Block,
         )
     }
@@ -234,14 +266,15 @@ impl RowLockManager {
     fn scoped_mode(
         &self,
         request: RelationRequest<'_>,
-        keep_mark: u32,
+        promotion_mark: Option<u32>,
         wait: bool,
     ) -> Result<Option<ScopedRelationLock<'_>>, SQLError> {
-        if request.mark <= keep_mark {
+        if promotion_mark.is_some_and(|keep| request.mark <= keep) {
             return Err(SQLError::Internal(
                 "temporary relation lock requires a newer mark".into(),
             ));
         }
+        let keep_mark = promotion_mark.unwrap_or(request.mark);
         let RelationRequest {
             session_id,
             table,

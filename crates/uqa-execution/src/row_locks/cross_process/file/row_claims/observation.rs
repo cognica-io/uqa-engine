@@ -88,13 +88,13 @@ impl FileLockCoordinator {
         };
         for (pid, generation, mode, fastpath, wait_started) in relations {
             if let Some(target) = targets.target(generation)? {
-                result.push(ObservedLock {
+                result.push(ObservedLock::relation(
                     pid,
                     target,
                     mode,
                     fastpath,
                     wait_started,
-                });
+                ));
             }
         }
         Ok(result)

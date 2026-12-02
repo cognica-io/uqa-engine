@@ -185,7 +185,7 @@ impl Engine {
             table: self.row_locks.table_key(&canonical),
             doc_id,
         };
-        let outcome = self.row_locks.acquire(&crate::row_locks::LockRequest {
+        let request = crate::row_locks::LockRequest {
             session_id: self.session_id,
             key,
             strength,
@@ -193,6 +193,16 @@ impl Engine {
             wait,
             cancel: &self.runtime.cancellation,
             relation: display_name,
+        };
+        let outcome = self.row_locks.acquire_stored_row(&request, || {
+            Ok(self
+                .query_document_version(&canonical, doc_id)?
+                .and_then(|(relation, metadata)| {
+                    Some(uqa_execution::row_locks::TupleLockTag {
+                        relation,
+                        location: metadata.tuple_location()?,
+                    })
+                }))
         })?;
         if let crate::row_locks::LockAcquire::Granted {
             acquisition: Some(acquisition),

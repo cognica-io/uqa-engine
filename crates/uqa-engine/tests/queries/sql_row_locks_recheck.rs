@@ -191,6 +191,10 @@ fn separate_processes_coordinate_row_locks() {
     let observed = crate::waits::blocked_by(&engine, waiter_pid, child_pid, || {
         waiting_thread.is_finished()
     });
+    let tuple_grant = engine.sql(
+        "SELECT pid, mode, page, tuple FROM pg_locks WHERE locktype = 'tuple' AND relation = 'accounts'::regclass AND granted AND NOT fastpath AND waitstart IS NULL",
+        &[],
+    );
     std::fs::write(directory.path().join("release-child"), b"1").unwrap();
     let result = done_rx
         .recv_timeout(Duration::from_secs(20))
@@ -200,6 +204,12 @@ fn separate_processes_coordinate_row_locks() {
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0].get("balance"), Some(&Value::Int(901)));
     assert!(child.wait().unwrap().success());
+    let locks = tuple_grant.unwrap().rows;
+    assert_eq!(locks.len(), 1);
+    assert_eq!(locks[0]["pid"], Value::Int(i64::from(waiter_pid)));
+    assert_eq!(locks[0]["mode"], Value::Str("AccessExclusiveLock".into()));
+    assert_eq!(locks[0]["page"], Value::Int(0));
+    assert_eq!(locks[0]["tuple"], Value::Int(1));
     assert!(
         observed,
         "the waiting row lock did not report the child backend PID"

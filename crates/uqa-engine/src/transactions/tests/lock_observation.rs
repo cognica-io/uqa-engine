@@ -132,6 +132,129 @@ fn a_row_mark_assigns_an_xid_only_after_the_wait_succeeds(#[case] provider: Prov
 }
 
 #[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn conflicting_waiters_queue_at_the_stored_tuple_version(
+    #[case] provider: Provider,
+    #[values(false, true)] updated: bool,
+) {
+    use crate::tests::waits::LockWait;
+    use uqa_core::Value;
+
+    let directory = tempfile::tempdir().unwrap();
+    let holder = provider.open(&directory.path().join("tuple_queue.db"));
+    holder
+        .sql(
+            "CREATE TABLE tuple_queue_target(v integer); INSERT INTO tuple_queue_target VALUES (1)",
+            &[],
+        )
+        .unwrap();
+    if updated {
+        holder
+            .sql("UPDATE tuple_queue_target SET v=2", &[])
+            .unwrap();
+    }
+    let first = holder.new_session().unwrap();
+    let next = holder.new_session().unwrap();
+    let observer = holder.new_session().unwrap();
+    let first_pid = first.backend_process_id();
+    let next_pid = next.backend_process_id();
+    let first_wait = LockWait::between(&observer, &first, &holder);
+    let next_wait = LockWait::between(&observer, &next, &first);
+    holder
+        .sql("BEGIN; SELECT v FROM tuple_queue_target FOR UPDATE", &[])
+        .unwrap();
+    let first_worker = std::thread::spawn(move || {
+        first.sql(
+            "BEGIN; SELECT v FROM tuple_queue_target FOR UPDATE; COMMIT",
+            &[],
+        )
+    });
+    let first_blocked = first_wait.observed(&first_worker);
+    let next_worker = std::thread::spawn(move || {
+        next.sql(
+            "BEGIN; SELECT v FROM tuple_queue_target FOR SHARE; COMMIT",
+            &[],
+        )
+    });
+    let next_blocked = next_wait.observed(&next_worker);
+    let sql = "SELECT pid, mode, granted, page, tuple, fastpath, waitstart IS NOT NULL AS waiting FROM pg_locks WHERE locktype='tuple' AND relation='tuple_queue_target'::regclass ORDER BY granted DESC";
+    let held = observer.sql(sql, &[]);
+    holder.sql("COMMIT", &[]).unwrap();
+    first_worker.join().unwrap().unwrap();
+    next_worker.join().unwrap().unwrap();
+    assert!(first_blocked && next_blocked);
+    let held = held.unwrap().rows;
+    assert_eq!(held.len(), 2, "{held:?}");
+    for (row, (pid, mode, granted)) in held.iter().zip([
+        (first_pid, "AccessExclusiveLock", true),
+        (next_pid, "RowShareLock", false),
+    ]) {
+        assert_eq!(row["pid"], Value::Int(i64::from(pid)));
+        assert_eq!(row["mode"], Value::Str(mode.into()));
+        assert_eq!(row["granted"], Value::Bool(granted));
+        assert_eq!(row["page"], Value::Int(0));
+        assert_eq!(row["tuple"], Value::Int(if updated { 2 } else { 1 }));
+        assert_eq!(row["fastpath"], Value::Bool(false));
+        assert_eq!(row["waiting"], Value::Bool(!granted));
+    }
+    assert!(observer.sql(sql, &[]).unwrap().rows.is_empty());
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn a_row_holder_upgrades_while_an_incompatible_newcomer_holds_the_tuple_lock(
+    #[case] provider: Provider,
+) {
+    use crate::tests::waits::LockWait;
+    use uqa_core::Value;
+
+    let directory = tempfile::tempdir().unwrap();
+    let other = provider.open(&directory.path().join("tuple_upgrade.db"));
+    other
+        .sql(
+            "CREATE TABLE tuple_upgrade(v integer); INSERT INTO tuple_upgrade VALUES (1)",
+            &[],
+        )
+        .unwrap();
+    let holder = other.new_session().unwrap();
+    let newcomer = other.new_session().unwrap();
+    let observer = other.new_session().unwrap();
+    let newcomer_pid = newcomer.backend_process_id();
+    let new_wait = LockWait::between(&observer, &newcomer, &holder);
+    let upgrade_wait = LockWait::between(&observer, &holder, &other);
+    for waiter in [&holder, &newcomer] {
+        waiter.sql("SET lock_timeout = '60s'", &[]).unwrap();
+    }
+    for owner in [&holder, &other] {
+        owner
+            .sql("BEGIN; SELECT v FROM tuple_upgrade FOR SHARE", &[])
+            .unwrap();
+    }
+    let new_worker = std::thread::spawn(move || {
+        newcomer.sql("BEGIN; SELECT v FROM tuple_upgrade FOR UPDATE; COMMIT", &[])
+    });
+    let queued = new_wait.observed(&new_worker);
+    let upgrade_worker = std::thread::spawn(move || {
+        holder.sql("SELECT v FROM tuple_upgrade FOR UPDATE; COMMIT", &[])
+    });
+    let upgrading = upgrade_wait.observed(&upgrade_worker);
+    let locks = observer.sql("SELECT pid, mode, granted FROM pg_locks WHERE locktype='tuple' AND relation='tuple_upgrade'::regclass", &[]);
+    other.sql("COMMIT", &[]).unwrap();
+    upgrade_worker.join().unwrap().unwrap();
+    new_worker.join().unwrap().unwrap();
+    assert!(queued && upgrading);
+    let rows = locks.unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["pid"], Value::Int(i64::from(newcomer_pid)));
+    assert_eq!(rows[0]["mode"], Value::Str("AccessExclusiveLock".into()));
+    assert_eq!(rows[0]["granted"], Value::Bool(true));
+}
+
+#[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
