@@ -5,6 +5,7 @@
 #
 
 import errno
+import io
 import json
 from pathlib import Path
 import sys
@@ -27,15 +28,20 @@ class ResourceEvidenceTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    @staticmethod
+    def write_layout_stat(process, start_code, end_code):
+        fields = ['0'] * 50
+        fields[0], fields[19] = 'S', '123'
+        fields[23:25] = [str(start_code), str(end_code)]
+        (process / 'stat').write_text('100 (benchmark) ' + ' '.join(fields))
+
     def layout_fixture(self, root):
         executable = (root / 'benchmark').resolve()
         executable.touch()
         process = root / 'proc' / '100'
         process.mkdir(parents=True)
         (process / 'exe').symlink_to(executable)
-        fields = ['0'] * 50
-        fields[19] = '123'
-        (process / 'stat').write_text('100 (benchmark) ' + ' '.join(fields))
+        self.write_layout_stat(process, 4096, 8192)
         (process / 'personality').write_text('00040000\n')
         (process / 'maps').write_text(f'1000-2000 r-xp 0000 00:00 1 {executable}\n'
                                       '3000-4000 rw-p 0000 00:00 0 [heap]\n')
@@ -61,12 +67,80 @@ class ResourceEvidenceTest(unittest.TestCase):
             root = Path(temporary)
             executable, process = self.layout_fixture(root)
             with patch.object(resources, 'PROC', process.parent):
-                for mappings, message in [('1000-2000 rw-p 0000 00:00 0 [heap]\n', 'mapping evidence is missing'),
+                for mappings, message in [('', 'mapping evidence is missing'),
+                                          ('1000-2000 rw-p 0000 00:00 0 [heap]\n', 'mapping evidence is missing'),
                                           ('x' * (256 * 1024 + 1), 'exceeded its bound')]:
                     (process / 'maps').write_text(mappings)
                     monitor = resources.MeasurementResources(root, root / 'result.json', '8', executable=executable)
                     with self.subTest(message=message), self.assertRaisesRegex(QualificationError, message):
                         monitor.sample_layout('100')
+
+    def test_exec_publishes_a_layout_only_after_the_kernel_installs_the_text(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
+            root = Path(temporary)
+            executable, process = self.layout_fixture(root)
+            with patch.object(resources, 'PROC', process.parent):
+                monitor = resources.MeasurementResources(root, root / 'result.json', '8', executable=executable)
+                for bounds in ((0, 0), (0, 8192)):
+                    self.write_layout_stat(process, *bounds)
+                    monitor.sample_layout('100')
+                    self.assertFalse(monitor.layouts)
+                self.write_layout_stat(process, 1, 1)
+                with self.assertRaisesRegex(QualificationError, 'text bounds are unavailable'):
+                    monitor.sample_layout('100')
+                self.write_layout_stat(process, 4096, 8192)
+                monitor.sample_layout('100')
+                self.assertEqual(set(monitor.layouts), {'100/123'})
+
+    def test_exit_or_exec_during_the_map_read_discards_only_the_transitional_sample(self):
+        for end in ('exit', 'reap', 'exec', 'new text'):
+            with self.subTest(end=end), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                executable, process = self.layout_fixture(root)
+                with patch.object(resources, 'snapshot', return_value={}), patch.object(resources, 'PROC', process.parent):
+                    monitor = resources.MeasurementResources(root, root / 'result.json', '8', executable=executable)
+                    open_path = Path.open
+
+                    def sample_transition(path, *args, **kwargs):
+                        if path != process / 'maps':
+                            return open_path(path, *args, **kwargs)
+                        if end == 'exit':
+                            self.write_layout_stat(process, 0, 0)
+                        elif end == 'reap':
+                            (process / 'exe').unlink()
+                        elif end == 'exec':
+                            launcher = root / 'launcher'
+                            launcher.touch()
+                            (process / 'exe').unlink()
+                            (process / 'exe').symlink_to(launcher)
+                        else:
+                            self.write_layout_stat(process, 8192, 12288)
+                        return io.StringIO('')
+
+                    with patch.object(Path, 'open', sample_transition):
+                        monitor.sample_layout('100')
+                    self.assertFalse(monitor.layouts)
+
+    def test_reexec_at_the_same_address_does_not_attribute_the_old_maps_to_the_new_image(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
+            root = Path(temporary)
+            executable, process = self.layout_fixture(root)
+            open_path = Path.open
+            for retired in ('', '3000-4000 rw-p 0000 00:00 0 [heap]\n'):
+                with self.subTest(retired=retired), patch.object(resources, 'PROC', process.parent):
+                    monitor = resources.MeasurementResources(root, root / 'result.json', '8', executable=executable)
+                    previous = [retired]
+
+                    def read_open_maps(path, *args, **kwargs):
+                        if path == process / 'maps' and previous:
+                            return io.StringIO(previous.pop())
+                        return open_path(path, *args, **kwargs)
+
+                    with patch.object(Path, 'open', read_open_maps):
+                        monitor.sample_layout('100')
+                        self.assertFalse(monitor.layouts)
+                        monitor.sample_layout('100')
+                    self.assertEqual(set(monitor.layouts), {'100/123'})
 
     def test_task_counters_cannot_replace_missing_layout_evidence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):

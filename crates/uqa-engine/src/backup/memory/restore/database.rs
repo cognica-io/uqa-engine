@@ -15,7 +15,7 @@ use crate::state::{DurableCatalogState, StorageContext, TableRegistryInput};
 use std::{io::Read, sync::Arc};
 use uqa_analysis::AnalyzerResources;
 use uqa_core::{
-    image_io::ImageDecodeWindow,
+    image_io::{ImageDecodeWindow, ImageFieldLayout},
     memory::{Budgeted, MemoryBudget},
 };
 use uqa_storage::{
@@ -75,7 +75,8 @@ struct Candidate {
 }
 
 #[derive(Clone, Copy)]
-struct DecodeLimits {
+struct TableDecode {
+    layout: ImageFieldLayout,
     value_bytes: usize,
     window: ImageDecodeWindow,
 }
@@ -115,6 +116,16 @@ impl<'a> Input<'a> {
         })
     }
 
+    fn table_decode(&self, image: &MemoryImageImportReader<'_>, maximum: usize) -> TableDecode {
+        TableDecode {
+            layout: image
+                .field_layout()
+                .expect("selected table input follows its database header"),
+            value_bytes: self.maximum_value_bytes,
+            window: crate::backup::restore::input_window(maximum),
+        }
+    }
+
     /// Advance repository input or the active native image component within the requested window.
     pub(in crate::backup) fn advance(
         &mut self,
@@ -126,6 +137,7 @@ impl<'a> Input<'a> {
         let candidate = match image.advance(maximum_object_bytes)? {
             BackupSourceStep::Pending => candidate,
             BackupSourceStep::Unit => {
+                let decode = self.table_decode(&image, maximum_object_bytes);
                 let mut retained = None;
                 image.decode_current_step(|unit, reader| {
                     let mut complete = false;
@@ -136,12 +148,7 @@ impl<'a> Input<'a> {
                                 reader,
                                 &self.resources,
                                 &self.temporary,
-                                DecodeLimits {
-                                    value_bytes: self.maximum_value_bytes,
-                                    window: crate::backup::restore::input_window(
-                                        maximum_object_bytes,
-                                    ),
-                                },
+                                decode,
                                 &self.control,
                             )
                             .map(|(candidate, finished)| {
@@ -155,17 +162,14 @@ impl<'a> Input<'a> {
             }
             BackupSourceStep::Complete => {
                 if candidate.needs_table_finish() {
-                    let limits = DecodeLimits {
-                        value_bytes: self.maximum_value_bytes,
-                        window: crate::backup::restore::input_window(maximum_object_bytes),
-                    };
+                    let decode = self.table_decode(&image, maximum_object_bytes);
                     let mut finished_table = false;
                     let candidate = candidate.try_map(|candidate| {
                         candidate
                             .advance_table_finish(
                                 &self.resources,
                                 &self.temporary,
-                                limits,
+                                decode,
                                 &self.control,
                             )
                             .map(|(candidate, done)| {
@@ -204,7 +208,7 @@ impl Candidate {
         reader: &mut dyn Read,
         resources: &AnalyzerResources,
         temporary: &DiskANNTemporaryBudget,
-        limits: DecodeLimits,
+        decode: TableDecode,
         control: &StorageReadControl,
     ) -> StorageBackendResult<(Self, bool)> {
         let registry = self
@@ -221,7 +225,7 @@ impl Candidate {
                     registry,
                     mutations: &self.mutations,
                     control,
-                    window: limits.window,
+                    window: decode.window,
                 },
             )?;
             self.catalogs = Some(catalogs);
@@ -238,7 +242,7 @@ impl Candidate {
                     reader,
                     resources,
                     &self.mutations,
-                    limits.window,
+                    decode.window,
                     control,
                 )?;
                 self.resources = resources;
@@ -249,8 +253,8 @@ impl Candidate {
                     state: &self.storage,
                     fields: self.resources.fields()?,
                     resources,
-                    maximum_value_bytes: limits.value_bytes,
-                    window: limits.window,
+                    maximum_value_bytes: decode.value_bytes,
+                    window: decode.window,
                     temporary,
                 };
                 if matches!(unit, DecodedMemoryTableUnit::Metadata(0))
@@ -268,7 +272,7 @@ impl Candidate {
                             return Ok((self, false));
                         }
                     }
-                    self.table = Some(TableInput::start(address, control)?);
+                    self.table = Some(TableInput::start(address, decode.layout, control)?);
                 }
                 let (table, complete) = self.table.take().ok_or_else(invalid)?.read(
                     unit,
@@ -291,7 +295,7 @@ impl Candidate {
         mut self,
         resources: &AnalyzerResources,
         temporary: &DiskANNTemporaryBudget,
-        limits: DecodeLimits,
+        decode: TableDecode,
         control: &StorageReadControl,
     ) -> StorageBackendResult<(Self, bool)> {
         let Some(mut table) = self.table.take() else {
@@ -301,8 +305,8 @@ impl Candidate {
             state: &self.storage,
             fields: self.resources.fields()?,
             resources,
-            maximum_value_bytes: limits.value_bytes,
-            window: limits.window,
+            maximum_value_bytes: decode.value_bytes,
+            window: decode.window,
             temporary,
         };
         if let Some((name, table)) = table.advance_finish(&destination, control)? {

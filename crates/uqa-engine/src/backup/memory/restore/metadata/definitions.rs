@@ -12,7 +12,7 @@ use super::{
     StorageBackendResult, StorageReadControl, TableCheck, TableDefinition, TableHierarchy,
     TableKeyConstraint, TableMetadata,
 };
-use uqa_core::image_io::{ImageDecoder, ImageIoError};
+use uqa_core::image_io::{ImageDecoder, ImageFieldLayout, ImageIoError};
 use uqa_sql::SQLError;
 
 type Definition<T> = ImageDecoder<TableDefinition<T>, SQLError>;
@@ -35,7 +35,11 @@ fn maintenance_error(error: ImageIoError) -> StorageBackendError {
 }
 
 impl DefinitionInput {
-    pub(super) fn new(slot: u8, control: &StorageReadControl) -> StorageBackendResult<Self> {
+    pub(super) fn new(
+        slot: u8,
+        layout: ImageFieldLayout,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
         macro_rules! input {
             ($variant:ident, $ty:ty) => {
                 Self::$variant(
@@ -52,10 +56,21 @@ impl DefinitionInput {
             5 => input!(Keys, TableMetadata<Vec<TableKeyConstraint>>),
             6 => input!(Hierarchy, TableDefinition<TableHierarchy>),
             7 => input!(Dropped, TableMetadata<Vec<DroppedAttribute>>),
-            8 => input!(Statistics, uqa_planner::ColumnStatistics),
+            8 => Self::Statistics(
+                uqa_planner::ColumnStatistics::image_input_with_layout(
+                    control.memory(),
+                    control.cancellation(),
+                    layout,
+                )
+                .map_err(sql_error)?,
+            ),
             9 => Self::Maintenance(
-                StatisticsMaintenance::image_input(control.memory(), control.cancellation())
-                    .map_err(maintenance_error)?,
+                StatisticsMaintenance::image_input_with_layout(
+                    control.memory(),
+                    control.cancellation(),
+                    layout,
+                )
+                .map_err(maintenance_error)?,
             ),
             _ => return Err(invalid()),
         })

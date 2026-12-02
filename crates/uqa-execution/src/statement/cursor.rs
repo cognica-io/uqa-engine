@@ -226,7 +226,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
     let requires_statement_transaction = !is_read_query
         || query_requires_statement_transaction(&context.effects.query_effect_context(), query)?;
     let needs_transaction =
-        context.persistent_backend || requires_statement_transaction || has_row_locks;
+        context.needs_storage_read_snapshot() || requires_statement_transaction || has_row_locks;
     if !needs_transaction {
         let optimized = if let Some(plan) = cached_optimized {
             plan

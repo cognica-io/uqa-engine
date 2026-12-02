@@ -16,7 +16,7 @@ use super::{
 impl Engine {
     /// Idle requests observe committed catalogs before cache lookup. Active requests keep their current view until the statement scheduler admits them; transaction-exit commands need no catalog refresh.
     pub(crate) fn refresh_idle_statement_view(&self) -> Result<(), SQLError> {
-        if self.transaction_depth() == 0 {
+        if self.query_table_snapshots.is_none() && self.transaction_depth() == 0 {
             self.refresh_statement_catalogs()?;
         }
         Ok(())

@@ -408,6 +408,7 @@ mod models;
 mod partition_bindings;
 mod persistent;
 mod providers;
+mod released_memory;
 mod role_settings;
 mod routine_bindings;
 mod routine_bodies;

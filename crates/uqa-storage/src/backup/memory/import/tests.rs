@@ -476,3 +476,54 @@ fn memory_import_stream_cancellation_and_unread_units_release_admission() {
     ));
     repository.remove_backup(root.backup(), &setup).unwrap();
 }
+
+#[test]
+fn positional_image_requires_every_released_catalog_and_table_slot() {
+    let directory = tempfile::tempdir().unwrap();
+    let setup = StorageReadControl::with_limit(512 << 10);
+    let repository = repository(&directory.path().join("repository"), &setup);
+    let mut units = catalogs();
+    let mut header = b"UQAMEM02".to_vec();
+    header.extend_from_slice(&[2; 16]);
+    header.extend_from_slice(&[0; 9]);
+    units[0].data = header;
+    units.push(Unit {
+        family: 2,
+        key: 25_u16.to_be_bytes().to_vec(),
+        kind: UnitKind::Metadata,
+        data: vec![25],
+    });
+    units.extend(table());
+    units.push(table_unit(MemoryTableUnit::Document(7), UnitKind::Record));
+    for omit in [
+        None,
+        Some(1),
+        Some(11),
+        Some(25),
+        Some(26),
+        Some(33),
+        Some(35),
+    ] {
+        let mut selected = units.clone();
+        if let Some(i) = omit {
+            selected.remove(i);
+        }
+        let root = publish(&repository, cut(), selected, &setup);
+        let control = StorageReadControl::with_limit(128 << 10);
+        let mut reader = MemoryImageImportReader::new(
+            repository.open_backup(root.backup(), &control).unwrap(),
+            8 << 20,
+            &control,
+        )
+        .unwrap();
+        let result = consume(&mut reader);
+        assert_eq!(
+            result.is_ok(),
+            omit.is_none(),
+            "omitted unit {omit:?}: {result:?}"
+        );
+        drop(reader);
+        assert_eq!(control.memory().used(), 0);
+        repository.remove_backup(root.backup(), &setup).unwrap();
+    }
+}
