@@ -22,6 +22,12 @@ enum DefinitionAdmission {
     Statement,
 }
 
+#[derive(Clone, Copy)]
+enum QueryAdmission {
+    Direct { select_snapshot: bool },
+    StatementRead,
+}
+
 impl Engine {
     /// Run `f` inside one engine transaction. An error or panic from `f` rolls back the transaction. A successful callback commits; an indeterminate commit retains its sealed attempt in the session for resolution through `commit` or `rollback`, without replaying `f`.
     pub fn transaction<R>(
@@ -45,8 +51,12 @@ impl Engine {
         &self,
         operation: impl FnOnce() -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        let scope = TransactionScope::begin_implicit_statement(self, true)?;
-        self.run_transaction_scope(scope, |_| operation(), std::convert::identity)
+        self.with_query_admission(
+            QueryAdmission::StatementRead,
+            true,
+            |_| operation(),
+            std::convert::identity,
+        )
     }
 
     pub(super) fn run_transaction_scope<R, E: super::TransactionError>(
@@ -93,6 +103,21 @@ impl Engine {
         query: impl FnOnce(&Self) -> Result<R, E>,
         map_transaction_error: impl Fn(SQLError) -> E,
     ) -> Result<R, E> {
+        self.with_query_admission(
+            QueryAdmission::Direct { select_snapshot },
+            read_only,
+            query,
+            map_transaction_error,
+        )
+    }
+
+    fn with_query_admission<R, E: super::TransactionError>(
+        &self,
+        admission: QueryAdmission,
+        read_only: bool,
+        query: impl FnOnce(&Self) -> Result<R, E>,
+        map_transaction_error: impl Fn(SQLError) -> E,
+    ) -> Result<R, E> {
         if read_only && self.query_table_snapshots.is_some() {
             // Captured readers borrow the source session but already own their data and catalog view. Admitting another statement on that shared session would refresh its live transaction underneath the retained read.
             self.runtime
@@ -102,6 +127,11 @@ impl Engine {
                 .map_err(&map_transaction_error)?;
             return query(self);
         }
+        let QueryAdmission::Direct { select_snapshot } = admission else {
+            let scope = TransactionScope::begin_implicit_statement(self, true)
+                .map_err(&map_transaction_error)?;
+            return self.run_transaction_scope(scope, query, map_transaction_error);
+        };
         if self.transaction_depth() != 0 {
             return self.run_existing_transaction_operation(
                 || {

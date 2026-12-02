@@ -68,3 +68,41 @@ impl Engine {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::tests::providers::Provider;
+    use uqa_core::Value;
+
+    #[rstest::rstest]
+    #[case::memory(Provider::Memory)]
+    #[case::sqlite_native(Provider::SQLiteNative)]
+    #[case::sqlite_kv(Provider::SQLiteKeyValue)]
+    #[case::redb(Provider::Redb)]
+    fn retained_sql_and_cursor_read_the_captured_view_after_session_close(
+        #[case] provider: Provider,
+    ) {
+        let directory = tempfile::tempdir().unwrap();
+        let source = provider.open(&directory.path().join("statement.db"));
+        source.sql("CREATE TABLE items(v integer); INSERT INTO items VALUES (7); CREATE VIEW saved AS SELECT v FROM items", &[]).unwrap();
+        let snapshot = source.capture_statement_read_snapshot().unwrap();
+        let reader = source.statement_read_snapshot_engine(&snapshot);
+        let query = "SELECT v FROM saved";
+        source.sql("UPDATE items SET v = 15; CREATE OR REPLACE VIEW saved AS SELECT v + 1 AS v FROM items", &[]).unwrap();
+        assert_eq!(
+            source.sql(query, &[]).unwrap().value_at(0, 0),
+            Some(&Value::Int(16))
+        );
+        source.close().unwrap();
+        drop((source, snapshot));
+
+        assert_eq!(
+            reader.sql(query, &[]).unwrap().value_at(0, 0),
+            Some(&Value::Int(7))
+        );
+        let mut cursor = reader.sql_cursor(query, &[]).unwrap();
+        let batch = cursor.next().unwrap().unwrap();
+        assert_eq!(batch.columns()[0].values, [Value::Int(7)]);
+        assert!(cursor.next().is_none());
+    }
+}

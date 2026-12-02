@@ -11,6 +11,9 @@ use uqa_execution::statement::transactions::StatementTransactions;
 use uqa_sql::{ast::TransactionStmt, SQLError};
 
 impl uqa_execution::statement::batch::context::BatchTransactions for Engine {
+    fn has_retained_read_snapshot(&self) -> bool {
+        self.query_table_snapshots.is_some()
+    }
     fn refresh_idle_statement_view(&self) -> Result<(), SQLError> {
         Engine::refresh_idle_statement_view(self)
     }

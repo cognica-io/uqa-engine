@@ -100,6 +100,10 @@ pub trait StatementCache {
 
 /// Transaction state changes requested at the native scheduler's boundaries.
 pub trait BatchTransactions: StatementTransactions {
+    /// A retained statement reader already owns its table and catalog snapshot.
+    fn has_retained_read_snapshot(&self) -> bool {
+        false
+    }
     /// Refresh an idle session before reading its statement cache. An active transaction retains its view until its admitted statement selects a snapshot, including ownership of refresh failure.
     fn refresh_idle_statement_view(&self) -> Result<(), SQLError>;
     fn begin_simple_query_transaction(&self) -> Result<(), SQLError>;
@@ -173,4 +177,10 @@ pub struct BatchExecutionContext<'a, S: Clone + 'static> {
     pub planning: &'a dyn ExecutablePlanOptimizer,
     pub transactions: &'a dyn BatchTransactions,
     pub row_locks: &'a dyn BatchRowLocks,
+}
+
+impl<S: Clone + 'static> BatchExecutionContext<'_, S> {
+    pub(in crate::statement) fn needs_storage_read_snapshot(&self) -> bool {
+        self.persistent_backend && !self.transactions.has_retained_read_snapshot()
+    }
 }
