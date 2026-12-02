@@ -13,7 +13,8 @@ use super::{
     WaitResolution, WAIT_SLICE,
 };
 
-type VersionLookup<'a> = dyn FnMut() -> Result<Option<super::TupleLockTag>, SQLError> + 'a;
+pub(super) type VersionLookup<'a> =
+    dyn FnMut() -> Result<Option<super::TupleLockTag>, SQLError> + 'a;
 
 impl RowLockManager {
     /// Cleanup visits each grant once, keeping all released strengths for one row together.
@@ -24,14 +25,14 @@ impl RowLockManager {
     }
 
     fn finish_row_wait(&self, mut state: MutexGuard<'_, LockTable>, session_id: u64) {
-        state.waiting.remove(&session_id);
+        state.clear_row_wait(session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.wake.notify_all();
     }
 
     pub fn acquire(&self, request: &LockRequest<'_>) -> Result<LockAcquire, SQLError> {
-        self.acquire_row(request, None)
+        self.acquire_row(request, None, None)
     }
 
     /// Only a blocking conflict needs the heavyweight queue for the addressed version.
@@ -40,15 +41,18 @@ impl RowLockManager {
         request: &LockRequest<'_>,
         mut version: impl FnMut() -> Result<Option<super::TupleLockTag>, SQLError>,
     ) -> Result<LockAcquire, SQLError> {
-        self.acquire_row(request, Some(&mut version))
+        self.acquire_row(request, Some(&mut version), None)
     }
 
-    fn acquire_row(
+    pub(super) fn acquire_row(
         &self,
         request: &LockRequest<'_>,
         mut version: Option<&mut VersionLookup<'_>>,
+        xid: Option<u32>,
     ) -> Result<LockAcquire, SQLError> {
         let coordinator = self.coordinator()?;
+        let stored = version.is_some();
+        let member = xid.map(|id| (request.strength, id));
         let retained = self.identities.retain(request.key.table);
         let relation = self.relation_bytes(request.key.table);
         let mut identity = coordinator
@@ -78,12 +82,13 @@ impl RowLockManager {
                 request,
                 &self.next_acquisition,
                 retained.as_ref(),
+                xid,
             );
             let contended_claim = match attempt {
                 GrantAttempt::Granted(acquisition) => {
-                    match claim_cross_process_bytes(&mut state, &cross_wait, &claims, acquisition) {
+                    match cross_wait.claim_row(&mut state, &claims, acquisition, member) {
                         Ok(None) => {
-                            state.waiting.remove(&request.session_id);
+                            state.clear_row_wait(request.session_id);
                             remove_inactive_versions(&mut state);
                             if acquisition.is_some() {
                                 if let Some(identity) = &mut identity {
@@ -137,6 +142,7 @@ impl RowLockManager {
                         request,
                         &cross_wait,
                         contended_claim,
+                        stored,
                         &mut wait_started,
                     )?;
                 }
@@ -151,6 +157,7 @@ impl RowLockManager {
         request: &LockRequest<'_>,
         cross_wait: &CrossWaitGuard<'_>,
         contended: Option<ByteClaim>,
+        stored: bool,
         wait_started: &mut Option<std::time::Instant>,
     ) -> Result<bool, SQLError> {
         state
@@ -158,7 +165,7 @@ impl RowLockManager {
             .entry(request.session_id)
             .or_default()
             .insert(request.key, request.strength);
-        match cross_wait.register(&mut state, contended) {
+        match cross_wait.register_row(&mut state, request, contended, stored) {
             Ok(true) => {
                 self.wake.notify_all();
                 Ok(false)
@@ -202,6 +209,70 @@ impl<'a> CrossWaitGuard<'a> {
         }
     }
 
+    /// Add the cross-process record-lock claims for one just-granted row acquisition. Only a new acquisition adds claims: re-acquiring an equal-or-weaker strength changes nothing another process could observe. A contended claim rolls the in-process grant back and reports the byte to wait on; an infrastructure failure rolls back and surfaces the error.
+    fn claim_row(
+        &self,
+        state: &mut LockTable,
+        claims: &[ByteClaim],
+        acquisition: Option<RowLockAcquisition>,
+        member: Option<(LockStrength, u32)>,
+    ) -> Result<Option<ByteClaim>, SQLError> {
+        let (Some(coordinator), Some(new_acquisition)) = (self.coordinator, acquisition) else {
+            self.clear()?;
+            return Ok(None);
+        };
+        let native = match member {
+            Some(member) => {
+                coordinator.try_claim_row_member(new_acquisition.session_id, claims, member)
+            }
+            None => coordinator.try_claim(new_acquisition.session_id, claims),
+        };
+        match native {
+            Ok(Ok(())) => {
+                if let Err(error) = self.clear() {
+                    coordinator.release(new_acquisition.session_id, claims);
+                    rollback_grant(state, new_acquisition);
+                    return Err(error);
+                }
+                Ok(None)
+            }
+            Ok(Err(contended)) => {
+                rollback_grant(state, new_acquisition);
+                Ok(Some(contended))
+            }
+            Err(error) => {
+                rollback_grant(state, new_acquisition);
+                Err(SQLError::Internal(error))
+            }
+        }
+    }
+
+    fn register_row(
+        &self,
+        state: &mut LockTable,
+        request: &LockRequest<'_>,
+        claim: Option<ByteClaim>,
+        stored: bool,
+    ) -> Result<bool, SQLError> {
+        if !stored {
+            return self.register(state, claim);
+        }
+        let xid = match (self.coordinator, claim.and_then(|c| c.row)) {
+            (Some(coordinator), Some(row)) => coordinator
+                .blocking_row_xid(request.session_id, row, request.strength)
+                .map_err(SQLError::Internal)?,
+            (None, _) => state.conflicting_row_xid(request),
+            _ => None,
+        };
+        if let Some(backend) = state.backends.get_mut(&request.session_id) {
+            backend.wait_for_xid(xid);
+        }
+        self.register(
+            state,
+            xid.map(super::transaction_locks::wait_claim).or(claim),
+        )
+    }
+
     /// Register the request in its owning queue. A changed order lets this worker retry admission immediately.
     pub(super) fn register(
         &self,
@@ -242,37 +313,6 @@ impl<'a> CrossWaitGuard<'a> {
 impl Drop for CrossWaitGuard<'_> {
     fn drop(&mut self) {
         let _ = self.clear();
-    }
-}
-
-/// Add the cross-process record-lock claims for one just-granted row acquisition. Only a new acquisition adds claims: re-acquiring an equal-or-weaker strength changes nothing another process could observe. A contended claim rolls the in-process grant back and reports the byte to wait on; an infrastructure failure rolls back and surfaces the error.
-fn claim_cross_process_bytes(
-    state: &mut LockTable,
-    wait: &CrossWaitGuard<'_>,
-    claims: &[ByteClaim],
-    acquisition: Option<RowLockAcquisition>,
-) -> Result<Option<ByteClaim>, SQLError> {
-    let (Some(coordinator), Some(new_acquisition)) = (wait.coordinator, acquisition) else {
-        wait.clear()?;
-        return Ok(None);
-    };
-    match coordinator.try_claim(new_acquisition.session_id, claims) {
-        Ok(Ok(())) => {
-            if let Err(error) = wait.clear() {
-                coordinator.release(new_acquisition.session_id, claims);
-                rollback_grant(state, new_acquisition);
-                return Err(error);
-            }
-            Ok(None)
-        }
-        Ok(Err(contended)) => {
-            rollback_grant(state, new_acquisition);
-            Ok(Some(contended))
-        }
-        Err(error) => {
-            rollback_grant(state, new_acquisition);
-            Err(SQLError::Internal(error))
-        }
     }
 }
 

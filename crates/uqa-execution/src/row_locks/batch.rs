@@ -69,6 +69,7 @@ impl RowLockManager {
                     request,
                     &self.next_acquisition,
                     retained.as_ref(),
+                    None,
                 ) {
                     GrantAttempt::Conflict => return Ok(false),
                     GrantAttempt::Granted(acquisition) => {
@@ -103,7 +104,7 @@ impl RowLockManager {
                 }
             }
         }
-        state.waiting.remove(&session);
+        state.clear_row_wait(session);
         remove_inactive_versions(&mut state);
         Ok(Some(
             acquisitions

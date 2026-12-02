@@ -55,6 +55,8 @@ WHERE locktype = 'relation' AND NOT granted;
 
 `pg_blocking_pids(integer)` returns the PIDs of conflicting holders and earlier queued requests that prevent the backend from proceeding. It returns an empty array for a backend with no blockers or an unknown PID. A restored database starts with fresh sessions and an empty lock queue.
 
+When sessions contend for a stored row, the first waiter can hold a `tuple` lock while waiting for a `ShareLock` on the transaction ID that locked the row. Later incompatible waiters queue on that tuple's relation, page and item offset. A row locked under a savepoint can show the subtransaction's ID. Releasing the savepoint moves the wait to its parent. Rolling it back releases the row marks acquired within it.
+
 ## Savepoints
 
 ```sql

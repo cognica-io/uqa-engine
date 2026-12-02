@@ -22,6 +22,7 @@ pub(super) struct MarkedStrength {
     pub(super) acquisition_id: u64,
     pub(super) strength: LockStrength,
     pub(super) mark: u32,
+    pub(super) xid: Option<u32>,
 }
 
 impl LockGrant {
@@ -100,6 +101,7 @@ pub(super) fn try_grant(
     request: &LockRequest<'_>,
     next_acquisition: &AtomicU64,
     identity: Option<&super::KeyReservationIdentity>,
+    xid: Option<u32>,
 ) -> GrantAttempt {
     let LockRequest {
         session_id,
@@ -127,6 +129,7 @@ pub(super) fn try_grant(
             acquisition_id,
             strength,
             mark,
+            xid,
         });
         return GrantAttempt::Granted(Some(RowLockAcquisition {
             session_id,
@@ -142,6 +145,7 @@ pub(super) fn try_grant(
             acquisition_id,
             strength,
             mark,
+            xid,
         }],
     });
     GrantAttempt::Granted(Some(RowLockAcquisition {

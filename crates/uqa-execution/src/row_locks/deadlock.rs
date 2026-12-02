@@ -30,12 +30,20 @@ pub(super) enum WaitResolution {
 impl LockTable {
     fn hard_blockers(&self, session: u64) -> Vec<u64> {
         let mut blockers = Vec::new();
-        for (key, strength) in self.waiting.get(&session).into_iter().flatten() {
-            for grant in self.rows.get(key).into_iter().flatten() {
-                if grant.session_id != session
-                    && lock_strengths_conflict(grant.effective_strength(), *strength)
-                {
-                    blockers.push(grant.session_id);
+        if let Some((xid, _)) = self.backends.get(&session).and_then(|backend| backend.wait) {
+            blockers.extend(
+                self.backends
+                    .iter()
+                    .find_map(|(&id, backend)| backend.owns_xid(xid).then_some(id)),
+            );
+        } else {
+            for (key, strength) in self.waiting.get(&session).into_iter().flatten() {
+                for grant in self.rows.get(key).into_iter().flatten() {
+                    if grant.session_id != session
+                        && lock_strengths_conflict(grant.effective_strength(), *strength)
+                    {
+                        blockers.push(grant.session_id);
+                    }
                 }
             }
         }

@@ -75,6 +75,16 @@ impl ObservedLock {
             wait_started: None,
         }
     }
+
+    pub(super) fn transaction_wait(pid: i32, xid: u32, started: i64) -> Self {
+        Self {
+            pid,
+            target: LockTarget::Transaction(TransactionLockId::Assigned(xid)),
+            mode: RelationLockMode::Share,
+            fastpath: false,
+            wait_started: Some(started),
+        }
+    }
 }
 
 impl RowLockManager {
@@ -85,6 +95,9 @@ impl RowLockManager {
         let state = self.state.lock();
         let mut locks = Vec::new();
         for (&session, backend) in &state.backends {
+            if let Some((xid, started)) = backend.wait {
+                locks.push(ObservedLock::transaction_wait(backend.pid, xid, started));
+            }
             locks.extend(
                 backend
                     .transaction_ids()

@@ -9,6 +9,8 @@
 use crate::tests::providers::Provider;
 use crate::{row_locks::TransactionLockId, Engine};
 
+mod row_members;
+
 fn owned(engine: &Engine) -> (Vec<TransactionLockId>, Vec<u32>) {
     owned_by(engine, engine.backend_process_id())
 }
@@ -138,6 +140,7 @@ fn a_row_mark_assigns_an_xid_only_after_the_wait_succeeds(#[case] provider: Prov
 fn conflicting_waiters_queue_at_the_stored_tuple_version(
     #[case] provider: Provider,
     #[values(false, true)] updated: bool,
+    #[values(false, true)] active_update: bool,
 ) {
     use crate::tests::waits::LockWait;
     use uqa_core::Value;
@@ -162,9 +165,13 @@ fn conflicting_waiters_queue_at_the_stored_tuple_version(
     let next_pid = next.backend_process_id();
     let first_wait = LockWait::between(&observer, &first, &holder);
     let next_wait = LockWait::between(&observer, &next, &first);
-    holder
-        .sql("BEGIN; SELECT v FROM tuple_queue_target FOR UPDATE", &[])
-        .unwrap();
+    let mark = if active_update {
+        "BEGIN; UPDATE tuple_queue_target SET v=v+1"
+    } else {
+        "BEGIN; SELECT v FROM tuple_queue_target FOR UPDATE"
+    };
+    holder.sql(mark, &[]).unwrap();
+    let holder_xid = owned(&holder).1[0];
     let first_worker = std::thread::spawn(move || {
         first.sql(
             "BEGIN; SELECT v FROM tuple_queue_target FOR UPDATE; COMMIT",
@@ -181,10 +188,28 @@ fn conflicting_waiters_queue_at_the_stored_tuple_version(
     let next_blocked = next_wait.observed(&next_worker);
     let sql = "SELECT pid, mode, granted, page, tuple, fastpath, waitstart IS NOT NULL AS waiting FROM pg_locks WHERE locktype='tuple' AND relation='tuple_queue_target'::regclass ORDER BY granted DESC";
     let held = observer.sql(sql, &[]);
+    let transaction_wait = observer.sql(
+        "SELECT pid, transactionid, mode, fastpath, waitstart IS NOT NULL AS waiting FROM pg_locks WHERE locktype='transactionid' AND NOT granted",
+        &[],
+    );
     holder.sql("COMMIT", &[]).unwrap();
     first_worker.join().unwrap().unwrap();
     next_worker.join().unwrap().unwrap();
     assert!(first_blocked && next_blocked);
+    let waiting = transaction_wait.unwrap().rows;
+    assert_eq!(
+        waiting.len(),
+        1,
+        "the admitted waiter waits on the row marker's transaction"
+    );
+    assert_eq!(waiting[0]["pid"], Value::Int(i64::from(first_pid)));
+    assert_eq!(
+        waiting[0]["transactionid"],
+        Value::Int(i64::from(holder_xid))
+    );
+    assert_eq!(waiting[0]["mode"], Value::Str("ShareLock".into()));
+    assert_eq!(waiting[0]["fastpath"], Value::Bool(false));
+    assert_eq!(waiting[0]["waiting"], Value::Bool(true));
     let held = held.unwrap().rows;
     assert_eq!(held.len(), 2, "{held:?}");
     for (row, (pid, mode, granted)) in held.iter().zip([
@@ -226,6 +251,7 @@ fn a_row_holder_upgrades_while_an_incompatible_newcomer_holds_the_tuple_lock(
     let newcomer_pid = newcomer.backend_process_id();
     let new_wait = LockWait::between(&observer, &newcomer, &holder);
     let upgrade_wait = LockWait::between(&observer, &holder, &other);
+    let holder_pid = holder.backend_process_id();
     for waiter in [&holder, &newcomer] {
         waiter.sql("SET lock_timeout = '60s'", &[]).unwrap();
     }
@@ -234,6 +260,8 @@ fn a_row_holder_upgrades_while_an_incompatible_newcomer_holds_the_tuple_lock(
             .sql("BEGIN; SELECT v FROM tuple_upgrade FOR SHARE", &[])
             .unwrap();
     }
+    let holder_xid = owned(&holder).1[0];
+    let other_xid = owned(&other).1[0];
     let new_worker = std::thread::spawn(move || {
         newcomer.sql("BEGIN; SELECT v FROM tuple_upgrade FOR UPDATE; COMMIT", &[])
     });
@@ -242,11 +270,16 @@ fn a_row_holder_upgrades_while_an_incompatible_newcomer_holds_the_tuple_lock(
         holder.sql("SELECT v FROM tuple_upgrade FOR UPDATE; COMMIT", &[])
     });
     let upgrading = upgrade_wait.observed(&upgrade_worker);
+    let newcomer_wait =
+        row_members::observed_xid_wait(&observer, newcomer_pid, holder_xid, &new_worker);
+    let holder_wait =
+        row_members::observed_xid_wait(&observer, holder_pid, other_xid, &upgrade_worker);
     let locks = observer.sql("SELECT pid, mode, granted FROM pg_locks WHERE locktype='tuple' AND relation='tuple_upgrade'::regclass", &[]);
     other.sql("COMMIT", &[]).unwrap();
     upgrade_worker.join().unwrap().unwrap();
     new_worker.join().unwrap().unwrap();
     assert!(queued && upgrading);
+    assert!(newcomer_wait.is_some() && holder_wait.is_some());
     let rows = locks.unwrap().rows;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["pid"], Value::Int(i64::from(newcomer_pid)));

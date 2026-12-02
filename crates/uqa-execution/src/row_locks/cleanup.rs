@@ -45,7 +45,7 @@ impl RowLockManager {
             });
             !grants.is_empty()
         });
-        state.waiting.remove(&session_id);
+        state.clear_row_wait(session_id);
         state.waiting_relations.remove_session(session_id);
         remove_inactive_versions(&mut state);
         drop(state);
@@ -87,7 +87,7 @@ impl RowLockManager {
             });
             !grants.is_empty()
         });
-        state.waiting.remove(&session_id);
+        state.clear_row_wait(session_id);
         state.waiting_relations.remove_session(session_id);
         remove_inactive_versions(&mut state);
         drop(state);

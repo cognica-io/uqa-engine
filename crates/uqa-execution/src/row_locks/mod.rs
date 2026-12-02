@@ -24,6 +24,7 @@ mod physical_changes;
 mod registry;
 mod relation;
 mod relation_queue;
+mod row_transactions;
 mod sequence_positions;
 pub mod shared_objects;
 mod status;

@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{fence, Ordering};
 
+use crate::row_locks::LockStrength;
 use uqa_storage::native_file::{lock_byte, try_lock_byte, unlock_byte};
 
 use super::super::{row_claim, row_claim_address, ClaimIdentity, RowByte, PROCESS_LIVENESS_BASE};
@@ -24,7 +25,9 @@ mod mapping;
 mod observation;
 pub(super) use mapping::Mapping;
 mod table;
+mod transactions;
 use table::{Entry, Header, Mode, Owner, Slot, Table};
+use transactions::{RowMembers, STRENGTHS};
 
 #[cfg(test)]
 mod tests;
@@ -40,9 +43,19 @@ struct Counts {
     key_exclusive: u32,
     row_shared: u32,
     row_exclusive: u32,
+    members: RowMembers,
 }
 
 impl Counts {
+    fn holds(&self, strength: LockStrength) -> bool {
+        match strength {
+            LockStrength::ForKeyShare => self.key_shared != 0,
+            LockStrength::ForShare => self.row_shared != 0,
+            LockStrength::ForNoKeyUpdate => self.row_exclusive > self.key_exclusive,
+            LockStrength::ForUpdate => self.key_exclusive != 0,
+        }
+    }
+
     fn count(&mut self, byte: RowByte, write: bool) -> &mut u32 {
         match (byte, write) {
             (RowByte::Key, false) => &mut self.key_shared,
@@ -100,7 +113,7 @@ struct Change {
 
 impl Change {
     fn changes_entry(&self) -> bool {
-        self.before.modes() != self.after.modes()
+        self.before.modes() != self.after.modes() || self.before.members != self.after.members
     }
 }
 
@@ -509,6 +522,7 @@ impl FileLockCoordinator {
             key,
             row,
             fastpath,
+            members: change.after.members,
         });
         if let Some(index) = placement.own {
             return lock.table().write(index, &entry);
@@ -539,6 +553,16 @@ impl FileLockCoordinator {
         session: u64,
         claims: &[ByteClaim],
     ) -> Result<Result<(), ByteClaim>, String> {
+        self.claim_rows_with_member(state, session, claims, None)
+    }
+
+    fn claim_rows_with_member(
+        &self,
+        state: &mut CoordinatorState,
+        session: u64,
+        claims: &[ByteClaim],
+        member: Option<(LockStrength, u32)>,
+    ) -> Result<Result<(), ByteClaim>, String> {
         let rows = &mut state.rows;
         let mut ordered = std::borrow::Cow::Borrowed(claims);
         if !claims.is_sorted_by_key(|claim| (claim.row, claim.offset)) {
@@ -546,7 +570,13 @@ impl FileLockCoordinator {
                 .to_mut()
                 .sort_unstable_by_key(|claim| (claim.row, claim.offset));
         }
-        let changes = changes(rows, session, &ordered, |count| *count += 1);
+        let mut changes = changes(rows, session, &ordered, |count| *count += 1);
+        if let Some((strength, xid)) = member {
+            let [change] = changes.as_mut_slice() else {
+                return Err("a transaction row mark requires one row identity".into());
+            };
+            change.after.members.0[strength as usize] = xid;
+        }
         let stored = changes
             .iter()
             .filter(|change| change.changes_entry())
@@ -608,9 +638,18 @@ impl FileLockCoordinator {
             return;
         }
         let rows = &mut state.rows;
-        let changes = changes(rows, session, claims, |count| {
+        let mut changes = changes(rows, session, claims, |count| {
             *count = count.saturating_sub(1);
         });
+        for change in &mut changes {
+            if change.before.members != RowMembers::default() {
+                for strength in STRENGTHS {
+                    if !change.after.holds(strength) {
+                        change.after.members.0[strength as usize] = 0;
+                    }
+                }
+            }
+        }
         if changes.iter().any(Change::changes_entry) {
             if let Ok(mut lock) = self.lock_row_claim_table(rows) {
                 for change in changes.iter().filter(|change| change.changes_entry()) {
@@ -652,6 +691,7 @@ impl FileLockCoordinator {
                 key,
                 row,
                 fastpath: false,
+                members: change.after.members,
             }),
         )
     }
@@ -683,6 +723,7 @@ impl FileLockCoordinator {
         Ok(self
             .observed_locks()?
             .into_iter()
+            .filter(|lock| lock.wait_started.is_none())
             .filter_map(|lock| match lock.target {
                 crate::row_locks::LockTarget::Transaction(id) => Some((lock.pid, id)),
                 _ => None,

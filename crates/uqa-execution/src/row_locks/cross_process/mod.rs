@@ -376,6 +376,47 @@ mod fallback {
             Ok(())
         }
 
+        pub(in crate::row_locks) fn register_subtransaction(
+            &self,
+            _session: u64,
+            _child: u32,
+            _parent: u32,
+            _root: u32,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn retire_subtransactions(&self, _root: u32) {}
+
+        pub(in crate::row_locks) fn bind_row_member(
+            &self,
+            _session: u64,
+            _relation: &[u8],
+            _doc_id: u64,
+            _strength: super::LockStrength,
+            _xid: u32,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn try_claim_row_member(
+            &self,
+            session: u64,
+            claims: &[ByteClaim],
+            _member: (super::LockStrength, u32),
+        ) -> Result<Result<(), ByteClaim>, String> {
+            self.try_claim(session, claims)
+        }
+
+        pub(in crate::row_locks) fn blocking_row_xid(
+            &self,
+            _session: u64,
+            _identity: ClaimIdentity,
+            _wanted: super::LockStrength,
+        ) -> Result<Option<u32>, String> {
+            Ok(None)
+        }
+
         pub(in crate::row_locks) fn blocking_backend_pids(
             &self,
             _pid: i32,

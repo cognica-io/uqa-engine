@@ -356,6 +356,7 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
                     fastpath: false,
+                    members: RowMembers::default(),
                 }),
             )
             .unwrap();
@@ -393,6 +394,7 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
                     fastpath: false,
+                    members: RowMembers::default(),
                 }),
             )
             .unwrap();

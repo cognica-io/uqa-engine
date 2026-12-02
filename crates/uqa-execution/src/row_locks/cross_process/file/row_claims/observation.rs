@@ -6,6 +6,7 @@
 
 //! Take one snapshot of native wait leases and live claims across independently opened sessions.
 
+use super::super::wait_registry::WaitTarget;
 use super::{table_error, ClaimIdentity, FileLockCoordinator};
 use crate::row_locks::{LockTarget, ObservedLock};
 use rusqlite::{Connection, OptionalExtension};
@@ -41,7 +42,7 @@ impl FileLockCoordinator {
         let mut state = self.state.lock();
         let _metadata = self.wait_metadata()?;
         let backends = Self::backend_sessions(&state)?;
-        let waits = self.observed_relation_waits(&state)?;
+        let waits = self.observed_waits(&state)?;
         let lock = self.lock_row_claim_table(&mut state.rows)?;
         let mut result = Vec::new();
         let mut relations = Vec::new();
@@ -73,15 +74,18 @@ impl FileLockCoordinator {
             })
             .map_err(|e| table_error("read heavyweight lock owners from", &e))?;
         drop(lock);
-        relations.extend(waits.into_iter().filter_map(|w| {
-            Some((
-                *backends.get(&w.owner)?,
-                w.generation,
-                w.mode,
-                false,
-                Some(w.started),
-            ))
-        }));
+        for wait in waits {
+            if let Some(&pid) = backends.get(&wait.owner) {
+                match wait.target {
+                    WaitTarget::Transaction(xid) => {
+                        result.push(ObservedLock::transaction_wait(pid, xid, wait.started));
+                    }
+                    WaitTarget::Relation { generation, mode } => {
+                        relations.push((pid, generation, mode, false, Some(wait.started)));
+                    }
+                }
+            }
+        }
         let mut targets = RelationTargets {
             connection: state.relation_identities.connection(),
             by_generation: HashMap::new(),

@@ -107,7 +107,13 @@ impl FileLockCoordinator {
         if active.is_some_and(|w| w.claim == claim && w.generation == generation) {
             return Ok(());
         }
-        let started = active.map_or_else(uqa_core::clock_timestamp_micros, |w| w.started);
+        let started = active
+            .filter(|w| {
+                w.claim.row == claim.row
+                    && w.claim.offset == claim.offset
+                    && w.generation == generation
+            })
+            .map_or_else(uqa_core::clock_timestamp_micros, |w| w.started);
         let already_waiting = active.is_some();
         let _metadata = self.wait_metadata()?;
         self.publish_pending_holders(&mut state);
@@ -221,19 +227,29 @@ impl FileLockCoordinator {
         Ok(waits)
     }
 
-    pub(super) fn observed_relation_waits(
+    pub(super) fn observed_waits(
         &self,
         state: &CoordinatorState,
-    ) -> Result<Vec<ObservedRelationWait>, String> {
+    ) -> Result<Vec<ObservedWait>, String> {
         let waits = self.live_waits(state, "SELECT * FROM lock_waits ORDER BY id", [])?;
         Ok(waits
             .into_iter()
             .filter_map(|wait| {
-                let (_, mode) = super::super::requested_relation(wait.claim.offset)?;
-                Some(ObservedRelationWait {
+                let target = if let Some(ClaimIdentity::Transaction(
+                    crate::row_locks::TransactionLockId::Assigned(xid),
+                )) = wait.claim.row
+                {
+                    WaitTarget::Transaction(xid)
+                } else {
+                    let (_, mode) = super::super::requested_relation(wait.claim.offset)?;
+                    WaitTarget::Relation {
+                        generation: wait.generation,
+                        mode,
+                    }
+                };
+                Some(ObservedWait {
                     owner: (wait.slot, wait.owner_generation, wait.session),
-                    generation: wait.generation,
-                    mode,
+                    target,
                     started: wait.started,
                 })
             })
@@ -270,10 +286,17 @@ impl FileLockCoordinator {
     }
 }
 
-pub(super) struct ObservedRelationWait {
+pub(super) enum WaitTarget {
+    Transaction(u32),
+    Relation {
+        generation: u64,
+        mode: crate::row_locks::RelationLockMode,
+    },
+}
+
+pub(super) struct ObservedWait {
     pub(super) owner: (u16, u32, u64),
-    pub(super) generation: u64,
-    pub(super) mode: crate::row_locks::RelationLockMode,
+    pub(super) target: WaitTarget,
     pub(super) started: i64,
 }
 

@@ -40,6 +40,7 @@ fn entry(identity: u64) -> Entry {
         key: Mode::Shared,
         row: Mode::Exclusive,
         fastpath: false,
+        members: RowMembers::default(),
     }
 }
 
@@ -94,7 +95,8 @@ fn an_entry_and_a_header_survive_their_encoding() {
         },
         key: Mode::None,
         row: Mode::Shared,
-        fastpath: false,
+        fastpath: true,
+        members: super::RowMembers([3, 65_535, 65_536, u32::MAX]),
     });
     assert_eq!(Slot::decode(&stored.encode()).unwrap(), stored);
     for mode in crate::row_locks::RelationLockMode::ALL {
@@ -123,8 +125,11 @@ fn an_entry_and_a_header_survive_their_encoding() {
         Slot::Empty
     );
     let mut without_mode = stored.encode();
-    without_mode[64] = 0;
+    without_mode[63] &= !0x0f;
     assert!(Slot::decode(&without_mode).is_err());
+    let mut invalid_flags = stored.encode();
+    invalid_flags[63] |= 0x80;
+    assert!(Slot::decode(&invalid_flags).is_err());
 
     let header = Header {
         capacity_log2: 17,

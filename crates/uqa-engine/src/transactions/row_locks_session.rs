@@ -185,36 +185,36 @@ impl Engine {
             table: self.row_locks.table_key(&canonical),
             doc_id,
         };
+        let (mark, xid) = self
+            .session
+            .transactions
+            .lock()
+            .last()
+            .map_or((0, None), |frame| (frame.lock_mark, frame.active_xid()));
         let request = crate::row_locks::LockRequest {
             session_id: self.session_id,
             key,
             strength,
-            mark: self.current_lock_mark(),
+            mark,
             wait,
             cancel: &self.runtime.cancellation,
             relation: display_name,
         };
-        let outcome = self.row_locks.acquire_stored_row(&request, || {
-            Ok(self
-                .query_document_version(&canonical, doc_id)?
-                .and_then(|(relation, metadata)| {
-                    Some(uqa_execution::row_locks::TupleLockTag {
-                        relation,
-                        location: metadata.tuple_location()?,
-                    })
-                }))
-        })?;
-        if let crate::row_locks::LockAcquire::Granted {
-            acquisition: Some(acquisition),
-            ..
-        } = outcome
-        {
-            if let Err(error) = self.assign_tuple_xid_in_frame() {
-                self.row_locks.rollback_acquisition(acquisition);
-                return Err(error);
-            }
-        }
-        Ok(outcome)
+        self.row_locks.acquire_transaction_row(
+            &request,
+            xid,
+            || {
+                Ok(self.query_document_version(&canonical, doc_id)?.and_then(
+                    |(relation, metadata)| {
+                        Some(uqa_execution::row_locks::TupleLockTag {
+                            relation,
+                            location: metadata.tuple_location()?,
+                        })
+                    },
+                ))
+            },
+            || self.assign_tuple_xid_in_frame(),
+        )
     }
 
     /// Refresh a named parameter after obtaining its transaction-retained logical lock. Execution workers already belong to the parent command, so this adapter must not reenter its thread-owned statement gate.

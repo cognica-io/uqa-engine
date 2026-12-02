@@ -23,7 +23,15 @@ pub(super) fn attach(
             backend_number INTEGER PRIMARY KEY, pid INTEGER NOT NULL UNIQUE, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
             owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL,
             UNIQUE(native_pid, session)
-        )",
+        );
+        CREATE TABLE IF NOT EXISTS lock_subtransactions (
+            child INTEGER PRIMARY KEY, parent INTEGER NOT NULL, root INTEGER NOT NULL,
+            backend_number INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS lock_subtransactions_root ON lock_subtransactions(root);
+        CREATE INDEX IF NOT EXISTS lock_subtransactions_backend ON lock_subtransactions(backend_number);
+        CREATE TRIGGER IF NOT EXISTS retire_backend_subtransactions AFTER DELETE ON lock_backends
+        BEGIN DELETE FROM lock_subtransactions WHERE backend_number=OLD.backend_number; END",
         )
         .map_err(registry_error)?;
     // Both the native process ID and a liveness slot can be reused after a crash.
@@ -58,6 +66,56 @@ impl Backend {
 }
 
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn register_subtransaction(
+        &self,
+        session: u64,
+        child: u32,
+        parent: u32,
+        root: u32,
+    ) -> Result<(), String> {
+        let state = self.state.lock();
+        let count = state
+            .relation_identities
+            .connection()
+            .execute(
+                "INSERT INTO lock_subtransactions(child,parent,root,backend_number)
+             SELECT ?1,?2,?3,backend_number FROM lock_backends WHERE native_pid=?4 AND session=?5",
+                params![
+                    child,
+                    parent,
+                    root,
+                    std::process::id(),
+                    session.cast_signed()
+                ],
+            )
+            .map_err(registry_error)?;
+        if count != 1 {
+            return Err("subtransaction backend is no longer registered".into());
+        }
+        Ok(())
+    }
+
+    pub(in crate::row_locks) fn retire_subtransactions(&self, root: u32) {
+        // Backend retirement also deletes its ancestry if this cleanup is interrupted.
+        let state = self.state.lock();
+        let _ = state
+            .relation_identities
+            .connection()
+            .execute("DELETE FROM lock_subtransactions WHERE root=?1", [root]);
+    }
+
+    pub(super) fn subtransaction_parent(
+        state: &CoordinatorState,
+        child: u32,
+    ) -> Result<Option<u32>, String> {
+        state
+            .relation_identities
+            .connection()
+            .prepare_cached("SELECT parent FROM lock_subtransactions WHERE child=?1")
+            .and_then(|mut query| query.query_row([child], |row| row.get(0)).optional())
+            .map_err(registry_error)
+    }
+
     pub(in crate::row_locks) fn register_backend(
         &self,
         session: u64,
