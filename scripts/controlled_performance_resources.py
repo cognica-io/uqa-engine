@@ -38,6 +38,17 @@ def verify_workqueues():
         raise QualificationError('unbound kernel work can enter the measurement CPU set')
 
 
+def _process_image_identity(stat) -> tuple[str, int, int] | None:
+    # Linux publishes the ELF text bounds after loading the executable. A task
+    # entering exec or releasing its address space can already have a proc entry.
+    stat.seek(0)
+    fields = stat.read().rsplit(')', 1)[1].split()
+    start_code, end_code = int(fields[23]), int(fields[24])
+    if not start_code or not end_code:
+        return None
+    return fields[19], start_code, end_code
+
+
 def snapshot() -> dict:
     return {
         'monotonic_seconds': time.monotonic(),
@@ -107,19 +118,31 @@ class MeasurementResources:
             return
         path = PROC / process
         try:
-            if (path / 'exe').resolve(strict=True) != self.executable:
-                return  # systemd/setarch can precede exec in the same cgroup.
-            fields = (path / 'stat').read_text().rsplit(')', 1)[1].split()
-            personality = int((path / 'personality').read_text().strip(), 16)
+            executable = path / 'exe'
+            # An open proc stat file belongs to this task even if its numeric PID is reused.
+            with (path / 'stat').open() as stat:
+                if executable.resolve(strict=True) != self.executable:
+                    return  # systemd/setarch can precede exec in the same cgroup.
+                image = _process_image_identity(stat)
+                if image is None:
+                    return
+                start_time, start_code, end_code = image
+                identity = f'{process}/{start_time}'
+                personality = int((path / 'personality').read_text().strip(), 16)
+                mappings = None
+                if identity not in self.layouts:
+                    with (path / 'maps').open() as stream:
+                        mappings = stream.read(256 * 1024 + 1)
+                if _process_image_identity(stat) != image or executable.resolve(strict=True) != self.executable:
+                    return
+            if end_code <= start_code:
+                raise QualificationError('workload executable text bounds are unavailable')
             if not personality & ADDR_NO_RANDOMIZE:
                 raise QualificationError('workload address randomization is enabled')
-            identity = f'{process}/{fields[19]}'
-            if identity in self.layouts:
+            if mappings is None:
                 return
             if len(self.layouts) >= 4096:
                 raise QualificationError('workload layout inventory exceeded its bound')
-            with (path / 'maps').open() as stream:
-                mappings = stream.read(256 * 1024 + 1)
             if len(mappings) > 256 * 1024:
                 raise QualificationError('workload memory-map evidence exceeded its bound')
             binary = [line for line in mappings.splitlines()
