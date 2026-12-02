@@ -121,6 +121,27 @@ class ResourceEvidenceTest(unittest.TestCase):
                         monitor.sample_layout('100')
                     self.assertFalse(monitor.layouts)
 
+    def test_reexec_at_the_same_address_does_not_attribute_the_old_maps_to_the_new_image(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
+            root = Path(temporary)
+            executable, process = self.layout_fixture(root)
+            open_path = Path.open
+            for retired in ('', '3000-4000 rw-p 0000 00:00 0 [heap]\n'):
+                with self.subTest(retired=retired), patch.object(resources, 'PROC', process.parent):
+                    monitor = resources.MeasurementResources(root, root / 'result.json', '8', executable=executable)
+                    previous = [retired]
+
+                    def read_open_maps(path, *args, **kwargs):
+                        if path == process / 'maps' and previous:
+                            return io.StringIO(previous.pop())
+                        return open_path(path, *args, **kwargs)
+
+                    with patch.object(Path, 'open', read_open_maps):
+                        monitor.sample_layout('100')
+                        self.assertFalse(monitor.layouts)
+                        monitor.sample_layout('100')
+                    self.assertEqual(set(monitor.layouts), {'100/123'})
+
     def test_task_counters_cannot_replace_missing_layout_evidence(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(resources, 'snapshot', return_value={}):
             root = Path(temporary)

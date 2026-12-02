@@ -22,6 +22,7 @@ WORKQUEUE_MASK = Path('/sys/devices/virtual/workqueue/cpumask')
 ADMIN_MASK = 0xff
 PROC = Path('/proc')
 ADDR_NO_RANDOMIZE = 0x40000
+MAX_MAP_BYTES = 256 * 1024
 
 
 def workqueue_mask() -> int:
@@ -47,6 +48,15 @@ def _process_image_identity(stat) -> tuple[str, int, int] | None:
     if not start_code or not end_code:
         return None
     return fields[19], start_code, end_code
+
+
+def _read_executable_mappings(path, executable):
+    with path.open() as stream:
+        mappings = stream.read(MAX_MAP_BYTES + 1)
+    if len(mappings) > MAX_MAP_BYTES:
+        return mappings, []
+    binary = [line for line in mappings.splitlines() if line.endswith(' ' + str(executable))]
+    return mappings, binary if any('r-x' in line.split()[1] for line in binary) else []
 
 
 def snapshot() -> dict:
@@ -131,8 +141,14 @@ class MeasurementResources:
                 personality = int((path / 'personality').read_text().strip(), 16)
                 mappings = None
                 if identity not in self.layouts:
-                    with (path / 'maps').open() as stream:
-                        mappings = stream.read(256 * 1024 + 1)
+                    maps_path = path / 'maps'
+                    mappings, binary = _read_executable_mappings(maps_path, self.executable)
+                    if len(mappings) <= MAX_MAP_BYTES and not binary:
+                        # An open maps file follows the old address space across exec,
+                        # even when the replacement loads the same ELF at the same address.
+                        mappings, current_binary = _read_executable_mappings(maps_path, self.executable)
+                        if current_binary:
+                            return
                 if _process_image_identity(stat) != image or executable.resolve(strict=True) != self.executable:
                     return
             if end_code <= start_code:
@@ -143,11 +159,9 @@ class MeasurementResources:
                 return
             if len(self.layouts) >= 4096:
                 raise QualificationError('workload layout inventory exceeded its bound')
-            if len(mappings) > 256 * 1024:
+            if len(mappings) > MAX_MAP_BYTES:
                 raise QualificationError('workload memory-map evidence exceeded its bound')
-            binary = [line for line in mappings.splitlines()
-                      if line.endswith(' ' + str(self.executable))]
-            if not any('r-x' in line.split()[1] for line in binary):
+            if not binary:
                 raise QualificationError('workload executable mapping evidence is missing')
             self.layouts[identity] = {
                 'personality': f'{personality:08x}', 'executable_mappings': binary,
