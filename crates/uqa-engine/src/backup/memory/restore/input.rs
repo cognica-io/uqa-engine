@@ -14,7 +14,7 @@ use crate::{state::StorageContext, TableState};
 use std::{io::Read, sync::Arc};
 use uqa_analysis::AnalyzerResources;
 use uqa_core::{
-    image_io::{ImageDecodeWindow, ImageDecoder},
+    image_io::{ImageDecodeWindow, ImageDecoder, ImageFieldLayout},
     memory::{Budgeted, ProductionControl},
     RelationIdentity, RelationName, RelationReference,
 };
@@ -60,6 +60,7 @@ pub(super) struct TableInput {
 impl TableInput {
     pub(super) fn start(
         address: &DecodedMemoryImageAddress,
+        layout: ImageFieldLayout,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         let DecodedMemoryImageAddress::Table {
@@ -87,7 +88,7 @@ impl TableInput {
         Ok(Self {
             stage: Stage::Header {
                 name,
-                input: header::input(*object, *generation, control)?,
+                input: header::input(*object, *generation, layout, control)?,
             },
         })
     }

@@ -217,3 +217,52 @@ fn index_population_survives_a_native_image_without_marking_columns_analyzed() {
     assert_eq!(restored.relation_rows(), Some(23));
     assert!(restored.missing(true));
 }
+
+#[test]
+fn positional_maintenance_restores_both_versions_and_checks_optional_field_padding() {
+    let mut expected = b"UQASMT01".to_vec();
+    expected.extend(1u64.to_le_bytes());
+    expected.push(1);
+    expected.extend([7; 16]);
+    for value in [8u64, 9, 10] {
+        expected.extend(value.to_le_bytes());
+    }
+    expected.push(1);
+    expected.extend(11u64.to_le_bytes());
+    expected.extend(12u32.to_le_bytes());
+    for value in [13u64, 14] {
+        expected.push(1);
+        expected.extend(value.to_le_bytes());
+    }
+    let memory = MemoryBudget::new(1 << 16);
+    let token = CancellationToken::new();
+    let decode = |mut bytes: &[u8]| {
+        StatisticsMaintenance::image_input_with_layout(
+            &memory,
+            &token,
+            ImageFieldLayout::Positional,
+        )?
+        .read(&mut bytes)
+    };
+    assert_eq!(decode(&expected).unwrap(), fixture());
+    expected[8] = 2;
+    expected.extend(19_u64.to_le_bytes());
+    assert_eq!(
+        decode(&expected).unwrap(),
+        StatisticsMaintenance {
+            relation_rows: Some(19),
+            ..fixture()
+        }
+    );
+    for end in 0..expected.len() {
+        assert!(decode(&expected[..end]).is_err());
+    }
+    for offset in [16, 57, 70, 79] {
+        let mut invalid = expected.clone();
+        invalid[offset] = 0;
+        assert!(decode(&invalid).is_err());
+    }
+    expected.push(0);
+    assert!(decode(&expected).is_err());
+    assert_eq!(memory.used(), 0);
+}

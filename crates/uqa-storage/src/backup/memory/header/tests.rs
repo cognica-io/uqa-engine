@@ -152,3 +152,33 @@ fn memory_header_read_image_enforces_max_header_bytes_without_truncating() {
     assert!(MemoryImageHeader::read_image(&mut exact_plus_trailing.as_slice(), &control).is_err());
     assert_eq!(control.memory().used(), 0);
 }
+
+#[test]
+fn positional_header_preserves_allocator_presence_and_rejects_malformed_images() {
+    let control = StorageReadControl::with_limit(4096);
+    let mut bytes = [0_u8; 33];
+    bytes[..8].copy_from_slice(b"UQAMEM02");
+    bytes[8..24].fill(17);
+    for position in [None, Some(0_u64), Some(u64::MAX)] {
+        bytes[24] = u8::from(position.is_some());
+        bytes[25..].copy_from_slice(&position.unwrap_or_default().to_le_bytes());
+        let (header, layout) =
+            MemoryImageHeader::read_layout(&mut bytes.as_slice(), &control).unwrap();
+        assert_eq!(layout, ImageFieldLayout::Positional);
+        assert_eq!(header.source.as_bytes(), [17; 16]);
+        assert_eq!(header.catalog_oid_position, position);
+    }
+    for end in 0..bytes.len() {
+        assert!(MemoryImageHeader::read_image(&mut &bytes[..end], &control).is_err());
+    }
+    let mut trailing = bytes.to_vec();
+    trailing.push(0);
+    assert!(MemoryImageHeader::read_image(&mut trailing.as_slice(), &control).is_err());
+    for flag in [0, 2] {
+        bytes[24] = flag;
+        assert!(MemoryImageHeader::read_image(&mut bytes.as_slice(), &control).is_err());
+    }
+    bytes[24] = 1;
+    bytes[8..24].fill(0);
+    assert!(MemoryImageHeader::read_image(&mut bytes.as_slice(), &control).is_err());
+}

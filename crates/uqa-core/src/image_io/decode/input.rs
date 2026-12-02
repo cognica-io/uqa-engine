@@ -159,6 +159,41 @@ impl AsyncImageInput<'_> {
         Ok(Budgeted::new(bytes, memory))
     }
 
+    /// Read an exact zero-or-one presence flag.
+    pub async fn flag(&mut self) -> ImageIoResult<bool> {
+        match self.array::<1>().await?[0] {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(invalid()),
+        }
+    }
+
+    /// Read an inline optional field whose absent value must contain only zeroes.
+    pub async fn padded_optional<const N: usize>(&mut self) -> ImageIoResult<Option<[u8; N]>> {
+        let present = self.flag().await?;
+        let value = self.array().await?;
+        if !present && value != [0; N] {
+            return Err(invalid());
+        }
+        Ok(present.then_some(value))
+    }
+
+    /// Read a counted list, retaining the allocation for each string and the list itself.
+    pub async fn text_list(&mut self) -> ImageIoResult<Budgeted<Vec<String>>> {
+        let count = self.count().await?;
+        let mut list = BudgetedVec::new(self.memory);
+        list.reserve(count)?;
+        let mut memory = self.memory.empty_reservation();
+        for _ in 0..count {
+            let (item, reservation) = self.text().await?.into_parts();
+            memory.absorb(reservation);
+            list.push(item)?;
+        }
+        let (items, list_memory) = list.into_parts();
+        memory.absorb(list_memory);
+        Ok(Budgeted::new(items, memory))
+    }
+
     pub async fn text(&mut self) -> ImageIoResult<Budgeted<String>> {
         self.text_with_limit(usize::MAX).await
     }

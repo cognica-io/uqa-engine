@@ -27,8 +27,12 @@ fn before_preparation(
     destination: &input::TableDestination<'_>,
     control: &StorageReadControl,
 ) -> input::TableInput {
-    let mut table =
-        input::TableInput::start(&address(&units[0], control).unwrap(), control).unwrap();
+    let mut table = input::TableInput::start(
+        &address(&units[0], control).unwrap(),
+        uqa_core::image_io::ImageFieldLayout::Tagged,
+        control,
+    )
+    .unwrap();
     for (slot, unit) in units.iter().take(10).enumerate() {
         let mut reader = OneEof {
             bytes: &unit.bytes,

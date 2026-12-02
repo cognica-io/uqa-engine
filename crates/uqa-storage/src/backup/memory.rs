@@ -20,8 +20,9 @@ pub use header::MemoryImageHeader;
 pub use import::{MemoryImageImportReader, MemoryImageImportUnit};
 pub use table::{
     memory_table_metadata_input, memory_table_metadata_reader, read_memory_table_metadata,
-    read_memory_table_metadata_from, DecodedMemoryTableMetadata, MemoryRelationIdentities,
-    MemoryTableMetadata, MemoryTableProperties, MemoryTableStatistics,
+    read_memory_table_metadata_from, read_memory_table_metadata_with_layout,
+    DecodedMemoryTableMetadata, MemoryRelationIdentities, MemoryTableMetadata,
+    MemoryTableProperties, MemoryTableStatistics,
 };
 
 /// Catalog component slots emitted by the current engine.
