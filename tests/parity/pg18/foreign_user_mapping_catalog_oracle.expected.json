@@ -2009,6 +2009,1006 @@
       ],
       "notices": [],
       "id": "owned_drop_wrapper"
+    },
+    {
+      "sql": "CREATE ROLE mapping_acl_first",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_role_first"
+    },
+    {
+      "sql": "CREATE ROLE mapping_acl_second",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_role_second"
+    },
+    {
+      "sql": "CREATE ROLE mapping_acl_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_role_reader"
+    },
+    {
+      "sql": "CREATE ROLE mapping_acl_unused",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_role_unused"
+    },
+    {
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_acl_wrapper",
+      "command_tags": [
+        "CREATE FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper"
+    },
+    {
+      "sql": "CREATE SERVER mapping_acl_server FOREIGN DATA WRAPPER mapping_acl_wrapper",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_unused",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_as_unused"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign server mapping_acl_server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_server_no_access_public"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_owner"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_server_owner_public"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_reader_usage"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_as_reader"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"mapping_acl_server\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "acl_server_reader_public"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_reset_reader"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_first_option"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_first",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_as_first"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_second_option"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_second",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_as_second"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options cannot be granted back to your own grantor",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_server_dependent_option"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_dependent_usage"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_reset_second"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_independent_path"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_second",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_second_independent"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_independent_option"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_server_reset_independent"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_unused",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_as_unused"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign-data wrapper mapping_acl_wrapper",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_wrapper_no_access_public"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_owner"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_wrapper_owner_public"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_reader_usage"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_as_reader"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"mapping_acl_wrapper\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "acl_wrapper_reader_public"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_reset_reader"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_first_option"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_first",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_as_first"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_second_option"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_second",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_as_second"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options cannot be granted back to your own grantor",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_wrapper_dependent_option"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_dependent_usage"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_reset_second"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_independent_path"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_second",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_second_independent"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_independent_option"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_wrapper_reset_independent"
+    },
+    {
+      "sql": "DROP SERVER mapping_acl_server",
+      "command_tags": [
+        "DROP SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_drop_server"
+    },
+    {
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_acl_wrapper",
+      "command_tags": [
+        "DROP FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_drop_wrapper"
+    },
+    {
+      "sql": "DROP ROLE mapping_acl_first, mapping_acl_second, mapping_acl_reader, mapping_acl_unused",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_drop_roles"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_begin"
+    },
+    {
+      "sql": "CREATE ROLE mapping_retired_role",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_role"
+    },
+    {
+      "sql": "CREATE FUNCTION mapping_retire_server(text[],oid) RETURNS integer LANGUAGE plpgsql AS $$ BEGIN IF $2 = 1418 THEN EXECUTE 'DROP SERVER mapping_retired_server'; END IF; RETURN 1; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_function"
+    },
+    {
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_retired_wrapper VALIDATOR mapping_retire_server",
+      "command_tags": [
+        "CREATE FOREIGN DATA WRAPPER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_wrapper"
+    },
+    {
+      "sql": "CREATE SERVER mapping_retired_server FOREIGN DATA WRAPPER mapping_retired_wrapper",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_server"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR mapping_retired_role SERVER mapping_retired_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_mapping"
+    },
+    {
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mappings"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retired_base"
+    },
+    {
+      "sql": "SELECT count(*) AS visible FROM pg_user_mappings WHERE usename='mapping_retired_role'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "visible"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retired_view"
+    },
+    {
+      "sql": "SELECT count(*) AS server_edges FROM pg_user_mapping m JOIN pg_depend d ON d.objid=m.oid AND d.refobjid=m.umserver WHERE d.classid=1418 AND d.refclassid=1417 AND d.deptype='n' AND m.umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "server_edges"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retired_edge"
+    },
+    {
+      "sql": "DO $$ BEGIN PERFORM pg_describe_object(1418,oid,0) FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role'); EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "XX000: cache lookup failed for foreign server <oid>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "retired_description"
+    },
+    {
+      "sql": "DO $$ BEGIN EXECUTE 'DROP ROLE mapping_retired_role'; EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "XX000: cache lookup failed for foreign server <oid>",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "retired_drop_role"
+    },
+    {
+      "sql": "SELECT count(*) AS retained FROM pg_roles WHERE rolname='mapping_retired_role'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "retained"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "retired_role_retained"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "retired_rollback"
     }
   ]
 }

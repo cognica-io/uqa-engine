@@ -28,11 +28,6 @@ use uqa_sql::{
     SQLError, SQLNotice,
 };
 
-struct ForeignAclChange {
-    targets: Vec<ForeignTarget>,
-    notices: Vec<SQLNotice>,
-}
-
 impl ForeignCreationContext<'_> {
     pub fn grant_foreign_usage(&self, statement: &GrantForeignUsageStmt) -> Result<(), SQLError> {
         self.namespace
@@ -62,6 +57,7 @@ impl ForeignCreationContext<'_> {
             guard.retain();
         }
         let mut command_roles = AclCommandRoles::default();
+        let mut notices = Vec::new();
         let candidate = prepare_role_dependencies(
             &RoleLockContext {
                 roles: self.creation.roles,
@@ -72,13 +68,16 @@ impl ForeignCreationContext<'_> {
                     .runtime
                     .fence_catalog_writer_and_refresh_snapshot()
             },
-            || self.foreign_acl_candidate(statement, &mut command_roles),
-        )?;
-        for target in candidate.value.targets {
-            target.publish(self.registry, self.catalog, self.changes)?;
-        }
-        for notice in candidate.value.notices {
+            || {
+                notices.clear();
+                self.foreign_acl_candidate(statement, &mut command_roles, &mut notices)
+            },
+        );
+        for notice in notices {
             self.notices.push(notice);
+        }
+        for target in candidate?.value {
+            target.publish(self.registry, self.catalog, self.changes)?;
         }
         Ok(())
     }
@@ -95,7 +94,8 @@ impl ForeignCreationContext<'_> {
         &'a self,
         statement: &GrantForeignUsageStmt,
         command: &mut AclCommandRoles,
-    ) -> Result<RoleDependencyCandidate<'a, ForeignAclChange>, SQLError> {
+        notices: &mut Vec<SQLNotice>,
+    ) -> Result<RoleDependencyCandidate<'a, Vec<ForeignTarget>>, SQLError> {
         let roles = self.creation.roles.role_definitions();
         let subjects = command.resolve_validated(
             self.creation.names,
@@ -122,12 +122,6 @@ impl ForeignCreationContext<'_> {
             &statement.privileges,
             kind,
         )?;
-        if statement.is_grant && statement.grant_option && grantees.iter().any(Option::is_none) {
-            return Err(SQLError::Routine {
-                sqlstate: "0LP01".into(),
-                message: "grant options can only be granted to roles".into(),
-            });
-        }
         let memberships = self.creation.roles.role_memberships();
         let grant = UsageGrantRoles {
             roles: &roles,
@@ -136,7 +130,6 @@ impl ForeignCreationContext<'_> {
             grantees: &grantees,
         };
         let mut targets: Vec<ForeignTarget> = Vec::new();
-        let mut notices = Vec::new();
         let mut dependencies = BTreeSet::new();
         for name in &statement.names {
             let stored = self.foreign_grant_target(statement.kind, name)?;
@@ -145,15 +138,14 @@ impl ForeignCreationContext<'_> {
                 .position(|entry| entry.address() == stored.address())
                 .map_or(stored, |index| targets.remove(index));
             let (owner, before) = object.usage_acl();
-            let (acl, notice) = UsagePrivilegeObject {
+            let acl = UsagePrivilegeObject {
                 owner,
                 acl: before.as_deref(),
                 default: ObjectAclDefault::OwnerOnly,
                 kind,
                 name,
             }
-            .change(statement, usage, &grant)?;
-            notices.extend(notice);
+            .change(statement, usage, &grant, notices)?;
             object_acl::added_acl_roles(
                 (owner, before.as_deref()),
                 (owner, Some(&acl)),
@@ -165,7 +157,7 @@ impl ForeignCreationContext<'_> {
             targets.push(object);
         }
         Ok(RoleDependencyCandidate {
-            value: ForeignAclChange { targets, notices },
+            value: targets,
             roles,
             memberships,
             dependencies,

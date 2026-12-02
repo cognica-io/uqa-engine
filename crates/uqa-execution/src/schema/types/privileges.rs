@@ -51,34 +51,40 @@ pub fn grant_type(
         targets.push(lock_and_resolve(context, name)?);
     }
     let mut command_roles = AclCommandRoles::default();
-    let RoleDependencyCandidate {
-        roles,
-        memberships,
-        value: TypePrivilegeCandidate { changes, notices },
-        ..
-    } = prepare_role_dependencies(
+    let mut notices = Vec::new();
+    let candidate = prepare_role_dependencies(
         &RoleLockContext {
             roles: context.creation.roles,
             session: context.identities.locks,
         },
         || context.writer.prepare_writer(),
-        || prepare(context, statement, &targets, &mut command_roles),
-    )?;
+        || {
+            notices.clear();
+            prepare(
+                context,
+                statement,
+                &targets,
+                &mut command_roles,
+                &mut notices,
+            )
+        },
+    );
+    for notice in notices {
+        context.notices.notice(notice);
+    }
+    let RoleDependencyCandidate {
+        roles,
+        memberships,
+        value: changes,
+        ..
+    } = candidate?;
     for object in changes {
         publish(context, object)?;
     }
     drop(memberships);
     drop(roles);
-    for notice in notices {
-        context.notices.notice(notice);
-    }
     context.changes.catalog_registry_changed();
     Ok(())
-}
-
-struct TypePrivilegeCandidate {
-    changes: Vec<TypeObject>,
-    notices: Vec<uqa_sql::SQLNotice>,
 }
 
 fn prepare<'a>(
@@ -86,7 +92,8 @@ fn prepare<'a>(
     statement: &GrantTypeStmt,
     targets: &[ResolvedTypeObject],
     command_roles: &mut AclCommandRoles,
-) -> Result<RoleDependencyCandidate<'a, TypePrivilegeCandidate>, SQLError> {
+    notices: &mut Vec<uqa_sql::SQLNotice>,
+) -> Result<RoleDependencyCandidate<'a, Vec<TypeObject>>, SQLError> {
     let roles = context.creation.roles.role_definitions();
     let ResolvedAclRoles {
         grantees,
@@ -112,16 +119,9 @@ fn prepare<'a>(
     let grantees = object_acl::bind_grantees(&grantees, &roles)?;
     let memberships = context.creation.roles.role_memberships();
     let mut changes: Vec<TypeObject> = Vec::new();
-    let mut notices = Vec::new();
     let mut dependencies = BTreeSet::new();
     for target in targets {
         target.require_grant_target(&context.binding, statement.kind)?;
-        if statement.is_grant && statement.grant_option && grantees.iter().any(Option::is_none) {
-            return Err(SQLError::Routine {
-                sqlstate: "0LP01".into(),
-                message: "grant options can only be granted to roles".into(),
-            });
-        }
         // A type listed twice sees its earlier change.
         let object = match changes.iter().find(|object| object.oid() == target.oid()) {
             Some(object) => object.clone(),
@@ -133,7 +133,7 @@ fn prepare<'a>(
         let owner = object.owner();
         let before = object.usage_acl().map(<[ObjectAclEntry]>::to_vec);
         let local_name = object.identity().name.clone();
-        let (acl, notice) = object_acl::UsagePrivilegeObject {
+        let acl = object_acl::UsagePrivilegeObject {
             owner,
             acl: before.as_deref(),
             default: object_acl::ObjectAclDefault::PublicAndOwner,
@@ -149,8 +149,8 @@ fn prepare<'a>(
                 current: &current_user,
                 grantees: &grantees,
             },
+            notices,
         )?;
-        notices.extend(notice);
         let acl = Some(acl);
         object_acl::added_acl_roles(
             (owner, before.as_deref()),
@@ -166,7 +166,7 @@ fn prepare<'a>(
         }
     }
     Ok(RoleDependencyCandidate {
-        value: TypePrivilegeCandidate { changes, notices },
+        value: changes,
         memberships,
         roles,
         dependencies,

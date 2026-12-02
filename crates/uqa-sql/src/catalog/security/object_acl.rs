@@ -105,7 +105,8 @@ impl UsagePrivilegeObject<'_> {
         statement: &crate::ast::GrantTypeStmt<K>,
         usage: bool,
         subjects: &UsageGrantRoles<'_>,
-    ) -> Result<(Vec<ObjectAclEntry>, Option<crate::SQLNotice>), SQLError> {
+        notices: &mut Vec<crate::SQLNotice>,
+    ) -> Result<Vec<ObjectAclEntry>, SQLError> {
         let owner = self.owner;
         let grantor = select_grantor(
             owner,
@@ -113,28 +114,13 @@ impl UsagePrivilegeObject<'_> {
             subjects.current,
             subjects.roles,
             subjects.memberships,
-        );
+        )
+        .filter(|_| usage);
         let mut next = Some(
             self.acl
                 .map_or_else(|| self.default.entries(owner), <[_]>::to_vec),
         );
-        let mut notice = None;
-        if let Some(grantor) = grantor.filter(|_| usage) {
-            for grantee in subjects.grantees {
-                if statement.is_grant {
-                    grant(owner, &mut next, *grantee, grantor, statement.grant_option);
-                } else {
-                    revoke(
-                        owner,
-                        &mut next,
-                        *grantee,
-                        grantor,
-                        statement.grant_option_only,
-                        statement.revoke_behavior == crate::ast::TypeRevokeBehavior::Cascade,
-                    )?;
-                }
-            }
-        } else {
+        if grantor.is_none() {
             if !self.default.allowed(
                 &owner,
                 self.acl,
@@ -150,9 +136,47 @@ impl UsagePrivilegeObject<'_> {
                     message: format!("permission denied for {} {}", self.kind, self.name),
                 });
             }
-            notice = Some(acl_warning(statement.is_grant, self.name));
+            notices.push(acl_warning(statement.is_grant, self.name));
         }
-        Ok((next.expect("GRANT and REVOKE materialize the ACL"), notice))
+        for &grantee in subjects.grantees {
+            if statement.is_grant && statement.grant_option {
+                let recipient = grantee
+                    .ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
+                if let Some(grantor) = grantor.filter(|role| *role != owner) {
+                    let independent =
+                        grant_option_roles_except(owner, next.as_deref(), Some(recipient));
+                    if !independent.iter().any(|role| {
+                        role_inherits(subjects.roles, subjects.memberships, &grantor, role)
+                    }) {
+                        return Err(invalid_grant(
+                            "grant options cannot be granted back to your own grantor",
+                        ));
+                    }
+                }
+            }
+            if let Some(grantor) = grantor {
+                if statement.is_grant {
+                    grant(owner, &mut next, grantee, grantor, statement.grant_option);
+                } else {
+                    revoke(
+                        owner,
+                        &mut next,
+                        grantee,
+                        grantor,
+                        statement.grant_option_only,
+                        statement.revoke_behavior == crate::ast::TypeRevokeBehavior::Cascade,
+                    )?;
+                }
+            }
+        }
+        Ok(next.expect("GRANT and REVOKE materialize the ACL"))
+    }
+}
+
+fn invalid_grant(message: &str) -> SQLError {
+    SQLError::Routine {
+        sqlstate: "0LP01".into(),
+        message: message.into(),
     }
 }
 
@@ -183,9 +207,19 @@ pub fn grant_option_roles(
     owner: RoleIdentity,
     acl: Option<&[ObjectAclEntry]>,
 ) -> BTreeSet<RoleIdentity> {
+    grant_option_roles_except(owner, acl, None)
+}
+
+/// Excluding incoming grants to the recipient leaves the independently supported grant paths.
+fn grant_option_roles_except(
+    owner: RoleIdentity,
+    acl: Option<&[ObjectAclEntry]>,
+    excluded: Option<RoleIdentity>,
+) -> BTreeSet<RoleIdentity> {
     let mut reachable = BTreeSet::from([owner]);
     crate::catalog::work::inline(validation::extend_from(
         acl,
+        excluded,
         &mut reachable,
         &uqa_core::memory::ProductionControl::uncontrolled(),
         &mut (),

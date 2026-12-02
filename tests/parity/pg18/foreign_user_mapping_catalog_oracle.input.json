@@ -363,6 +363,246 @@
     {
       "id": "owned_drop_wrapper",
       "sql": "DROP FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "acl_role_first",
+      "sql": "CREATE ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_role_second",
+      "sql": "CREATE ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_role_reader",
+      "sql": "CREATE ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_role_unused",
+      "sql": "CREATE ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "acl_server",
+      "sql": "CREATE SERVER mapping_acl_server FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "acl_server_as_unused",
+      "sql": "SET ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_server_no_access_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_owner_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reader_usage",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader"
+    },
+    {
+      "id": "acl_server_as_reader",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_server_reader_public",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_first_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_as_first",
+      "sql": "SET ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_server_second_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_as_second",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_server_dependent_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_dependent_usage",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first"
+    },
+    {
+      "id": "acl_server_reset_second",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_server_independent_path",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_second_independent",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_server_independent_option",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_server_reset_independent",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_as_unused",
+      "sql": "SET ROLE mapping_acl_unused"
+    },
+    {
+      "id": "acl_wrapper_no_access_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_owner_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reader_usage",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader"
+    },
+    {
+      "id": "acl_wrapper_as_reader",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "acl_wrapper_reader_public",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reset_reader",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_first_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_as_first",
+      "sql": "SET ROLE mapping_acl_first"
+    },
+    {
+      "id": "acl_wrapper_second_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_as_second",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_wrapper_dependent_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_dependent_usage",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first"
+    },
+    {
+      "id": "acl_wrapper_reset_second",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_wrapper_independent_path",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_second WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_second_independent",
+      "sql": "SET ROLE mapping_acl_second"
+    },
+    {
+      "id": "acl_wrapper_independent_option",
+      "sql": "GRANT USAGE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_first WITH GRANT OPTION"
+    },
+    {
+      "id": "acl_wrapper_reset_independent",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "acl_drop_server",
+      "sql": "DROP SERVER mapping_acl_server"
+    },
+    {
+      "id": "acl_drop_wrapper",
+      "sql": "DROP FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "acl_drop_roles",
+      "sql": "DROP ROLE mapping_acl_first, mapping_acl_second, mapping_acl_reader, mapping_acl_unused"
+    },
+    {
+      "id": "retired_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "retired_role",
+      "sql": "CREATE ROLE mapping_retired_role"
+    },
+    {
+      "id": "retired_function",
+      "sql": "CREATE FUNCTION mapping_retire_server(text[],oid) RETURNS integer LANGUAGE plpgsql AS $$ BEGIN IF $2 = 1418 THEN EXECUTE 'DROP SERVER mapping_retired_server'; END IF; RETURN 1; END $$"
+    },
+    {
+      "id": "retired_wrapper",
+      "sql": "CREATE FOREIGN DATA WRAPPER mapping_retired_wrapper VALIDATOR mapping_retire_server"
+    },
+    {
+      "id": "retired_server",
+      "sql": "CREATE SERVER mapping_retired_server FOREIGN DATA WRAPPER mapping_retired_wrapper"
+    },
+    {
+      "id": "retired_mapping",
+      "sql": "CREATE USER MAPPING FOR mapping_retired_role SERVER mapping_retired_server"
+    },
+    {
+      "id": "retired_base",
+      "sql": "SELECT count(*) AS mappings FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')"
+    },
+    {
+      "id": "retired_view",
+      "sql": "SELECT count(*) AS visible FROM pg_user_mappings WHERE usename='mapping_retired_role'"
+    },
+    {
+      "id": "retired_edge",
+      "sql": "SELECT count(*) AS server_edges FROM pg_user_mapping m JOIN pg_depend d ON d.objid=m.oid AND d.refobjid=m.umserver WHERE d.classid=1418 AND d.refclassid=1417 AND d.deptype='n' AND m.umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role')"
+    },
+    {
+      "id": "retired_description",
+      "sql": "DO $$ BEGIN PERFORM pg_describe_object(1418,oid,0) FROM pg_user_mapping WHERE umuser=(SELECT oid FROM pg_roles WHERE rolname='mapping_retired_role'); EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$"
+    },
+    {
+      "id": "retired_drop_role",
+      "sql": "DO $$ BEGIN EXECUTE 'DROP ROLE mapping_retired_role'; EXCEPTION WHEN OTHERS THEN RAISE NOTICE '%: %', SQLSTATE, regexp_replace(SQLERRM,'[0-9]+$','<oid>'); END $$"
+    },
+    {
+      "id": "retired_role_retained",
+      "sql": "SELECT count(*) AS retained FROM pg_roles WHERE rolname='mapping_retired_role'"
+    },
+    {
+      "id": "retired_rollback",
+      "sql": "ROLLBACK"
     }
   ]
 }
