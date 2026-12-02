@@ -35,7 +35,7 @@ COMMENT ON ROLE inventory_reader IS NULL;
 DROP ROLE inventory_reader;
 ```
 
-`pg_shdescription` contains the object OID, catalog OID and text for each shared description. `shobj_description(oid, catalog_name)` returns the text or SQL NULL. The bootstrap databases have initial descriptions, including entries for `template0` and `template1`. The `pg_tablespace` catalog exposes `pg_default` and `pg_global` and their owners, privileges and options.
+`pg_shdescription` contains the object OID, catalog OID and text for each shared description. `shobj_description(oid, catalog_name)` returns the description, or SQL NULL if either argument is NULL or no description exists. A lookup with two non-NULL arguments uses the caller's catalog privileges. If the caller lacks `SELECT` on the required `pg_shdescription` columns, the lookup raises `42501`. The bootstrap databases have initial descriptions, including entries for `template0` and `template1`. The `pg_tablespace` catalog exposes `pg_default` and `pg_global` and their owners, privileges and options.
 
 ## Security labels
 
