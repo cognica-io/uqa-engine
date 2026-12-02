@@ -6,7 +6,7 @@
 
 //! `PostgreSQL` 18 hash primitives (`common/hashfn.c`) shared by hash partitioning and SQL hash support functions.
 
-/// The 32-bit PostgreSQL hash of a byte string, also used for heavyweight lock tags.
+/// The 32-bit `PostgreSQL` hash of a byte string, also used for heavyweight lock tags.
 pub fn hash_bytes(bytes: &[u8]) -> u32 {
     hash_bytes_extended(bytes, 0) as u32
 }

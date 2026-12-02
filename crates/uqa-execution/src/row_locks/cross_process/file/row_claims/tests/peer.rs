@@ -222,7 +222,7 @@ fn foreign_strong_relation_transfers_its_tag_and_releases_its_partition_on_exit(
                 0,
                 &uqa_core::CancellationToken::new(),
             )
-            .unwrap()
+            .unwrap();
     };
     let fast = |oid, mode| {
         manager

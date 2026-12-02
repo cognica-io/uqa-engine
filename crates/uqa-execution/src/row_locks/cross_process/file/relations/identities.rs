@@ -55,7 +55,15 @@ pub(in crate::row_locks) struct RelationIdentityLease<'a> {
     retained: bool,
 }
 
-impl RelationIdentityLease<'_> {
+impl<'a> RelationIdentityLease<'a> {
+    pub(in crate::row_locks) fn begin_strong_request(
+        &self,
+        session: u64,
+        tag: Option<crate::row_locks::fastpath::FastPathTag>,
+    ) -> Result<super::StrongRelationRequest<'a>, SQLError> {
+        super::StrongRelationRequest::begin(self.coordinator, session, self.generation, tag)
+    }
+
     pub(in crate::row_locks) fn generation(&self) -> u64 {
         self.generation
     }

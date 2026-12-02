@@ -367,17 +367,11 @@ impl RowLockManager {
         let mut identity = coordinator
             .map(|coordinator| coordinator.pin_relation(&relation, request.cancel))
             .transpose()?;
-        let _strong = coordinator
-            .zip(identity.as_ref())
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        let _strong = identity
+            .as_ref()
             .filter(|_| request.mode > RelationLockMode::ShareUpdateExclusive)
-            .map(|(coordinator, lease)| {
-                super::cross_process::StrongRelationRequest::begin(
-                    coordinator,
-                    request.session_id,
-                    lease.generation(),
-                    path.local(),
-                )
-            })
+            .map(|lease| lease.begin_strong_request(request.session_id, path.local()))
             .transpose()?;
         let local_path = if coordinator.is_none() {
             path

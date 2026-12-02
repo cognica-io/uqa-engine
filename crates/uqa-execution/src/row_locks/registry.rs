@@ -145,7 +145,7 @@ impl RowLockManager {
         self.relation_key(LockRelationIdentity::Table(Arc::from(table)))
     }
 
-    /// The relation's heavyweight lock, also held when its pg_class address is first reserved.
+    /// The relation's heavyweight lock, also held when its `pg_class` address is first reserved.
     pub fn relation_oid_key(&self, oid: u32) -> u64 {
         self.shared_catalog_key(super::shared_objects::SharedCatalogLock::Object {
             class_id: uqa_sql::catalog::dependencies::RELATION_CLASS,
