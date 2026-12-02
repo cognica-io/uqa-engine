@@ -13,6 +13,7 @@ pub enum LockTarget {
     Relation(Arc<str>),
     RelationOid(u32),
     Tuple(super::TupleLockTag),
+    CatalogTuple { relation: u32, row: u64 },
     Index([u8; 16]),
     SharedObject { class: u32, oid: u32 },
     Transaction(TransactionLockId),
@@ -32,8 +33,13 @@ impl LockTarget {
         if let Ok(name) = std::str::from_utf8(bytes) {
             return Some(Self::Relation(Arc::from(name)));
         }
-        if let Some(tag) = super::TupleLockTag::decode(bytes) {
-            return Some(Self::Tuple(tag));
+        if let Some(target) = super::TupleWaitTarget::decode(bytes) {
+            return Some(match target {
+                super::TupleWaitTarget::Stored(tag) => Self::Tuple(tag),
+                super::TupleWaitTarget::Catalog { relation, row } => {
+                    Self::CatalogTuple { relation, row }
+                }
+            });
         }
         if let Some(id) = bytes.strip_prefix(b"\xffindex") {
             return Some(Self::Index(id.try_into().ok()?));

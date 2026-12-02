@@ -39,19 +39,23 @@ pub(super) fn observed_xid_wait<T>(
 
 #[rstest::rstest]
 #[case::namespace(
+    "pg_namespace",
     "GRANT USAGE ON SCHEMA app TO reader",
     "SELECT oid FROM pg_namespace WHERE nspname='app'"
 )]
 #[case::relation(
+    "pg_class",
     "GRANT SELECT ON app.items TO reader",
     "SELECT oid FROM pg_class WHERE oid='app.items'::regclass"
 )]
 #[case::attribute(
+    "pg_attribute",
     "GRANT SELECT(v) ON app.items TO reader",
     "SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attname='v'"
 )]
 fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+    #[case] catalog: &str,
     #[case] grant: &'static str,
     #[case] scan: &str,
     #[values(false, true)] scan_holds_row: bool,
@@ -114,12 +118,26 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
         crate::tests::waits::blocked_by(&observer, second_pid, first_pid, || second.is_finished());
     let blockers = |pid| observer.row_locks.blocking_pids(pid).unwrap();
     let active = (blockers(first_pid), blockers(second_pid));
+    let tuple_locks = format!(
+        "SELECT pid, granted, waitstart IS NOT NULL AS waiting FROM pg_locks
+         WHERE pid IN ({first_pid}, {second_pid}) AND locktype='tuple' AND mode='ExclusiveLock'
+         AND NOT fastpath AND relation='pg_catalog.{catalog}'::regclass ORDER BY granted DESC"
+    );
+    let observed = observer.sql(&tuple_locks, &[]);
     holder.sql("ROLLBACK", &[]).unwrap();
     first.join().unwrap().unwrap();
     second.join().unwrap().unwrap();
     assert!(waiting_on_xid);
     assert!(queued);
     assert_eq!(active, (vec![holder_pid], vec![first_pid]));
+    let records = observed.unwrap().rows;
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, (pid, granted)) in records.iter().zip([(first_pid, true), (second_pid, false)]) {
+        assert_eq!(record["pid"], Value::Int(i64::from(pid)));
+        assert_eq!(record["granted"], Value::Bool(granted));
+        assert_eq!(record["waiting"], Value::Bool(!granted));
+    }
+    assert!(observer.sql(&tuple_locks, &[]).unwrap().rows.is_empty());
     assert!(blockers(first_pid).is_empty());
     assert!(blockers(second_pid).is_empty());
 }

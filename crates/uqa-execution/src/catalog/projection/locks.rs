@@ -66,6 +66,11 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
                 tuple = Value::Int(i64::from(tag.location.offset()));
                 "tuple"
             }
+            LockTarget::CatalogTuple { relation: oid, .. } => {
+                database = Value::Int(DATABASE_OID);
+                relation = Value::Int(i64::from(*oid));
+                "tuple"
+            }
             LockTarget::Relation(_) | LockTarget::Index(_) => continue,
             LockTarget::RelationOid(oid) => {
                 let db = crate::row_locks::relation_database(*oid);
