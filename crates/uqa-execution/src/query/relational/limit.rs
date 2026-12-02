@@ -24,7 +24,7 @@ mod tests;
 
 /// Each execution stage borrows only the ordering, row count and row marks it consumes.
 pub(super) struct OrderedSlice<'a> {
-    pub(super) terms: &'a [uqa_sql::plan::OrderPlan],
+    pub(super) order: crate::query::ordering::OrderDeclarations<'a>,
     pub(super) replacements: &'a [Option<crate::ScalarExpr>],
     pub(super) count: Option<&'a QueryBlockPlan>,
     pub(super) locks: Option<&'a QueryBlockPlan>,
@@ -33,7 +33,7 @@ pub(super) struct OrderedSlice<'a> {
 impl<'a> From<&'a QueryBlockPlan> for OrderedSlice<'a> {
     fn from(statement: &'a QueryBlockPlan) -> Self {
         Self {
-            terms: &statement.order_by,
+            order: statement.into(),
             replacements: &[],
             count: Some(statement),
             locks: (!statement.locking.is_empty()).then_some(statement),
@@ -67,11 +67,13 @@ impl OrderedSlice<'_> {
     }
 
     pub(super) fn keys(&self) -> impl Iterator<Item = SortKeyRef<'_>> {
-        self.terms.iter().enumerate().map(|(index, term)| {
+        self.order.terms.iter().enumerate().map(|(index, term)| {
             let mut key = SortKeyRef::from(term);
-            if let Some(Some(expression)) = self.replacements.get(index) {
-                key.expr = expression;
-            }
+            key.expr = self
+                .replacements
+                .get(index)
+                .and_then(Option::as_ref)
+                .unwrap_or_else(|| self.order.expression(index, term));
             key
         })
     }
@@ -108,22 +110,6 @@ pub fn attach_order_limit<'a, S: Clone + 'static>(
     )
 }
 
-pub(super) fn attach_presorted_limit<'a, S: Clone + 'static>(
-    operator: Box<dyn crate::PhysicalOperator + 'a>,
-    statement: &QueryBlockPlan,
-    output_columns: &[OutputColumnMapping],
-    execution: super::ordering::FinalProjectionExecution<'a, '_, S>,
-) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
-    attach_ordered_slice(
-        operator,
-        statement.into(),
-        output_columns,
-        execution,
-        None,
-        true,
-    )
-}
-
 pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
     selection: OrderedSlice<'_>,
@@ -143,7 +129,7 @@ pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
     OperatorBuild::build(operator, |operator| {
         let (offset, limit, with_ties) = selection.row_counts(context, params, ctes)?;
         let mut tie_keys = None;
-        if !selection.terms.is_empty() {
+        if !selection.order.terms.is_empty() {
             let resources = context.expressions.production_resources()?;
             let control = resources.control();
             let keys = resolved_order_keys(

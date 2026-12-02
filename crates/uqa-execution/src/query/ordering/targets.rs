@@ -18,6 +18,35 @@ pub(crate) struct ProjectedOrder {
     pub(crate) required: Produced<Vec<bool>>,
 }
 
+/// ORDER BY terms from the query block, with any hidden output references selected for this stage.
+#[derive(Clone, Copy)]
+pub(crate) struct OrderDeclarations<'a> {
+    pub(crate) terms: &'a [uqa_sql::plan::OrderPlan],
+    pub(crate) replacements: &'a [Option<ScalarExpr>],
+}
+
+impl<'a> From<&'a QueryBlockPlan> for OrderDeclarations<'a> {
+    fn from(statement: &'a QueryBlockPlan) -> Self {
+        Self {
+            terms: &statement.order_by,
+            replacements: &[],
+        }
+    }
+}
+
+impl<'a> OrderDeclarations<'a> {
+    pub(crate) fn expression(
+        self,
+        index: usize,
+        term: &'a uqa_sql::plan::OrderPlan,
+    ) -> &'a ScalarExpr {
+        self.replacements
+            .get(index)
+            .and_then(Option::as_ref)
+            .unwrap_or(&term.expr)
+    }
+}
+
 #[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
 enum Target<'a> {
     Column(&'a str),
@@ -33,7 +62,7 @@ impl<'a> From<&'a ProjectionTarget> for Target<'a> {
     }
 }
 
-fn target_expression(
+pub(crate) fn target_expression(
     target: &ProjectionTarget,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ScalarExpr>, SQLError> {
@@ -50,16 +79,17 @@ fn target_expression(
 }
 
 pub(crate) fn projected_order(
-    statement: &QueryBlockPlan,
+    declarations: OrderDeclarations<'_>,
     output: &[OutputColumnMapping],
     physical: &[PhysicalProjection],
     control: &ProductionControl<'_>,
 ) -> Result<ProjectedOrder, SQLError> {
     let mut needed = ProductionMap::new(*control);
     let mut replacements = ProductionVec::new(*control);
-    for order in &statement.order_by {
+    for (index, order) in declarations.terms.iter().enumerate() {
         control.check()?;
-        let expression = resolve_order_expression_ref(&order.expr, output)?;
+        let expression =
+            resolve_order_expression_ref(declarations.expression(index, order), output)?;
         let mut selected = None;
         for (target, _) in physical {
             control.check()?;

@@ -17,18 +17,39 @@ fn remap_ordering(
     ordering: &[PhysicalOrder],
     input_positions: &[Option<usize>],
 ) -> Vec<PhysicalOrder> {
-    ordering
-        .iter()
-        .map_while(|order| {
-            let position = input_positions
-                .iter()
-                .position(|input| *input == Some(order.position))?;
-            Some(PhysicalOrder {
+    remap_ordering_with_control(
+        ordering,
+        input_positions,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .expect("ordinary column ordering")
+    .into_uncontrolled()
+    .expect("ordinary column ordering")
+}
+
+fn remap_ordering_with_control(
+    ordering: &[PhysicalOrder],
+    input_positions: &[Option<usize>],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<PhysicalOrder>>, uqa_sql::SQLError> {
+    let mut remapped = uqa_core::memory::ProductionVec::new(*control);
+    for order in ordering {
+        control.check()?;
+        let Some(position) = input_positions
+            .iter()
+            .position(|input| *input == Some(order.position))
+        else {
+            break;
+        };
+        remapped.push_produced(control.finish(
+            PhysicalOrder {
                 position,
                 ..order.clone()
-            })
-        })
-        .collect()
+            },
+            control.empty_reservation(),
+        )?)?;
+    }
+    Ok(remapped.finish()?)
 }
 
 /// Select already-computed columns without evaluating expressions again.
@@ -78,17 +99,12 @@ impl<'a> ColumnSelection<'a> {
         child: Box<dyn PhysicalOperator + 'a>,
         columns: &[uqa_sql::ast::InternalColumnRef],
     ) -> Self {
-        let schema = RowSchema::without_internal_attributes(child.row_schema(), columns);
-        let ordering = child.output_ordering().to_vec();
-        Self {
+        Self::dropping_internal_with_control(
             child,
-            schema,
-            ordering,
-            rebind_lock_qualifier: None,
-            discard_lock_origins: false,
-            _memory: None,
-            compact_slots: None,
-        }
+            columns,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary hidden column removal")
     }
 
     pub fn new(child: Box<dyn PhysicalOperator + 'a>, columns: Vec<String>) -> Self {
@@ -150,36 +166,12 @@ impl<'a> ColumnSelection<'a> {
         child: Box<dyn PhysicalOperator + 'a>,
         columns: Vec<(String, usize)>,
     ) -> Self {
-        let input_positions = columns
-            .iter()
-            .map(|(_, physical)| {
-                (0..child.row_schema().len())
-                    .find(|logical| child.row_schema().physical_slot(*logical) == Some(*physical))
-            })
-            .collect::<Vec<_>>();
-        let ordering = remap_ordering(child.output_ordering(), &input_positions);
-        let columns = columns
-            .into_iter()
-            .map(|(label, physical)| {
-                let ty = child.row_schema().physical_type(physical).cloned();
-                (
-                    label.clone(),
-                    ColumnIdentity::unqualified(label),
-                    physical,
-                    ty,
-                )
-            })
-            .collect::<Vec<_>>();
-        let schema = RowSchema::remap_typed_physical_identities(child.row_schema(), &columns, &[]);
-        Self {
+        Self::with_physical_output(
             child,
-            schema,
-            ordering,
-            rebind_lock_qualifier: None,
-            discard_lock_origins: false,
-            _memory: None,
-            compact_slots: None,
-        }
+            columns.iter().map(|(label, slot)| (label.as_str(), *slot)),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary physical column selection")
     }
 
     /// Select logical input positions and assign explicit structured SQL identities without encoding qualifiers into output labels.

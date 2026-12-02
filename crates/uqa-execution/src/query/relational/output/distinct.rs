@@ -92,7 +92,10 @@ pub(super) fn attach<'a, S: Clone + 'static>(
         control.check()?;
         let expression = source.expression();
         if match expression.as_ref() {
-            ScalarExpr::Position(position) => resjunk.constant_distinct_columns.contains(position),
+            ScalarExpr::Position(position) => resjunk
+                .constant_distinct_columns
+                .as_ref()
+                .is_some_and(|columns| columns.contains(position)),
             expression => uqa_sql::type_resolution::comparison_key_is_constant(expression),
         } {
             continue;

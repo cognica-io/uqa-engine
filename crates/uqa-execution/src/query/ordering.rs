@@ -6,7 +6,6 @@
 
 //! Physical output positions and ordering expression identities.
 
-use crate::query::projection::visible_projection_source_position;
 use crate::query::{OutputColumnMapping, PhysicalProjection};
 use crate::{ProjectionTarget, ScalarExpr, SharedExpressionEvaluator};
 use std::collections::HashSet;
@@ -14,92 +13,32 @@ use uqa_core::memory::ProductionControl;
 use uqa_core::Value;
 use uqa_sql::{
     plan::{ProjectionPlan, QueryBlockPlan},
-    semantics::projection_columns,
     SQLError,
 };
 
 pub use uqa_sql::semantics::output_position_error;
+pub(crate) mod target_layout;
 mod targets;
-pub(crate) use targets::projected_order;
+pub(crate) use targets::{projected_order, target_expression, OrderDeclarations};
 
 /// Build collision-free physical target columns for a plain SELECT whose ORDER BY must be able to see both input columns and SELECT-list aliases. Public aliases cannot safely be appended directly: `SELECT x + 1 AS x ... ORDER BY x` must order by the output alias, while `ORDER BY x + 1` still resolves `x` against the input namespace. Each non-star target is therefore computed once under an opaque internal attribute and assigned its public label only after Sort/Limit has consumed it.
 pub fn order_projection(
     projections: &[ProjectionPlan],
     input_schema: &crate::RowSchema,
 ) -> Result<(Vec<PhysicalProjection>, Vec<OutputColumnMapping>), SQLError> {
-    let labels = projection_columns(projections);
-    let mut physical = Vec::new();
-    let mut output = Vec::new();
-    let internal_relation = uqa_sql::ast::InternalRelationId::allocate();
-    let mut next_internal_attribute = 0usize;
-
-    for (index, projection) in projections.iter().enumerate() {
-        if matches!(projection.expr, ScalarExpr::Star) {
-            for (position, column) in input_schema.columns().iter().enumerate() {
-                if visible_projection_source_position(input_schema, position) {
-                    output.push((
-                        input_schema
-                            .public_name(position)
-                            .unwrap_or(column)
-                            .to_string(),
-                        ScalarExpr::Position(position),
-                    ));
-                }
-            }
-            continue;
-        }
-        if let ScalarExpr::QualifiedStar(qualifier) = &projection.expr {
-            let columns = input_schema.qualified_star_position_layout(qualifier);
-            if columns.is_empty() {
-                return Err(SQLError::UnknownTable(qualifier.to_string()));
-            }
-            for (column, logical, _, _) in columns {
-                if logical.is_some_and(|position| {
-                    !visible_projection_source_position(input_schema, position)
-                }) {
-                    continue;
-                }
-                if let Some(logical) = logical {
-                    output.push((column, ScalarExpr::Position(logical)));
-                    continue;
-                }
-                let internal = internal_relation.column(next_internal_attribute);
-                next_internal_attribute += 1;
-                physical.push((
-                    ProjectionTarget::Internal(internal),
-                    ScalarExpr::qualified_column(qualifier, &column),
-                ));
-                output.push((column, ScalarExpr::InternalColumn(internal)));
-            }
-            continue;
-        }
-
-        if let ScalarExpr::Column(source) = &projection.expr {
-            if &labels[index] == source {
-                if let Some(position) = input_schema.unqualified_position(source) {
-                    output.push((labels[index].clone(), ScalarExpr::Position(position)));
-                    continue;
-                }
-            }
-        }
-        if let ScalarExpr::QualifiedColumn { qualifier, column } = &projection.expr {
-            if &labels[index] == column {
-                if let Some(position) = input_schema.qualified_position(qualifier, column) {
-                    output.push((labels[index].clone(), ScalarExpr::Position(position)));
-                    continue;
-                }
-            }
-        }
-
-        let internal = internal_relation.column(next_internal_attribute);
-        next_internal_attribute += 1;
-        physical.push((
-            ProjectionTarget::Internal(internal),
-            projection.expr.clone(),
-        ));
-        output.push((labels[index].clone(), ScalarExpr::InternalColumn(internal)));
-    }
-    Ok((physical, output))
+    let control = ProductionControl::uncontrolled();
+    let layout = target_layout::build(projections, input_schema, true, &control)?;
+    Ok((
+        layout
+            .projections
+            .finish()?
+            .into_uncontrolled()
+            .expect("ordinary order targets"),
+        layout
+            .output
+            .into_uncontrolled()
+            .expect("ordinary order labels"),
+    ))
 }
 
 pub fn identity_order_columns(columns: &[String]) -> Vec<OutputColumnMapping> {
@@ -131,24 +70,32 @@ pub fn output_selection_positions(
     output
         .into_iter()
         .map(|(label, source)| {
-            let position = match source {
-                ScalarExpr::Position(position) if position < schema.len() => {
-                    schema.physical_slot(position)
-                }
-                ScalarExpr::Column(column) => schema
-                    .position(&column)
-                    .and_then(|logical| schema.physical_slot(logical)),
-                ScalarExpr::InternalColumn(column) => schema.internal_slot(column),
-                _ => None,
-            }
-            .ok_or_else(|| {
-                SQLError::Internal(format!(
-                    "bound output column `{label}` is unavailable in the physical row"
-                ))
-            })?;
+            let position = output_slot(schema, &label, &source)?;
             Ok((label, position))
         })
         .collect()
+}
+
+pub(crate) fn output_slot(
+    schema: &crate::RowSchema,
+    label: &str,
+    source: &ScalarExpr,
+) -> Result<usize, SQLError> {
+    let position = match source {
+        ScalarExpr::Position(position) if *position < schema.len() => {
+            schema.physical_slot(*position)
+        }
+        ScalarExpr::Column(column) => schema
+            .position(column)
+            .and_then(|logical| schema.physical_slot(logical)),
+        ScalarExpr::InternalColumn(column) => schema.internal_slot(*column),
+        _ => None,
+    };
+    position.ok_or_else(|| {
+        SQLError::Internal(format!(
+            "bound output column `{label}` is unavailable in the physical row"
+        ))
+    })
 }
 
 pub fn resolve_order_expression(
@@ -196,13 +143,21 @@ pub fn output_target_position(
     expression: &ScalarExpr,
     output: &[OutputColumnMapping],
 ) -> Result<Option<OutputTarget>, SQLError> {
-    output_target_position_for(
+    output_target_position_with_control(
         statement,
         expression,
         output,
-        "ORDER BY",
         &ProductionControl::uncontrolled(),
     )
+}
+
+pub(crate) fn output_target_position_with_control(
+    statement: &QueryBlockPlan,
+    expression: &ScalarExpr,
+    output: &[OutputColumnMapping],
+    control: &ProductionControl<'_>,
+) -> Result<Option<OutputTarget>, SQLError> {
+    output_target_position_for(statement, expression, output, "ORDER BY", control)
 }
 
 pub fn distinct_output_target_position(
@@ -451,7 +406,7 @@ pub fn order_projection_targets(
     physical: &[PhysicalProjection],
 ) -> Result<(QueryBlockPlan, HashSet<ProjectionTarget>), SQLError> {
     let projected = projected_order(
-        statement,
+        statement.into(),
         output,
         physical,
         &ProductionControl::uncontrolled(),

@@ -11,6 +11,85 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::SQLError;
 
 impl<'a> ColumnSelection<'a> {
+    pub(crate) fn dropping_internal_with_control(
+        child: Box<dyn PhysicalOperator + 'a>,
+        columns: &[uqa_sql::ast::InternalColumnRef],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let (child, (schema, ordering, memory)) =
+            crate::physical::construction::OperatorBuild::run(child, |child| {
+                let schema = crate::RowSchema::without_internal_attributes_with_control(
+                    child.row_schema(),
+                    columns,
+                    control,
+                )?;
+                let mut ordering = ProductionVec::new(*control);
+                for order in child.output_ordering() {
+                    ordering.push_produced(
+                        control.finish(order.clone(), control.empty_reservation())?,
+                    )?;
+                }
+                let (ordering, memory) = ordering.finish()?.into_parts();
+                Ok((
+                    schema,
+                    ordering,
+                    control.combine(memory, control.reserve(size_of::<Self>())?),
+                ))
+            })?;
+        Ok(Self {
+            child,
+            schema,
+            ordering,
+            rebind_lock_qualifier: None,
+            discard_lock_origins: false,
+            _memory: memory,
+            compact_slots: None,
+        })
+    }
+
+    pub(crate) fn with_physical_output<'s>(
+        child: Box<dyn PhysicalOperator + 'a>,
+        columns: impl Iterator<Item = (&'s str, usize)> + Clone,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let (child, (schema, ordering, memory)) =
+            crate::physical::construction::OperatorBuild::run(child, |owner| {
+                let mut positions = ProductionVec::new(*control);
+                for (_, slot) in columns.clone() {
+                    control.check()?;
+                    positions
+                        .push_copy((0..owner.row_schema().len()).find(|index| {
+                            owner.row_schema().physical_slot(*index) == Some(slot)
+                        }))?;
+                }
+                let (ordering, memory) = super::remap_ordering_with_control(
+                    owner.output_ordering(),
+                    &positions,
+                    control,
+                )?
+                .into_parts();
+                let schema = crate::RowSchema::with_physical_output_with_control(
+                    owner.row_schema(),
+                    columns,
+                    control,
+                )?;
+                Ok((
+                    schema,
+                    ordering,
+                    control.combine(memory, control.reserve(size_of::<Self>())?),
+                ))
+            })?;
+        Ok(Self {
+            child,
+            schema,
+            ordering,
+            rebind_lock_qualifier: None,
+            discard_lock_origins: false,
+            _memory: memory,
+            compact_slots: None,
+        })
+    }
+
     pub(crate) fn with_scan_projection_with_control(
         child: Box<dyn PhysicalOperator + 'a>,
         qualifier: &str,

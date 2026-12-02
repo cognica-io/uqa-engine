@@ -6,15 +6,13 @@
 
 //! Relational physical-operator assembly.
 
-use super::aggregation::{
-    append_distinct_set_projections, prepare_aggregate_key_statement, prepare_order_set_projections,
-};
+use super::aggregation::prepare_aggregate_key_statement;
 use super::filter::attach_relational_filter;
 use super::limit::attach_order_limit;
 use super::ordering::{
     append_row_at_time_projection, attach_final_projection_order, identity_order_columns,
-    order_projection, output_selection_positions, resolve_order_expression,
-    validate_distinct_ordering_with_control, FinalProjectionExecution,
+    order_projection, output_selection_positions, validate_distinct_ordering_with_control,
+    FinalProjectionExecution,
 };
 use super::{build_set_projection, RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
@@ -28,9 +26,8 @@ use crate::query::CteScope;
 use crate::{ColumnSelection, HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
-use uqa_sql::semantics::sets::{
-    rewrite::{prepare_aggregate_output_projection, prepare_group_set_projection},
-    validation::{expression_may_return_set, projections_may_return_set},
+use uqa_sql::semantics::sets::rewrite::{
+    prepare_aggregate_output_projection, prepare_group_set_projection,
 };
 use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
@@ -71,15 +68,14 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             .transpose()?;
         let statement = expanded_statement.as_ref().unwrap_or(statement);
         if statement.distinct {
-            resjunk.constant_distinct_columns = statement
-                .projections
-                .iter()
-                .enumerate()
-                .filter_map(|(position, projection)| {
-                    uqa_sql::type_resolution::comparison_key_is_constant(&projection.expr)
-                        .then_some(position)
-                })
-                .collect();
+            let mut constants = uqa_core::memory::ProductionVec::new(control);
+            for (position, projection) in statement.projections.iter().enumerate() {
+                control.check()?;
+                if uqa_sql::type_resolution::comparison_key_is_constant(&projection.expr) {
+                    constants.push_copy(position)?;
+                }
+            }
+            resjunk.constant_distinct_columns = Some(constants.finish()?);
         }
         validate_distinct_ordering_with_control(statement, &control)?;
         if ctes.streams_command_progress() {
@@ -89,27 +85,35 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             operator.wrap(|operator| crate::prepare_backward_scan(operator));
         }
         if let Some(clause) = statement.locking.first() {
-            let projections = physical_projections(&statement.projections);
-            let (_, output) = order_projection(&statement.projections, operator.row_schema())?;
+            let output = crate::query::ordering::target_layout::build(
+                &statement.projections,
+                operator.row_schema(),
+                false,
+                &control,
+            )?
+            .output;
             let order_returns_set = statement.order_by.iter().try_fold(false, |found, order| {
                 if found {
                     return Ok(true);
                 }
-                let expression = resolve_order_expression(&order.expr, &output)?;
-                expression_may_return_set(
+                let expression =
+                    crate::query::ordering::resolve_order_expression_ref(&order.expr, &output)?;
+                uqa_sql::semantics::sets::validation::expression_may_return_set_with_control(
                     context.catalog,
                     type_resolver.as_ref(),
-                    &expression,
+                    expression,
                     operator.row_schema(),
                     params,
+                    &control,
                 )
             })?;
-            if projections_may_return_set(
+            if uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control(
                 context.catalog,
                 type_resolver.as_ref(),
-                &projections,
+                statement.projections.iter().map(|p| &p.expr),
                 operator.row_schema(),
                 params,
+                &control,
             )? || order_returns_set
             {
                 return Err(SQLError::Unsupported(format!(
@@ -177,6 +181,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     super::aggregation::visit_distinct_set_projections(
                         statement,
                         &distinct_output,
+                        &control,
                         |index, column, expression| {
                             distinct_inputs.push_copy((index, column, expression))?;
                             Ok(())
@@ -305,107 +310,31 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         })?;
                     }
                 } else {
-                    let (mut physical, output) =
-                        order_projection(&statement.projections, operator.row_schema())?;
-                    // SQL ordinals and aliases are resolved only against the visible SELECT list. Score provenance is carried through the final column selection for parent query blocks, but it is not itself a selectable output position.
-                    let order_output = output.clone();
-                    let distinct_columns =
-                        append_distinct_set_projections(statement, &order_output, &mut physical)?;
-                    resjunk.distinct_on.extend(distinct_columns);
-                    let (order_statement, order_columns) = prepare_order_set_projections(
-                        context.catalog,
-                        type_resolver.as_ref(),
+                    let inputs = super::aggregation::hidden_order::prepare(
                         statement,
-                        &order_output,
-                        &mut physical,
-                        operator.row_schema(),
-                        params,
-                    )?;
-                    resjunk.order_by.extend(order_columns);
-                    if statement.locking.is_empty() && !ctes.streams_command_progress() {
-                        if projections_may_return_set(
-                            context.catalog,
-                            type_resolver.as_ref(),
-                            &physical,
-                            operator.row_schema(),
+                        &statement.projections,
+                        &super::aggregation::hidden_order::SetFunctions {
+                            catalog: context.catalog,
+                            resolver: type_resolver.as_ref(),
+                            schema: operator.row_schema(),
                             params,
-                        )? {
-                            operator.attach(|operator| {
-                                build_set_projection(
-                                    operator,
-                                    context,
-                                    params,
-                                    ctes,
-                                    Arc::clone(&evaluator),
-                                    crate::query::set_projection::SetProjectionOutput {
-                                        projections: physical,
-                                        pass_through: true,
-                                        batch_size: crate::DEFAULT_BATCH_SIZE,
-                                    },
-                                )
-                            })?;
-                        } else {
-                            let work_mem = runtime.work_mem_bytes()?;
-                            operator.wrap(|operator| {
-                                Box::new(
-                                    Project::appending_target_evaluator(
-                                        operator,
-                                        physical,
-                                        Arc::clone(&evaluator),
-                                    )
-                                    .with_memory_budget(work_mem),
-                                )
-                            });
-                        }
-                        operator.attach(|operator| {
-                            attach_order_limit(
-                                operator,
-                                order_statement.as_ref().unwrap_or(statement),
-                                &order_output,
-                                context,
-                                params,
-                                ctes,
-                                runtime,
-                                evaluator,
-                                None,
-                            )
-                        })?;
-                    } else if statement.locking.is_empty() {
-                        operator.attach(|operator| {
-                            super::ordering::attach_streaming_order_projection(
-                                operator,
-                                order_statement.as_ref().unwrap_or(statement),
-                                &order_output,
-                                physical,
-                                FinalProjectionExecution {
-                                    context,
-                                    params,
-                                    ctes,
-                                    runtime,
-                                    evaluator: Arc::clone(&evaluator),
-                                },
-                            )
-                        })?;
-                    } else {
-                        super::ordering::attach_locking_order_projection(
-                            operator,
-                            statement,
-                            (order_statement.as_ref().unwrap_or(statement), &order_output),
-                            physical,
-                            FinalProjectionExecution {
-                                context,
-                                params,
-                                ctes,
-                                runtime,
-                                evaluator: Arc::clone(&evaluator),
-                            },
-                            &control,
-                        )?;
-                    }
-                    let output = output_selection_positions(operator.row_schema(), output)?;
-                    operator.wrap(|operator| {
-                        Box::new(ColumnSelection::with_physical_positions(operator, output))
-                    });
+                        },
+                        &mut resjunk,
+                        &control,
+                    )?;
+                    super::ordering::attach_prepared_order(
+                        operator,
+                        statement,
+                        inputs,
+                        FinalProjectionExecution {
+                            context,
+                            params,
+                            ctes,
+                            runtime,
+                            evaluator: Arc::clone(&evaluator),
+                        },
+                        &control,
+                    )?;
                 }
             }
             ComputePlan::Aggregate => {

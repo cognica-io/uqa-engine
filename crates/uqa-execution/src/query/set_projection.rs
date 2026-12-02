@@ -143,12 +143,35 @@ pub struct SetProjectionOutput<P = Vec<PhysicalProjection>> {
 }
 
 pub fn build_set_projection<'a>(
-    mut operator: Box<dyn PhysicalOperator + 'a>,
+    operator: Box<dyn PhysicalOperator + 'a>,
     catalog: &dyn SetFunctionCatalog,
     runtime: Arc<dyn SetFunctionRuntime + 'a>,
     params: &'a [SQLParam],
     evaluator: SharedExpressionEvaluator<'a>,
     work_mem: usize,
+    output: SetProjectionOutput<impl IntoIterator<Item = PhysicalProjection>>,
+) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+    build_set_projection_with_control(
+        operator,
+        catalog,
+        runtime,
+        params,
+        evaluator,
+        (
+            work_mem,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        ),
+        output,
+    )
+}
+
+pub(crate) fn build_set_projection_with_control<'a>(
+    mut operator: Box<dyn PhysicalOperator + 'a>,
+    catalog: &dyn SetFunctionCatalog,
+    runtime: Arc<dyn SetFunctionRuntime + 'a>,
+    params: &'a [SQLParam],
+    evaluator: SharedExpressionEvaluator<'a>,
+    (work_mem, control): (usize, &uqa_core::memory::ProductionControl<'_>),
     output: SetProjectionOutput<impl IntoIterator<Item = PhysicalProjection>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SetProjectionOutput {
@@ -196,17 +219,16 @@ pub fn build_set_projection<'a>(
             output_batch_size,
         ));
     }
-    if pass_through {
-        Ok(Box::new(
-            Project::appending_target_evaluator(operator, plan.projections, evaluator)
-                .with_memory_budget(work_mem),
-        ))
+    let projections = plan
+        .projections
+        .iter()
+        .map(|p| super::projection::copy_physical_projection(p, control));
+    let project = if pass_through {
+        Project::appending_selected_targets(operator, projections, evaluator, control)?
     } else {
-        Ok(Box::new(
-            Project::with_target_evaluator(operator, plan.projections, evaluator)
-                .with_memory_budget(work_mem),
-        ))
-    }
+        Project::with_owned_target_evaluator(operator, projections, evaluator, control)?
+    };
+    Ok(Box::new(project.with_memory_budget(work_mem)))
 }
 
 mod operator;

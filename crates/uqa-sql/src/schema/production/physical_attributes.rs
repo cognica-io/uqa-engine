@@ -216,6 +216,63 @@ mod tests {
     }
 
     #[test]
+    fn removing_hidden_attributes_only_admits_the_surviving_column_types() {
+        let relation = crate::ast::InternalRelationId::allocate();
+        let hidden = relation.column(0);
+        let kept = relation.column(1);
+        let public = RowSchema::with_column_metadata(
+            Some("q"),
+            [("x".into(), Some(ColumnType::Text), Some(950))],
+        );
+        let input = RowSchema::append_internal_typed(
+            &public,
+            &[
+                (hidden, Some(ColumnType::Named("x".repeat(4 << 20)))),
+                (kept, Some(ColumnType::Integer)),
+            ],
+        );
+        let memory = MemoryBudget::new(64 << 10);
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&memory, &token, &token);
+        let mut rejected = None;
+        let allocations = allocation_counter::measure(|| {
+            rejected = Some(RowSchema::without_internal_attributes_with_control(
+                &input,
+                &[kept],
+                &control,
+            ));
+        });
+        assert_eq!(rejected.unwrap().unwrap_err().sqlstate(), Some("53200"));
+        assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+        assert_eq!(memory.used(), 0);
+
+        let mut selected = None;
+        let allocations = allocation_counter::measure(|| {
+            selected = Some(RowSchema::without_internal_attributes_with_control(
+                &input,
+                &[hidden],
+                &control,
+            ));
+        });
+        assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+        let selected = selected.unwrap().unwrap();
+        assert_eq!(selected.internal_slot(hidden), None);
+        assert_eq!(selected.internal_type(hidden), None);
+        assert_eq!(selected.internal_slot(kept), Some(2));
+        assert_eq!(selected.internal_type(kept), Some(&ColumnType::Integer));
+        assert_eq!(selected.qualified_slot("q", "x"), Some(0));
+        assert_eq!(selected.column_collation(0), Some(950));
+        assert_eq!(selected.physical_width(), input.physical_width());
+        let reader = selected.clone();
+        let held = memory.used();
+        assert!(held > 0);
+        drop(selected);
+        assert_eq!(memory.used(), held);
+        drop(reader);
+        assert_eq!(memory.used(), 0);
+    }
+
+    #[test]
     fn physical_scan_aliases_admit_large_names_before_copying_and_release_failures() {
         let input = RowSchema::new(vec!["x".into()]);
         let name = "x".repeat(4 << 20);

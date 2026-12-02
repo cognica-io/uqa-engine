@@ -6,7 +6,7 @@
 
 use super::{closed, input, Input};
 use crate::relational::{DefaultExpressionEvaluator, SortKeyRef};
-use crate::{ExternalSort, Limit, ScalarExpr};
+use crate::{ColumnSelection, ExternalSort, Limit, PhysicalOperator, ScalarExpr};
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
@@ -85,6 +85,48 @@ fn ordered_constructors_retain_their_layout_and_close_a_rejected_input() {
             assert_eq!(low.used(), 0, "{kind:?}");
         }
     }
+}
+
+#[test]
+fn physical_order_output_admits_aliases_and_closes_the_input_on_failure() {
+    let alias = "x".repeat(4 << 20);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let memory = MemoryBudget::new(64 << 20);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let build = |child| {
+        ColumnSelection::with_physical_output(
+            child,
+            [(alias.as_str(), 1), ("first", 0)].into_iter(),
+            &control,
+        )
+    };
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let (child, counts) = input(2, "ordering output close failed");
+    let mut rejected = None;
+    let allocations = allocation_counter::measure(|| rejected = Some(build(child)));
+    let error = rejected.unwrap().err().expect("oversized output alias");
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert!(error
+        .detail()
+        .unwrap()
+        .contains("ordering output close failed"));
+    assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+    closed(&counts);
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+
+    let (child, counts) = input(2, "ordering output close failed");
+    let mut selected = build(child).unwrap();
+    let reader = selected.row_schema().clone();
+    assert_eq!(reader.exact_slot(&alias), Some(1));
+    assert_eq!(reader.exact_slot("first"), Some(0));
+    assert!(selected.close().is_err());
+    drop(selected);
+    closed(&counts);
+    assert!(memory.used() >= alias.len());
+    drop(reader);
+    assert_eq!(memory.used(), 0);
 }
 
 #[test]

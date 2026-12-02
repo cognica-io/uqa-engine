@@ -268,14 +268,19 @@ pub(crate) fn prepare_query_block_output_operator<'a, S: Clone + 'static>(
                 })?;
             }
         }
-        let resjunk_columns = resjunk.columns();
-        if !resjunk_columns.is_empty() {
-            operator.wrap(|input| {
-                Box::new(ColumnSelection::dropping_internal_attributes(
+        if !resjunk.is_empty() {
+            let resources = context.expressions.production_resources()?;
+            let mut resjunk_columns = uqa_core::memory::ProductionVec::new(resources.control());
+            for column in resjunk.internal_columns() {
+                resjunk_columns.push_copy(column)?;
+            }
+            operator.attach(|input| {
+                Ok(Box::new(ColumnSelection::dropping_internal_with_control(
                     input,
                     &resjunk_columns,
-                ))
-            });
+                    &resources.control(),
+                )?))
+            })?;
         }
         if operator.schema().len() < columns.len() {
             return Err(SQLError::Internal(format!(

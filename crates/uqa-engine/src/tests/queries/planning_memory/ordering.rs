@@ -88,21 +88,40 @@ fn native_ordered_slice_rejects_oversized_keys_before_copying(#[case] provider: 
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn streaming_order_borrows_an_unrelated_predicate(#[case] provider: Provider) {
+    check_ordering_predicate(provider, false);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn hidden_order_target_borrows_an_unrelated_predicate(#[case] provider: Provider) {
+    check_ordering_predicate(provider, true);
+}
+
+fn check_ordering_predicate(provider: Provider, hidden: bool) {
     use uqa_execution::query::relational::ordering::{
         attach_final_projection_order, FinalProjectionExecution,
     };
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("streaming-order.db"));
     let mut scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
-    scope.enable_command_progress_streaming();
+    if !hidden {
+        scope.enable_command_progress_streaming();
+    }
     let context = engine.relational_context();
     let evaluator = context.evaluator(&[], &scope).unwrap();
     let resources = engine.query_retention_control().unwrap();
     let memory = resources.memory();
     let UnifiedPlan::Query(mut query) = UnifiedPlan::lower(
-        uqa_sql::compile("SELECT n FROM t WHERE n = 'x' ORDER BY n LIMIT 1")
-            .unwrap()
-            .remove(0),
+        uqa_sql::compile(if hidden {
+            "SELECT n FROM t WHERE n = 'x' ORDER BY n || '!' FETCH FIRST ROW WITH TIES"
+        } else {
+            "SELECT n FROM t WHERE n = 'x' ORDER BY n LIMIT 1"
+        })
+        .unwrap()
+        .remove(0),
     ) else {
         panic!("query")
     };
@@ -114,7 +133,10 @@ fn streaming_order_borrows_an_unrelated_predicate(#[case] provider: Provider) {
         panic!("comparison predicate")
     };
     **rhs = ScalarExpr::Literal(Value::Str("p".repeat(4 << 20)));
-    let input = TableScan::from_physical_rows(RowSchema::new(vec!["n".into()]), Vec::new());
+    let input = TableScan::from_physical_rows(
+        RowSchema::with_types(vec!["n".into()], vec![Some(uqa_sql::ColumnType::Text)]),
+        Vec::new(),
+    );
     let output = vec![("n".into(), ScalarExpr::Column("n".into()))];
     let projections = vec![(
         uqa_execution::ProjectionTarget::Column("n".into()),
@@ -124,18 +146,31 @@ fn streaming_order_borrows_an_unrelated_predicate(#[case] provider: Provider) {
     let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
     let mut result = None;
     let allocation = allocation_counter::measure(|| {
-        result = Some(attach_final_projection_order(
-            Box::new(input),
-            (block, &output),
-            projections,
-            FinalProjectionExecution {
+        result = Some(if hidden {
+            uqa_execution::query::relational::build_relational_operator(
                 context,
-                params: &[],
-                ctes: &scope,
-                runtime: context.runtime,
-                evaluator: Arc::clone(&evaluator),
-            },
-        ));
+                Box::new(input),
+                None,
+                block,
+                &[],
+                &scope,
+                context.runtime,
+            )
+            .map(|(operator, _)| operator)
+        } else {
+            attach_final_projection_order(
+                Box::new(input),
+                (block, &output),
+                projections,
+                FinalProjectionExecution {
+                    context,
+                    params: &[],
+                    ctes: &scope,
+                    runtime: context.runtime,
+                    evaluator: Arc::clone(&evaluator),
+                },
+            )
+        });
     });
     let operator = result.unwrap().unwrap();
     assert!(

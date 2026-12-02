@@ -30,7 +30,7 @@ pub struct FinalProjectionExecution<'context, 'scope, S: Clone + 'static> {
 
 pub use crate::query::ordering::*;
 mod streaming;
-pub(super) use streaming::{attach_locking_order_projection, attach_streaming_order_projection};
+pub(super) use streaming::attach_prepared_order;
 
 pub fn attach_final_projection_order<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,

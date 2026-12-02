@@ -54,6 +54,36 @@ impl<'a, 'c> Layout<'a, 'c> {
         })
     }
 
+    fn push_physical(
+        &mut self,
+        label: &str,
+        identity: (Option<&str>, &str),
+        physical: usize,
+        ty: Option<&ColumnType>,
+        collation: Option<u32>,
+        width: usize,
+    ) -> Result<(), SQLError> {
+        let hidden = self
+            .input
+            .index
+            .cold
+            .wildcard_hidden
+            .iter()
+            .any(|logical| self.input.slot(*logical) == Some(physical));
+        self.push(
+            label,
+            identity,
+            if physical < width {
+                physical
+            } else {
+                NULL_SLOT
+            },
+            ty,
+            collation,
+            hidden,
+        )
+    }
+
     fn push(
         &mut self,
         label: &str,
@@ -132,23 +162,13 @@ pub(in crate::schema) fn physical<'a>(
     let mut layout = Layout::new(input, control)?;
     for (label, identity, physical, ty, collation) in columns {
         control.check()?;
-        let hidden = input
-            .index
-            .cold
-            .wildcard_hidden
-            .iter()
-            .any(|logical| input.slot(*logical) == Some(physical));
-        layout.push(
+        layout.push_physical(
             label,
             (identity.qualifier(), identity.column()),
-            if physical < physical_width {
-                physical
-            } else {
-                NULL_SLOT
-            },
+            physical,
             ty,
             collation,
-            hidden,
+            physical_width,
         )?;
     }
     let mut selected = ProductionVec::new(*control);
@@ -171,6 +191,27 @@ pub(in crate::schema) fn physical<'a>(
 }
 
 impl RowSchema {
+    /// Select named physical output slots while preserving inherited types, collations and hidden attributes.
+    pub fn with_physical_output_with_control<'a>(
+        input: &Self,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut layout = Layout::new(input, control)?;
+        for (name, physical) in columns {
+            control.check()?;
+            layout.push_physical(
+                name,
+                (None, name),
+                physical,
+                input.physical_type(physical),
+                input.inherited_physical_collation(physical),
+                input.physical_width(),
+            )?;
+        }
+        layout.finish(input.physical_width(), &[], true, None, control)
+    }
+
     /// A scan alias selects logical fields while retaining hidden physical attributes and lock lineage.
     pub fn with_scan_projection_with_control<'a>(
         input: &Self,

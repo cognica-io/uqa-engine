@@ -7,10 +7,14 @@
 use super::{providers::compare_full_and_incremental_restores, Engine, Value};
 use crate::tests::providers::Provider;
 
-const QUERIES: [&str; 3] = [
+const QUERIES: [&str; 7] = [
     "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
+    "SELECT id FROM (SELECT id FROM ordering_input ORDER BY COALESCE(score, -1) DESC FETCH FIRST 2 ROWS WITH TIES) AS s ORDER BY id",
+    "SELECT v FROM (SELECT id, generate_series(1, id % 2 + 1) AS v FROM ordering_input ORDER BY COALESCE(score, -1) DESC, id FETCH FIRST 3 ROWS ONLY) AS s ORDER BY id, v",
+    "SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM ordering_input ORDER BY COALESCE(score, -1) DESC, rn LIMIT 3) AS s ORDER BY id",
+    "SELECT DISTINCT ON (score) id FROM ordering_input ORDER BY score DESC NULLS LAST, id DESC LIMIT 2",
 ];
 
 fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
@@ -63,6 +67,29 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
         },
         ordered_rows,
     );
-    assert_eq!(initial, [vec![3, 2, 2], vec![3, 2], vec![2, 3]]);
-    assert_eq!(changed, [vec![4, 4], vec![4, 2], vec![6, 2]]);
+    // Each result was captured from PostgreSQL 18.4 at both snapshots.
+    assert_eq!(
+        initial,
+        [
+            vec![3, 2, 2],
+            vec![3, 2],
+            vec![2, 3],
+            vec![1, 2, 3],
+            vec![1, 2, 1],
+            vec![1, 2, 3],
+            vec![1, 3]
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            vec![4, 4],
+            vec![4, 2],
+            vec![6, 2],
+            vec![4, 6],
+            vec![1, 1, 1],
+            vec![2, 4, 6],
+            vec![6, 3]
+        ]
+    );
 }

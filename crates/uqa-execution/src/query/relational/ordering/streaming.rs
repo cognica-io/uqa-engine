@@ -9,11 +9,11 @@
 use super::FinalProjectionExecution;
 use crate::physical::construction::OperatorBuild;
 use crate::query::{
-    ordering::projected_order,
+    ordering::{projected_order, OrderDeclarations},
     projection::{copy_physical_projection, projection_set_batch_size},
     relational::{
         build_set_projection,
-        limit::{attach_ordered_slice, attach_presorted_limit, OrderedSlice},
+        limit::{attach_ordered_slice, OrderedSlice},
     },
     set_projection::SetProjectionOutput,
     OutputColumnMapping, PhysicalProjection,
@@ -21,20 +21,131 @@ use crate::query::{
 use std::sync::Arc;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
-    plan::QueryBlockPlan, semantics::sets::validation::expression_may_return_set, SQLError,
+    plan::QueryBlockPlan, semantics::sets::validation::expression_may_return_set_with_control,
+    SQLError,
 };
 
-pub(crate) fn attach_streaming_order_projection<'a, S: Clone + 'static>(
+pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static>(
+    operator: &mut OperatorBuild<'a>,
+    statement: &QueryBlockPlan,
+    projected: super::super::aggregation::hidden_order::OrderedProjection,
+    execution: FinalProjectionExecution<'a, '_, S>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    let order = OrderDeclarations {
+        terms: &statement.order_by,
+        replacements: &projected.replacements,
+    };
+    if !statement.locking.is_empty() {
+        attach_locking_order_projection(
+            operator,
+            statement,
+            (order, &projected.output),
+            projected.inputs,
+            execution,
+            control,
+        )?;
+    } else if execution.ctes.streams_command_progress() {
+        operator.attach(|input| {
+            attach_streaming_order_projection(
+                input,
+                statement,
+                order,
+                &projected.output,
+                projected.inputs,
+                execution,
+            )
+        })?;
+    } else {
+        let (projections, _input_memory) = projected.inputs.into_parts();
+        let context = execution.context;
+        let resolver = context.expression_scope(execution.ctes)?;
+        let returns_set =
+            uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control(
+                context.catalog,
+                resolver.as_ref(),
+                projections.iter().map(|(_, expression)| expression),
+                operator.row_schema(),
+                execution.params,
+                control,
+            )?;
+        if returns_set {
+            operator.attach(|input| {
+                build_set_projection(
+                    input,
+                    context,
+                    execution.params,
+                    execution.ctes,
+                    Arc::clone(&execution.evaluator),
+                    SetProjectionOutput {
+                        projections,
+                        pass_through: true,
+                        batch_size: crate::DEFAULT_BATCH_SIZE,
+                    },
+                )
+            })?;
+        } else {
+            let bytes = execution.runtime.work_mem_bytes()?;
+            operator.attach(|input| {
+                let selected = projections
+                    .iter()
+                    .map(|p| copy_physical_projection(p, control));
+                Ok(Box::new(
+                    crate::Project::appending_selected_targets(
+                        input,
+                        selected,
+                        Arc::clone(&execution.evaluator),
+                        control,
+                    )?
+                    .with_memory_budget(bytes),
+                ))
+            })?;
+        }
+        operator.attach(|input| {
+            attach_ordered_slice(
+                input,
+                OrderedSlice {
+                    order,
+                    ..statement.into()
+                },
+                &projected.output,
+                execution,
+                None,
+                false,
+            )
+        })?;
+    }
+    let mut slots = ProductionVec::new(*control);
+    for (label, expression) in projected.output.iter() {
+        control.check()?;
+        slots.push_copy((
+            label.as_str(),
+            crate::query::ordering::output_slot(operator.row_schema(), label, expression)?,
+        ))?;
+    }
+    operator.attach(|input| {
+        Ok(Box::new(crate::ColumnSelection::with_physical_output(
+            input,
+            slots.iter().copied(),
+            control,
+        )?))
+    })?;
+    Ok(())
+}
+
+fn attach_streaming_order_projection<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
     statement: &QueryBlockPlan,
+    order: OrderDeclarations<'_>,
     output: &[OutputColumnMapping],
-    mut projections: Vec<PhysicalProjection>,
+    projections: Produced<Vec<PhysicalProjection>>,
     execution: FinalProjectionExecution<'a, '_, S>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
+    let (mut projections, _input_memory) = projections.into_parts();
     OperatorBuild::build(operator, |operator| {
         let resources = execution.context.expressions.production_resources()?;
         let control = resources.control();
-        let projected = projected_order(statement, output, &projections, &control)?;
+        let projected = projected_order(order, output, &projections, &control)?;
         let returns_set =
             projection_setness(&projections, operator.row_schema(), &execution, &control)?;
         let sets_before_sort = projected
@@ -79,6 +190,7 @@ pub(crate) fn attach_streaming_order_projection<'a, S: Clone + 'static>(
             )?;
         }
         let mut selection = OrderedSlice {
+            order,
             replacements: &projected.replacements,
             ..statement.into()
         };
@@ -108,7 +220,19 @@ pub(crate) fn attach_streaming_order_projection<'a, S: Clone + 'static>(
                     },
                 )
             })?;
-            operator.attach(|input| attach_presorted_limit(input, statement, output, execution))?;
+            operator.attach(|input| {
+                attach_ordered_slice(
+                    input,
+                    OrderedSlice {
+                        order,
+                        ..statement.into()
+                    },
+                    output,
+                    execution,
+                    None,
+                    true,
+                )
+            })?;
         } else if sets_before_sort {
             attach_scalar_order_targets(operator, projections.iter(), &execution, false, &control)?;
         } else {
@@ -127,11 +251,11 @@ pub(crate) fn attach_streaming_order_projection<'a, S: Clone + 'static>(
     })
 }
 
-pub(in crate::query::relational) fn attach_locking_order_projection<'a, S: Clone + 'static>(
+fn attach_locking_order_projection<'a, S: Clone + 'static>(
     operator: &mut OperatorBuild<'a>,
     statement: &QueryBlockPlan,
-    ordering: (&QueryBlockPlan, &[OutputColumnMapping]),
-    projections: Vec<PhysicalProjection>,
+    ordering: (OrderDeclarations<'_>, &[OutputColumnMapping]),
+    projections: Produced<Vec<PhysicalProjection>>,
     execution: FinalProjectionExecution<'a, '_, S>,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
@@ -148,7 +272,7 @@ pub(in crate::query::relational) fn attach_locking_order_projection<'a, S: Clone
         attach_ordered_slice(
             input,
             OrderedSlice {
-                terms: &effective.order_by,
+                order: effective,
                 replacements: &projected.replacements,
                 count: None,
                 locks: None,
@@ -160,10 +284,9 @@ pub(in crate::query::relational) fn attach_locking_order_projection<'a, S: Clone
         )
     })?;
     attach_scalar_order_targets(operator, selected(false), &execution, false, control)?;
-    let recheck = crate::query::recheck_source::LockRowsRecheckInput::with_projections(
+    let recheck = crate::query::recheck_source::LockRowsRecheckInput::with_ordered_projections(
         statement,
         execution.ctes,
-        true,
         projections,
         control,
     );
@@ -171,7 +294,7 @@ pub(in crate::query::relational) fn attach_locking_order_projection<'a, S: Clone
         attach_ordered_slice(
             input,
             OrderedSlice {
-                terms: &effective.order_by,
+                order: effective,
                 replacements: &projected.replacements,
                 ..statement.into()
             },
@@ -221,12 +344,13 @@ fn projection_setness<S: Clone + 'static>(
     let mut setness = ProductionVec::new(*control);
     for (_, expression) in projections {
         setness.reserve(1)?;
-        setness.push_copy(expression_may_return_set(
+        setness.push_copy(expression_may_return_set_with_control(
             execution.context.catalog,
             resolver.as_ref(),
             expression,
             schema,
             execution.params,
+            control,
         )?)?;
     }
     Ok(setness.finish()?)
