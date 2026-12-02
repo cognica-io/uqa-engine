@@ -12,6 +12,42 @@ use uqa_core::{
 };
 
 #[test]
+fn aggregate_group_matching_preserves_infallible_and_request_cancellation_behavior() {
+    use crate::ir::{RetainedConstantValue, RetainedScalarLiteral};
+    use crate::semantics::sets::rewrite::{
+        prepare_aggregate_operator_projection, prepare_aggregate_output_projection,
+    };
+    let mut statement = block("SELECT 7 AS value GROUP BY (3 + 4)");
+    let value = ProductionControl::uncontrolled()
+        .finish(Value::Int(7), None)
+        .unwrap();
+    statement.group_by[0] = ScalarExpr::RetainedLiteral(RetainedScalarLiteral::new(
+        RetainedConstantValue::new(std::sync::Arc::new(value), 0),
+        None,
+        None,
+        None,
+    ));
+    let ordinary = || prepare_aggregate_output_projection(&Catalog, &statement, &[]);
+    assert_eq!(ordinary().projections[0].1, ScalarExpr::Position(0));
+    let statement_token = CancellationToken::new();
+    let _scope = crate::expr::StatementCancellationScope::enter(statement_token.clone());
+    statement_token.cancel();
+    assert_eq!(
+        ordinary().projections[0].1,
+        ScalarExpr::Literal(Value::Int(7))
+    );
+
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(1 << 20);
+    let control = ProductionControl::new(&memory, &token, &token);
+    let error = prepare_aggregate_operator_projection(&Catalog, &statement, &[], &control)
+        .err()
+        .expect("request execution observes statement cancellation");
+    assert_eq!(error.sqlstate(), Some("57014"));
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn mutable_grouping_selection_retires_discarded_sets_and_analysis_storage() {
     let UnifiedPlan::Query(mut source) =
         UnifiedPlan::lower(crate::compile("SELECT 1").unwrap().remove(0))

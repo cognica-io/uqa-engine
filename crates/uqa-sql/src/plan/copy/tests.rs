@@ -49,8 +49,7 @@ fn computation_keeps_the_row_source_only_for_a_lock_recheck() {
         if locking {
             assert_eq!(
                 result
-                    .err()
-                    .expect("row qualification must be admitted")
+                    .expect_err("row qualification must be admitted")
                     .sqlstate(),
                 Some("53200")
             );

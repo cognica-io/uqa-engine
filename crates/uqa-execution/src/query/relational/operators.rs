@@ -358,12 +358,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     &control,
                 )?;
                 let (key_statement, targets) =
-                    match native_aggregate_keys(statement, &output, &control)? {
-                        Some(keys) => {
-                            resjunk.install_keys(keys.distinct_on, keys.order_by, &control);
-                            (Some(keys.statement), Some(keys.targets))
-                        }
-                        None => (None, None),
+                    if let Some(keys) = native_aggregate_keys(statement, &output, &control)? {
+                        resjunk.install_keys(keys.distinct_on, keys.order_by, &control);
+                        (Some(keys.statement), Some(keys.targets))
+                    } else {
+                        (None, None)
                     };
                 let internal_targets = targets
                     .as_ref()

@@ -194,7 +194,8 @@ fn rewrite_aggregate_dependencies(
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     control.check()?;
-    let mut capture = if control.budget().is_some() {
+    let controlled = control.budget().is_some();
+    let mut capture = if controlled {
         crate::semantics::aggregates::is_aggregate_with_control(engine, expression, control)?
     } else {
         is_aggregate(engine, expression)
@@ -205,7 +206,12 @@ fn rewrite_aggregate_dependencies(
             .iter()
             .chain(statement.grouping_sets.iter().flatten())
         {
-            if crate::semantics::aggregates::exprs_match_with_control(expression, group, control)? {
+            let matches = if controlled {
+                crate::semantics::aggregates::exprs_match_with_control(expression, group, control)?
+            } else {
+                exprs_match(expression, group)
+            };
+            if matches {
                 capture = true;
                 break;
             }
@@ -249,18 +255,17 @@ fn aggregate_targets(
     for (index, (projection, label)) in statement.projections.iter().zip(labels.iter()).enumerate()
     {
         outputs.reserve(1)?;
-        let (target, memory) = match internal_targets
+        let (target, memory) = if let Some((_, column)) = internal_targets
             .iter()
             .find(|(position, _)| *position == index)
         {
-            Some((_, column)) => (
+            (
                 ProjectionTarget::Internal(*column),
                 control.empty_reservation(),
-            ),
-            None => {
-                let (name, memory) = control.copy_text(label)?.into_parts();
-                (ProjectionTarget::Column(name), memory)
-            }
+            )
+        } else {
+            let (name, memory) = control.copy_text(label)?.into_parts();
+            (ProjectionTarget::Column(name), memory)
         };
         let (mut expression, original) = projection.expr.clone_with_control(control)?.into_parts();
         // Each subtree stays in either a dependency or its final projection. Keep their original lease with the pair until both consumers finish construction.

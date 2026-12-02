@@ -79,13 +79,12 @@ fn select<'a>(
                     break;
                 }
             }
-            let column = match column {
-                Some(column) => column,
-                None => {
-                    let column = relation.column(additional.len());
-                    additional.push_copy((column, &term.expr))?;
-                    column
-                }
+            let column = if let Some(column) = column {
+                column
+            } else {
+                let column = relation.column(additional.len());
+                additional.push_copy((column, &term.expr))?;
+                column
             };
             order_by.push_copy((index, column))?;
             Some(ScalarExpr::InternalColumn(column))

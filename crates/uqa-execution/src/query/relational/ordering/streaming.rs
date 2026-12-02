@@ -70,20 +70,7 @@ pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static
                 control,
             )?;
         if returns_set {
-            operator.attach(|input| {
-                build_set_projection(
-                    input,
-                    context,
-                    execution.params,
-                    execution.ctes,
-                    Arc::clone(&execution.evaluator),
-                    SetProjectionOutput {
-                        projections,
-                        pass_through: true,
-                        batch_size: crate::DEFAULT_BATCH_SIZE,
-                    },
-                )
-            })?;
+            attach_order_set_targets(operator, projections, &execution, crate::DEFAULT_BATCH_SIZE)?;
         } else {
             let bytes = execution.runtime.work_mem_bytes()?;
             operator.attach(|input| {
@@ -163,20 +150,7 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
                 .map(|(key, set)| *key || *set);
             let selected =
                 projections.extract_if(.., |_| before.next().expect("one flag per projection"));
-            operator.attach(|input| {
-                build_set_projection(
-                    input,
-                    execution.context,
-                    execution.params,
-                    execution.ctes,
-                    Arc::clone(&execution.evaluator),
-                    SetProjectionOutput {
-                        projections: selected,
-                        pass_through: true,
-                        batch_size,
-                    },
-                )
-            })?;
+            attach_order_set_targets(operator, selected, &execution, batch_size)?;
         } else {
             attach_scalar_order_targets(
                 operator,
@@ -206,20 +180,7 @@ fn attach_streaming_order_projection<'a, S: Clone + 'static>(
                 .into_iter()
                 .zip(projected.required.iter())
                 .filter_map(|(projection, key)| (!key).then_some(projection));
-            operator.attach(|input| {
-                build_set_projection(
-                    input,
-                    execution.context,
-                    execution.params,
-                    execution.ctes,
-                    Arc::clone(&execution.evaluator),
-                    SetProjectionOutput {
-                        projections: selected,
-                        pass_through: true,
-                        batch_size,
-                    },
-                )
-            })?;
+            attach_order_set_targets(operator, selected, &execution, batch_size)?;
             operator.attach(|input| {
                 attach_ordered_slice(
                     input,
@@ -302,6 +263,28 @@ fn attach_locking_order_projection<'a, S: Clone + 'static>(
             execution,
             Some(recheck),
             false,
+        )
+    })
+}
+
+fn attach_order_set_targets<'a, S: Clone + 'static>(
+    operator: &mut OperatorBuild<'a>,
+    projections: impl IntoIterator<Item = PhysicalProjection>,
+    execution: &FinalProjectionExecution<'a, '_, S>,
+    batch_size: usize,
+) -> Result<(), SQLError> {
+    operator.attach(|input| {
+        build_set_projection(
+            input,
+            execution.context,
+            execution.params,
+            execution.ctes,
+            Arc::clone(&execution.evaluator),
+            SetProjectionOutput {
+                projections,
+                pass_through: true,
+                batch_size,
+            },
         )
     })
 }
