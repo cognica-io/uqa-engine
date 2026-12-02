@@ -7,8 +7,7 @@
 //! In-process row grant table and tuple-lock conflict rules.
 
 use super::{
-    AtomicU64, ByteClaim, CommittedRowChange, HashMap, LockStrength, Ordering, RelationLockGrant,
-    RowLockKey,
+    AtomicU64, CommittedRowChange, HashMap, LockStrength, Ordering, RelationLockGrant, RowLockKey,
 };
 
 #[derive(Clone, Debug)]
@@ -41,8 +40,6 @@ pub(super) struct LockTable {
     pub(super) waiting: HashMap<u64, HashMap<RowLockKey, LockStrength>>,
     pub(super) relations: HashMap<u64, Vec<RelationLockGrant>>,
     pub(super) waiting_relations: super::RelationWaitQueues,
-    /// The sidecar byte each local session is currently blocked on, whether its immediate holder is local or foreign. Publishing local edges lets another process walk mixed local/cross-process deadlock cycles.
-    pub(super) advertised_waits: HashMap<u64, ByteClaim>,
     pub(super) changes: Vec<CommittedRowChange>,
     pub(super) change_epoch: u64,
     pub(super) active_change_observers: usize,

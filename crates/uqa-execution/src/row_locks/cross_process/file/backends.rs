@@ -130,20 +130,7 @@ impl FileLockCoordinator {
         let Some(backend) = backend else {
             return Ok(Vec::new());
         };
-        let Some((claim, generation)) = self.wait_of(backend.native_pid, backend.session)? else {
-            return Ok(Vec::new());
-        };
-        let native_pid = std::process::id();
-        let mut holders: Vec<_> = self
-            .local_holders_conflicting(claim, generation)
-            .into_iter()
-            .map(|session| (native_pid, session))
-            .collect();
-        holders.extend(
-            self.holder_sessions(claim, generation)?
-                .into_iter()
-                .map(|h| (h.pid, h.session)),
-        );
+        let mut holders = self.native_blocking_sessions(backend.native_pid, backend.session)?;
         holders.sort_unstable();
         holders.dedup();
         let mut pids = Vec::new();

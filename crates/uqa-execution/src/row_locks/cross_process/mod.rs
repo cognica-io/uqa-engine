@@ -200,6 +200,12 @@ fn held_relation_mode(offset: u64) -> Option<RelationLockMode> {
     (index < 8 * RELATION_SPAN).then(|| RelationLockMode::ALL[(index % 8) as usize])
 }
 
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+fn requested_relation(offset: u64) -> Option<(u64, RelationLockMode)> {
+    let index = offset.checked_sub(RELATION_WAIT_BASE)?;
+    (index < 8 * RELATION_SPAN).then(|| (index / 8, RelationLockMode::ALL[(index % 8) as usize]))
+}
+
 /// A wait descriptor names the complete requested mode, including every conflicting holder. This address is metadata only and is never claimed as a native lock byte.
 pub(super) fn relation_wait_claim(relation: u64, mode: RelationLockMode) -> ByteClaim {
     ByteClaim {
@@ -223,10 +229,7 @@ fn relation_slot_of_claim(offset: u64) -> Option<u64> {
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(super) fn wait_blocking_claims(wanted: ByteClaim) -> impl Iterator<Item = ByteClaim> + Clone {
     let mut claims = [None; 8];
-    if (RELATION_WAIT_BASE..RELATION_WAIT_BASE + 8 * RELATION_SPAN).contains(&wanted.offset) {
-        let position = wanted.offset - RELATION_WAIT_BASE;
-        let mode = RelationLockMode::ALL[(position % 8) as usize];
-        let relation = position / 8;
+    if let Some((relation, mode)) = requested_relation(wanted.offset) {
         for (index, held) in RelationLockMode::ALL.into_iter().enumerate() {
             if mode.conflicts_with(held) {
                 claims[index] = Some(ByteClaim {
@@ -473,13 +476,22 @@ mod fallback {
             Ok(())
         }
 
-        pub(in crate::row_locks) fn wait_cycle_reaches_session(
+        pub(in crate::row_locks) fn resolve_native_wait(
             &self,
             _session: u64,
-            _wanted: ByteClaim,
-            _local_wait: &dyn Fn(u64) -> Option<ByteClaim>,
-        ) -> Result<bool, String> {
-            Ok(false)
+        ) -> Result<crate::row_locks::WaitResolution, String> {
+            Ok(crate::row_locks::WaitResolution::Waiting)
+        }
+        pub(in crate::row_locks) fn waiting_for_relation(
+            &self,
+            _session: u64,
+            _relation: &[u8],
+        ) -> bool {
+            false
+        }
+        #[cfg(test)]
+        pub(in crate::row_locks) fn has_local_waits(&self) -> bool {
+            false
         }
 
         pub(in crate::row_locks) fn publish_changes(

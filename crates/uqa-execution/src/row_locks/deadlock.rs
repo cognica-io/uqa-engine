@@ -28,21 +28,14 @@ pub(super) enum WaitResolution {
 }
 
 impl LockTable {
-    fn wait_edges(&self, session: u64, orders: &QueueOrders) -> Vec<WaitEdge> {
-        let mut edges = Vec::new();
-        let mut add = |blocker, queued_on| {
-            edges.push(WaitEdge {
-                waiter: session,
-                blocker,
-                queued_on,
-            });
-        };
+    fn hard_blockers(&self, session: u64) -> Vec<u64> {
+        let mut blockers = Vec::new();
         for (key, strength) in self.waiting.get(&session).into_iter().flatten() {
             for grant in self.rows.get(key).into_iter().flatten() {
                 if grant.session_id != session
                     && lock_strengths_conflict(grant.effective_strength(), *strength)
                 {
-                    add(grant.session_id, None);
+                    blockers.push(grant.session_id);
                 }
             }
         }
@@ -54,38 +47,83 @@ impl LockTable {
         {
             for grant in self.relations.get(&table).into_iter().flatten() {
                 if grant.session_id != session && grant.conflicting_mode(mode).is_some() {
-                    add(grant.session_id, None);
+                    blockers.push(grant.session_id);
                 }
             }
-            let queue = orders
-                .get(&table)
-                .map_or_else(|| self.waiting_relations.order(table), Vec::as_slice);
-            let position = queue
-                .iter()
-                .position(|waiter| *waiter == session)
-                .expect("registered relation waiter");
-            for blocker in self
-                .waiting_relations
-                .conflicts_in(table, mode, &queue[..position])
-            {
-                add(blocker, Some(table));
-            }
         }
-        edges
+        blockers
     }
 
     pub(super) fn blocking_sessions(&self, session: u64) -> impl Iterator<Item = u64> {
-        self.wait_edges(session, &QueueOrders::new())
+        self.waiting_relations
+            .wait_edges(session, &QueueOrders::new(), &|id| self.hard_blockers(id))
             .into_iter()
             .map(|edge| edge.blocker)
     }
 
+    pub(super) fn resolve_wait(&mut self, start: u64) -> WaitResolution {
+        let Some(orders) = self
+            .waiting_relations
+            .resolve_orders(start, |id| self.hard_blockers(id))
+        else {
+            return WaitResolution::Deadlock;
+        };
+        if orders.is_empty() {
+            return WaitResolution::Waiting;
+        }
+        for (table, order) in orders {
+            self.waiting_relations.replace_order(table, order);
+        }
+        WaitResolution::Reordered
+    }
+}
+
+impl RelationWaitQueues {
+    fn wait_edges(
+        &self,
+        session: u64,
+        orders: &QueueOrders,
+        hard: &impl Fn(u64) -> Vec<u64>,
+    ) -> Vec<WaitEdge> {
+        let mut edges: Vec<_> = hard(session)
+            .into_iter()
+            .map(|blocker| WaitEdge {
+                waiter: session,
+                blocker,
+                queued_on: None,
+            })
+            .collect();
+        for (&table, &mode) in self.for_session(session).into_iter().flatten() {
+            let queue = orders
+                .get(&table)
+                .map_or_else(|| self.order(table), Vec::as_slice);
+            let position = queue
+                .iter()
+                .position(|waiter| *waiter == session)
+                .expect("registered relation waiter");
+            edges.extend(
+                self.conflicts_in(table, mode, &queue[..position])
+                    .map(|blocker| WaitEdge {
+                        waiter: session,
+                        blocker,
+                        queued_on: Some(table),
+                    }),
+            );
+        }
+        edges
+    }
+
     /// Return the reversible queue edges on a cycle through this session. A cycle containing only holders has no such edges.
-    fn cycle(&self, start: u64, orders: &QueueOrders) -> Option<Vec<WaitEdge>> {
+    fn cycle(
+        &self,
+        start: u64,
+        orders: &QueueOrders,
+        hard: &impl Fn(u64) -> Vec<u64>,
+    ) -> Option<Vec<WaitEdge>> {
         let mut reached = HashMap::new();
         let mut pending = vec![start];
         while let Some(session) = pending.pop() {
-            for mut edge in self.wait_edges(session, orders) {
+            for mut edge in self.wait_edges(session, orders, hard) {
                 if edge.blocker == start {
                     let mut queue_edges = Vec::new();
                     loop {
@@ -109,19 +147,24 @@ impl LockTable {
         None
     }
 
-    pub(super) fn resolve_wait(&mut self, start: u64) -> WaitResolution {
+    /// Find the changed orders that break all cycles through a requester. An empty map means the requester can wait. A cycle of held locks alone cannot be reordered.
+    pub(super) fn resolve_orders(
+        &self,
+        start: u64,
+        hard: impl Fn(u64) -> Vec<u64>,
+    ) -> Option<QueueOrders> {
         let mut constraints = Vec::new();
         let mut alternatives = Vec::new();
         loop {
             let mut next = Vec::new();
-            if let Some(orders) = self.waiting_relations.ordered_queues(&constraints) {
+            if let Some(orders) = self.ordered_queues(&constraints) {
                 // A proposed order must also leave both endpoints of every changed edge free of a cycle.
                 let affected = constraints
                     .iter()
                     .flat_map(|edge| [edge.waiter, edge.blocker]);
                 let mut cycle = None;
                 for session in affected.chain(std::iter::once(start)) {
-                    if let Some(edges) = self.cycle(session, &orders) {
+                    if let Some(edges) = self.cycle(session, &orders, &hard) {
                         let hard = edges.is_empty();
                         cycle = Some(edges);
                         if hard {
@@ -131,20 +174,12 @@ impl LockTable {
                 }
                 match cycle {
                     Some(edges) => next = edges,
-                    None if orders.is_empty() => return WaitResolution::Waiting,
-                    None => {
-                        for (table, order) in orders {
-                            self.waiting_relations.replace_order(table, order);
-                        }
-                        return WaitResolution::Reordered;
-                    }
+                    None => return Some(orders),
                 }
             }
             alternatives.push(next.into_iter());
             loop {
-                let Some(options) = alternatives.last_mut() else {
-                    return WaitResolution::Deadlock;
-                };
+                let options = alternatives.last_mut()?;
                 if let Some(edge) = options.next() {
                     constraints.push(edge);
                     break;

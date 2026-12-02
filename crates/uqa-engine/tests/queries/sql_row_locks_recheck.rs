@@ -19,6 +19,8 @@ use super::sql_row_locks::{seed_accounts, sqlstate};
 
 #[path = "sql_row_locks_recheck/basic.rs"]
 mod basic;
+#[path = "sql_row_locks_recheck/native_queues.rs"]
+mod native_queues;
 #[path = "sql_row_locks_recheck/nested_frames.rs"]
 mod nested_frames;
 #[path = "sql_row_locks_recheck/update_chains.rs"]
@@ -61,6 +63,7 @@ fn spawn_cross_process_child(
 ) -> std::process::Child {
     std::process::Command::new(std::env::current_exe().unwrap())
         .arg("--exact")
+        .arg("--include-ignored")
         .arg(test_name)
         .arg("--nocapture")
         .env("UQA_CROSS_LOCK_CHILD_DB", database)
@@ -386,10 +389,9 @@ fn separate_processes_detect_lock_cycles() {
     engine.sql("ROLLBACK", &[]).ok();
     let child_tag = wait_for_file_contents(&directory.path().join("child-outcome"));
     assert!(child.wait().unwrap().success());
-    assert!(
-        parent_tag == "40P01" || child_tag == "40P01",
-        "one side must detect the cross-process deadlock; parent: {parent_tag}, child: {child_tag}"
-    );
+    let mut outcomes = [parent_tag, child_tag];
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, ["40P01", "granted"]);
 }
 
 #[test]
@@ -493,17 +495,9 @@ fn separate_processes_detect_cycles_that_include_a_local_wait_edge() {
     assert!(child.wait().unwrap().success());
     session_a_waiter.join().unwrap();
     waiter.join().unwrap();
-    let outcomes = [parent_outcome, waiter_outcome, child_outcome];
-    assert!(
-        outcomes.iter().any(|outcome| outcome == "40P01"),
-        "one side must detect the mixed-process deadlock; outcomes: {outcomes:?}"
-    );
-    assert!(
-        outcomes
-            .iter()
-            .all(|outcome| outcome == "granted" || outcome == "40P01"),
-        "every mixed-process deadlock participant must either be granted or chosen as a victim; outcomes: {outcomes:?}"
-    );
+    let mut outcomes = [parent_outcome, waiter_outcome, child_outcome];
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, ["40P01", "granted", "granted"]);
 }
 
 #[path = "sql_row_locks_recheck/foreign_key_snapshot.rs"]

@@ -107,6 +107,11 @@ impl FileLockCoordinator {
                 return Err(format!("restore relation-lock holder after probe: {error}"));
             }
         }
+        if self.earlier_relation_waiter(state, session, relation, mode)? {
+            return Ok(Err(RelationClaimWait::Conflict(
+                super::super::relation_wait_claim(relation, mode),
+            )));
+        }
         let held = relation_byte_claims(relation, mode);
         if let Err(conflict) = self.try_claim_in(state, session, &held)? {
             return Ok(Err(RelationClaimWait::Conflict(conflict)));

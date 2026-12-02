@@ -181,56 +181,25 @@ impl FileLockCoordinator {
         }
     }
 
-    /// Walk the cross-process wait-for graph from `wanted`, requested by local `session`. Foreign edges come from exact `(pid, session)` holder slots and the advertised wait of that same session. A byte held by this process is attributed to its local holder sessions: reaching the requesting session closes the cycle, an idle local holder ends that branch without a cycle, and a local holder that is itself waiting continues through `local_wait`, which reports the foreign byte a local session waits on, if any.
-    pub(in crate::row_locks) fn wait_cycle_reaches_session(
+    #[cfg(test)]
+    pub(super) fn wait_cycle_reaches_session(
         &self,
         session: u64,
         wanted: ByteClaim,
-        local_wait: &dyn Fn(u64) -> Option<ByteClaim>,
     ) -> Result<bool, String> {
-        let own_pid = std::process::id();
-        let Some(generation) = self.current_relation_generation(wanted.offset) else {
-            return Ok(false);
-        };
-        let mut pending = vec![(own_pid, session, wanted, generation)];
-        let mut seen_sessions = std::collections::HashSet::new();
-        while let Some((requester_pid, requester, current, generation)) = pending.pop() {
-            // A foreign waiter can exit and its slot can be reused during traversal. Carry its observed generation through the edge instead of following the new identity at that byte.
-            if self.current_relation_generation(current.offset) != Some(generation) {
-                continue;
-            }
-            if !seen_sessions.insert((requester_pid, requester)) {
-                continue;
-            }
-            for holder in self.local_holders_conflicting(current, generation) {
-                if requester_pid == own_pid && holder == requester {
-                    continue;
-                }
-                if holder == session {
-                    return Ok(true);
-                }
-                if let Some(next) = local_wait(holder) {
-                    if let Some(generation) = self.current_relation_generation(next.offset) {
-                        pending.push((own_pid, holder, next, generation));
-                    }
-                }
-            }
-            for holder in self.holder_sessions(current, generation)? {
-                if holder.pid == requester_pid && holder.session == requester {
-                    continue;
-                }
-                if let Some((wait, generation)) = self.wait_of(holder.pid, holder.session)? {
-                    pending.push((holder.pid, holder.session, wait, generation));
-                }
-            }
-        }
-        Ok(false)
+        self.register_wait(session, wanted)?;
+        let resolution = self.resolve_native_wait(session);
+        self.clear_wait(session)?;
+        resolution.map(|r| r == crate::row_locks::WaitResolution::Deadlock)
     }
 
-    /// Local sessions holding a conflicting physical byte or relation mode.
+    #[cfg(test)]
     pub(super) fn local_holders_conflicting(&self, claim: ByteClaim, generation: u64) -> Vec<u64> {
-        let state = self.state.lock();
-        if Self::local_relation_generation(&state, claim.offset) != generation {
+        Self::local_holders_in(&self.state.lock(), claim, generation)
+    }
+
+    fn local_holders_in(state: &CoordinatorState, claim: ByteClaim, generation: u64) -> Vec<u64> {
+        if Self::local_relation_generation(state, claim.offset) != generation {
             return Vec::new();
         }
         if row_claim_address(claim).is_some() {
@@ -252,19 +221,27 @@ impl FileLockCoordinator {
         holders
     }
 
+    #[cfg(test)]
     pub(super) fn holder_sessions(
         &self,
         claim: ByteClaim,
         generation: u64,
     ) -> Result<Vec<HolderSlot>, String> {
-        if row_claim_address(claim).is_some()
-            || super::super::relation_slot_of_claim(claim.offset).is_some()
-        {
-            let mut holders = self.mapped_holders(wait_blocking_claims(claim), generation)?;
-            holders.retain(|holder| holder.pid != std::process::id());
-            return Ok(holders);
-        }
-        let mut holders = Vec::new();
+        let mut holders = self.mapped_holders(wait_blocking_claims(claim), generation)?;
+        holders.retain(|holder| holder.pid != std::process::id());
+        Ok(holders)
+    }
+
+    pub(super) fn fixed_holders(
+        &self,
+        state: &CoordinatorState,
+        claim: ByteClaim,
+        generation: u64,
+    ) -> Vec<(u32, u64)> {
+        let mut holders: Vec<_> = Self::local_holders_in(state, claim, generation)
+            .into_iter()
+            .map(|session| (std::process::id(), session))
+            .collect();
         let blocking = wait_blocking_claims(claim);
         for index in 0..HOLDER_SLOT_COUNT {
             if let Some(holder) = self.read_holder_slot(index) {
@@ -275,11 +252,11 @@ impl FileLockCoordinator {
                     && holder.pid != std::process::id()
                     && process_alive(holder.pid)
                 {
-                    holders.push(holder);
+                    holders.push((holder.pid, holder.session));
                 }
             }
         }
-        Ok(holders)
+        holders
     }
 }
 

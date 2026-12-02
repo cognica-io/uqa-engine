@@ -671,15 +671,54 @@ impl FileLockCoordinator {
         Ok(())
     }
 
-    /// Resolve every requested mode against its exact identity under one shared-table lock.
+    /// Read all hard wait edges from one version of the shared claim table.
+    pub(super) fn lock_holders_in(
+        &self,
+        state: &mut CoordinatorState,
+        requests: impl IntoIterator<Item = (ByteClaim, u64)>,
+    ) -> Result<Vec<Vec<(u32, u64)>>, String> {
+        let lock = self.lock_row_claim_table(&mut state.rows)?;
+        requests
+            .into_iter()
+            .map(|(claim, generation)| {
+                if row_claim_address(claim).is_some()
+                    || super::super::relation_slot_of_claim(claim.offset).is_some()
+                {
+                    Ok(self
+                        .probe_holders(
+                            &mut state.rows,
+                            &lock,
+                            super::super::wait_blocking_claims(claim),
+                            generation,
+                        )?
+                        .into_iter()
+                        .map(|holder| (holder.pid, holder.session))
+                        .collect())
+                } else {
+                    Ok(self.fixed_holders(state, claim, generation))
+                }
+            })
+            .collect()
+    }
+
+    #[cfg(test)]
     pub(super) fn mapped_holders(
         &self,
         claims: impl Iterator<Item = ByteClaim>,
         generation: u64,
     ) -> Result<Vec<HolderSlot>, String> {
         let mut state = self.state.lock();
-        let rows = &mut state.rows;
-        let lock = self.lock_row_claim_table(rows)?;
+        let lock = self.lock_row_claim_table(&mut state.rows)?;
+        self.probe_holders(&mut state.rows, &lock, claims, generation)
+    }
+
+    fn probe_holders(
+        &self,
+        rows: &mut RowClaims,
+        lock: &TableLock<'_>,
+        claims: impl Iterator<Item = ByteClaim>,
+        generation: u64,
+    ) -> Result<Vec<HolderSlot>, String> {
         let mut holders = Vec::new();
         for claim in claims {
             let (identity, byte) = if let Some(row) = row_claim_address(claim) {

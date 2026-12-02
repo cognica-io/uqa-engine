@@ -47,7 +47,6 @@ impl RowLockManager {
         });
         state.waiting.remove(&session_id);
         state.waiting_relations.remove_session(session_id);
-        state.advertised_waits.remove(&session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.release_row_claims(session_id, &released_rows);
@@ -90,7 +89,6 @@ impl RowLockManager {
         });
         state.waiting.remove(&session_id);
         state.waiting_relations.remove_session(session_id);
-        state.advertised_waits.remove(&session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.release_row_claims(session_id, &released_rows);

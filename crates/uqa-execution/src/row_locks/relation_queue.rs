@@ -6,7 +6,7 @@
 
 //! Relation wait queues and the modes requested by each waiting session.
 
-use super::{RelationLockGrant, RelationLockMode};
+use super::RelationLockMode;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -31,7 +31,12 @@ impl RelationWaitQueues {
             .expect("reordered wait queue") = order;
     }
 
-    fn preceding(&self, table: u64, session: u64, held: Option<&RelationLockGrant>) -> &[u64] {
+    fn preceding(
+        &self,
+        table: u64,
+        session: u64,
+        holder_conflicts: impl Fn(RelationLockMode) -> bool,
+    ) -> &[u64] {
         let Some(queue) = self.by_relation.get(&table) else {
             return &[];
         };
@@ -40,11 +45,9 @@ impl RelationWaitQueues {
             .position(|waiter| *waiter == session)
             .or_else(|| {
                 // A holder upgrading its lock goes ahead of the first waiter that already has to wait for it.
-                let held = held?;
-                queue.iter().position(|waiter| {
-                    held.conflicting_mode(self.by_session[waiter][&table])
-                        .is_some()
-                })
+                queue
+                    .iter()
+                    .position(|waiter| holder_conflicts(self.by_session[waiter][&table]))
             });
         &queue[..position.unwrap_or(queue.len())]
     }
@@ -54,9 +57,13 @@ impl RelationWaitQueues {
         table: u64,
         session: u64,
         mode: RelationLockMode,
-        held: Option<&RelationLockGrant>,
+        holder_conflicts: impl Fn(RelationLockMode) -> bool,
     ) -> impl Iterator<Item = u64> + '_ {
-        self.conflicts_in(table, mode, self.preceding(table, session, held))
+        self.conflicts_in(
+            table,
+            mode,
+            self.preceding(table, session, holder_conflicts),
+        )
     }
 
     pub(super) fn conflicts_in<'a>(
@@ -76,7 +83,7 @@ impl RelationWaitQueues {
         table: u64,
         session: u64,
         mode: RelationLockMode,
-        held: Option<&RelationLockGrant>,
+        holder_conflicts: impl Fn(RelationLockMode) -> bool,
     ) {
         if let Some(existing) = self
             .by_session
@@ -86,7 +93,7 @@ impl RelationWaitQueues {
             *existing = mode;
             return;
         }
-        let position = self.preceding(table, session, held).len();
+        let position = self.preceding(table, session, holder_conflicts).len();
         self.by_relation
             .entry(table)
             .or_default()

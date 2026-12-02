@@ -9,10 +9,7 @@
 use super::cross_process::{
     relation_wait_claim, FileLockCoordinator, RelationClaimWait, RelationIdentityLease,
 };
-use super::{
-    deadlock_detected, CrossAttachment, CrossWaitGuard, LockTable, RowLockManager, SQLError,
-    WaitResolution, WAIT_SLICE,
-};
+use super::{CrossAttachment, CrossWaitGuard, LockTable, RowLockManager, SQLError, WAIT_SLICE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
@@ -255,7 +252,7 @@ impl RowLockManager {
         } = request;
         let slot = identity.as_deref().map(RelationIdentityLease::slot);
         let wanted = slot.map(|slot| relation_wait_claim(slot, mode));
-        let cross_wait = CrossWaitGuard::new(self, coordinator, session_id);
+        let cross_wait = CrossWaitGuard::new(coordinator, session_id);
         let mut wait_started = None;
         loop {
             let mut state = self.state.lock();
@@ -272,7 +269,7 @@ impl RowLockManager {
                     RelationGrantAttempt::Conflict => wanted,
                     RelationGrantAttempt::AlreadyHeld => {
                         state.waiting_relations.remove(table, session_id);
-                        cross_wait.clear(&mut state)?;
+                        cross_wait.clear()?;
                         return Ok(true);
                     }
                     RelationGrantAttempt::Granted => {
@@ -322,25 +319,21 @@ impl RowLockManager {
                 self.wake.notify_all();
                 return Ok(false);
             }
-            state.register_relation_wait(table, session_id, mode);
-            match state.resolve_wait(session_id) {
-                WaitResolution::Deadlock => {
-                    state.waiting_relations.remove(table, session_id);
-                    drop(state);
-                    self.wake.notify_all();
-                    return Err(deadlock_detected());
-                }
-                WaitResolution::Reordered => {
+            if coordinator.is_none() {
+                state.register_relation_wait(table, session_id, mode);
+            }
+            match cross_wait.register(&mut state, contended_claim) {
+                Ok(true) => {
                     self.wake.notify_all();
                     continue;
                 }
-                WaitResolution::Waiting => {}
-            }
-            if let Err(error) = cross_wait.register(&mut state, contended_claim) {
-                state.waiting_relations.remove(table, session_id);
-                drop(state);
-                self.wake.notify_all();
-                return Err(error);
+                Ok(false) => {}
+                Err(error) => {
+                    state.waiting_relations.remove(table, session_id);
+                    drop(state);
+                    self.wake.notify_all();
+                    return Err(error);
+                }
             }
             let started = *wait_started.get_or_insert_with(std::time::Instant::now);
             self.wake
@@ -360,7 +353,7 @@ impl RowLockManager {
         state
             .waiting_relations
             .remove(request.table, request.session_id);
-        if let Err(error) = wait.clear(&mut state) {
+        if let Err(error) = wait.clear() {
             rollback_relation_grant(&mut state, request.session_id, request.table);
             drop(state);
             self.release_relation_claims(request.session_id, request.table, request.mode);
@@ -403,7 +396,10 @@ impl LockTable {
             .relations
             .get(&table)
             .and_then(|grants| grants.iter().find(|grant| grant.session_id == session));
-        self.waiting_relations.register(table, session, mode, held);
+        self.waiting_relations
+            .register(table, session, mode, |wanted| {
+                held.is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
+            });
     }
 }
 
@@ -434,7 +430,11 @@ fn try_grant_relation(
     }
     if state
         .waiting_relations
-        .blockers(table, session_id, mode, existing.as_deref())
+        .blockers(table, session_id, mode, |wanted| {
+            existing
+                .as_deref()
+                .is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
+        })
         .next()
         .is_some()
     {

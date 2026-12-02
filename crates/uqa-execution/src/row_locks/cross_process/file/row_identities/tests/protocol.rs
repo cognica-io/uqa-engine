@@ -47,7 +47,7 @@ fn incompatible_live_claim_table_rejects_open_without_resetting_the_table() {
 
 #[test]
 fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it() {
-    for legacy in [1_u32, 2] {
+    for legacy in [1_u32, 2, 3] {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("registry.db");
         let coordinator = FileLockCoordinator::open(&path).unwrap();
@@ -71,7 +71,7 @@ fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it()
             registry
                 .pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
                 .unwrap(),
-            3
+            4
         );
     }
 }

@@ -33,7 +33,6 @@ impl RowLockManager {
 
     fn finish_row_wait(&self, mut state: MutexGuard<'_, LockTable>, session_id: u64) {
         state.waiting.remove(&session_id);
-        state.advertised_waits.remove(&session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.wake.notify_all();
@@ -50,7 +49,7 @@ impl RowLockManager {
             .as_ref()
             .map(|identity| row_byte_claims(identity.identity(), request.strength))
             .unwrap_or_default();
-        let cross_wait = CrossWaitGuard::new(self, coordinator, request.session_id);
+        let cross_wait = CrossWaitGuard::new(coordinator, request.session_id);
         let mut waited = false;
         let mut foreign_waited = false;
         let mut wait_started = None;
@@ -116,20 +115,16 @@ impl RowLockManager {
                         .entry(request.session_id)
                         .or_default()
                         .insert(request.key, request.strength);
-                    match state.resolve_wait(request.session_id) {
-                        WaitResolution::Deadlock => {
-                            self.finish_row_wait(state, request.session_id);
-                            return Err(deadlock_detected());
-                        }
-                        WaitResolution::Reordered => {
+                    match cross_wait.register(&mut state, contended_claim) {
+                        Ok(true) => {
                             self.wake.notify_all();
                             continue;
                         }
-                        WaitResolution::Waiting => {}
-                    }
-                    if let Err(error) = cross_wait.register(&mut state, contended_claim) {
-                        self.finish_row_wait(state, request.session_id);
-                        return Err(error);
+                        Ok(false) => {}
+                        Err(error) => {
+                            self.finish_row_wait(state, request.session_id);
+                            return Err(error);
+                        }
                     }
                     waited = true;
                     let started = *wait_started.get_or_insert_with(std::time::Instant::now);
@@ -150,51 +145,45 @@ pub(super) fn deadlock_detected() -> SQLError {
 
 /// Advertises one session's cross-process wait for the duration of an acquisition and clears it on every exit path.
 pub(super) struct CrossWaitGuard<'a> {
-    manager: &'a RowLockManager,
     coordinator: Option<&'a FileLockCoordinator>,
     session_id: u64,
     registered: std::cell::Cell<bool>,
 }
 
 impl<'a> CrossWaitGuard<'a> {
-    pub(super) fn new(
-        manager: &'a RowLockManager,
-        coordinator: Option<&'a FileLockCoordinator>,
-        session_id: u64,
-    ) -> Self {
+    pub(super) fn new(coordinator: Option<&'a FileLockCoordinator>, session_id: u64) -> Self {
         Self {
-            manager,
             coordinator,
             session_id,
             registered: std::cell::Cell::new(false),
         }
     }
 
-    /// Publish a contended claim and follow its owners across processes, including other local sessions waiting on a foreign owner.
+    /// Register the request in its owning queue. A changed order lets this worker retry admission immediately.
     pub(super) fn register(
         &self,
         state: &mut LockTable,
         claim: Option<ByteClaim>,
-    ) -> Result<(), SQLError> {
-        let (Some(coordinator), Some(claim)) = (self.coordinator, claim) else {
-            return Ok(());
+    ) -> Result<bool, SQLError> {
+        let resolution = if let (Some(coordinator), Some(claim)) = (self.coordinator, claim) {
+            coordinator
+                .register_wait(self.session_id, claim)
+                .map_err(SQLError::Internal)?;
+            self.registered.set(true);
+            coordinator
+                .resolve_native_wait(self.session_id)
+                .map_err(SQLError::Internal)?
+        } else {
+            state.resolve_wait(self.session_id)
         };
-        coordinator
-            .register_wait(self.session_id, claim)
-            .map_err(SQLError::Internal)?;
-        state.advertised_waits.insert(self.session_id, claim);
-        self.registered.set(true);
-        let local_wait = |session: u64| state.advertised_waits.get(&session).copied();
-        if coordinator
-            .wait_cycle_reaches_session(self.session_id, claim, &local_wait)
-            .map_err(SQLError::Internal)?
-        {
-            return Err(deadlock_detected());
+        match resolution {
+            WaitResolution::Deadlock => Err(deadlock_detected()),
+            WaitResolution::Reordered => Ok(true),
+            WaitResolution::Waiting => Ok(false),
         }
-        Ok(())
     }
 
-    pub(super) fn clear(&self, state: &mut LockTable) -> Result<(), SQLError> {
+    pub(super) fn clear(&self) -> Result<(), SQLError> {
         if self.registered.get() {
             if let Some(coordinator) = self.coordinator {
                 coordinator
@@ -202,7 +191,6 @@ impl<'a> CrossWaitGuard<'a> {
                     .map_err(SQLError::Internal)?;
             }
             self.registered.set(false);
-            state.advertised_waits.remove(&self.session_id);
         }
         Ok(())
     }
@@ -210,9 +198,7 @@ impl<'a> CrossWaitGuard<'a> {
 
 impl Drop for CrossWaitGuard<'_> {
     fn drop(&mut self) {
-        if self.registered.get() {
-            let _ = self.clear(&mut self.manager.state.lock());
-        }
+        let _ = self.clear();
     }
 }
 
@@ -224,12 +210,12 @@ fn claim_cross_process_bytes(
     acquisition: Option<RowLockAcquisition>,
 ) -> Result<Option<ByteClaim>, SQLError> {
     let (Some(coordinator), Some(new_acquisition)) = (wait.coordinator, acquisition) else {
-        wait.clear(state)?;
+        wait.clear()?;
         return Ok(None);
     };
     match coordinator.try_claim(new_acquisition.session_id, claims) {
         Ok(Ok(())) => {
-            if let Err(error) = wait.clear(state) {
+            if let Err(error) = wait.clear() {
                 coordinator.release(new_acquisition.session_id, claims);
                 rollback_grant(state, new_acquisition);
                 return Err(error);

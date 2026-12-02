@@ -29,7 +29,14 @@ pub(in crate::row_locks::cross_process::file) struct Identities {
 }
 
 impl Identities {
-    pub(super) fn pinned_generation(&self, slot: u64) -> u64 {
+    pub(in crate::row_locks::cross_process::file) fn pinned_slot(
+        &self,
+        relation: &[u8],
+    ) -> Option<u64> {
+        self.pins.get(relation).map(|pin| pin.slot)
+    }
+
+    pub(in crate::row_locks::cross_process::file) fn pinned_generation(&self, slot: u64) -> u64 {
         self.slots[&slot]
     }
 
@@ -355,7 +362,7 @@ impl FileLockCoordinator {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(sql)?;
-        if (!first && version != 3) || (first && version != 0) {
+        if (!first && version != 4) || (first && version != 0) {
             return Err("invalid relation registry version".into());
         }
         // Every new mapping commits before releasing admission. Reuse its rollback journal across
@@ -367,7 +374,7 @@ impl FileLockCoordinator {
             )
             .map_err(sql)?;
         if first {
-            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL CHECK(generation>0)); PRAGMA user_version=3;").map_err(sql)?;
+            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL CHECK(generation>0)); PRAGMA user_version=4;").map_err(sql)?;
         }
         Ok(connection)
     }
@@ -386,41 +393,38 @@ impl FileLockCoordinator {
             .unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub(in crate::row_locks::cross_process::file) fn current_relation_generation(
         &self,
         offset: u64,
     ) -> Option<u64> {
+        Self::observed_relation_generation(&self.state.lock(), offset).unwrap()
+    }
+
+    pub(in crate::row_locks::cross_process::file) fn observed_relation_generation(
+        state: &CoordinatorState,
+        offset: u64,
+    ) -> Result<Option<u64>, String> {
         let Some(slot) = super::super::super::relation_slot_of_claim(offset) else {
-            return Some(0);
+            return Ok(Some(0));
         };
-        let mut state = self.state.lock();
         if let Some(generation) = state.relation_identities.slots.get(&slot) {
-            return Some(*generation);
+            return Ok(Some(*generation));
         }
-        if state.relation_identities.connection.is_none() {
-            // A row-only waiter may follow a foreign relation edge. Attach lazily so its graph traversal uses the same registry even before it acquires any relation of its own.
-            self.apply_byte_mode(RELATION_ADMISSION_BYTE, None, Some(true))
-                .ok()?;
-            let mut admission = Admission {
-                coordinator: self,
-                active: true,
-            };
-            self.open_relation_identities(&mut state).ok()?;
-            admission.release().ok()?;
-        }
-        let generation: i64 = state
+        let value = state
             .relation_identities
-            .connection
-            .as_ref()?
+            .connection()
             .query_row(
                 "SELECT generation FROM identities WHERE slot=?1",
-                [u32::try_from(slot).ok()?],
-                |row| row.get(0),
+                [slot.cast_signed()],
+                |row| row.get::<_, i64>(0),
             )
-            .ok()?;
-        u64::try_from(generation)
-            .ok()
-            .filter(|generation| *generation != 0)
+            .optional()
+            .map_err(sql)?;
+        value
+            .map(u64::try_from)
+            .transpose()
+            .map_err(|_| "invalid relation identity generation".to_owned())
     }
 
     pub(in crate::row_locks::cross_process::file) fn poison_relation_slot(

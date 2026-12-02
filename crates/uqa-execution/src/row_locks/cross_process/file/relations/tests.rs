@@ -124,6 +124,41 @@ fn idle_relation_holders_are_visible_before_they_wait_and_disappear_on_exit() {
 }
 
 #[test]
+fn a_new_reader_respects_an_earlier_exclusive_wait_in_another_process() {
+    use RelationLockMode::{AccessExclusive, AccessShare, RowShare};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("native-queue.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    let mut peer = peer::Peer::start(&path);
+    held(&coordinator, AccessShare);
+    assert!(peer
+        .request(&format!("try {}", AccessExclusive as u8))
+        .starts_with("conflict "));
+    assert_eq!(
+        peer.request(&format!("wait {}", AccessExclusive as u8)),
+        "waiting"
+    );
+    let late = PARENT_SESSION + 1;
+    let attempt = coordinator
+        .try_relation_claim(late, RELATION, AccessShare)
+        .unwrap();
+    assert!(
+        matches!(attempt, Err(RelationClaimWait::Conflict(_))),
+        "a later reader passed an earlier exclusive waiter in another process: {attempt:?}"
+    );
+    held(&coordinator, RowShare);
+    release(&coordinator, RowShare);
+    peer.terminate();
+    coordinator
+        .try_relation_claim(late, RELATION, AccessShare)
+        .unwrap()
+        .unwrap();
+    coordinator.release_relation(late, RELATION, AccessShare);
+    release(&coordinator, AccessShare);
+}
+
+#[test]
 fn mixed_self_acquisitions_and_failed_upgrades_preserve_foreign_conflicts() {
     use RelationLockMode::{RowExclusive, Share};
     let directory = tempfile::tempdir().unwrap();
@@ -194,15 +229,15 @@ fn relation_upgrade_deadlock_follows_the_actual_conflicting_mode_across_processe
     };
     let wanted = relation_wait_claim(coordinator.relation_slot(RELATION), Share);
     assert!(!coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(peer.request(&format!("wait {}", Share as u8)), "waiting");
     assert!(coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(peer.request("clear"), "cleared");
     assert!(!coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(
         peer.request(&format!("release {}", RowExclusive as u8)),
@@ -229,18 +264,18 @@ fn a_second_conflicting_mode_can_close_a_foreign_cycle_while_the_first_holder_is
     );
     let wanted = relation_wait_claim(coordinator.relation_slot(RELATION), Share);
     assert!(!coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(
         peer.request(&format!("wait {} 203", Exclusive as u8)),
         "waiting"
     );
     assert!(coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(peer.request("clear 0 203"), "cleared");
     assert!(!coordinator
-        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted)
         .unwrap());
     assert_eq!(
         peer.request(&format!("release {} 203", ShareUpdateExclusive as u8)),

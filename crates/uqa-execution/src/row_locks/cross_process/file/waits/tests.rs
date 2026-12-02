@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::row_locks::cross_process::{relation_mode_claim, relation_wait_claim};
-use crate::row_locks::RelationLockMode;
+use crate::row_locks::{RelationLockMode, WaitResolution};
 
 #[test]
 fn row_waits_with_identical_descriptors_follow_only_the_exact_identity() {
@@ -35,21 +35,25 @@ fn row_waits_with_identical_descriptors_follow_only_the_exact_identity() {
     assert_ne!(first.row, second.row);
     coordinator.try_claim(1, &[first]).unwrap().unwrap();
     coordinator.try_claim(2, &[second]).unwrap().unwrap();
+    assert!(!coordinator.wait_cycle_reaches_session(1, second).unwrap());
     coordinator.register_wait(2, first).unwrap();
     assert_eq!(
         coordinator.wait_of(std::process::id(), 2).unwrap(),
         Some((first, 0))
     );
-    assert!(!coordinator
-        .wait_cycle_reaches_session(1, second, &|_| None)
-        .unwrap());
-    assert!(coordinator
-        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first))
-        .unwrap());
+    // A second detector can run before the first victim returns to SQL and rolls back its held lock.
+    coordinator.register_wait(1, second).unwrap();
+    assert_eq!(
+        coordinator.resolve_native_wait(1).unwrap(),
+        WaitResolution::Deadlock
+    );
+    assert_eq!(
+        coordinator.resolve_native_wait(2).unwrap(),
+        WaitResolution::Waiting
+    );
+    assert_eq!(coordinator.wait_of(std::process::id(), 1).unwrap(), None);
     coordinator.release(1, &[first]);
-    assert!(!coordinator
-        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first))
-        .unwrap());
+    assert!(!coordinator.wait_cycle_reaches_session(1, second).unwrap());
     coordinator.clear_wait(2).unwrap();
     coordinator.release(2, &[second]);
 }

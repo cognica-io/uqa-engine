@@ -8,7 +8,9 @@
 
 use super::super::{ByteClaim, ClaimIdentity, PROCESS_LIVENESS_BASE};
 use super::{lock_would_block, CoordinatorState, FileLockCoordinator, SLOT_METADATA_LOCK_BYTE};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, Params};
+
+mod queue;
 use uqa_storage::native_file::{lock_byte, try_lock_byte, unlock_byte};
 
 const WAIT_LEASE_BASE: u64 = PROCESS_LIVENESS_BASE + (1 << 16);
@@ -43,9 +45,10 @@ pub(super) fn attach(
             id INTEGER PRIMARY KEY, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
             owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL,
             address INTEGER NOT NULL, write_access INTEGER NOT NULL, identity BLOB,
-            relation_generation INTEGER NOT NULL, started INTEGER NOT NULL,
+            relation_generation INTEGER NOT NULL, started INTEGER NOT NULL, queue_position INTEGER NOT NULL DEFAULT 0,
             UNIQUE(native_pid,session)
          );
+         CREATE INDEX IF NOT EXISTS lock_waits_by_relation ON lock_waits(relation_generation,queue_position,id);
          CREATE TRIGGER IF NOT EXISTS retire_backend_wait AFTER DELETE ON lock_backends
          BEGIN
             DELETE FROM lock_waits WHERE native_pid=OLD.native_pid AND session=OLD.session
@@ -73,6 +76,20 @@ impl Drop for Metadata<'_> {
 }
 
 impl FileLockCoordinator {
+    pub(in crate::row_locks) fn waiting_for_relation(&self, session: u64, relation: &[u8]) -> bool {
+        let state = self.state.lock();
+        state
+            .waits
+            .get(&session)
+            .and_then(|wait| super::super::requested_relation(wait.claim.offset))
+            .is_some_and(|(slot, _)| state.relation_identities.pinned_slot(relation) == Some(slot))
+    }
+
+    #[cfg(test)]
+    pub(in crate::row_locks) fn has_local_waits(&self) -> bool {
+        !self.state.lock().waits.is_empty()
+    }
+
     fn wait_metadata(&self) -> Result<Metadata<'_>, String> {
         lock_byte(&self.file, SLOT_METADATA_LOCK_BYTE, true)
             .map_err(|error| format!("lock native wait metadata: {error}"))?;
@@ -95,7 +112,12 @@ impl FileLockCoordinator {
         let _metadata = self.wait_metadata()?;
         self.publish_pending_holders(&mut state);
         let (slot, owner_generation) = state.rows.attachment();
-        let id: i64 = state.relation_identities.connection().query_row(
+        let transaction = state
+            .relation_identities
+            .connection()
+            .unchecked_transaction()
+            .map_err(registry_error)?;
+        let id: i64 = transaction.query_row(
             "INSERT INTO lock_waits
                 (native_pid,session,owner_slot,owner_generation,address,write_access,identity,relation_generation,started)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
@@ -109,6 +131,10 @@ impl FileLockCoordinator {
                 generation.cast_signed(),started],
             |row| row.get(0)
         ).map_err(registry_error)?;
+        if let Some((slot, mode)) = super::super::requested_relation(claim.offset) {
+            self.place_relation_wait(&state, session, id, slot, mode, generation)?;
+        }
+        transaction.commit().map_err(registry_error)?;
         if !already_waiting {
             try_lock_byte(&self.file, lease_byte(id)?, true)
                 .map_err(|error| format!("acquire native wait lease: {error}"))?;
@@ -127,6 +153,15 @@ impl FileLockCoordinator {
 
     pub(in crate::row_locks) fn clear_wait(&self, session: u64) -> Result<(), String> {
         let mut state = self.state.lock();
+        if !state.waits.contains_key(&session) {
+            return Ok(());
+        }
+        let _metadata = self.wait_metadata()?;
+        self.retire_wait(&mut state, session)
+    }
+
+    /// The caller holds the metadata byte. Retiring a deadlock victim under the graph lock leaves exactly one failed waiter for a simple cycle.
+    fn retire_wait(&self, state: &mut CoordinatorState, session: u64) -> Result<(), String> {
         if let Some(active) = state.waits.get(&session) {
             // Its row belongs to the session and can be reused on the next wait. Releasing the lease retires the wait without a SQLite write.
             unlock_byte(&self.file, lease_byte(active.id)?)
@@ -159,6 +194,34 @@ impl FileLockCoordinator {
         }
     }
 
+    /// Read through the same registry and native lease for single-session observations and complete queue snapshots. The caller holds the metadata byte.
+    fn live_waits(
+        &self,
+        state: &CoordinatorState,
+        sql: &str,
+        params: impl Params,
+    ) -> Result<Vec<WaitRecord>, String> {
+        let mut stmt = state
+            .relation_identities
+            .connection()
+            .prepare_cached(sql)
+            .map_err(registry_error)?;
+        let rows = stmt
+            .query_map(params, WaitRecord::from_row)
+            .map_err(registry_error)?;
+        let mut waits = Vec::new();
+        for row in rows {
+            let w = row.map_err(registry_error)?;
+            if self.wait_lease_active(state, w.pid, w.session, w.id)?
+                && Self::observed_relation_generation(state, w.claim.offset)? == Some(w.generation)
+            {
+                waits.push(w);
+            }
+        }
+        Ok(waits)
+    }
+
+    #[cfg(test)]
     pub(super) fn wait_of(
         &self,
         pid: u32,
@@ -166,51 +229,52 @@ impl FileLockCoordinator {
     ) -> Result<Option<(ByteClaim, u64)>, String> {
         let state = self.state.lock();
         let _metadata = self.wait_metadata()?;
-        let found = state
-            .relation_identities
-            .connection()
-            .query_row(
-                "SELECT id,address,write_access,identity,relation_generation
-             FROM lock_waits WHERE native_pid=?1 AND session=?2",
+        Ok(self
+            .session_wait(&state, pid, session)?
+            .map(|w| (w.claim, w.generation)))
+    }
+
+    #[cfg(test)]
+    fn session_wait(
+        &self,
+        state: &CoordinatorState,
+        pid: u32,
+        session: u64,
+    ) -> Result<Option<WaitRecord>, String> {
+        Ok(self
+            .live_waits(
+                state,
+                "SELECT * FROM lock_waits WHERE native_pid=?1 AND session=?2",
                 params![pid, session.cast_signed()],
-                |row| {
-                    let identity: Option<Vec<u8>> = row.get(3)?;
-                    let claim = ByteClaim {
-                        offset: row.get::<_, i64>(1)?.cast_unsigned(),
-                        write: row.get(2)?,
-                        row: identity
-                            .map(|bytes| {
-                                ClaimIdentity::decode(&bytes).ok_or(rusqlite::Error::InvalidQuery)
-                            })
-                            .transpose()?,
-                    };
-                    Ok((row.get(0)?, claim, row.get::<_, i64>(4)?.cast_unsigned()))
-                },
-            )
-            .optional()
-            .map_err(registry_error)?;
-        let Some((id, claim, generation)) = found else {
-            return Ok(None);
+            )?
+            .pop())
+    }
+}
+
+struct WaitRecord {
+    id: i64,
+    pid: u32,
+    session: u64,
+    claim: ByteClaim,
+    generation: u64,
+}
+
+impl WaitRecord {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let identity: Option<Vec<u8>> = row.get("identity")?;
+        let claim = ByteClaim {
+            offset: row.get::<_, i64>("address")?.cast_unsigned(),
+            write: row.get("write_access")?,
+            row: identity
+                .map(|bytes| ClaimIdentity::decode(&bytes).ok_or(rusqlite::Error::InvalidQuery))
+                .transpose()?,
         };
-        if !self.wait_lease_active(&state, pid, session, id)? {
-            return Ok(None);
-        }
-        // A retained relation wait must still name the same identity if its native slot was reused.
-        if let Some(slot) = super::super::relation_slot_of_claim(claim.offset) {
-            let current: Option<i64> = state
-                .relation_identities
-                .connection()
-                .query_row(
-                    "SELECT generation FROM identities WHERE slot=?1",
-                    [slot.cast_signed()],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(registry_error)?;
-            if current != Some(generation.cast_signed()) {
-                return Ok(None);
-            }
-        }
-        Ok(Some((claim, generation)))
+        Ok(Self {
+            id: row.get("id")?,
+            pid: row.get("native_pid")?,
+            session: row.get::<_, i64>("session")?.cast_unsigned(),
+            claim,
+            generation: row.get::<_, i64>("relation_generation")?.cast_unsigned(),
+        })
     }
 }

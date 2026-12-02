@@ -34,32 +34,24 @@ impl RowLockManager {
     }
 
     pub fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError> {
-        let state = self.state.lock();
-        let local = state
-            .backend_pids
-            .iter()
-            .find_map(|(&session, &pid)| (pid == process_id).then_some(session));
-        let mut pids = Vec::new();
-        if let Some(session) = local {
-            if !state.waiting.contains_key(&session)
-                && state.waiting_relations.for_session(session).is_none()
-            {
-                return Ok(pids);
-            }
-            pids.extend(
-                state
-                    .blocking_sessions(session)
-                    .filter_map(|blocker| state.backend_pids.get(&blocker).copied()),
-            );
-        }
-        drop(state);
-        if let Some(coordinator) = self.coordinator()? {
-            pids.extend(
-                coordinator
-                    .blocking_backend_pids(process_id)
-                    .map_err(SQLError::Internal)?,
-            );
-        }
+        let mut pids = if let Some(coordinator) = self.coordinator()? {
+            coordinator
+                .blocking_backend_pids(process_id)
+                .map_err(SQLError::Internal)?
+        } else {
+            let state = self.state.lock();
+            let Some(session) = state
+                .backend_pids
+                .iter()
+                .find_map(|(&session, &pid)| (pid == process_id).then_some(session))
+            else {
+                return Ok(Vec::new());
+            };
+            state
+                .blocking_sessions(session)
+                .filter_map(|blocker| state.backend_pids.get(&blocker).copied())
+                .collect()
+        };
         pids.sort_unstable();
         pids.dedup();
         Ok(pids)

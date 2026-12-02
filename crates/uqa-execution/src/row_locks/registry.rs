@@ -59,7 +59,6 @@ impl RowLockManager {
                 waiting: HashMap::new(),
                 relations: HashMap::new(),
                 waiting_relations: super::RelationWaitQueues::default(),
-                advertised_waits: HashMap::new(),
                 changes: Vec::new(),
                 change_epoch: 0,
                 active_change_observers: 0,
@@ -195,6 +194,9 @@ impl RowLockManager {
 
     #[doc(hidden)]
     pub fn waiting_for_relation(&self, session_id: u64, key: u64) -> bool {
+        if let Some(CrossAttachment::Active(coordinator)) = self.cross.as_ref() {
+            return coordinator.waiting_for_relation(session_id, &self.relation_bytes(key));
+        }
         self.state
             .lock()
             .waiting_relations

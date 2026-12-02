@@ -104,7 +104,7 @@ fn conditional_relation_acquisition_matches_every_conflict_without_registering_w
             );
             let state = manager.state.lock();
             assert!(state.waiting_relations.is_empty());
-            assert!(state.advertised_waits.is_empty());
+            assert!(manager.native_waits_empty());
             assert_eq!(
                 state.relations[&table].len(),
                 if conflict == b'X' { 1 } else { 2 }
@@ -137,7 +137,7 @@ fn failed_conditional_upgrade_preserves_modes_marks_and_does_not_report_a_deadlo
     {
         let state = manager.state.lock();
         assert!(state.waiting_relations.for_session(1).is_none());
-        assert!(state.advertised_waits.is_empty());
+        assert!(manager.native_waits_empty());
         let grant = state.relations[&table]
             .iter()
             .find(|grant| grant.session_id == 1)
@@ -314,7 +314,10 @@ fn relation_deadlock_detection_includes_every_held_mode() {
     let mut state = manager.state.lock();
     state.register_relation_wait(second, 1, Share);
     state.register_relation_wait(first, 2, Share);
-    assert_eq!(state.resolve_wait(2), WaitResolution::Deadlock);
+    assert_eq!(
+        state.resolve_wait(2),
+        crate::row_locks::WaitResolution::Deadlock
+    );
 }
 
 #[test]
