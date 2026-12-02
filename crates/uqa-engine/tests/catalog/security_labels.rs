@@ -1,0 +1,156 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn catalog_and_provider_resolution_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/security_label_catalog_oracle.expected.json"),
+    );
+}
+
+fn register_dummy(engine: &uqa_engine::Engine) {
+    engine
+        .register_security_label_provider("dummy", |check| {
+            let (state, message) = match check.label {
+                None | Some("unclassified" | "classified") => return Ok(()),
+                Some("secret" | "top secret") if check.superuser => return Ok(()),
+                Some(label @ ("secret" | "top secret")) => {
+                    ("42501", format!("only superuser can set '{label}' label"))
+                }
+                Some(label) => ("42602", format!("'{label}' is not a valid security label")),
+            };
+            Err(uqa_sql::SQLError::Routine {
+                sqlstate: state.into(),
+                message,
+            })
+        })
+        .unwrap();
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn registered_provider_ownership_rename_and_removal_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    register_dummy(&engine);
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!(
+            "../../../../tests/parity/pg18/registered_security_label_oracle.expected.json"
+        ),
+    );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn local_and_shared_label_rows_retain_their_postgresql_lock_modes(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("locks"));
+    let reader = writer.new_session().unwrap();
+    register_dummy(&writer);
+    writer
+        .sql(
+            "CREATE TABLE label_lock_row (id integer); CREATE ROLE label_lock_role;
+         SECURITY LABEL ON TABLE label_lock_row IS 'unclassified';
+         SECURITY LABEL ON ROLE label_lock_role IS 'unclassified'",
+            &[],
+        )
+        .unwrap();
+    for value in ["'classified'", "NULL"] {
+        writer
+            .sql(
+                &format!(
+                    "BEGIN; SECURITY LABEL ON TABLE label_lock_row IS {value};
+                      SECURITY LABEL ON ROLE label_lock_role IS {value}"
+                ),
+                &[],
+            )
+            .unwrap();
+        for catalog in ["pg_seclabel", "pg_shseclabel"] {
+            for mode in ["KEY SHARE", "SHARE", "NO KEY UPDATE", "UPDATE"] {
+                let sql =
+                    format!("SELECT label FROM {catalog} WHERE provider='dummy' FOR {mode} NOWAIT");
+                let result = reader.sql(&sql, &[]);
+                if value == "'classified'" && mode == "KEY SHARE" {
+                    let rows = result.unwrap().rows;
+                    assert_eq!(rows.len(), 1);
+                    assert_eq!(rows[0]["label"], Value::Str("unclassified".into()));
+                } else {
+                    assert_eq!(result.unwrap_err().sqlstate(), Some("55P03"), "{sql}");
+                }
+            }
+        }
+        writer.sql("ROLLBACK", &[]).unwrap();
+    }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn labels_persist_across_sessions_and_reopen_while_callbacks_are_session_local(
+    #[case] provider: usize,
+) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("labels");
+    let query = "SELECT objoid,objsubid,provider,label FROM pg_seclabels ORDER BY objsubid";
+    let label = "SECURITY LABEL FOR dummy ON TABLE stored_label IS 'classified'";
+    let original = {
+        let writer = crate::open_test_provider(provider, &path);
+        writer
+            .sql("CREATE TABLE stored_label (id integer)", &[])
+            .unwrap();
+        register_dummy(&writer);
+        writer.sql(label, &[]).unwrap();
+        writer
+            .sql(
+                "SECURITY LABEL ON COLUMN stored_label.id IS 'unclassified'",
+                &[],
+            )
+            .unwrap();
+        let original = writer.sql(query, &[]).unwrap().rows;
+        assert_eq!(original.len(), 2);
+        let reader = writer.new_session().unwrap();
+        assert_eq!(reader.sql(query, &[]).unwrap().rows, original);
+        assert_eq!(
+            reader.sql(label, &[]).unwrap_err().sqlstate(),
+            Some("22023")
+        );
+        original
+    };
+    {
+        let db = crate::open_test_provider(provider, &path);
+        assert_eq!(db.sql(query, &[]).unwrap().rows, original);
+        assert_eq!(db.sql(label, &[]).unwrap_err().sqlstate(), Some("22023"));
+        register_dummy(&db);
+        db.sql(
+            "BEGIN; SECURITY LABEL ON TABLE stored_label IS NULL; ROLLBACK",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(db.sql(query, &[]).unwrap().rows, original);
+        db.sql("SECURITY LABEL ON TABLE stored_label IS NULL", &[])
+            .unwrap();
+    }
+    let db = crate::open_test_provider(provider, &path);
+    let remaining = db.sql(query, &[]).unwrap().rows;
+    assert_eq!(remaining.as_slice(), &original[1..]);
+    assert_eq!(remaining[0]["label"], Value::Str("unclassified".into()));
+}

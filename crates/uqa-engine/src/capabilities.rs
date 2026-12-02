@@ -268,6 +268,7 @@ impl Engine {
             database_security: durable.database_security.clone(),
             default_acls: durable.default_acls.clone(),
             role_settings: durable.role_settings.clone(),
+            security_labels: durable.security_labels.clone(),
             transforms: durable.transforms.clone(),
             schemas: durable.schemas.clone(),
             sequences: durable.sequences.clone(),
@@ -476,6 +477,7 @@ mod domains;
 mod enums;
 mod namespaces;
 mod range_types;
+mod security_labels;
 mod shell_types;
 
 mod object_removal;

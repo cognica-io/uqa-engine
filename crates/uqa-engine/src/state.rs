@@ -14,6 +14,7 @@ use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::catalog::security::database::{CapturedDatabaseAuthority, DatabaseAuthority};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
+use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
     events::{RuleCatalog, StoredTrigger, TriggerCatalog},
     transforms::{CapturedTransforms, Transforms},
@@ -205,6 +206,7 @@ pub(super) struct DurableCatalogState {
     >,
     pub(super) database_security: CatalogCell<DatabaseAuthority, CapturedDatabaseAuthority>,
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
+    pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) default_acls: CatalogCell<
         uqa_sql::catalog::security::default_acl::DefaultAcls,
@@ -291,6 +293,7 @@ pub(super) struct DurableCatalogSnapshot {
         CatalogGeneration<uqa_execution::catalog::index::registry::CatalogIndexes>,
     pub(super) database_security: CatalogGeneration<DatabaseAuthority>,
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
+    pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
@@ -340,6 +343,7 @@ impl DurableCatalogState {
             ),
             database_security: CatalogCell::new(DatabaseAuthority::bootstrap()),
             role_settings: CatalogCell::new(RoleSettings::new()),
+            security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
@@ -409,6 +413,8 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.default_acls.track_view_revision(&self.view_revision);
         self.role_settings.track_view_revision(&self.view_revision);
+        self.security_labels
+            .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
         self.sequences.track_view_revision(&self.view_revision);
@@ -441,6 +447,7 @@ impl DurableCatalogState {
             database_security: self.database_security.snapshot(),
             default_acls: self.default_acls.snapshot(),
             role_settings: self.role_settings.snapshot(),
+            security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
@@ -480,6 +487,7 @@ impl DurableCatalogState {
         self.database_security.restore(&snapshot.database_security);
         self.default_acls.restore(&snapshot.default_acls);
         self.role_settings.restore(&snapshot.role_settings);
+        self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
         self.schemas.restore(&snapshot.schemas);
         self.path_indexes.restore(&snapshot.path_indexes);
@@ -518,6 +526,8 @@ pub(super) struct SessionContext {
     /// Positive process identifier exposed by `pg_backend_pid()` and asynchronous notification responses. Portal workers share the owning session context and therefore retain the same identifier.
     pub(super) backend_process_id: AtomicI32,
     pub(super) backend_process_id_is_local: AtomicBool,
+    pub(super) security_label_providers:
+        RwLock<uqa_execution::catalog::security_labels::SecurityLabelProviders>,
     /// Host transport policy is monotonic and nontransactional; rollback and DISCARD cannot restore SQL listener capability.
     pub(super) notification_subscriptions_required: AtomicBool,
     /// Transactional session values share one lock so snapshots and restores
@@ -604,6 +614,7 @@ impl SessionContext {
             statement_started_at_micros: AtomicI64::new(0),
             backend_process_id: AtomicI32::new(crate::notifications::allocate_backend_process_id()),
             backend_process_id_is_local: AtomicBool::new(true),
+            security_label_providers: RwLock::default(),
             notification_subscriptions_required: AtomicBool::new(false),
             state: SessionStateLock::new(state),
             parameters: Mutex::new(crate::session::SessionParameterRegistry::default()),

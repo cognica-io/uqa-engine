@@ -15,6 +15,7 @@ use uqa_sql::catalog::roles::{
     RoleDefinitions, RoleMemberships,
 };
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
+use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
     composite_type::StoredComposite,
     domain::StoredDomain,
@@ -77,6 +78,7 @@ catalog_sources! {
     role_memberships: RoleMemberships => uqa_sql::catalog::roles::CapturedRoleMemberships, RoleMemberships::capture;
     database_security: DatabaseAuthority => CapturedDatabaseAuthority, DatabaseAuthority::capture;
     role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
+    security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     default_acls: uqa_sql::catalog::security::default_acl::DefaultAcls => uqa_sql::catalog::security::default_acl::CapturedDefaultAcls, uqa_sql::catalog::security::default_acl::DefaultAcls::capture;
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;

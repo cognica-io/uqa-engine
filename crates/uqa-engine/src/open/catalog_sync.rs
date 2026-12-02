@@ -294,6 +294,13 @@ impl Engine {
             &self.temporary_schema_name(),
         )?;
         self.merge_private_role_defaults(current, &mut snapshot)?;
+        snapshot.security_labels = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::security_labels::merge_private(
+                self.storage.catalog.as_deref(),
+                &current.security_labels,
+                &snapshot.security_labels,
+            )?,
+        );
         snapshot.transforms = crate::state::CatalogGeneration::new(
             uqa_execution::catalog::transforms::persistence::merge_private(
                 self.storage.catalog.as_deref(),

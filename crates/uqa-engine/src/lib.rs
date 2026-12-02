@@ -168,6 +168,7 @@ pub use notifications::{
     SQLNotification, SQLNotificationOptions,
 };
 pub use sql::{SQLCursor, SQLCursorSummary};
+pub use uqa_execution::catalog::security_labels::SecurityLabelCheck;
 pub use uqa_execution::{ColumnVector, ColumnarBatch};
 pub use uqa_sql::{
     ast::{SequenceBound, SequenceDataType, SequenceRestart},

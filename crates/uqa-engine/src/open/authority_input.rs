@@ -48,6 +48,10 @@ pub(super) enum PersistentAuthorityInput {
         input: RoleSettingsInput,
         domains: DomainRestoreState,
     },
+    SecurityLabels {
+        input: uqa_execution::catalog::security_labels::SecurityLabelInput,
+        domains: DomainRestoreState,
+    },
     Transforms {
         input: TransformCatalogInput,
         domains: DomainRestoreState,
@@ -179,6 +183,21 @@ impl PersistentAuthorityInput {
                 None => Self::RoleSettings { input, domains },
                 Some(settings) => {
                     durable.role_settings.write().replace_durable(settings);
+                    Self::SecurityLabels {
+                        input: uqa_execution::catalog::security_labels::SecurityLabelInput::new(
+                            Arc::clone(catalog),
+                            limits,
+                            durable.security_labels.read().budget(),
+                            control,
+                        )?,
+                        domains,
+                    }
+                }
+            },
+            Self::SecurityLabels { mut input, domains } => match input.advance(1)? {
+                None => Self::SecurityLabels { input, domains },
+                Some(labels) => {
+                    durable.security_labels.write().replace_durable(labels);
                     Self::Transforms {
                         input: TransformCatalogInput::new(
                             Arc::clone(catalog),

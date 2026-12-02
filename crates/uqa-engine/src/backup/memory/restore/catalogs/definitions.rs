@@ -30,6 +30,7 @@ use uqa_sql::catalog::{
         default_acl::DefaultAcls, schema_registry::SchemaRegistry,
         system_relations::SystemRelationSecurities,
     },
+    security_labels::SecurityLabels,
     stored_view::ViewDefinitions,
     transforms::Transforms,
 };
@@ -50,6 +51,7 @@ pub(super) enum DefinitionInput {
     Database(CatalogImageInput<DatabaseAuthority>),
     DefaultAcls(CatalogImageInput<DefaultAcls>),
     RoleSettings(CatalogImageInput<RoleSettings>),
+    SecurityLabels(CatalogImageInput<SecurityLabels>),
     Transforms(CatalogImageInput<Transforms>),
     BuiltinRoutines(CatalogImageInput<BuiltinRoutineSecurities>),
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
@@ -105,6 +107,7 @@ impl DefinitionInput {
             26 => input!(Transforms, Transforms),
             27 => input!(RoleSettings, RoleSettings),
             28 => input!(UserMappings, UserMappings),
+            29 => input!(SecurityLabels, SecurityLabels),
             _ => return Err(invalid()),
         })
     }
@@ -154,6 +157,7 @@ impl DefinitionInput {
             Self::Database(input) => publish!(input, database_security, DatabaseAuthority),
             Self::DefaultAcls(input) => publish!(input, default_acls, DefaultAcls),
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
+            Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::BuiltinRoutines(input) => {
                 publish!(input, builtin_routine_security, BuiltinRoutineSecurities);
