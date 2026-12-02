@@ -7,12 +7,16 @@
 //! The repository fixture was captured by the published 0.7.0 CLI. It contains a full snapshot of an indexed, analyzed table, an unchanged incremental, a child after updating, deleting and inserting rows and analyzing again, and an independent full snapshot of the child state.
 
 use super::{
-    begin, capture, prepare, BackupId, BackupLimits, BackupRoot, Engine, LocalRepository,
-    Protection, StorageReadControl, Value,
+    begin, capture, prepare, BackupId, BackupLimits, BackupRoot, LocalRepository, Protection,
+    RestoredEngine, StorageReadControl, Value,
 };
 use uqa_storage::TupleLocation;
 
-fn restore(repository: &LocalRepository, root: BackupRoot, control: &StorageReadControl) -> Engine {
+fn restore(
+    repository: &LocalRepository,
+    root: BackupRoot,
+    control: &StorageReadControl,
+) -> RestoredEngine {
     let mut job = begin(repository, root, control);
     prepare(&mut job);
     job.publish().unwrap()

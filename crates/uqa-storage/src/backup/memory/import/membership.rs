@@ -8,7 +8,6 @@
 
 use super::{BackupError, BackupResult, DecodedMemoryImageAddress as Address, UnitKind};
 use crate::backup::{DecodedMemoryTableUnit as TableUnit, MEMORY_IMAGE_RESOURCE_KINDS};
-
 use uqa_core::image_io::ImageFieldLayout;
 
 // The 0.7.0 writer always emitted these slots, including empty statistics.
@@ -33,6 +32,23 @@ pub(super) fn end(previous: Option<&Address>, layout: ImageFieldLayout) -> Backu
     }
 }
 
+fn next_slot(
+    layout: ImageFieldLayout,
+    previous: u16,
+    slot: u16,
+    positional_last: u16,
+) -> BackupResult<()> {
+    match layout {
+        ImageFieldLayout::Tagged if slot > previous => Ok(()),
+        ImageFieldLayout::Positional
+            if slot <= positional_last && previous.checked_add(1) == Some(slot) =>
+        {
+            Ok(())
+        }
+        _ => Err(invalid()),
+    }
+}
+
 pub(super) fn next(
     previous: Option<&Address>,
     current: &Address,
@@ -41,20 +57,15 @@ pub(super) fn next(
 ) -> BackupResult<()> {
     // At least one catalog unit must precede resources and tables; slots are strictly increasing and nonzero.
     if let Address::Catalog(slot) = current {
-        if *slot == 0 || kind != UnitKind::Metadata {
+        if kind != UnitKind::Metadata {
             return Err(invalid());
         }
-        return match previous {
-            None if layout == ImageFieldLayout::Tagged || *slot == 1 => Ok(()),
-            Some(Address::Catalog(before))
-                if *slot > *before
-                    && (layout == ImageFieldLayout::Tagged
-                        || (*slot <= POSITIONAL_CATALOGS && *slot == before + 1)) =>
-            {
-                Ok(())
-            }
-            _ => Err(invalid()),
+        let previous = match previous {
+            None => 0,
+            Some(Address::Catalog(before)) => *before,
+            _ => return Err(invalid()),
         };
+        return next_slot(layout, previous, *slot, POSITIONAL_CATALOGS);
     }
     // Any non-catalog section requires at least one preceding catalog unit.
     if previous.is_none() {
@@ -119,14 +130,12 @@ pub(super) fn next(
         }
         Some(TableUnit::Metadata(before_slot)) => {
             if let TableUnit::Metadata(slot) = unit {
-                return if *slot > *before_slot
-                    && (layout == ImageFieldLayout::Tagged
-                        || (*slot <= POSITIONAL_LAST_TABLE_SLOT && *slot == before_slot + 1))
-                {
-                    Ok(())
-                } else {
-                    Err(invalid())
-                };
+                return next_slot(
+                    layout,
+                    u16::from(*before_slot),
+                    u16::from(*slot),
+                    u16::from(POSITIONAL_LAST_TABLE_SLOT),
+                );
             }
             end(previous, layout)?;
         }
