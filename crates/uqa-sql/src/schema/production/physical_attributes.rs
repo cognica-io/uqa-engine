@@ -257,6 +257,13 @@ mod tests {
         assert_eq!(schema.columns(), input.columns());
         assert_eq!(schema.internal_slot(column), Some(1));
         assert_eq!(schema.internal_slot(call.placeholder), None);
+        assert_eq!(
+            schema.projection_input(&crate::ScalarExpr::InternalColumn(column)),
+            Some(crate::schema::ProjectedSlot::BoundInput {
+                physical: Some(1),
+                collation: Some(0)
+            })
+        );
         let entry = schema
             .physical_record_metadata(1)
             .unwrap()

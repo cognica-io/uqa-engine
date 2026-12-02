@@ -228,7 +228,17 @@ impl RowSchema {
 
     /// Bind a direct scalar reference without confusing its SQL identity with another logical column that shares the same physical value. Static binding-only names remain with expression evaluation.
     pub fn projection_input(&self, expression: &crate::ScalarExpr) -> Option<super::ProjectedSlot> {
-        let (logical, alias) = match expression {
+        let mut reference = expression;
+        while let crate::ScalarExpr::Collated { expr, .. } = reference {
+            reference = expr;
+        }
+        let (logical, alias) = match reference {
+            crate::ScalarExpr::InternalColumn(column) => {
+                return Some(super::ProjectedSlot::BoundInput {
+                    physical: Some(self.internal_slot(*column)?),
+                    collation: self.input_collation(expression),
+                });
+            }
             crate::ScalarExpr::Column(name) => {
                 if self.column_is_ambiguous(name) {
                     return None;
@@ -264,7 +274,11 @@ impl RowSchema {
         };
         Some(super::ProjectedSlot::BoundInput {
             physical,
-            collation,
+            collation: if std::ptr::eq(expression, reference) {
+                collation
+            } else {
+                self.input_collation(expression)
+            },
         })
     }
 
