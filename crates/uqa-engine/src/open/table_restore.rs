@@ -26,6 +26,12 @@ impl Engine {
             backend,
             super::CatalogRestoreMode::InitialMigration,
         )?;
+        if let Some(mut locations) = super::CatalogTupleLocations::for_catalog(catalog)? {
+            let control = self
+                .query_retention_control()
+                .map_err(|error| StorageBackendError::backend("tuple location migration", error))?;
+            while !locations.advance(self, &control)? {}
+        }
         let upgraded = uqa_execution::schema::types::relation_arrays::restoration::upgrade(
             catalog,
             &self.restored_catalog_read_view(),
@@ -242,6 +248,7 @@ impl Engine {
             .map_err(table_publication_error)?,
             analyzer: uqa_analysis::AnalyzerDefinition::new(analyzer),
             next_id,
+            last_tuple_location: None,
             maps_integer_keys,
             statistics: column_stats.into(),
             statistics_loaded: true,

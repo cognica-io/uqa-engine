@@ -72,6 +72,7 @@ impl ImageOwner for Properties {
                 dirty: *table.column_stats_dirty.get()?,
             },
             next_id: *table.next_id.get()?,
+            last_tuple_location: table.tuple_locations.get()?.last(),
         };
         memory_table_metadata_reader(
             MemoryTableMetadata {

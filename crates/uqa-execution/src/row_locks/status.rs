@@ -1,0 +1,105 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Live heavyweight lock records, keyed by the backend that owns or is waiting for the lock.
+
+use super::{Arc, RelationLockMode, RowLockManager, SQLError, TransactionLockId};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LockTarget {
+    Relation(Arc<str>),
+    Index([u8; 16]),
+    SharedObject { class: u32, oid: u32 },
+    Transaction(TransactionLockId),
+}
+
+impl LockTarget {
+    /// Decode only SQL-visible lock identities. Private coordination resources have no heavyweight SQL lock tag.
+    pub(super) fn relation(bytes: &[u8]) -> Option<Self> {
+        if let Ok(name) = std::str::from_utf8(bytes) {
+            return Some(Self::Relation(Arc::from(name)));
+        }
+        if let Some(id) = bytes.strip_prefix(b"\xffindex") {
+            return Some(Self::Index(id.try_into().ok()?));
+        }
+        let address: [u8; 8] = bytes.strip_prefix(b"\xffshared-object")?.try_into().ok()?;
+        Some(Self::SharedObject {
+            class: u32::from_be_bytes(address[..4].try_into().expect("class OID")),
+            oid: u32::from_be_bytes(address[4..].try_into().expect("object OID")),
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ObservedLock {
+    pub pid: i32,
+    pub target: LockTarget,
+    pub mode: RelationLockMode,
+    pub fastpath: bool,
+    /// Unix microseconds at the start of an outstanding wait. A granted lock has no wait start.
+    pub wait_started: Option<i64>,
+}
+
+impl ObservedLock {
+    pub(super) fn transaction(pid: i32, id: TransactionLockId) -> Self {
+        Self {
+            pid,
+            target: LockTarget::Transaction(id),
+            mode: RelationLockMode::Exclusive,
+            fastpath: matches!(id, TransactionLockId::Virtual(_)),
+            wait_started: None,
+        }
+    }
+}
+
+impl RowLockManager {
+    pub fn observed_locks(&self) -> Result<Vec<ObservedLock>, SQLError> {
+        if let Some(coordinator) = self.coordinator()? {
+            return coordinator.observed_locks().map_err(SQLError::Internal);
+        }
+        let state = self.state.lock();
+        let mut locks = Vec::new();
+        for (&session, backend) in &state.backends {
+            locks.extend(
+                backend
+                    .transaction_ids()
+                    .map(|id| ObservedLock::transaction(backend.pid, id)),
+            );
+            for (&table, wait) in state
+                .waiting_relations
+                .for_session(session)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(target) = LockTarget::relation(&self.relation_bytes(table)) {
+                    locks.push(ObservedLock {
+                        pid: backend.pid,
+                        target,
+                        mode: wait.mode,
+                        fastpath: false,
+                        wait_started: Some(wait.started),
+                    });
+                }
+            }
+        }
+        for (&table, holders) in &state.relations {
+            if let Some(target) = LockTarget::relation(&self.relation_bytes(table)) {
+                for holder in holders {
+                    if let Some(owner) = state.backends.get(&holder.session_id) {
+                        locks.extend(holder.acquisitions.iter().map(|a| ObservedLock {
+                            pid: owner.pid,
+                            target: target.clone(),
+                            mode: a.mode,
+                            fastpath: a.fastpath,
+                            wait_started: None,
+                        }));
+                    }
+                }
+            }
+        }
+        Ok(locks)
+    }
+}

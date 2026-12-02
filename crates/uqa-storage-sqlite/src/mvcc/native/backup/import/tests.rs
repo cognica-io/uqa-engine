@@ -96,13 +96,14 @@ fn native_backup_import_reader_rejects_incompatible_roots_before_input() {
 
 #[test]
 fn native_backup_import_reader_admits_the_formats_with_the_same_records() {
-    // These three mappings share the native record encoding.
+    // Formats 17 through 19 precede stored tuple locations. Both their document records and the current records can be restored.
     for (format, admitted) in [
         (16_u32, false),
         (17, true),
         (18, true),
         (19, true),
-        (20, false),
+        (20, true),
+        (21, false),
     ] {
         let temporary = tempfile::tempdir().unwrap();
         let control = StorageReadControl::with_limit(64 << 10);

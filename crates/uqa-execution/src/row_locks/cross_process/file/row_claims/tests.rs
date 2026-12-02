@@ -63,7 +63,7 @@ fn a_truncated_claim_file_returns_an_error_without_using_the_old_extent() {
 
 fn claims(doc_id: u64, strength: LockStrength) -> Vec<ByteClaim> {
     row_byte_claims(
-        RowIdentity::Relation {
+        ClaimIdentity::Relation {
             generation: 1,
             doc_id,
         },
@@ -156,7 +156,7 @@ fn row_claims_address_a_row_byte_and_never_a_record_lock() {
         row_claim_address(claims(42, LockStrength::ForUpdate)[0]),
         row_claim_address(
             row_byte_claims(
-                RowIdentity::Relation {
+                ClaimIdentity::Relation {
                     generation: 2,
                     doc_id: 42
                 },
@@ -277,7 +277,10 @@ fn sessions_of_one_process_keep_their_own_entries() {
     );
     drop(state);
     // The sessions of this process are not foreign holders.
-    assert!(coordinator.foreign_row_holders(wanted[1]).is_empty());
+    assert!(coordinator
+        .holder_sessions(wanted[1], 0)
+        .unwrap()
+        .is_empty());
     coordinator.release(17, &claims(1, LockStrength::ForShare));
     assert_eq!(modes(&coordinator), [(23, Mode::Shared, Mode::Shared)]);
 }
@@ -352,12 +355,16 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     },
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
+                    fastpath: false,
                 }),
             )
             .unwrap();
     }
     assert_eq!(stored(&coordinator).1.len(), 2);
-    assert!(coordinator.foreign_row_holders(wanted[1]).is_empty());
+    assert!(coordinator
+        .holder_sessions(wanted[1], 0)
+        .unwrap()
+        .is_empty());
     assert_eq!(coordinator.try_claim(PARENT_SESSION, &wanted), Ok(Ok(())));
     let entries = stored(&coordinator).1;
     assert_eq!(entries.len(), 2);
@@ -385,6 +392,7 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     },
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
+                    fastpath: false,
                 }),
             )
             .unwrap();

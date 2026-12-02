@@ -82,25 +82,6 @@ fn wait_for_calls(calls: &AtomicUsize, expected: usize) {
     }
 }
 
-fn receive_after_unblock<T>(
-    early: Result<T, mpsc::RecvTimeoutError>,
-    receiver: &mpsc::Receiver<T>,
-    timeout: Duration,
-) -> (bool, T) {
-    match early {
-        Ok(value) => (false, value),
-        Err(mpsc::RecvTimeoutError::Timeout) => (
-            true,
-            receiver
-                .recv_timeout(timeout)
-                .expect("waiter did not finish after unblock"),
-        ),
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            panic!("waiter disconnected before returning a result")
-        }
-    }
-}
-
 fn assert_query_locks_only_one_row(root: &Engine, sql: &str) {
     let holder = root.new_session().unwrap();
     let probe = root.new_session().unwrap();
@@ -310,17 +291,15 @@ fn for_update_waits_until_the_holder_commits() {
         .sql("SELECT id FROM accounts WHERE id = 2 FOR UPDATE", &[])
         .unwrap();
 
-    let (started_tx, started_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
-        started_tx.send(()).unwrap();
         let result = waiter.sql("SELECT id FROM accounts WHERE id = 2 FOR UPDATE", &[]);
         done_tx.send(result).unwrap();
     });
-    started_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
-    let early = done_rx.recv_timeout(Duration::from_millis(150));
+    let was_blocked = wait.observed(&waiting_thread);
     holder.sql("COMMIT", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     waiting_thread.join().unwrap();
     assert!(was_blocked);
     outcome.unwrap();
@@ -540,18 +519,16 @@ fn deadlock_victim_aborts_and_releases_its_row_locks() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
-    let (blocked_tx, blocked_rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        blocked_tx.send(()).unwrap();
+    let wait = crate::waits::LockWait::between(&root, &first, &victim);
+    let first_thread = std::thread::spawn(move || {
         let result = first.sql("SELECT id FROM accounts WHERE id = 2 FOR UPDATE", &[]);
         done_tx.send((first, result)).unwrap();
     });
-    blocked_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
-    // The first waiter must have registered its wait before the victim closes the cycle; the detector aborts whichever request closes it, so give the spawned request time to block without assuming timing.
-    assert!(done_rx.recv_timeout(Duration::from_millis(200)).is_err());
+    assert!(wait.observed(&first_thread));
 
     let victim_outcome = victim.sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[]);
     let (first, first_outcome) = done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    first_thread.join().unwrap();
     let victim_deadlocked = victim_outcome
         .as_ref()
         .err()
@@ -613,17 +590,15 @@ fn for_update_cancel_during_wait_is_57014() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
 
-    let (started_tx, started_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
-        started_tx.send(()).unwrap();
         let result = waiter.sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[]);
         done_tx.send(result).unwrap();
     });
-    started_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
-    let early = done_rx.recv_timeout(Duration::from_millis(150));
+    let was_blocked = wait.observed(&waiting_thread);
     cancel.cancel();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     waiting_thread.join().unwrap();
     holder.sql("COMMIT", &[]).unwrap();
     assert!(was_blocked);
@@ -726,12 +701,13 @@ fn truncate_waits_for_the_relation_lock_held_by_for_update() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &truncater, &holder);
     let truncate_thread = std::thread::spawn(move || {
         done_tx
             .send(truncater.sql("TRUNCATE accounts", &[]))
             .unwrap();
     });
-    let early = done_rx.recv_timeout(Duration::from_millis(150));
+    let was_blocked = wait.observed(&truncate_thread);
     holder
         .sql(
             "UPDATE accounts SET balance = balance + 1 WHERE id = 1",
@@ -739,7 +715,7 @@ fn truncate_waits_for_the_relation_lock_held_by_for_update() {
         )
         .unwrap();
     holder.sql("COMMIT", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     truncate_thread.join().unwrap();
     assert!(was_blocked);
     outcome.unwrap();
@@ -761,22 +737,20 @@ fn waiting_update_does_not_take_the_sqlite_writer_before_the_row_lock() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
 
-    let (started_tx, started_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let update_thread = std::thread::spawn(move || {
-        started_tx.send(()).unwrap();
         done_tx
             .send(waiter.sql("UPDATE accounts SET balance = 200 WHERE id = 1", &[]))
             .unwrap();
     });
-    started_rx.recv().unwrap();
-    let early = done_rx.recv_timeout(Duration::from_millis(100));
+    let was_blocked = wait.observed(&update_thread);
 
     holder
         .sql("UPDATE accounts SET balance = 150 WHERE id = 1", &[])
         .unwrap();
     holder.sql("COMMIT", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     update_thread.join().unwrap();
     assert!(was_blocked);
     outcome.unwrap();
@@ -798,6 +772,7 @@ fn multirow_update_locks_every_target_before_becoming_the_writer() {
         .sql("SELECT id FROM accounts WHERE id = 2 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &writer, &row_holder);
     let writer_thread = std::thread::spawn(move || {
         done_tx
             .send(writer.sql(
@@ -806,7 +781,7 @@ fn multirow_update_locks_every_target_before_becoming_the_writer() {
             ))
             .unwrap();
     });
-    let early = done_rx.recv_timeout(Duration::from_millis(150));
+    let was_blocked = wait.observed(&writer_thread);
     row_holder
         .sql(
             "UPDATE accounts SET balance = balance + 10 WHERE id = 2",
@@ -814,7 +789,7 @@ fn multirow_update_locks_every_target_before_becoming_the_writer() {
         )
         .unwrap();
     row_holder.sql("COMMIT", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     writer_thread.join().unwrap();
     assert!(was_blocked);
     outcome.unwrap();
@@ -842,6 +817,7 @@ fn merge_rechecks_the_join_after_a_concurrent_target_update() {
         .sql("UPDATE accounts SET owner = 'zed' WHERE id = 1", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &worker, &holder);
     let merge_thread = std::thread::spawn(move || {
         done_tx
             .send(worker.sql(
@@ -850,9 +826,9 @@ fn merge_rechecks_the_join_after_a_concurrent_target_update() {
             ))
             .unwrap();
     });
-    let early = done_rx.recv_timeout(Duration::from_millis(150));
+    let was_blocked = wait.observed(&merge_thread);
     holder.sql("COMMIT", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     merge_thread.join().unwrap();
     assert!(was_blocked);
     let result = outcome.unwrap();

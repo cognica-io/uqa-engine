@@ -48,6 +48,7 @@ pub fn bound_table_function_empty_schema_with_control(
     let defaults: &[&str] = match lower.as_str() {
         "unnest" if super::is_tsvector_unnest(binding) => &super::TSVECTOR_UNNEST_COLUMNS,
         "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" => &["key", "value"],
+        "pg_lock_status" => crate::catalog::lock_status::NAMES,
         "pg_get_sequence_data" => &["last_value", "is_called"],
         "aclexplode" => &["grantor", "grantee", "privilege_type", "is_grantable"],
         "pg_sequence_parameters" => &[

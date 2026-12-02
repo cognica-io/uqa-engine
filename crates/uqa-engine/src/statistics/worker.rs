@@ -25,6 +25,7 @@ pub(super) fn run(
     provider: &Weak<dyn PersistentStorageProvider>,
     extensions: &crate::RuntimeExtensions,
     manager: &Weak<RowLockManager>,
+    notification_hub: &Weak<crate::NotificationHub>,
     statistics: &Weak<super::StatisticsCoordinator>,
     receiver: &mpsc::Receiver<()>,
     cancellation: &uqa_core::CancellationToken,
@@ -58,17 +59,19 @@ pub(super) fn run(
             return;
         };
         if session.is_none() {
+            let Some(hub) = notification_hub.upgrade() else {
+                return;
+            };
             match provider.open_session().and_then(|storage| {
-                Engine::from_maintenance_session(storage, Arc::clone(&provider), extensions)
+                Engine::from_maintenance_session(
+                    storage,
+                    Arc::clone(&provider),
+                    extensions,
+                    Arc::clone(&manager),
+                    hub,
+                )
             }) {
                 Ok(mut engine) => {
-                    engine
-                        .session
-                        .statistics_worker
-                        .store(true, Ordering::Release);
-                    engine.session_id = manager.allocate_session();
-                    engine.row_locks = Arc::clone(&manager);
-                    engine.statistics = Arc::clone(&statistics);
                     engine.runtime.cancellation = cancellation.clone();
                     session = Some(engine);
                 }

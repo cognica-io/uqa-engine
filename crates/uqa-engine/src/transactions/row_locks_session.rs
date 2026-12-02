@@ -185,7 +185,7 @@ impl Engine {
             table: self.row_locks.table_key(&canonical),
             doc_id,
         };
-        self.row_locks.acquire(&crate::row_locks::LockRequest {
+        let outcome = self.row_locks.acquire(&crate::row_locks::LockRequest {
             session_id: self.session_id,
             key,
             strength,
@@ -193,7 +193,18 @@ impl Engine {
             wait,
             cancel: &self.runtime.cancellation,
             relation: display_name,
-        })
+        })?;
+        if let crate::row_locks::LockAcquire::Granted {
+            acquisition: Some(acquisition),
+            ..
+        } = outcome
+        {
+            if let Err(error) = self.assign_tuple_xid_in_frame() {
+                self.row_locks.rollback_acquisition(acquisition);
+                return Err(error);
+            }
+        }
+        Ok(outcome)
     }
 
     /// Refresh a named parameter after obtaining its transaction-retained logical lock. Execution workers already belong to the parent command, so this adapter must not reenter its thread-owned statement gate.

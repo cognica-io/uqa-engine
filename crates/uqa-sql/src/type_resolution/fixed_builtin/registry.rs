@@ -89,7 +89,20 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
 static ANY_ARGUMENT: std::sync::LazyLock<[ColumnType; 1]> =
     std::sync::LazyLock::new(|| [ColumnType::Named("any".into())]);
 
-static POLYMORPHIC: &[Declaration] = &[
+static DYNAMIC_SIGNATURES: &[Declaration] = &[
+    Declaration {
+        names: &["pg_blocking_pids"],
+        overloads: || {
+            static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
+                std::sync::LazyLock::new(|| {
+                    [Signature::new(
+                        const { &[ColumnType::Integer] },
+                        ColumnType::Array(Box::new(ColumnType::Integer)),
+                    )]
+                });
+            overloads!(&*SIGNATURES, 1)
+        },
+    },
     Declaration {
         names: &["pg_collation_for"],
         overloads: || {
@@ -233,6 +246,7 @@ declarations! { static LOCAL;
         "pg_get_userbyid" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Name)],
         "pg_char_to_encoding" => &[Signature::new(const { &[ColumnType::Name] }, ColumnType::Integer)],
         "pg_encoding_to_char" => &[Signature::new(const { &[ColumnType::Integer] }, ColumnType::Name)],
+        "pg_lock_status" => &[Signature::new(&[], ColumnType::Record)],
         "pg_backend_pid" => &[Signature::new(&[], ColumnType::Integer)],
         "pg_my_temp_schema" => &[Signature::new(&[], ColumnType::Oid)],
         "pg_is_other_temp_schema" => &[Signature::new(const { &[ColumnType::Oid] }, ColumnType::Boolean)],

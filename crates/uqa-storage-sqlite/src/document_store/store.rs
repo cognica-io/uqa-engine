@@ -67,16 +67,20 @@ impl SQLiteDocumentStore {
             ))?
             .execute(params![self.table.as_str(), sqlite_doc_id])?;
             c.prepare_cached(
-                "INSERT INTO _documents (table_name, doc_id, body, tuple_xmin)
-                 VALUES (?1, ?2, ?3, ?4)
+                "INSERT INTO _documents (table_name, doc_id, body, tuple_xmin, tuple_location)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT (table_name, doc_id)
-                 DO UPDATE SET body = excluded.body, tuple_xmin = excluded.tuple_xmin",
+                 DO UPDATE SET body = excluded.body, tuple_xmin = excluded.tuple_xmin,
+                               tuple_location = excluded.tuple_location",
             )?
             .execute(params![
                 self.table.as_str(),
                 sqlite_doc_id,
                 body,
                 metadata.tuple_xmin().map(i64::from),
+                metadata
+                    .tuple_location()
+                    .map(uqa_storage::TupleLocation::to_le_bytes),
             ])?;
             for (field, bytes) in blobs {
                 c.prepare_cached(&format!(
@@ -106,33 +110,21 @@ impl SQLiteDocumentStore {
         }
         let sqlite_doc_id = sqlite_doc_id(doc_id)?;
         self.conn.with(|c| {
-            let stored: Option<(String, Option<i64>)> = c
-                .prepare_cached(
-                    "SELECT body, tuple_xmin FROM _documents
-                     WHERE table_name = ?1 AND doc_id = ?2",
-                )?
-                .query_row(params![self.table.as_str(), sqlite_doc_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?))
-                })
-                .optional()?;
-            let Some((body, tuple_xmin)) = stored else {
+            let mut statement = c.prepare_cached(
+                "SELECT body, tuple_xmin, tuple_location FROM _documents
+                 WHERE table_name = ?1 AND doc_id = ?2",
+            )?;
+            let mut rows = statement.query(params![self.table.as_str(), sqlite_doc_id])?;
+            let Some(row) = rows.next()? else {
                 return Ok(None);
             };
-            let mut document = decode_legacy_document_body(&body)?;
+            let mut document =
+                decode_legacy_document_body(row.get_ref(0)?.as_str().map_err(|_| {
+                    super::SQLiteError::StorageBackend("document body must be text".into())
+                })?)?;
+            let metadata =
+                super::stored_metadata(row.get_ref(1)?, row.get_ref(2)?, &self.table, doc_id)?;
             hydrate_document_blobs(c, &self.table, doc_id, &mut document)?;
-            let metadata = tuple_xmin.map_or_else(
-                || Ok(DocumentMetadata::default()),
-                |tuple_xmin| {
-                    u32::try_from(tuple_xmin)
-                        .map(DocumentMetadata::with_tuple_xmin)
-                        .map_err(|_| {
-                            super::SQLiteError::StorageBackend(format!(
-                                "document `{}` row {doc_id} has an out-of-range tuple xmin",
-                                self.table
-                            ))
-                        })
-                },
-            )?;
             Ok(Some(StoredDocument::with_metadata(document, metadata)))
         })
     }

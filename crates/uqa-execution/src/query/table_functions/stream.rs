@@ -103,6 +103,7 @@ fn streaming_builtin<'a>(call: &TableFunctionCall<'a>) -> Option<std::borrow::Co
         lower.as_ref(),
         "generate_series"
             | "pg_listening_channels"
+            | "pg_lock_status"
             | "unnest"
             | "regexp_matches"
             | "regexp_split_to_table"
@@ -128,8 +129,10 @@ fn builtin_value_columns(
     call: &TableFunctionCall<'_>,
 ) -> Result<Vec<String>, SQLError> {
     Ok(match lower {
-        "unnest" => {
-            let width = if uqa_sql::semantics::is_tsvector_unnest(call.binding) {
+        "unnest" | "pg_lock_status" => {
+            let width = if lower == "pg_lock_status" {
+                uqa_sql::catalog::lock_status::NAMES.len()
+            } else if uqa_sql::semantics::is_tsvector_unnest(call.binding) {
                 uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len()
             } else {
                 call.args.len()
@@ -142,7 +145,7 @@ fn builtin_value_columns(
                 &control,
             )?;
             uqa_sql::semantics::bound_table_function_empty_schema_with_control(
-                "unnest",
+                lower,
                 call.binding,
                 call.output_name,
                 call.alias,
@@ -362,6 +365,10 @@ fn builtin_value_rows(
     columns: &[String],
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     let values: Box<dyn Iterator<Item = Value> + Send> = match lower {
+        "pg_lock_status" => {
+            uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
+            return context.session.lock_status_rows();
+        }
         "pg_listening_channels" => {
             uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
             Box::new(

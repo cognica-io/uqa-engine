@@ -32,7 +32,8 @@ const WINDOW: u64 = 16;
 const CHUNK: u64 = 32 * 1024;
 const HEADER_SIZE: usize = 64;
 const HEADER_MAGIC: u32 = 0x5551_5243;
-const HEADER_VERSION: u32 = 2;
+// Virtual and assigned transaction IDs extend the claim identity format. A fresh database attachment rebuilds the transient table.
+const HEADER_VERSION: u32 = 5;
 const STATE_EMPTY: u8 = 0;
 const STATE_LIVE: u8 = 1;
 pub(super) const STATE_TOMBSTONE: u8 = 2;
@@ -103,11 +104,12 @@ impl Mode {
 /// The claims one session of one process holds on the two bytes of a row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Entry {
-    pub(super) identity: super::RowIdentity,
+    pub(super) identity: super::ClaimIdentity,
     pub(super) session: u64,
     pub(super) owner: Owner,
     pub(super) key: Mode,
     pub(super) row: Mode,
+    pub(super) fastpath: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +132,7 @@ impl Slot {
                     return Err(invalid("row claim without a mode"));
                 }
                 Ok(Self::Live(Entry {
-                    identity: super::RowIdentity::decode(&bytes[0..48])
+                    identity: super::ClaimIdentity::decode(&bytes[0..48])
                         .ok_or_else(|| invalid("row identity"))?,
                     session: u64::from_be_bytes(bytes[48..56].try_into().expect("session")),
                     owner: Owner {
@@ -141,6 +143,11 @@ impl Slot {
                     },
                     key,
                     row,
+                    fastpath: match bytes[65] {
+                        0 => false,
+                        1 => true,
+                        _ => return Err(invalid("relation fast-path flag")),
+                    },
                 }))
             }
             _ => Err(invalid("row claim state")),
@@ -160,6 +167,7 @@ impl Slot {
                 bytes[STATE_OFFSET] = STATE_LIVE;
                 bytes[63] = entry.key as u8;
                 bytes[64] = entry.row as u8;
+                bytes[65] = u8::from(entry.fastpath);
             }
         }
         bytes
@@ -236,7 +244,7 @@ fn slots(capacity_log2: u32) -> u64 {
     (1 << capacity_log2) + MARGIN
 }
 
-fn home(identity: super::RowIdentity, capacity_log2: u32) -> u64 {
+fn home(identity: super::ClaimIdentity, capacity_log2: u32) -> u64 {
     identity.hash().wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - capacity_log2)
 }
 
@@ -405,7 +413,7 @@ impl<'a> Table<'a> {
     /// Visit every occupied slot of the run that starts at the home slot of `identity`. Every claim of `identity` is in that run.
     pub(super) fn probe(
         &self,
-        identity: super::RowIdentity,
+        identity: super::ClaimIdentity,
         visit: &mut dyn FnMut(u64, Slot) -> Result<()>,
     ) -> Result<Probe> {
         let end = slots(self.capacity_log2);

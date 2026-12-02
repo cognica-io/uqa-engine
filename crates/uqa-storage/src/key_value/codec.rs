@@ -6,13 +6,14 @@
 
 //! Binary value codecs and ordered key layout shared by key/value adapters.
 
+use super::DOCUMENT_VALUE_V3_PREFIX;
 use super::{
     BTreeMap, Deserialize, DocId, Document, Serialize, StorageBackendError, StorageBackendResult,
     Value, DOCUMENT_VALUE_V1_PREFIX, DOCUMENT_VALUE_V2_PREFIX, TAG_DOCUMENT, TAG_DOC_LENGTH,
     TAG_FIELD_STATS, TAG_POSTING, TAG_POSTING_CLUSTER_POSITIONS, TAG_POSTING_CLUSTER_SCORE,
     TAG_POSTING_DOCUMENT, TAG_REVERSE_POSTING, TAG_VECTOR,
 };
-use crate::document_store::{DocumentMetadata, StoredDocument};
+use crate::document_store::{DocumentMetadata, StoredDocument, TupleLocation};
 
 mod retained;
 pub(super) use retained::decode_retained_stored_document_value;
@@ -23,9 +24,42 @@ const LEGACY_SYSTEM_XMIN: &str = "\0uqa.system.xmin";
 const LEGACY_USER_XMIN_MARKER: &str = "\0uqa.user.xmin";
 
 #[derive(Serialize, Deserialize)]
-struct StoredDocumentV2 {
-    fields: Document,
+struct StoredDocumentV2<Fields = Document> {
+    fields: Fields,
     tuple_xmin: Option<u32>,
+}
+
+struct DocumentRecord<'a> {
+    body: &'a [u8],
+    location: Option<TupleLocation>,
+}
+
+impl<'a> DocumentRecord<'a> {
+    fn read(bytes: &'a [u8]) -> StorageBackendResult<Option<Self>> {
+        if let Some(record) = bytes.strip_prefix(DOCUMENT_VALUE_V3_PREFIX) {
+            let (address, body) = record
+                .split_first_chunk::<6>()
+                .ok_or_else(|| other_error("truncated document tuple location"))?;
+            let location = TupleLocation::from_le_bytes(*address)
+                .ok_or_else(|| other_error("invalid document tuple location"))?;
+            Ok(Some(Self {
+                body,
+                location: Some(location),
+            }))
+        } else {
+            Ok(bytes
+                .strip_prefix(DOCUMENT_VALUE_V2_PREFIX)
+                .map(|body| Self {
+                    body,
+                    location: None,
+                }))
+        }
+    }
+
+    fn metadata(&self, metadata: DocumentMetadata) -> DocumentMetadata {
+        self.location
+            .map_or(metadata, |location| metadata.with_tuple_location(location))
+    }
 }
 
 pub fn prefix_upper_bound(prefix: &[u8]) -> Option<Vec<u8>> {
@@ -55,30 +89,34 @@ pub(super) fn decode_value<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Storag
 pub(super) fn encode_stored_document_value(
     document: &StoredDocument,
 ) -> StorageBackendResult<Vec<u8>> {
-    let body = encode_value(&StoredDocumentV2 {
-        fields: document.fields().clone(),
-        tuple_xmin: document.metadata().tuple_xmin(),
-    })?;
-    let capacity = DOCUMENT_VALUE_V2_PREFIX
-        .len()
-        .checked_add(body.len())
-        .ok_or_else(|| other_error("KeyValue document encoding size overflow"))?;
-    let mut encoded = Vec::new();
-    encoded
-        .try_reserve_exact(capacity)
-        .map_err(|error| other_error(format!("cannot allocate KeyValue document: {error}")))?;
-    encoded.extend_from_slice(DOCUMENT_VALUE_V2_PREFIX);
-    encoded.extend_from_slice(&body);
+    let mut encoded = match document.metadata().tuple_location() {
+        Some(location) => {
+            let mut prefix = DOCUMENT_VALUE_V3_PREFIX.to_vec();
+            prefix.extend_from_slice(&location.to_le_bytes());
+            prefix
+        }
+        None => DOCUMENT_VALUE_V2_PREFIX.to_vec(),
+    };
+    serde_json::to_writer(
+        &mut encoded,
+        &StoredDocumentV2 {
+            fields: document.fields(),
+            tuple_xmin: document.metadata().tuple_xmin(),
+        },
+    )?;
     Ok(encoded)
 }
 
 pub(super) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult<StoredDocument> {
-    if let Some(body) = bytes.strip_prefix(DOCUMENT_VALUE_V2_PREFIX) {
-        let stored: StoredDocumentV2 = decode_value(body)?;
+    if let Some(record) = DocumentRecord::read(bytes)? {
+        let stored: StoredDocumentV2 = decode_value(record.body)?;
         let metadata = stored
             .tuple_xmin
             .map_or_else(DocumentMetadata::default, DocumentMetadata::with_tuple_xmin);
-        return Ok(StoredDocument::with_metadata(stored.fields, metadata));
+        return Ok(StoredDocument::with_metadata(
+            stored.fields,
+            record.metadata(metadata),
+        ));
     }
     if let Some(body) = bytes.strip_prefix(DOCUMENT_VALUE_V1_PREFIX) {
         return decode_value(body).and_then(|fields| migrate_legacy_stored_document(fields, true));
@@ -100,7 +138,7 @@ pub(super) fn decode_stored_document_value_for_migration(
 }
 
 pub(super) fn document_value_is_current(bytes: &[u8]) -> bool {
-    bytes.starts_with(DOCUMENT_VALUE_V2_PREFIX)
+    bytes.starts_with(DOCUMENT_VALUE_V2_PREFIX) || bytes.starts_with(DOCUMENT_VALUE_V3_PREFIX)
 }
 
 fn migrate_legacy_stored_document(

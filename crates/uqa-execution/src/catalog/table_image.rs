@@ -28,6 +28,7 @@ use value_input::ValueInput;
 
 /// Privately reconstructed writable data. Definitions, image membership, logical catalog closure and publication are separate owners; no SQL, analyzer or vector construction runs during this assembly.
 pub struct MemoryTableData {
+    pub last_tuple_location: Option<uqa_storage::TupleLocation>,
     pub documents: MemoryDocumentStore,
     pub text: MemoryInvertedIndex,
     pub vectors: VectorIndexes,
@@ -155,6 +156,19 @@ impl MemoryTableDataInput {
             value_limit,
             temporary: temporary.clone(),
         }
+    }
+
+    /// Bind document reconstruction to the selected table header before consuming its ordered data units.
+    pub fn with_tuple_locations(
+        mut self,
+        generation: [u8; 16],
+        last: Option<uqa_storage::TupleLocation>,
+    ) -> StorageBackendResult<Self> {
+        let DocumentInput::Ready(documents) = self.documents else {
+            return Err(invalid("document input has already started"));
+        };
+        self.documents = DocumentInput::Ready(documents.with_tuple_locations(generation, last)?);
+        Ok(self)
     }
 
     /// Consume one complete native data image. The surrounding Storage image reader owns address order and required metadata admission; native component decoders reject duplicate identities and invalid or trailing payload bytes.
@@ -300,6 +314,7 @@ impl MemoryTableDataInput {
             return Err(invalid("text document input has not completed"));
         };
         Ok(MemoryTableData {
+            last_tuple_location: documents.last_tuple_location(),
             documents: documents.finish()?,
             text: text.finish_writable()?,
             vectors: match value.vectors {

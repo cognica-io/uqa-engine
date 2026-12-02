@@ -89,13 +89,21 @@ impl NativeRecord {
         control.cancellation().check()?;
         let layout = family.layout();
         let identity = NativeRecordIdentity::new(family, owner)?;
+        let expanded;
+        let values = match (family, values) {
+            (NativeRecordFamily::Documents, [table, id, body, xmin]) => {
+                expanded = [*table, *id, *body, *xmin, ValueRef::Null];
+                expanded.as_slice()
+            }
+            _ => values,
+        };
         identity.validate_row(values)?;
         let mut components = BudgetedVec::new(control.memory());
         for &column in layout.identity_columns {
             components.push(values[column])?;
         }
         let key = identity.encode_key(&components, control)?;
-        let row = encode_row(values, control)?;
+        let row = layout.encode_values(values, control)?;
         Ok(Self { key, row })
     }
 
@@ -125,7 +133,7 @@ pub fn decode_record<'a>(
     control.cancellation().check()?;
     let identity = NativeRecordIdentity::decode(key)?;
     let layout = identity.family().layout();
-    let values = decode_row(row, layout.columns.len(), control)?;
+    let values = layout.decode_values(row, control)?;
     identity.validate_row(&values)?;
     if !identity.matches_row_key(key, &values, control)? {
         return Err(invalid("native row does not match its record key"));

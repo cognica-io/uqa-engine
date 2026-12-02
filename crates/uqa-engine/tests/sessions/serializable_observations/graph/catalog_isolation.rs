@@ -143,6 +143,7 @@ fn explicit_catalog_projections_exempt_metadata_without_disabling_original_data_
             expressions: &a.engine,
             counts: &a.engine,
             views: &a.engine,
+            locks: &uqa_execution::row_locks::RowLockManager::new(),
             cache: &cache,
         };
         let resolution = a.engine.relation_name_resolution();

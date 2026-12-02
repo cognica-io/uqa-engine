@@ -59,6 +59,8 @@ fn private_maintenance_keeps_registered_declarations_without_holding_application
         provider.open_session().unwrap(),
         Arc::clone(provider),
         &engine.extensions,
+        Arc::clone(&engine.row_locks),
+        Arc::clone(&engine.notification_hub),
     )
     .unwrap();
     let _active = worker.lock_statement_gate();
@@ -332,7 +334,7 @@ fn first_worker_session_during_insert_keeps_committed_statistics_current(
         .unwrap();
     let provider = Arc::clone(writer.storage.provider.as_ref().unwrap());
     let manager = Arc::clone(&writer.row_locks);
-    let statistics = Arc::clone(&writer.statistics);
+    let notification_hub = Arc::clone(&writer.notification_hub);
     let (request, requested) = mpsc::sync_channel(1);
     let (completion, completed) = mpsc::sync_channel(1);
     let completed = parking_lot::Mutex::new(completed);
@@ -345,9 +347,9 @@ fn first_worker_session_during_insert_keeps_committed_statistics_current(
             .session
             .statistics_worker
             .store(true, Ordering::Release);
-        worker.session_id = manager.allocate_session();
-        worker.row_locks = manager;
-        worker.statistics = statistics;
+        worker
+            .install_database_services(manager, notification_hub)
+            .unwrap();
         let mut cache = cache::MaintenanceCache::default();
         refresh_due_tables(&worker, &mut cache).unwrap();
         assert_eq!(

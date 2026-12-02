@@ -14,7 +14,7 @@ use uqa_core::{
 use uqa_storage::{
     document_store::{decoding::decode_legacy_document_text_fields_budgeted, Document},
     read_control::StorageReadControl,
-    DocumentMetadata, RetainedDocumentFields, RetainedDocumentPage, RetainedStoredDocument,
+    RetainedDocumentFields, RetainedDocumentPage, RetainedStoredDocument,
 };
 
 use super::{corrupt, decode_blob, marker, read_error, retention_error, Marker};
@@ -74,7 +74,7 @@ fn read_legacy(
     control: &StorageReadControl,
 ) -> SQLiteResult<Option<RetainedStoredDocument>> {
     let mut statement = connection.prepare_cached(
-        "SELECT body, tuple_xmin FROM _documents WHERE table_name = ?1 AND doc_id = ?2",
+        "SELECT body, tuple_xmin, tuple_location FROM _documents WHERE table_name = ?1 AND doc_id = ?2",
     )?;
     let mut rows = statement.query(params![table, sqlite_doc_id(id)?])?;
     let Some(row) = rows.next()? else {
@@ -87,12 +87,8 @@ fn read_legacy(
         .as_str()
         .map_err(|_| SQLiteError::StorageBackend("document body must be text".into()))?;
     let fields = decode_legacy_document_text_fields_budgeted(body, control)?;
-    let metadata = match row.get::<_, Option<i64>>(1)? {
-        None => DocumentMetadata::default(),
-        Some(xmin) => DocumentMetadata::with_tuple_xmin(u32::try_from(xmin).map_err(|_| {
-            SQLiteError::StorageBackend("document tuple xmin is outside the u32 range".into())
-        })?),
-    };
+    let metadata =
+        crate::document_store::stored_metadata(row.get_ref(1)?, row.get_ref(2)?, table, id)?;
     let fields = hydrate_fields(fields, projection, control, |field, marker| {
         if marker.field != field {
             return Err(corrupt(

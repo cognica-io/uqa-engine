@@ -8,7 +8,6 @@
 
 use super::{exec, Engine, Value};
 use std::sync::mpsc;
-use std::time::Duration;
 
 fn create_range_movement_fixture(engine: &Engine) {
     exec(
@@ -723,6 +722,7 @@ fn waiting_parent_update_follows_a_row_moved_to_another_partition() {
         "SELECT item_key FROM movement_targets WHERE item_key = 1 FOR UPDATE",
     );
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -731,7 +731,7 @@ fn waiting_parent_update_follows_a_row_moved_to_another_partition() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     exec(
         &holder,
         "UPDATE movement_targets SET bucket = 12 WHERE item_key = 1",
@@ -784,6 +784,7 @@ fn waiting_update_from_spill_follows_a_row_moved_to_another_partition() {
         "SELECT item_key FROM movement_targets WHERE item_key = 1 FOR UPDATE",
     );
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -792,7 +793,7 @@ fn waiting_update_from_spill_follows_a_row_moved_to_another_partition() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     exec(
         &holder,
         "UPDATE movement_targets SET bucket = 12 WHERE item_key = 1",
@@ -841,6 +842,7 @@ fn waiting_parent_delete_follows_a_row_moved_to_another_partition() {
         "SELECT item_key FROM movement_targets WHERE item_key = 1 FOR UPDATE",
     );
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -849,7 +851,7 @@ fn waiting_parent_delete_follows_a_row_moved_to_another_partition() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     exec(
         &holder,
         "UPDATE movement_targets SET bucket = 12 WHERE item_key = 1",
@@ -889,6 +891,7 @@ fn waiting_merge_follows_a_row_moved_to_another_partition() {
         "SELECT item_key FROM movement_targets WHERE item_key = 1 FOR UPDATE",
     );
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -897,7 +900,7 @@ fn waiting_merge_follows_a_row_moved_to_another_partition() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     exec(
         &holder,
         "UPDATE movement_targets SET bucket = 12 WHERE item_key = 1",

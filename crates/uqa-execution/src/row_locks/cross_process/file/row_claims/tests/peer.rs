@@ -124,30 +124,56 @@ fn row_claim_peer() {
         let line = line.unwrap();
         let mut command = line.split_whitespace();
         let operation = command.next().unwrap();
-        let mut number = || command.next().map(|word| word.parse::<u64>().unwrap());
-        let strength = STRENGTHS[number().unwrap() as usize];
-        let first = number().unwrap();
-        let count = number().unwrap_or(1);
-        let session = number().unwrap_or(PEER_SESSION);
         match operation {
-            "claim" => {
-                let blocked = (first..first + count).find_map(|doc_id| {
-                    coordinator
-                        .try_claim(session, &claims(doc_id, strength))
-                        .unwrap()
-                        .err()
-                });
-                match blocked {
-                    Some(claim) => respond(format!("conflict {} {}", claim.offset, claim.write)),
-                    None => respond("granted"),
-                }
+            "own-xid" => {
+                let xid = command.next().unwrap().parse().unwrap();
+                let claim = crate::row_locks::transaction_locks::native_claim(
+                    crate::row_locks::TransactionLockId::Assigned(xid),
+                );
+                coordinator
+                    .try_claim(PEER_SESSION, &[claim])
+                    .unwrap()
+                    .unwrap();
+                respond("granted");
             }
-            "release" => {
-                let all = (first..first + count)
-                    .flat_map(|doc_id| claims(doc_id, strength))
-                    .collect::<Vec<_>>();
-                coordinator.release(session, &all);
-                respond("released");
+            "backend" => {
+                let pid = command.next().unwrap().parse().unwrap();
+                coordinator.register_backend(PEER_SESSION, pid).unwrap();
+                respond("registered");
+            }
+            "blockers" => {
+                let pid = command.next().unwrap().parse().unwrap();
+                respond(format!(
+                    "{:?}",
+                    coordinator.blocking_backend_pids(pid).unwrap()
+                ));
+            }
+            "claim" | "release" => {
+                let mut number = || command.next().map(|word| word.parse::<u64>().unwrap());
+                let strength = STRENGTHS[number().unwrap() as usize];
+                let first = number().unwrap();
+                let count = number().unwrap_or(1);
+                let session = number().unwrap_or(PEER_SESSION);
+                if operation == "release" {
+                    let all = (first..first + count)
+                        .flat_map(|doc_id| claims(doc_id, strength))
+                        .collect::<Vec<_>>();
+                    coordinator.release(session, &all);
+                    respond("released");
+                } else {
+                    let blocked = (first..first + count).find_map(|doc_id| {
+                        coordinator
+                            .try_claim(session, &claims(doc_id, strength))
+                            .unwrap()
+                            .err()
+                    });
+                    match blocked {
+                        Some(claim) => {
+                            respond(format!("conflict {} {}", claim.offset, claim.write));
+                        }
+                        None => respond("granted"),
+                    }
+                }
             }
             _ => panic!("unexpected row claim peer command {line}"),
         }
@@ -159,6 +185,53 @@ fn index(strength: LockStrength) -> usize {
         .iter()
         .position(|candidate| *candidate == strength)
         .unwrap()
+}
+
+#[test]
+fn cross_process_row_blockers_use_database_backend_pids_until_the_holder_exits() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("backend-locks.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    // Per-process session numbers can match even though the SQL sessions and their PIDs are distinct.
+    coordinator.register_backend(PEER_SESSION, 751).unwrap();
+    let mut peer = Peer::start(&path);
+    assert_eq!(peer.request("backend 752"), "registered");
+    assert_eq!(peer.request("claim 3 7"), "granted");
+    let requested = claims(7, LockStrength::ForUpdate);
+    let blocked = coordinator
+        .try_claim(PEER_SESSION, &requested)
+        .unwrap()
+        .unwrap_err();
+    coordinator.register_wait(PEER_SESSION, blocked).unwrap();
+    assert_eq!(coordinator.blocking_backend_pids(751).unwrap(), [752]);
+    assert_eq!(peer.request("blockers 751"), "[752]");
+    assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
+    peer.terminate();
+    assert!(coordinator.blocking_backend_pids(751).unwrap().is_empty());
+    assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
+    coordinator.clear_wait(PEER_SESSION).unwrap();
+    assert_eq!(coordinator.try_claim(PEER_SESSION, &requested), Ok(Ok(())));
+    coordinator.release(PEER_SESSION, &requested);
+    coordinator.unregister_backend(PEER_SESSION).unwrap();
+}
+
+#[test]
+fn a_foreign_transaction_lock_ends_when_its_backend_process_exits() {
+    use crate::row_locks::TransactionLockId;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("transaction-observation.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    coordinator.register_backend(PEER_SESSION, 801).unwrap();
+    let mut peer = Peer::start(&path);
+    assert_eq!(peer.request("backend 802"), "registered");
+    assert_eq!(peer.request("own-xid 777"), "granted");
+    assert_eq!(peer.request("blockers 802"), "[]");
+    assert_eq!(
+        coordinator.transaction_locks().unwrap(),
+        [(802, TransactionLockId::Assigned(777))]
+    );
+    peer.terminate();
+    assert!(coordinator.transaction_locks().unwrap().is_empty());
 }
 
 #[test]
@@ -252,7 +325,7 @@ fn the_tuple_lock_matrix_holds_between_processes() {
             if let Err(blocked) = result {
                 // The reported claim is one the request made, and the peer's session holds it.
                 assert!(claims(1, wanted).contains(&blocked), "{held:?} {wanted:?}");
-                let holders = coordinator.foreign_row_holders(blocked);
+                let holders = coordinator.holder_sessions(blocked, 0).unwrap();
                 assert_eq!(holders.len(), 1);
                 assert_eq!(holders[0].session, PEER_SESSION);
                 assert_eq!(holders[0].pid, peer.child.id());
@@ -329,7 +402,10 @@ fn the_claims_of_a_killed_process_are_discarded() {
         .unwrap()
         .is_err());
     peer.terminate();
-    assert!(coordinator.foreign_row_holders(update[0]).is_empty());
+    assert!(coordinator
+        .holder_sessions(update[0], 0)
+        .unwrap()
+        .is_empty());
     assert_eq!(coordinator.try_claim(PARENT_SESSION, &update), Ok(Ok(())));
     // Only the dead claim that blocked was removed; the others block nothing and stay until the table is rebuilt.
     let entries = stored(&coordinator).1;

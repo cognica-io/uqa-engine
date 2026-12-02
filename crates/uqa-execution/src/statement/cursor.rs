@@ -250,7 +250,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             params,
             nested_statement,
         );
-        return execute_spilled(&executor, optimized.as_ref());
+        return super::batch::context::with_implicit_read(context.transactions, || {
+            execute_spilled(&executor, optimized.as_ref())
+        });
     }
 
     drop(initial_plan);

@@ -113,15 +113,37 @@ pub trait BatchTransactions: StatementTransactions {
     fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError>;
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError>;
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError>;
+    /// Run a standalone read with transaction-scoped locks and deferred data capture.
+    fn with_implicit_read_transaction(
+        &self,
+        operation: &mut dyn FnMut() -> Result<(), SQLError>,
+    ) -> Result<(), SQLError>;
 }
 
 pub(in crate::statement) fn with_active_transaction<T>(
     transactions: &dyn BatchTransactions,
     operation: impl FnOnce() -> Result<T, SQLError>,
 ) -> Result<T, SQLError> {
+    transaction_output(|run| transactions.with_active_transaction(run), operation)
+}
+
+pub(in crate::statement) fn with_implicit_read<T>(
+    transactions: &dyn BatchTransactions,
+    operation: impl FnOnce() -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
+    transaction_output(
+        |run| transactions.with_implicit_read_transaction(run),
+        operation,
+    )
+}
+
+fn transaction_output<T>(
+    admit: impl FnOnce(&mut dyn FnMut() -> Result<(), SQLError>) -> Result<(), SQLError>,
+    operation: impl FnOnce() -> Result<T, SQLError>,
+) -> Result<T, SQLError> {
     let mut operation = Some(operation);
     let mut result = None;
-    transactions.with_active_transaction(&mut || {
+    admit(&mut || {
         let operation = operation.take().ok_or_else(|| {
             SQLError::Internal("transaction owner invoked its operation more than once".into())
         })?;

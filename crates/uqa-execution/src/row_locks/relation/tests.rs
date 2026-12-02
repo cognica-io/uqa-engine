@@ -8,6 +8,8 @@
 
 use super::*;
 
+mod queue;
+
 #[test]
 fn enclosing_retention_preserves_only_the_requested_mode_across_savepoint_undo() {
     use RelationLockMode::{AccessExclusive, AccessShare, RowExclusive, Share};
@@ -102,7 +104,7 @@ fn conditional_relation_acquisition_matches_every_conflict_without_registering_w
             );
             let state = manager.state.lock();
             assert!(state.waiting_relations.is_empty());
-            assert!(state.advertised_waits.is_empty());
+            assert!(manager.native_waits_empty());
             assert_eq!(
                 state.relations[&table].len(),
                 if conflict == b'X' { 1 } else { 2 }
@@ -128,20 +130,14 @@ fn failed_conditional_upgrade_preserves_modes_marks_and_does_not_report_a_deadlo
             .acquire_relation(session, table, RowExclusive, 0, &cancel)
             .unwrap();
     }
-    manager
-        .state
-        .lock()
-        .waiting_relations
-        .entry(2)
-        .or_default()
-        .insert(table, Share);
+    manager.state.lock().register_relation_wait(table, 2, Share);
     assert!(!manager
         .try_acquire_relation(1, table, Share, 1, &cancel)
         .unwrap());
     {
         let state = manager.state.lock();
-        assert!(!state.waiting_relations.contains_key(&1));
-        assert!(state.advertised_waits.is_empty());
+        assert!(state.waiting_relations.for_session(1).is_none());
+        assert!(manager.native_waits_empty());
         let grant = state.relations[&table]
             .iter()
             .find(|grant| grant.session_id == 1)
@@ -243,12 +239,12 @@ fn all_eight_relation_modes_match_postgresql_table_13_2() {
             let table = manager.table_key("t");
             let mut state = manager.state.lock();
             assert!(matches!(
-                try_grant_relation(&mut state, 1, table, left, 0),
+                try_grant_relation(&mut state, 1, table, left, 0, false),
                 RelationGrantAttempt::Granted
             ));
             assert_eq!(
                 matches!(
-                    try_grant_relation(&mut state, 2, table, right, 0),
+                    try_grant_relation(&mut state, 2, table, right, 0, false),
                     RelationGrantAttempt::Conflict
                 ),
                 conflict == b'X'
@@ -277,23 +273,23 @@ fn mixed_relation_modes_retain_each_conflict_until_its_acquisition_is_released()
         assert_eq!(state.relations[&table][0].acquisitions.len(), 2);
         for mode in [RowExclusive, Share] {
             assert!(matches!(
-                try_grant_relation(&mut state, 2, table, mode, 0),
+                try_grant_relation(&mut state, 2, table, mode, 0, false),
                 RelationGrantAttempt::Conflict
             ));
         }
         assert!(matches!(
-            try_grant_relation(&mut state, 3, table, AccessShare, 0),
+            try_grant_relation(&mut state, 3, table, AccessShare, 0, false),
             RelationGrantAttempt::Granted
         ));
     }
     manager.release_mark_above(1, 0);
     let mut state = manager.state.lock();
     assert!(matches!(
-        try_grant_relation(&mut state, 2, table, Share, 0),
+        try_grant_relation(&mut state, 2, table, Share, 0, false),
         RelationGrantAttempt::Conflict
     ));
     assert!(matches!(
-        try_grant_relation(&mut state, 2, table, RowExclusive, 0),
+        try_grant_relation(&mut state, 2, table, RowExclusive, 0, false),
         RelationGrantAttempt::Granted
     ));
     assert_eq!(state.relations[&table][0].acquisitions.len(), 1);
@@ -316,12 +312,12 @@ fn relation_deadlock_detection_includes_every_held_mode() {
         .acquire_relation(2, second, RowExclusive, 0, &cancel)
         .unwrap();
     let mut state = manager.state.lock();
-    state
-        .waiting_relations
-        .entry(1)
-        .or_default()
-        .insert(second, Share);
-    assert!(relation_deadlock_exists(&state, 2, first, Share));
+    state.register_relation_wait(second, 1, Share);
+    state.register_relation_wait(first, 2, Share);
+    assert_eq!(
+        state.resolve_wait(2),
+        crate::row_locks::WaitResolution::Deadlock
+    );
 }
 
 #[test]

@@ -391,7 +391,7 @@ impl Engine {
         crate::generated::strip_virtual_generated_columns(&columns, &mut document);
         let metadata = match metadata {
             Some(metadata) => metadata,
-            None => uqa_storage::DocumentMetadata::with_tuple_xmin(self.tuple_version_xid()?),
+            None => self.allocate_document_version(&t)?,
         };
         self.advance_next_id(&table_name, doc_id).map_err(|error| {
             uqa_execution::mutation::errors::identifier_storage_error(

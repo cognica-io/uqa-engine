@@ -12,6 +12,7 @@ use super::*;
 mod admission;
 mod direct_admission;
 mod graph_diagnostics;
+mod lock_observation;
 mod mutation_failures;
 mod new_rows;
 mod rollback_reload;

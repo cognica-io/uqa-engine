@@ -293,6 +293,19 @@ impl BatchTransactions for Inputs {
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
         panic!("commands do not take the query writer-promotion path")
     }
+    fn with_implicit_read_transaction(
+        &self,
+        operation: &mut dyn FnMut() -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        self.begin_implicit_statement_transaction(true)?;
+        let result = operation();
+        self.run_transaction_statement(if result.is_ok() {
+            TransactionStmt::Commit
+        } else {
+            TransactionStmt::Rollback
+        })?;
+        result
+    }
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError> {
         self.record(format!("begin.statement.{read_only}"));
         assert_eq!(self.depth.replace(1), 0);

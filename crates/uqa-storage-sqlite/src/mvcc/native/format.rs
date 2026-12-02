@@ -57,7 +57,10 @@ const FORMAT_SEVENTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton 
 
 const FORMAT_EIGHTEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 18), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
 
-pub(in crate::mvcc) const CURRENT_VERSION: u32 = 19;
+const FORMAT_NINETEEN: &str = "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 19), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))";
+
+const TUPLE_LOCATION_VERSION: u32 = 20;
+pub(in crate::mvcc) const CURRENT_VERSION: u32 = TUPLE_LOCATION_VERSION;
 const SIGNED_PATH_IDS_VERSION: u32 = 19;
 /// The first format whose lookup keys order as their values do, so that one interval of them holds a range.
 const ORDERED_KEYS_VERSION: u32 = 18;
@@ -75,7 +78,7 @@ const SEQUENCE_VALUES_VERSION: u32 = 14;
 mod tests;
 
 const TABLES: [(&str, &str); 4] = [
-    ("_uqa_mvcc_native_format", "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 19), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))"),
+    ("_uqa_mvcc_native_format", "CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 20), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49), record_namespace BLOB NOT NULL CHECK(typeof(record_namespace) = 'blob' AND length(record_namespace) = 16))"),
     ("_uqa_mvcc_native_owners", "CREATE TABLE _uqa_mvcc_native_owners (name TEXT PRIMARY KEY NOT NULL, object_id BLOB NOT NULL CHECK(typeof(object_id) = 'blob' AND length(object_id) = 16 AND object_id != zeroblob(16)), generation BLOB NOT NULL CHECK(typeof(generation) = 'blob' AND length(generation) = 16 AND generation != zeroblob(16)), catalog_owned INTEGER NOT NULL CHECK(catalog_owned IN (0, 1))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_expected", "CREATE TABLE _uqa_mvcc_native_expected (family INTEGER NOT NULL, physical_key BLOB NOT NULL, old_key BLOB, new_key BLOB, new_value BLOB, PRIMARY KEY(family, physical_key), CHECK((new_key IS NULL) = (new_value IS NULL))) WITHOUT ROWID"),
     ("_uqa_mvcc_native_changes", "CREATE TABLE _uqa_mvcc_native_changes (family INTEGER NOT NULL, physical_key BLOB NOT NULL, PRIMARY KEY(family, physical_key)) WITHOUT ROWID"),
@@ -351,6 +354,7 @@ const FORMAT_DEFINITIONS: [&str; CURRENT_VERSION as usize] = [
     FORMAT_SIXTEEN,
     FORMAT_SEVENTEEN,
     FORMAT_EIGHTEEN,
+    FORMAT_NINETEEN,
     TABLES[0].1,
 ];
 
@@ -397,6 +401,9 @@ fn reopen(
     validate_format(connection, version)?;
     let identity = record_history(connection, restoring)?;
     check_mapping_version(connection, version)?;
+    if version < TUPLE_LOCATION_VERSION {
+        crate::Catalog::add_document_tuple_location(connection)?;
+    }
     if version < 8
         && connection.query_row("SELECT EXISTS(SELECT 1 FROM _uqa_mvcc_runs)", [], |row| {
             row.get::<_, bool>(0)
@@ -759,11 +766,16 @@ fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()>
     schema::image_binding::validate(connection)?;
     for family in families(version) {
         let layout = family.layout();
+        let width = if family == Family::Documents && version < TUPLE_LOCATION_VERSION {
+            layout.columns.len() - 1
+        } else {
+            layout.columns.len()
+        };
         let mut statement = connection.prepare(&format!("PRAGMA table_info({})", layout.table))?;
         let mut rows = statement.query([])?;
         let mut count = 0;
         while let Some(row) = rows.next()? {
-            if count >= layout.columns.len() {
+            if count >= width {
                 return Err(invalid("unexpected native materialization column").into());
             }
             let name = row
@@ -793,7 +805,7 @@ fn validate_layouts(connection: &Connection, version: u32) -> PhysicalResult<()>
             }
             count += 1;
         }
-        if count != layout.columns.len() {
+        if count != width {
             return Err(invalid("missing native materialization columns").into());
         }
     }

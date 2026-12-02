@@ -15,6 +15,7 @@ fn pg18_cursor_declaration_holds_access_share_until_transaction_end() {
     root.sql("CREATE TABLE cursor_locked_relation (id INTEGER)", &[])
         .unwrap();
     let ddl = root.new_session().unwrap();
+    let observer = root.new_session().unwrap();
 
     root.sql("BEGIN", &[]).unwrap();
     root.sql(
@@ -23,15 +24,14 @@ fn pg18_cursor_declaration_holds_access_share_until_transaction_end() {
     )
     .unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
+    let wait = crate::waits::LockWait::between(&observer, &ddl, &root);
     let ddl_thread = std::thread::spawn(move || {
         sender
             .send(ddl.sql("DROP TABLE cursor_locked_relation", &[]))
             .unwrap();
     });
     assert!(
-        receiver
-            .recv_timeout(std::time::Duration::from_millis(100))
-            .is_err(),
+        wait.observed(&ddl_thread),
         "DROP TABLE passed a cursor's AccessShare relation lock"
     );
     root.sql("ROLLBACK", &[]).unwrap();
@@ -56,27 +56,26 @@ fn pg18_cursor_declaration_holds_access_share_until_transaction_end() {
     )
     .unwrap();
     let (operator_left_sender, operator_left_receiver) = std::sync::mpsc::channel();
+    let operator_left_wait = crate::waits::LockWait::between(&observer, &operator_left_ddl, &root);
     let operator_left_ddl_thread = std::thread::spawn(move || {
         operator_left_sender
             .send(operator_left_ddl.sql("DROP TABLE cursor_locked_operator_left", &[]))
             .unwrap();
     });
     let (operator_right_sender, operator_right_receiver) = std::sync::mpsc::channel();
+    let operator_right_wait =
+        crate::waits::LockWait::between(&observer, &operator_right_ddl, &root);
     let operator_right_ddl_thread = std::thread::spawn(move || {
         operator_right_sender
             .send(operator_right_ddl.sql("DROP TABLE cursor_locked_operator_right", &[]))
             .unwrap();
     });
     assert!(
-        operator_left_receiver
-            .recv_timeout(std::time::Duration::from_millis(100))
-            .is_err(),
+        operator_left_wait.observed(&operator_left_ddl_thread),
         "DROP TABLE passed an operator cursor's left AccessShare relation lock"
     );
     assert!(
-        operator_right_receiver
-            .recv_timeout(std::time::Duration::from_millis(100))
-            .is_err(),
+        operator_right_wait.observed(&operator_right_ddl_thread),
         "DROP TABLE passed an operator cursor's right AccessShare relation lock"
     );
     root.sql("ROLLBACK", &[]).unwrap();

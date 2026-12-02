@@ -11,9 +11,9 @@ use rusqlite::OptionalExtension;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tempfile::TempDir;
-use uqa_core::Value;
+use uqa_core::DocId;
 use uqa_sql::SQLError;
-use uqa_storage::{DocumentMetadata, StoredDocument};
+use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
 
 pub trait CommittedRowSource {
     fn get_committed_document(
@@ -109,22 +109,19 @@ impl RowLockRetryCache {
             },
             None => RetryRowOverride::Deleted,
         };
-        self.insert(key, &encode_override(&row_override)?)?;
+        self.insert(key, encode_override(&row_override)?)?;
         Ok(row_override)
     }
 
-    fn lookup(&self, key: &[u8]) -> Result<Option<Value>, SQLError> {
+    fn lookup(&self, key: &[u8]) -> Result<Option<Vec<u8>>, SQLError> {
         let state = self.state.lock();
-        let encoded = if let Some(disk) = state.disk.as_ref() {
-            disk.lookup(key)?
-        } else {
-            state.memory.get(key).cloned()
-        };
-        encoded.map(|encoded| decode_value(&encoded)).transpose()
+        match &state.disk {
+            Some(disk) => disk.lookup(key),
+            None => Ok(state.memory.get(key).cloned()),
+        }
     }
 
-    fn insert(&self, key: Vec<u8>, value: &Value) -> Result<(), SQLError> {
-        let encoded = encode_value(value)?;
+    fn insert(&self, key: Vec<u8>, encoded: Vec<u8>) -> Result<(), SQLError> {
         let mut state = self.state.lock();
         if let Some(disk) = state.disk.as_mut() {
             return disk.insert(&key, &encoded);
@@ -154,66 +151,50 @@ impl RowLockRetryCache {
     }
 }
 
-fn encode_override(row_override: &RetryRowOverride) -> Result<Value, SQLError> {
-    Ok(match row_override {
-        RetryRowOverride::Deleted => Value::List(vec![Value::Bool(false)]),
+/// The private spill record borrows fields when writing and owns them when reading.
+type RetryImage<D> = Option<(DocId, D, Option<u32>, Option<[u8; 6]>)>;
+
+fn encode_override(row: &RetryRowOverride) -> Result<Vec<u8>, SQLError> {
+    let image: RetryImage<&Document> = match row {
+        RetryRowOverride::Deleted => None,
         RetryRowOverride::Present { doc_id, document } => {
-            let doc_id = i64::try_from(*doc_id).map_err(|_| {
-                SQLError::Internal(format!(
-                    "row-lock retry override doc id {doc_id} exceeds the storable range"
-                ))
-            })?;
-            Value::List(vec![
-                Value::Bool(true),
-                Value::Int(doc_id),
-                Value::Map(document.fields().clone()),
-                document
-                    .metadata()
-                    .tuple_xmin()
-                    .map_or(Value::Null, |xmin| Value::Int(i64::from(xmin))),
-            ])
+            let metadata = document.metadata();
+            Some((
+                *doc_id,
+                document.fields(),
+                metadata.tuple_xmin(),
+                metadata.tuple_location().map(TupleLocation::to_le_bytes),
+            ))
         }
-    })
+    };
+    let mut encoded = Vec::new();
+    ciborium::ser::into_writer(&image, &mut encoded)
+        .map_err(|error| SQLError::Internal(format!("encode row-lock retry override: {error}")))?;
+    Ok(encoded)
 }
 
-fn decode_override(value: &Value) -> Result<RetryRowOverride, SQLError> {
-    match value {
-        Value::List(values) if matches!(values.as_slice(), [Value::Bool(false)]) => {
-            Ok(RetryRowOverride::Deleted)
-        }
-        Value::List(values) => match values.as_slice() {
-            [Value::Bool(true), Value::Int(doc_id), Value::Map(document), tuple_xmin]
-                if *doc_id >= 0 =>
-            {
-                let metadata = match tuple_xmin {
-                    Value::Null => DocumentMetadata::default(),
-                    Value::Int(xmin) => {
-                        let xmin = u32::try_from(*xmin).map_err(|_| {
-                            SQLError::Internal(
-                                "row-lock retry row has an invalid tuple xmin".into(),
-                            )
-                        })?;
-                        DocumentMetadata::with_tuple_xmin(xmin)
-                    }
-                    _ => {
-                        return Err(SQLError::Internal(
-                            "row-lock retry row has an invalid tuple xmin".into(),
-                        ));
-                    }
-                };
-                Ok(RetryRowOverride::Present {
-                    doc_id: *doc_id as uqa_core::DocId,
-                    document: StoredDocument::with_metadata(document.clone(), metadata),
-                })
-            }
-            _ => Err(SQLError::Internal(
-                "row-lock retry row has an invalid cache payload".into(),
-            )),
-        },
-        _ => Err(SQLError::Internal(
-            "row-lock retry row has an invalid cache payload".into(),
-        )),
+fn decode_override(mut bytes: &[u8]) -> Result<RetryRowOverride, SQLError> {
+    let image: RetryImage<Document> = ciborium::de::from_reader(&mut bytes)
+        .map_err(|error| SQLError::Internal(format!("decode row-lock retry override: {error}")))?;
+    if !bytes.is_empty() {
+        return Err(SQLError::Internal(
+            "trailing row-lock retry override bytes".into(),
+        ));
     }
+    let Some((doc_id, fields, xmin, address)) = image else {
+        return Ok(RetryRowOverride::Deleted);
+    };
+    let mut metadata =
+        xmin.map_or_else(DocumentMetadata::default, DocumentMetadata::with_tuple_xmin);
+    if let Some(address) = address {
+        let location = TupleLocation::from_le_bytes(address)
+            .ok_or_else(|| SQLError::Internal("invalid row-lock retry tuple location".into()))?;
+        metadata = metadata.with_tuple_location(location);
+    }
+    Ok(RetryRowOverride::Present {
+        doc_id,
+        document: StoredDocument::with_metadata(fields, metadata),
+    })
 }
 
 fn retry_row_key(
@@ -320,23 +301,31 @@ impl DiskRetryCache {
     }
 }
 
-fn encode_value(value: &Value) -> Result<Vec<u8>, SQLError> {
-    let mut encoded = Vec::new();
-    ciborium::ser::into_writer(value, &mut encoded).map_err(|error| {
-        SQLError::Internal(format!("encode row-lock retry override value: {error}"))
-    })?;
-    Ok(encoded)
-}
-
-fn decode_value(encoded: &[u8]) -> Result<Value, SQLError> {
-    ciborium::de::from_reader(encoded).map_err(|error| {
-        SQLError::Internal(format!("decode row-lock retry override value: {error}"))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_images_preserve_all_document_id_bits_and_the_stored_version() {
+        let location = TupleLocation::new(u32::MAX - 1, TupleLocation::MAX_OFFSET).unwrap();
+        let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX).with_tuple_location(location);
+        let document = StoredDocument::with_metadata(Document::new(), metadata);
+        let encoded = encode_override(&RetryRowOverride::Present {
+            doc_id: u64::MAX,
+            document,
+        })
+        .unwrap();
+        let mut disk = DiskRetryCache::new().unwrap();
+        disk.insert(b"row", &encoded).unwrap();
+        for bytes in [encoded, disk.lookup(b"row").unwrap().unwrap()] {
+            let RetryRowOverride::Present { doc_id, document } = decode_override(&bytes).unwrap()
+            else {
+                panic!("missing row")
+            };
+            assert_eq!(doc_id, u64::MAX);
+            assert_eq!(document.metadata(), metadata);
+        }
+    }
 
     fn cache_directory(disk: &DiskRetryCache) -> std::path::PathBuf {
         std::path::Path::new(disk.connection.path().expect("persistent retry cache"))

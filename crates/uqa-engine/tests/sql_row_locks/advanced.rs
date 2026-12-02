@@ -689,14 +689,15 @@ fn generated_key_dependency_update_conflicts_with_key_share() {
         )
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &updater, &holder);
     let update_thread = std::thread::spawn(move || {
         done_tx
             .send(updater.sql("UPDATE generated_lock SET source = 2 WHERE id = 1", &[]))
             .unwrap();
     });
-    let early = done_rx.recv_timeout(Duration::from_millis(250));
+    let was_blocked = wait.observed(&update_thread);
     holder.sql("ROLLBACK", &[]).unwrap();
-    let (was_blocked, outcome) = receive_after_unblock(early, &done_rx, Duration::from_secs(2));
+    let outcome = done_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
     update_thread.join().unwrap();
     assert!(was_blocked);
     outcome.unwrap();

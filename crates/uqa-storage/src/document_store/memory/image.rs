@@ -22,6 +22,7 @@ use crate::{read_control::StorageReadControl, StorageBackendError, StorageBacken
 
 /// An unpublished writable document corpus. Adding a tuple consumes this builder, so rejection, cancellation and unwinding retire the whole partial corpus. Completed rows retain the decoding allowance independently of the builder and its cancellation signal.
 pub struct MemoryDocumentStoreBuilder {
+    restored_locations: Option<super::super::TupleLocationCursor>,
     rows: OwnedMap<DocId, MemoryDocumentRow>,
     layouts: DocumentLayouts,
     row_payload_bytes: u128,
@@ -31,11 +32,35 @@ pub struct MemoryDocumentStoreBuilder {
 impl MemoryDocumentStoreBuilder {
     pub fn new(control: &StorageReadControl) -> Self {
         Self {
+            restored_locations: None,
             rows: OwnedMap::new(),
             layouts: DocumentLayouts::for_images(control),
             row_payload_bytes: 0,
             control: control.clone(),
         }
+    }
+
+    /// Start a table restore with the allocation state retained by the table header. Older headers have no watermark and their rows acquire addresses in image order.
+    pub fn with_tuple_locations(
+        mut self,
+        generation: [u8; 16],
+        last: Option<crate::TupleLocation>,
+    ) -> StorageBackendResult<Self> {
+        if !self.rows.is_empty() || self.restored_locations.is_some() {
+            return Err(invalid(
+                "tuple location restoration must start before the first document",
+            ));
+        }
+        self.restored_locations = Some(super::super::TupleLocationCursor::restored(
+            generation, last,
+        ));
+        Ok(self)
+    }
+
+    #[must_use]
+    pub fn last_tuple_location(&self) -> Option<crate::TupleLocation> {
+        self.restored_locations
+            .and_then(super::super::TupleLocationCursor::last)
     }
 
     /// Adopt one complete, uniquely identified tuple under this builder's allowance. Values and field names move into their native shared owners; no SQL or analyzer is executed.
@@ -84,6 +109,10 @@ impl MemoryDocumentStoreBuilder {
         }
         let (values, names, metadata, value_bytes) =
             convert(document, &self.control, input).await?;
+        let metadata = match &mut self.restored_locations {
+            Some(locations) => locations.restore_metadata(metadata)?,
+            None => metadata,
+        };
         let layout_id = self
             .layouts
             .store_image_fields(names, &self.control, input)

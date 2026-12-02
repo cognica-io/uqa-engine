@@ -6,7 +6,7 @@
 
 //! Exact relation identities leased across holders and waiters. The native pin prevents slot reuse until the last process using that identity releases it.
 
-use super::super::super::{relation_byte_claims, RelationLockMode, RELATION_BASE, RELATION_SPAN};
+use super::super::super::{RelationLockMode, RELATION_BASE, RELATION_SPAN};
 use super::super::{CoordinatorState, FileLockCoordinator};
 use super::{Admission, RELATION_ADMISSION_BYTE};
 use rusqlite::OptionalExtension;
@@ -26,6 +26,25 @@ pub(in crate::row_locks::cross_process::file) struct Identities {
     connection: Option<rusqlite::Connection>,
     pins: HashMap<Vec<u8>, Pin>,
     slots: HashMap<u64, u64>,
+}
+
+impl Identities {
+    pub(in crate::row_locks::cross_process::file) fn pinned_slot(
+        &self,
+        relation: &[u8],
+    ) -> Option<u64> {
+        self.pins.get(relation).map(|pin| pin.slot)
+    }
+
+    pub(in crate::row_locks::cross_process::file) fn pinned_generation(&self, slot: u64) -> u64 {
+        self.slots[&slot]
+    }
+
+    pub(in crate::row_locks::cross_process::file) fn connection(&self) -> &rusqlite::Connection {
+        self.connection
+            .as_ref()
+            .expect("attached relation registry")
+    }
 }
 
 pub(in crate::row_locks) struct RelationIdentityLease<'a> {
@@ -92,7 +111,11 @@ impl FileLockCoordinator {
                     coordinator: self,
                     relation,
                     slot,
-                    generation: self.state.lock().relation_identities.slots[&slot],
+                    generation: self
+                        .state
+                        .lock()
+                        .relation_identities
+                        .pinned_generation(slot),
                     retained: false,
                 });
             }
@@ -132,10 +155,7 @@ impl FileLockCoordinator {
     ) -> Result<u64, String> {
         self.open_relation_identities(state)?;
         let identities = &mut state.relation_identities;
-        let connection = identities
-            .connection
-            .as_ref()
-            .expect("identity registry opened");
+        let connection = identities.connection();
         let existing = connection
             .query_row(
                 "SELECT slot,generation FROM identities WHERE identity=?1",
@@ -235,9 +255,8 @@ impl FileLockCoordinator {
     ) {
         let mut state = self.state.lock();
         if let Some(pin) = state.relation_identities.pins.get(relation) {
-            for claim in relation_byte_claims(pin.slot, mode) {
-                self.release_one(&mut state, session, claim);
-            }
+            let slot = pin.slot;
+            self.release_slot_claim(&mut state, session, slot, mode);
             self.unpin_relation(&mut state, relation);
         }
     }
@@ -246,22 +265,22 @@ impl FileLockCoordinator {
         &self,
         relation: &[u8],
         doc_id: u64,
-    ) -> Option<super::super::super::RowIdentity> {
-        use super::super::super::RowIdentity;
-        if let Some(identity) = RowIdentity::key(relation, doc_id) {
+    ) -> Option<super::super::super::ClaimIdentity> {
+        use super::super::super::ClaimIdentity;
+        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
             return Some(identity);
         }
         let state = self.state.lock();
         let identities = &state.relation_identities;
         let slot = identities.pins.get(relation)?.slot;
-        Some(RowIdentity::Relation {
+        Some(ClaimIdentity::Relation {
             generation: *identities.slots.get(&slot)?,
             doc_id,
         })
     }
 
     pub(in crate::row_locks) fn release_row_identity(&self, relation: &[u8]) {
-        if super::super::super::RowIdentity::key(relation, 0).is_none() {
+        if super::super::super::ClaimIdentity::key(relation, 0).is_none() {
             self.unpin_relation(&mut self.state.lock(), relation);
         }
     }
@@ -275,7 +294,11 @@ impl FileLockCoordinator {
             Err(error) if super::lock_would_block(&error) => false,
             Err(error) => return Err(format!("attach relation identities: {error}")),
         };
-        let opened = self.open_relation_registry(first);
+        let opened = self.open_relation_registry(first).and_then(|connection| {
+            super::super::backends::attach(&connection, state.rows.attachment())?;
+            super::super::wait_registry::attach(&connection, state.rows.attachment())?;
+            Ok(connection)
+        });
         let connection = match opened {
             Ok(connection) => connection,
             Err(error) => {
@@ -339,7 +362,7 @@ impl FileLockCoordinator {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(sql)?;
-        if (!first && version != 2) || (first && version != 0) {
+        if (!first && version != 5) || (first && version != 0) {
             return Err("invalid relation registry version".into());
         }
         // Every new mapping commits before releasing admission. Reuse its rollback journal across
@@ -351,7 +374,7 @@ impl FileLockCoordinator {
             )
             .map_err(sql)?;
         if first {
-            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL CHECK(generation>0)); PRAGMA user_version=2;").map_err(sql)?;
+            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL UNIQUE CHECK(generation>0)); PRAGMA user_version=5;").map_err(sql)?;
         }
         Ok(connection)
     }
@@ -370,41 +393,38 @@ impl FileLockCoordinator {
             .unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub(in crate::row_locks::cross_process::file) fn current_relation_generation(
         &self,
         offset: u64,
     ) -> Option<u64> {
+        Self::observed_relation_generation(&self.state.lock(), offset).unwrap()
+    }
+
+    pub(in crate::row_locks::cross_process::file) fn observed_relation_generation(
+        state: &CoordinatorState,
+        offset: u64,
+    ) -> Result<Option<u64>, String> {
         let Some(slot) = super::super::super::relation_slot_of_claim(offset) else {
-            return Some(0);
+            return Ok(Some(0));
         };
-        let mut state = self.state.lock();
         if let Some(generation) = state.relation_identities.slots.get(&slot) {
-            return Some(*generation);
+            return Ok(Some(*generation));
         }
-        if state.relation_identities.connection.is_none() {
-            // A row-only waiter may follow a foreign relation edge. Attach lazily so its graph traversal uses the same registry even before it acquires any relation of its own.
-            self.apply_byte_mode(RELATION_ADMISSION_BYTE, None, Some(true))
-                .ok()?;
-            let mut admission = Admission {
-                coordinator: self,
-                active: true,
-            };
-            self.open_relation_identities(&mut state).ok()?;
-            admission.release().ok()?;
-        }
-        let generation: i64 = state
+        let value = state
             .relation_identities
-            .connection
-            .as_ref()?
+            .connection()
             .query_row(
                 "SELECT generation FROM identities WHERE slot=?1",
-                [u32::try_from(slot).ok()?],
-                |row| row.get(0),
+                [slot.cast_signed()],
+                |row| row.get::<_, i64>(0),
             )
-            .ok()?;
-        u64::try_from(generation)
-            .ok()
-            .filter(|generation| *generation != 0)
+            .optional()
+            .map_err(sql)?;
+        value
+            .map(u64::try_from)
+            .transpose()
+            .map_err(|_| "invalid relation identity generation".to_owned())
     }
 
     pub(in crate::row_locks::cross_process::file) fn poison_relation_slot(

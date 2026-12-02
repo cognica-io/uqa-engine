@@ -172,7 +172,7 @@ fn native_vector_mapping_rejects_prior_writers_and_rollback_restores_the_old_mar
                 .unwrap();
             crate::mvcc::native::tests::diskann::remove_empty_table(&transaction).unwrap();
             transaction
-                .execute_batch("DROP TABLE _uqa_mvcc_native_format")
+                .execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")
                 .unwrap();
             transaction.execute_batch(FORMAT_SIX).unwrap();
             transaction

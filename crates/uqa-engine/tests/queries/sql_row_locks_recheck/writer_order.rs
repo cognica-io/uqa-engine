@@ -121,6 +121,7 @@ fn insert_select_for_update_lets_the_row_lock_holder_commit_first() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -129,7 +130,7 @@ fn insert_select_for_update_lets_the_row_lock_holder_commit_first() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE accounts SET balance = 111 WHERE id = 1", &[])
         .unwrap();
@@ -164,12 +165,13 @@ fn multi_table_truncate_locks_every_target_before_becoming_the_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &truncater, &holder);
     let truncate_thread = std::thread::spawn(move || {
         done_tx
             .send(truncater.sql("TRUNCATE truncate_a, truncate_b", &[]))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&truncate_thread));
     holder
         .sql("UPDATE truncate_b SET value = 1 WHERE id = 1", &[])
         .unwrap();
@@ -207,6 +209,7 @@ fn mutating_locking_select_does_not_hold_the_data_writer_while_waiting() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -215,7 +218,7 @@ fn mutating_locking_select_does_not_hold_the_data_writer_while_waiting() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE locking_source SET value = 1 WHERE id = 1", &[])
         .unwrap();
@@ -246,6 +249,7 @@ fn insert_values_locks_scalar_subquery_before_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -254,7 +258,7 @@ fn insert_values_locks_scalar_subquery_before_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE insert_source SET value = 7 WHERE id = 1", &[])
         .unwrap();
@@ -292,6 +296,7 @@ fn insert_returning_locking_subquery_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -300,7 +305,7 @@ fn insert_returning_locking_subquery_precedes_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql(
             "UPDATE returning_source SET value = value + 1 WHERE id = 1",
@@ -378,6 +383,7 @@ fn correlated_insert_returning_rechecks_with_the_same_outer_row_before_the_data_
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -386,7 +392,7 @@ fn correlated_insert_returning_rechecks_with_the_same_outer_row_before_the_data_
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql(
             "UPDATE correlated_returning_source SET value = value + 1 WHERE id = 2",
@@ -472,6 +478,7 @@ fn nested_uncorrelated_lock_recheck_does_not_inherit_a_correlated_outer_row() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -480,7 +487,7 @@ fn nested_uncorrelated_lock_recheck_does_not_inherit_a_correlated_outer_row() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql(
             "UPDATE nested_returning_source SET value = value + 1 WHERE id = 1",
@@ -516,6 +523,7 @@ fn update_returning_locking_subquery_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &updater, &holder);
     let update_thread = std::thread::spawn(move || {
         done_tx
             .send(updater.sql(
@@ -524,7 +532,7 @@ fn update_returning_locking_subquery_precedes_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&update_thread));
     holder
         .sql(
             "UPDATE update_returning_source SET value = value + 1 WHERE id = 1",
@@ -914,6 +922,7 @@ fn delete_returning_locking_subquery_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &deleter, &holder);
     let delete_thread = std::thread::spawn(move || {
         done_tx
             .send(deleter.sql(
@@ -922,7 +931,7 @@ fn delete_returning_locking_subquery_precedes_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&delete_thread));
     holder
         .sql(
             "UPDATE delete_returning_source SET value = value + 1 WHERE id = 1",
@@ -958,6 +967,7 @@ fn merge_returning_locking_subquery_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &merger, &holder);
     let merge_thread = std::thread::spawn(move || {
         done_tx
             .send(merger.sql(
@@ -966,7 +976,7 @@ fn merge_returning_locking_subquery_precedes_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&merge_thread));
     holder
         .sql(
             "UPDATE merge_returning_locks SET value = value + 1 WHERE id = 1",

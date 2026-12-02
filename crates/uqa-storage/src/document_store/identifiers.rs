@@ -31,7 +31,7 @@ pub struct DocumentIdNamespace {
 /// A document namespace follows a table's durable object and storage generation through renames. A missing durable allocator retains the caller's serialized in-memory watermark contract.
 pub struct DocumentIdAllocator<'a> {
     durable: Option<&'a dyn IdentifierAllocator>,
-    namespace: [u8; 41],
+    namespace: DocumentIdNamespace,
 }
 
 impl<'a> DocumentIdAllocator<'a> {
@@ -43,8 +43,21 @@ impl<'a> DocumentIdAllocator<'a> {
         if durable.is_some() {
             validate_identity(object, generation)?;
         }
-        let namespace = document_namespace(object, generation);
+        let namespace = DocumentIdNamespace { object, generation };
         Ok(Self { durable, namespace })
+    }
+
+    /// Ordinary identifiers and tuple versions have distinct durable namespaces even if a document uses every bit of its identity.
+    pub fn allocate_tuple_location(
+        &self,
+        cursor: &mut super::TupleLocationCursor,
+        serialized_catalog: Option<&dyn CatalogFacade>,
+    ) -> StorageBackendResult<super::TupleLocation> {
+        let owner = self.namespace;
+        if let Some(catalog) = serialized_catalog {
+            return owner.allocate_serialized_tuple(cursor, catalog);
+        }
+        cursor.allocate(owner.generation, self.durable, &tuple_namespace(owner))
     }
 
     pub fn is_durable(&self) -> bool {
@@ -56,7 +69,9 @@ impl<'a> DocumentIdAllocator<'a> {
         watermark_identity(local)?;
         let durable = self
             .durable
-            .map(|allocator| allocator.identifier_watermark(&self.namespace))
+            .map(|allocator| {
+                allocator.identifier_watermark(&self.namespace.encoded(b"document\x01"))
+            })
             .transpose()?
             .flatten();
         Ok(durable.map_or(local, |watermark| local.max(u128::from(watermark) + 1)))
@@ -69,7 +84,7 @@ impl<'a> DocumentIdAllocator<'a> {
         let id = match self.durable {
             Some(allocator) => allocator
                 .allocate_identifiers(
-                    &self.namespace,
+                    &self.namespace.encoded(b"document\x01"),
                     IdentifierRequest::Reserve {
                         minimum,
                         maximum: u64::MAX,
@@ -93,7 +108,9 @@ impl<'a> DocumentIdAllocator<'a> {
     /// Observe a supplied document identity durably now, ahead of the rows that will observe it when they are written. A statement that supplies ascending identities observes the greatest one this way, which covers the observation of each row. The answer tells which identities no document of this table ever had; a table without a durable allocator cannot tell.
     pub fn observe_durably(&self, id: u64) -> StorageBackendResult<ObservedIdentifier> {
         match self.durable {
-            Some(allocator) => allocator.observe_identifier(&self.namespace, id),
+            Some(allocator) => {
+                allocator.observe_identifier(&self.namespace.encoded(b"document\x01"), id)
+            }
             None => Ok(ObservedIdentifier::Covered),
         }
     }
@@ -102,8 +119,10 @@ impl<'a> DocumentIdAllocator<'a> {
     pub fn synchronize(&self, next: &mut u128) -> StorageBackendResult<()> {
         let observed = watermark_identity(*next)?;
         if let Some(allocator) = self.durable {
-            let allocated = allocator
-                .allocate_identifiers(&self.namespace, IdentifierRequest::Observe(observed))?;
+            let allocated = allocator.allocate_identifiers(
+                &self.namespace.encoded(b"document\x01"),
+                IdentifierRequest::Observe(observed),
+            )?;
             *next = u128::from(allocated.watermark()) + 1;
         }
         Ok(())
@@ -158,10 +177,34 @@ pub fn inherit_document_ids(
 ) -> StorageBackendResult<()> {
     validate_identity(from.0, from.1)?;
     validate_identity(to.0, to.1)?;
-    batch.inherit_identifiers(
-        &document_namespace(from.0, from.1),
-        &document_namespace(to.0, to.1),
+    let source = document_namespace(from.0, from.1);
+    let target = document_namespace(to.0, to.1);
+    batch.inherit_identifiers(&source, &target)?;
+    batch.inherit_identifiers(&tuple_namespace(from.into()), &tuple_namespace(to.into()))
+}
+
+/// Publishing a supplied version address retains its block when the data moves to a new owner or originates outside an engine reservation.
+pub fn observe_tuple_location(
+    batch: &mut dyn KeyValueBatch,
+    object: [u8; 16],
+    generation: [u8; 16],
+    location: super::TupleLocation,
+) -> StorageBackendResult<()> {
+    validate_identity(object, generation)?;
+    batch.observe_identifier(
+        &tuple_namespace(DocumentIdNamespace { object, generation }),
+        u64::from(location.block()),
     )
+}
+
+impl From<([u8; 16], [u8; 16])> for DocumentIdNamespace {
+    fn from((object, generation): ([u8; 16], [u8; 16])) -> Self {
+        Self { object, generation }
+    }
+}
+
+fn tuple_namespace(owner: DocumentIdNamespace) -> [u8; 41] {
+    owner.encoded(b"tuplepos\x01")
 }
 
 fn validate_identity(object: [u8; 16], generation: [u8; 16]) -> StorageBackendResult<()> {
@@ -173,12 +216,18 @@ fn validate_identity(object: [u8; 16], generation: [u8; 16]) -> StorageBackendRe
     Ok(())
 }
 
+impl DocumentIdNamespace {
+    fn encoded(self, domain: &[u8; 9]) -> [u8; 41] {
+        let mut namespace = [0; 41];
+        namespace[..9].copy_from_slice(domain);
+        namespace[9..25].copy_from_slice(&self.object);
+        namespace[25..].copy_from_slice(&self.generation);
+        namespace
+    }
+}
+
 fn document_namespace(object: [u8; 16], generation: [u8; 16]) -> [u8; 41] {
-    let mut namespace = [0; 41];
-    namespace[..9].copy_from_slice(b"document\x01");
-    namespace[9..25].copy_from_slice(&object);
-    namespace[25..].copy_from_slice(&generation);
-    namespace
+    DocumentIdNamespace { object, generation }.encoded(b"document\x01")
 }
 
 pub fn legacy_document_id_metadata_key(table: &str) -> String {

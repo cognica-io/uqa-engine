@@ -35,6 +35,12 @@ impl uqa_execution::statement::batch::context::BatchTransactions for Engine {
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
         Engine::prepare_explicit_transaction_writer(self)
     }
+    fn with_implicit_read_transaction(
+        &self,
+        operation: &mut dyn FnMut() -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        self.with_implicit_statement_read(operation)
+    }
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError> {
         Engine::begin_implicit_statement_transaction(self, read_only)
     }

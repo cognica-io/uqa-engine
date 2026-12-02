@@ -47,7 +47,7 @@ impl NativeDocumentRead<'_> {
         };
         self.snapshot
             .read_row(Family::Documents, owner, &[ValueRef::Integer(id)], |row| {
-                metadata(row[3], self.table, doc_id)
+                crate::document_store::stored_metadata(row[3], row[4], self.table, doc_id)
             })
     }
 
@@ -292,24 +292,4 @@ impl NativeDocumentRead<'_> {
             }
         }
     }
-}
-
-pub(super) fn metadata(
-    value: ValueRef<'_>,
-    table: &str,
-    doc_id: DocId,
-) -> SQLiteResult<DocumentMetadata> {
-    if value == ValueRef::Null {
-        return Ok(DocumentMetadata::default());
-    }
-    let xmin = value
-        .as_i64()
-        .ok()
-        .and_then(|value| u32::try_from(value).ok())
-        .ok_or_else(|| {
-            SQLiteError::StorageBackend(format!(
-                "document `{table}` row {doc_id} has an out-of-range tuple xmin"
-            ))
-        })?;
-    Ok(DocumentMetadata::with_tuple_xmin(xmin))
 }

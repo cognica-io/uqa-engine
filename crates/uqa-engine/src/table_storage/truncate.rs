@@ -139,7 +139,14 @@ impl Engine {
             table_name,
             || {
                 // Retire old rows under their original generation before selecting the new allocator namespace.
-                *t.storage_generation.write() = crate::new_table_storage_generation()?;
+                if let Some(catalog) = self.serialized_tuple_catalog(&t) {
+                    t.document_id_namespace()
+                        .retire_serialized_tuple_end(catalog)?;
+                }
+                let generation = crate::new_table_storage_generation()?;
+                *t.storage_generation.write() = generation;
+                *t.tuple_locations.write() =
+                    uqa_storage::document_store::TupleLocationCursor::restored(generation, None);
                 self.try_save_table_schema(table_name, &t)
             },
         )

@@ -22,6 +22,7 @@ use uqa_sql::{
 };
 
 pub(crate) struct CatalogServices {
+    pub locks: crate::row_locks::RowLockManager,
     pub resolution: RelationNameResolution,
     pub standard_conforming_strings: Option<bool>,
 }
@@ -29,6 +30,7 @@ pub(crate) struct CatalogServices {
 impl Default for CatalogServices {
     fn default() -> Self {
         Self {
+            locks: crate::row_locks::RowLockManager::new(),
             standard_conforming_strings: None,
             resolution: RelationNameResolution {
                 search_path: vec!["public".into()],
@@ -55,6 +57,7 @@ impl CatalogServices {
             expressions: self,
             counts: self,
             views: self,
+            locks: &self.locks,
             cache,
         }
     }

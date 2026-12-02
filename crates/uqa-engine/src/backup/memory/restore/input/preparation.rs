@@ -72,7 +72,11 @@ pub(super) fn input(
                 &temporary,
                 &mut input,
             )
-            .await?;
+            .await?
+            .with_tuple_locations(
+                metadata.properties.storage_generation,
+                metadata.properties.last_tuple_location,
+            )?;
             Ok(Prepared {
                 name,
                 metadata,

@@ -101,14 +101,17 @@ impl FileLockCoordinator {
                 }
             }
             state.holders.entry(claim.offset).or_default().push(session);
-            let sequence = state.next_pending;
-            state.next_pending += 1;
-            state.pending_order.insert(sequence, (session, *claim));
-            state
-                .pending_holders
-                .entry((session, claim.offset, claim.write))
-                .or_default()
-                .push(sequence);
+            // Relation owners are published at grant time in the shared claim table.
+            if super::super::held_relation_mode(claim.offset).is_none() {
+                let sequence = state.next_pending;
+                state.next_pending += 1;
+                state.pending_order.insert(sequence, (session, *claim));
+                state
+                    .pending_holders
+                    .entry((session, claim.offset, claim.write))
+                    .or_default()
+                    .push(sequence);
+            }
             applied.push(*claim);
         }
         Ok(Ok(()))

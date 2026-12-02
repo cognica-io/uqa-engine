@@ -10,7 +10,6 @@ use rstest::rstest;
 use std::{
     path::Path,
     sync::{mpsc, Arc},
-    time::Duration,
 };
 use uqa_core::Value;
 use uqa_engine::Engine;
@@ -146,6 +145,7 @@ fn retrieval_update_rechecks_a_document_changed_during_lock_wait(
         .sql("BEGIN; SELECT id FROM docs WHERE id=1 FOR UPDATE", &[])
         .unwrap();
     let (send, receive) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let thread = std::thread::spawn(move || {
         send.send(waiter.sql(
             "UPDATE docs SET hits=hits+1 WHERE text_match(body,'alpha') RETURNING id,hits",
@@ -153,7 +153,7 @@ fn retrieval_update_rechecks_a_document_changed_during_lock_wait(
         ))
         .unwrap();
     });
-    assert!(receive.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&thread));
     holder
         .sql(
             &format!("UPDATE docs SET body={replacement}, hits=90 WHERE id=1; COMMIT"),

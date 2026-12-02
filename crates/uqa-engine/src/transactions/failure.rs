@@ -42,6 +42,31 @@ struct StatementAbortSnapshot {
     first_snapshot_set: bool,
 }
 
+impl StatementAbortSnapshot {
+    fn restore_frame(self, frame: &mut TransactionFrame, backend_aborted: bool) {
+        if frame.savepoints.is_empty() {
+            frame.xid_levels.clear();
+            frame.virtual_transaction = None;
+        } else if let Some(current) = frame.xid_levels.last_mut() {
+            *current = None;
+        }
+        frame.status = if backend_aborted {
+            TransactionStatus::FailedBackendAborted
+        } else {
+            TransactionStatus::Failed
+        };
+        frame.row_changes.truncate(self.row_changes);
+        frame.statistics_changes = self.statistics_changes;
+        frame.deferred_foreign_key_checks = self.deferred_foreign_key_checks;
+        frame.deferred_constraint_trigger_events = self.deferred_constraint_trigger_events;
+        frame.pending_listen_actions = self.pending_listen_actions;
+        frame.pending_notifications = self.pending_notifications;
+        frame.constraint_modes = self.constraint_modes;
+        frame.characteristics = self.characteristics;
+        frame.first_snapshot_set = self.first_snapshot_set;
+    }
+}
+
 fn statement_abort_snapshot(frame: &TransactionFrame) -> StatementAbortSnapshot {
     if let Some(savepoint) = frame.savepoints.last() {
         return StatementAbortSnapshot {
@@ -269,21 +294,7 @@ impl Engine {
             outer.fixed_identities = None;
         }
         if let Some(frame) = stack.last_mut() {
-            frame.status = if backend_aborted {
-                TransactionStatus::FailedBackendAborted
-            } else {
-                TransactionStatus::Failed
-            };
-            frame.row_changes.truncate(rollback_state.row_changes);
-            frame.statistics_changes = rollback_state.statistics_changes;
-            frame.deferred_foreign_key_checks = rollback_state.deferred_foreign_key_checks;
-            frame.deferred_constraint_trigger_events =
-                rollback_state.deferred_constraint_trigger_events;
-            frame.pending_listen_actions = rollback_state.pending_listen_actions;
-            frame.pending_notifications = rollback_state.pending_notifications;
-            frame.constraint_modes = rollback_state.constraint_modes;
-            frame.characteristics = rollback_state.characteristics;
-            frame.first_snapshot_set = rollback_state.first_snapshot_set;
+            rollback_state.restore_frame(frame, backend_aborted);
         }
         cleanup_errors
     }

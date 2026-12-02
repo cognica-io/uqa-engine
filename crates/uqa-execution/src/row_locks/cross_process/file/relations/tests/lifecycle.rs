@@ -31,7 +31,7 @@ fn conditional_manager_acquisition_checks_foreign_holders_and_preserves_prior_cl
                 "{held:?}, {wanted:?}"
             );
             assert!(!manager.waiting_for_relation(PARENT_SESSION, relation));
-            assert!(manager.state.lock().advertised_waits.is_empty());
+            assert!(manager.native_waits_empty());
             manager.release_session(PARENT_SESSION);
         }
         assert_eq!(peer.request(&format!("release {}", held as u8)), "released");
@@ -170,7 +170,7 @@ fn waiting_relation_upgrades_cancel_without_false_deadlocks_and_report_real_cycl
     assert!(was_waiting);
     assert_eq!(done.recv().unwrap().unwrap_err().sqlstate(), Some("57014"));
     assert!(!manager.waiting_for_relation(PARENT_SESSION, relation));
-    assert!(manager.state.lock().advertised_waits.is_empty());
+    assert!(manager.native_waits_empty());
 
     assert_eq!(peer.request(&format!("wait {}", Share as u8)), "waiting");
     let error = manager

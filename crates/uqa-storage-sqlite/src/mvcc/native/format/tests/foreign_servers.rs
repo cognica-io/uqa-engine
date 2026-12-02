@@ -34,7 +34,9 @@ fn foreign_server_mapping_upgrade_preserves_history_and_rolls_back_atomically() 
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_foreign_server_metadata(&transaction)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(
+            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+        )?;
         transaction.execute_batch(FORMAT_FOURTEEN)?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES(1,14,49,?1)",

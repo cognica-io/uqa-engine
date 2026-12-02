@@ -100,6 +100,19 @@ impl Owner {
         observe_document_id(batch, self.object, self.generation, id)
     }
 
+    pub(super) fn observe_tuple(
+        self,
+        batch: &mut dyn KeyValueBatch,
+        location: crate::TupleLocation,
+    ) -> StorageBackendResult<()> {
+        crate::document_store::identifiers::observe_tuple_location(
+            batch,
+            self.object,
+            self.generation,
+            location,
+        )
+    }
+
     pub(super) fn fence(self, batch: &mut dyn KeyValueBatch) -> StorageBackendResult<()> {
         batch.fence_record(&self.marker())
     }

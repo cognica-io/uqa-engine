@@ -318,7 +318,8 @@ fn deadlock_edges_ignore_compatible_holders() {
             mark: 0,
         }],
     };
-    let state = LockTable {
+    let mut state = LockTable {
+        backends: HashMap::new(),
         rows: HashMap::from([
             (
                 wanted,
@@ -337,18 +338,17 @@ fn deadlock_edges_ignore_compatible_holders() {
             HashMap::from([(held_by_waiter, LockStrength::ForUpdate)]),
         )]),
         relations: HashMap::new(),
-        waiting_relations: HashMap::new(),
-        advertised_waits: HashMap::new(),
+        waiting_relations: RelationWaitQueues::default(),
         changes: Vec::new(),
         change_epoch: 0,
         active_change_observers: 0,
     };
-    assert!(!deadlock_exists(
-        &state,
-        waiter,
-        wanted,
-        LockStrength::ForNoKeyUpdate,
-    ));
+    state
+        .waiting
+        .entry(waiter)
+        .or_default()
+        .insert(wanted, LockStrength::ForNoKeyUpdate);
+    assert_eq!(state.resolve_wait(waiter), WaitResolution::Waiting);
 }
 
 #[test]
@@ -434,8 +434,8 @@ fn repeated_cancelled_waits_leave_no_grants_or_wait_edges() {
         });
         let state = manager.state.lock();
         assert!(!state.waiting.contains_key(&waiter));
-        assert!(!state.waiting_relations.contains_key(&waiter));
-        assert!(!state.advertised_waits.contains_key(&waiter));
+        assert!(state.waiting_relations.for_session(waiter).is_none());
+        assert!(manager.native_waits_empty());
         assert!(state
             .rows
             .get(&key)
@@ -457,7 +457,7 @@ fn repeated_cancelled_waits_leave_no_grants_or_wait_edges() {
     assert!(state.rows.is_empty());
     assert!(state.waiting.is_empty());
     assert!(state.waiting_relations.is_empty());
-    assert!(state.advertised_waits.is_empty());
+    assert!(manager.native_waits_empty());
 }
 
 #[test]
@@ -916,4 +916,12 @@ fn writer_preparation_allows_snapshot_admission_but_serializes_other_writers() {
     drop(prepared);
     assert!(manager.change_preparation.try_write().is_some());
     manager.begin_change_snapshot(&cancel).unwrap();
+}
+
+impl RowLockManager {
+    pub(super) fn native_waits_empty(&self) -> bool {
+        self.coordinator()
+            .unwrap()
+            .is_none_or(|coordinator| !coordinator.has_local_waits())
+    }
 }

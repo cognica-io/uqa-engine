@@ -30,10 +30,8 @@ const TRANSACTION_XID_CURSOR_OFFSET: u64 = 32;
 const TRANSACTION_XID_CURSOR_SIZE: usize = 24;
 const TRANSACTION_XID_CURSOR_MAGIC: u32 = 0x5551_5843;
 const TRANSACTION_XID_CURSOR_VERSION: u32 = 1;
-const WAIT_SLOT_BASE: u64 = 1 << 19;
-const WAIT_SLOT_SIZE: u64 = 80;
-const WAIT_SLOT_COUNT: u64 = 256;
-const HOLDER_SLOT_BASE: u64 = 64 + 32 * WAIT_SLOT_COUNT;
+// The fixed holder area retains its native layout across registry versions.
+const HOLDER_SLOT_BASE: u64 = 8_256;
 const HOLDER_SLOT_SIZE: u64 = 32;
 const HOLDER_SLOT_COUNT: u64 = 8192;
 const CHANGE_ENTRY_SIZE: u64 = 48;
@@ -62,8 +60,8 @@ struct CoordinatorState {
     claims: HashMap<u64, ByteClaimCounts>,
     /// Sessions of this process holding each claimed byte, so a cross-process wait-for walk can attribute a locally held byte to the session that owns it and follow that session's own wait.
     holders: HashMap<u64, Vec<u64>>,
-    /// Sidecar wait slot advertised for each locally waiting session.
-    wait_slots: HashMap<u64, u64>,
+    /// Native leases held by sessions currently waiting in this process.
+    waits: HashMap<u64, wait_registry::ActiveWait>,
     /// Sidecar holder slots for each acquisition owned by a local session. The vector preserves duplicate acquisitions of the same byte.
     holder_slots: HashMap<(u64, u64, bool), Vec<u64>>,
     /// Acquisitions of local sessions whose holder slots are not yet published, counted per session, byte and mode. Only the cross-process wait-for walk reads holder slots, and a deadlock cycle closes only when its last member starts waiting, so publishing every pending holder before a local session advertises a wait keeps detection complete while claims stay free of slot I/O.
@@ -100,6 +98,7 @@ pub(in crate::row_locks) struct FileLockCoordinator {
     pub(in crate::row_locks) row_claim_table_locks: std::sync::atomic::AtomicUsize,
 }
 
+mod backends;
 mod claims;
 pub(super) mod journal;
 mod platform;
@@ -108,6 +107,7 @@ mod row_claims;
 mod row_identities;
 mod sequence_positions;
 mod temporary_roles;
+mod wait_registry;
 mod waits;
 mod xids;
 
@@ -198,7 +198,7 @@ impl FileLockCoordinator {
             state: Mutex::new(CoordinatorState {
                 claims: HashMap::new(),
                 holders: HashMap::new(),
-                wait_slots: HashMap::new(),
+                waits: HashMap::new(),
                 holder_slots: HashMap::new(),
                 pending_holders: HashMap::new(),
                 pending_order: std::collections::BTreeMap::new(),
@@ -338,14 +338,16 @@ mod tests {
                 "an unpublished release clears no slot"
             );
         }
-        coordinator.register_wait(
-            23,
-            ByteClaim {
-                offset: 20_000,
-                write: true,
-                row: None,
-            },
-        );
+        coordinator
+            .register_wait(
+                23,
+                ByteClaim {
+                    offset: 20_000,
+                    write: true,
+                    row: None,
+                },
+            )
+            .unwrap();
         let state = coordinator.state.lock();
         assert!(state.pending_holders.is_empty() && state.pending_order.is_empty());
         for claim in held {

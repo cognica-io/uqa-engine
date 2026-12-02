@@ -7,9 +7,9 @@
 //! Rebuild in dependency order, then compare every physical row with its staged immutable record.
 
 use super::{
-    decode_record, decode_row, invalid, owners, physical, publish_row, read, BudgetedVec,
-    CommitSequence, Connection, DatabaseId, Error, Family, NativeRecord, NativeRecordIdentity,
-    NativeRecordOwner, PhysicalResult, StorageReadControl, VersionError, ORDER,
+    decode_record, invalid, owners, physical, publish_row, read, BudgetedVec, CommitSequence,
+    Connection, DatabaseId, Error, Family, NativeRecord, NativeRecordIdentity, NativeRecordOwner,
+    PhysicalResult, StorageReadControl, VersionError, ORDER,
 };
 use crate::mvcc::admission;
 
@@ -131,7 +131,7 @@ impl ImageProjection {
             self.cursor.as_deref(),
             control,
         )? {
-            let values = decode_row(&row, family.layout().columns.len(), control)?;
+            let values = family.layout().decode_values(&row, control)?;
             let owner = owners::for_row(transaction, self.namespace, family, &values, control)?;
             let identity = NativeRecordIdentity::new(family, owner)?;
             owners::validate(transaction, self.namespace, identity, &values, control)?;

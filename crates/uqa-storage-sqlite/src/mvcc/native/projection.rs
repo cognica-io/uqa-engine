@@ -208,7 +208,7 @@ fn verify_changes(
         |family, key| {
             let row = physical::get(connection, family.layout(), key, control)?
                 .ok_or_else(|| invalid("native trigger deleted a cache generation"))?;
-            let values = decode_row(&row, family.layout().columns.len(), control)?;
+            let values = family.layout().decode_values(&row, control)?;
             preserves_definitions &= matches!(
                 values.first(),
                 Some(ValueRef::Text(b"data" | b"statistics" | b"maintenance"))

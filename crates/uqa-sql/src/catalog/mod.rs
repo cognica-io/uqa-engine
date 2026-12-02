@@ -29,6 +29,7 @@ pub use metadata_relations::{
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
     pg_value_storage_width, pg_value_storage_width_with_control,
 };
+pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;
 pub mod node_tree;
@@ -761,6 +762,11 @@ impl VirtualRelation {
                 "valuntil" => Inline(ColumnType::TimestampTz),
                 "useconfig" => Array(ColumnType::Text),
             ],
+            Self::PgLocks => {
+                for (&name, ty) in lock_status::NAMES.iter().zip(lock_status::TYPES) {
+                    visit(name, Inline(ty.clone()));
+                }
+            }
             Self::PgCursors => columns![
                 "name" => Inline(ColumnType::Text),
                 "statement" => Inline(ColumnType::Text),

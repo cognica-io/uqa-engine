@@ -43,6 +43,18 @@ INSERT INTO lock_example VALUES (1);
 COMMIT;
 ```
 
+### Observing lock waits
+
+`pg_catalog.pg_locks` and `pg_catalog.pg_lock_status()` expose the same 16 columns. For relation, object, transaction ID and virtual transaction locks, `pid` identifies the backend and `mode` gives the lock mode. An outstanding request has `granted = false` and a `waitstart` timestamp. To find what holds up a relation lock, query from another session while the request is waiting.
+
+```sql execute
+SELECT pid, relation, mode, waitstart, pg_blocking_pids(pid) AS blockers
+FROM pg_catalog.pg_locks
+WHERE locktype = 'relation' AND NOT granted;
+```
+
+`pg_blocking_pids(integer)` returns the PIDs of conflicting holders and earlier queued requests that prevent the backend from proceeding. It returns an empty array for a backend with no blockers or an unknown PID. A restored database starts with fresh sessions and an empty lock queue.
+
 ## Savepoints
 
 ```sql

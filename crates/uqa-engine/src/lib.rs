@@ -348,7 +348,9 @@ struct TransactionFrame {
     /// Last committed table catalog installed while a fixed row snapshot is active. Immutable fingerprints distinguish this transaction's own DDL overlay from definitions refreshed from sibling commits.
     fixed_catalog_baseline: Option<FixedTransactionCatalogBaseline>,
     /// `PostgreSQL` transaction/subtransaction IDs along the active frame path. The first slot belongs to this frame and each following slot to the correspondingly indexed SQL savepoint.
-    xid_levels: Vec<Option<u32>>,
+    xid_levels: Vec<Option<row_locks::TransactionLock>>,
+    /// The outer frame owns the virtual transaction until completion or top-level abort.
+    virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
     savepoints: Vec<TransactionSavepoint>,
     session_snapshot: SessionStateSnapshot,
     data_snapshot: transactions::FrameDataSnapshot,
@@ -636,6 +638,7 @@ struct TableDataSnapshot {
     /// represents `u64::MAX + 1`, so exhaustion is distinguishable from an
     /// available final id and can never wrap or issue a duplicate.
     next_id: state::CatalogSnapshot<u128>,
+    tuple_locations: state::CatalogSnapshot<uqa_storage::document_store::TupleLocationCursor>,
     maps_integer_keys: state::CatalogSnapshot<bool>,
     analyzer: state::CatalogSnapshot<
         uqa_analysis::AnalyzerDefinition,
@@ -694,6 +697,8 @@ pub(crate) struct TableState {
     columns_declared: state::CatalogCell<bool>,
     /// Retained document-ID floor. Capable persistent backends reserve from the storage-owned durable namespace; temporary, memory and serialized backends use this local state. `u128` preserves the exhausted `u64::MAX + 1` value.
     next_id: state::CatalogCell<u128>,
+    /// The current block of stored row versions in this table generation. Persistent sessions own disjoint blocks.
+    tuple_locations: state::CatalogCell<uqa_storage::document_store::TupleLocationCursor>,
     /// Whether the table's single integer primary key, if it has one, names its rows' identities (see `MutationIdentifiers::maps_integer_keys`). A table an earlier version wrote with a row at an identity its key does not name resolves its keys through the key's index instead.
     maps_integer_keys: state::CatalogCell<bool>,
     analyzer: state::CatalogCell<
@@ -883,6 +888,7 @@ impl Drop for Engine {
             }
             self.row_locks.close_temporary_roles(self.session_id);
             self.row_locks.release_session(self.session_id);
+            let _ = self.row_locks.unregister_backend_session(self.session_id);
             self.notification_hub.unregister(self.session_id);
             self.release_automatic_statistics_client();
         }

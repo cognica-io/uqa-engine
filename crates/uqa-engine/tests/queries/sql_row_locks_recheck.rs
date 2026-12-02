@@ -19,6 +19,8 @@ use super::sql_row_locks::{seed_accounts, sqlstate};
 
 #[path = "sql_row_locks_recheck/basic.rs"]
 mod basic;
+#[path = "sql_row_locks_recheck/native_queues.rs"]
+mod native_queues;
 #[path = "sql_row_locks_recheck/nested_frames.rs"]
 mod nested_frames;
 #[path = "sql_row_locks_recheck/update_chains.rs"]
@@ -38,9 +40,12 @@ fn cross_process_lock_holder_child() {
     engine
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
-    std::fs::write(handshake.join("child-holds-lock"), b"1").unwrap();
+    publish_file_contents(
+        &handshake.join("child-holds-lock"),
+        engine.backend_process_id().to_string(),
+    );
     let release = handshake.join("release-child");
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + crate::waits::COMPLETION;
     while !release.exists() {
         assert!(Instant::now() < deadline, "parent never released the child");
         std::thread::sleep(Duration::from_millis(20));
@@ -58,6 +63,7 @@ fn spawn_cross_process_child(
 ) -> std::process::Child {
     std::process::Command::new(std::env::current_exe().unwrap())
         .arg("--exact")
+        .arg("--include-ignored")
         .arg(test_name)
         .arg("--nocapture")
         .env("UQA_CROSS_LOCK_CHILD_DB", database)
@@ -117,7 +123,9 @@ fn separate_processes_coordinate_row_locks() {
         &database,
         directory.path(),
     );
-    wait_for_file(&directory.path().join("child-holds-lock"));
+    let child_pid = wait_for_file_contents(&directory.path().join("child-holds-lock"))
+        .parse::<i32>()
+        .unwrap();
 
     let engine = Engine::open(&database).unwrap();
     let error = engine
@@ -142,10 +150,37 @@ fn separate_processes_coordinate_row_locks() {
         vec![Value::Int(2)]
     );
 
+    let relation_waiter = engine.new_session().unwrap();
+    relation_waiter.sql("BEGIN", &[]).unwrap();
+    let relation_pid = relation_waiter.backend_process_id();
+    let cancellation = relation_waiter.cancellation_token();
+    let relation_thread = std::thread::spawn(move || {
+        let result = relation_waiter.sql("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE", &[]);
+        (relation_waiter, result)
+    });
+    let relation_observed = crate::waits::blocked_by(&engine, relation_pid, child_pid, || {
+        relation_thread.is_finished()
+    });
+    cancellation.cancel();
+    let (relation_waiter, cancelled) = relation_thread.join().unwrap();
+    assert!(relation_observed, "the idle child held a relation lock");
+    assert_eq!(sqlstate(&cancelled.unwrap_err()), "57014");
+    let cleared = engine
+        .sql(
+            "SELECT cardinality(pg_catalog.pg_blocking_pids($1::integer)) AS blockers",
+            &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
+                relation_pid,
+            )))],
+        )
+        .unwrap();
+    assert_eq!(cleared.rows[0]["blockers"], Value::Int(0));
+    relation_waiter.reset_cancellation();
+    relation_waiter.sql("ROLLBACK", &[]).unwrap();
+
     let (done_tx, done_rx) = mpsc::channel();
-    let waiter_database = database.clone();
+    let waiter = Engine::open(&database).unwrap();
+    let waiter_pid = waiter.backend_process_id();
     let waiting_thread = std::thread::spawn(move || {
-        let waiter = Engine::open(&waiter_database).unwrap();
         done_tx
             .send(waiter.sql(
                 "SELECT id, balance FROM accounts WHERE id = 1 FOR UPDATE",
@@ -153,7 +188,9 @@ fn separate_processes_coordinate_row_locks() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(300)).is_err());
+    let observed = crate::waits::blocked_by(&engine, waiter_pid, child_pid, || {
+        waiting_thread.is_finished()
+    });
     std::fs::write(directory.path().join("release-child"), b"1").unwrap();
     let result = done_rx
         .recv_timeout(Duration::from_secs(20))
@@ -163,6 +200,10 @@ fn separate_processes_coordinate_row_locks() {
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0].get("balance"), Some(&Value::Int(901)));
     assert!(child.wait().unwrap().success());
+    assert!(
+        observed,
+        "the waiting row lock did not report the child backend PID"
+    );
     assert!(database
         .with_file_name("cross-process.db.uqa-locks")
         .exists());
@@ -348,10 +389,9 @@ fn separate_processes_detect_lock_cycles() {
     engine.sql("ROLLBACK", &[]).ok();
     let child_tag = wait_for_file_contents(&directory.path().join("child-outcome"));
     assert!(child.wait().unwrap().success());
-    assert!(
-        parent_tag == "40P01" || child_tag == "40P01",
-        "one side must detect the cross-process deadlock; parent: {parent_tag}, child: {child_tag}"
-    );
+    let mut outcomes = [parent_tag, child_tag];
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, ["40P01", "granted"]);
 }
 
 #[test]
@@ -366,7 +406,10 @@ fn mixed_process_deadlock_child() {
     engine
         .sql("SELECT id FROM accounts WHERE id = 3 FOR UPDATE", &[])
         .unwrap();
-    std::fs::write(handshake.join("mixed-child-holds-row3"), b"1").unwrap();
+    publish_file_contents(
+        &handshake.join("mixed-child-holds-row3"),
+        engine.backend_process_id().to_string(),
+    );
     wait_for_file(&handshake.join("mixed-child-request-row1"));
     let outcome = engine.sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[]);
     let outcome_tag = match &outcome {
@@ -375,47 +418,6 @@ fn mixed_process_deadlock_child() {
     };
     publish_file_contents(&handshake.join("mixed-child-outcome"), outcome_tag);
     engine.sql("ROLLBACK", &[]).ok();
-}
-
-/// Observe the durable wait-slot file from a third process. Opening the sidecar in either lock-owning process would release that process's POSIX record locks when the descriptor closes, so the parent delegates this handshake to a process that owns no database locks.
-#[test]
-fn cross_process_wait_slot_observer_child() {
-    let Ok(database) = std::env::var("UQA_WAIT_SLOT_OBSERVER_DB") else {
-        return;
-    };
-    let waiting_pid = std::env::var("UQA_WAIT_SLOT_OBSERVER_PID")
-        .unwrap()
-        .parse::<u32>()
-        .unwrap();
-    let ready = std::path::PathBuf::from(std::env::var("UQA_WAIT_SLOT_OBSERVER_READY").unwrap());
-    let mut sidecar = std::ffi::OsString::from(database);
-    sidecar.push(".uqa-locks");
-    let mut file = std::fs::File::open(std::path::PathBuf::from(sidecar)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        use std::io::{Read as _, Seek as _, SeekFrom};
-
-        file.seek(SeekFrom::Start(1 << 19)).unwrap();
-        for _ in 0..256 {
-            let mut slot = [0_u8; 80];
-            match file.read_exact(&mut slot) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => break,
-                Err(error) => panic!("failed to read the lock sidecar: {error}"),
-            }
-            if u32::from_be_bytes(slot[0..4].try_into().unwrap()) == 0x5551_4c4d
-                && u32::from_be_bytes(slot[4..8].try_into().unwrap()) == waiting_pid
-            {
-                std::fs::write(ready, b"1").unwrap();
-                return;
-            }
-        }
-        assert!(
-            Instant::now() < deadline,
-            "cross-process row-lock waiter was never registered"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
 }
 
 #[test]
@@ -447,9 +449,11 @@ fn separate_processes_detect_cycles_that_include_a_local_wait_edge() {
         .stderr(std::process::Stdio::inherit())
         .spawn()
         .unwrap();
-    let child_pid = child.id();
-    wait_for_file(&directory.path().join("mixed-child-holds-row3"));
-
+    let child_pid = wait_for_file_contents(&directory.path().join("mixed-child-holds-row3"))
+        .parse::<i32>()
+        .unwrap();
+    let observer = session_a.new_session().unwrap();
+    let waiter_pid = session_b.backend_process_id();
     let (done_tx, done_rx) = mpsc::channel();
     let waiter = std::thread::spawn(move || {
         let outcome = session_b.sql("SELECT id FROM accounts WHERE id = 3 FOR UPDATE", &[]);
@@ -460,22 +464,20 @@ fn separate_processes_detect_cycles_that_include_a_local_wait_edge() {
         session_b.sql("ROLLBACK", &[]).ok();
         done_tx.send(outcome_tag).unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(crate::waits::blocked_by(
+        &observer,
+        waiter_pid,
+        child_pid,
+        || waiter.is_finished()
+    ));
     std::fs::write(directory.path().join("mixed-child-request-row1"), b"1").unwrap();
-    let observer_ready = directory.path().join("mixed-child-waits-row1");
-    let mut observer = std::process::Command::new(std::env::current_exe().unwrap())
-        .arg("--exact")
-        .arg("queries::sql_row_locks_recheck::cross_process_wait_slot_observer_child")
-        .arg("--nocapture")
-        .env("UQA_WAIT_SLOT_OBSERVER_DB", &database)
-        .env("UQA_WAIT_SLOT_OBSERVER_PID", child_pid.to_string())
-        .env("UQA_WAIT_SLOT_OBSERVER_READY", &observer_ready)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::inherit())
-        .spawn()
-        .unwrap();
-    wait_for_file(&observer_ready);
-    assert!(observer.wait().unwrap().success());
+    let outcome_path = directory.path().join("mixed-child-outcome");
+    assert!(crate::waits::blocked_by(
+        &observer,
+        child_pid,
+        session_a.backend_process_id(),
+        || outcome_path.exists()
+    ));
 
     let (session_a_tx, session_a_rx) = mpsc::channel();
     let session_a_waiter = std::thread::spawn(move || {
@@ -489,21 +491,13 @@ fn separate_processes_detect_cycles_that_include_a_local_wait_edge() {
     });
     let parent_outcome = session_a_rx.recv_timeout(Duration::from_secs(10)).unwrap();
     let waiter_outcome = done_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    let child_outcome = wait_for_file_contents(&directory.path().join("mixed-child-outcome"));
+    let child_outcome = wait_for_file_contents(&outcome_path);
     assert!(child.wait().unwrap().success());
     session_a_waiter.join().unwrap();
     waiter.join().unwrap();
-    let outcomes = [parent_outcome, waiter_outcome, child_outcome];
-    assert!(
-        outcomes.iter().any(|outcome| outcome == "40P01"),
-        "one side must detect the mixed-process deadlock; outcomes: {outcomes:?}"
-    );
-    assert!(
-        outcomes
-            .iter()
-            .all(|outcome| outcome == "granted" || outcome == "40P01"),
-        "every mixed-process deadlock participant must either be granted or chosen as a victim; outcomes: {outcomes:?}"
-    );
+    let mut outcomes = [parent_outcome, waiter_outcome, child_outcome];
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, ["40P01", "granted", "granted"]);
 }
 
 #[path = "sql_row_locks_recheck/foreign_key_snapshot.rs"]

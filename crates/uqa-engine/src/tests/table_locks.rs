@@ -7,6 +7,7 @@
 //! Explicit SQL table locks across every persistent provider and session boundary.
 
 use super::relation_lock_support::{error, sessions, sql, wait_for_relation};
+use super::waits::LockWait;
 use super::*;
 use std::{sync::mpsc, thread, time::Duration};
 
@@ -139,12 +140,28 @@ fn table_lock_view_security_and_inheritance_preserve_only_and_owner_scope() {
 }
 
 #[test]
+fn blocking_pids_returns_typed_empty_arrays_and_propagates_null() {
+    use uqa_sql::ast::ColumnType;
+    let engine = Engine::new();
+    let result = sql(&engine, "SELECT pg_blocking_pids(pg_backend_pid()) AS own, pg_catalog.pg_blocking_pids(-1) AS missing, pg_blocking_pids(NULL::integer) AS absent");
+    let array_type = Some(ColumnType::Array(Box::new(ColumnType::Integer)));
+    assert_eq!(result.column_types, vec![array_type; 3]);
+    for name in ["own", "missing"] {
+        let Value::Array(pids) = &result.rows[0][name] else {
+            panic!("expected an empty integer array for {name}");
+        };
+        assert!(pids.elements().is_empty());
+    }
+    assert_eq!(result.rows[0]["absent"], Value::Null);
+}
+
+#[test]
 fn table_locks_wait_until_commit_rollback_and_savepoint_undo() {
     for provider in 0..3 {
         for finish in ["COMMIT", "ROLLBACK", "ROLLBACK TO before_lock"] {
             let (_directory, first, second) = sessions(provider);
             sql(&first, "BEGIN; SAVEPOINT before_lock; LOCK t IN SHARE MODE");
-            let session = second.session_id;
+            let wait = LockWait::between(&first, &second, &first);
             let cancel = second.runtime.cancellation.clone();
             let (send, done) = mpsc::channel();
             let worker = thread::spawn(move || {
@@ -152,7 +169,7 @@ fn table_locks_wait_until_commit_rollback_and_savepoint_undo() {
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_relation(&first, session, "public.t", || worker.is_finished());
+            let waited = wait.observed(&worker);
             sql(&first, finish);
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {

@@ -26,6 +26,13 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn lock_status_rows(&self) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
+        let values =
+            uqa_execution::catalog::projection::lock_status_values(&self.catalog_execution())?;
+        Ok(uqa_execution::SQLRowStream::new(values.into_iter().map(
+            |row| Ok(uqa_execution::PhysicalRow::from_values(Vec::from(row))),
+        )))
+    }
     fn listening_channels(&self) -> Vec<String> {
         self.listening_channels()
     }

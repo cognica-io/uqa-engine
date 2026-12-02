@@ -203,6 +203,7 @@ fn builtin_result_class(
         | "json_each_text"
         | "jsonb_each_text"
         | "pg_get_sequence_data"
+        | "pg_lock_status"
         | "pg_sequence_parameters"
         | "aclexplode" => ResultClass::OutParameters,
         "generate_series"

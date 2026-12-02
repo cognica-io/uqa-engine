@@ -7,13 +7,36 @@
 //! Atomic admission for the eight `PostgreSQL` relation-lock conflict sets.
 
 use super::super::{
-    relation_byte_claims, relation_mode_claim, RelationClaimWait, RelationLockMode,
+    relation_byte_claims, relation_mode_claim, row_claim, ClaimIdentity, RelationClaimWait,
+    RelationLockMode, RowByte,
 };
-use super::{lock_would_block, CoordinatorState, FileLockCoordinator};
+use super::{lock_would_block, ByteClaim, CoordinatorState, FileLockCoordinator};
 
 const RELATION_ADMISSION_BYTE: u64 = 14;
 
 pub(super) mod identities;
+
+fn ownership_claims(
+    state: &CoordinatorState,
+    relation: u64,
+    mode: RelationLockMode,
+) -> ([ByteClaim; 2], usize) {
+    let generation = state.relation_identities.pinned_generation(relation);
+    let owner = row_claim(
+        ClaimIdentity::RelationMode { generation, mode },
+        RowByte::Row,
+        false,
+    );
+    let strong = row_claim(
+        ClaimIdentity::StrongRelation(generation),
+        RowByte::Row,
+        false,
+    );
+    (
+        [owner, strong],
+        1 + usize::from(mode > RelationLockMode::ShareUpdateExclusive),
+    )
+}
 
 struct Admission<'a> {
     coordinator: &'a FileLockCoordinator,
@@ -60,9 +83,7 @@ impl FileLockCoordinator {
         let result = self.try_admitted_relation(&mut state, session, relation, mode);
         if let Err(error) = admission.release() {
             if matches!(result, Ok(Ok(()))) {
-                for claim in relation_byte_claims(relation, mode).into_iter().rev() {
-                    self.release_one(&mut state, session, claim);
-                }
+                self.release_slot_claim(&mut state, session, relation, mode);
             }
             return Err(error);
         }
@@ -99,8 +120,40 @@ impl FileLockCoordinator {
                 return Err(format!("restore relation-lock holder after probe: {error}"));
             }
         }
-        self.try_claim_in(state, session, &relation_byte_claims(relation, mode))
-            .map(|claim| claim.map_err(RelationClaimWait::Conflict))
+        if self.earlier_relation_waiter(state, session, relation, mode)? {
+            return Ok(Err(RelationClaimWait::Conflict(
+                super::super::relation_wait_claim(relation, mode),
+            )));
+        }
+        let held = relation_byte_claims(relation, mode);
+        if let Err(conflict) = self.try_claim_in(state, session, &held)? {
+            return Ok(Err(RelationClaimWait::Conflict(conflict)));
+        }
+        let (owners, count) = ownership_claims(state, relation, mode);
+        let published = self
+            .try_claim_rows(state, session, &owners[..count])
+            .and_then(|result| {
+                result.map_err(|_| "unexpected exclusive relation-owner entry".to_owned())
+            });
+        if let Err(error) = published {
+            self.release_one(state, session, held[0]);
+            return Err(error);
+        }
+        Ok(Ok(()))
+    }
+
+    fn release_slot_claim(
+        &self,
+        state: &mut CoordinatorState,
+        session: u64,
+        relation: u64,
+        mode: RelationLockMode,
+    ) {
+        let (owners, count) = ownership_claims(state, relation, mode);
+        self.release_rows(state, session, &owners[..count]);
+        for claim in relation_byte_claims(relation, mode) {
+            self.release_one(state, session, claim);
+        }
     }
 }
 

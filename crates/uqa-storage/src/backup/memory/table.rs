@@ -40,6 +40,7 @@ const TAG_NEXT_ID: u16 = 10;
 const TAG_FTS_FIELDS: u16 = 11;
 const TAG_ANALYZER: u16 = 12;
 const TAG_ROW_TYPE_ARRAY_NAME: u16 = 13;
+const TAG_LAST_TUPLE_LOCATION: u16 = 14;
 
 const OID_TAG_RELATION: u16 = 1;
 const OID_TAG_ROW_TYPE: u16 = 2;
@@ -72,6 +73,7 @@ pub struct MemoryTableProperties {
     pub maps_integer_keys: bool,
     pub statistics: MemoryTableStatistics,
     pub next_id: u128,
+    pub last_tuple_location: Option<crate::TupleLocation>,
 }
 
 /// Borrowed durable properties. Names, analyzer configuration and the optional array-type name retain their exact bytes and order, including an explicitly present empty name.
@@ -105,6 +107,7 @@ pub fn memory_table_metadata_reader<'a>(
         return Err(invalid());
     }
     let field_count = 9u64
+        + u64::from(properties.last_tuple_location.is_some())
         + u64::from(properties.catalog_oids.is_some())
         + u64::from(!value.fts_fields.is_empty())
         + u64::from(!value.analyzer.is_empty())
@@ -160,6 +163,7 @@ enum OutputStage {
     FtsItem(usize),
     Analyzer,
     RowTypeArrayName,
+    LastTupleLocation,
     Done,
 }
 
@@ -212,12 +216,20 @@ impl Output<'_> {
                     }
                 }
                 OutputStage::RowTypeArrayName => {
-                    self.stage = OutputStage::Done;
+                    self.stage = OutputStage::LastTupleLocation;
                     if let Some(name) = self.value.row_type_array_name {
                         self.buf
                             .put_header(TAG_ROW_TYPE_ARRAY_NAME, true, WireType::Bytes);
                         self.buf.put_count(name.len() as u64);
                         self.payload = name.as_bytes();
+                        return true;
+                    }
+                }
+                OutputStage::LastTupleLocation => {
+                    self.stage = OutputStage::Done;
+                    if let Some(location) = self.value.properties.last_tuple_location {
+                        self.buf
+                            .put_bytes(TAG_LAST_TUPLE_LOCATION, true, &location.to_le_bytes());
                         return true;
                     }
                 }
@@ -319,6 +331,7 @@ struct PartialTableMetadata {
     statistics_loaded: Option<bool>,
     statistics_dirty: Option<bool>,
     next_id: Option<u128>,
+    last_tuple_location: Option<crate::TupleLocation>,
     fts_fields: Budgeted<Vec<String>>,
     analyzer: Budgeted<Vec<u8>>,
     row_type_array_name: Budgeted<Option<String>>,
@@ -337,6 +350,7 @@ impl PartialTableMetadata {
             statistics_loaded: None,
             statistics_dirty: None,
             next_id: None,
+            last_tuple_location: None,
             fts_fields: Budgeted::new(Vec::new(), memory.empty_reservation()),
             analyzer: Budgeted::new(Vec::new(), memory.empty_reservation()),
             row_type_array_name: Budgeted::new(None, memory.empty_reservation()),
@@ -383,6 +397,7 @@ impl PartialTableMetadata {
                     maps_integer_keys,
                     statistics: MemoryTableStatistics { loaded, dirty },
                     next_id,
+                    last_tuple_location: self.last_tuple_location,
                 },
                 fts_fields: self.fts_fields,
                 analyzer: self.analyzer,
@@ -447,6 +462,14 @@ pub async fn read_memory_table_metadata_from(
             }
             TAG_STATISTICS_DIRTY => {
                 partial.statistics_dirty = Some(read_bool(&mut input, header).await?);
+            }
+            TAG_LAST_TUPLE_LOCATION => {
+                partial.last_tuple_location = Some(
+                    crate::TupleLocation::from_le_bytes(
+                        read_bytes_exact(&mut input, header).await?,
+                    )
+                    .ok_or_else(invalid)?,
+                );
             }
             TAG_NEXT_ID => partial.next_id = Some(read_u128(&mut input, header).await?),
             TAG_FTS_FIELDS => partial.fts_fields = read_text_list(&mut input, header).await?,

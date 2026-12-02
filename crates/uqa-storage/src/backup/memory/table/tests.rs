@@ -28,6 +28,7 @@ fn properties() -> MemoryTableProperties {
             dirty: true,
         },
         next_id: 1_u128 << 64,
+        last_tuple_location: None,
     }
 }
 

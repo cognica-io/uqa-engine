@@ -107,16 +107,20 @@ impl QueryRowLockSession for Engine {
         wait: uqa_sql::ast::LockWait,
         display_name: &str,
     ) -> Result<bool, SQLError> {
-        use uqa_sql::ast::{LockStrength, LockWait};
-        // These four modes have the tuple-lock conflict matrix on a catalog tuple's private lock address.
-        let mode = match strength {
-            LockStrength::ForKeyShare => RelationLockMode::AccessShare,
-            LockStrength::ForShare => RelationLockMode::RowShare,
-            LockStrength::ForNoKeyUpdate => RelationLockMode::Exclusive,
-            LockStrength::ForUpdate => RelationLockMode::AccessExclusive,
-        };
-        match self.acquire_catalog_lock(key.lock(), mode, wait == LockWait::Block)? {
+        use uqa_sql::ast::LockWait;
+        self.prepare_transaction_lock_wait()?;
+        match self.row_locks.acquire_catalog_tuple_mark(
+            self.session_id,
+            key,
+            strength,
+            self.temporary_relation_lock_marks()?,
+            wait,
+            &self.runtime.cancellation,
+        )? {
             Some(guard) => {
+                if guard.newly_acquired() {
+                    self.assign_tuple_xid_in_frame()?;
+                }
                 guard.retain();
                 Ok(true)
             }

@@ -221,7 +221,9 @@ fn execute_with_context<S: Clone + Send + Sync + 'static>(
                     nested_statement,
                 )
                 .with_source_sql(sql);
-                return execute_plan(&mut executor, plan.as_ref(), consumer, None);
+                return context::with_implicit_read(context.transactions, || {
+                    execute_plan(&mut executor, plan.as_ref(), consumer, None)
+                });
             }
         }
     }
@@ -874,9 +876,7 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                             abort_explicit_statement_error(context.transactions, error)
                         })?;
                 }
-                // In-memory read-only queries run without a transaction snapshot.
-                // Catalog generations protect identity, while SQL analysis decides
-                // whether input constants also require a fresh message boundary.
+                // The memory planner can reuse its cached plan before opening the read frame.
                 let optimized = if source.prepared.is_some() {
                     initial_plan.clone()
                 } else if let Some(plan) = cached_optimized_plan {
@@ -901,7 +901,13 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                     nested_statement || simple_query_batch,
                 )
                 .with_optional_source_sql(source_sql);
-                last = execute_plan(&mut executor, optimized.as_ref(), consumer, source.prepared)?;
+                let mut execute =
+                    || execute_plan(&mut executor, optimized.as_ref(), consumer, source.prepared);
+                last = if runs_outside_transaction {
+                    execute()?
+                } else {
+                    context::with_implicit_read(context.transactions, execute)?
+                };
             }
             if statement_index != final_statement_index {
                 consume_result(context, &last, consumer)?;

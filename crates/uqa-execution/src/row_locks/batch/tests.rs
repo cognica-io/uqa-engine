@@ -116,7 +116,7 @@ fn a_conflicting_batch_preserves_only_the_original_acquisition_prefix() {
     assert_eq!(state.rows[&wanted[0].key][0].session_id, 2);
     assert_eq!(state.rows[&wanted[1].key][0].session_id, 1);
     assert!(!state.rows.contains_key(&wanted[2].key));
-    assert!(state.waiting.is_empty() && state.advertised_waits.is_empty());
+    assert!(state.waiting.is_empty() && manager.native_waits_empty());
 }
 
 #[test]

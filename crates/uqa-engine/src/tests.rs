@@ -16,6 +16,8 @@ pub(crate) mod notification_registry;
 
 #[path = "../tests/support/pg18_oracle.rs"]
 mod pg18_oracle;
+#[path = "../tests/support/waits.rs"]
+pub(crate) mod waits;
 
 fn doc<const N: usize>(pairs: [(&str, Value); N]) -> Document {
     pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()

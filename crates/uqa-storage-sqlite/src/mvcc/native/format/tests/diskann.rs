@@ -17,7 +17,9 @@ fn predecessor(connection: &ManagedConnection) {
         let data = namespace(sqlite)?.0;
         let transaction = schema::begin(sqlite)?;
         remove_empty_table(&transaction)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(
+            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+        )?;
         transaction.execute_batch(FORMAT_NINE)?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES (1,9,49,?1)",
@@ -179,7 +181,9 @@ fn native_canonical_origin_upgrade_from_ten_is_atomic_and_preserves_existing_his
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         crate::mvcc::native::tests::diskann::remove_empty_origins(&transaction)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(
+            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+        )?;
         transaction.execute_batch(FORMAT_TEN)?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES (1,10,49,?1)",

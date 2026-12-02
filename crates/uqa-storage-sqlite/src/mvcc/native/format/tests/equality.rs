@@ -38,7 +38,7 @@ fn equality_index_upgrade_preserves_history_and_rolls_back_with_its_format_marke
         for (name, _) in crate::btree_index::coverage::TABLES {
             transaction.execute_batch(&format!("DROP TABLE {name}"))?;
         }
-        transaction.execute_batch("CREATE INDEX _btree_index_value_idx ON _btree_index_entries(table_name, field, value_json, doc_id); DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch("CREATE INDEX _btree_index_value_idx ON _btree_index_entries(table_name, field, value_json, doc_id); ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")?;
         transaction.execute_batch(FORMAT_FIFTEEN)?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES(1,15,49,?1)",
@@ -118,7 +118,7 @@ fn expression_index_upgrade_preserves_history_and_rolls_back_atomically() {
         for (name, _) in crate::btree_index::equality::triggers() {
             transaction.execute_batch(&format!("DROP TRIGGER {name}"))?;
         }
-        transaction.execute_batch("DROP INDEX _btree_index_equal_v1; DROP TABLE _btree_equality_keys; DROP TABLE _uqa_mvcc_native_format;")?;
+        transaction.execute_batch("DROP INDEX _btree_index_equal_v1; DROP TABLE _btree_equality_keys; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format;")?;
         transaction.execute_batch(crate::btree_index::equality::LEGACY_INDEX_SQL)?;
         transaction.execute_batch(FORMAT_SIXTEEN)?;
         transaction.execute(
@@ -185,7 +185,7 @@ fn write_the_keys_of_the_format_before(connection: &ManagedConnection, namespace
         for (name, _) in crate::btree_index::equality::triggers() {
             transaction.execute_batch(&format!("DROP TRIGGER {name}"))?;
         }
-        transaction.execute_batch("DELETE FROM _btree_equality_keys; INSERT INTO _btree_equality_keys SELECT table_name, field, doc_id, __uqa_btree_equal_v1(value_json) FROM _btree_index_entries; DROP TABLE _uqa_mvcc_native_format;")?;
+        transaction.execute_batch("DELETE FROM _btree_equality_keys; INSERT INTO _btree_equality_keys SELECT table_name, field, doc_id, __uqa_btree_equal_v1(value_json) FROM _btree_index_entries; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format;")?;
         for (_, sql) in crate::btree_index::equality::equal_key_triggers() {
             transaction.execute_batch(&sql)?;
         }

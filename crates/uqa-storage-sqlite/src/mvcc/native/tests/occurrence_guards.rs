@@ -24,7 +24,7 @@ fn downgrade(connection: &ManagedConnection) {
         crate::mvcc::native::tests::standalone_graph::remove_empty_tables(&transaction)?;
         super::diskann::remove_empty_table(&transaction)?;
         transaction.execute_batch(
-            "DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _uqa_mvcc_native_format",
+            "DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
         )?;
         transaction.execute_batch(PREVIOUS)?;
         transaction.execute("INSERT INTO _uqa_mvcc_native_format VALUES (1, 4, 49)", [])?;

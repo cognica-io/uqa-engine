@@ -132,14 +132,24 @@ pub fn decode_row<'a>(
     control: &StorageReadControl,
 ) -> VersionResult<BudgetedVec<ValueRef<'a>>> {
     control.cancellation().check()?;
+    decode_columns(bytes, expected_columns, None, control)
+}
+
+pub(super) fn decode_columns<'a>(
+    bytes: &'a [u8],
+    expected_columns: usize,
+    legacy_width: Option<usize>,
+    control: &StorageReadControl,
+) -> VersionResult<BudgetedVec<ValueRef<'a>>> {
+    control.cancellation().check()?;
     let mut input = bytes;
-    let columns = read_header(&mut input, expected_columns)?;
+    let columns = read_header(&mut input, expected_columns, legacy_width)?;
     // Each column needs at least a tag; reject impossible counts before allocating descriptors.
     if columns > input.len() {
         return Err(invalid("truncated native row"));
     }
     let mut values = BudgetedVec::new(control.memory());
-    values.reserve(columns)?;
+    values.reserve(expected_columns)?;
     for _ in 0..columns {
         control.cancellation().check()?;
         let tag = take(&mut input, 1)?[0];
@@ -171,15 +181,22 @@ pub fn decode_row<'a>(
     if !input.is_empty() {
         return Err(invalid("native row has trailing bytes"));
     }
+    if columns < expected_columns {
+        values.push(ValueRef::Null)?;
+    }
     Ok(values)
 }
 
-fn read_header(input: &mut &[u8], expected_columns: usize) -> VersionResult<usize> {
+fn read_header(
+    input: &mut &[u8],
+    expected_columns: usize,
+    legacy_width: Option<usize>,
+) -> VersionResult<usize> {
     if take(input, PREFIX.len())? != PREFIX {
         return Err(invalid("unknown native row codec"));
     }
     let columns = usize::from(u16::from_be_bytes(take_array(input)?));
-    if columns != expected_columns {
+    if columns != expected_columns && Some(columns) != legacy_width {
         return Err(invalid("native row column count does not match its layout"));
     }
     Ok(columns)
@@ -223,7 +240,7 @@ fn text_column_range(
     let layout = family.layout();
     let mut header = [0; PREFIX.len() + 2];
     record.read_record_at(0, &mut header)?;
-    read_header(&mut header.as_slice(), layout.columns.len())?;
+    read_header(&mut header.as_slice(), layout.columns.len(), None)?;
     let mut offset = header.len();
     for (column, nullable) in layout.columns.iter().zip(layout.nullable) {
         let mut tag = [0; 1];

@@ -8,7 +8,8 @@
 
 use super::{invalid, NativeRecordFamily};
 use rusqlite::types::ValueRef;
-use uqa_storage::mvcc::VersionResult;
+use uqa_core::memory::BudgetedVec;
+use uqa_storage::{mvcc::VersionResult, read_control::StorageReadControl};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeColumnType {
@@ -174,9 +175,15 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
     NativeRecordLayout {
         family: NativeRecordFamily::Documents,
         table: "_documents",
-        columns: &["table_name", "doc_id", "body", "tuple_xmin"],
-        column_types: &[Text, Integer, Text, Integer],
-        nullable: &[false, false, false, true],
+        columns: &[
+            "table_name",
+            "doc_id",
+            "body",
+            "tuple_xmin",
+            "tuple_location",
+        ],
+        column_types: &[Text, Integer, Text, Integer, Blob],
+        nullable: &[false, false, false, true, true],
         primary_key: &[0, 1],
         identity_columns: &[1],
         object_owned: true,
@@ -751,6 +758,29 @@ pub(super) const LAYOUTS: &[NativeRecordLayout] = &[
 ];
 
 impl NativeRecordLayout {
+    /// Old document versions have no trailing location. Only this known layout can be extended on read.
+    pub(crate) fn decode_values<'a>(
+        &self,
+        bytes: &'a [u8],
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<ValueRef<'a>>> {
+        let legacy_width = (self.family == NativeRecordFamily::Documents).then_some(4);
+        super::row::decode_columns(bytes, self.columns.len(), legacy_width, control)
+    }
+
+    /// Keep the original four-column encoding when a document has no stored address. Old backup records then compare byte-for-byte with their restored projection.
+    pub(super) fn encode_values(
+        &self,
+        values: &[ValueRef<'_>],
+        control: &StorageReadControl,
+    ) -> VersionResult<BudgetedVec<u8>> {
+        let stored = match (self.family, values) {
+            (NativeRecordFamily::Documents, [_, _, _, _, ValueRef::Null]) => &values[..4],
+            _ => values,
+        };
+        super::encode_row(stored, control)
+    }
+
     pub fn validate_values(&self, values: &[ValueRef<'_>]) -> VersionResult<()> {
         if values.len() != self.columns.len() {
             return Err(invalid("native row column count does not match its layout"));
@@ -765,6 +795,18 @@ impl NativeRecordLayout {
                 return Err(invalid(
                     "native row storage class does not match its layout",
                 ));
+            }
+        }
+        if self.family == NativeRecordFamily::Documents {
+            if let ValueRef::Blob(raw) = values[4] {
+                if raw
+                    .try_into()
+                    .ok()
+                    .and_then(uqa_storage::TupleLocation::from_le_bytes)
+                    .is_none()
+                {
+                    return Err(invalid("invalid document tuple location"));
+                }
             }
         }
         Ok(())

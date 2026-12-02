@@ -6,18 +6,18 @@
 
 //! Relation-scoped pins for exact row addresses; key reservations already carry their complete fixed identity.
 
-use super::super::RowIdentity;
+use super::super::ClaimIdentity;
 use super::{FileLockCoordinator, RelationIdentityLease};
 use uqa_core::CancellationToken;
 use uqa_sql::SQLError;
 
 pub(in crate::row_locks) struct RowIdentityLease<'a> {
-    identity: RowIdentity,
+    identity: ClaimIdentity,
     relation: Option<RelationIdentityLease<'a>>,
 }
 
 impl RowIdentityLease<'_> {
-    pub(in crate::row_locks) fn identity(&self) -> RowIdentity {
+    pub(in crate::row_locks) fn identity(&self) -> ClaimIdentity {
         self.identity
     }
     pub(in crate::row_locks) fn retain(&mut self) {
@@ -35,14 +35,14 @@ impl FileLockCoordinator {
         cancel: &CancellationToken,
     ) -> Result<RowIdentityLease<'a>, SQLError> {
         cancel.check()?;
-        if let Some(identity) = RowIdentity::key(relation, doc_id) {
+        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
             return Ok(RowIdentityLease {
                 identity,
                 relation: None,
             });
         }
         let relation = self.pin_relation(relation, cancel)?;
-        let identity = RowIdentity::Relation {
+        let identity = ClaimIdentity::Relation {
             generation: relation.generation(),
             doc_id,
         };
