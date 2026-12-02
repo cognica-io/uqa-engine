@@ -14,7 +14,7 @@ use crate::query::{
     CteScope,
 };
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionMap, ProductionVec},
+    memory::{ProductionControl, ProductionMap, ProductionVec},
     Value,
 };
 mod schema;
@@ -339,8 +339,8 @@ pub(in crate::query) fn local_scan<'a, S: Clone>(
             None
         };
         let name = control.copy_text(table_name)?;
-        let copied_columns = copy_names(&columns, control)?;
-        let copied_schema = copy_names(&schema, control)?;
+        let copied_columns = crate::query::copy_names(&columns, control)?;
+        let copied_schema = crate::query::copy_names(&schema, control)?;
         let (table_name, name_memory) = name.into_parts();
         let (columns, column_memory) = copied_columns.into_parts();
         let (schema, schema_memory) = copied_schema.into_parts();
@@ -424,17 +424,6 @@ fn expression_references_tableoid(expression: &crate::ScalarExpr) -> bool {
         })
         .unwrap_or_else(|never| match never {});
     projectable && references
-}
-
-fn copy_names(
-    names: &[String],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<String>>, SQLError> {
-    let mut output = ProductionVec::new(*control);
-    for name in names {
-        output.push_produced(control.copy_text(name)?)?;
-    }
-    Ok(output.finish()?)
 }
 
 fn requested_document_fields(projection: &SourceProjection) -> impl Iterator<Item = &str> {

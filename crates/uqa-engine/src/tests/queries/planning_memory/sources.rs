@@ -6,7 +6,83 @@
 
 use super::*;
 use uqa_execution::query::cte::context::QueryOutputRewriter;
+use uqa_execution::query::sources::build_join_operator_with_ctes;
 use uqa_sql::{plan::RelationalPlan, ScalarExpr};
+
+const FUNCTION: &str = "unnest(ARRAY['seed'::text]) AS f(v)";
+const ORDINALITY: &str = "unnest(ARRAY['seed'::text]) WITH ORDINALITY AS f(v,n)";
+const ZIPPED: &str =
+    "ROWS FROM (unnest(ARRAY['seed'::text]), generate_series(1,2)) WITH ORDINALITY AS f(v,n,i)";
+const LATERAL: &str =
+    "(VALUES (1)) AS t(n) CROSS JOIN LATERAL unnest(ARRAY['seed'::text || t.n::text]) AS f(v)";
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn function_sources_admit_arguments_before_capture(
+    #[case] provider: Provider,
+    #[values(FUNCTION, ORDINALITY, ZIPPED, LATERAL)] from: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("function-source.db"));
+    let sql = format!("SELECT * FROM {from}");
+    let UnifiedPlan::Query(mut query) =
+        UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let mut replaced = 0;
+    query.rewrite_scalar_expressions(&mut |expression| {
+        if matches!(expression, ScalarExpr::Literal(Value::Str(value)) if value == "seed") {
+            *expression = ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)));
+            replaced += 1;
+        }
+    });
+    assert_eq!(replaced, 1);
+    let RelationalPlan::QueryBlock(block) = &query.root else {
+        panic!("query block")
+    };
+    let source = block.from.as_ref().unwrap();
+    let context = engine.source_execution_context();
+    let mut scope = crate::capabilities::query_scope::new_for_statement(&engine, None).unwrap();
+    let retention = engine.query_retention_control().unwrap();
+    let memory = retention.memory();
+    let baseline = memory.used();
+    let mut build = || build_join_operator_with_ctes(&context, source, &[], &mut scope, None, None);
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut result = None;
+    let allocation = allocation_counter::measure(|| result = Some(build()));
+    let error = result.unwrap().err();
+    assert_eq!(
+        error.as_ref().and_then(uqa_sql::SQLError::sqlstate),
+        Some("53200"),
+        "{provider:?} {from}: {error:?}, {allocation:?}"
+    );
+    assert!(
+        allocation.bytes_total < 256 << 10,
+        "{provider:?} {from}: {allocation:?}"
+    );
+    assert_eq!(memory.used(), baseline + occupied.bytes());
+    drop(occupied);
+    for token in [
+        retention.cancellation(),
+        engine.query_runtime_view().cancellation,
+    ] {
+        token.cancel();
+        assert_eq!(build().err().unwrap().sqlstate(), Some("57014"));
+        assert_eq!(memory.used(), baseline);
+        token.reset();
+    }
+    let mut operator = build().unwrap();
+    assert!(memory.used() >= baseline + (4 << 20), "{provider:?} {from}");
+    operator.open().unwrap();
+    assert!(operator.next().unwrap().is_some());
+    operator.close().unwrap();
+    drop(operator);
+    assert_eq!(memory.used(), baseline);
+}
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]

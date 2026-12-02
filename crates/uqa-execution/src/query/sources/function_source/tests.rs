@@ -32,7 +32,11 @@ fn deferred_function_calls_share_immutable_inputs_and_read_current_outer_rows() 
     let observer = Arc::new(runtime::Runtime::default());
     let runtime: Arc<dyn SetFunctionRuntime> = observer.clone();
     let allocation = allocation_counter::measure(|| {
-        let call = Arc::new(PreparedFunctionCall::new(&call, None));
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let call = PreparedFunctionCall::capture(&call, false, &control, |argument| {
+            Ok(argument.clone_with_control(&control)?)
+        })
+        .unwrap();
         for expected in 0..512 {
             let outer = OwnedPhysicalRow::new(
                 schema.clone(),

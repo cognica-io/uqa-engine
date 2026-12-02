@@ -168,7 +168,7 @@ impl IndexKey {
 pub(super) struct QueryLateralSource<'a, S: Clone + 'static> {
     pub(super) index_key: Option<IndexKey>,
     pub(super) context: SourceContext<'a, S>,
-    pub(super) right: SourcePlan,
+    pub(super) right: uqa_core::memory::Produced<SourcePlan>,
     pub(super) on: Option<(
         crate::scalar::PreparedExpressions<uqa_core::memory::Produced<ScalarExpr>>,
         crate::SharedExpressionEvaluator<'a>,
@@ -183,7 +183,7 @@ pub(super) struct QueryLateralSource<'a, S: Clone + 'static> {
             String,
         >,
     >,
-    pub(super) function_arguments: Option<crate::scalar::PreparedExpressions<Vec<ScalarExpr>>>,
+    pub(super) function_arguments: Option<super::function_source::FunctionArguments>,
     pub(super) routine_descriptions:
         uqa_sql::routines::invocation::descriptions::RoutineCallDescriptions,
     pub(super) expression_runtime: std::sync::OnceLock<
@@ -230,7 +230,7 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
             column_aliases,
             ordinality,
             column_types,
-        } = &self.right
+        } = &*self.right
         else {
             return Ok(None);
         };
@@ -404,7 +404,7 @@ impl<'a, S: Clone + Send + Sync + 'static> crate::LateralSource<'a> for QueryLat
                 .diagnostics
                 .observe_rows(rows, "Lateral Function Scan")?);
         }
-        let group_runtime = matches!(self.right, SourcePlan::FunctionGroup { .. })
+        let group_runtime = matches!(*self.right, SourcePlan::FunctionGroup { .. })
             .then(|| self.expression_runtime())
             .transpose()?
             .filter(|runtime| runtime.routine_description_scope().is_some());

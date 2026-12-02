@@ -66,7 +66,11 @@ fn initialize<'a>(
         ordinality: false,
         column_types: &[],
     };
-    let call = Arc::new(PreparedFunctionCall::new(&call, None));
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let call = super::super::PreparedFunctionCall::capture(&call, false, &control, |argument| {
+        Ok(argument.clone_with_control(&control)?)
+    })
+    .unwrap();
     let columns = vec!["input".into(), "payload_length".into()];
     InitializedFunctionSource {
         schema: RowSchema::with_types(columns.clone(), vec![Some(ColumnType::BigInteger); 2]),

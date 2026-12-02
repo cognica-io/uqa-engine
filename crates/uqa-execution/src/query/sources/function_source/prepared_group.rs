@@ -9,7 +9,7 @@
 use super::{
     deferred_function_rows, initialize_function_source, qualify_source_operator_with_columns,
     validate_table_function_alias_count, CteScope, FunctionSource, InitializedFunctionSource,
-    PhysicalOperator, PreparedFunctionCall, RowsFromOperator, SQLError, SQLParam, SourceContext,
+    PhysicalOperator, RowsFromOperator, SQLError, SQLParam, SharedFunctionCall, SourceContext,
     SourcePlan, TableFunctionPlan,
 };
 use crate::query::set_projection::SetFunctionRuntime;
@@ -19,7 +19,7 @@ use uqa_sql::routines::invocation::descriptions::RoutineDescriptionScope;
 struct PreparedMember {
     columns: Vec<String>,
     schema: crate::RowSchema,
-    call: Arc<PreparedFunctionCall>,
+    call: SharedFunctionCall,
 }
 
 struct GroupDescription {

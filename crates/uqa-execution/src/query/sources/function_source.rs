@@ -23,7 +23,8 @@ mod tests;
 
 mod prepared_call;
 mod prepared_group;
-use prepared_call::{deferred_function_rows, PreparedFunctionCall};
+use prepared_call::{deferred_function_rows, PreparedFunctionCall, SharedFunctionCall};
+pub(super) use prepared_call::{prepare_function_arguments, FunctionArguments};
 pub(super) use prepared_group::PreparedFunctionGroup;
 
 struct FunctionSource<'a> {
@@ -207,7 +208,7 @@ struct InitializedFunctionSource<'a> {
     columns: Vec<String>,
     schema: crate::RowSchema,
     rows: FunctionRows<'a>,
-    prepared: Option<std::sync::Arc<PreparedFunctionCall>>,
+    prepared: Option<SharedFunctionCall>,
 }
 
 impl<'a> InitializedFunctionSource<'a> {
@@ -336,11 +337,7 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     })
 }
 
-type InitializedRows<'a> = (
-    Vec<String>,
-    FunctionRows<'a>,
-    Option<std::sync::Arc<PreparedFunctionCall>>,
-);
+type InitializedRows<'a> = (Vec<String>, FunctionRows<'a>, Option<SharedFunctionCall>);
 
 type FunctionRows<'a> = crate::SQLRowStream<'a, crate::PhysicalRow>;
 
@@ -396,20 +393,22 @@ fn function_rows<'a, S: Clone + Send + Sync + 'static>(
         params,
     )?;
     if let Some(columns) = deferred_columns {
-        let bound = hook.routine_description_scope().is_some().then(|| {
-            call.args
-                .iter()
-                .map(|argument| {
-                    uqa_sql::bind_type_introspection_with_resolver(
-                        argument.clone(),
-                        &input_schema,
-                        params,
-                        hook.as_ref(),
-                    )
-                })
-                .collect()
-        });
-        let prepared = std::sync::Arc::new(PreparedFunctionCall::new(&call, bound));
+        let resources = context.ctes.production_resources()?;
+        let control = resources.control();
+        let bind = hook.routine_description_scope().is_some();
+        let prepared = PreparedFunctionCall::capture(&call, bind, &control, |argument| {
+            if !bind {
+                return Ok(argument.clone_with_control(&control)?);
+            }
+            let expression = uqa_sql::bind_type_introspection_owned(
+                argument.copy_for_rewrite(&control)?,
+                &input_schema,
+                params,
+                Some(hook.as_ref()),
+                &control,
+            )?;
+            Ok(expression.finish(&control)?)
+        })?;
         let rows = deferred_function_rows(
             std::sync::Arc::clone(&prepared),
             std::sync::Arc::clone(hook),

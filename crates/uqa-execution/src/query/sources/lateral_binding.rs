@@ -171,7 +171,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                     _ => None,
                 },
                 context: *context,
-                right: right.clone(),
+                right: right.copy_for_rewrite(&control)?.finish(&control)?,
                 right_filter,
                 on: effective_on
                     .map(|expression| -> Result<_, SQLError> {
@@ -195,14 +195,19 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                 function_arguments: match right {
                     SourcePlan::Function { args, .. } => {
                         let evaluator = context.relational.evaluator(params, ctes)?;
-                        Some(crate::scalar::PreparedExpressions::scalars(
-                            args.iter()
-                                .map(|argument| {
-                                    evaluator
-                                        .bind_type_introspection(argument.clone(), &input_schema)
-                                })
-                                .collect(),
-                        ))
+                        Some(super::function_source::prepare_function_arguments(
+                            args,
+                            &control,
+                            |argument| {
+                                let bound = crate::query::set_projection::bind_set_argument(
+                                    evaluator.as_ref(),
+                                    argument.copy_for_rewrite(&control)?,
+                                    &input_schema,
+                                    &control,
+                                )?;
+                                Ok(bound.finish(&control)?)
+                            },
+                        )?)
                     }
                     _ => None,
                 },

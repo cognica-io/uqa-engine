@@ -37,6 +37,21 @@ pub trait SetFunctionRuntime:
     ) -> Result<TableFunctionRows, SQLError>;
 }
 
+pub(crate) fn bind_set_argument(
+    evaluator: &dyn crate::ExpressionEvaluator,
+    expression: uqa_sql::plan::OwnedScalarExpr,
+    schema: &RowSchema,
+    control: &ProductionControl<'_>,
+) -> Result<uqa_sql::plan::OwnedScalarExpr, SQLError> {
+    if control.budget().is_none() {
+        let (expression, _) = expression.finish(control)?.into_parts();
+        return Ok(uqa_sql::plan::OwnedScalarExpr::uncontrolled(
+            evaluator.bind_type_introspection(expression, schema),
+        ));
+    }
+    evaluator.bind_type_introspection_owned(expression, schema, control)
+}
+
 enum SetFunctionState {
     Scalar(Value),
     Set {

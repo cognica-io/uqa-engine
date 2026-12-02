@@ -55,13 +55,7 @@ fn prepare_set_call(
         if index >= argument_count {
             return Ok(expression);
         }
-        if control.budget().is_none() {
-            let (expression, _) = expression.finish(control)?.into_parts();
-            return Ok(OwnedScalarExpr::uncontrolled(
-                evaluator.bind_type_introspection(expression, schema),
-            ));
-        }
-        evaluator.bind_type_introspection_owned(expression, schema, control)
+        super::bind_set_argument(evaluator, expression, schema, control)
     })?;
     let ty = match uqa_sql::scalar_type_with_resolver_and_control(
         &call.expression,
