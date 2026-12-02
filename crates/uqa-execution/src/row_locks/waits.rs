@@ -132,27 +132,48 @@ impl RowLockManager {
                         waited = true;
                         continue;
                     }
-                    state
-                        .waiting
-                        .entry(request.session_id)
-                        .or_default()
-                        .insert(request.key, request.strength);
-                    match cross_wait.register(&mut state, contended_claim) {
-                        Ok(true) => {
-                            self.wake.notify_all();
-                            continue;
-                        }
-                        Ok(false) => {}
-                        Err(error) => {
-                            self.finish_row_wait(state, request.session_id);
-                            return Err(error);
-                        }
-                    }
-                    waited = true;
-                    let started = *wait_started.get_or_insert_with(std::time::Instant::now);
-                    let slice = request.cancel.lock_wait_slice(started, WAIT_SLICE);
-                    self.wake.wait_for(&mut state, slice);
+                    waited |= self.wait_for_row_claim(
+                        state,
+                        request,
+                        &cross_wait,
+                        contended_claim,
+                        &mut wait_started,
+                    )?;
                 }
+            }
+        }
+    }
+
+    /// A reordered queue can retry admission without sleeping.
+    fn wait_for_row_claim(
+        &self,
+        mut state: MutexGuard<'_, LockTable>,
+        request: &LockRequest<'_>,
+        cross_wait: &CrossWaitGuard<'_>,
+        contended: Option<ByteClaim>,
+        wait_started: &mut Option<std::time::Instant>,
+    ) -> Result<bool, SQLError> {
+        state
+            .waiting
+            .entry(request.session_id)
+            .or_default()
+            .insert(request.key, request.strength);
+        match cross_wait.register(&mut state, contended) {
+            Ok(true) => {
+                self.wake.notify_all();
+                Ok(false)
+            }
+            Ok(false) => {
+                let started = *wait_started.get_or_insert_with(std::time::Instant::now);
+                self.wake.wait_for(
+                    &mut state,
+                    request.cancel.lock_wait_slice(started, WAIT_SLICE),
+                );
+                Ok(true)
+            }
+            Err(error) => {
+                self.finish_row_wait(state, request.session_id);
+                Err(error)
             }
         }
     }

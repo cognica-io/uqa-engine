@@ -81,23 +81,13 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
     for lock in locks {
         let mut page = Value::Null;
         let mut tuple = Value::Null;
-        let (
-            mut database,
-            mut relation,
-            mut virtual_xid,
-            mut xid,
-            mut class,
-            mut object,
-            mut sub_id,
-        ) = (
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-        );
+        let mut database = Value::Null;
+        let mut relation = Value::Null;
+        let mut virtual_xid = Value::Null;
+        let mut xid = Value::Null;
+        let mut class = Value::Null;
+        let mut object = Value::Null;
+        let mut sub_id = Value::Null;
         let mut fastpath = lock.fastpath;
         let kind = match &lock.target {
             LockTarget::Transaction(TransactionLockId::Virtual(id)) => {
