@@ -9,6 +9,11 @@
 use super::{RelationLockMode, ScopedRelationLock};
 use uqa_sql::SQLError;
 
+/// The primary key of a pg_attribute row in the transaction row-lock table.
+pub(crate) fn attribute_row_id(relation: u32, number: i16) -> u64 {
+    (u64::from(relation) << 16) | u64::from(number.cast_unsigned())
+}
+
 /// The same address is used by catalog writers and locking SQL scans. Composite catalog keys keep every field in primary-key order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CatalogTupleKey {
@@ -75,6 +80,44 @@ impl CatalogTupleKey {
                 class_id: *class_id,
                 name,
             },
+        }
+    }
+
+    /// Projected scans and schema or ACL writers must acquire the same transaction row mark.
+    pub fn writable_row(
+        &self,
+    ) -> Result<Option<(uqa_sql::catalog::VirtualRelation, u64)>, SQLError> {
+        use uqa_sql::catalog::{
+            dependencies::{NAMESPACE_CLASS, RELATION_CLASS},
+            VirtualRelation,
+        };
+        match self {
+            Self::Oid {
+                class_id: NAMESPACE_CLASS,
+                oid,
+            } => Ok(Some((VirtualRelation::PgNamespace, u64::from(*oid)))),
+            Self::Oid {
+                class_id: RELATION_CLASS,
+                oid,
+            } => Ok(Some((VirtualRelation::PgClass, u64::from(*oid)))),
+            Self::Named { class_id, name }
+                if i64::from(*class_id) == VirtualRelation::PgAttribute.oid() =>
+            {
+                // Composite keys retain their declared fields in primary-key order, including after spill.
+                let (relation, number) = name
+                    .split_once(':')
+                    .and_then(|(relation, number)| {
+                        Some((relation.parse().ok()?, number.parse().ok()?))
+                    })
+                    .ok_or_else(|| {
+                        SQLError::Internal(format!("invalid pg_attribute tuple key {name}"))
+                    })?;
+                Ok(Some((
+                    VirtualRelation::PgAttribute,
+                    attribute_row_id(relation, number),
+                )))
+            }
+            _ => Ok(None),
         }
     }
 

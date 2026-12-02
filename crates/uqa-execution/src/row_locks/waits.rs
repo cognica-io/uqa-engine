@@ -14,7 +14,7 @@ use super::{
 };
 
 pub(super) type VersionLookup<'a> =
-    dyn FnMut() -> Result<Option<super::TupleLockTag>, SQLError> + 'a;
+    dyn FnMut() -> Result<Option<super::TupleWaitTarget>, SQLError> + 'a;
 
 impl RowLockManager {
     /// Cleanup visits each grant once, keeping all released strengths for one row together.
@@ -35,7 +35,7 @@ impl RowLockManager {
         self.acquire_row(request, None, None)
     }
 
-    /// Resolve a stored version's heavyweight tuple tag only after a blocking conflict.
+    /// Resolve the tuple's queue only after a blocking conflict.
     pub(super) fn acquire_row(
         &self,
         request: &LockRequest<'_>,
@@ -43,7 +43,7 @@ impl RowLockManager {
         xid: Option<u32>,
     ) -> Result<LockAcquire, SQLError> {
         let coordinator = self.coordinator()?;
-        let stored = version.is_some();
+        let transactional = version.is_some();
         let member = xid.map(|id| (request.strength, id));
         let retained = self.identities.retain(request.key.table);
         let relation = self.relation_bytes(request.key.table);
@@ -134,7 +134,7 @@ impl RowLockManager {
                         request,
                         &cross_wait,
                         contended_claim,
-                        stored,
+                        transactional,
                         &mut wait_started,
                     )?;
                 }
@@ -149,7 +149,7 @@ impl RowLockManager {
         request: &LockRequest<'_>,
         cross_wait: &CrossWaitGuard<'_>,
         contended: Option<ByteClaim>,
-        stored: bool,
+        transactional: bool,
         wait_started: &mut Option<std::time::Instant>,
     ) -> Result<bool, SQLError> {
         state
@@ -157,7 +157,7 @@ impl RowLockManager {
             .entry(request.session_id)
             .or_default()
             .insert(request.key, request.strength);
-        match cross_wait.register_row(&mut state, request, contended, stored) {
+        match cross_wait.register_row(&mut state, request, contended, transactional) {
             Ok(true) => {
                 self.wake.notify_all();
                 Ok(false)
@@ -244,9 +244,9 @@ impl<'a> CrossWaitGuard<'a> {
         state: &mut LockTable,
         request: &LockRequest<'_>,
         claim: Option<ByteClaim>,
-        stored: bool,
+        transactional: bool,
     ) -> Result<bool, SQLError> {
-        if !stored {
+        if !transactional {
             return self.register(state, claim);
         }
         let xid = match (self.coordinator, claim.and_then(|c| c.row)) {

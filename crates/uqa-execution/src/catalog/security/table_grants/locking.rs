@@ -115,10 +115,17 @@ pub(super) fn lock_tuple(
     attribute: u64,
 ) -> Result<(), SQLError> {
     let before = authority::revision(context, target, column)?;
+    let oid =
+        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid ACL relation OID".into()))?;
     let (catalog, doc_id) = if column.is_some() {
-        ("pg_catalog.pg_attribute", ((oid as u64) << 16) | attribute)
+        let number = i16::try_from(attribute)
+            .map_err(|_| SQLError::Internal("invalid ACL attribute number".into()))?;
+        (
+            "pg_catalog.pg_attribute",
+            crate::row_locks::shared_objects::attribute_row_id(oid, number),
+        )
     } else {
-        ("pg_catalog.pg_class", oid as u64)
+        ("pg_catalog.pg_class", u64::from(oid))
     };
     match context.rows.lock_row(
         catalog,

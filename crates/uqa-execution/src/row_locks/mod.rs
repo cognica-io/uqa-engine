@@ -74,7 +74,7 @@ use grants::MarkedStrength;
 pub use grants::{lock_strengths_conflict, LockAcquire, LockRequest, RowLockAcquisition};
 use grants::{rollback_grant, try_grant, GrantAttempt, LockGrant, LockTable};
 use identity::{LockRelationIdentity, ManagerIdentity};
-pub use identity::{RowLockKey, TupleLockTag};
+pub use identity::{RowLockKey, TupleLockTag, TupleWaitTarget};
 pub use identity_registry::KeyReservationIdentity;
 pub use registry::{shared_backend_manager, shared_provider_manager};
 use relation::RelationLockGrant;
