@@ -259,11 +259,17 @@ fn native_metadata_images_preserve_options_acl_paths_and_legacy_graph_companions
         }
         for revision in [0, 1, u64::MAX] {
             server.metadata.revision = revision;
-            let servers = singleton("s", server.clone());
-            let restored =
-                ForeignServerDefinition::decode(&mut encode(&servers).as_slice(), &memory, &token)
-                    .unwrap();
-            assert!(restored == servers);
+            for usage_acl in [None, Some(vec![]), Some(acl())] {
+                server.metadata.usage_acl = usage_acl;
+                let servers = singleton("s", server.clone());
+                let restored = ForeignServerDefinition::decode(
+                    &mut encode(&servers).as_slice(),
+                    &memory,
+                    &token,
+                )
+                .unwrap();
+                assert!(restored == servers);
+            }
         }
     }
     assert_eq!(memory.used(), 0);

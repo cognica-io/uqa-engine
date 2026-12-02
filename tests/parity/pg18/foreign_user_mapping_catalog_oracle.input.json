@@ -333,6 +333,30 @@
       "sql": "DROP ROLE mapping_owned_grantor"
     },
     {
+      "id": "owned_check_before_as_leaf",
+      "sql": "SET ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_check_before_server",
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_before_drop_mapping",
+      "sql": "DROP USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_before_wrapper",
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_check_before_drop_server",
+      "sql": "DROP SERVER mapping_owned_probe"
+    },
+    {
+      "id": "owned_check_before_reset",
+      "sql": "RESET ROLE"
+    },
+    {
       "id": "owned_cleanup",
       "sql": "DROP OWNED BY mapping_owned_grantor"
     },
@@ -347,6 +371,22 @@
     {
       "id": "owned_after_mapping",
       "sql": "SELECT count(*) AS mappings FROM pg_user_mappings WHERE srvname='mapping_owned_server'"
+    },
+    {
+      "id": "owned_check_after_as_leaf",
+      "sql": "SET ROLE mapping_owned_leaf"
+    },
+    {
+      "id": "owned_check_after_server",
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server"
+    },
+    {
+      "id": "owned_check_after_wrapper",
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper"
+    },
+    {
+      "id": "owned_check_after_reset",
+      "sql": "RESET ROLE"
     },
     {
       "id": "owned_drop_grantor",
@@ -387,6 +427,106 @@
     {
       "id": "acl_server",
       "sql": "CREATE SERVER mapping_acl_server FOREIGN DATA WRAPPER mapping_acl_wrapper"
+    },
+    {
+      "id": "rule_server",
+      "sql": "GRANT RULE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader"
+    },
+    {
+      "id": "rule_mixed_wrapper",
+      "sql": "GRANT USAGE, RULE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_schema",
+      "sql": "CREATE SCHEMA mapping_acl_tables AUTHORIZATION mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_domain",
+      "sql": "CREATE DOMAIN mapping_acl_tables.code AS integer"
+    },
+    {
+      "id": "rule_domain",
+      "sql": "GRANT RULE ON DOMAIN mapping_acl_tables.code TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_subject",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_denied",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_deferred_denied",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_failed_rows",
+      "sql": "SELECT count(*) AS declared FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='mapping_acl_tables' AND c.relkind='f'"
+    },
+    {
+      "id": "table_usage_admin",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_member",
+      "sql": "GRANT mapping_acl_first TO mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_grant",
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first"
+    },
+    {
+      "id": "table_usage_inherited",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_allowed",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_deferred_allowed",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_admin_after",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_revoke",
+      "sql": "REVOKE USAGE ON FOREIGN SERVER mapping_acl_server FROM mapping_acl_first"
+    },
+    {
+      "id": "table_usage_role_after",
+      "sql": "SET ROLE mapping_acl_reader"
+    },
+    {
+      "id": "table_usage_revoked",
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.another (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_skip",
+      "sql": "CREATE FOREIGN TABLE IF NOT EXISTS mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server"
+    },
+    {
+      "id": "table_usage_cleanup_admin",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "table_usage_drop_foreign",
+      "sql": "DROP FOREIGN TABLE mapping_acl_tables.ordinary,mapping_acl_tables.deferred"
+    },
+    {
+      "id": "table_usage_drop_domain",
+      "sql": "DROP DOMAIN mapping_acl_tables.code"
+    },
+    {
+      "id": "table_usage_drop_schema",
+      "sql": "DROP SCHEMA mapping_acl_tables"
+    },
+    {
+      "id": "table_usage_end_membership",
+      "sql": "REVOKE mapping_acl_first FROM mapping_acl_reader"
     },
     {
       "id": "acl_server_as_unused",

@@ -173,6 +173,27 @@ pub fn usage_allowed(
     )
 }
 
+pub fn require_usage(
+    server: &ForeignServerDefinition,
+    role: &crate::catalog::roles::RoleReference,
+    roles: &crate::catalog::roles::RoleDefinitions,
+    memberships: &crate::catalog::roles::RoleMemberships,
+) -> Result<(), SQLError> {
+    if usage_allowed(
+        &server.metadata.owner,
+        server.metadata.usage_acl.as_deref(),
+        role,
+        roles,
+        memberships,
+    ) {
+        return Ok(());
+    }
+    Err(SQLError::Routine {
+        sqlstate: "42501".into(),
+        message: format!("permission denied for foreign server {}", server.name),
+    })
+}
+
 pub fn missing_server(name: &str) -> SQLError {
     SQLError::Routine {
         sqlstate: "42704".into(),

@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::FunctionBinding,
+    ast::{FunctionBinding, ObjectAclEntry},
     catalog::{foreign_wrapper::*, roles::RoleIdentity},
 };
 use std::collections::BTreeMap;
@@ -43,7 +43,11 @@ fn server() -> ForeignServerDefinition {
             revision: 0,
             oid: 24003,
             object_id: [3; 16],
-            usage_acl: None,
+            usage_acl: Some(vec![ObjectAclEntry {
+                role: None,
+                grantor: RoleIdentity::BOOTSTRAP,
+                grant_option: false,
+            }]),
             owner: RoleIdentity::BOOTSTRAP,
             server_type: Some("Original.Type".into()),
             version: Some("".into()),
@@ -72,7 +76,14 @@ fn foreign_wrapper_capture_preserves_every_handler_and_bound_callback_without_re
                         oid: 24002,
                         object_id: [2; 16],
                     },
-                    usage_acl: None,
+                    usage_acl: Some(vec![ObjectAclEntry {
+                        role: Some(RoleIdentity {
+                            oid: 24004,
+                            object_id: [4; 16],
+                        }),
+                        grantor: RoleIdentity::BOOTSTRAP,
+                        grant_option: true,
+                    }]),
                     owner: RoleIdentity::BOOTSTRAP,
                     handler,
                     validator: Some(callback()),
@@ -99,6 +110,7 @@ fn foreign_wrapper_capture_preserves_every_handler_and_bound_callback_without_re
 fn foreign_server_capture_keeps_option_order_legacy_absence_and_original_references() {
     let original = server();
     let mut legacy = server();
+    legacy.metadata.usage_acl = None;
     legacy.metadata.option_order = None;
     legacy.metadata.wrapper_reference = None;
     legacy.metadata.server_type = None;

@@ -19,7 +19,7 @@ use uqa_sql::{
             resolve_role_specification, role_inherits,
         },
     },
-    schema::foreign_servers::{missing_server, missing_server_notice, usage_allowed},
+    schema::foreign_servers::{missing_server, missing_server_notice, require_usage},
     SQLError, SQLNotice,
 };
 
@@ -157,19 +157,7 @@ impl ForeignCreationContext<'_> {
                 .role_definition(&roles)
                 .is_some_and(|role| role.identity() == mapped)
         }) {
-            if usage_allowed(
-                &server.metadata.owner,
-                server.metadata.usage_acl.as_deref(),
-                &current,
-                &roles,
-                &memberships,
-            ) {
-                return Ok(());
-            }
-            return Err(diagnostic(
-                "42501",
-                format!("permission denied for foreign server {}", server.name),
-            ));
+            return require_usage(server, &current, &roles, &memberships);
         }
         Err(diagnostic(
             "42501",

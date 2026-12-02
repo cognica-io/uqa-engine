@@ -1853,6 +1853,102 @@
       "id": "owned_restrict_role"
     },
     {
+      "sql": "SET ROLE mapping_owned_leaf",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_as_leaf"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server",
+      "command_tags": [
+        "CREATE USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_server"
+    },
+    {
+      "sql": "DROP USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server",
+      "command_tags": [
+        "DROP USER MAPPING"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_drop_mapping"
+    },
+    {
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper",
+      "command_tags": [
+        "CREATE SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_wrapper"
+    },
+    {
+      "sql": "DROP SERVER mapping_owned_probe",
+      "command_tags": [
+        "DROP SERVER"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_drop_server"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_before_reset"
+    },
+    {
       "sql": "DROP OWNED BY mapping_owned_grantor",
       "command_tags": [
         "DROP OWNED"
@@ -1945,6 +2041,64 @@
       ],
       "notices": [],
       "id": "owned_after_mapping"
+    },
+    {
+      "sql": "SET ROLE mapping_owned_leaf",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_after_as_leaf"
+    },
+    {
+      "sql": "CREATE USER MAPPING FOR CURRENT_USER SERVER mapping_owned_server",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign server mapping_owned_server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "owned_check_after_server"
+    },
+    {
+      "sql": "CREATE SERVER mapping_owned_probe FOREIGN DATA WRAPPER mapping_owned_wrapper",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign-data wrapper mapping_owned_wrapper",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "owned_check_after_wrapper"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owned_check_after_reset"
     },
     {
       "sql": "DROP ROLE mapping_owned_grantor",
@@ -2105,6 +2259,404 @@
       ],
       "notices": [],
       "id": "acl_server"
+    },
+    {
+      "sql": "GRANT RULE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized privilege type \"rule\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "rule_server"
+    },
+    {
+      "sql": "GRANT USAGE, RULE ON FOREIGN DATA WRAPPER mapping_acl_wrapper TO mapping_acl_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized privilege type \"rule\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "rule_mixed_wrapper"
+    },
+    {
+      "sql": "CREATE SCHEMA mapping_acl_tables AUTHORIZATION mapping_acl_reader",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_schema"
+    },
+    {
+      "sql": "CREATE DOMAIN mapping_acl_tables.code AS integer",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_domain"
+    },
+    {
+      "sql": "GRANT RULE ON DOMAIN mapping_acl_tables.code TO mapping_acl_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "unrecognized privilege type \"rule\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "rule_domain"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_subject"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign server mapping_acl_server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "table_usage_denied"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign server mapping_acl_server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "table_usage_deferred_denied"
+    },
+    {
+      "sql": "SELECT count(*) AS declared FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE n.nspname='mapping_acl_tables' AND c.relkind='f'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "declared"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_failed_rows"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_admin"
+    },
+    {
+      "sql": "GRANT mapping_acl_first TO mapping_acl_reader",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_member"
+    },
+    {
+      "sql": "GRANT USAGE ON FOREIGN SERVER mapping_acl_server TO mapping_acl_first",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_grant"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_inherited"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server",
+      "command_tags": [
+        "CREATE FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_allowed"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.deferred (id mapping_acl_tables.code) SERVER mapping_acl_server",
+      "command_tags": [
+        "CREATE FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_deferred_allowed"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_admin_after"
+    },
+    {
+      "sql": "REVOKE USAGE ON FOREIGN SERVER mapping_acl_server FROM mapping_acl_first",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_revoke"
+    },
+    {
+      "sql": "SET ROLE mapping_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_role_after"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE mapping_acl_tables.another (id integer) SERVER mapping_acl_server",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for foreign server mapping_acl_server",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "table_usage_revoked"
+    },
+    {
+      "sql": "CREATE FOREIGN TABLE IF NOT EXISTS mapping_acl_tables.ordinary (id integer) SERVER mapping_acl_server",
+      "command_tags": [
+        "CREATE FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42P07",
+          "message": "relation \"ordinary\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "table_usage_skip"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_cleanup_admin"
+    },
+    {
+      "sql": "DROP FOREIGN TABLE mapping_acl_tables.ordinary,mapping_acl_tables.deferred",
+      "command_tags": [
+        "DROP FOREIGN TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_drop_foreign"
+    },
+    {
+      "sql": "DROP DOMAIN mapping_acl_tables.code",
+      "command_tags": [
+        "DROP DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_drop_domain"
+    },
+    {
+      "sql": "DROP SCHEMA mapping_acl_tables",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_drop_schema"
+    },
+    {
+      "sql": "REVOKE mapping_acl_first FROM mapping_acl_reader",
+      "command_tags": [
+        "REVOKE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table_usage_end_membership"
     },
     {
       "sql": "SET ROLE mapping_acl_unused",
