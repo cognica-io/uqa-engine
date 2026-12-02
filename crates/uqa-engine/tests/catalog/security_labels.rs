@@ -104,6 +104,55 @@ fn local_and_shared_label_rows_retain_their_postgresql_lock_modes(#[case] provid
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
+fn dependency_deletion_waits_for_labels_on_catalog_objects(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("objects"));
+    let dropper = writer.new_session().unwrap();
+    register_dummy(&writer);
+    dropper.sql("SET lock_timeout = '100ms'", &[]).unwrap();
+    for (create, target, remove) in [
+        (
+            "CREATE SCHEMA label_namespace",
+            "SCHEMA label_namespace",
+            "DROP SCHEMA label_namespace",
+        ),
+        (
+            "CREATE DOMAIN label_domain AS integer",
+            "DOMAIN label_domain",
+            "DROP DOMAIN label_domain",
+        ),
+        (
+            "CREATE FUNCTION label_function() RETURNS integer LANGUAGE SQL AS $$SELECT 1$$",
+            "FUNCTION label_function()",
+            "DROP FUNCTION label_function()",
+        ),
+        (
+            "CREATE SCHEMA label_owner; CREATE DOMAIN label_owner.member AS text",
+            "DOMAIN label_owner.member",
+            "DROP SCHEMA label_owner CASCADE",
+        ),
+    ] {
+        writer.sql(create, &[]).unwrap();
+        writer
+            .sql(
+                &format!("BEGIN; SECURITY LABEL ON {target} IS 'classified'"),
+                &[],
+            )
+            .unwrap();
+        let error = dropper.sql(remove, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("55P03"), "{remove}: {error}");
+        writer.sql("COMMIT", &[]).unwrap();
+        let labels = "SELECT label FROM pg_seclabel WHERE provider = 'dummy'";
+        assert_eq!(dropper.sql(labels, &[]).unwrap().rows.len(), 1, "{target}");
+        dropper.sql(remove, &[]).unwrap();
+        assert!(writer.sql(labels, &[]).unwrap().rows.is_empty(), "{target}");
+    }
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
 fn labels_persist_across_sessions_and_reopen_while_callbacks_are_session_local(
     #[case] provider: usize,
 ) {

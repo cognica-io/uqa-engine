@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! `AcquireDeletionLock` for relations: every relation a deletion removes or changes is held in access exclusive mode, by its object identity, before anything is removed.
+//! Acquire the transaction's deletion locks by catalog object or relation identity before removing any definitions.
 
 use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
@@ -12,29 +12,27 @@ use crate::row_locks::{binding::lock_any_relation_identity, RelationLockMode};
 use std::collections::BTreeSet;
 use uqa_sql::SQLError;
 
-/// Lock the foreign definitions reached by deletion and repeat the dependency search after a wait can change the catalog.
-pub(super) fn lock_foreign_definitions(
+/// Take the whole-object deletion lock for each non-relation target. Foreign mapping DDL serializes writes on its catalog tuple.
+pub(super) fn lock_catalog_objects(
     context: &CatalogRemovalContext<'_>,
     targets: &uqa_sql::catalog::dependencies::DeletionTargets,
     locked: &mut BTreeSet<uqa_sql::catalog::dependencies::ObjectAddress>,
 ) -> Result<bool, SQLError> {
     use crate::row_locks::shared_objects::SharedCatalogLock;
-    use uqa_sql::catalog::dependencies::{
-        FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, USER_MAPPING_CLASS,
-    };
+    use uqa_sql::catalog::dependencies::{RELATION_CLASS, USER_MAPPING_CLASS};
     let mut acquired = false;
     for target in targets.targets() {
-        let object = target.object;
+        let object = target.object.whole_object();
         let lock = match object.class_id {
-            FOREIGN_SERVER_CLASS | FOREIGN_WRAPPER_CLASS => SharedCatalogLock::Object {
-                class_id: object.class_id,
-                oid: object.object_id,
-            },
+            RELATION_CLASS => continue,
             USER_MAPPING_CLASS => SharedCatalogLock::Tuple {
                 class_id: USER_MAPPING_CLASS,
                 oid: object.object_id,
             },
-            _ => continue,
+            class_id => SharedCatalogLock::Object {
+                class_id,
+                oid: object.object_id,
+            },
         };
         if locked.insert(object) {
             context

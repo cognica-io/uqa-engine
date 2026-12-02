@@ -56,7 +56,7 @@ pub trait CatalogRemovalInputs {
     fn catalog_removal_context(&self) -> CatalogRemovalContext<'_>;
 }
 
-/// `performMultipleDeletions`: remove the objects `originals` names in the catalog's dependencies and what depends on them. Without `cascade`, objects that depend on them through normal dependencies make the drop fail with `PostgreSQL`'s detail and hint; with it, they are removed too and reported in a notice. The relations to remove are locked first, and the search repeats until the locks cover every relation it finds.
+/// `performMultipleDeletions`: remove the objects `originals` names in the catalog's dependencies and what depends on them. Without `cascade`, objects that depend on them through normal dependencies make the drop fail with `PostgreSQL`'s detail and hint; with it, they are removed too and reported in a notice. Repeat the dependency search until the transaction holds the deletion locks for every target.
 pub fn perform_deletion(
     context: &CatalogRemovalContext<'_>,
     originals: impl Fn(&CatalogDependencies) -> Result<Vec<ObjectAddress>, SQLError>,
@@ -96,8 +96,8 @@ fn delete_objects(
     cascade: bool,
     quiet: bool,
 ) -> Result<(), SQLError> {
-    let mut locked = std::collections::BTreeSet::new();
-    let mut locked_foreign = std::collections::BTreeSet::new();
+    let mut locked_relations = std::collections::BTreeSet::new();
+    let mut locked_objects = std::collections::BTreeSet::new();
     loop {
         let dependencies = catalog_dependencies(&context.catalog)?;
         let originals = originals(&dependencies)?;
@@ -110,11 +110,11 @@ fn delete_objects(
         };
         let describe = |object| dependencies.describe(&context.catalog, object);
         let targets = DeletionTargets::collect(dependencies.graph(), &originals, &describe)?;
-        if locking::lock_foreign_definitions(context, &targets, &mut locked_foreign)? {
+        if locking::lock_catalog_objects(context, &targets, &mut locked_objects)? {
             continue;
         }
         let plan = DeletionPlan::new(&dependencies, &targets)?;
-        if locking::lock_relations(context, &plan, &mut locked)? {
+        if locking::lock_relations(context, &plan, &mut locked_relations)? {
             // Waiting for a lock may have let other sessions change what depends on the objects.
             continue;
         }

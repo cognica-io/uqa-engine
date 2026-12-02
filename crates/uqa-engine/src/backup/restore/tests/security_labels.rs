@@ -37,18 +37,24 @@ fn incremental_images_keep_provider_and_subobject_identities(#[case] provider: P
                       ALTER TABLE label_new DROP COLUMN note; ALTER TABLE label_new ADD COLUMN note text;
                       SECURITY LABEL FOR "a:provider" ON TABLE label_new IS 'v2';
                       SECURITY LABEL FOR second ON TABLE label_new IS NULL;
+                      SECURITY LABEL FOR second ON COLUMN label_new.note IS 'replacement';
                       ALTER ROLE archive_reader RENAME TO renamed_reader"#,&[]).unwrap();
         },
         |db| db.sql(query, &[]).unwrap().rows,
     );
-    assert_eq!((initial.len(), changed.len()), (4, 2));
+    assert_eq!((initial.len(), changed.len()), (4, 3));
     assert_eq!(initial[0]["objtype"], Value::Str("column".into()));
     assert_eq!(initial[0]["objsubid"], Value::Int(2));
     assert_eq!(initial[1]["objoid"], changed[0]["objoid"]);
     assert_eq!(initial[1]["label"], Value::Str("v1".into()));
     assert_eq!(changed[0]["objname"], Value::Str("label_new".into()));
     assert_eq!(changed[0]["label"], Value::Str("v2".into()));
-    assert_eq!(initial[2]["objoid"], changed[1]["objoid"]);
-    assert_eq!(changed[1]["objname"], Value::Str("renamed_reader".into()));
+    assert_eq!(initial[0]["objoid"], changed[1]["objoid"]);
+    assert_eq!(changed[1]["objtype"], Value::Str("column".into()));
+    assert_eq!(changed[1]["objsubid"], Value::Int(3));
+    assert_eq!(changed[1]["provider"], Value::Str("second".into()));
+    assert_eq!(changed[1]["label"], Value::Str("replacement".into()));
+    assert_eq!(initial[2]["objoid"], changed[2]["objoid"]);
+    assert_eq!(changed[2]["objname"], Value::Str("renamed_reader".into()));
     assert_eq!(initial[3]["label"], Value::Str(String::new()));
 }
