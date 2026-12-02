@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! `PostgreSQL` 18 asynchronous-notification routine metadata.
+//! `PostgreSQL` 18 backend and asynchronous-notification routine metadata.
 
 use super::BuiltinRoutineCatalogEntry;
 
@@ -23,6 +23,21 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         default_arguments: 0,
         argument_defaults: None,
         source: "pg_backend_pid",
+    },
+    BuiltinRoutineCatalogEntry {
+        oid: 2561,
+        name: "pg_blocking_pids",
+        kind: "f",
+        strict: true,
+        volatility: "v",
+        parallel: "s",
+        leakproof: false,
+        return_type: 1007,
+        argument_types: &[23],
+        argument_names: &[],
+        default_arguments: 0,
+        argument_defaults: None,
+        source: "pg_blocking_pids",
     },
     BuiltinRoutineCatalogEntry {
         oid: 3035,

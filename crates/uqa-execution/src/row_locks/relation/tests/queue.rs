@@ -102,9 +102,9 @@ fn durable_waiters_reorder_when_the_queue_closes_a_deadlock_cycle() {
 fn check_soft_cycle(manager: &RowLockManager) {
     let first = manager.table_key("public.first");
     let second = manager.table_key("public.second");
-    let owner = manager.allocate_session();
-    let exclusive = manager.allocate_session();
-    let reader = manager.allocate_session();
+    let owner = manager.allocate_backend_session(101);
+    let exclusive = manager.allocate_backend_session(102);
+    let reader = manager.allocate_backend_session(103);
     let cancel = CancellationToken::new();
     let timeout = Duration::from_secs(10);
     cancel.set_lock_timeout(Some(timeout));
@@ -129,11 +129,19 @@ fn check_soft_cycle(manager: &RowLockManager) {
             result
         });
         let reader_waited = wait_for_request(manager, reader, first, timeout);
+        let holder_blockers = manager.blocking_pids(101);
+        let exclusive_blockers = manager.blocking_pids(102);
+        let reader_blockers = manager.blocking_pids(103);
         let owner_result = manager.acquire_relation(owner, second, AccessShare, 0, &cancel);
         manager.release_session(owner);
         reader_worker.join().unwrap().unwrap();
         exclusive_worker.join().unwrap().unwrap();
         owner_result.unwrap();
         assert!(exclusive_waited && reader_waited);
+        assert!(holder_blockers.is_empty());
+        assert_eq!(exclusive_blockers, [101]);
+        assert_eq!(reader_blockers, [102]);
     });
+    assert!(manager.blocking_pids(102).is_empty());
+    assert!(manager.blocking_pids(103).is_empty());
 }

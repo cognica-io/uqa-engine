@@ -80,11 +80,11 @@ impl Engine {
             catalog_oids,
         ));
         let notification_hub = Arc::new(crate::NotificationHub::default());
-        let session_id = row_locks.allocate_session();
         let session = Arc::new(super::SessionContext::with_retention(
             super::initial_random_state(),
             memory,
         ));
+        let session_id = row_locks.allocate_backend_session(session.backend_process_id());
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::new(
             super::SQL_FUNCTION_DEPTH_LIMIT,
@@ -320,10 +320,10 @@ impl Engine {
             self.notification_subscriptions_required(),
             std::sync::atomic::Ordering::Release,
         );
-        session.row_locks = Arc::clone(&self.row_locks);
-        session.statistics = Arc::clone(&self.statistics);
-        session.install_notification_hub(Arc::clone(&self.notification_hub))?;
-        session.session_id = self.row_locks.allocate_session();
+        session.install_database_services(
+            Arc::clone(&self.row_locks),
+            Arc::clone(&self.notification_hub),
+        )?;
         let storage_version_after_restore = session
             .storage
             .backend
@@ -392,10 +392,7 @@ impl Engine {
         let row_locks = crate::row_locks::shared_provider_manager(identity.clone(), provider);
         let notification_hub =
             crate::notifications::shared_provider_notification_hub(identity, provider);
-        self.session_id = row_locks.allocate_session();
-        self.statistics = crate::statistics::shared_statistics(&row_locks);
-        self.row_locks = row_locks;
-        self.install_notification_hub(notification_hub)?;
+        self.install_database_services(row_locks, notification_hub)?;
         self.apply_login_settings();
         self.start_automatic_statistics();
         Ok(())
@@ -417,17 +414,15 @@ impl Engine {
             PersistentStorageSession::new(catalog, backend),
             Some(provider),
         )?;
-        engine.session_id = row_locks.allocate_session();
-        engine.statistics = crate::statistics::shared_statistics(&row_locks);
-        engine.row_locks = row_locks;
-        engine.install_notification_hub(notification_hub)?;
+        engine.install_database_services(row_locks, notification_hub)?;
         engine.apply_login_settings();
         engine.start_automatic_statistics();
         Ok(engine)
     }
 
-    fn install_notification_hub(
+    pub(crate) fn install_database_services(
         &mut self,
+        locks: Arc<crate::row_locks::RowLockManager>,
         notification_hub: Arc<crate::NotificationHub>,
     ) -> StorageBackendResult<()> {
         let process_id = notification_hub
@@ -437,10 +432,14 @@ impl Engine {
                     "allocate database backend process identifier: {error}"
                 ))
             })?;
-        self.notification_hub = notification_hub;
         if let Some(process_id) = process_id {
             self.session.install_database_backend_process_id(process_id);
         }
+        self.row_locks.unregister_backend_session(self.session_id);
+        self.session_id = locks.allocate_backend_session(self.backend_process_id());
+        self.statistics = crate::statistics::shared_statistics(&locks);
+        self.row_locks = locks;
+        self.notification_hub = notification_hub;
         Ok(())
     }
 
@@ -467,12 +466,20 @@ impl Engine {
         storage_session: PersistentStorageSession,
         provider: Arc<dyn PersistentStorageProvider>,
         extensions: &crate::RuntimeExtensions,
+        row_locks: Arc<crate::row_locks::RowLockManager>,
+        notification_hub: Arc<crate::NotificationHub>,
     ) -> StorageBackendResult<Self> {
-        extensions.functions.with_catalog_declarations(|| {
+        let mut engine = extensions.functions.with_catalog_declarations(|| {
             Self::build_persistent_session(storage_session, Some(provider), false, |session| {
                 session.extensions = crate::RuntimeExtensions::shared_from(extensions);
             })
-        })
+        })?;
+        engine
+            .session
+            .statistics_worker
+            .store(true, std::sync::atomic::Ordering::Release);
+        engine.install_database_services(row_locks, notification_hub)?;
+        Ok(engine)
     }
 
     pub(super) fn share_runtime_extensions(&mut self, extensions: &crate::RuntimeExtensions) {
@@ -504,11 +511,11 @@ impl Engine {
         let cancellation = backend.write_cancellation().unwrap_or_default();
         let row_locks = Arc::new(crate::row_locks::RowLockManager::new());
         let notification_hub = Arc::new(crate::NotificationHub::default());
-        let session_id = row_locks.allocate_session();
         let session = Arc::new(super::SessionContext::with_retention(
             super::initial_random_state(),
             retention,
         ));
+        let session_id = row_locks.allocate_backend_session(session.backend_process_id());
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::with_cancellation(
             super::SQL_FUNCTION_DEPTH_LIMIT,

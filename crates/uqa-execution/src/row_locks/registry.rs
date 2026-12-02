@@ -54,6 +54,7 @@ impl RowLockManager {
             temporary_roles: Mutex::new(HashMap::new()),
             sequence_positions: Mutex::default(),
             state: Mutex::new(LockTable {
+                backend_pids: HashMap::new(),
                 rows: HashMap::new(),
                 waiting: HashMap::new(),
                 relations: HashMap::new(),

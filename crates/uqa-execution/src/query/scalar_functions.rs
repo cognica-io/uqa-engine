@@ -31,6 +31,7 @@ use uqa_sql::{
 };
 pub trait ScalarSession {
     fn backend_process_id(&self) -> i32;
+    fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError>;
     fn notify(&self, channel: &str, payload: &str) -> Result<(), SQLError>;
     fn notification_queue_usage(&self) -> Result<f64, SQLError>;
 }
@@ -124,6 +125,7 @@ fn is_catalog_scalar(name: &str) -> bool {
         "pg_get_expr"
             | "pg_get_partkeydef"
             | "pg_backend_pid"
+            | "pg_blocking_pids"
             | "pg_my_temp_schema"
             | "pg_is_other_temp_schema"
             | "pg_trigger_depth"
@@ -166,6 +168,38 @@ fn require_scalar_context<'a, 'services>(
         SQLError::Unsupported(format!("{function} requires an engine-backed projection"))
     })
 }
+fn pg_blocking_pids_value(
+    session: &dyn ScalarSession,
+    arguments: &[Value],
+) -> Result<Value, SQLError> {
+    let [argument] = arguments else {
+        return Err(SQLError::BadArity {
+            name: "pg_blocking_pids".into(),
+            expected: "1".into(),
+            actual: arguments.len(),
+        });
+    };
+    let pid = match argument {
+        Value::Null => return Ok(Value::Null),
+        Value::Int(pid) => i32::try_from(*pid).map_err(|_| SQLError::Routine {
+            sqlstate: "22003".into(),
+            message: "integer out of range".into(),
+        })?,
+        other => {
+            return Err(SQLError::TypeMismatch(format!(
+                "pg_blocking_pids argument must be integer, got {other:?}"
+            )))
+        }
+    };
+    let pids = session.blocking_pids(pid)?;
+    projection::catalog_array(
+        pids.into_iter()
+            .map(|pid| Value::Int(i64::from(pid)))
+            .collect(),
+        "pg_blocking_pids",
+    )
+}
+
 pub fn catalog_scalar_value(
     context: &ScalarFunctionContext<'_>,
     name: &str,
@@ -187,6 +221,7 @@ fn catalog_scalar_value_with_control(
 ) -> Option<Result<Value, SQLError>> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
     Some(match lower.as_ref() {
+        "pg_blocking_pids" => pg_blocking_pids_value(context.session, arguments),
         "pg_backend_pid" => no_scalar_arguments(&lower, arguments)
             .map(|()| Value::Int(i64::from(context.session.backend_process_id()))),
         "pg_my_temp_schema" => no_scalar_arguments(&lower, arguments)

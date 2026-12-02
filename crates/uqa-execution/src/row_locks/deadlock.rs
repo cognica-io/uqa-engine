@@ -74,6 +74,12 @@ impl LockTable {
         edges
     }
 
+    pub(super) fn blocking_sessions(&self, session: u64) -> impl Iterator<Item = u64> {
+        self.wait_edges(session, &QueueOrders::new())
+            .into_iter()
+            .map(|edge| edge.blocker)
+    }
+
     /// Return the reversible queue edges on a cycle through this session. A cycle containing only holders has no such edges.
     fn cycle(&self, start: u64, orders: &QueueOrders) -> Option<Vec<WaitEdge>> {
         let mut reached = HashMap::new();

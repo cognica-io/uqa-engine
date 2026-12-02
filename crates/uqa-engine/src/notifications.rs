@@ -757,9 +757,7 @@ impl Engine {
     /// PostgreSQL-compatible backend process identifier for this logical SQL session.
     #[must_use]
     pub fn backend_process_id(&self) -> i32 {
-        self.session
-            .backend_process_id
-            .load(std::sync::atomic::Ordering::Acquire)
+        self.session.backend_process_id()
     }
 
     pub(crate) fn listening_channels(&self) -> Vec<String> {

@@ -336,6 +336,7 @@ pub use view_definition::{rename_view_column_query, view_query_references_column
 mod helpers;
 pub(super) use helpers::constraints::ConstraintDefinitions;
 pub(crate) use helpers::index_definitions::index_key_definition;
+pub(crate) use helpers::rows::catalog_array;
 pub use uqa_sql::catalog::result_type::{postgres_result_type, SQLTypeMetadata};
 mod information_schema;
 mod output;

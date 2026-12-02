@@ -653,6 +653,10 @@ impl SessionContext {
         }
     }
 
+    pub(super) fn backend_process_id(&self) -> i32 {
+        self.backend_process_id.load(Ordering::Acquire)
+    }
+
     pub(super) fn install_database_backend_process_id(&self, process_id: i32) {
         let local_process_id = self.backend_process_id.swap(process_id, Ordering::AcqRel);
         let was_local = self

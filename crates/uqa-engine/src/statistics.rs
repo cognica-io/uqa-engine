@@ -368,6 +368,7 @@ impl Engine {
         let provider = Arc::downgrade(provider);
         let extensions = crate::RuntimeExtensions::shared_from(&self.extensions);
         let manager = Arc::downgrade(&self.row_locks);
+        let notification_hub = Arc::downgrade(&self.notification_hub);
         let statistics = Arc::downgrade(&self.statistics);
         let cancellation = uqa_core::CancellationToken::new();
         let worker_cancellation = cancellation.clone();
@@ -378,6 +379,7 @@ impl Engine {
                     &provider,
                     &extensions,
                     &manager,
+                    &notification_hub,
                     &statistics,
                     &receiver,
                     &worker_cancellation,

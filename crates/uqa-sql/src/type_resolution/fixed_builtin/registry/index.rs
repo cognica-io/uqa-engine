@@ -88,7 +88,7 @@ const GROUPS: &[&[Declaration]] = &[
     super::super::standard::DECLARATIONS,
     super::super::regular_expressions::DECLARATIONS,
     super::super::regular_expressions::TEXT_ARRAY_DECLARATIONS,
-    super::POLYMORPHIC,
+    super::DYNAMIC_SIGNATURES,
     super::LOCAL,
 ];
 

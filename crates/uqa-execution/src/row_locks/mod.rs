@@ -19,6 +19,7 @@ mod deadlock;
 mod grants;
 mod identity;
 mod identity_registry;
+mod observation;
 mod physical_changes;
 mod registry;
 mod relation;

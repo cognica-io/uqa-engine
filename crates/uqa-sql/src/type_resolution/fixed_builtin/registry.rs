@@ -89,7 +89,20 @@ pub(super) fn lookup(name: &str) -> Option<(&'static str, &'static [Signature])>
 static ANY_ARGUMENT: std::sync::LazyLock<[ColumnType; 1]> =
     std::sync::LazyLock::new(|| [ColumnType::Named("any".into())]);
 
-static POLYMORPHIC: &[Declaration] = &[
+static DYNAMIC_SIGNATURES: &[Declaration] = &[
+    Declaration {
+        names: &["pg_blocking_pids"],
+        overloads: || {
+            static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
+                std::sync::LazyLock::new(|| {
+                    [Signature::new(
+                        const { &[ColumnType::Integer] },
+                        ColumnType::Array(Box::new(ColumnType::Integer)),
+                    )]
+                });
+            overloads!(&*SIGNATURES, 1)
+        },
+    },
     Declaration {
         names: &["pg_collation_for"],
         overloads: || {
