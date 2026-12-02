@@ -170,10 +170,10 @@ fn restore_distinguishes_retired_server_references_from_inconsistent_live_identi
                 .is_empty());
         }
         MappingReference::ConflictingServer => {
-            assert_rejected(provider, &repo, root, &target, "live server incarnation")
+            assert_rejected(provider, &repo, root, &target, "live server incarnation");
         }
         MappingReference::MissingMappedRole => {
-            assert_rejected(provider, &repo, root, &target, "missing role incarnation")
+            assert_rejected(provider, &repo, root, &target, "missing role incarnation");
         }
     }
 }
