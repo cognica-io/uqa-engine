@@ -229,7 +229,11 @@ impl FileLockCoordinator {
         Ok(slot)
     }
 
-    pub(super) fn unpin_relation(&self, state: &mut CoordinatorState, relation: &[u8]) {
+    pub(in crate::row_locks::cross_process::file) fn unpin_relation(
+        &self,
+        state: &mut CoordinatorState,
+        relation: &[u8],
+    ) {
         let identities = &mut state.relation_identities;
         let Some(pin) = identities.pins.get_mut(relation) else {
             return;
@@ -258,30 +262,6 @@ impl FileLockCoordinator {
             let slot = pin.slot;
             self.release_slot_claim(&mut state, session, slot, mode);
             self.unpin_relation(&mut state, relation);
-        }
-    }
-
-    pub(in crate::row_locks) fn retained_row_identity(
-        &self,
-        relation: &[u8],
-        doc_id: u64,
-    ) -> Option<super::super::super::ClaimIdentity> {
-        use super::super::super::ClaimIdentity;
-        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
-            return Some(identity);
-        }
-        let state = self.state.lock();
-        let identities = &state.relation_identities;
-        let slot = identities.pins.get(relation)?.slot;
-        Some(ClaimIdentity::Relation {
-            generation: *identities.slots.get(&slot)?,
-            doc_id,
-        })
-    }
-
-    pub(in crate::row_locks) fn release_row_identity(&self, relation: &[u8]) {
-        if super::super::super::ClaimIdentity::key(relation, 0).is_none() {
-            self.unpin_relation(&mut self.state.lock(), relation);
         }
     }
 

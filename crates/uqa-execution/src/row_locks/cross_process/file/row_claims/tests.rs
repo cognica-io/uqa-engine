@@ -61,7 +61,7 @@ fn a_truncated_claim_file_returns_an_error_without_using_the_old_extent() {
         .is_err());
 }
 
-fn claims(doc_id: u64, strength: LockStrength) -> Vec<ByteClaim> {
+fn claims(doc_id: u64, strength: LockStrength) -> smallvec::SmallVec<[ByteClaim; 2]> {
     row_byte_claims(
         ClaimIdentity::Relation {
             generation: 1,

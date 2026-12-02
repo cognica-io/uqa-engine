@@ -448,6 +448,7 @@ impl<'a> Table<'a> {
 
     /// Remove the claim at `index`. A claim that ends its run empties its slot and the tombstones before it, which no longer separate any claim from its home slot; any other claim leaves a tombstone.
     pub(super) fn remove(&self, index: u64) -> Result<()> {
+        const EMPTY_SLOTS: &[u8] = &[0; (WINDOW * ENTRY_SIZE) as usize];
         let end = slots(self.capacity_log2);
         if index + 1 < end && self.read_slot(index + 1)? != Slot::Empty {
             return self.write(index, &Slot::Tombstone);
@@ -469,8 +470,17 @@ impl<'a> Table<'a> {
                 first -= 1;
             }
         }
-        let zeros = vec![0_u8; ((index - first + 1) * ENTRY_SIZE) as usize];
-        self.write_bytes(&zeros, slot_offset(first))
+        // Clearing from the tail keeps the probe chain valid after each write.
+        let mut end = index + 1;
+        while end > first {
+            let count = WINDOW.min(end - first);
+            end -= count;
+            self.write_bytes(
+                &EMPTY_SLOTS[..(count * ENTRY_SIZE) as usize],
+                slot_offset(end),
+            )?;
+        }
+        Ok(())
     }
 
     /// Visit every claim of the table.

@@ -166,12 +166,16 @@ pub(super) fn row_claim(identity: ClaimIdentity, byte: RowByte, write: bool) -> 
     }
 }
 
-pub(super) fn row_byte_claims(identity: ClaimIdentity, strength: LockStrength) -> Vec<ByteClaim> {
+pub(super) fn row_byte_claims(
+    identity: ClaimIdentity,
+    strength: LockStrength,
+) -> smallvec::SmallVec<[ByteClaim; 2]> {
+    use smallvec::smallvec;
     match strength {
-        LockStrength::ForKeyShare => vec![row_claim(identity, RowByte::Key, false)],
-        LockStrength::ForShare => vec![row_claim(identity, RowByte::Row, false)],
-        LockStrength::ForNoKeyUpdate => vec![row_claim(identity, RowByte::Row, true)],
-        LockStrength::ForUpdate => vec![
+        LockStrength::ForKeyShare => smallvec![row_claim(identity, RowByte::Key, false)],
+        LockStrength::ForShare => smallvec![row_claim(identity, RowByte::Row, false)],
+        LockStrength::ForNoKeyUpdate => smallvec![row_claim(identity, RowByte::Row, true)],
+        LockStrength::ForUpdate => smallvec![
             row_claim(identity, RowByte::Key, true),
             row_claim(identity, RowByte::Row, true),
         ],
@@ -395,14 +399,13 @@ mod fallback {
             cancel.check()?;
             Ok(RowIdentityLease)
         }
-        pub(in crate::row_locks) fn retained_row_identity(
+        pub(in crate::row_locks) fn release_row_grants(
             &self,
-            _relation: &[u8],
-            _doc_id: u64,
-        ) -> Option<ClaimIdentity> {
-            None
+            _session: u64,
+            _registry: &crate::row_locks::identity_registry::IdentityRegistry,
+            _rows: &[(crate::row_locks::RowLockKey, super::LockStrength)],
+        ) {
         }
-        pub(in crate::row_locks) fn release_row_identity(&self, _relation: &[u8]) {}
 
         pub(in crate::row_locks) fn pin_relation<'a>(
             &'a self,

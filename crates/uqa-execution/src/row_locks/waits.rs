@@ -14,20 +14,10 @@ use super::{
 };
 
 impl RowLockManager {
-    /// Release the cross-process claims of `rows` in one coordinator release, which clears their holder slots under one slot metadata lock.
+    /// Cleanup visits each grant once, keeping all released strengths for one row together.
     pub(super) fn release_row_claims(&self, session_id: u64, rows: &[(RowLockKey, LockStrength)]) {
         if let Some(CrossAttachment::Active(coordinator)) = self.cross.as_ref() {
-            let mut claims = Vec::with_capacity(rows.len() * 2);
-            for (key, strength) in rows {
-                let relation = self.relation_bytes(key.table);
-                if let Some(identity) = coordinator.retained_row_identity(&relation, key.doc_id) {
-                    claims.extend(row_byte_claims(identity, *strength));
-                }
-            }
-            coordinator.release(session_id, &claims);
-            for (key, _) in rows {
-                coordinator.release_row_identity(&self.relation_bytes(key.table));
-            }
+            coordinator.release_row_grants(session_id, &self.identities, rows);
         }
     }
 

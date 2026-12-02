@@ -207,7 +207,7 @@ fn table_error(action: &str, error: &std::io::Error) -> String {
     format!("{action} the cross-process row claim table: {error}")
 }
 
-/// Group the claims of one session by row. `claims` ascend by address, which keeps the claims of one row together.
+/// Combine adjacent claims for the same identity. Each identity must occur in a single group.
 fn changes(
     rows: &RowClaims,
     session: u64,
@@ -597,7 +597,7 @@ impl FileLockCoordinator {
         Ok(Ok(()))
     }
 
-    /// Drop `claims`, all of rows and ascending by address, that `session` holds. A table that cannot be updated keeps the entry, which is conservative while this process lives.
+    /// Drop `claims`, grouped by row identity, that `session` holds. A table that cannot be updated keeps the entry, which is conservative while this process lives.
     pub(super) fn release_rows(
         &self,
         state: &mut CoordinatorState,

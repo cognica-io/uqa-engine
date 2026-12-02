@@ -210,6 +210,26 @@ fn a_run_empties_once_every_claim_in_it_is_removed() {
 }
 
 #[test]
+fn clearing_a_long_tombstone_run_preserves_the_preceding_claim() {
+    let directory = tempfile::tempdir().unwrap();
+    let (file, header) = open(&directory);
+    let table = Table::new(&file, &header);
+    let start = 100;
+    let identities = identities_at(start, header.capacity_log2, (2 * WINDOW + 3) as usize);
+    let slots: Vec<_> = identities.iter().map(|id| insert(&table, *id)).collect();
+    let (&tail, earlier) = slots.split_last().unwrap();
+    for &index in &earlier[1..] {
+        table.remove(index).unwrap();
+    }
+    assert_eq!(find(&table, *identities.last().unwrap()).0, Some(tail));
+    table.remove(tail).unwrap();
+    assert_eq!(find(&table, identities[0]).0, Some(start));
+    for index in start + 1..=tail {
+        assert_eq!(table.read_slot(index).unwrap(), Slot::Empty);
+    }
+}
+
+#[test]
 fn a_tombstone_is_reused_without_hiding_the_claims_after_it() {
     let directory = tempfile::tempdir().unwrap();
     let (file, header) = open(&directory);

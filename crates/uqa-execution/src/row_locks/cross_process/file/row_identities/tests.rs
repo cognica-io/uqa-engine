@@ -35,20 +35,24 @@ fn row_identity_pins_follow_relations_and_savepoint_acquisitions() {
     manager.acquire_batch(&requests).unwrap();
     assert_eq!(coordinator.relation_registry_counts(), (1, 1));
     let original = coordinator
-        .retained_row_identity(name.as_bytes(), 1)
-        .unwrap();
+        .pin_row(name.as_bytes(), 1, &cancel)
+        .unwrap()
+        .identity();
     manager.acquire_batch(&requests).unwrap();
     manager
         .acquire(&request(1, LockStrength::ForUpdate, 1))
         .unwrap();
     manager.release_mark_above(1, 0);
+    assert_eq!(coordinator.relation_registry_counts(), (1, 1));
     assert_eq!(
-        coordinator.retained_row_identity(name.as_bytes(), 1),
-        Some(original)
+        coordinator
+            .pin_row(name.as_bytes(), 1, &cancel)
+            .unwrap()
+            .identity(),
+        original
     );
     manager.release_session(1);
     assert_eq!(coordinator.relation_registry_counts(), (0, 1));
-    assert_eq!(coordinator.retained_row_identity(name.as_bytes(), 1), None);
 
     let other = coordinator
         .pin_row(b"public.other_rows", 1, &cancel)
