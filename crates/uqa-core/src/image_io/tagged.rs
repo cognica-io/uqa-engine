@@ -12,7 +12,7 @@
 
 use super::{invalid, AsyncImageInput, ImageIoError, ImageIoResult};
 use crate::{
-    memory::{Budgeted, BudgetedVec, MemoryError},
+    memory::{Budgeted, MemoryError},
     value_image::{ValueImageError, ValueImageInput},
 };
 
@@ -284,18 +284,7 @@ pub async fn read_text_list(
     header: FieldHeader,
 ) -> ImageIoResult<Budgeted<Vec<String>>> {
     expect_wire(header, WireType::BytesList)?;
-    let count = input.count().await?;
-    let mut list = BudgetedVec::new(input.memory);
-    list.reserve(count)?;
-    let mut memory = input.memory.empty_reservation();
-    for _ in 0..count {
-        let (item, reservation) = input.text().await?.into_parts();
-        memory.absorb(reservation);
-        list.push(item)?;
-    }
-    let (items, list_memory) = list.into_parts();
-    memory.absorb(list_memory);
-    Ok(Budgeted::new(items, memory))
+    input.text_list().await
 }
 
 fn map_value_error(error: ValueImageError) -> ImageIoError {

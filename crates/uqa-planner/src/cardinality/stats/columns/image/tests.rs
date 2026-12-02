@@ -428,3 +428,38 @@ fn native_column_statistics_tagged_images_preserve_width_inheritance_and_local_s
 }
 
 mod windows;
+
+#[test]
+fn positional_statistics_preserve_values_frequency_bits_and_missing_extension_fields() {
+    let mut expected = b"UQACST01".to_vec();
+    expected.extend(1u64.to_le_bytes());
+    expected.extend(1u64.to_le_bytes());
+    expected.push(b'x');
+    for value in [2u64, 3, 7] {
+        expected.extend(value.to_le_bytes());
+    }
+    expected.extend([1, 1]);
+    for value in [2u64, 1, 1] {
+        expected.extend(value.to_le_bytes());
+    }
+    for value in [-1i64, 4, -1, 4, 4] {
+        expected.extend(b"UQAVAL01\x03");
+        expected.extend(value.to_le_bytes());
+    }
+    expected.extend(0.5f64.to_bits().to_le_bytes());
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let decode = |mut bytes: &[u8]| -> Result<ColumnStatistics, SQLError> {
+        ColumnStatistics::image_input_with_layout(&memory, &token, ImageFieldLayout::Positional)?
+            .read(&mut bytes)
+    };
+    let stats = decode(&expected).unwrap();
+    assert_eq!(encode(&stats, 17), encode(&fixture(), 17));
+    drop(stats);
+    for end in 0..expected.len() {
+        assert!(decode(&expected[..end]).is_err());
+    }
+    expected.push(0);
+    assert!(decode(&expected).is_err());
+    assert_eq!(memory.used(), 0);
+}

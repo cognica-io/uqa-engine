@@ -14,7 +14,7 @@ use uqa_core::{
         tagged::{
             read_bytes_exact, read_field_header, read_u32, read_u64, skip_unknown_field, TaggedBuf,
         },
-        AsyncImageInput, ImageDecoder, ImageIoError, ImageIoResult, ImageOutput,
+        AsyncImageInput, ImageDecoder, ImageFieldLayout, ImageIoError, ImageIoResult, ImageOutput,
     },
     memory::MemoryBudget,
     CancellationToken,
@@ -100,7 +100,7 @@ impl StatisticsMaintenance {
         cancellation: &CancellationToken,
     ) -> ImageIoResult<Self> {
         decode_image(reader, memory, cancellation, async |input| {
-            Self::read_image_from(input).await
+            Self::read_image_from(input, ImageFieldLayout::Tagged).await
         })
     }
 
@@ -109,14 +109,29 @@ impl StatisticsMaintenance {
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
     ) -> ImageIoResult<ImageDecoder<Self>> {
-        ImageDecoder::new(memory, cancellation, |mut reader| async move {
-            Self::read_image_from(reader.input()).await
+        Self::image_input_with_layout(memory, cancellation, ImageFieldLayout::Tagged)
+    }
+
+    /// Resume the maintenance fields using the enclosing database image's encoding.
+    pub fn image_input_with_layout(
+        memory: &MemoryBudget,
+        cancellation: &CancellationToken,
+        layout: ImageFieldLayout,
+    ) -> ImageIoResult<ImageDecoder<Self>> {
+        ImageDecoder::new(memory, cancellation, move |mut reader| async move {
+            Self::read_image_from(reader.input(), layout).await
         })
     }
 
-    async fn read_image_from(mut input: AsyncImageInput<'_>) -> ImageIoResult<Self> {
+    async fn read_image_from(
+        mut input: AsyncImageInput<'_>,
+        layout: ImageFieldLayout,
+    ) -> ImageIoResult<Self> {
         if input.array::<8>().await? != MAGIC {
             return Err(ImageIoError::Invalid);
+        }
+        if layout == ImageFieldLayout::Positional {
+            return Self::read_positional(input).await;
         }
         let field_count = u64::from_le_bytes(input.array().await?);
         let mut previous_tag = None;
@@ -168,6 +183,29 @@ impl StatisticsMaintenance {
             analysis_generation,
             relation_rows,
         })
+    }
+    async fn read_positional(mut input: AsyncImageInput<'_>) -> ImageIoResult<Self> {
+        let version = u64::from_le_bytes(input.array().await?);
+        if !matches!(version, 1 | 2) {
+            return Err(ImageIoError::Invalid);
+        }
+        let maintenance = Self {
+            object_id: input.padded_optional().await?,
+            generation: u64::from_le_bytes(input.array().await?),
+            changes: u64::from_le_bytes(input.array().await?),
+            dirty_since_ms: u64::from_le_bytes(input.array().await?),
+            analyzed_rows: input.padded_optional().await?.map(u64::from_le_bytes),
+            statistics_format: u32::from_le_bytes(input.array().await?),
+            analyzed_at: input.padded_optional().await?.map(u64::from_le_bytes),
+            analysis_generation: input.padded_optional().await?.map(u64::from_le_bytes),
+            relation_rows: if version == 2 {
+                Some(u64::from_le_bytes(input.array().await?))
+            } else {
+                None
+            },
+        };
+        input.end().await?;
+        Ok(maintenance)
     }
 }
 

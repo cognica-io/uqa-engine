@@ -18,6 +18,8 @@ use crate::{
     read_control::StorageReadControl,
 };
 
+use uqa_core::image_io::ImageFieldLayout;
+
 mod decode;
 mod membership;
 
@@ -34,7 +36,7 @@ pub struct MemoryImageImportReader<'a> {
     reader: Option<BackupImageReader<'a>>,
     root: BackupRoot,
     control: StorageReadControl,
-    header: Option<MemoryImageHeader>,
+    header: Option<(MemoryImageHeader, ImageFieldLayout)>,
     previous: Option<DecodedMemoryImageAddress>,
     current: Option<DecodedMemoryImageAddress>,
     verified_bytes: u64,
@@ -73,7 +75,15 @@ impl<'a> MemoryImageImportReader<'a> {
     }
 
     pub const fn header(&self) -> Option<MemoryImageHeader> {
-        self.header
+        match self.header {
+            Some((header, _)) => Some(header),
+            None => None,
+        }
+    }
+
+    /// Field layout for native components, available once the database header passes admission.
+    pub fn field_layout(&self) -> Option<ImageFieldLayout> {
+        self.header.map(|(_, layout)| layout)
     }
 
     pub fn current_unit(&self) -> Option<MemoryImageImportUnit<'_>> {
@@ -124,10 +134,13 @@ impl<'a> MemoryImageImportReader<'a> {
         match reader.advance_provider(maximum)? {
             BackupReadStep::Pending => return Ok(BackupSourceStep::Pending),
             BackupReadStep::Complete => {
-                if self.header.is_none() || reader.verified().is_none() {
+                let Some((_, layout)) = self.header else {
+                    return Err(BackupError::Invalid("missing memory image header"));
+                };
+                if reader.verified().is_none() {
                     return Err(BackupError::Invalid("missing memory image header"));
                 }
-                membership::end(self.previous.as_ref())?;
+                membership::end(self.previous.as_ref(), layout)?;
                 self.release(true);
                 return Ok(BackupSourceStep::Complete);
             }
@@ -135,7 +148,7 @@ impl<'a> MemoryImageImportReader<'a> {
         }
         let entry = reader.current_unit().expect("selected repository unit");
         let address = read_memory_image_address(entry.address(), &self.control)?;
-        if self.header.is_none() {
+        let Some((_, layout)) = self.header else {
             let decoded_bytes = entry.decoded_bytes();
             if !matches!(address, DecodedMemoryImageAddress::Header)
                 || entry.kind() != UnitKind::Metadata
@@ -146,25 +159,25 @@ impl<'a> MemoryImageImportReader<'a> {
             }
             let length = usize::try_from(decoded_bytes)
                 .map_err(|_| BackupError::Invalid("memory image header size"))?;
-            let header = if length <= 256 {
+            let (header, layout) = if length <= 256 {
                 let mut bytes = [0u8; 256];
                 reader.read_exact_current(&mut bytes[..length])?;
                 reader.require_current_end()?;
-                MemoryImageHeader::read_image(&mut &bytes[..length], &self.control)?
+                MemoryImageHeader::read_layout(&mut &bytes[..length], &self.control)?
             } else {
                 let _memory = self.control.memory().reserve(length)?;
                 let mut bytes = vec![0u8; length];
                 reader.read_exact_current(&mut bytes)?;
                 reader.require_current_end()?;
-                MemoryImageHeader::read_image(&mut &bytes[..], &self.control)?
+                MemoryImageHeader::read_layout(&mut &bytes[..], &self.control)?
             };
             if header.source != self.root.cut().source {
                 return Err(BackupError::Invalid("memory image source identity"));
             }
-            self.header = Some(header);
+            self.header = Some((header, layout));
             return Ok(BackupSourceStep::Pending);
-        }
-        membership::next(self.previous.as_ref(), &address, entry.kind())?;
+        };
+        membership::next(self.previous.as_ref(), &address, entry.kind(), layout)?;
         self.current = Some(address);
         Ok(BackupSourceStep::Unit)
     }

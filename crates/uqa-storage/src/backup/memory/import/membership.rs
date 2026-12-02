@@ -9,9 +9,26 @@
 use super::{BackupError, BackupResult, DecodedMemoryImageAddress as Address, UnitKind};
 use crate::backup::{DecodedMemoryTableUnit as TableUnit, MEMORY_IMAGE_RESOURCE_KINDS};
 
-pub(super) fn end(previous: Option<&Address>) -> BackupResult<()> {
+use uqa_core::image_io::ImageFieldLayout;
+
+// The 0.7.0 writer always emitted these slots, including empty statistics.
+const POSITIONAL_CATALOGS: u16 = 25;
+const POSITIONAL_LAST_TABLE_SLOT: u8 = 9;
+
+pub(super) fn end(previous: Option<&Address>, layout: ImageFieldLayout) -> BackupResult<()> {
     match previous {
         None => Err(invalid()),
+        Some(Address::Catalog(slot))
+            if layout == ImageFieldLayout::Positional && *slot != POSITIONAL_CATALOGS =>
+        {
+            Err(invalid())
+        }
+        Some(Address::Table {
+            unit: TableUnit::Metadata(slot),
+            ..
+        }) if layout == ImageFieldLayout::Positional && *slot != POSITIONAL_LAST_TABLE_SLOT => {
+            Err(invalid())
+        }
         Some(_) => Ok(()),
     }
 }
@@ -20,6 +37,7 @@ pub(super) fn next(
     previous: Option<&Address>,
     current: &Address,
     kind: UnitKind,
+    layout: ImageFieldLayout,
 ) -> BackupResult<()> {
     // At least one catalog unit must precede resources and tables; slots are strictly increasing and nonzero.
     if let Address::Catalog(slot) = current {
@@ -27,8 +45,14 @@ pub(super) fn next(
             return Err(invalid());
         }
         return match previous {
-            None => Ok(()),
-            Some(Address::Catalog(before)) if *slot > *before => Ok(()),
+            None if layout == ImageFieldLayout::Tagged || *slot == 1 => Ok(()),
+            Some(Address::Catalog(before))
+                if *slot > *before
+                    && (layout == ImageFieldLayout::Tagged
+                        || (*slot <= POSITIONAL_CATALOGS && *slot == before + 1)) =>
+            {
+                Ok(())
+            }
             _ => Err(invalid()),
         };
     }
@@ -65,7 +89,7 @@ pub(super) fn next(
         unit,
     } = current
     else {
-        return end(previous);
+        return end(previous, layout);
     };
     let previous_unit = match previous {
         Some(Address::Table {
@@ -81,7 +105,7 @@ pub(super) fn next(
             Some(before_unit)
         }
         _ => {
-            end(previous)?;
+            end(previous, layout)?;
             None
         }
     };
@@ -95,12 +119,16 @@ pub(super) fn next(
         }
         Some(TableUnit::Metadata(before_slot)) => {
             if let TableUnit::Metadata(slot) = unit {
-                return if *slot > *before_slot {
+                return if *slot > *before_slot
+                    && (layout == ImageFieldLayout::Tagged
+                        || (*slot <= POSITIONAL_LAST_TABLE_SLOT && *slot == before_slot + 1))
+                {
                     Ok(())
                 } else {
                     Err(invalid())
                 };
             }
+            end(previous, layout)?;
         }
         Some(_) => {
             // Table metadata units may not reappear after data/index units begin.

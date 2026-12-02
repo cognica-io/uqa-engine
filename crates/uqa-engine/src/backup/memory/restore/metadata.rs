@@ -107,7 +107,7 @@ impl MetadataInput {
         } else {
             let mut input = match self.input.take() {
                 Some(input) => input,
-                None => DefinitionInput::new(slot, control)?,
+                None => DefinitionInput::new(slot, self.properties.layout, control)?,
             };
             let done = input.advance(&mut self, reader, window)?;
             if !done {

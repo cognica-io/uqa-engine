@@ -16,7 +16,7 @@ use std::io::Read;
 use uqa_core::image_io::{
     decode_image,
     tagged::{read_bytes_exact, read_field_header, read_u64, skip_unknown_field, TaggedBuf},
-    AsyncImageInput,
+    AsyncImageInput, ImageFieldLayout,
 };
 
 const MAGIC: &[u8; 8] = b"UQAMEM01";
@@ -55,6 +55,13 @@ impl MemoryImageHeader {
         reader: &mut dyn Read,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
+        Self::read_layout(reader, control).map(|(header, _)| header)
+    }
+
+    pub(super) fn read_layout(
+        reader: &mut dyn Read,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<(Self, ImageFieldLayout)> {
         control.check()?;
         let mut bounded = BoundedHeaderRead {
             inner: reader,
@@ -65,7 +72,31 @@ impl MemoryImageHeader {
             &mut bounded,
             control.memory(),
             control.cancellation(),
-            async |input| Self::read_from(input).await,
+            async |mut input| {
+                let (source, catalog_oid_position, layout) = match &input.array::<8>().await? {
+                    b"UQAMEM02" => {
+                        let source = input.array().await?;
+                        let position = input.padded_optional().await?.map(u64::from_le_bytes);
+                        (source, position, ImageFieldLayout::Positional)
+                    }
+                    magic if magic == MAGIC => {
+                        let (source, position) = Self::read_tagged(&mut input).await?;
+                        (source, position, ImageFieldLayout::Tagged)
+                    }
+                    _ => return Err(invalid()),
+                };
+                input.end().await?;
+                if source == [0; 16] {
+                    return Err(invalid());
+                }
+                Ok((
+                    Self {
+                        source: DatabaseId::from_bytes(source),
+                        catalog_oid_position,
+                    },
+                    layout,
+                ))
+            },
         );
         if bounded.exceeded {
             return Err(invalid());
@@ -73,37 +104,27 @@ impl MemoryImageHeader {
         result
     }
 
-    async fn read_from(mut input: AsyncImageInput<'_>) -> StorageBackendResult<Self> {
-        if &input.array::<8>().await? != MAGIC {
-            return Err(invalid());
-        }
+    async fn read_tagged(
+        input: &mut AsyncImageInput<'_>,
+    ) -> StorageBackendResult<([u8; 16], Option<u64>)> {
         let count = input.count().await?;
         let mut previous = None;
         let mut source: Option<[u8; 16]> = None;
         let mut catalog_oid_position = None;
         for _ in 0..count {
-            let header = read_field_header(&mut input, previous).await?;
+            let header = read_field_header(input, previous).await?;
             previous = Some(header.tag);
             match header.tag {
                 TAG_SOURCE => {
-                    let bytes = read_bytes_exact::<16>(&mut input, header).await?;
-                    if bytes == [0; 16] {
-                        return Err(invalid());
-                    }
-                    source = Some(bytes);
+                    source = Some(read_bytes_exact::<16>(input, header).await?);
                 }
                 TAG_CATALOG_OID_POSITION => {
-                    catalog_oid_position = Some(read_u64(&mut input, header).await?);
+                    catalog_oid_position = Some(read_u64(input, header).await?);
                 }
-                _ => skip_unknown_field(&mut input, header, 0).await?,
+                _ => skip_unknown_field(input, header, 0).await?,
             }
         }
-        input.end().await?;
-        let source = source.ok_or_else(invalid)?;
-        Ok(Self {
-            source: DatabaseId::from_bytes(source),
-            catalog_oid_position,
-        })
+        Ok((source.ok_or_else(invalid)?, catalog_oid_position))
     }
 }
 
