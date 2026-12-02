@@ -226,6 +226,10 @@ impl FileLockCoordinator {
             },
         );
         identities.slots.insert(slot, generation);
+        let path = crate::row_locks::fastpath::RelationPath::of(relation);
+        if !matches!(path, crate::row_locks::fastpath::RelationPath::Internal) {
+            state.rows.tags.insert(generation, path);
+        }
         Ok(slot)
     }
 
@@ -245,7 +249,11 @@ impl FileLockCoordinator {
                 .apply_byte_mode(RELATION_BASE + pin.slot, Some(false), None)
                 .is_ok()
             {
-                identities.slots.remove(&pin.slot);
+                let generation = identities
+                    .slots
+                    .remove(&pin.slot)
+                    .expect("pinned relation generation");
+                state.rows.tags.remove(&generation);
                 identities.pins.remove(relation);
             }
         }

@@ -40,6 +40,7 @@ pub(super) struct LockTable {
     pub(super) rows: HashMap<RowLockKey, Vec<LockGrant>>,
     pub(super) waiting: HashMap<u64, HashMap<RowLockKey, LockStrength>>,
     pub(super) relations: HashMap<u64, Vec<RelationLockGrant>>,
+    pub(super) fast_path: super::fastpath::MemoryFastPath,
     pub(super) waiting_relations: super::RelationWaitQueues,
     pub(super) changes: Vec<CommittedRowChange>,
     pub(super) change_epoch: u64,

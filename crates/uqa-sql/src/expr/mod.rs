@@ -87,6 +87,7 @@ mod conversion;
 mod current_time;
 pub mod enums;
 pub(crate) mod hashing;
+pub use hashing::hash_bytes;
 pub(crate) mod internal_char;
 pub use internal_char::{
     carrier_with_control as internal_char_value_with_control, value_byte as internal_char_byte,

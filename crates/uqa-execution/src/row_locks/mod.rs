@@ -16,6 +16,8 @@ mod changes;
 mod cleanup;
 mod cross_process;
 mod deadlock;
+mod fastpath;
+pub(crate) use fastpath::relation_database;
 mod grants;
 mod identity;
 mod identity_registry;

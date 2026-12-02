@@ -13,8 +13,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn wait_for_relation(writer: &Engine, session: u64, finished: impl Fn() -> bool) -> bool {
-    let relation = writer.row_locks.table_key("public.t");
+fn wait_for_relation(
+    writer: &Engine,
+    session: u64,
+    relation: u64,
+    finished: impl Fn() -> bool,
+) -> bool {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !writer.row_locks.waiting_for_relation(session, relation)
         && !finished()
@@ -30,6 +34,7 @@ fn competing_analysis_waits_until_commit_rollback_or_savepoint_undo() {
     for provider in 0..3 {
         for finish in ["COMMIT", "ROLLBACK", "ROLLBACK TO before_analysis"] {
             let (_directory, first, second) = sessions(provider);
+            let relation = first.sql_relation_lock_key("public.t").unwrap();
             first
                 .sql("BEGIN READ ONLY; SAVEPOINT before_analysis; ANALYZE t", &[])
                 .unwrap();
@@ -41,7 +46,7 @@ fn competing_analysis_waits_until_commit_rollback_or_savepoint_undo() {
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_relation(&first, session, || worker.is_finished());
+            let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
             let released = first.sql(finish, &[]);
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {
@@ -69,6 +74,7 @@ fn competing_analysis_waits_until_commit_rollback_or_savepoint_undo() {
 fn cancelling_a_waiting_analysis_preserves_its_sqlstate_and_releases_its_scope() {
     for provider in 0..3 {
         let (_directory, first, second) = sessions(provider);
+        let relation = first.sql_relation_lock_key("public.t").unwrap();
         first.sql("BEGIN; ANALYZE t", &[]).unwrap();
         let session = second.session_id;
         let cancel = second.runtime.cancellation.clone();
@@ -78,7 +84,7 @@ fn cancelling_a_waiting_analysis_preserves_its_sqlstate_and_releases_its_scope()
             let _ = send.send(result);
             second
         });
-        let waited = wait_for_relation(&first, session, || worker.is_finished());
+        let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
         cancel.cancel();
         let result = done.recv_timeout(Duration::from_secs(30));
         first.sql("COMMIT", &[]).unwrap();
@@ -86,9 +92,7 @@ fn cancelling_a_waiting_analysis_preserves_its_sqlstate_and_releases_its_scope()
         assert!(waited, "provider {provider}: analysis did not wait");
         assert_eq!(result.unwrap().unwrap_err().sqlstate(), Some("57014"));
         assert_eq!(second.transaction_depth(), 0);
-        assert!(!first
-            .row_locks
-            .waiting_for_relation(session, first.row_locks.table_key("public.t")));
+        assert!(!first.row_locks.waiting_for_relation(session, relation));
         first.sql("ANALYZE t", &[]).unwrap();
     }
 }
@@ -98,6 +102,7 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
     for provider in 0..3 {
         for replace in [false, true] {
             let (_directory, first, second) = sessions(provider);
+            let relation = first.sql_relation_lock_key("public.t").unwrap();
             first.sql("BEGIN; DROP TABLE t", &[]).unwrap();
             if replace {
                 first
@@ -115,7 +120,7 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_relation(&first, session, || worker.is_finished());
+            let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
             first.sql("COMMIT", &[]).unwrap();
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {
@@ -138,6 +143,7 @@ fn named_analysis_rechecks_a_drop_or_replacement_while_acquiring_its_binding_loc
 fn automatic_analysis_acquires_its_relation_lock_before_sampling() {
     for provider in 0..3 {
         let (_directory, first, second) = sessions(provider);
+        let relation = first.sql_relation_lock_key("public.t").unwrap();
         first.sql("BEGIN; ANALYZE t", &[]).unwrap();
         let session = second.session_id;
         let cancel = second.runtime.cancellation.clone();
@@ -147,7 +153,7 @@ fn automatic_analysis_acquires_its_relation_lock_before_sampling() {
             let _ = send.send(result);
             second
         });
-        let waited = wait_for_relation(&first, session, || worker.is_finished());
+        let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
         first.sql("COMMIT", &[]).unwrap();
         let result = done.recv_timeout(Duration::from_secs(30));
         if result.is_err() {
@@ -168,6 +174,7 @@ fn schema_rename_waits_for_member_statistics_and_refreshes_after_release() {
     for provider in 0..3 {
         for commit in [false, true] {
             let (_directory, first, second) = sessions(provider);
+            let relation = first.sql_relation_lock_key("public.t").unwrap();
             first
                 .sql("BEGIN; INSERT INTO t VALUES (20); ANALYZE t", &[])
                 .unwrap();
@@ -179,7 +186,7 @@ fn schema_rename_waits_for_member_statistics_and_refreshes_after_release() {
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_relation(&first, session, || worker.is_finished());
+            let waited = wait_for_relation(&first, session, relation, || worker.is_finished());
             let released = first.sql(if commit { "COMMIT" } else { "ROLLBACK" }, &[]);
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {

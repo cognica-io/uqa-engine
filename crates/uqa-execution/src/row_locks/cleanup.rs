@@ -36,7 +36,7 @@ impl RowLockManager {
                     grant.acquisitions.retain(|acquisition| {
                         let keep = acquisition.mark <= mark;
                         if !keep {
-                            released_relations.push((*table, acquisition.mode));
+                            released_relations.push((*table, *acquisition));
                         }
                         keep
                     });
@@ -45,14 +45,17 @@ impl RowLockManager {
             });
             !grants.is_empty()
         });
+        for &(table, grant) in &released_relations {
+            state.release_fast_path(session_id, table, grant);
+        }
         state.clear_row_wait(session_id);
         state.waiting_relations.remove_session(session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.release_row_claims(session_id, &released_rows);
         drop(retained_identities);
-        for (table, mode) in released_relations {
-            self.release_relation_claims(session_id, table, mode);
+        for (table, grant) in released_relations {
+            self.release_relation_claims(session_id, table, grant.mode);
         }
         self.wake.notify_all();
     }
@@ -79,7 +82,7 @@ impl RowLockManager {
             grants.retain(|grant| {
                 if grant.session_id == session_id {
                     for acquisition in &grant.acquisitions {
-                        released_relations.push((*table, acquisition.mode));
+                        released_relations.push((*table, *acquisition));
                     }
                     return false;
                 }
@@ -87,14 +90,17 @@ impl RowLockManager {
             });
             !grants.is_empty()
         });
+        for &(table, grant) in &released_relations {
+            state.release_fast_path(session_id, table, grant);
+        }
         state.clear_row_wait(session_id);
         state.waiting_relations.remove_session(session_id);
         remove_inactive_versions(&mut state);
         drop(state);
         self.release_row_claims(session_id, &released_rows);
         drop(retained_identities);
-        for (table, mode) in released_relations {
-            self.release_relation_claims(session_id, table, mode);
+        for (table, grant) in released_relations {
+            self.release_relation_claims(session_id, table, grant.mode);
         }
         self.wake.notify_all();
     }

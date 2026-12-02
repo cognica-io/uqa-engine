@@ -339,6 +339,7 @@ fn deadlock_edges_ignore_compatible_holders() {
             HashMap::from([(held_by_waiter, LockStrength::ForUpdate)]),
         )]),
         relations: HashMap::new(),
+        fast_path: super::fastpath::MemoryFastPath::default(),
         waiting_relations: RelationWaitQueues::default(),
         changes: Vec::new(),
         change_epoch: 0,

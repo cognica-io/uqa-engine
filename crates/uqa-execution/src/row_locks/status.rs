@@ -11,6 +11,7 @@ use super::{Arc, RelationLockMode, RowLockManager, SQLError, TransactionLockId};
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LockTarget {
     Relation(Arc<str>),
+    RelationOid(u32),
     Tuple(super::TupleLockTag),
     Index([u8; 16]),
     SharedObject { class: u32, oid: u32 },
@@ -18,6 +19,14 @@ pub enum LockTarget {
 }
 
 impl LockTarget {
+    pub(super) fn object_address(bytes: &[u8]) -> Option<(u32, u32)> {
+        let address: [u8; 8] = bytes.strip_prefix(b"\xffshared-object")?.try_into().ok()?;
+        Some((
+            u32::from_be_bytes(address[..4].try_into().expect("class OID")),
+            u32::from_be_bytes(address[4..].try_into().expect("object OID")),
+        ))
+    }
+
     /// Decode only SQL-visible lock identities. Private coordination resources have no heavyweight SQL lock tag.
     pub(super) fn relation(bytes: &[u8]) -> Option<Self> {
         if let Ok(name) = std::str::from_utf8(bytes) {
@@ -29,10 +38,11 @@ impl LockTarget {
         if let Some(id) = bytes.strip_prefix(b"\xffindex") {
             return Some(Self::Index(id.try_into().ok()?));
         }
-        let address: [u8; 8] = bytes.strip_prefix(b"\xffshared-object")?.try_into().ok()?;
-        Some(Self::SharedObject {
-            class: u32::from_be_bytes(address[..4].try_into().expect("class OID")),
-            oid: u32::from_be_bytes(address[4..].try_into().expect("object OID")),
+        let (class, oid) = Self::object_address(bytes)?;
+        Some(if class == uqa_sql::catalog::dependencies::RELATION_CLASS {
+            Self::RelationOid(oid)
+        } else {
+            Self::SharedObject { class, oid }
         })
     }
 }
@@ -56,7 +66,11 @@ impl ObservedLock {
         fastpath: bool,
         wait_started: Option<i64>,
     ) -> Self {
-        let fastpath = fastpath && matches!(target, LockTarget::Relation(_) | LockTarget::Index(_));
+        let fastpath = fastpath
+            && matches!(
+                target,
+                LockTarget::RelationOid(_) | LockTarget::Relation(_) | LockTarget::Index(_)
+            );
         Self {
             pid,
             target,

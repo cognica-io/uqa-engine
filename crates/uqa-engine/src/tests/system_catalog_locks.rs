@@ -93,7 +93,7 @@ fn assert_locks(first: &Engine, second: &Engine, expected: &str, mode: RelationL
             .row_locks
             .try_acquire_relation(
                 second.session_id,
-                first.row_locks.table_key(name),
+                first.sql_relation_lock_key(name).unwrap(),
                 mode,
                 0,
                 &second.runtime.cancellation,

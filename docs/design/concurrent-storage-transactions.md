@@ -207,6 +207,14 @@ For a fixed backend and row, each successful upgrade strictly increases the held
 
 Releasing a savepoint releases its transaction-ID lock and retains the parent link while the outer transaction owns the row. A pending request can then wait on the parent. Rolling back a savepoint removes its row marks, so the next admission uses only surviving strengths. Transaction-ID wait records carry their own start time and retire when the request succeeds, is cancelled, or exits with its backend. The row members and parent links belong to the live lock manager and its native attachment. Restoring a full or incremental backup starts with fresh attachments.
 
+### Relation lock identity and fast-path slots
+
+SQL admission and catalog OID reservation share the same lock identity for a relation. The identity contains its `pg_class` OID. Renaming a relation preserves that OID, and a same-name replacement receives a different one. Acquisition, conflict checks and observation therefore continue to identify the original object regardless of the observer's search path or catalog snapshot. The internal name reservation for an object without an OID has no SQL relation lock row.
+
+At the default capacity, each backend has four groups of 16 fast-path slots. Multiple weak modes on one relation occupy one slot. A new weak mode can enter its group while the backend's cached count is below 16 and the strong-lock count in the relation's hash partition is zero. A strong request registers before testing conflicts, transfers existing fast-path modes only on its exact relation, and retains its partition through waiting and ownership. Transfer preserves the mode, owner and conflicts of every grant.
+
+For one group, the cached count bounds the number of occupied slots from above. Granting a new slot increments both quantities. Adding a mode to an existing slot changes neither. Transfer can reduce occupancy while leaving the owner's cached count unchanged. Releasing a mode originally granted through a slot recounts the surviving slots. These transitions preserve the bound and match the PostgreSQL full-group fallback even after a transfer. The in-process and native coordinators share the backend accounting. The native claim-table lock serializes publication of a strong partition and the exact-tag transfer with inspection of weak claims. Native process leases exclude exited owners from partition counts. Restores retain committed catalog OIDs and start with fresh lock tables and slot counts.
+
 ## Mutations that share physical records
 
 Logical conflict keys and physical replacement keys are different. The write set records final logical changes and enough original-version information to validate them. Shared physical representations consume typed deltas against the latest committed representation inside the atomic commit boundary, preserving other transactions' disjoint contributions. Arbitrary serialized values are never merged heuristically.

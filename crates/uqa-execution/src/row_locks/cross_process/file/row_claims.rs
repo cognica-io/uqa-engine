@@ -131,6 +131,8 @@ struct Placement {
 #[derive(Default)]
 pub(super) struct RowClaims {
     owner: Option<Owner>,
+    pub(super) tags: HashMap<u64, crate::row_locks::fastpath::RelationPath>,
+    fast_path: HashMap<u64, crate::row_locks::fastpath::BackendFastPath>,
     identities: HashMap<ClaimIdentity, Vec<SessionClaim>>,
     /// Entries of this process in the claim table.
     entries: u64,
@@ -514,7 +516,8 @@ impl FileLockCoordinator {
     ) -> std::io::Result<()> {
         let own = rows.owner.expect("attached to the row claim table");
         let (key, row) = change.after.modes();
-        let fastpath = self.relation_fastpath_on_grant(rows, lock, change.identity)?;
+        let (fastpath, existing_slot) =
+            self.relation_fastpath_on_grant(rows, lock, session, change.identity)?;
         let entry = Slot::Live(Entry {
             identity: change.identity,
             session,
@@ -542,6 +545,18 @@ impl FileLockCoordinator {
         rows.entries += 1;
         if placement.length > PROBE_LIMIT {
             self.rebuild_row_claims(rows, lock, 0)?;
+        }
+        if fastpath {
+            if let ClaimIdentity::RelationMode { generation, mode } = change.identity {
+                if let Some(tag) = rows.tags.get(&generation).and_then(|path| path.local()) {
+                    rows.fast_path.entry(session).or_default().grant(
+                        tag,
+                        generation,
+                        mode,
+                        existing_slot,
+                    );
+                }
+            }
         }
         Ok(())
     }
@@ -680,6 +695,9 @@ impl FileLockCoordinator {
         if key == Mode::None && row == Mode::None {
             lock.table().remove(index)?;
             rows.entries = rows.entries.saturating_sub(1);
+            if let ClaimIdentity::RelationMode { generation, mode } = change.identity {
+                rows.release_relation_fast_path(lock, session, generation, mode)?;
+            }
             return Ok(());
         }
         lock.table().write(

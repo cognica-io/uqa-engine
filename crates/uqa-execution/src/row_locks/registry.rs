@@ -58,6 +58,7 @@ impl RowLockManager {
                 rows: HashMap::new(),
                 waiting: HashMap::new(),
                 relations: HashMap::new(),
+                fast_path: super::fastpath::MemoryFastPath::default(),
                 waiting_relations: super::RelationWaitQueues::default(),
                 changes: Vec::new(),
                 change_epoch: 0,
@@ -142,6 +143,14 @@ impl RowLockManager {
 
     pub fn table_key(&self, table: &str) -> u64 {
         self.relation_key(LockRelationIdentity::Table(Arc::from(table)))
+    }
+
+    /// The relation's heavyweight lock, also held when its pg_class address is first reserved.
+    pub fn relation_oid_key(&self, oid: u32) -> u64 {
+        self.shared_catalog_key(super::shared_objects::SharedCatalogLock::Object {
+            class_id: uqa_sql::catalog::dependencies::RELATION_CLASS,
+            oid,
+        })
     }
 
     /// An index keeps its relation lock across renames and receives a new one after same-name recreation.

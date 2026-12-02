@@ -326,7 +326,7 @@ impl Engine {
         let canonical = self.row_lock_table_name(table)?;
         self.row_locks.acquire_relation(
             self.session_id,
-            self.row_locks.table_key(&canonical),
+            self.sql_relation_lock_key(&canonical)?,
             mode,
             self.current_lock_mark(),
             &self.runtime.cancellation,
@@ -342,7 +342,7 @@ impl Engine {
         self.prepare_transaction_lock_wait()?;
         self.row_locks.acquire_scoped_relation(
             self.session_id,
-            self.row_locks.table_key(&canonical),
+            self.sql_relation_lock_key(&canonical)?,
             mode,
             self.temporary_relation_lock_marks()?,
             &self.runtime.cancellation,

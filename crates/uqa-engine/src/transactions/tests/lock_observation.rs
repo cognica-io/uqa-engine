@@ -9,6 +9,7 @@
 use crate::tests::providers::Provider;
 use crate::{row_locks::TransactionLockId, Engine};
 
+mod relation_tags;
 mod row_members;
 
 fn owned(engine: &Engine) -> (Vec<TransactionLockId>, Vec<u32>) {

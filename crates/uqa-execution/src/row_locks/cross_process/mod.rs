@@ -214,7 +214,30 @@ fn requested_relation(offset: u64) -> Option<(u64, RelationLockMode)> {
 pub(super) struct StrongRelationRequest<'a> {
     coordinator: &'a FileLockCoordinator,
     session: u64,
-    claim: ByteClaim,
+    claims: [ByteClaim; 2],
+    count: usize,
+}
+
+fn strong_relation_claims(
+    generation: u64,
+    tag: Option<super::fastpath::FastPathTag>,
+) -> ([ByteClaim; 2], usize) {
+    let exact = row_claim(
+        ClaimIdentity::StrongRelation(generation),
+        RowByte::Row,
+        false,
+    );
+    let partition = tag.map(|tag| {
+        row_claim(
+            ClaimIdentity::StrongPartition(tag.partition),
+            RowByte::Row,
+            false,
+        )
+    });
+    (
+        [exact, partition.unwrap_or(exact)],
+        1 + usize::from(partition.is_some()),
+    )
 }
 
 impl<'a> StrongRelationRequest<'a> {
@@ -222,14 +245,11 @@ impl<'a> StrongRelationRequest<'a> {
         coordinator: &'a FileLockCoordinator,
         session: u64,
         generation: u64,
+        tag: Option<super::fastpath::FastPathTag>,
     ) -> Result<Self, super::SQLError> {
-        let claim = row_claim(
-            ClaimIdentity::StrongRelation(generation),
-            RowByte::Row,
-            false,
-        );
+        let (claims, count) = strong_relation_claims(generation, tag);
         coordinator
-            .try_claim(session, &[claim])
+            .try_claim(session, &claims[..count])
             .map_err(super::SQLError::Internal)?
             .map_err(|_| {
                 super::SQLError::Internal("shared strong-lock registration conflicted".into())
@@ -237,14 +257,16 @@ impl<'a> StrongRelationRequest<'a> {
         Ok(Self {
             coordinator,
             session,
-            claim,
+            claims,
+            count,
         })
     }
 }
 
 impl Drop for StrongRelationRequest<'_> {
     fn drop(&mut self) {
-        self.coordinator.release(self.session, &[self.claim]);
+        self.coordinator
+            .release(self.session, &self.claims[..self.count]);
     }
 }
 

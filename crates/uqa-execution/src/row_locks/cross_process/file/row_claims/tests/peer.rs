@@ -125,6 +125,23 @@ fn row_claim_peer() {
         let mut command = line.split_whitespace();
         let operation = command.next().unwrap();
         match operation {
+            "share-relation" => {
+                let oid = command.next().unwrap().parse().unwrap();
+                let bytes = crate::row_locks::LockRelationIdentity::SharedObject {
+                    class_id: uqa_sql::catalog::dependencies::RELATION_CLASS,
+                    oid,
+                }
+                .stable_bytes();
+                coordinator
+                    .try_relation_claim(
+                        PEER_SESSION,
+                        &bytes,
+                        crate::row_locks::RelationLockMode::Share,
+                    )
+                    .unwrap()
+                    .unwrap();
+                respond("granted");
+            }
             "own-xid" => {
                 let xid = command.next().unwrap().parse().unwrap();
                 let claim = crate::row_locks::transaction_locks::native_claim(
@@ -185,6 +202,53 @@ fn index(strength: LockStrength) -> usize {
         .iter()
         .position(|candidate| *candidate == strength)
         .unwrap()
+}
+
+#[test]
+fn foreign_strong_relation_transfers_its_tag_and_releases_its_partition_on_exit() {
+    use crate::row_locks::{LockTarget, RelationLockMode, RowLockManager};
+    use RelationLockMode::{AccessShare, RowExclusive, RowShare};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("relation-partition.db");
+    let manager = RowLockManager::for_database_file(&path);
+    let owner = manager.allocate_backend_session(751).unwrap();
+    let acquire = |oid, mode| {
+        manager
+            .acquire_relation(
+                owner,
+                manager.relation_oid_key(oid),
+                mode,
+                0,
+                &uqa_core::CancellationToken::new(),
+            )
+            .unwrap()
+    };
+    let fast = |oid, mode| {
+        manager
+            .observed_locks()
+            .unwrap()
+            .into_iter()
+            .find(|lock| {
+                lock.pid == 751 && lock.target == LockTarget::RelationOid(oid) && lock.mode == mode
+            })
+            .expect("granted relation mode")
+            .fastpath
+    };
+    let mut peer = Peer::start(&path);
+    assert_eq!(peer.request("backend 752"), "registered");
+    acquire(16_423, AccessShare);
+    acquire(16_558, AccessShare);
+    assert!(fast(16_423, AccessShare));
+    assert_eq!(peer.request("share-relation 16423"), "granted");
+    assert!(!fast(16_423, AccessShare));
+    assert!(fast(16_558, AccessShare));
+    acquire(16_558, RowShare);
+    assert!(!fast(16_558, RowShare));
+    peer.terminate();
+    acquire(16_558, RowExclusive);
+    assert!(fast(16_558, RowExclusive));
+    manager.release_session(owner);
 }
 
 #[test]

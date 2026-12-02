@@ -20,21 +20,28 @@ fn ownership_claims(
     state: &CoordinatorState,
     relation: u64,
     mode: RelationLockMode,
-) -> ([ByteClaim; 2], usize) {
+) -> ([ByteClaim; 3], usize) {
     let generation = state.relation_identities.pinned_generation(relation);
     let owner = row_claim(
         ClaimIdentity::RelationMode { generation, mode },
         RowByte::Row,
         false,
     );
-    let strong = row_claim(
-        ClaimIdentity::StrongRelation(generation),
-        RowByte::Row,
-        false,
+    let (strong, count) = super::super::strong_relation_claims(
+        generation,
+        state
+            .rows
+            .tags
+            .get(&generation)
+            .and_then(|path| path.local()),
     );
     (
-        [owner, strong],
-        1 + usize::from(mode > RelationLockMode::ShareUpdateExclusive),
+        [owner, strong[0], strong[1]],
+        1 + if mode > RelationLockMode::ShareUpdateExclusive {
+            count
+        } else {
+            0
+        },
     )
 }
 
@@ -159,7 +166,7 @@ impl FileLockCoordinator {
 
 #[cfg(test)]
 impl FileLockCoordinator {
-    fn try_relation_claim(
+    pub(in crate::row_locks::cross_process::file) fn try_relation_claim(
         &self,
         session: u64,
         relation: &[u8],

@@ -33,7 +33,7 @@ const CHUNK: u64 = 32 * 1024;
 const HEADER_SIZE: usize = 64;
 const HEADER_MAGIC: u32 = 0x5551_5243;
 // Row entries store the XID for each strength. A fresh attachment rebuilds the transient table.
-const HEADER_VERSION: u32 = 6;
+const HEADER_VERSION: u32 = 7;
 const STATE_EMPTY: u8 = 0;
 const STATE_LIVE: u8 = 1;
 pub(super) const STATE_TOMBSTONE: u8 = 2;

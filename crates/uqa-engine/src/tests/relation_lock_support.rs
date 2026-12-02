@@ -61,11 +61,11 @@ pub(super) fn wait_for_relation(
     relation: &str,
     finished: impl Fn() -> bool,
 ) -> bool {
-    let key = first.row_locks.table_key(relation);
+    let key = first.sql_relation_lock_key(relation).unwrap();
     wait_for_relation_key(first, session, key, finished)
 }
 
-fn wait_for_relation_key(
+pub(super) fn wait_for_relation_key(
     first: &Engine,
     session: u64,
     key: u64,
@@ -101,7 +101,18 @@ pub(super) fn after_operation_wait<T: Send + 'static>(
     release: &str,
     operation: impl FnOnce(&Engine) -> Result<T, SQLError> + Send + 'static,
 ) -> (Engine, Result<T, SQLError>) {
-    let key = holder.row_locks.table_key(relation);
+    let oid = worker
+        .sql(
+            "SELECT $1::text::regclass::oid::bigint AS oid",
+            &[uqa_sql::SQLParam::Scalar(Value::Str(relation.into()))],
+        )
+        .unwrap();
+    let Value::Int(oid) = oid.rows[0]["oid"] else {
+        panic!("expected a pg_class OID")
+    };
+    let key = holder
+        .row_locks
+        .relation_oid_key(u32::try_from(oid).unwrap());
     after_operation_key_wait(holder, worker, key, relation, release, operation)
 }
 
@@ -109,10 +120,12 @@ pub(super) fn after_index_wait(
     holder: &Engine,
     worker: Engine,
     statement: &str,
-    index: [u8; 16],
+    index_oid: i64,
     release: &str,
 ) -> (Engine, Result<SQLResult, SQLError>) {
-    let key = holder.row_locks.index_key(index);
+    let key = holder
+        .row_locks
+        .relation_oid_key(u32::try_from(index_oid).unwrap());
     let statement = statement.to_owned();
     after_operation_key_wait(
         holder,
