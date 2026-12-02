@@ -140,7 +140,6 @@ fn row_claim_peer() {
                 let pid = command.next().unwrap().parse().unwrap();
                 coordinator.register_backend(PEER_SESSION, pid).unwrap();
                 respond("registered");
-                continue;
             }
             "blockers" => {
                 let pid = command.next().unwrap().parse().unwrap();
@@ -148,34 +147,33 @@ fn row_claim_peer() {
                     "{:?}",
                     coordinator.blocking_backend_pids(pid).unwrap()
                 ));
-                continue;
             }
-            _ => {}
-        }
-        let mut number = || command.next().map(|word| word.parse::<u64>().unwrap());
-        let strength = STRENGTHS[number().unwrap() as usize];
-        let first = number().unwrap();
-        let count = number().unwrap_or(1);
-        let session = number().unwrap_or(PEER_SESSION);
-        match operation {
-            "claim" => {
-                let blocked = (first..first + count).find_map(|doc_id| {
-                    coordinator
-                        .try_claim(session, &claims(doc_id, strength))
-                        .unwrap()
-                        .err()
-                });
-                match blocked {
-                    Some(claim) => respond(format!("conflict {} {}", claim.offset, claim.write)),
-                    None => respond("granted"),
+            "claim" | "release" => {
+                let mut number = || command.next().map(|word| word.parse::<u64>().unwrap());
+                let strength = STRENGTHS[number().unwrap() as usize];
+                let first = number().unwrap();
+                let count = number().unwrap_or(1);
+                let session = number().unwrap_or(PEER_SESSION);
+                if operation == "release" {
+                    let all = (first..first + count)
+                        .flat_map(|doc_id| claims(doc_id, strength))
+                        .collect::<Vec<_>>();
+                    coordinator.release(session, &all);
+                    respond("released");
+                } else {
+                    let blocked = (first..first + count).find_map(|doc_id| {
+                        coordinator
+                            .try_claim(session, &claims(doc_id, strength))
+                            .unwrap()
+                            .err()
+                    });
+                    match blocked {
+                        Some(claim) => {
+                            respond(format!("conflict {} {}", claim.offset, claim.write))
+                        }
+                        None => respond("granted"),
+                    }
                 }
-            }
-            "release" => {
-                let all = (first..first + count)
-                    .flat_map(|doc_id| claims(doc_id, strength))
-                    .collect::<Vec<_>>();
-                coordinator.release(session, &all);
-                respond("released");
             }
             _ => panic!("unexpected row claim peer command {line}"),
         }
@@ -227,6 +225,7 @@ fn a_foreign_transaction_lock_ends_when_its_backend_process_exits() {
     let mut peer = Peer::start(&path);
     assert_eq!(peer.request("backend 802"), "registered");
     assert_eq!(peer.request("own-xid 777"), "granted");
+    assert_eq!(peer.request("blockers 802"), "[]");
     assert_eq!(
         coordinator.transaction_locks().unwrap(),
         [(802, TransactionLockId::Assigned(777))]
