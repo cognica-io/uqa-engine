@@ -371,6 +371,7 @@ stored_enum!(Statement {
     Empty,
     CreateTransform (value),
     DropTransform (value),
+    SecurityLabel (value),
 });
 
 stored_struct!(TransactionCharacteristics {

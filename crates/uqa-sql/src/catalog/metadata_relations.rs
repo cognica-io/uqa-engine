@@ -29,6 +29,22 @@ pub(super) fn visit_columns(
             visit_pg_available_extension_versions_columns(visit);
         }
         VirtualRelation::PgInitPrivs => visit_pg_init_privs_columns(visit),
+        VirtualRelation::PgSecLabel
+        | VirtualRelation::PgShSecLabel
+        | VirtualRelation::PgSecLabels => {
+            visit("objoid", Inline(ColumnType::Oid));
+            visit("classoid", Inline(ColumnType::Oid));
+            if relation != VirtualRelation::PgShSecLabel {
+                visit("objsubid", Inline(ColumnType::Integer));
+            }
+            if relation == VirtualRelation::PgSecLabels {
+                visit("objtype", Inline(ColumnType::Text));
+                visit("objnamespace", Inline(ColumnType::Oid));
+                visit("objname", Inline(ColumnType::Text));
+            }
+            visit("provider", Inline(ColumnType::Text));
+            visit("label", Inline(ColumnType::Text));
+        }
         VirtualRelation::PgDbRoleSetting => {
             emit_columns!(visit,
                 "setdatabase" => Inline(ColumnType::Oid),

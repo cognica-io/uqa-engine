@@ -19,7 +19,20 @@ use uqa_core::{
     memory::{Budgeted, BudgetedVec},
 };
 
+const TEXT_CHUNK_BYTES: usize = 4096;
+
 impl Fields<'_> {
+    pub(super) async fn text_without_nul(&mut self) -> Result<Budgeted<String>, SQLError> {
+        let text = self.binary.text().await?;
+        for chunk in text.as_bytes().chunks(TEXT_CHUNK_BYTES) {
+            self.binary.checkpoint().await?;
+            if chunk.contains(&0) {
+                return Err(invalid("text contains a null byte"));
+            }
+        }
+        Ok(text)
+    }
+
     pub(super) async fn header(&mut self, magic: [u8; 8]) -> Result<usize, SQLError> {
         if self.binary.array::<8>().await? != magic {
             return Err(invalid("version header"));
@@ -161,8 +174,8 @@ pub(super) struct TextComparison<'a> {
 impl<'a> TextComparison<'a> {
     pub(super) fn new(left: &'a str, right: &'a str) -> Self {
         Self {
-            left: left.as_bytes().chunks(4096),
-            right: right.as_bytes().chunks(4096),
+            left: left.as_bytes().chunks(TEXT_CHUNK_BYTES),
+            right: right.as_bytes().chunks(TEXT_CHUNK_BYTES),
             lengths: left.len().cmp(&right.len()),
         }
     }

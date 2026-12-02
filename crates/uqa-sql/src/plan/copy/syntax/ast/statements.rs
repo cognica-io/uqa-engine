@@ -366,7 +366,8 @@ syntax_enum!(crate::ast::Statement {
     Call { name, args },
     Empty,
     CreateTransform(value0),
-    DropTransform(value0)
+    DropTransform(value0),
+    SecurityLabel(value0)
 });
 
 syntax_struct!(crate::ast::TransactionCharacteristics {

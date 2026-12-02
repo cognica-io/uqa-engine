@@ -93,6 +93,9 @@ virtual_relations! {
     PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261),
     PgDefaultAcl => ("pg_catalog", "pg_default_acl", 826),
     PgInitPrivs => ("pg_catalog", "pg_init_privs", 3394),
+    PgSecLabel => ("pg_catalog", "pg_seclabel", 3596),
+    PgShSecLabel => ("pg_catalog", "pg_shseclabel", 3592),
+    PgSecLabels => ("pg_catalog", "pg_seclabels", 12099),
     PgRoles => ("pg_catalog", "pg_roles", 12000),
     PgUser => ("pg_catalog", "pg_user", 12014),
     PgShadow => ("pg_catalog", "pg_shadow", 12005),
@@ -221,6 +224,24 @@ impl SystemCatalogDescriptor {
             required_columns: 2,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgSecLabel,
+            row_type: 10_092,
+            array_type: 10_091,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgShSecLabel,
+            row_type: 4066,
+            array_type: 10_093,
+            required_columns: 4,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgSecLabels,
+            row_type: 12_101,
+            array_type: 12_100,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgShadow,
             row_type: 12_007,
             array_type: 12_006,
@@ -290,6 +311,7 @@ impl VirtualRelation {
         matches!(
             self,
             Self::PgDbRoleSetting
+                | Self::PgShSecLabel
                 | Self::PgDatabase
                 | Self::PgAuthid
                 | Self::PgAuthMembers
@@ -307,6 +329,7 @@ impl VirtualRelation {
                 | (Self::PgShadow, "passwd" | "useconfig")
                 | (Self::PgUser, "useconfig")
                 | (Self::PgRoles, "rolconfig")
+                | (Self::PgSecLabels, "objname" | "provider" | "label")
         );
         if oid != 0 && (catalog_column || view_column) {
             return i64::from(super::collations::C_COLLATION_OID);
@@ -370,6 +393,8 @@ impl VirtualRelation {
             Self::PgAggregate => Some(&["aggfnoid"]),
             Self::PgForeignTable => Some(&["ftrelid"]),
             Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
+            Self::PgSecLabel => Some(&["objoid", "classoid", "objsubid", "provider"]),
+            Self::PgShSecLabel => Some(&["objoid", "classoid", "provider"]),
             Self::PgInitPrivs | Self::PgDescription => Some(&["objoid", "classoid", "objsubid"]),
             Self::PgStatistic => Some(&["starelid", "staattnum", "stainherit"]),
             Self::PgSequence => Some(&["seqrelid"]),

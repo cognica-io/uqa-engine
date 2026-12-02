@@ -383,6 +383,9 @@ impl UnifiedPlan {
             Statement::DropTransform(value) => {
                 Self::Command(Box::new(CommandPlan::DropTransform(value)))
             }
+            Statement::SecurityLabel(value) => {
+                Self::Command(Box::new(CommandPlan::SecurityLabel(value)))
+            }
             Statement::CreateCompositeType(value) => {
                 Self::Command(Box::new(CommandPlan::CreateCompositeType(value)))
             }
@@ -628,6 +631,7 @@ impl CommandPlan {
             Self::CreateRange(_) => "CreateRange",
             Self::CreateTransform(_) => "CreateTransform",
             Self::DropTransform(_) => "DropTransform",
+            Self::SecurityLabel(_) => "SecurityLabel",
             Self::CreateCompositeType(_) => "CreateCompositeType",
             Self::AlterEnum(_) => "AlterEnum",
             Self::AlterTypeObject(_) => "AlterTypeObject",

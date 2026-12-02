@@ -739,6 +739,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::DropTransform(_)
+        | CommandPlan::SecurityLabel(_)
         | CommandPlan::CreateCompositeType(_)
         | CommandPlan::AlterEnum(_)
         | CommandPlan::AlterTypeObject(_)

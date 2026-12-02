@@ -23,6 +23,13 @@ pub struct SystemKeyColumn {
 }
 
 impl SystemKeyColumn {
+    const fn required(name: &'static str, oid: i64, constraint: &'static str) -> Self {
+        Self {
+            name,
+            not_null_constraint: Some((oid, constraint)),
+        }
+    }
+
     const fn new(name: &'static str) -> Self {
         Self {
             name,
@@ -33,6 +40,31 @@ impl SystemKeyColumn {
 
 impl SystemKey {
     pub const ALL: &'static [Self] = &[
+        Self {
+            relation: VirtualRelation::PgSecLabel,
+            name: "pg_seclabel_object_index",
+            index_oid: 3597,
+            constraint_oid: 10_271,
+            primary: true,
+            columns: &[
+                SystemKeyColumn::required("objoid", 10_267, "pg_seclabel_objoid_not_null"),
+                SystemKeyColumn::required("classoid", 10_268, "pg_seclabel_classoid_not_null"),
+                SystemKeyColumn::required("objsubid", 10_269, "pg_seclabel_objsubid_not_null"),
+                SystemKeyColumn::required("provider", 10_270, "pg_seclabel_provider_not_null"),
+            ],
+        },
+        Self {
+            relation: VirtualRelation::PgShSecLabel,
+            name: "pg_shseclabel_object_index",
+            index_oid: 3593,
+            constraint_oid: 10_275,
+            primary: true,
+            columns: &[
+                SystemKeyColumn::required("objoid", 10_272, "pg_shseclabel_objoid_not_null"),
+                SystemKeyColumn::required("classoid", 10_273, "pg_shseclabel_classoid_not_null"),
+                SystemKeyColumn::required("provider", 10_274, "pg_shseclabel_provider_not_null"),
+            ],
+        },
         Self {
             relation: VirtualRelation::PgDbRoleSetting,
             name: "pg_db_role_setting_databaseid_rol_index",

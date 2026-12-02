@@ -42,6 +42,7 @@ mod relations;
 mod returning;
 mod routines;
 mod schema_moves;
+mod security_labels;
 mod sequences;
 mod source_positions;
 mod transforms;
@@ -83,6 +84,17 @@ pub(super) use names::{
     relation_persistence, validate_create_table_envelope,
 };
 pub(crate) use names::{render_relation_component, write_relation_component};
+
+fn declaration_tokens(sql: &str) -> Result<Vec<pg_query::protobuf::Token>> {
+    use pg_query::protobuf::Token;
+    let scanned = crate::parser::scan(sql)?;
+    Ok(scanned
+        .tokens
+        .iter()
+        .map(|token| token.token())
+        .filter(|token| !matches!(token, Token::SqlComment | Token::CComment))
+        .collect())
+}
 pub(in crate::compiler) use returning::compile_returning_clause;
 
 use tree::{

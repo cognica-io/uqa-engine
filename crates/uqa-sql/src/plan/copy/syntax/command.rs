@@ -93,7 +93,8 @@ syntax_enum!(crate::plan::CommandPlan {
     Call { name, args },
     Empty,
     CreateTransform(value0),
-    DropTransform(value0)
+    DropTransform(value0),
+    SecurityLabel(value0)
 });
 
 impl SyntaxCopy for crate::plan::InsertPlan {

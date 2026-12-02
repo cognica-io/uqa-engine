@@ -12,6 +12,9 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 pub(in crate::ast::query_input) const STATEMENTS: &[&str] = &[
     "CREATE DOMAIN d AS integer DEFAULT 1 CHECK (VALUE > 0)",
+    "SECURITY LABEL FOR policy ON COLUMN public.entries.note IS 'open'",
+    "SECURITY LABEL ON ROLE reader IS NULL",
+    "SECURITY LABEL FOR policy ON FUNCTION f(integer) IS ''",
     "ALTER DOMAIN d SET DEFAULT 2", "CREATE TYPE shell", "COMMENT ON TYPE shell IS 'x'",
     "CREATE TYPE mood AS ENUM ('a', 'b')", "CREATE TYPE pair AS (a int, b text)",
     "ALTER TYPE mood ADD VALUE 'c'", "ALTER TYPE pair RENAME TO pair2", "GRANT USAGE ON TYPE mood TO PUBLIC",

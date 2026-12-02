@@ -27,6 +27,7 @@ use crate::{
             table_binding::{BoundTableAclEntry, BoundTableSecurity, CapturedTableSecurity},
             BoundSchemaSecurity,
         },
+        security_labels::{SecurityLabel, SecurityLabelKey},
         shell_type::StoredShellType,
         transforms::{Transform, TransformKey},
     },
@@ -48,6 +49,7 @@ pub(super) enum Entries<'a> {
     NativeTableSecurity(Option<&'a BoundTableSecurity>),
     TableSecurity(Option<&'a CapturedTableSecurity>),
     FunctionBinding(Option<&'a FunctionBinding>),
+    SecurityLabels(CapturedDefinitionIter<'a, SecurityLabelKey, SecurityLabel>),
     SequenceAuthorities(CapturedDefinitionIter<'a, RelationIdentity, SequenceAuthority>),
     RoleSettings(
         CapturedDefinitionIter<
@@ -392,6 +394,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::FunctionBinding(_)
             | Entries::RoleSettings(_)
+            | Entries::SecurityLabels(_)
             | Entries::Transforms(_)
             | Entries::Composites(_)
             | Entries::Ranges(_)

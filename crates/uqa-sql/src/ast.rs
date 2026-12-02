@@ -48,6 +48,7 @@ mod routine_attributes;
 mod routine_security;
 mod routine_source;
 mod routines;
+mod security_labels;
 mod sequence;
 mod sequence_declaration;
 pub(crate) mod stored_input;
@@ -94,6 +95,7 @@ pub use routine_attributes::*;
 pub use routine_security::*;
 pub use routine_source::RoutineBodyOrigin;
 pub use routines::*;
+pub use security_labels::{SecurityLabelStmt, SecurityLabelTarget};
 pub use sequence::*;
 pub use sequence_declaration::{SequenceDeclaration, SequenceOptionValue};
 pub use table_alteration::*;
@@ -745,6 +747,7 @@ pub enum Statement {
     Empty,
     CreateTransform(CreateTransform),
     DropTransform(DropTransform),
+    SecurityLabel(SecurityLabelStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

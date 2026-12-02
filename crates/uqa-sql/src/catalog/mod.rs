@@ -22,6 +22,7 @@ pub mod foreign_relations;
 pub mod image;
 pub mod languages;
 mod metadata_relations;
+pub mod tablespaces;
 pub use metadata_relations::{
     is_histogram_comparable_value, pg_fixed_type_width, pg_type_supports_scalar_histogram,
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
@@ -108,6 +109,9 @@ impl VirtualRelation {
             | Self::PgAvailableExtensions
             | Self::PgAvailableExtensionVersions
             | Self::PgInitPrivs
+            | Self::PgSecLabel
+            | Self::PgShSecLabel
+            | Self::PgSecLabels
             | Self::PgGroup
             | Self::PgDbRoleSetting
             | Self::PgStatistic
@@ -1089,6 +1093,7 @@ pub mod relation_oids;
 pub mod temporary_namespace;
 
 pub mod security;
+pub mod security_labels;
 
 pub mod stored_view;
 
