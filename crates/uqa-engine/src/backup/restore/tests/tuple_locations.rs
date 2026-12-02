@@ -35,6 +35,67 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn online_backups_restore_committed_versions_while_the_source_holds_row_marks(
+    #[case] provider: Provider,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let source = provider.open(&directory.path().join("source"));
+    let repo = repository(&directory.path().join("archive"));
+    source
+        .sql(
+            "CREATE TABLE located(value int); INSERT INTO located VALUES (1),(2),(3)",
+            &[],
+        )
+        .unwrap();
+    let parent = capture(&source, &repo, None);
+    source.sql("DELETE FROM located WHERE value=1; UPDATE located SET value=4 WHERE value=2; INSERT INTO located VALUES (5)", &[]).unwrap();
+    source
+        .sql(
+            "BEGIN; SAVEPOINT child; SELECT value FROM located FOR UPDATE",
+            &[],
+        )
+        .unwrap();
+    let ids = "SELECT transactionid FROM pg_locks WHERE locktype='transactionid' AND granted ORDER BY transactionid::text::bigint";
+    let held = source.sql(ids, &[]).unwrap().rows;
+    assert_eq!(held.len(), 2);
+    let incremental = capture(&source, &repo, Some(parent.backup()));
+    let full = capture(&source, &repo, None);
+    let control = StorageReadControl::with_limit(32 << 20);
+    for (name, root) in [("incremental", incremental), ("full", full)] {
+        let authority = Engine::new();
+        let mut job = authority
+            .begin_restore(
+                &repo,
+                root.backup(),
+                destination(provider, &directory.path().join(name)),
+                RestoreOptions::new(32 << 20, 8 << 20),
+                &control,
+            )
+            .unwrap();
+        prepare(&mut job);
+        let restored = job.publish().unwrap();
+        assert!(restored.sql(ids, &[]).unwrap().rows.is_empty());
+        let rows = restored
+            .sql(
+                "SELECT value FROM located ORDER BY value FOR UPDATE NOWAIT",
+                &[],
+            )
+            .unwrap()
+            .rows;
+        assert_eq!(
+            rows.iter().map(|row| &row["value"]).collect::<Vec<_>>(),
+            [&Value::Int(3), &Value::Int(4), &Value::Int(5)]
+        );
+    }
+    assert_eq!(source.sql(ids, &[]).unwrap().rows, held);
+    source.sql("ROLLBACK", &[]).unwrap();
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn stored_tuple_versions_survive_full_and_incremental_restore(#[case] provider: Provider) {
     let maximum = greatest_id(provider);
     let ids = [0, 7, maximum - 1, maximum];

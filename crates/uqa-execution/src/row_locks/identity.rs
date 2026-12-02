@@ -8,6 +8,34 @@
 
 use super::{Arc, DocId};
 
+/// The relation and stored row version addressed by a heavyweight tuple lock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TupleLockTag {
+    pub relation: u32,
+    pub location: uqa_storage::TupleLocation,
+}
+
+impl TupleLockTag {
+    const PREFIX: &'static [u8] = b"\xfftuple";
+
+    fn stable_bytes(self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(Self::PREFIX.len() + 10);
+        bytes.extend_from_slice(Self::PREFIX);
+        bytes.extend_from_slice(&self.relation.to_be_bytes());
+        bytes.extend_from_slice(&self.location.to_le_bytes());
+        bytes
+    }
+
+    pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
+        let bytes = bytes.strip_prefix(Self::PREFIX)?;
+        let (relation, location) = bytes.split_at_checked(4)?;
+        Some(Self {
+            relation: u32::from_be_bytes(relation.try_into().ok()?),
+            location: uqa_storage::TupleLocation::from_le_bytes(location.try_into().ok()?)?,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum ManagerIdentity {
     Durable(uqa_storage::PersistentStorageIdentity),
@@ -17,6 +45,7 @@ pub(super) enum ManagerIdentity {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum LockRelationIdentity {
     Table(Arc<str>),
+    Tuple(TupleLockTag),
     Index([u8; 16]),
     DocumentIdentityReservations(Arc<str>),
     BackendWriter,
@@ -46,6 +75,7 @@ impl LockRelationIdentity {
     pub(super) fn stable_bytes(&self) -> Vec<u8> {
         match self {
             Self::Table(name) => name.as_bytes().to_vec(),
+            Self::Tuple(tag) => tag.stable_bytes(),
             Self::Index(identity) => {
                 let mut bytes = b"\xffindex".to_vec();
                 bytes.extend_from_slice(identity);

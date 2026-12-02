@@ -29,7 +29,9 @@ fn role_binding_order_matches_relation_and_routine_target_waits(
         sql(&first, target.setup);
         let original = first.durable.roles.read()["dependent"].object_id;
         let key = if let Some(relation) = target.relation {
-            first.row_locks.table_key(&format!("public.{relation}"))
+            first
+                .sql_relation_lock_key(&format!("public.{relation}"))
+                .unwrap()
         } else {
             let value = sql(
                 &first,

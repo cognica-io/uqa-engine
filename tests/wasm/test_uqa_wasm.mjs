@@ -395,6 +395,29 @@ test("value round-trip through documents", async () => {
   assert.equal(await engine.getDocument("docs", 1), null);
 });
 
+for (const [backend, open] of [
+  ["memory", () => Engine.inMemory()],
+  ["SQLite", () => Engine.open(`${UQA.persistDir}/relation-locks.db`)],
+]) {
+  test(`relation locks use process-local fast-path slots on ${backend}`, async (context) => {
+    const engine = await open();
+    context.after(() => engine.close());
+    await engine.sql("CREATE TABLE lock_target(id integer)");
+    const held = async () => (await engine.sql(
+      "SELECT mode, fastpath FROM pg_locks WHERE pid = pg_backend_pid() AND relation = 'lock_target'::regclass AND granted ORDER BY mode"
+    )).rows;
+    await engine.sql("BEGIN; LOCK lock_target IN ACCESS SHARE MODE");
+    assert.deepEqual(await held(), [{ mode: "AccessShareLock", fastpath: true }]);
+    await engine.sql("LOCK lock_target IN SHARE MODE");
+    assert.deepEqual(await held(), [
+      { mode: "AccessShareLock", fastpath: false },
+      { mode: "ShareLock", fastpath: false },
+    ]);
+    await engine.sql("ROLLBACK");
+    assert.deepEqual(await held(), []);
+  });
+}
+
 test("persistent open, format detection, and encryption rejection", async () => {
   const path = `${UQA.persistDir}/test.db`;
   assert.equal(await UQA.detectDatabaseFile(path), "missing");

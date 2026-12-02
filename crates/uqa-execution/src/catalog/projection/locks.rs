@@ -6,45 +6,12 @@
 
 //! Project the lock manager snapshot into the row type shared by `pg_locks` and `pg_lock_status()`.
 
-use super::{pg_catalog, resolved_relation_dependency_with_control};
-use crate::catalog::{context::CatalogContext, CatalogReadView, RelationNameResolution};
+use crate::catalog::context::CatalogContext;
 use crate::row_locks::{LockTarget, TransactionLockId};
 use std::collections::HashMap;
-use uqa_core::{memory::ProductionControl, TemporalValue, Value};
-use uqa_sql::catalog::{index::system::SystemKey, VirtualRelation, DATABASE_OID};
+use uqa_core::{TemporalValue, Value};
+use uqa_sql::catalog::DATABASE_OID;
 use uqa_sql::SQLError;
-
-fn shared_relation(oid: i64) -> bool {
-    VirtualRelation::ALL
-        .iter()
-        .any(|relation| relation.oid() == oid && relation.is_shared_catalog())
-        || SystemKey::ALL
-            .iter()
-            .any(|key| key.index_oid == oid && key.relation.is_shared_catalog())
-}
-
-fn relation_oid(
-    target: &LockTarget,
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-) -> Result<Option<i64>, SQLError> {
-    match target {
-        LockTarget::Relation(name) => resolved_relation_dependency_with_control(
-            catalog,
-            resolution,
-            name,
-            &ProductionControl::uncontrolled(),
-        )
-        .map(|oid| oid.map(i64::from)),
-        LockTarget::Index(id) => Ok(pg_catalog::catalog_index_relations(catalog, resolution)?
-            .iter()
-            .find_map(|index| {
-                let object = &index.definition.catalog.as_ref()?.identity;
-                (object.object_id == *id).then_some(object.oid)
-            })),
-        _ => Ok(None),
-    }
-}
 
 /// The ordered output parameters of one lock status record, shared by the view and the set-returning function.
 pub type LockStatusValues = [Value; uqa_sql::catalog::lock_status::NAMES.len()];
@@ -72,31 +39,17 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
             _ => None,
         })
         .collect();
-    let catalog = context.catalog_read_view();
-    let catalog = catalog.metadata_view();
-    let mut resolution = context.session.relation_name_resolution();
-    resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Bound);
-    let mut oids = HashMap::new();
     let mut rows = Vec::with_capacity(locks.len());
     for lock in locks {
-        let (
-            mut database,
-            mut relation,
-            mut virtual_xid,
-            mut xid,
-            mut class,
-            mut object,
-            mut sub_id,
-        ) = (
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-        );
-        let mut fastpath = lock.fastpath;
+        let mut page = Value::Null;
+        let mut tuple = Value::Null;
+        let mut database = Value::Null;
+        let mut relation = Value::Null;
+        let mut virtual_xid = Value::Null;
+        let mut xid = Value::Null;
+        let mut class = Value::Null;
+        let mut object = Value::Null;
+        let mut sub_id = Value::Null;
         let kind = match &lock.target {
             LockTarget::Transaction(TransactionLockId::Virtual(id)) => {
                 virtual_xid = Value::Str(id.to_string());
@@ -106,33 +59,28 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
                 xid = Value::Int(i64::from(*id));
                 "transactionid"
             }
-            LockTarget::Relation(_) | LockTarget::Index(_) => {
-                let cached = match oids.entry(lock.target.clone()) {
-                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                    std::collections::hash_map::Entry::Vacant(entry) => {
-                        *entry.insert(relation_oid(&lock.target, &catalog, &resolution)?)
-                    }
-                };
-                let Some(oid) = cached else { continue };
-                let shared = shared_relation(oid);
-                relation = Value::Int(oid);
-                database = Value::Int(if shared { 0 } else { DATABASE_OID });
-                fastpath &= !shared;
+            LockTarget::Tuple(tag) => {
+                database = Value::Int(DATABASE_OID);
+                relation = Value::Int(i64::from(tag.relation));
+                page = Value::Int(i64::from(tag.location.block().cast_signed()));
+                tuple = Value::Int(i64::from(tag.location.offset()));
+                "tuple"
+            }
+            LockTarget::Relation(_) | LockTarget::Index(_) => continue,
+            LockTarget::RelationOid(oid) => {
+                let db = crate::row_locks::relation_database(*oid);
+                relation = Value::Int(i64::from(*oid));
+                database = Value::Int(db);
                 "relation"
             }
             LockTarget::SharedObject {
                 class: class_id,
                 oid,
             } => {
-                database = Value::Int(if shared_relation(i64::from(*class_id)) {
-                    0
-                } else {
-                    DATABASE_OID
-                });
+                database = Value::Int(crate::row_locks::relation_database(*class_id));
                 class = Value::Int(i64::from(*class_id));
                 object = Value::Int(i64::from(*oid));
                 sub_id = Value::Int(0);
-                fastpath = false;
                 "object"
             }
         };
@@ -140,8 +88,8 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
             Value::Str(kind.into()),
             database,
             relation,
-            Value::Null,
-            Value::Null,
+            page,
+            tuple,
             virtual_xid,
             xid,
             class,
@@ -153,7 +101,7 @@ pub fn lock_status_values(context: &CatalogContext<'_>) -> Result<Vec<LockStatus
             Value::Int(i64::from(lock.pid)),
             Value::Str(lock.mode.sql_name().into()),
             Value::Bool(lock.wait_started.is_none()),
-            Value::Bool(fastpath),
+            Value::Bool(lock.fastpath),
             lock.wait_started.map_or(Value::Null, |micros| {
                 Value::Temporal(TemporalValue::TimestampTz {
                     postgres_micros: micros - uqa_core::POSTGRES_EPOCH_MICROS,

@@ -8,7 +8,7 @@
 
 use super::cross_process::{row_claim, ClaimIdentity, RowByte};
 use super::{Arc, RowLockManager, SQLError, Weak};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 /// A backend slot and its nonzero local transaction number identify one live transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,9 +35,35 @@ pub(super) struct BackendLocks {
     local: u32,
     active: Weak<TransactionLock>,
     assigned: BTreeSet<u32>,
+    /// A released savepoint can still be named in a row until the outer transaction ends.
+    subtransactions: HashMap<u32, Subtransaction>,
+    pub(super) wait: Option<(u32, i64)>,
+}
+
+#[derive(Clone, Copy)]
+struct Subtransaction {
+    parent: u32,
+    root: u32,
 }
 
 impl BackendLocks {
+    pub(super) fn active_ancestor(&self, mut xid: u32) -> Option<u32> {
+        while !self.assigned.contains(&xid) {
+            xid = self.subtransactions.get(&xid)?.parent;
+        }
+        Some(xid)
+    }
+
+    pub(super) fn owns_xid(&self, xid: u32) -> bool {
+        self.assigned.contains(&xid)
+    }
+
+    pub(super) fn wait_for_xid(&mut self, xid: Option<u32>) {
+        if self.wait.map(|(current, _)| current) != xid {
+            self.wait = xid.map(|id| (id, uqa_core::clock_timestamp_micros()));
+        }
+    }
+
     pub(super) fn transaction_ids(&self) -> impl Iterator<Item = TransactionLockId> + '_ {
         let active = (self.active.strong_count() != 0).then_some(TransactionLockId::Virtual(
             VirtualTransactionId {
@@ -60,6 +86,8 @@ impl BackendLocks {
             local: 0,
             active: Weak::new(),
             assigned: BTreeSet::new(),
+            subtransactions: HashMap::new(),
+            wait: None,
         }
     }
 }
@@ -82,6 +110,14 @@ impl TransactionLock {
 
 pub(super) fn native_claim(id: TransactionLockId) -> super::ByteClaim {
     row_claim(ClaimIdentity::Transaction(id), RowByte::Row, true)
+}
+
+pub(super) fn wait_claim(xid: u32) -> super::ByteClaim {
+    row_claim(
+        ClaimIdentity::Transaction(TransactionLockId::Assigned(xid)),
+        RowByte::Row,
+        false,
+    )
 }
 
 impl RowLockManager {
@@ -134,13 +170,52 @@ impl RowLockManager {
         self: &Arc<Self>,
         session: u64,
     ) -> Result<TransactionLock, SQLError> {
+        self.assign_transaction_id_with_parent(session, None)
+    }
+
+    /// Retain the parent of a savepoint XID for waiters following a committed subtransaction.
+    pub fn assign_transaction_id_with_parent(
+        self: &Arc<Self>,
+        session: u64,
+        parent: Option<u32>,
+    ) -> Result<TransactionLock, SQLError> {
         let xid = self.allocate_transaction_xid()?;
         let mut state = self.state.lock();
         let backend = state
             .backends
             .get_mut(&session)
             .ok_or_else(|| SQLError::Internal("transaction backend is not registered".into()))?;
+        let ancestry = parent
+            .map(|parent| {
+                if !backend.assigned.contains(&parent) {
+                    return Err(SQLError::Internal(
+                        "subtransaction parent is not active in this backend".into(),
+                    ));
+                }
+                let root = backend
+                    .subtransactions
+                    .get(&parent)
+                    .map_or(parent, |ancestor| ancestor.root);
+                Ok(Subtransaction { parent, root })
+            })
+            .transpose()?;
+        let coordinator = self.coordinator()?;
         let lock = self.own_transaction_lock(session, TransactionLockId::Assigned(xid))?;
+        if let Some(ancestry) = ancestry {
+            if let Some(coordinator) = coordinator {
+                if let Err(error) = coordinator.register_subtransaction(
+                    session,
+                    xid,
+                    ancestry.parent,
+                    ancestry.root,
+                ) {
+                    drop(state);
+                    drop(lock);
+                    return Err(SQLError::Internal(error));
+                }
+            }
+            backend.subtransactions.insert(xid, ancestry);
+        }
         backend.assigned.insert(xid);
         Ok(lock)
     }
@@ -150,6 +225,7 @@ impl RowLockManager {
         Ok(self
             .observed_locks()?
             .into_iter()
+            .filter(|lock| lock.wait_started.is_none())
             .filter_map(|lock| match lock.target {
                 super::LockTarget::Transaction(id) => Some((lock.pid, id)),
                 _ => None,
@@ -161,13 +237,22 @@ impl RowLockManager {
 impl Drop for TransactionLock {
     fn drop(&mut self) {
         let mut state = self.manager.state.lock();
-        if let Ok(Some(coordinator)) = self.manager.coordinator() {
+        let coordinator = self.manager.coordinator().ok().flatten();
+        if let Some(coordinator) = coordinator {
             coordinator.release(self.session, &[native_claim(self.id)]);
         }
         if let Some(backend) = state.backends.get_mut(&self.session) {
             match self.id {
                 TransactionLockId::Assigned(xid) => {
                     backend.assigned.remove(&xid);
+                    if !backend.subtransactions.is_empty()
+                        && !backend.subtransactions.contains_key(&xid)
+                    {
+                        backend.subtransactions.retain(|_, sub| sub.root != xid);
+                        if let Some(coordinator) = coordinator {
+                            coordinator.retire_subtransactions(xid);
+                        }
+                    }
                 }
                 TransactionLockId::Virtual(id) if backend.local == id.local => {
                     backend.active = Weak::new();
@@ -175,5 +260,7 @@ impl Drop for TransactionLock {
                 TransactionLockId::Virtual(_) => {}
             }
         }
+        drop(state);
+        self.manager.wake.notify_all();
     }
 }

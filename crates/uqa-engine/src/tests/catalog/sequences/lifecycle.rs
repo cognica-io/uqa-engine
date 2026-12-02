@@ -351,7 +351,7 @@ fn sequence_definition_locks_preserve_read_compatibility_and_savepoint_undo() {
                     .row_locks
                     .try_acquire_scoped_relation(
                         second.session_id,
-                        first.row_locks.table_key("public.child"),
+                        first.sql_relation_lock_key("public.child").unwrap(),
                         mode,
                         (0, 1),
                         &second.runtime.cancellation,

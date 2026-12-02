@@ -8,6 +8,7 @@ use super::providers::{compare_full_and_incremental_restores, destination};
 use super::{capture, prepare, repository, Engine, RestoreOptions, StorageReadControl, Value};
 use crate::tests::providers::Provider;
 use crate::tests::waits::LockWait;
+use std::collections::BTreeMap;
 
 fn can_read(db: &Engine, sql: &str) -> bool {
     match db.sql(sql, &[]) {
@@ -173,4 +174,61 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
     if let Some(worker) = worker {
         worker.join().unwrap();
     }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_relation_locks_use_the_snapshot_catalog_oids(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE original(v int); CREATE TABLE unchanged(v int); CREATE TABLE retired(v int)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("ALTER TABLE original RENAME TO moved; CREATE TABLE original(v int); DROP TABLE retired", &[]).unwrap();
+        },
+        |db| {
+            let catalog = db
+                .sql(
+                    "SELECT relname, oid::bigint AS oid FROM pg_class
+                 WHERE relnamespace='public'::regnamespace
+                 AND relname IN ('original','moved','unchanged','retired')",
+                    &[],
+                )
+                .unwrap();
+            let inventory = catalog
+                .rows
+                .into_iter()
+                .map(|row| {
+                    let (Value::Str(name), Value::Int(oid)) = (&row["relname"], &row["oid"]) else {
+                        panic!("invalid relation address")
+                    };
+                    (name.clone(), *oid)
+                })
+                .collect::<BTreeMap<_, _>>();
+            db.sql("BEGIN; LOCK original, unchanged IN ACCESS SHARE MODE", &[])
+                .unwrap();
+            let locks = db.sql(
+                "SELECT relation::oid::bigint AS oid, fastpath FROM pg_locks
+                 WHERE pid=pg_backend_pid() AND relation IN ('original'::regclass,'unchanged'::regclass)
+                 AND granted AND mode='AccessShareLock' ORDER BY 1", &[],
+            ).unwrap().rows;
+            let mut expected = [inventory["original"], inventory["unchanged"]];
+            expected.sort_unstable();
+            assert_eq!(locks.len(), expected.len());
+            for (row, oid) in locks.iter().zip(expected) {
+                assert_eq!(row["oid"], Value::Int(oid));
+                assert_eq!(row["fastpath"], Value::Bool(true));
+            }
+            db.sql("ROLLBACK", &[]).unwrap();
+            inventory
+        },
+    );
+    assert_eq!(initial["original"], changed["moved"]);
+    assert_ne!(initial["original"], changed["original"]);
+    assert_eq!(initial["unchanged"], changed["unchanged"]);
+    assert!(initial.contains_key("retired") && !changed.contains_key("retired"));
 }

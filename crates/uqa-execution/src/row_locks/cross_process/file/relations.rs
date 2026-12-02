@@ -16,25 +16,92 @@ const RELATION_ADMISSION_BYTE: u64 = 14;
 
 pub(super) mod identities;
 
+/// Announce a strong acquisition before it can wait, so compatible weak modes use the shared lock table for its entire lifetime.
+pub(in crate::row_locks) struct StrongRelationRequest<'a> {
+    coordinator: &'a FileLockCoordinator,
+    session: u64,
+    claims: [ByteClaim; 2],
+    count: usize,
+}
+
+fn strong_relation_claims(
+    generation: u64,
+    tag: Option<crate::row_locks::fastpath::FastPathTag>,
+) -> ([ByteClaim; 2], usize) {
+    let exact = row_claim(
+        ClaimIdentity::StrongRelation(generation),
+        RowByte::Row,
+        false,
+    );
+    let partition = tag.map(|tag| {
+        row_claim(
+            ClaimIdentity::StrongPartition(tag.partition),
+            RowByte::Row,
+            false,
+        )
+    });
+    (
+        [exact, partition.unwrap_or(exact)],
+        1 + usize::from(partition.is_some()),
+    )
+}
+
+impl<'a> StrongRelationRequest<'a> {
+    fn begin(
+        coordinator: &'a FileLockCoordinator,
+        session: u64,
+        generation: u64,
+        tag: Option<crate::row_locks::fastpath::FastPathTag>,
+    ) -> Result<Self, uqa_sql::SQLError> {
+        let (claims, count) = strong_relation_claims(generation, tag);
+        coordinator
+            .try_claim(session, &claims[..count])
+            .map_err(uqa_sql::SQLError::Internal)?
+            .map_err(|_| {
+                uqa_sql::SQLError::Internal("shared strong-lock registration conflicted".into())
+            })?;
+        Ok(Self {
+            coordinator,
+            session,
+            claims,
+            count,
+        })
+    }
+}
+
+impl Drop for StrongRelationRequest<'_> {
+    fn drop(&mut self) {
+        self.coordinator
+            .release(self.session, &self.claims[..self.count]);
+    }
+}
+
 fn ownership_claims(
     state: &CoordinatorState,
     relation: u64,
     mode: RelationLockMode,
-) -> ([ByteClaim; 2], usize) {
+) -> ([ByteClaim; 3], usize) {
     let generation = state.relation_identities.pinned_generation(relation);
     let owner = row_claim(
         ClaimIdentity::RelationMode { generation, mode },
         RowByte::Row,
         false,
     );
-    let strong = row_claim(
-        ClaimIdentity::StrongRelation(generation),
-        RowByte::Row,
-        false,
+    let (strong, count) = strong_relation_claims(
+        generation,
+        state
+            .rows
+            .tags
+            .get(&generation)
+            .and_then(|path| path.local()),
     );
     (
-        [owner, strong],
-        1 + usize::from(mode > RelationLockMode::ShareUpdateExclusive),
+        [owner, strong[0], strong[1]],
+        1 + if mode > RelationLockMode::ShareUpdateExclusive {
+            count
+        } else {
+            0
+        },
     )
 }
 
@@ -159,7 +226,7 @@ impl FileLockCoordinator {
 
 #[cfg(test)]
 impl FileLockCoordinator {
-    fn try_relation_claim(
+    pub(in crate::row_locks::cross_process::file) fn try_relation_claim(
         &self,
         session: u64,
         relation: &[u8],

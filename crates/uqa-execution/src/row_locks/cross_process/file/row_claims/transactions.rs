@@ -1,0 +1,143 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Transaction IDs of row marks shared by independently opened SQL backends.
+
+use super::{
+    table_error, ByteClaim, Change, ClaimIdentity, FileLockCoordinator, LockStrength, Owner, Slot,
+    TableLock,
+};
+use crate::row_locks::{row_transactions::first_conflicting_xid, TransactionLockId};
+
+pub(super) const STRENGTHS: [LockStrength; 4] = [
+    LockStrength::ForKeyShare,
+    LockStrength::ForShare,
+    LockStrength::ForNoKeyUpdate,
+    LockStrength::ForUpdate,
+];
+
+/// Each native claim has room for the original XID of every strength. Zero marks an unused slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct RowMembers(pub(super) [u32; 4]);
+
+impl FileLockCoordinator {
+    pub(in crate::row_locks) fn try_claim_row_member(
+        &self,
+        session: u64,
+        claims: &[ByteClaim],
+        member: (LockStrength, u32),
+    ) -> Result<Result<(), ByteClaim>, String> {
+        self.claim_rows_with_member(&mut self.state.lock(), session, claims, Some(member))
+    }
+
+    /// The first successful row mark in a frame gets its XID after it has secured the row.
+    pub(in crate::row_locks) fn bind_row_member(
+        &self,
+        session: u64,
+        relation: &[u8],
+        doc_id: u64,
+        strength: LockStrength,
+        xid: u32,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock();
+        let identity = if let Some(key) = ClaimIdentity::key(relation, doc_id) {
+            key
+        } else {
+            let slot = state
+                .relation_identities
+                .pinned_slot(relation)
+                .ok_or("row mark lost its relation pin")?;
+            ClaimIdentity::Relation {
+                generation: state.relation_identities.pinned_generation(slot),
+                doc_id,
+            }
+        };
+        let rows = &mut state.rows;
+        let before = rows.counts(session, identity);
+        if !before.holds(strength) {
+            return Err("transaction has no row mark of the requested strength".into());
+        }
+        let mut after = before;
+        after.members.0[strength as usize] = xid;
+        let change = Change {
+            identity,
+            before,
+            after,
+        };
+        let mut lock = self.lock_row_claim_table(rows)?;
+        let (placement, _) = self
+            .place_row_claim(rows, &lock, session, &change)
+            .map_err(|e| table_error("read", &e))?;
+        if placement.own.is_none() {
+            return Err("transaction row mark is missing from the native claim table".into());
+        }
+        self.store_row_claim(rows, &mut lock, session, &change, placement)
+            .map_err(|e| table_error("write", &e))?;
+        rows.set_counts(session, identity, after);
+        Ok(())
+    }
+
+    pub(in crate::row_locks) fn blocking_row_xid(
+        &self,
+        session: u64,
+        identity: ClaimIdentity,
+        wanted: LockStrength,
+    ) -> Result<Option<u32>, String> {
+        let mut state = self.state.lock();
+        let mut lock = self.lock_row_claim_table(&mut state.rows)?;
+        let own = state.rows.owner.expect("attached claim table");
+        let mut first = None;
+        lock.table()
+            .probe(identity, &mut |_, slot| {
+                if let Slot::Live(entry) = slot {
+                    if entry.identity == identity && (entry.owner, entry.session) != (own, session)
+                    {
+                        if let Some(xid) = first_conflicting_xid(
+                            wanted,
+                            STRENGTHS.into_iter().zip(entry.members.0),
+                        ) {
+                            if first.is_none_or(|(previous, _, _)| xid < previous)
+                                && self.row_claim_owner_alive(&mut state.rows, entry.owner)?
+                            {
+                                first = Some((xid, entry.owner, entry.session));
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| table_error("read row members from", &e))?;
+        let Some((mut xid, owner, holder)) = first else {
+            return Ok(None);
+        };
+        loop {
+            if Self::holds_transaction(&lock, owner, holder, xid)? {
+                return Ok(Some(xid));
+            }
+            drop(lock);
+            let Some(parent) = Self::subtransaction_parent(&state, xid)? else {
+                return Ok(None);
+            };
+            xid = parent;
+            lock = self.lock_row_claim_table(&mut state.rows)?;
+        }
+    }
+
+    fn holds_transaction(
+        lock: &TableLock<'_>,
+        owner: Owner,
+        session: u64,
+        xid: u32,
+    ) -> Result<bool, String> {
+        let identity = ClaimIdentity::Transaction(TransactionLockId::Assigned(xid));
+        let mut active = false;
+        lock.table().probe(identity, &mut |_, slot| {
+            active |= matches!(slot, Slot::Live(entry) if entry.identity == identity && entry.owner == owner && entry.session == session);
+            Ok(())
+        }).map_err(|e| table_error("read transaction owner from", &e))?;
+        Ok(active)
+    }
+}

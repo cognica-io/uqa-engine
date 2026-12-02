@@ -6,7 +6,9 @@
 
 //! Explicit SQL table locks across every persistent provider and session boundary.
 
-use super::relation_lock_support::{error, sessions, sql, wait_for_relation};
+use super::relation_lock_support::{
+    error, sessions, sql, wait_for_relation, wait_for_relation_key,
+};
 use super::waits::LockWait;
 use super::*;
 use std::{sync::mpsc, thread, time::Duration};
@@ -190,6 +192,7 @@ fn table_lock_rebinds_after_concurrent_drop_and_replacement() {
     for provider in 0..3 {
         for replace in [false, true] {
             let (_directory, first, second) = sessions(provider);
+            let key = first.sql_relation_lock_key("public.t").unwrap();
             sql(&first, "BEGIN; DROP TABLE t");
             if replace {
                 sql(&first, "CREATE TABLE t(v integer)");
@@ -202,7 +205,7 @@ fn table_lock_rebinds_after_concurrent_drop_and_replacement() {
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_relation(&first, session, "public.t", || worker.is_finished());
+            let waited = wait_for_relation_key(&first, session, key, || worker.is_finished());
             sql(&first, "COMMIT");
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {
@@ -226,6 +229,7 @@ fn inherited_table_lock_follows_a_child_renamed_while_waiting() {
     for provider in 0..3 {
         let (_directory, first, second) = sessions(provider);
         sql(&first, "CREATE TABLE child() INHERITS (t)");
+        let key = first.sql_relation_lock_key("public.child").unwrap();
         sql(&first, "BEGIN; ALTER TABLE child RENAME TO renamed_child");
         let session = second.session_id;
         let cancel = second.runtime.cancellation.clone();
@@ -235,7 +239,7 @@ fn inherited_table_lock_follows_a_child_renamed_while_waiting() {
             let _ = send.send(result);
             second
         });
-        let waited = wait_for_relation(&first, session, "public.child", || worker.is_finished());
+        let waited = wait_for_relation_key(&first, session, key, || worker.is_finished());
         sql(&first, "COMMIT");
         let result = done.recv_timeout(Duration::from_secs(30));
         if result.is_err() {
@@ -304,6 +308,6 @@ fn cancelling_a_table_lock_wait_aborts_the_transaction_and_cleans_its_wait_state
         assert!(second.transaction_failed());
         assert!(!first
             .row_locks
-            .waiting_for_relation(session, first.row_locks.table_key("public.t")));
+            .waiting_for_relation(session, first.sql_relation_lock_key("public.t").unwrap()));
     }
 }

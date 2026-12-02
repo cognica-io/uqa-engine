@@ -171,6 +171,46 @@ fn failed_conditional_upgrade_preserves_modes_marks_and_does_not_report_a_deadlo
 }
 
 #[test]
+fn releasing_a_scoped_grant_keeps_later_and_reacquired_modes() {
+    use RelationLockMode::{AccessExclusive, AccessShare};
+    let directory = tempfile::tempdir().unwrap();
+    let cancel = uqa_core::CancellationToken::new();
+    for manager in [
+        RowLockManager::new(),
+        RowLockManager::for_database_file(&directory.path().join("scoped.db")),
+    ] {
+        let first = manager.table_key("first");
+        let second = manager.table_key("second");
+        let guard = manager
+            .acquire_scoped_relation(1, first, AccessExclusive, (0, 1), &cancel)
+            .unwrap();
+        manager
+            .acquire_relation(1, second, AccessExclusive, 2, &cancel)
+            .unwrap();
+        drop(guard);
+        assert!(manager
+            .try_acquire_relation(2, first, AccessShare, 0, &cancel)
+            .unwrap());
+        assert!(!manager
+            .try_acquire_relation(2, second, AccessShare, 0, &cancel)
+            .unwrap());
+        manager.release_session(2);
+        let guard = manager
+            .acquire_scoped_relation(1, first, AccessExclusive, (2, 3), &cancel)
+            .unwrap();
+        manager.release_mark_above(1, 2);
+        manager
+            .acquire_relation(1, first, AccessExclusive, 3, &cancel)
+            .unwrap();
+        drop(guard);
+        assert!(!manager
+            .try_acquire_relation(2, first, AccessShare, 0, &cancel)
+            .unwrap());
+        manager.release_session(1);
+    }
+}
+
+#[test]
 fn temporary_binding_locks_release_only_their_new_acquisition_even_on_unwind() {
     for held in [
         RelationLockMode::AccessShare,
@@ -237,17 +277,15 @@ fn all_eight_relation_modes_match_postgresql_table_13_2() {
             );
             let manager = RowLockManager::new();
             let table = manager.table_key("t");
-            let mut state = manager.state.lock();
-            assert!(matches!(
-                try_grant_relation(&mut state, 1, table, left, 0, false),
-                RelationGrantAttempt::Granted
-            ));
+            let cancel = uqa_core::CancellationToken::new();
+            assert!(manager
+                .try_acquire_relation(1, table, left, 0, &cancel)
+                .unwrap());
             assert_eq!(
-                matches!(
-                    try_grant_relation(&mut state, 2, table, right, 0, false),
-                    RelationGrantAttempt::Conflict
-                ),
-                conflict == b'X'
+                manager
+                    .try_acquire_relation(2, table, right, 0, &cancel)
+                    .unwrap(),
+                conflict != b'X'
             );
         }
     }
@@ -268,31 +306,26 @@ fn mixed_relation_modes_retain_each_conflict_until_its_acquisition_is_released()
     manager
         .acquire_relation(1, table, RowExclusive, 2, &cancel)
         .unwrap();
-    {
-        let mut state = manager.state.lock();
-        assert_eq!(state.relations[&table][0].acquisitions.len(), 2);
-        for mode in [RowExclusive, Share] {
-            assert!(matches!(
-                try_grant_relation(&mut state, 2, table, mode, 0, false),
-                RelationGrantAttempt::Conflict
-            ));
-        }
-        assert!(matches!(
-            try_grant_relation(&mut state, 3, table, AccessShare, 0, false),
-            RelationGrantAttempt::Granted
-        ));
+    assert_eq!(
+        manager.state.lock().relations[&table][0].acquisitions.len(),
+        2
+    );
+    let try_mode = |session, mode| {
+        manager
+            .try_acquire_relation(session, table, mode, 0, &cancel)
+            .unwrap()
+    };
+    for mode in [RowExclusive, Share] {
+        assert!(!try_mode(2, mode));
     }
+    assert!(try_mode(3, AccessShare));
     manager.release_mark_above(1, 0);
-    let mut state = manager.state.lock();
-    assert!(matches!(
-        try_grant_relation(&mut state, 2, table, Share, 0, false),
-        RelationGrantAttempt::Conflict
-    ));
-    assert!(matches!(
-        try_grant_relation(&mut state, 2, table, RowExclusive, 0, false),
-        RelationGrantAttempt::Granted
-    ));
-    assert_eq!(state.relations[&table][0].acquisitions.len(), 1);
+    assert!(!try_mode(2, Share));
+    assert!(try_mode(2, RowExclusive));
+    assert_eq!(
+        manager.state.lock().relations[&table][0].acquisitions.len(),
+        1
+    );
 }
 
 #[test]

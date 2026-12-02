@@ -13,7 +13,6 @@ use uqa_core::{
     RelationIdentity,
 };
 use uqa_storage::{
-    catalog::input::CatalogInputLimits,
     document_store::{TupleLocationMigration, TupleMigrationRead},
     read_control::StorageReadControl,
     CatalogFacade, StorageBackendError, StorageBackendResult,
@@ -39,9 +38,10 @@ impl CatalogTupleLocations {
         )
     }
 
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
     pub(crate) fn for_restore(
         catalog: &dyn CatalogFacade,
-        limits: CatalogInputLimits,
+        limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<Self>> {
         let format = catalog.get_metadata_with_control(FORMAT_KEY, limits, control)?;
