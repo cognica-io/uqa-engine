@@ -124,6 +124,11 @@ pub(super) struct RowClaims {
 }
 
 impl RowClaims {
+    pub(super) fn attachment(&self) -> (u16, u32) {
+        let owner = self.owner.expect("attached claim table");
+        (owner.slot, owner.generation)
+    }
+
     fn counts(&self, session: u64, identity: RowIdentity) -> Counts {
         self.identities
             .get(&identity)
@@ -369,6 +374,17 @@ impl FileLockCoordinator {
                 Err(table_error("attach to", &error))
             }
         }
+    }
+
+    pub(super) fn backend_attachment_alive(
+        &self,
+        rows: &mut RowClaims,
+        slot: u16,
+        generation: u32,
+    ) -> Result<bool, String> {
+        let _guard = self.lock_row_claim_table(rows)?;
+        self.row_claim_owner_alive(rows, Owner { slot, generation })
+            .map_err(|error| table_error("read backend liveness from", &error))
     }
 
     /// Whether the process that wrote an entry still holds its liveness byte. The caller holds the claim table lock byte.

@@ -65,30 +65,6 @@ pub(super) fn wait_for_relation(
     wait_for_relation_key(first, session, key, finished)
 }
 
-pub(super) fn wait_for_blocker(
-    holder: &Engine,
-    waiter_pid: i32,
-    finished: impl Fn() -> bool,
-) -> bool {
-    let blocker = Value::Int(i64::from(holder.backend_process_id()));
-    let statement = "SELECT pg_catalog.pg_blocking_pids($1::integer) AS blockers";
-    let params = [uqa_sql::SQLParam::Scalar(Value::Int(i64::from(waiter_pid)))];
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let result = holder.sql(statement, &params).unwrap();
-        let Value::Array(blockers) = &result.rows[0]["blockers"] else {
-            panic!("expected an integer array: {:?}", result.rows);
-        };
-        if blockers.elements().contains(&blocker) {
-            return true;
-        }
-        if finished() || Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(1));
-    }
-}
-
 fn wait_for_relation_key(
     first: &Engine,
     session: u64,

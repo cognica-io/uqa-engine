@@ -883,7 +883,7 @@ impl Drop for Engine {
             }
             self.row_locks.close_temporary_roles(self.session_id);
             self.row_locks.release_session(self.session_id);
-            self.row_locks.unregister_backend_session(self.session_id);
+            let _ = self.row_locks.unregister_backend_session(self.session_id);
             self.notification_hub.unregister(self.session_id);
             self.release_automatic_statistics_client();
         }

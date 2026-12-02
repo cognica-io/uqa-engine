@@ -306,6 +306,25 @@ mod fallback {
     }
 
     impl FileLockCoordinator {
+        pub(in crate::row_locks) fn register_backend(
+            &self,
+            _session: u64,
+            _pid: i32,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn unregister_backend(&self, _session: u64) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn blocking_backend_pids(
+            &self,
+            _pid: i32,
+        ) -> Result<Vec<i32>, String> {
+            Ok(Vec::new())
+        }
+
         pub(in crate::row_locks) fn open_with_key(
             _database_path: &Path,
             _key: Option<uqa_storage::StorageEncryptionKey>,

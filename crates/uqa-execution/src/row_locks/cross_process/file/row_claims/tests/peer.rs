@@ -124,6 +124,23 @@ fn row_claim_peer() {
         let line = line.unwrap();
         let mut command = line.split_whitespace();
         let operation = command.next().unwrap();
+        match operation {
+            "backend" => {
+                let pid = command.next().unwrap().parse().unwrap();
+                coordinator.register_backend(PEER_SESSION, pid).unwrap();
+                respond("registered");
+                continue;
+            }
+            "blockers" => {
+                let pid = command.next().unwrap().parse().unwrap();
+                respond(format!(
+                    "{:?}",
+                    coordinator.blocking_backend_pids(pid).unwrap()
+                ));
+                continue;
+            }
+            _ => {}
+        }
         let mut number = || command.next().map(|word| word.parse::<u64>().unwrap());
         let strength = STRENGTHS[number().unwrap() as usize];
         let first = number().unwrap();
@@ -159,6 +176,34 @@ fn index(strength: LockStrength) -> usize {
         .iter()
         .position(|candidate| *candidate == strength)
         .unwrap()
+}
+
+#[test]
+fn cross_process_row_blockers_use_database_backend_pids_until_the_holder_exits() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("backend-locks.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    // Per-process session numbers can match even though the SQL sessions and their PIDs are distinct.
+    coordinator.register_backend(PEER_SESSION, 751).unwrap();
+    let mut peer = Peer::start(&path);
+    assert_eq!(peer.request("backend 752"), "registered");
+    assert_eq!(peer.request("claim 3 7"), "granted");
+    let requested = claims(7, LockStrength::ForUpdate);
+    let blocked = coordinator
+        .try_claim(PEER_SESSION, &requested)
+        .unwrap()
+        .unwrap_err();
+    coordinator.register_wait(PEER_SESSION, blocked);
+    assert_eq!(coordinator.blocking_backend_pids(751).unwrap(), [752]);
+    assert_eq!(peer.request("blockers 751"), "[752]");
+    assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
+    peer.terminate();
+    assert!(coordinator.blocking_backend_pids(751).unwrap().is_empty());
+    assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
+    coordinator.clear_wait(PEER_SESSION);
+    assert_eq!(coordinator.try_claim(PEER_SESSION, &requested), Ok(Ok(())));
+    coordinator.release(PEER_SESSION, &requested);
+    coordinator.unregister_backend(PEER_SESSION).unwrap();
 }
 
 #[test]

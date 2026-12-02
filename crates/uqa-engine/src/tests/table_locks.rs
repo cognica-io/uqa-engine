@@ -6,7 +6,8 @@
 
 //! Explicit SQL table locks across every persistent provider and session boundary.
 
-use super::relation_lock_support::{error, sessions, sql, wait_for_blocker, wait_for_relation};
+use super::relation_lock_support::{error, sessions, sql, wait_for_relation};
+use super::waits::blocked_by;
 use super::*;
 use std::{sync::mpsc, thread, time::Duration};
 
@@ -168,7 +169,9 @@ fn table_locks_wait_until_commit_rollback_and_savepoint_undo() {
                 let _ = send.send(result);
                 second
             });
-            let waited = wait_for_blocker(&first, waiter_pid, || worker.is_finished());
+            let waited = blocked_by(&first, waiter_pid, first.backend_process_id(), || {
+                worker.is_finished()
+            });
             sql(&first, finish);
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {

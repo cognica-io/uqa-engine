@@ -28,6 +28,14 @@ pub(in crate::row_locks::cross_process::file) struct Identities {
     slots: HashMap<u64, u64>,
 }
 
+impl Identities {
+    pub(in crate::row_locks::cross_process::file) fn connection(&self) -> &rusqlite::Connection {
+        self.connection
+            .as_ref()
+            .expect("attached relation registry")
+    }
+}
+
 pub(in crate::row_locks) struct RelationIdentityLease<'a> {
     coordinator: &'a FileLockCoordinator,
     relation: &'a [u8],
@@ -132,10 +140,7 @@ impl FileLockCoordinator {
     ) -> Result<u64, String> {
         self.open_relation_identities(state)?;
         let identities = &mut state.relation_identities;
-        let connection = identities
-            .connection
-            .as_ref()
-            .expect("identity registry opened");
+        let connection = identities.connection();
         let existing = connection
             .query_row(
                 "SELECT slot,generation FROM identities WHERE identity=?1",
@@ -275,7 +280,10 @@ impl FileLockCoordinator {
             Err(error) if super::lock_would_block(&error) => false,
             Err(error) => return Err(format!("attach relation identities: {error}")),
         };
-        let opened = self.open_relation_registry(first);
+        let opened = self.open_relation_registry(first).and_then(|connection| {
+            super::super::backends::attach(&connection, state.rows.attachment())?;
+            Ok(connection)
+        });
         let connection = match opened {
             Ok(connection) => connection,
             Err(error) => {

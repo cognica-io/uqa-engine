@@ -84,7 +84,9 @@ impl Engine {
             super::initial_random_state(),
             memory,
         ));
-        let session_id = row_locks.allocate_backend_session(session.backend_process_id());
+        let session_id = row_locks
+            .allocate_backend_session(session.backend_process_id())
+            .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::new(
             super::SQL_FUNCTION_DEPTH_LIMIT,
@@ -432,11 +434,15 @@ impl Engine {
                     "allocate database backend process identifier: {error}"
                 ))
             })?;
+        self.row_locks
+            .unregister_backend_session(self.session_id)
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        self.session_id = locks
+            .allocate_backend_session(process_id.unwrap_or_else(|| self.backend_process_id()))
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
         if let Some(process_id) = process_id {
             self.session.install_database_backend_process_id(process_id);
         }
-        self.row_locks.unregister_backend_session(self.session_id);
-        self.session_id = locks.allocate_backend_session(self.backend_process_id());
         self.statistics = crate::statistics::shared_statistics(&locks);
         self.row_locks = locks;
         self.notification_hub = notification_hub;
@@ -515,7 +521,9 @@ impl Engine {
             super::initial_random_state(),
             retention,
         ));
-        let session_id = row_locks.allocate_backend_session(session.backend_process_id());
+        let session_id = row_locks
+            .allocate_backend_session(session.backend_process_id())
+            .expect("new in-memory lock manager");
         let client_level = session.state.client_level();
         let runtime = super::QueryRuntime::with_cancellation(
             super::SQL_FUNCTION_DEPTH_LIMIT,

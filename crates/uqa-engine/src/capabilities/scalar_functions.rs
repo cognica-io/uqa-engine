@@ -21,7 +21,7 @@ impl ScalarSession for Engine {
         self.backend_process_id()
     }
     fn blocking_pids(&self, process_id: i32) -> Result<Vec<i32>, SQLError> {
-        Ok(self.row_locks.blocking_pids(process_id))
+        self.row_locks.blocking_pids(process_id)
     }
     fn notify(&self, channel: &str, payload: &str) -> Result<(), SQLError> {
         self.notify(channel, payload)

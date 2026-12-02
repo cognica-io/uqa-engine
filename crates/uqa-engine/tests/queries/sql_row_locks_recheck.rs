@@ -38,9 +38,12 @@ fn cross_process_lock_holder_child() {
     engine
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
-    std::fs::write(handshake.join("child-holds-lock"), b"1").unwrap();
+    publish_file_contents(
+        &handshake.join("child-holds-lock"),
+        engine.backend_process_id().to_string(),
+    );
     let release = handshake.join("release-child");
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + crate::waits::COMPLETION;
     while !release.exists() {
         assert!(Instant::now() < deadline, "parent never released the child");
         std::thread::sleep(Duration::from_millis(20));
@@ -117,7 +120,9 @@ fn separate_processes_coordinate_row_locks() {
         &database,
         directory.path(),
     );
-    wait_for_file(&directory.path().join("child-holds-lock"));
+    let child_pid = wait_for_file_contents(&directory.path().join("child-holds-lock"))
+        .parse::<i32>()
+        .unwrap();
 
     let engine = Engine::open(&database).unwrap();
     let error = engine
@@ -143,9 +148,9 @@ fn separate_processes_coordinate_row_locks() {
     );
 
     let (done_tx, done_rx) = mpsc::channel();
-    let waiter_database = database.clone();
+    let waiter = Engine::open(&database).unwrap();
+    let waiter_pid = waiter.backend_process_id();
     let waiting_thread = std::thread::spawn(move || {
-        let waiter = Engine::open(&waiter_database).unwrap();
         done_tx
             .send(waiter.sql(
                 "SELECT id, balance FROM accounts WHERE id = 1 FOR UPDATE",
@@ -153,7 +158,9 @@ fn separate_processes_coordinate_row_locks() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(300)).is_err());
+    let observed = crate::waits::blocked_by(&engine, waiter_pid, child_pid, || {
+        waiting_thread.is_finished()
+    });
     std::fs::write(directory.path().join("release-child"), b"1").unwrap();
     let result = done_rx
         .recv_timeout(Duration::from_secs(20))
@@ -163,6 +170,10 @@ fn separate_processes_coordinate_row_locks() {
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0].get("balance"), Some(&Value::Int(901)));
     assert!(child.wait().unwrap().success());
+    assert!(
+        observed,
+        "the waiting row lock did not report the child backend PID"
+    );
     assert!(database
         .with_file_name("cross-process.db.uqa-locks")
         .exists());

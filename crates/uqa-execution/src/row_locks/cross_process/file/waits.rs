@@ -309,7 +309,7 @@ impl FileLockCoordinator {
     }
 
     /// Local sessions holding a conflicting physical byte or relation mode.
-    fn local_holders_conflicting(&self, claim: ByteClaim, generation: u64) -> Vec<u64> {
+    pub(super) fn local_holders_conflicting(&self, claim: ByteClaim, generation: u64) -> Vec<u64> {
         let state = self.state.lock();
         if Self::local_relation_generation(&state, claim.offset) != generation {
             return Vec::new();
@@ -333,7 +333,7 @@ impl FileLockCoordinator {
         holders
     }
 
-    fn holder_sessions(&self, claim: ByteClaim, generation: u64) -> Vec<HolderSlot> {
+    pub(super) fn holder_sessions(&self, claim: ByteClaim, generation: u64) -> Vec<HolderSlot> {
         if row_claim_address(claim).is_some() {
             return self.foreign_row_holders(claim);
         }
@@ -354,7 +354,7 @@ impl FileLockCoordinator {
         holders
     }
 
-    fn wait_of(&self, pid: u32, session: u64) -> Option<(ByteClaim, u64)> {
+    pub(super) fn wait_of(&self, pid: u32, session: u64) -> Option<(ByteClaim, u64)> {
         for index in 0..WAIT_SLOT_COUNT {
             if let Some(slot) = self.read_slot(index) {
                 if slot.pid == pid
