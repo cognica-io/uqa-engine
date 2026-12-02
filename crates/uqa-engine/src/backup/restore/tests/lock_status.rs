@@ -28,6 +28,84 @@ fn can_read(db: &Engine, sql: &str) -> bool {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_catalog_grants_lock_the_rows_read_by_sql(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE ROLE reader; CREATE SCHEMA reports; CREATE TABLE reports.items(v int, w int);
+                GRANT USAGE ON SCHEMA reports TO reader; GRANT SELECT(v), UPDATE(w) ON reports.items TO reader", &[]).unwrap();
+        },
+        |db| {
+            db.sql("REVOKE USAGE ON SCHEMA reports FROM reader; REVOKE SELECT(v) ON reports.items FROM reader;
+                GRANT INSERT, SELECT(w) ON reports.items TO reader", &[]).unwrap();
+        },
+        |db| {
+            let privileges = db
+                .sql(
+                    "SELECT has_schema_privilege('reader','reports','USAGE') AS usage,
+                has_table_privilege('reader','reports.items','INSERT') AS insert_rows,
+                has_column_privilege('reader','reports.items','v','SELECT') AS read_v,
+                has_column_privilege('reader','reports.items','w','SELECT') AS read_w,
+                has_column_privilege('reader','reports.items','w','UPDATE') AS update_w",
+                    &[],
+                )
+                .unwrap();
+            let peer = match provider {
+                Provider::Memory => None,
+                _ => Some(db.new_session().unwrap()),
+            };
+            db.sql(
+                "BEGIN; GRANT USAGE ON SCHEMA reports TO reader;
+                GRANT UPDATE, SELECT(v) ON reports.items TO reader",
+                &[],
+            )
+            .unwrap();
+            let scans = [
+                "SELECT oid FROM pg_namespace WHERE nspname='reports'",
+                "SELECT oid FROM pg_class WHERE oid='reports.items'::regclass",
+                "SELECT attnum FROM pg_attribute WHERE attrelid='reports.items'::regclass AND attname='v'",
+            ];
+            for scan in scans {
+                if let Some(peer) = &peer {
+                    assert!(peer
+                        .sql(&format!("{scan} FOR UPDATE SKIP LOCKED"), &[])
+                        .unwrap()
+                        .rows
+                        .is_empty());
+                }
+                assert_eq!(
+                    db.sql(&format!("{scan} FOR UPDATE NOWAIT"), &[])
+                        .unwrap()
+                        .rows
+                        .len(),
+                    1
+                );
+            }
+            db.sql("ROLLBACK", &[]).unwrap();
+            for scan in scans {
+                assert_eq!(
+                    peer.as_ref()
+                        .unwrap_or(db)
+                        .sql(&format!("{scan} FOR UPDATE NOWAIT"), &[])
+                        .unwrap()
+                        .rows
+                        .len(),
+                    1
+                );
+            }
+            ["usage", "insert_rows", "read_v", "read_w", "update_w"]
+                .map(|field| privileges.rows[0][field].clone())
+        },
+    );
+    assert_eq!(initial, [true, false, true, false, true].map(Value::Bool));
+    assert_eq!(changed, [false, true, false, true, true].map(Value::Bool));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn lock_and_wait_event_privileges_survive_full_and_incremental_restore(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
