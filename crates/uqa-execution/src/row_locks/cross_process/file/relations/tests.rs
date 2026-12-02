@@ -85,6 +85,45 @@ fn all_eight_relation_modes_match_postgresql_across_processes() {
 }
 
 #[test]
+fn idle_relation_holders_are_visible_before_they_wait_and_disappear_on_exit() {
+    use RelationLockMode::{AccessExclusive, AccessShare, RowShare};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("idle.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    let cancel = uqa_core::CancellationToken::new();
+    let pinned = coordinator.pin_relation(RELATION, &cancel).unwrap();
+    let mut peer = peer::Peer::start(&path);
+    let first_session = PEER_SESSION;
+    let second_session = PEER_SESSION + 1;
+    for (session, mode) in [(first_session, AccessShare), (second_session, RowShare)] {
+        assert_eq!(
+            peer.request(&format!("try {} {session}", mode as u8)),
+            "granted"
+        );
+    }
+    let wanted = relation_wait_claim(pinned.slot(), AccessExclusive);
+    let holders = || {
+        let mut sessions: Vec<_> = coordinator
+            .holder_sessions(wanted, pinned.generation())
+            .unwrap()
+            .into_iter()
+            .map(|holder| holder.session)
+            .collect();
+        sessions.sort_unstable();
+        sessions
+    };
+    assert_eq!(holders(), [first_session, second_session]);
+    assert_eq!(
+        peer.request(&format!("release {} {first_session}", AccessShare as u8)),
+        "released"
+    );
+    assert_eq!(holders(), [second_session]);
+    peer.terminate();
+    assert!(holders().is_empty());
+}
+
+#[test]
 fn mixed_self_acquisitions_and_failed_upgrades_preserve_foreign_conflicts() {
     use RelationLockMode::{RowExclusive, Share};
     let directory = tempfile::tempdir().unwrap();
@@ -154,11 +193,17 @@ fn relation_upgrade_deadlock_follows_the_actual_conflicting_mode_across_processe
         panic!("competing ROW EXCLUSIVE must block SHARE");
     };
     let wanted = relation_wait_claim(coordinator.relation_slot(RELATION), Share);
-    assert!(!coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(!coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(peer.request(&format!("wait {}", Share as u8)), "waiting");
-    assert!(coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(peer.request("clear"), "cleared");
-    assert!(!coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(!coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(
         peer.request(&format!("release {}", RowExclusive as u8)),
         "released"
@@ -183,14 +228,20 @@ fn a_second_conflicting_mode_can_close_a_foreign_cycle_while_the_first_holder_is
         "granted"
     );
     let wanted = relation_wait_claim(coordinator.relation_slot(RELATION), Share);
-    assert!(!coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(!coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(
         peer.request(&format!("wait {} 203", Exclusive as u8)),
         "waiting"
     );
-    assert!(coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(peer.request("clear 0 203"), "cleared");
-    assert!(!coordinator.wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None));
+    assert!(!coordinator
+        .wait_cycle_reaches_session(PARENT_SESSION, wanted, &|_| None)
+        .unwrap());
     assert_eq!(
         peer.request(&format!("release {} 203", ShareUpdateExclusive as u8)),
         "released"

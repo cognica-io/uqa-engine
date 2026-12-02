@@ -6,13 +6,25 @@
 
 //! Exact claim identities. Hashes choose probe positions, never equality.
 
+use super::RelationLockMode;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(in crate::row_locks) enum RowIdentity {
-    Relation { generation: u64, doc_id: u64 },
-    Key { digest: [u8; 32], doc_id: u64 },
+pub(in crate::row_locks) enum ClaimIdentity {
+    Relation {
+        generation: u64,
+        doc_id: u64,
+    },
+    Key {
+        digest: [u8; 32],
+        doc_id: u64,
+    },
+    RelationMode {
+        generation: u64,
+        mode: RelationLockMode,
+    },
 }
 
-impl RowIdentity {
+impl ClaimIdentity {
     pub(in crate::row_locks) fn encode(self) -> [u8; 48] {
         let mut bytes = [0; 48];
         match self {
@@ -25,6 +37,11 @@ impl RowIdentity {
                 bytes[0] = 2;
                 bytes[8..40].copy_from_slice(&digest);
                 bytes[40..48].copy_from_slice(&doc_id.to_be_bytes());
+            }
+            Self::RelationMode { generation, mode } => {
+                bytes[0] = 3;
+                bytes[8..16].copy_from_slice(&generation.to_be_bytes());
+                bytes[16] = mode as u8;
             }
         }
         bytes
@@ -44,6 +61,11 @@ impl RowIdentity {
                 digest: bytes.get(8..40)?.try_into().ok()?,
                 doc_id,
             }),
+            3 if bytes.get(17..48)? == [0; 31] => {
+                let generation = u64::from_be_bytes(bytes.get(8..16)?.try_into().ok()?);
+                let mode = *RelationLockMode::ALL.get(usize::from(bytes[16]))?;
+                (generation != 0).then_some(Self::RelationMode { generation, mode })
+            }
             _ => None,
         }
     }

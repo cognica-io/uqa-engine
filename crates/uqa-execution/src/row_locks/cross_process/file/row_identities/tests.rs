@@ -94,20 +94,20 @@ fn key_reservations_preserve_every_byte_without_per_key_registry_entries() {
 #[test]
 fn exact_row_identity_codec_keeps_namespaces_and_full_document_width() {
     for identity in [
-        RowIdentity::Relation {
+        ClaimIdentity::Relation {
             generation: i64::MAX as u64,
             doc_id: u64::MAX,
         },
-        RowIdentity::Key {
+        ClaimIdentity::Key {
             digest: [0xff; 32],
             doc_id: u64::MAX,
         },
     ] {
-        assert_eq!(RowIdentity::decode(&identity.encode()), Some(identity));
+        assert_eq!(ClaimIdentity::decode(&identity.encode()), Some(identity));
         let mut invalid = identity.encode();
         invalid[0] = 3;
-        assert_eq!(RowIdentity::decode(&invalid), None);
+        assert_eq!(ClaimIdentity::decode(&invalid), None);
     }
-    assert_eq!(RowIdentity::decode(&[0; 48]), None);
-    assert_eq!(RowIdentity::decode(&[]), None);
+    assert_eq!(ClaimIdentity::decode(&[0; 48]), None);
+    assert_eq!(ClaimIdentity::decode(&[]), None);
 }

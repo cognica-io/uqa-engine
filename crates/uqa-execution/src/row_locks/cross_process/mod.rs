@@ -17,7 +17,7 @@
 //! - `FOR NO KEY UPDATE`: exclusive claim of the row byte.
 //! - `FOR UPDATE`: exclusive claims of both bytes.
 //!
-//! The claim table names the exact session holding each row byte, and fixed slot tables at the start of the lock sidecar record the session holding each relation byte and the byte each session waits for. A waiter can therefore walk the cross-process wait-for graph and report `40P01` only when it reaches its own `(pid, session)`, mirroring `PostgreSQL`'s deadlock detector.
+//! The shared claim table identifies each session holding a row byte or a granted relation mode. Wait records name the requested claim, so a waiter can follow conflicting sessions across processes and detect a cycle back to itself.
 
 use uqa_sql::ast::LockStrength;
 
@@ -25,8 +25,8 @@ use uqa_sql::ast::LockStrength;
     not(any(windows, all(unix, not(target_os = "emscripten")))),
     allow(dead_code)
 )]
-mod row_identity;
-pub(super) use row_identity::RowIdentity;
+mod claim_identity;
+pub(super) use claim_identity::ClaimIdentity;
 
 use super::{PhysicalRowChangeTarget, RelationLockMode, RowChangeTarget};
 
@@ -100,7 +100,7 @@ const fn row_span_for_offset_width(bytes: usize) -> u64 {
 pub(super) struct ByteClaim {
     pub offset: u64,
     pub write: bool,
-    pub row: Option<RowIdentity>,
+    pub row: Option<ClaimIdentity>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +145,7 @@ pub(super) enum RowByte {
     not(any(windows, all(unix, not(target_os = "emscripten")))),
     allow(dead_code)
 )]
-pub(super) fn row_claim_address(claim: ByteClaim) -> Option<(RowIdentity, RowByte)> {
+pub(super) fn row_claim_address(claim: ByteClaim) -> Option<(ClaimIdentity, RowByte)> {
     claim.row.map(|identity| {
         (
             identity,
@@ -158,7 +158,7 @@ pub(super) fn row_claim_address(claim: ByteClaim) -> Option<(RowIdentity, RowByt
     })
 }
 
-pub(super) fn row_claim(identity: RowIdentity, byte: RowByte, write: bool) -> ByteClaim {
+pub(super) fn row_claim(identity: ClaimIdentity, byte: RowByte, write: bool) -> ByteClaim {
     ByteClaim {
         offset: ROW_CLAIM | u64::from(byte == RowByte::Row),
         write,
@@ -166,7 +166,7 @@ pub(super) fn row_claim(identity: RowIdentity, byte: RowByte, write: bool) -> By
     }
 }
 
-pub(super) fn row_byte_claims(identity: RowIdentity, strength: LockStrength) -> Vec<ByteClaim> {
+pub(super) fn row_byte_claims(identity: ClaimIdentity, strength: LockStrength) -> Vec<ByteClaim> {
     match strength {
         LockStrength::ForKeyShare => vec![row_claim(identity, RowByte::Key, false)],
         LockStrength::ForShare => vec![row_claim(identity, RowByte::Row, false)],
@@ -191,6 +191,13 @@ pub(super) fn relation_mode_claim(relation: u64, mode: RelationLockMode, write: 
         write,
         row: None,
     }
+}
+
+/// Identify a granted relation mode by its native record-lock address.
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+fn held_relation_mode(offset: u64) -> Option<RelationLockMode> {
+    let index = offset.checked_sub(RELATION_MODE_BASE)?;
+    (index < 8 * RELATION_SPAN).then(|| RelationLockMode::ALL[(index % 8) as usize])
 }
 
 /// A wait descriptor names the complete requested mode, including every conflicting holder. This address is metadata only and is never claimed as a native lock byte.
@@ -281,7 +288,7 @@ mod fallback {
     use super::super::sequence_positions::{
         RecordedSequencePosition, SequencePosition, SequencePositionKey, SequenceSlot,
     };
-    use super::{ByteClaim, RelationClaimWait, RelationLockMode, RowIdentity};
+    use super::{ByteClaim, ClaimIdentity, RelationClaimWait, RelationLockMode};
 
     /// Sandboxed targets without native processes retain process-local lock semantics instead of rejecting every persistent mutation.
     pub(in crate::row_locks) struct FileLockCoordinator {}
@@ -296,8 +303,8 @@ mod fallback {
 
     pub(in crate::row_locks) struct RowIdentityLease;
     impl RowIdentityLease {
-        pub(in crate::row_locks) fn identity(&self) -> RowIdentity {
-            RowIdentity::Relation {
+        pub(in crate::row_locks) fn identity(&self) -> ClaimIdentity {
+            ClaimIdentity::Relation {
                 generation: 1,
                 doc_id: 0,
             }
@@ -345,7 +352,7 @@ mod fallback {
             &self,
             _relation: &[u8],
             _doc_id: u64,
-        ) -> Option<RowIdentity> {
+        ) -> Option<ClaimIdentity> {
             None
         }
         pub(in crate::row_locks) fn release_row_identity(&self, _relation: &[u8]) {}
@@ -463,8 +470,8 @@ mod fallback {
             _session: u64,
             _wanted: ByteClaim,
             _local_wait: &dyn Fn(u64) -> Option<ByteClaim>,
-        ) -> bool {
-            false
+        ) -> Result<bool, String> {
+            Ok(false)
         }
 
         pub(in crate::row_locks) fn publish_changes(

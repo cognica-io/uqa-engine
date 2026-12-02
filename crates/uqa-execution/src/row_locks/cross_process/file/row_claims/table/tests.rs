@@ -25,8 +25,8 @@ fn open(directory: &tempfile::TempDir) -> (File, Header) {
     (file, header)
 }
 
-fn row(identity: u64) -> super::super::RowIdentity {
-    super::super::RowIdentity::Relation {
+fn row(identity: u64) -> super::super::ClaimIdentity {
+    super::super::ClaimIdentity::Relation {
         generation: 1,
         doc_id: identity,
     }
@@ -95,6 +95,20 @@ fn an_entry_and_a_header_survive_their_encoding() {
         row: Mode::Shared,
     });
     assert_eq!(Slot::decode(&stored.encode()).unwrap(), stored);
+    for mode in crate::row_locks::RelationLockMode::ALL {
+        let identity = super::super::ClaimIdentity::RelationMode {
+            generation: u64::MAX,
+            mode,
+        };
+        let encoded = identity.encode();
+        assert_eq!(
+            super::super::ClaimIdentity::decode(&encoded),
+            Some(identity)
+        );
+        let mut unknown = encoded;
+        unknown[16] = 8;
+        assert!(super::super::ClaimIdentity::decode(&unknown).is_none());
+    }
     assert_eq!(
         Slot::decode(&Slot::Tombstone.encode()).unwrap(),
         Slot::Tombstone
@@ -121,7 +135,7 @@ fn an_entry_and_a_header_survive_their_encoding() {
     };
     assert_eq!(Header::decode(&header.encode()).unwrap(), header);
     let mut unknown = header.encode();
-    unknown[7] = 3;
+    unknown[4..8].copy_from_slice(&(HEADER_VERSION + 1).to_be_bytes());
     assert!(Header::decode(&unknown).is_err());
 }
 

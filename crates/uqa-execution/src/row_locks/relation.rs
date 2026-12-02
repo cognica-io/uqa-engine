@@ -14,7 +14,7 @@ use super::{
     WaitResolution, WAIT_SLICE,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum RelationLockMode {
     AccessShare,
@@ -28,7 +28,6 @@ pub enum RelationLockMode {
 }
 
 impl RelationLockMode {
-    #[cfg(any(test, windows, all(unix, not(target_os = "emscripten"))))]
     pub(super) const ALL: [Self; 8] = [
         Self::AccessShare,
         Self::RowShare,

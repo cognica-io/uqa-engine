@@ -26,20 +26,23 @@ fn rejects_peer(path: &std::path::Path, expected: &str) {
 
 #[test]
 fn incompatible_live_claim_table_rejects_open_without_resetting_the_table() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("protocol.db");
-    let coordinator = FileLockCoordinator::open(&path).unwrap();
-    // The predecessor's process records and liveness bytes have the same layout.
-    // Its live owner excludes a table reset even though entries have changed.
-    super::super::super::write_all_at(&coordinator.claim_file, &1_u32.to_be_bytes(), 4).unwrap();
-    rejects_peer(&path, "invalid row claim table header");
-    let mut version = [0; 4];
-    super::super::super::read_exact_at(&coordinator.claim_file, &mut version, 4).unwrap();
-    assert_eq!(version, 1_u32.to_be_bytes());
-    drop(coordinator);
-    let reopened = FileLockCoordinator::open(&path).unwrap();
-    super::super::super::read_exact_at(&reopened.claim_file, &mut version, 4).unwrap();
-    assert_eq!(version, 2_u32.to_be_bytes());
+    for legacy in [1_u32, 2] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("protocol.db");
+        let coordinator = FileLockCoordinator::open(&path).unwrap();
+        // The predecessor's process records and liveness bytes have the same layout.
+        // Its live owner excludes a table reset even though entries have changed.
+        super::super::super::write_all_at(&coordinator.claim_file, &legacy.to_be_bytes(), 4)
+            .unwrap();
+        rejects_peer(&path, "invalid row claim table header");
+        let mut version = [0; 4];
+        super::super::super::read_exact_at(&coordinator.claim_file, &mut version, 4).unwrap();
+        assert_eq!(version, legacy.to_be_bytes());
+        drop(coordinator);
+        let reopened = FileLockCoordinator::open(&path).unwrap();
+        super::super::super::read_exact_at(&reopened.claim_file, &mut version, 4).unwrap();
+        assert_eq!(version, 3_u32.to_be_bytes());
+    }
 }
 
 #[test]

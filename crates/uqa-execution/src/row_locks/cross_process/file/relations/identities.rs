@@ -6,7 +6,7 @@
 
 //! Exact relation identities leased across holders and waiters. The native pin prevents slot reuse until the last process using that identity releases it.
 
-use super::super::super::{relation_byte_claims, RelationLockMode, RELATION_BASE, RELATION_SPAN};
+use super::super::super::{RelationLockMode, RELATION_BASE, RELATION_SPAN};
 use super::super::{CoordinatorState, FileLockCoordinator};
 use super::{Admission, RELATION_ADMISSION_BYTE};
 use rusqlite::OptionalExtension;
@@ -29,6 +29,10 @@ pub(in crate::row_locks::cross_process::file) struct Identities {
 }
 
 impl Identities {
+    pub(super) fn pinned_generation(&self, slot: u64) -> u64 {
+        self.slots[&slot]
+    }
+
     pub(in crate::row_locks::cross_process::file) fn connection(&self) -> &rusqlite::Connection {
         self.connection
             .as_ref()
@@ -100,7 +104,11 @@ impl FileLockCoordinator {
                     coordinator: self,
                     relation,
                     slot,
-                    generation: self.state.lock().relation_identities.slots[&slot],
+                    generation: self
+                        .state
+                        .lock()
+                        .relation_identities
+                        .pinned_generation(slot),
                     retained: false,
                 });
             }
@@ -240,9 +248,8 @@ impl FileLockCoordinator {
     ) {
         let mut state = self.state.lock();
         if let Some(pin) = state.relation_identities.pins.get(relation) {
-            for claim in relation_byte_claims(pin.slot, mode) {
-                self.release_one(&mut state, session, claim);
-            }
+            let slot = pin.slot;
+            self.release_slot_claim(&mut state, session, slot, mode);
             self.unpin_relation(&mut state, relation);
         }
     }
@@ -251,22 +258,22 @@ impl FileLockCoordinator {
         &self,
         relation: &[u8],
         doc_id: u64,
-    ) -> Option<super::super::super::RowIdentity> {
-        use super::super::super::RowIdentity;
-        if let Some(identity) = RowIdentity::key(relation, doc_id) {
+    ) -> Option<super::super::super::ClaimIdentity> {
+        use super::super::super::ClaimIdentity;
+        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
             return Some(identity);
         }
         let state = self.state.lock();
         let identities = &state.relation_identities;
         let slot = identities.pins.get(relation)?.slot;
-        Some(RowIdentity::Relation {
+        Some(ClaimIdentity::Relation {
             generation: *identities.slots.get(&slot)?,
             doc_id,
         })
     }
 
     pub(in crate::row_locks) fn release_row_identity(&self, relation: &[u8]) {
-        if super::super::super::RowIdentity::key(relation, 0).is_none() {
+        if super::super::super::ClaimIdentity::key(relation, 0).is_none() {
             self.unpin_relation(&mut self.state.lock(), relation);
         }
     }

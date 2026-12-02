@@ -147,6 +147,33 @@ fn separate_processes_coordinate_row_locks() {
         vec![Value::Int(2)]
     );
 
+    let relation_waiter = engine.new_session().unwrap();
+    relation_waiter.sql("BEGIN", &[]).unwrap();
+    let relation_pid = relation_waiter.backend_process_id();
+    let cancellation = relation_waiter.cancellation_token();
+    let relation_thread = std::thread::spawn(move || {
+        let result = relation_waiter.sql("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE", &[]);
+        (relation_waiter, result)
+    });
+    let relation_observed = crate::waits::blocked_by(&engine, relation_pid, child_pid, || {
+        relation_thread.is_finished()
+    });
+    cancellation.cancel();
+    let (relation_waiter, cancelled) = relation_thread.join().unwrap();
+    assert!(relation_observed, "the idle child held a relation lock");
+    assert_eq!(sqlstate(&cancelled.unwrap_err()), "57014");
+    let cleared = engine
+        .sql(
+            "SELECT cardinality(pg_catalog.pg_blocking_pids($1::integer)) AS blockers",
+            &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
+                relation_pid,
+            )))],
+        )
+        .unwrap();
+    assert_eq!(cleared.rows[0]["blockers"], Value::Int(0));
+    relation_waiter.reset_cancellation();
+    relation_waiter.sql("ROLLBACK", &[]).unwrap();
+
     let (done_tx, done_rx) = mpsc::channel();
     let waiter = Engine::open(&database).unwrap();
     let waiter_pid = waiter.backend_process_id();

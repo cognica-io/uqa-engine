@@ -12,11 +12,11 @@ use crate::row_locks::RelationLockMode;
 
 #[test]
 fn row_waits_with_identical_descriptors_follow_only_the_exact_identity() {
-    use crate::row_locks::cross_process::{row_claim, RowByte, RowIdentity};
+    use crate::row_locks::cross_process::{row_claim, ClaimIdentity, RowByte};
     let directory = tempfile::tempdir().unwrap();
     let coordinator = FileLockCoordinator::open(&directory.path().join("row_waits.db")).unwrap();
     let first = row_claim(
-        RowIdentity::Relation {
+        ClaimIdentity::Relation {
             generation: 1,
             doc_id: 1,
         },
@@ -24,7 +24,7 @@ fn row_waits_with_identical_descriptors_follow_only_the_exact_identity() {
         true,
     );
     let second = row_claim(
-        RowIdentity::Relation {
+        ClaimIdentity::Relation {
             generation: 1,
             doc_id: 2,
         },
@@ -37,12 +37,16 @@ fn row_waits_with_identical_descriptors_follow_only_the_exact_identity() {
     coordinator.try_claim(2, &[second]).unwrap().unwrap();
     coordinator.register_wait(2, first);
     assert_eq!(coordinator.wait_of(std::process::id(), 2), Some((first, 0)));
-    assert!(!coordinator.wait_cycle_reaches_session(1, second, &|_| None));
+    assert!(!coordinator
+        .wait_cycle_reaches_session(1, second, &|_| None)
+        .unwrap());
     assert!(coordinator
-        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first)));
+        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first))
+        .unwrap());
     coordinator.release(1, &[first]);
     assert!(!coordinator
-        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first)));
+        .wait_cycle_reaches_session(1, second, &|session| (session == 2).then_some(first))
+        .unwrap());
     coordinator.clear_wait(2);
     coordinator.release(2, &[second]);
 }
@@ -109,7 +113,18 @@ fn reused_identity_slots_exclude_stale_holders_and_waiters_even_with_a_live_pid(
         write: false,
         generation,
     };
-    coordinator.write_holder_slot(0, Some(&holder));
+    let owner = crate::row_locks::cross_process::row_claim(
+        crate::row_locks::cross_process::ClaimIdentity::RelationMode {
+            generation,
+            mode: RelationLockMode::AccessExclusive,
+        },
+        crate::row_locks::cross_process::RowByte::Row,
+        false,
+    );
+    coordinator
+        .try_claim(holder.session, &[owner])
+        .unwrap()
+        .unwrap();
     coordinator.write_slot(
         0,
         Some(&WaitSlot {
@@ -121,7 +136,13 @@ fn reused_identity_slots_exclude_stale_holders_and_waiters_even_with_a_live_pid(
             generation,
         }),
     );
-    assert_eq!(coordinator.holder_sessions(wait, generation).len(), 1);
+    assert_eq!(
+        coordinator
+            .mapped_holders(wait_blocking_claims(wait), generation)
+            .unwrap()
+            .len(),
+        1
+    );
     assert_eq!(
         coordinator.wait_of(holder.pid, holder.session),
         Some((wait, generation))
@@ -136,7 +157,10 @@ fn reused_identity_slots_exclude_stale_holders_and_waiters_even_with_a_live_pid(
         .current_relation_generation(wait.offset)
         .unwrap();
     assert_ne!(current, generation);
-    assert!(coordinator.holder_sessions(wait, current).is_empty());
+    assert!(coordinator
+        .mapped_holders(wait_blocking_claims(wait), current)
+        .unwrap()
+        .is_empty());
     assert!(coordinator.wait_of(holder.pid, holder.session).is_none());
     coordinator
         .try_slot_claim(41, second.slot(), RelationLockMode::AccessExclusive)

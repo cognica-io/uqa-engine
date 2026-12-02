@@ -297,7 +297,7 @@ fn the_tuple_lock_matrix_holds_between_processes() {
             if let Err(blocked) = result {
                 // The reported claim is one the request made, and the peer's session holds it.
                 assert!(claims(1, wanted).contains(&blocked), "{held:?} {wanted:?}");
-                let holders = coordinator.foreign_row_holders(blocked);
+                let holders = coordinator.holder_sessions(blocked, 0).unwrap();
                 assert_eq!(holders.len(), 1);
                 assert_eq!(holders[0].session, PEER_SESSION);
                 assert_eq!(holders[0].pid, peer.child.id());
@@ -374,7 +374,10 @@ fn the_claims_of_a_killed_process_are_discarded() {
         .unwrap()
         .is_err());
     peer.terminate();
-    assert!(coordinator.foreign_row_holders(update[0]).is_empty());
+    assert!(coordinator
+        .holder_sessions(update[0], 0)
+        .unwrap()
+        .is_empty());
     assert_eq!(coordinator.try_claim(PARENT_SESSION, &update), Ok(Ok(())));
     // Only the dead claim that blocked was removed; the others block nothing and stay until the table is rebuilt.
     let entries = stored(&coordinator).1;

@@ -140,7 +140,7 @@ impl FileLockCoordinator {
             .map(|session| (native_pid, session))
             .collect();
         holders.extend(
-            self.holder_sessions(claim, generation)
+            self.holder_sessions(claim, generation)?
                 .into_iter()
                 .map(|h| (h.pid, h.session)),
         );

@@ -183,7 +183,10 @@ impl<'a> CrossWaitGuard<'a> {
         state.advertised_waits.insert(self.session_id, claim);
         self.registered.set(true);
         let local_wait = |session: u64| state.advertised_waits.get(&session).copied();
-        if coordinator.wait_cycle_reaches_session(self.session_id, claim, &local_wait) {
+        if coordinator
+            .wait_cycle_reaches_session(self.session_id, claim, &local_wait)
+            .map_err(SQLError::Internal)?
+        {
             return Err(deadlock_detected());
         }
         Ok(())

@@ -15,7 +15,7 @@ use std::sync::atomic::{fence, Ordering};
 
 use uqa_storage::native_file::{lock_byte, try_lock_byte, unlock_byte};
 
-use super::super::{row_claim, row_claim_address, RowByte, RowIdentity, PROCESS_LIVENESS_BASE};
+use super::super::{row_claim, row_claim_address, ClaimIdentity, RowByte, PROCESS_LIVENESS_BASE};
 use super::waits::HolderSlot;
 use super::{lock_would_block, ByteClaim, CoordinatorState, FileLockCoordinator};
 
@@ -91,7 +91,7 @@ struct SessionClaim {
 
 /// One session's claims of one row before and after a claim or release.
 struct Change {
-    identity: RowIdentity,
+    identity: ClaimIdentity,
     before: Counts,
     after: Counts,
 }
@@ -116,7 +116,7 @@ struct Placement {
 #[derive(Default)]
 pub(super) struct RowClaims {
     owner: Option<Owner>,
-    identities: HashMap<RowIdentity, Vec<SessionClaim>>,
+    identities: HashMap<ClaimIdentity, Vec<SessionClaim>>,
     /// Entries of this process in the claim table.
     entries: u64,
     /// Owners found dead. An owner is never named twice, so a dead owner stays dead.
@@ -129,7 +129,7 @@ impl RowClaims {
         (owner.slot, owner.generation)
     }
 
-    fn counts(&self, session: u64, identity: RowIdentity) -> Counts {
+    fn counts(&self, session: u64, identity: ClaimIdentity) -> Counts {
         self.identities
             .get(&identity)
             .and_then(|claims| claims.iter().find(|claim| claim.session == session))
@@ -137,7 +137,7 @@ impl RowClaims {
             .unwrap_or_default()
     }
 
-    fn set_counts(&mut self, session: u64, identity: RowIdentity, counts: Counts) {
+    fn set_counts(&mut self, session: u64, identity: ClaimIdentity, counts: Counts) {
         if counts == Counts::default() {
             if let Some(claims) = self.identities.get_mut(&identity) {
                 claims.retain(|claim| claim.session != session);
@@ -671,44 +671,55 @@ impl FileLockCoordinator {
         Ok(())
     }
 
-    /// Sessions of other live processes whose claims block `claim`.
-    pub(super) fn foreign_row_holders(&self, claim: ByteClaim) -> Vec<HolderSlot> {
-        let Some((identity, byte)) = row_claim_address(claim) else {
-            return Vec::new();
-        };
-        let wanted = if claim.write {
-            Mode::Exclusive
-        } else {
-            Mode::Shared
-        };
+    /// Resolve every requested mode against its exact identity under one shared-table lock.
+    pub(super) fn mapped_holders(
+        &self,
+        claims: impl Iterator<Item = ByteClaim>,
+        generation: u64,
+    ) -> Result<Vec<HolderSlot>, String> {
         let mut state = self.state.lock();
         let rows = &mut state.rows;
-        let Ok(lock) = self.lock_row_claim_table(rows) else {
-            return Vec::new();
-        };
-        let own = rows.owner.expect("attached to the row claim table");
+        let lock = self.lock_row_claim_table(rows)?;
         let mut holders = Vec::new();
-        let _ = lock.table().probe(identity, &mut |_, slot| {
-            let Slot::Live(entry) = slot else {
-                return Ok(());
+        for claim in claims {
+            let (identity, byte) = if let Some(row) = row_claim_address(claim) {
+                row
+            } else {
+                let mode = super::super::held_relation_mode(claim.offset)
+                    .expect("relation mode in its conflict set");
+                (
+                    ClaimIdentity::RelationMode { generation, mode },
+                    RowByte::Row,
+                )
             };
-            if entry.identity != identity
-                || entry.owner == own
-                || !modes_conflict(wanted, entry_mode(&entry, byte))
-                || !self.row_claim_owner_alive(rows, entry.owner)?
-            {
-                return Ok(());
-            }
-            let (_, pid) = table::read_process(&self.claim_file, entry.owner.slot)?;
-            holders.push(HolderSlot {
-                generation: 0,
-                pid,
-                session: entry.session,
-                offset: claim.offset,
-                write: entry_mode(&entry, byte) == Mode::Exclusive,
-            });
-            Ok(())
-        });
-        holders
+            let wanted = if claim.write {
+                Mode::Exclusive
+            } else {
+                Mode::Shared
+            };
+            lock.table()
+                .probe(identity, &mut |_, slot| {
+                    let Slot::Live(entry) = slot else {
+                        return Ok(());
+                    };
+                    if entry.identity != identity
+                        || !modes_conflict(wanted, entry_mode(&entry, byte))
+                        || !self.row_claim_owner_alive(rows, entry.owner)?
+                    {
+                        return Ok(());
+                    }
+                    let (_, pid) = table::read_process(&self.claim_file, entry.owner.slot)?;
+                    holders.push(HolderSlot {
+                        generation,
+                        pid,
+                        session: entry.session,
+                        offset: claim.offset,
+                        write: entry_mode(&entry, byte) == Mode::Exclusive,
+                    });
+                    Ok(())
+                })
+                .map_err(|error| table_error("read holders from", &error))?;
+        }
+        Ok(holders)
     }
 }

@@ -266,10 +266,10 @@ impl FileLockCoordinator {
         session: u64,
         wanted: ByteClaim,
         local_wait: &dyn Fn(u64) -> Option<ByteClaim>,
-    ) -> bool {
+    ) -> Result<bool, String> {
         let own_pid = std::process::id();
         let Some(generation) = self.current_relation_generation(wanted.offset) else {
-            return false;
+            return Ok(false);
         };
         let mut pending = vec![(own_pid, session, wanted, generation)];
         let mut seen_sessions = std::collections::HashSet::new();
@@ -286,7 +286,7 @@ impl FileLockCoordinator {
                     continue;
                 }
                 if holder == session {
-                    return true;
+                    return Ok(true);
                 }
                 if let Some(next) = local_wait(holder) {
                     if let Some(generation) = self.current_relation_generation(next.offset) {
@@ -294,10 +294,8 @@ impl FileLockCoordinator {
                     }
                 }
             }
-            for holder in self.holder_sessions(current, generation) {
-                if holder.pid == own_pid
-                    || (holder.pid == requester_pid && holder.session == requester)
-                {
+            for holder in self.holder_sessions(current, generation)? {
+                if holder.pid == requester_pid && holder.session == requester {
                     continue;
                 }
                 if let Some((wait, generation)) = self.wait_of(holder.pid, holder.session) {
@@ -305,7 +303,7 @@ impl FileLockCoordinator {
                 }
             }
         }
-        false
+        Ok(false)
     }
 
     /// Local sessions holding a conflicting physical byte or relation mode.
@@ -333,9 +331,17 @@ impl FileLockCoordinator {
         holders
     }
 
-    pub(super) fn holder_sessions(&self, claim: ByteClaim, generation: u64) -> Vec<HolderSlot> {
-        if row_claim_address(claim).is_some() {
-            return self.foreign_row_holders(claim);
+    pub(super) fn holder_sessions(
+        &self,
+        claim: ByteClaim,
+        generation: u64,
+    ) -> Result<Vec<HolderSlot>, String> {
+        if row_claim_address(claim).is_some()
+            || super::super::relation_slot_of_claim(claim.offset).is_some()
+        {
+            let mut holders = self.mapped_holders(wait_blocking_claims(claim), generation)?;
+            holders.retain(|holder| holder.pid != std::process::id());
+            return Ok(holders);
         }
         let mut holders = Vec::new();
         let blocking = wait_blocking_claims(claim);
@@ -345,13 +351,14 @@ impl FileLockCoordinator {
                     .clone()
                     .any(|claim| holder.offset == claim.offset && (holder.write || claim.write))
                     && generation == holder.generation
+                    && holder.pid != std::process::id()
                     && process_alive(holder.pid)
                 {
                     holders.push(holder);
                 }
             }
         }
-        holders
+        Ok(holders)
     }
 
     pub(super) fn wait_of(&self, pid: u32, session: u64) -> Option<(ByteClaim, u64)> {
@@ -377,7 +384,7 @@ impl FileLockCoordinator {
 }
 
 struct WaitSlot {
-    row: Option<super::super::RowIdentity>,
+    row: Option<super::super::ClaimIdentity>,
     pid: u32,
     session: u64,
     offset: u64,
@@ -454,7 +461,7 @@ impl WaitSlot {
             return None;
         }
         let row = if bytes[8] & 0x80 != 0 {
-            Some(super::super::RowIdentity::decode(&bytes[32..80])?)
+            Some(super::super::ClaimIdentity::decode(&bytes[32..80])?)
         } else {
             None
         };
