@@ -13,6 +13,7 @@ use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS, EXTENSION_CLASS,
     FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS,
     RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+    USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
@@ -48,17 +49,7 @@ pub(super) fn describe(
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
             .map(|name| format!("schema {name}")),
-        uqa_sql::catalog::dependencies::USER_MAPPING_CLASS => objects
-            .user_mappings
-            .get(&object.object_id)
-            .and_then(|(key, _)| {
-                let role = match key.role {
-                    None => "public",
-                    Some(role) => objects.role_name(u32::try_from(role.oid).ok()?)?,
-                };
-                let server = objects.foreign_server_name(key.server.oid)?;
-                Some(format!("user mapping for {role} on server {server}"))
-            }),
+        USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id),
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)
             .map(|name| format!("server {name}")),
@@ -137,6 +128,16 @@ pub(super) fn describe(
             })
         }
     })
+}
+
+fn user_mapping_description(objects: &CatalogObjects, oid: u32) -> Option<String> {
+    let (key, _) = objects.user_mappings.get(&oid)?;
+    let role = match key.role {
+        None => "public",
+        Some(role) => objects.role_name(u32::try_from(role.oid).ok()?)?,
+    };
+    let server = objects.foreign_server_name(key.server.oid)?;
+    Some(format!("user mapping for {role} on server {server}"))
 }
 
 fn member_description(

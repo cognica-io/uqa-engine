@@ -14,7 +14,10 @@ use uqa_sql::{
         dependencies::{FOREIGN_SERVER_CLASS, USER_MAPPING_CLASS},
         foreign_server::ForeignServerDefinition,
         foreign_user_mapping::{UserMapping, UserMappingKey},
-        roles::{identity::RoleSubject, resolve_role_specification, role_inherits},
+        roles::{
+            identity::{RoleBinding, RoleSubject},
+            resolve_role_specification, role_inherits,
+        },
     },
     schema::foreign_servers::{missing_server, missing_server_notice, usage_allowed},
     SQLError, SQLNotice,
@@ -57,7 +60,7 @@ impl ForeignCreationContext<'_> {
         let name = role.as_ref().map_or("public", |role| role.name.as_str());
         let key = UserMappingKey {
             server: (&server).into(),
-            role: role.as_ref().map(|role| role.identity()),
+            role: role.as_ref().map(RoleBinding::identity),
         };
         let previous = self.registry.user_mappings().get(&key).cloned();
         let next = match &statement.action {
@@ -80,22 +83,7 @@ impl ForeignCreationContext<'_> {
                     }
                     return Err(diagnostic("42710", message));
                 }
-                let oid = crate::catalog::identity::reserve_new_catalog_oid(
-                    self.creation.locks,
-                    USER_MAPPING_CLASS,
-                    "user mapping",
-                    |oid| {
-                        Ok(self
-                            .registry
-                            .user_mappings()
-                            .values()
-                            .any(|entry| i64::from(entry.oid) == oid))
-                    },
-                )?;
-                let oid =
-                    u32::try_from(oid).map_err(|error| SQLError::Internal(error.to_string()))?;
-                let object_id = (self.allocate_identity)().map_err(storage_error)?;
-                Some(UserMapping::new(oid, object_id, options)?)
+                Some(self.new_user_mapping(options)?)
             }
             UserMappingAction::Alter { .. } | UserMappingAction::Drop { .. } => {
                 let Some(original) = previous.as_ref() else {
@@ -133,6 +121,24 @@ impl ForeignCreationContext<'_> {
             }
         }
         self.publish_user_mapping(key, previous.as_ref(), next)
+    }
+
+    fn new_user_mapping(&self, options: &[(String, String)]) -> Result<UserMapping, SQLError> {
+        let oid = crate::catalog::identity::reserve_new_catalog_oid(
+            self.creation.locks,
+            USER_MAPPING_CLASS,
+            "user mapping",
+            |oid| {
+                Ok(self
+                    .registry
+                    .user_mappings()
+                    .values()
+                    .any(|entry| i64::from(entry.oid) == oid))
+            },
+        )?;
+        let oid = u32::try_from(oid).map_err(|error| SQLError::Internal(error.to_string()))?;
+        let object_id = (self.allocate_identity)().map_err(storage_error)?;
+        UserMapping::new(oid, object_id, options)
     }
 
     fn require_mapping_authority(

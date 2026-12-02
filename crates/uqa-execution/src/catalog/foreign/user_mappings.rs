@@ -8,7 +8,7 @@
 
 use uqa_sql::{
     catalog::{
-        foreign_server::ForeignServerReference,
+        foreign_server::{ForeignServerReference, ForeignServers},
         foreign_user_mapping::{UserMapping, UserMappingKey, UserMappings},
         roles::RoleIdentity,
     },
@@ -91,11 +91,13 @@ pub fn merge_private(
 
 pub(super) fn restore(
     catalog: &dyn CatalogFacade,
-    budget: &uqa_core::memory::MemoryBudget,
-    cancellation: &uqa_core::CancellationToken,
+    context: &super::restoration::ForeignRestoreContext<'_>,
+    servers: &ForeignServers,
 ) -> StorageBackendResult<UserMappings> {
-    let mut mappings = UserMappings::with_budget(budget);
-    let control = uqa_core::memory::ProductionControl::new(budget, cancellation, cancellation);
+    let budget = context.registry.user_mappings().budget().clone();
+    let cancellation = context.cancellation;
+    let mut mappings = UserMappings::with_budget(&budget);
+    let control = uqa_core::memory::ProductionControl::new(&budget, cancellation, cancellation);
     for (name, text) in catalog.metadata_with_prefix(PREFIX)? {
         let key = mappings
             .read_stored(&text, &control)
@@ -106,5 +108,8 @@ pub(super) fn restore(
             ));
         }
     }
+    mappings
+        .validate_references(servers, &context.roles.role_definitions(), cancellation)
+        .map_err(|error| StorageBackendError::backend("foreign user mapping", error))?;
     Ok(mappings)
 }

@@ -102,18 +102,7 @@ pub fn restore(
         allow_migration,
     )?;
     let servers = &restored_servers.definitions;
-    let user_mappings = super::user_mappings::restore(
-        catalog,
-        context.registry.user_mappings().budget(),
-        context.cancellation,
-    )?;
-    user_mappings
-        .validate_references(
-            servers,
-            &context.roles.role_definitions(),
-            context.cancellation,
-        )
-        .map_err(|error| StorageBackendError::backend("foreign user mapping", error))?;
+    let user_mappings = super::user_mappings::restore(catalog, context, servers)?;
     let reference_format = super::reference::restore_format(catalog, allow_migration)?;
     let current_references = reference_format.is_some();
     let mut pending_migrations = BTreeSet::new();

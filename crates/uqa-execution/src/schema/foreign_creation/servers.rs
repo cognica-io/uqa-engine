@@ -168,9 +168,11 @@ impl ForeignCreationContext<'_> {
                 return Ok(());
             }
             let current = self.creation.names.current_role();
-            let roles = self.creation.roles.role_definitions();
-            if !uqa_sql::catalog::roles::memberships::role_is_superuser(&roles, &current) {
-                drop(roles);
+            let superuser = uqa_sql::catalog::roles::memberships::role_is_superuser(
+                &self.creation.roles.role_definitions(),
+                &current,
+            );
+            if !superuser {
                 require_owner(&server, self.creation.names, self.creation.roles)?;
                 uqa_sql::catalog::roles::require_set_role(
                     &self.creation.roles.role_definitions(),
@@ -186,8 +188,6 @@ impl ForeignCreationContext<'_> {
                     )),
                     self.creation.roles,
                 )?;
-            } else {
-                drop(roles);
             }
             self.creation.retain_owner(&owner)?;
             uqa_sql::catalog::security::object_acl::rewrite_owner(
