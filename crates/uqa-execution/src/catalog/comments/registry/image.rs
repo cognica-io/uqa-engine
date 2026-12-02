@@ -29,10 +29,6 @@ fn invalid(message: &'static str) -> SQLError {
     }
 }
 
-fn valid_address(address: CommentAddress) -> bool {
-    address.object_id != 0 && address.class_id != 0 && address.sub_id >= 0
-}
-
 impl CommentRegistry {
     /// Reconstruct an unpublished durable registry under the supplied allowance. Cross-catalog object existence belongs to complete restore validation.
     pub fn read_image(
@@ -86,11 +82,11 @@ impl CommentRegistry {
                 sub_id: i32::from_le_bytes(input.array().await?),
                 class_id: u32::from_le_bytes(input.array().await?),
             };
-            if !valid_address(address) || previous.is_some_and(|key| key >= address) {
+            if !address.is_valid() || previous.is_some_and(|key| key >= address) {
                 return Err(invalid("object address or record order"));
             }
             let text = input.text().await?;
-            if text.is_empty() {
+            if !address.valid_text_length(text.len()) {
                 return Err(invalid("empty description"));
             }
             for chunk in text.as_bytes().chunks(4096) {
@@ -157,7 +153,7 @@ impl<'a, I: Iterator<Item = (&'a CommentAddress, &'a String)> + Send> ImageRead
                 let Some((address, text)) = self.entries.next() else {
                     break;
                 };
-                if !valid_address(*address) || text.is_empty() {
+                if !address.is_valid() || !address.valid_text_length(text.len()) {
                     return Err(StorageBackendError::Other(
                         "invalid captured comment address or text".into(),
                     ));

@@ -55,6 +55,16 @@ pub const FOREIGN_SERVER_CLASS: u32 = 1417;
 pub const USER_MAPPING_CLASS: u32 = 1418;
 /// `pg_database`, which every database shares.
 pub const DATABASE_CLASS: u32 = 1262;
+/// `pg_tablespace`.
+pub const TABLESPACE_CLASS: u32 = 1213;
+/// `pg_subscription`.
+pub const SUBSCRIPTION_CLASS: u32 = 6100;
+/// `pg_publication`.
+pub const PUBLICATION_CLASS: u32 = 6104;
+/// `pg_event_trigger`.
+pub const EVENT_TRIGGER_CLASS: u32 = 3466;
+/// `pg_largeobject`, the class of a large object even though its owner is in `pg_largeobject_metadata`.
+pub const LARGE_OBJECT_CLASS: u32 = 2613;
 
 /// The catalog holding an object's row, the row's OID, and for a column of a relation its column number; zero names the whole object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

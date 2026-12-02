@@ -1,0 +1,1876 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.reltype,c.relkind::text,c.relisshared,c.relhasindex FROM pg_class c WHERE c.oid='pg_catalog.pg_shdescription'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "reltype",
+            "relkind",
+            "relisshared",
+            "relhasindex"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "2396",
+              "10062",
+              "r",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relation"
+    },
+    {
+      "sql": "SELECT a.attnum,a.attname,a.atttypid,a.attnotnull FROM pg_attribute a WHERE a.attrelid='pg_catalog.pg_shdescription'::regclass AND a.attnum>0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "objoid",
+              "26",
+              "t"
+            ],
+            [
+              "2",
+              "classoid",
+              "26",
+              "t"
+            ],
+            [
+              "3",
+              "description",
+              "25",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "columns"
+    },
+    {
+      "sql": "SELECT ci.relname,i.indisunique,i.indisprimary,i.indkey::text FROM pg_index i JOIN pg_class ci ON ci.oid=i.indexrelid WHERE i.indrelid='pg_catalog.pg_shdescription'::regclass ORDER BY ci.relname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "indisunique",
+            "indisprimary",
+            "indkey"
+          ],
+          "type_oids": [
+            19,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_shdescription_o_c_index",
+              "t",
+              "t",
+              "1 2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "index"
+    },
+    {
+      "sql": "SELECT classoid::regclass::text AS class,count(*) AS entries FROM pg_catalog.pg_shdescription GROUP BY classoid ORDER BY class",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "class",
+            "entries"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "pg_database",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "baseline"
+    },
+    {
+      "sql": "SELECT t.spcname,shobj_description(t.oid,'pg_tablespace') AS description FROM pg_tablespace t ORDER BY t.spcname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "spcname",
+            "description"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "pg_default",
+              null
+            ],
+            [
+              "pg_global",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "builtin_spaces"
+    },
+    {
+      "sql": "SELECT objoid,classoid,description FROM pg_catalog.pg_shdescription ORDER BY classoid,objoid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "objoid",
+            "classoid",
+            "description"
+          ],
+          "type_oids": [
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "1262",
+              "default template for new databases"
+            ],
+            [
+              "4",
+              "1262",
+              "unmodifiable empty database"
+            ],
+            [
+              "5",
+              "1262",
+              "default administrative connection database"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "description_rows"
+    },
+    {
+      "sql": "SELECT shobj_description(1,'pg_database') AS template,shobj_description(4,'pg_database') AS empty_template,shobj_description(5,'pg_database') AS admin,shobj_description(5,'pg_class') AS wrong,shobj_description(5,'not_a_catalog') AS missing,shobj_description(NULL,'pg_database') AS null_oid,shobj_description(5,NULL) AS null_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "template",
+            "empty_template",
+            "admin",
+            "wrong",
+            "missing",
+            "null_oid",
+            "null_name"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "default template for new databases",
+              "unmodifiable empty database",
+              "default administrative connection database",
+              null,
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lookup"
+    },
+    {
+      "sql": "SELECT obj_description(5,'pg_database') AS local_admin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_admin"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "local_lookup"
+    },
+    {
+      "sql": "SELECT t.oid,t.typarray,c.reltablespace,c.relacl::text AS acl FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.oid='pg_catalog.pg_shdescription'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "typarray",
+            "reltablespace",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "10062",
+              "10061",
+              "1664",
+              "{uqa=arwdDxtm/uqa,=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT attname,attcollation FROM pg_attribute WHERE attrelid='pg_shdescription'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "attcollation"
+          ],
+          "type_oids": [
+            19,
+            26
+          ],
+          "rows": [
+            [
+              "objoid",
+              "0"
+            ],
+            [
+              "classoid",
+              "0"
+            ],
+            [
+              "description",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "collations"
+    },
+    {
+      "sql": "SELECT oid,conname,contype::text,conkey::text FROM pg_constraint WHERE conrelid='pg_shdescription'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "conname",
+            "contype",
+            "conkey"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "10221",
+              "pg_shdescription_objoid_not_null",
+              "n",
+              "{1}"
+            ],
+            [
+              "10222",
+              "pg_shdescription_classoid_not_null",
+              "n",
+              "{2}"
+            ],
+            [
+              "10223",
+              "pg_shdescription_o_c_index",
+              "p",
+              "{1,2}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "constraints"
+    },
+    {
+      "sql": "SELECT oid,spcname,spcowner,spcacl,spcoptions FROM pg_tablespace ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "spcname",
+            "spcowner",
+            "spcacl",
+            "spcoptions"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            1034,
+            1009
+          ],
+          "rows": [
+            [
+              "1663",
+              "pg_default",
+              "10",
+              null,
+              null
+            ],
+            [
+              "1664",
+              "pg_global",
+              "10",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_rows"
+    },
+    {
+      "sql": "SELECT c.oid,c.reltype,t.typarray,c.relkind::text,c.relisshared,c.reltablespace,c.relhasindex,c.relacl::text FROM pg_class c JOIN pg_type t ON c.reltype=t.oid WHERE c.oid='pg_tablespace'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "reltablespace",
+            "relhasindex",
+            "relacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            25,
+            16,
+            26,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "1213",
+              "10056",
+              "10055",
+              "r",
+              "t",
+              "1664",
+              "t",
+              "{uqa=arwdDxtm/uqa,=r/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_class"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,attcollation FROM pg_attribute WHERE attrelid='pg_tablespace'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "attcollation"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            26
+          ],
+          "rows": [
+            [
+              "1",
+              "oid",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "2",
+              "spcname",
+              "19",
+              "t",
+              "950"
+            ],
+            [
+              "3",
+              "spcowner",
+              "26",
+              "t",
+              "0"
+            ],
+            [
+              "4",
+              "spcacl",
+              "1034",
+              "f",
+              "0"
+            ],
+            [
+              "5",
+              "spcoptions",
+              "1009",
+              "f",
+              "950"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_columns"
+    },
+    {
+      "sql": "SELECT oid,conname,contype::text,conkey::text,conindid FROM pg_constraint WHERE conrelid='pg_tablespace'::regclass ORDER BY oid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "conname",
+            "contype",
+            "conkey",
+            "conindid"
+          ],
+          "type_oids": [
+            26,
+            19,
+            25,
+            25,
+            26
+          ],
+          "rows": [
+            [
+              "10211",
+              "pg_tablespace_oid_not_null",
+              "n",
+              "{1}",
+              "0"
+            ],
+            [
+              "10212",
+              "pg_tablespace_oid_index",
+              "p",
+              "{1}",
+              "2697"
+            ],
+            [
+              "10213",
+              "pg_tablespace_spcname_index",
+              "u",
+              "{2}",
+              "2698"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_constraints"
+    },
+    {
+      "sql": "SELECT c.oid,c.relname,i.indisprimary,i.indisunique,i.indkey::text FROM pg_index i JOIN pg_class c ON i.indexrelid=c.oid WHERE i.indrelid='pg_tablespace'::regclass ORDER BY c.oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "relname",
+            "indisprimary",
+            "indisunique",
+            "indkey"
+          ],
+          "type_oids": [
+            26,
+            19,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "2697",
+              "pg_tablespace_oid_index",
+              "t",
+              "t",
+              "1"
+            ],
+            [
+              "2698",
+              "pg_tablespace_spcname_index",
+              "f",
+              "t",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_indexes"
+    },
+    {
+      "sql": "SELECT oid,datname,datdba,datistemplate,datallowconn,dattablespace,datacl::text FROM pg_database WHERE datistemplate ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "datname",
+            "datdba",
+            "datistemplate",
+            "datallowconn",
+            "dattablespace",
+            "datacl"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            26,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "template1",
+              "10",
+              "t",
+              "t",
+              "1663",
+              "{=c/uqa,uqa=CTc/uqa}"
+            ],
+            [
+              "4",
+              "template0",
+              "10",
+              "t",
+              "f",
+              "1663",
+              "{=c/uqa,uqa=CTc/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "template_owners"
+    },
+    {
+      "sql": "SELECT oid,proname,prolang,prorettype,proargtypes::text,provolatile::text,proisstrict,proparallel::text,proretset,prosrc,md5(prosqlbody::text) AS parsed_body FROM pg_proc WHERE oid=1993 AND proname='shobj_description'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prolang",
+            "prorettype",
+            "proargtypes",
+            "provolatile",
+            "proisstrict",
+            "proparallel",
+            "proretset",
+            "prosrc",
+            "parsed_body"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            26,
+            25,
+            25,
+            16,
+            25,
+            16,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1993",
+              "shobj_description",
+              "14",
+              "25",
+              "26 19",
+              "s",
+              "t",
+              "s",
+              "f",
+              "",
+              "98d56be2a1baf7a9485ef876acbaeb1d"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observer_catalog"
+    },
+    {
+      "sql": "SELECT 'pg_catalog.shobj_description(oid,name)'::regprocedure::oid AS oid, pg_get_function_result(1993) AS result, pg_get_function_identity_arguments(1993) AS arguments",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "result",
+            "arguments"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1993",
+              "text",
+              "oid, name"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "observer_identity"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "CREATE ROLE shared_comment_case_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SAVEPOINT before_catalog_acl",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_save"
+    },
+    {
+      "sql": "REVOKE SELECT ON TABLE pg_catalog.pg_shdescription FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_revoke"
+    },
+    {
+      "sql": "SET ROLE shared_comment_case_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_role"
+    },
+    {
+      "sql": "SAVEPOINT before_observer",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_attempt_save"
+    },
+    {
+      "sql": "SELECT shobj_description(1,'pg_database') AS label",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_shdescription",
+        "detail": null,
+        "hint": null,
+        "context": "SQL function \"shobj_description\" statement 1"
+      },
+      "results": [],
+      "notices": [],
+      "id": "acl_observer_denied"
+    },
+    {
+      "sql": "ROLLBACK TO before_observer",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_recover"
+    },
+    {
+      "sql": "SELECT shobj_description(NULL,'pg_database') AS label",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "acl_null"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_reset"
+    },
+    {
+      "sql": "GRANT SELECT (objoid,classoid,description) ON pg_catalog.pg_shdescription TO shared_comment_case_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_columns"
+    },
+    {
+      "sql": "SET ROLE shared_comment_case_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_granted_role"
+    },
+    {
+      "sql": "SELECT shobj_description(1,'pg_database') AS label",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "label"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "default template for new databases"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "acl_granted_observer"
+    },
+    {
+      "sql": "ROLLBACK TO before_catalog_acl",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_restore"
+    },
+    {
+      "sql": "COMMENT ON ROLE shared_comment_case_reader IS 'first'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_set"
+    },
+    {
+      "sql": "SELECT shobj_description(oid,'pg_authid') AS description FROM pg_roles WHERE rolname='shared_comment_case_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "first"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "role_read"
+    },
+    {
+      "sql": "SELECT obj_description(oid,'pg_authid') AS local FROM pg_roles WHERE rolname='shared_comment_case_reader'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "role_local_lookup"
+    },
+    {
+      "sql": "SAVEPOINT before_change",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save"
+    },
+    {
+      "sql": "COMMENT ON ROLE shared_comment_case_reader IS 'second'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "change"
+    },
+    {
+      "sql": "SELECT description FROM pg_shdescription WHERE objoid=(SELECT oid FROM pg_roles WHERE rolname='shared_comment_case_reader') AND classoid='pg_authid'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "second"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "changed_read"
+    },
+    {
+      "sql": "ROLLBACK TO before_change",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_rollback"
+    },
+    {
+      "sql": "SET ROLE shared_comment_case_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary"
+    },
+    {
+      "sql": "SELECT shobj_description(oid,'pg_authid') AS description FROM pg_roles WHERE rolname=current_user",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "first"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_read"
+    },
+    {
+      "sql": "COMMENT ON ROLE shared_comment_case_reader IS 'ordinary'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied",
+        "detail": "The current user must have the CREATEROLE attribute.",
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinary_update"
+    },
+    {
+      "sql": "ROLLBACK TO before_change",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover"
+    },
+    {
+      "sql": "ALTER ROLE shared_comment_case_reader RENAME TO shared_comment_case_renamed",
+      "command_tags": [
+        "ALTER ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename"
+    },
+    {
+      "sql": "SELECT shobj_description(oid,'pg_authid') AS description FROM pg_roles WHERE rolname='shared_comment_case_renamed'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "first"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "renamed_read"
+    },
+    {
+      "sql": "COMMENT ON ROLE shared_comment_case_renamed IS ''",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT shobj_description(oid,'pg_authid') AS description FROM pg_roles WHERE rolname='shared_comment_case_renamed'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty_read"
+    },
+    {
+      "sql": "COMMENT ON ROLE shared_comment_case_renamed IS 'final'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "new_comment"
+    },
+    {
+      "sql": "DROP ROLE shared_comment_case_renamed",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_role"
+    },
+    {
+      "sql": "SELECT count(*) AS outstanding FROM pg_shdescription WHERE description='final' AND classoid='pg_authid'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "outstanding"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "gone"
+    },
+    {
+      "sql": "COMMENT ON TABLESPACE pg_default IS 'temporary tablespace comment'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "space"
+    },
+    {
+      "sql": "SELECT shobj_description(1663,'pg_tablespace') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "temporary tablespace comment"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_read"
+    },
+    {
+      "sql": "COMMENT ON TABLESPACE pg_default IS NULL",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "space_remove"
+    },
+    {
+      "sql": "SELECT shobj_description(1663,'pg_tablespace') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "space_removed"
+    },
+    {
+      "sql": "SAVEPOINT before_database",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "database_save"
+    },
+    {
+      "sql": "DO $$ BEGIN EXECUTE format('COMMENT ON DATABASE %I IS %L',current_database(),'directory'); END $$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "database_set"
+    },
+    {
+      "sql": "SELECT shobj_description(5,'pg_database') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "directory"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "database_value"
+    },
+    {
+      "sql": "DO $$ BEGIN EXECUTE format('COMMENT ON DATABASE %I IS %L',current_database(),NULL); END $$",
+      "command_tags": [
+        "DO"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "database_remove"
+    },
+    {
+      "sql": "SELECT count(*) AS found FROM pg_shdescription WHERE classoid='pg_database'::regclass AND objoid=5",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "found"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "database_gone"
+    },
+    {
+      "sql": "SELECT shobj_description(5,'pg_database') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "database_null"
+    },
+    {
+      "sql": "COMMENT ON DATABASE template0 IS NULL",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "template0_remove"
+    },
+    {
+      "sql": "COMMENT ON DATABASE template1 IS 'source template'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "template1_replace"
+    },
+    {
+      "sql": "SELECT d.datname,shobj_description(d.oid,'pg_database') AS description FROM pg_database d WHERE datistemplate ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datname",
+            "description"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "template1",
+              "source template"
+            ],
+            [
+              "template0",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "template_values"
+    },
+    {
+      "sql": "ROLLBACK TO before_database",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "database_recover"
+    },
+    {
+      "sql": "SELECT d.datname,shobj_description(d.oid,'pg_database') AS description FROM pg_database d WHERE datistemplate ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "datname",
+            "description"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "template1",
+              "default template for new databases"
+            ],
+            [
+              "template0",
+              "unmodifiable empty database"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "template_originals"
+    },
+    {
+      "sql": "SELECT shobj_description(5,'pg_database') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "default administrative connection database"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "database_original"
+    },
+    {
+      "sql": "SAVEPOINT missing_object",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "missing_save"
+    },
+    {
+      "sql": "COMMENT ON ROLE missing_shared_comment_role IS 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "role \"missing_shared_comment_role\" does not exist",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_role"
+    },
+    {
+      "sql": "ROLLBACK TO missing_object",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_role"
+    },
+    {
+      "sql": "COMMENT ON DATABASE missing_shared_comment_database IS NULL",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "3D000",
+          "message": "database \"missing_shared_comment_database\" does not exist",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "missing_database"
+    },
+    {
+      "sql": "ROLLBACK TO missing_object",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_database"
+    },
+    {
+      "sql": "COMMENT ON TABLESPACE missing_shared_comment_space IS 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_shared_comment_space\" does not exist",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_space"
+    },
+    {
+      "sql": "ROLLBACK TO missing_object",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_space"
+    },
+    {
+      "sql": "COMMENT ON SUBSCRIPTION missing_shared_comment_subscription IS 'missing'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "subscription \"missing_shared_comment_subscription\" does not exist",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_subscription"
+    },
+    {
+      "sql": "ROLLBACK TO missing_object",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_subscription"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "end"
+    }
+  ]
+}

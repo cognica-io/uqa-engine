@@ -1,0 +1,344 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create_owner",
+      "sql": "CREATE ROLE label_owner"
+    },
+    {
+      "id": "create_reader",
+      "sql": "CREATE ROLE label_reader"
+    },
+    {
+      "id": "create_table",
+      "sql": "CREATE TABLE label_table (id int, note text)"
+    },
+    {
+      "id": "transfer_table",
+      "sql": "ALTER TABLE label_table OWNER TO label_owner"
+    },
+    {
+      "id": "table_label",
+      "sql": "SECURITY LABEL FOR dummy ON TABLE label_table IS 'unclassified'"
+    },
+    {
+      "id": "column_label",
+      "sql": "SECURITY LABEL ON COLUMN label_table.note IS 'classified'"
+    },
+    {
+      "id": "role_label",
+      "sql": "SECURITY LABEL FOR dummy ON ROLE label_owner IS 'secret'"
+    },
+    {
+      "id": "private_local",
+      "sql": "SELECT classoid::regclass::text AS class, objsubid, provider, label FROM pg_seclabel ORDER BY objsubid, provider"
+    },
+    {
+      "id": "shared_role",
+      "sql": "SELECT classoid::regclass::text AS class, provider, label FROM pg_shseclabel WHERE objoid=(SELECT oid FROM pg_roles WHERE rolname='label_owner') ORDER BY provider"
+    },
+    {
+      "id": "public_names",
+      "sql": "SELECT objtype, objnamespace::regnamespace::text AS nsp, objname, provider, label FROM pg_seclabels ORDER BY objtype,objname,provider"
+    },
+    {
+      "id": "ordinary_reader",
+      "sql": "SET ROLE label_reader"
+    },
+    {
+      "id": "ordinary_read",
+      "sql": "SELECT objtype,objname,provider,label FROM pg_seclabels ORDER BY objtype,objname,provider"
+    },
+    {
+      "id": "not_owner",
+      "sql": "SECURITY LABEL ON TABLE label_table IS 'classified'"
+    },
+    {
+      "id": "ordinary_reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_role",
+      "sql": "SET ROLE label_owner"
+    },
+    {
+      "id": "owner_label",
+      "sql": "SECURITY LABEL ON TABLE label_table IS 'classified'"
+    },
+    {
+      "id": "provider_denied",
+      "sql": "SECURITY LABEL ON TABLE label_table IS 'secret'"
+    },
+    {
+      "id": "provider_invalid",
+      "sql": "SECURITY LABEL FOR dummy ON TABLE label_table IS 'missing classification'"
+    },
+    {
+      "id": "post_error_value",
+      "sql": "SELECT label FROM pg_seclabel WHERE objsubid=0 AND provider='dummy'"
+    },
+    {
+      "id": "reset_owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "rename_column",
+      "sql": "ALTER TABLE label_table RENAME COLUMN note TO description"
+    },
+    {
+      "id": "rename_table",
+      "sql": "ALTER TABLE label_table RENAME TO label_renamed"
+    },
+    {
+      "id": "rename_role",
+      "sql": "ALTER ROLE label_owner RENAME TO label_renamed_owner"
+    },
+    {
+      "id": "names_after_rename",
+      "sql": "SELECT objtype,objname,provider,label FROM pg_seclabels ORDER BY objtype,objname,provider"
+    },
+    {
+      "id": "start",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "remove_column_label",
+      "sql": "SECURITY LABEL FOR dummy ON COLUMN label_renamed.description IS NULL"
+    },
+    {
+      "id": "modify_role_label",
+      "sql": "SECURITY LABEL ON ROLE label_renamed_owner IS 'top secret'"
+    },
+    {
+      "id": "changed_names",
+      "sql": "SELECT objtype,objname,provider,label FROM pg_seclabels ORDER BY objtype,objname,provider"
+    },
+    {
+      "id": "undo",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restored_names",
+      "sql": "SELECT objtype,objname,provider,label FROM pg_seclabels ORDER BY objtype,objname,provider"
+    },
+    {
+      "id": "delete_column",
+      "sql": "ALTER TABLE label_renamed DROP COLUMN description"
+    },
+    {
+      "id": "after_drop_column",
+      "sql": "SELECT objsubid,provider,label FROM pg_seclabel ORDER BY objsubid,provider"
+    },
+    {
+      "id": "remove_table_label",
+      "sql": "SECURITY LABEL ON TABLE label_renamed IS NULL"
+    },
+    {
+      "id": "repeat_removal",
+      "sql": "SECURITY LABEL ON TABLE label_renamed IS NULL"
+    },
+    {
+      "id": "recreate_label",
+      "sql": "SECURITY LABEL ON TABLE label_renamed IS 'unclassified'"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE label_renamed"
+    },
+    {
+      "id": "drop_owner",
+      "sql": "DROP ROLE label_renamed_owner"
+    },
+    {
+      "id": "drop_reader",
+      "sql": "DROP ROLE label_reader"
+    },
+    {
+      "id": "empty_local",
+      "sql": "SELECT count(*) AS entries FROM pg_seclabel"
+    },
+    {
+      "id": "empty_shared",
+      "sql": "SELECT count(*) AS entries FROM pg_shseclabel WHERE provider='dummy'"
+    },
+    {
+      "id": "empty_visible",
+      "sql": "SELECT count(*) AS entries FROM pg_seclabels WHERE provider='dummy'"
+    },
+    {
+      "id": "create_namespace",
+      "sql": "CREATE SCHEMA label_objects"
+    },
+    {
+      "id": "label_namespace",
+      "sql": "SECURITY LABEL ON SCHEMA label_objects IS 'classified'"
+    },
+    {
+      "id": "create_domain",
+      "sql": "CREATE DOMAIN label_objects.label_domain AS integer"
+    },
+    {
+      "id": "label_domain",
+      "sql": "SECURITY LABEL ON DOMAIN label_objects.label_domain IS 'classified'"
+    },
+    {
+      "id": "label_builtin_type",
+      "sql": "SECURITY LABEL ON TYPE integer IS 'classified'"
+    },
+    {
+      "id": "domain_wrong_kind",
+      "sql": "SECURITY LABEL ON DOMAIN integer IS 'classified'"
+    },
+    {
+      "id": "create_function",
+      "sql": "CREATE FUNCTION label_objects.label_f(v integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT v $$"
+    },
+    {
+      "id": "label_function",
+      "sql": "SECURITY LABEL ON FUNCTION label_objects.label_f(integer) IS 'unclassified'"
+    },
+    {
+      "id": "label_aggregate",
+      "sql": "SECURITY LABEL ON AGGREGATE pg_catalog.sum(integer) IS 'unclassified'"
+    },
+    {
+      "id": "label_wrong_aggregate",
+      "sql": "SECURITY LABEL ON AGGREGATE label_objects.label_f(integer) IS 'classified'"
+    },
+    {
+      "id": "create_procedure",
+      "sql": "CREATE PROCEDURE label_objects.label_p() LANGUAGE SQL AS $$ SELECT 1 $$"
+    },
+    {
+      "id": "label_procedure",
+      "sql": "SECURITY LABEL ON PROCEDURE label_objects.label_p() IS 'classified'"
+    },
+    {
+      "id": "create_base",
+      "sql": "CREATE TABLE label_objects.letters (id integer, \"A.B\" text)"
+    },
+    {
+      "id": "label_quoted_column",
+      "sql": "SECURITY LABEL ON COLUMN label_objects.letters.\"A.B\" IS 'classified'"
+    },
+    {
+      "id": "create_view",
+      "sql": "CREATE VIEW label_objects.label_v AS SELECT id FROM label_objects.letters"
+    },
+    {
+      "id": "label_view",
+      "sql": "SECURITY LABEL ON VIEW label_objects.label_v IS 'classified'"
+    },
+    {
+      "id": "wrong_relation_kind",
+      "sql": "SECURITY LABEL ON TABLE label_objects.label_v IS 'classified'"
+    },
+    {
+      "id": "missing_column",
+      "sql": "SECURITY LABEL ON COLUMN label_objects.letters.absent IS 'classified'"
+    },
+    {
+      "id": "create_sequence",
+      "sql": "CREATE SEQUENCE label_objects.label_s"
+    },
+    {
+      "id": "label_sequence",
+      "sql": "SECURITY LABEL ON SEQUENCE label_objects.label_s IS 'classified'"
+    },
+    {
+      "id": "sequence_column",
+      "sql": "SECURITY LABEL ON COLUMN label_objects.label_s.last_value IS 'classified'"
+    },
+    {
+      "id": "label_language",
+      "sql": "SECURITY LABEL ON LANGUAGE sql IS 'classified'"
+    },
+    {
+      "id": "label_tablespace",
+      "sql": "SECURITY LABEL ON TABLESPACE pg_default IS 'classified'"
+    },
+    {
+      "id": "label_database",
+      "sql": "SECURITY LABEL ON DATABASE uqa IS 'classified'"
+    },
+    {
+      "id": "unsupported_index",
+      "sql": "SECURITY LABEL ON INDEX absent IS 'classified'"
+    },
+    {
+      "id": "unknown_provider_first",
+      "sql": "SECURITY LABEL FOR unknown ON INDEX absent IS 'classified'"
+    },
+    {
+      "id": "names_outside_search_path",
+      "sql": "SELECT objtype,objname,provider,label FROM pg_seclabels ORDER BY objtype,objname"
+    },
+    {
+      "id": "visible_path",
+      "sql": "SET search_path TO label_objects,pg_catalog"
+    },
+    {
+      "id": "names_in_search_path",
+      "sql": "SELECT objtype,objname FROM pg_seclabels ORDER BY objtype,objname"
+    },
+    {
+      "id": "reset_search_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "remove_type_label",
+      "sql": "SECURITY LABEL ON TYPE integer IS NULL"
+    },
+    {
+      "id": "remove_aggregate_label",
+      "sql": "SECURITY LABEL ON AGGREGATE pg_catalog.sum(integer) IS NULL"
+    },
+    {
+      "id": "remove_language_label",
+      "sql": "SECURITY LABEL ON LANGUAGE sql IS NULL"
+    },
+    {
+      "id": "remove_tablespace_label",
+      "sql": "SECURITY LABEL ON TABLESPACE pg_default IS NULL"
+    },
+    {
+      "id": "remove_database_label",
+      "sql": "SECURITY LABEL ON DATABASE uqa IS NULL"
+    },
+    {
+      "id": "drop_labelled_view",
+      "sql": "DROP VIEW label_objects.label_v"
+    },
+    {
+      "id": "drop_labelled_table",
+      "sql": "DROP TABLE label_objects.letters"
+    },
+    {
+      "id": "drop_labelled_routine",
+      "sql": "DROP FUNCTION label_objects.label_f(integer)"
+    },
+    {
+      "id": "drop_labelled_procedure",
+      "sql": "DROP PROCEDURE label_objects.label_p()"
+    },
+    {
+      "id": "drop_labelled_sequence",
+      "sql": "DROP SEQUENCE label_objects.label_s"
+    },
+    {
+      "id": "drop_labelled_domain",
+      "sql": "DROP DOMAIN label_objects.label_domain"
+    },
+    {
+      "id": "drop_labelled_namespace",
+      "sql": "DROP SCHEMA label_objects"
+    },
+    {
+      "id": "empty_after_all_objects",
+      "sql": "SELECT (SELECT count(*) FROM pg_seclabel) AS local_entries, (SELECT count(*) FROM pg_shseclabel) AS shared_entries"
+    }
+  ]
+}

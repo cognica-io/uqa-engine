@@ -16,12 +16,14 @@ pub mod access_methods;
 pub mod aggregates;
 pub mod collations;
 pub mod conversions;
+pub mod databases;
 pub mod definition_capture;
 pub mod expression_text;
 pub mod foreign_relations;
 pub mod image;
 pub mod languages;
 mod metadata_relations;
+pub mod tablespaces;
 pub use metadata_relations::{
     is_histogram_comparable_value, pg_fixed_type_width, pg_type_supports_scalar_histogram,
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
@@ -108,6 +110,9 @@ impl VirtualRelation {
             | Self::PgAvailableExtensions
             | Self::PgAvailableExtensionVersions
             | Self::PgInitPrivs
+            | Self::PgSecLabel
+            | Self::PgShSecLabel
+            | Self::PgSecLabels
             | Self::PgGroup
             | Self::PgDbRoleSetting
             | Self::PgStatistic
@@ -673,6 +678,13 @@ impl VirtualRelation {
                 "extconfig" => Array(ColumnType::Oid),
                 "extcondition" => Array(ColumnType::Text),
             ],
+            Self::PgTablespace => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "spcname" => Inline(ColumnType::Name),
+                "spcowner" => Inline(ColumnType::Oid),
+                "spcacl" => Array(ColumnType::AclItem),
+                "spcoptions" => Array(ColumnType::Text),
+            ],
             Self::PgDatabase => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "datname" => Inline(ColumnType::Name),
@@ -790,6 +802,11 @@ impl VirtualRelation {
                 "objoid" => Inline(ColumnType::Oid),
                 "classoid" => Inline(ColumnType::Oid),
                 "objsubid" => Inline(ColumnType::Integer),
+                "description" => Inline(ColumnType::Text),
+            ],
+            Self::PgShDescription => columns![
+                "objoid" => Inline(ColumnType::Oid),
+                "classoid" => Inline(ColumnType::Oid),
                 "description" => Inline(ColumnType::Text),
             ],
             Self::PgDepend => columns![
@@ -1076,8 +1093,8 @@ pub mod constraints;
 
 pub mod dependencies;
 
-pub const DATABASE_NAME: &str = "uqa";
-pub const DATABASE_OID: i64 = 5;
+pub const DATABASE_NAME: &str = databases::CURRENT.name;
+pub const DATABASE_OID: i64 = databases::CURRENT.oid as i64;
 
 pub mod stored_ast;
 
@@ -1089,6 +1106,7 @@ pub mod relation_oids;
 pub mod temporary_namespace;
 
 pub mod security;
+pub mod security_labels;
 
 pub mod stored_view;
 

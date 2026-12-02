@@ -67,7 +67,9 @@ impl BoundTableSecurity {
         let resolved = resolution::resolve_from(
             self.role_owner,
             self.acl.as_deref(),
-            self.column_acls.iter(),
+            self.column_acls
+                .iter()
+                .map(|(name, acl)| (name.as_str(), acl.as_slice())),
             roles,
             control,
             work,

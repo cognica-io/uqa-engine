@@ -1,0 +1,450 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Bind annotation targets to their catalog address and owner using the statement's current namespace.
+
+use super::{error, AnnotatedObject, ObjectAnnotationContext};
+use crate::{
+    catalog::{
+        context::CatalogContext,
+        projection::{
+            self,
+            security_labels::{integer, object_rows, text},
+        },
+    },
+    routines::targets::{RoutineTarget, RoutineTargets},
+};
+use uqa_core::RelationIdentity;
+use uqa_sql::{
+    ast::{
+        AlterRoutineKind, CatalogObjectTarget as Target, RelationPersistence,
+        RoutineTarget as WrittenRoutine,
+    },
+    catalog::{
+        dependencies::{
+            DATABASE_CLASS, EVENT_TRIGGER_CLASS, LANGUAGE_CLASS, LARGE_OBJECT_CLASS,
+            NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS, ROLE_CLASS,
+            SUBSCRIPTION_CLASS, TABLESPACE_CLASS, TYPE_CLASS,
+        },
+        temporary_namespace::is_temporary_schema_name,
+    },
+    routines::{
+        declaration::resolve_routine_identity_types,
+        lifecycle::{routine_name_display, routine_signature_display},
+        security::bound_routine_owner,
+    },
+    SQLError,
+};
+
+pub(super) fn relation_spec(target: &Target) -> Option<(&str, &'static str, Option<&str>)> {
+    Some(match target {
+        Target::Table(name) => (name, "table", None),
+        Target::View(name) => (name, "view", None),
+        Target::MaterializedView(name) => (name, "materialized view", None),
+        Target::ForeignTable(name) => (name, "foreign table", None),
+        Target::Sequence(name) => (name, "sequence", None),
+        Target::Column { relation, column } => (relation, "column", Some(column)),
+        _ => return None,
+    })
+}
+
+fn property(row: &uqa_sql::ResultRow, column: &str) -> Result<i64, SQLError> {
+    integer(row, column)
+        .ok_or_else(|| SQLError::Internal(format!("missing catalog property {column}")))
+}
+
+pub(super) fn relation(
+    context: &CatalogContext<'_>,
+    name: &str,
+    kind: &'static str,
+    column: Option<&str>,
+) -> Result<(AnnotatedObject, String), SQLError> {
+    let display = routine_name_display(name);
+    let missing = || error("42P01", format!("relation \"{display}\" does not exist"));
+    let oid = projection::resolve_regclass_oid(context, name)?.ok_or_else(missing)?;
+    let catalog = context.catalog_read_view();
+    let canonical = context
+        .try_resolve_visible_relation_kind(name)?
+        .map(|(name, _)| name);
+    if let Some(canonical) = &canonical {
+        let identity = RelationIdentity::from_legacy_name(canonical).map_err(SQLError::Internal)?;
+        if let Some(table) = catalog.snapshot().tables.get(&identity) {
+            if !matches!(kind, "table" | "column") {
+                return Err(wrong_relation(&identity.name, kind));
+            }
+            let mut object = AnnotatedObject::new(
+                RELATION_CLASS,
+                oid,
+                kind,
+                &identity.name,
+                table.security.role_owner.oid,
+            )?;
+            object.persistence = table.persistence;
+            object.incarnation = Some(table.object_id);
+            if let Some(column) = column {
+                if let Some((index, def)) = table
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .find(|(_, def)| def.name == column)
+                {
+                    object.address.sub_id = i32::from(
+                        uqa_sql::catalog::relation_attributes::column_number(def, index)?,
+                    );
+                } else {
+                    object.address.sub_id = attribute(context, oid, &display, column)?;
+                }
+            }
+            return Ok((object, canonical.clone()));
+        }
+    }
+    let fields = [
+        "oid",
+        "relkind",
+        "relname",
+        "relnamespace",
+        "relowner",
+        "relpersistence",
+    ];
+    let row = object_rows(context, "pg_catalog.pg_class", &fields)?
+        .into_iter()
+        .find(|row| integer(row, "oid") == Some(oid))
+        .ok_or_else(missing)?;
+    let local = text(&row, "relname").ok_or_else(missing)?;
+    let relkind = text(&row, "relkind");
+    let fits = matches!(
+        (kind, relkind),
+        ("column", _)
+            | ("table", Some("r" | "p"))
+            | ("view", Some("v"))
+            | ("materialized view", Some("m"))
+            | ("foreign table", Some("f"))
+            | ("sequence", Some("S"))
+    );
+    if !fits {
+        return Err(wrong_relation(local, kind));
+    }
+    let mut object = AnnotatedObject::new(
+        RELATION_CLASS,
+        oid,
+        kind,
+        local,
+        property(&row, "relowner")?,
+    )?;
+    if let Some(column) = column {
+        object.address.sub_id = attribute(context, oid, &display, column)?;
+        object.unsupported_column_kind = match relkind {
+            Some("S") => Some("sequence"),
+            Some("i" | "I") => Some("index"),
+            Some("t") => Some("TOAST table"),
+            _ => None,
+        };
+    }
+    object.persistence = match text(&row, "relpersistence") {
+        Some("t") => RelationPersistence::Temporary,
+        Some("u") => RelationPersistence::Unlogged,
+        _ => RelationPersistence::Permanent,
+    };
+    let canonical = if let Some(name) = canonical {
+        name
+    } else {
+        let namespace = projection::resolve_regtype_output(
+            context,
+            &uqa_sql::ColumnType::Regnamespace,
+            property(&row, "relnamespace")?,
+        )
+        .map_err(SQLError::Internal)?
+        .ok_or_else(missing)?;
+        format!("{namespace}.{}", uqa_sql::expr::quote_ident(local))
+    };
+    Ok((object, canonical))
+}
+
+fn wrong_relation(name: &str, kind: &str) -> SQLError {
+    error("42809", format!("\"{name}\" is not a {kind}"))
+}
+
+fn attribute(
+    context: &CatalogContext<'_>,
+    oid: i64,
+    relation: &str,
+    name: &str,
+) -> Result<i32, SQLError> {
+    let attrs = object_rows(
+        context,
+        "pg_catalog.pg_attribute",
+        &["attrelid", "attname", "attnum", "attisdropped"],
+    )?;
+    attrs
+        .iter()
+        .find(|row| {
+            integer(row, "attrelid") == Some(oid)
+                && text(row, "attname") == Some(name)
+                && row.get("attisdropped") != Some(&uqa_core::Value::Bool(true))
+        })
+        .and_then(|row| integer(row, "attnum"))
+        .and_then(|id| i32::try_from(id).ok())
+        .ok_or_else(|| {
+            error(
+                "42703",
+                format!("column \"{name}\" of relation \"{relation}\" does not exist"),
+            )
+        })
+}
+
+pub(super) fn object(
+    context: &ObjectAnnotationContext<'_>,
+    target: &Target,
+) -> Result<AnnotatedObject, SQLError> {
+    let catalog = context.catalog.catalog_read_view();
+    let defs = &catalog.snapshot().definitions;
+    match target {
+        Target::Role(name) => {
+            let role = defs
+                .roles
+                .get(name)
+                .ok_or_else(|| missing("42704", "role", name))?;
+            let mut object = AnnotatedObject::new(ROLE_CLASS, role.oid, "role", name, role.oid)?;
+            object.incarnation = Some(role.object_id);
+            Ok(object)
+        }
+        Target::Language(name) => {
+            use uqa_sql::catalog::languages::{language_name, language_oid};
+            let oid = language_oid(name)
+                .filter(|&oid| language_name(oid) == Some(name))
+                .ok_or_else(|| missing("42704", "language", name))?;
+            AnnotatedObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
+        }
+        Target::Schema(name) => schema(context.catalog, name),
+        Target::Database(name) => named(
+            context.catalog,
+            DATABASE_CLASS,
+            "database",
+            "pg_catalog.pg_database",
+            "datname",
+            "datdba",
+            name,
+        ),
+        Target::Type(name) | Target::Domain(name) => {
+            type_object(context.catalog, name, matches!(target, Target::Domain(_)))
+        }
+        Target::Function(written) => {
+            routine(context, written, AlterRoutineKind::Function, "function")
+        }
+        Target::Procedure(written) => {
+            routine(context, written, AlterRoutineKind::Procedure, "procedure")
+        }
+        Target::Routine(written) => routine(context, written, AlterRoutineKind::Routine, "routine"),
+        Target::Aggregate(written) => {
+            routine(context, written, AlterRoutineKind::Function, "aggregate")
+        }
+        Target::Tablespace(name) => named(
+            context.catalog,
+            TABLESPACE_CLASS,
+            "tablespace",
+            "pg_catalog.pg_tablespace",
+            "spcname",
+            "spcowner",
+            name,
+        ),
+        Target::EventTrigger(name) => named(
+            context.catalog,
+            EVENT_TRIGGER_CLASS,
+            "event trigger",
+            "pg_catalog.pg_event_trigger",
+            "evtname",
+            "evtowner",
+            name,
+        ),
+        Target::Publication(name) => named(
+            context.catalog,
+            PUBLICATION_CLASS,
+            "publication",
+            "pg_catalog.pg_publication",
+            "pubname",
+            "pubowner",
+            name,
+        ),
+        Target::Subscription(name) => named(
+            context.catalog,
+            SUBSCRIPTION_CLASS,
+            "subscription",
+            "pg_catalog.pg_subscription",
+            "subname",
+            "subowner",
+            name,
+        ),
+        Target::LargeObject(name) => large_object(context.catalog, name),
+        _ => Err(error(
+            "42809",
+            "security labels are not supported for this type of object",
+        )),
+    }
+}
+
+fn missing(state: &str, kind: &str, name: &str) -> SQLError {
+    error(state, format!("{kind} \"{name}\" does not exist"))
+}
+
+fn schema(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+    let security = context
+        .schema_security_for_privilege(name)
+        .ok_or_else(|| missing("3F000", "schema", name))?;
+    let mut object = AnnotatedObject::new(
+        NAMESPACE_CLASS,
+        security.namespace_oid(name),
+        "schema",
+        name,
+        security.role_owner.oid,
+    )?;
+    if is_temporary_schema_name(name) {
+        object.persistence = RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
+fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+    let oid = name.parse::<u32>().map_err(|_| {
+        error(
+            "22003",
+            format!("value \"{name}\" is out of range for type oid"),
+        )
+    })?;
+    let oid = i64::from(oid);
+    let row = object_rows(
+        context,
+        "pg_catalog.pg_largeobject_metadata",
+        &["oid", "lomowner"],
+    )?
+    .into_iter()
+    .find(|row| integer(row, "oid") == Some(oid))
+    .ok_or_else(|| error("42704", format!("large object {oid} does not exist")))?;
+    AnnotatedObject::new(
+        LARGE_OBJECT_CLASS,
+        oid,
+        "large object",
+        name,
+        property(&row, "lomowner")?,
+    )
+}
+
+fn named(
+    context: &CatalogContext<'_>,
+    class: u32,
+    kind: &'static str,
+    catalog: &str,
+    name_column: &str,
+    owner_column: &str,
+    name: &str,
+) -> Result<AnnotatedObject, SQLError> {
+    let row = object_rows(context, catalog, &["oid", name_column, owner_column])?
+        .into_iter()
+        .find(|row| text(row, name_column) == Some(name))
+        .ok_or_else(|| {
+            missing(
+                if class == DATABASE_CLASS {
+                    "3D000"
+                } else {
+                    "42704"
+                },
+                kind,
+                name,
+            )
+        })?;
+    AnnotatedObject::new(
+        class,
+        property(&row, "oid")?,
+        kind,
+        name,
+        property(&row, owner_column)?,
+    )
+}
+
+fn type_object(
+    context: &CatalogContext<'_>,
+    name: &str,
+    domain: bool,
+) -> Result<AnnotatedObject, SQLError> {
+    let absent = || missing("42704", "type", name);
+    let oid = projection::resolve_type_object_oid(context, name)?.ok_or_else(absent)?;
+    let row = object_rows(
+        context,
+        "pg_catalog.pg_type",
+        &["oid", "typname", "typtype", "typowner", "typnamespace"],
+    )?
+    .into_iter()
+    .find(|row| integer(row, "oid") == Some(oid))
+    .ok_or_else(absent)?;
+    if domain && text(&row, "typtype") != Some("d") {
+        return Err(error("42809", format!("\"{name}\" is not a domain")));
+    }
+    let mut object =
+        AnnotatedObject::new(TYPE_CLASS, oid, "type", name, property(&row, "typowner")?)?;
+    let namespace = property(&row, "typnamespace")?;
+    if context
+        .catalog_read_view()
+        .snapshot()
+        .temporary_namespace
+        .as_ref()
+        .is_some_and(|temp| {
+            namespace == i64::from(temp.oids.namespace)
+                || namespace == i64::from(temp.oids.toast_namespace)
+        })
+    {
+        object.persistence = RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
+fn routine(
+    context: &ObjectAnnotationContext<'_>,
+    written: &WrittenRoutine,
+    lookup: AlterRoutineKind,
+    kind: &'static str,
+) -> Result<AnnotatedObject, SQLError> {
+    let types = resolve_routine_identity_types(
+        context.types,
+        written.arg_types.as_deref(),
+        &written.arg_type_references,
+        context.command,
+    )?;
+    let catalog = context.catalog.catalog_read_view();
+    let targets =
+        RoutineTargets::collect(&catalog.snapshot().definitions.sql_user_functions, &catalog)?;
+    let index = targets.named(
+        &catalog,
+        context.names,
+        &written.name,
+        types.as_deref(),
+        lookup,
+    )?;
+    let identity = &targets.identities[index];
+    if kind == "aggregate" && identity.kind != 'a' {
+        let name = types.as_ref().map_or_else(
+            || routine_name_display(&written.name),
+            |types| routine_signature_display(context.names, &written.name, types),
+        );
+        return Err(error(
+            "42809",
+            format!("function {name} is not an aggregate"),
+        ));
+    }
+    let mut object = AnnotatedObject::new(
+        PROCEDURE_CLASS,
+        i64::from(identity.oid),
+        kind,
+        &routine_name_display(&written.name),
+        10,
+    )?;
+    if let RoutineTarget::User(routine) = &targets.targets[index] {
+        object.owner = bound_routine_owner(&routine.def)?.oid;
+        object.incarnation = routine.def.object_id;
+        if is_temporary_schema_name(&identity.relation.schema) {
+            object.persistence = RelationPersistence::Temporary;
+        }
+    }
+    Ok(object)
+}

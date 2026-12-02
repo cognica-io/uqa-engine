@@ -15,6 +15,7 @@ impl CatalogRemovalInputs for Engine {
             transforms: self,
             default_acls: self,
             comments: self,
+            security_labels: self,
             catalog: self.catalog_execution(),
             locks: self,
             shared_locks: self,

@@ -147,9 +147,10 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         CommandPlan::CreateSequence(_) => "CREATE SEQUENCE",
         CommandPlan::CreateTransform(_) => "CREATE TRANSFORM",
         CommandPlan::DropTransform(_) => "DROP TRANSFORM",
+        CommandPlan::SecurityLabel(_) => "SECURITY LABEL",
         CommandPlan::CreateDomain(_) => "CREATE DOMAIN",
         CommandPlan::AlterDomain(_) => "ALTER DOMAIN",
-        CommandPlan::CommentType(_) => "COMMENT",
+        CommandPlan::CommentType(_) | CommandPlan::CommentObject(_) => "COMMENT",
         CommandPlan::CreateShellType(_)
         | CommandPlan::CreateEnum(_)
         | CommandPlan::CreateRange(_)

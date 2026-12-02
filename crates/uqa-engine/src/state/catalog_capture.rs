@@ -114,6 +114,11 @@ impl DurableCatalogState {
         &mut self,
         registry: &MemoryCaptureRegistry,
     ) -> StorageBackendResult<()> {
+        self.security_labels = CatalogCell::capture_source(
+            self.security_labels.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::security_labels::SecurityLabels::capture,
+        )?;
         self.default_acls = CatalogCell::capture_source(
             self.default_acls.snapshot(),
             Some(registry),

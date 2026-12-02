@@ -15,7 +15,7 @@ use uqa_execution::{
         security::default_acl::persistence::DefaultAclInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
-        transforms::persistence::TransformCatalogInput,
+        security_labels::SecurityLabelInput, transforms::persistence::TransformCatalogInput,
     },
     routines::{
         catalog::input::RoutineCatalogPlaceholderInput, restoration::RetainedRoutineFinalization,
@@ -46,6 +46,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     RoleSettings {
         input: RoleSettingsInput,
+        domains: DomainRestoreState,
+    },
+    SecurityLabels {
+        input: SecurityLabelInput,
         domains: DomainRestoreState,
     },
     Transforms {
@@ -115,6 +119,31 @@ impl PersistentAuthorityInput {
         })
     }
 
+    fn read_security_labels(
+        mut input: SecurityLabelInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(labels) = input.advance(1)? else {
+            return Ok(Self::SecurityLabels { input, domains });
+        };
+        engine
+            .durable
+            .security_labels
+            .write()
+            .replace_durable(labels);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = TransformCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.transforms.read().budget(),
+            control,
+        )?;
+        Ok(Self::Transforms { input, domains })
+    }
+
     /// The owning Engine candidate retires its complete private session on any failure or unwind. Later registry compilation retains domain completion and pending routine definitions.
     pub(super) fn advance(
         self,
@@ -179,17 +208,20 @@ impl PersistentAuthorityInput {
                 None => Self::RoleSettings { input, domains },
                 Some(settings) => {
                     durable.role_settings.write().replace_durable(settings);
-                    Self::Transforms {
-                        input: TransformCatalogInput::new(
+                    Self::SecurityLabels {
+                        input: SecurityLabelInput::new(
                             Arc::clone(catalog),
                             limits,
-                            durable.transforms.read().budget(),
+                            durable.security_labels.read().budget(),
                             control,
                         )?,
                         domains,
                     }
                 }
             },
+            Self::SecurityLabels { input, domains } => {
+                Self::read_security_labels(input, domains, engine, limits, control)?
+            }
             Self::Transforms { mut input, domains } => match input.advance(1)? {
                 None => Self::Transforms { input, domains },
                 Some(transforms) => {

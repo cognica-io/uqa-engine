@@ -110,9 +110,7 @@ impl<Subject: RoleSubject + ?Sized> RelationPrivileges<'_, '_, Subject> {
                 .flat_map(|security| security.columns.values())
                 .map(|entry| entry.acl.as_slice()),
         )?;
-        let column = column
-            .and_then(|name| security?.columns.get(name))
-            .map(|entry| entry.acl.as_slice());
+        let column = column.and_then(|name| relation.effective_column_acl(security, name));
         self.allowed(
             RoleIdentity::BOOTSTRAP,
             Some(table),

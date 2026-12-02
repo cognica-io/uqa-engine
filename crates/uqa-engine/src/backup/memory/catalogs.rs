@@ -90,6 +90,7 @@ pub(super) fn image(
         26 => sql_catalog!(&source.catalogs.transforms),
         27 => sql_catalog!(&source.catalogs.role_settings),
         28 => sql_catalog!(&source.catalogs.user_mappings),
+        29 => sql_catalog!(&source.catalogs.security_labels),
         _ => return Ok(None),
     };
     source.cut.check()?;

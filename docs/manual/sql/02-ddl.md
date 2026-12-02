@@ -23,6 +23,33 @@ Creating a table, view, materialized view, foreign table, sequence, schema, func
 
 `DROP OWNED BY role [, ...] [RESTRICT | CASCADE]` revokes the named roles’ grants and drops their objects in the current database. The roles themselves survive. The caller must have the privileges of each named role. With the default `RESTRICT`, a dependency from an object outside the drop set prevents the entire command. Listing both owners makes their objects part of the same drop set. `CASCADE` also removes dependent objects owned by other roles. Rolling back the command restores both objects and privileges.
 
+## Shared object descriptions
+
+`COMMENT ON ROLE`, `COMMENT ON DATABASE` and `COMMENT ON TABLESPACE` store a description for the original object's OID. Use `IS NULL` or an empty string to remove a description. Renaming a role preserves its description. Dropping the role removes it. These changes participate in transactions, full backups and incremental backups.
+
+```sql execute
+CREATE ROLE inventory_reader;
+COMMENT ON ROLE inventory_reader IS 'Reads the inventory catalog';
+SELECT shobj_description(oid, 'pg_authid') AS description FROM pg_roles WHERE rolname = 'inventory_reader';
+COMMENT ON ROLE inventory_reader IS NULL;
+DROP ROLE inventory_reader;
+```
+
+`pg_shdescription` contains the object OID, catalog OID and text for each shared description. `shobj_description(oid, catalog_name)` returns the description, or SQL NULL if either argument is NULL or no description exists. A lookup with two non-NULL arguments uses the caller's catalog privileges. If the caller lacks `SELECT` on the required `pg_shdescription` columns, the lookup raises `42501`. The bootstrap databases have initial descriptions, including entries for `template0` and `template1`. The `pg_tablespace` catalog exposes `pg_default` and `pg_global` and their owners, privileges and options.
+
+## Security labels
+
+`SECURITY LABEL` assigns a provider's text label to a database object. A Rust host registers a provider on the executing session with `Engine::register_security_label_provider`. When exactly one provider is registered, SQL may omit `FOR provider`. PostgreSQL error `22023` identifies an unavailable provider or an ambiguous implicit selection. The engine checks ownership before calling the provider. A provider can reject a change by returning a SQL error.
+
+```sql
+SECURITY LABEL FOR classification ON TABLE invoices IS 'internal';
+SECURITY LABEL FOR classification ON COLUMN invoices.amount IS 'restricted';
+SELECT objtype, objname, provider, label FROM pg_seclabels ORDER BY objname, provider;
+SECURITY LABEL FOR classification ON COLUMN invoices.amount IS NULL;
+```
+
+`IS NULL` removes that provider's label. A provider can accept an empty string as a label. `pg_seclabel` stores database-local object and column labels, and `pg_shseclabel` stores labels on shared objects such as roles. The `pg_seclabels` view resolves each address to its current name. Renames preserve the label, rollback restores its previous value, and dropping the object removes its labels. Full and incremental backups retain durable label rows. A restored session can query them before registering a provider.
+
 ## Default privileges
 
 `ALTER DEFAULT PRIVILEGES` grants or revokes privileges for objects created later by a specified role. Omit `FOR ROLE` to use the current role. To change another role’s defaults, the current role must have that role’s privileges. An object uses its creator’s defaults at creation time. Changing role membership or a default leaves the ACLs of existing objects intact.

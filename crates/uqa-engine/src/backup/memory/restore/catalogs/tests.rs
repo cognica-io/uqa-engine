@@ -27,6 +27,9 @@ fn encoded(source: &SnapshotCut, slot: u16, control: &StorageReadControl) -> Vec
 #[test]
 fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
     let source = Engine::new();
+    source
+        .register_security_label_provider("archive", |_| Ok(()))
+        .unwrap();
     for sql in [
         "CREATE TYPE mood AS ENUM ('low', 'high')",
         "CREATE DOMAIN positive AS integer CHECK (VALUE > 0)",
@@ -35,6 +38,9 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
         "CREATE VIEW constant_value AS SELECT 7 AS value",
         "CREATE FUNCTION plus_one(x integer) RETURNS integer LANGUAGE SQL AS 'SELECT x + 1'",
         "CREATE ROLE reader",
+        "CREATE SERVER archive_server FOREIGN DATA WRAPPER memory_fdw",
+        "CREATE USER MAPPING FOR reader SERVER archive_server",
+        "SECURITY LABEL FOR archive ON ROLE reader IS 'shared label'",
         "CREATE SCHEMA app AUTHORIZATION reader",
         "COMMENT ON TYPE mood IS 'original metadata'",
     ] {
@@ -79,8 +85,13 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
             }
         }
         expected.push(bytes);
+        if slot == 28 {
+            assert_eq!(destination.durable.user_mappings.read().len(), 1);
+            assert!(destination.durable.security_labels.read().is_empty());
+        }
     }
     input.finish().unwrap();
+    assert_eq!(destination.durable.security_labels.read().len(), 1);
     drop(selected);
     assert_eq!(source_control.memory().used(), 0);
     control.cancellation().cancel();

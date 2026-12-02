@@ -160,6 +160,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "format_type"
             | "pg_describe_object"
             | "obj_description"
+            | "shobj_description"
             | "pg_has_role"
             | "pg_get_userbyid"
             | "has_table_privilege"

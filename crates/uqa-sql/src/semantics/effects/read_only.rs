@@ -114,6 +114,8 @@ pub fn forbidden_command(
         | CommandPlan::CreateRange(_)
         | CommandPlan::CreateTransform(_)
         | CommandPlan::DropTransform(_)
+        | CommandPlan::SecurityLabel(_)
+        | CommandPlan::CommentObject(_)
         | CommandPlan::CreateCompositeType(_)
         | CommandPlan::AlterEnum(_)
         | CommandPlan::AlterTypeObject(_)

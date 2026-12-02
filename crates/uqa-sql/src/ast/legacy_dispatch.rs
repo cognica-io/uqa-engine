@@ -183,6 +183,8 @@ impl Statement {
             | Self::CreateRange(_)
             | Self::CreateTransform(_)
             | Self::DropTransform(_)
+            | Self::SecurityLabel(_)
+            | Self::CommentObject(_)
             | Self::CreateCompositeType(_)
             | Self::AlterEnum(_)
             | Self::AlterTypeObject(_)

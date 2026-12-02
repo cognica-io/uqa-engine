@@ -23,6 +23,40 @@ pub enum CatalogTupleKey {
 }
 
 impl CatalogTupleKey {
+    pub fn description(
+        relation: uqa_sql::catalog::VirtualRelation,
+        object: uqa_sql::catalog::dependencies::ObjectAddress,
+    ) -> Self {
+        let name = if relation == uqa_sql::catalog::VirtualRelation::PgShDescription {
+            format!("{}:{}", object.object_id, object.class_id)
+        } else {
+            format!("{}:{}:{}", object.object_id, object.class_id, object.sub_id)
+        };
+        Self::Named {
+            class_id: u32::try_from(relation.oid()).expect("catalog OID"),
+            name: name.into(),
+        }
+    }
+
+    pub fn security_label(
+        relation: uqa_sql::catalog::VirtualRelation,
+        object: uqa_sql::catalog::dependencies::ObjectAddress,
+        provider: &str,
+    ) -> Self {
+        let name = if relation == uqa_sql::catalog::VirtualRelation::PgShSecLabel {
+            format!("{}:{}:{provider}", object.object_id, object.class_id)
+        } else {
+            format!(
+                "{}:{}:{}:{provider}",
+                object.object_id, object.class_id, object.sub_id
+            )
+        };
+        Self::Named {
+            class_id: u32::try_from(relation.oid()).expect("catalog OID"),
+            name: name.into(),
+        }
+    }
+
     pub fn role_setting(database: u32, role: u32) -> Self {
         use uqa_sql::catalog::VirtualRelation;
         Self::Named {
@@ -59,11 +93,44 @@ impl CatalogTupleKey {
                 relation.name()
             ))
         };
-        if relation == uqa_sql::catalog::VirtualRelation::PgDbRoleSetting {
-            let oid = |column: &str| match row.get(column) {
-                Some(Value::Int(id)) => u32::try_from(*id).map_err(|_| invalid(column)),
-                _ => Err(invalid(column)),
+        let oid = |column: &str| match row.get(column) {
+            Some(Value::Int(id)) => u32::try_from(*id).map_err(|_| invalid(column)),
+            _ => Err(invalid(column)),
+        };
+        if matches!(
+            relation,
+            uqa_sql::catalog::VirtualRelation::PgSecLabel
+                | uqa_sql::catalog::VirtualRelation::PgShSecLabel
+                | uqa_sql::catalog::VirtualRelation::PgDescription
+                | uqa_sql::catalog::VirtualRelation::PgShDescription
+        ) {
+            let mut object = uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                oid("classoid")?,
+                oid("objoid")?,
+            );
+            if matches!(
+                relation,
+                uqa_sql::catalog::VirtualRelation::PgSecLabel
+                    | uqa_sql::catalog::VirtualRelation::PgDescription
+            ) {
+                let Some(Value::Int(sub)) = row.get("objsubid") else {
+                    return Err(invalid("objsubid"));
+                };
+                object.sub_id = i32::try_from(*sub).map_err(|_| invalid("objsubid"))?;
+            }
+            if matches!(
+                relation,
+                uqa_sql::catalog::VirtualRelation::PgDescription
+                    | uqa_sql::catalog::VirtualRelation::PgShDescription
+            ) {
+                return Ok(Self::description(relation, object));
+            }
+            let Some(Value::Str(provider)) = row.get("provider") else {
+                return Err(invalid("provider"));
             };
+            return Ok(Self::security_label(relation, object, provider));
+        }
+        if relation == uqa_sql::catalog::VirtualRelation::PgDbRoleSetting {
             return Ok(Self::role_setting(oid("setdatabase")?, oid("setrole")?));
         }
         if let [column] = columns {

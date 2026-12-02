@@ -132,6 +132,7 @@ fn system_view_sources_preserve_postgresql_reference_order() {
         ("pg_catalog.pg_tables", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_tablespace"),
         ("pg_catalog.pg_matviews", "pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_tablespace"),
         ("pg_catalog.pg_indexes", "pg_catalog.pg_index,pg_catalog.pg_class,pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_tablespace"),
+        ("pg_catalog.pg_seclabels", "pg_catalog.pg_seclabel,pg_catalog.pg_class,pg_catalog.pg_namespace,pg_catalog.pg_seclabel,pg_catalog.pg_class,pg_catalog.pg_attribute,pg_catalog.pg_namespace,pg_catalog.pg_seclabel,pg_catalog.pg_proc,pg_catalog.pg_namespace,pg_catalog.pg_seclabel,pg_catalog.pg_type,pg_catalog.pg_namespace,pg_catalog.pg_seclabel,pg_catalog.pg_largeobject_metadata,pg_catalog.pg_seclabel,pg_catalog.pg_language,pg_catalog.pg_seclabel,pg_catalog.pg_namespace,pg_catalog.pg_seclabel,pg_catalog.pg_event_trigger,pg_catalog.pg_seclabel,pg_catalog.pg_publication,pg_catalog.pg_shseclabel,pg_catalog.pg_subscription,pg_catalog.pg_shseclabel,pg_catalog.pg_database,pg_catalog.pg_shseclabel,pg_catalog.pg_tablespace,pg_catalog.pg_shseclabel,pg_catalog.pg_authid"),
         ("pg_catalog.pg_sequences", "pg_catalog.pg_sequence,pg_catalog.pg_class,pg_catalog.pg_namespace"),
         ("pg_catalog.pg_prepared_statements", ""),
         ("pg_catalog.pg_cursors", ""),
@@ -270,14 +271,15 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
             let expected = (privilege == TableAclPrivilege::Select
                 && !matches!(
                     relation,
-                    SystemRelation::Projected(
-                        VirtualRelation::PgAuthid
-                            | VirtualRelation::PgShadow
-                            | VirtualRelation::PgUserMapping
-                            | VirtualRelation::PgStatistic
-                            | VirtualRelation::AgGraph
-                            | VirtualRelation::AgLabel
-                    )
+                    SystemRelation::PgSubscription
+                        | SystemRelation::Projected(
+                            VirtualRelation::PgAuthid
+                                | VirtualRelation::PgShadow
+                                | VirtualRelation::PgUserMapping
+                                | VirtualRelation::PgStatistic
+                                | VirtualRelation::AgGraph
+                                | VirtualRelation::AgLabel
+                        )
                 ))
                 || (privilege == TableAclPrivilege::Update
                     && relation == SystemRelation::Projected(VirtualRelation::PgSettings));

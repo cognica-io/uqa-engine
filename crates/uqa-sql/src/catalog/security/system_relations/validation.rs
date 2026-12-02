@@ -75,11 +75,7 @@ impl SystemRelationSecurity {
             .table
             .as_ref()
             .map_or(&bootstrap[..count], |value| value.acl.as_slice());
-        let columns = self
-            .columns
-            .iter()
-            .filter(|(_, value)| !value.acl.is_empty())
-            .map(|(name, value)| (name, &value.acl));
+        let columns = relation.effective_column_acls(Some(self));
         let security = table_binding::resolution::resolve_from(
             RoleIdentity::BOOTSTRAP,
             Some(acl),

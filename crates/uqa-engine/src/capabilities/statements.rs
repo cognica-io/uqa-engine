@@ -63,6 +63,8 @@ impl Engine {
             foreign: self,
             table_privileges: self,
             role_settings: self,
+            security_labels: self,
+            object_comments: self,
             default_privileges: self,
             explain: uqa_planner::explain::run_explain_with_control,
             physical_explain: self,

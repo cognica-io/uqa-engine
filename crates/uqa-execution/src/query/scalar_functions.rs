@@ -147,6 +147,7 @@ fn is_catalog_scalar(name: &str) -> bool {
             | "format_type"
             | "pg_describe_object"
             | "obj_description"
+            | "shobj_description"
             | "pg_has_role"
             | "pg_get_userbyid"
             | "has_database_privilege"
@@ -169,6 +170,20 @@ pub fn catalog_scalar_value(
     context: &ScalarFunctionContext<'_>,
     name: &str,
     arguments: &[Value],
+) -> Option<Result<Value, SQLError>> {
+    catalog_scalar_value_with_control(
+        context,
+        name,
+        arguments,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+}
+
+fn catalog_scalar_value_with_control(
+    context: &ScalarFunctionContext<'_>,
+    name: &str,
+    arguments: &[Value],
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<Value, SQLError>> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
     Some(match lower.as_ref() {
@@ -196,9 +211,11 @@ pub fn catalog_scalar_value(
         "pg_get_ruledef" => projection::pg_get_ruledef_value(&context.catalog, arguments),
         "pg_get_viewdef" => projection::pg_get_viewdef_value(&context.catalog, arguments),
         "format_type" => projection::format_type_value(&context.catalog, arguments),
-        "obj_description" => crate::catalog::comments::object_description(
-            &context.catalog.catalog_read_view(),
+        "obj_description" | "shobj_description" => crate::catalog::comments::read_description(
+            &context.catalog,
             arguments,
+            lower == "shobj_description",
+            control,
         ),
         "pg_describe_object" => projection::pg_describe_object_value(&context.catalog, arguments),
         "pg_get_constraintdef" => {
@@ -304,8 +321,8 @@ pub fn call_bound_builtin_with_control(
             values.push_produced(control.copy_value(value)?)?;
         }
         let values = values.finish()?;
-        let value =
-            catalog_scalar_value(context, &name, &values).expect("selected catalog scalar")?;
+        let value = catalog_scalar_value_with_control(context, &name, &values, control)
+            .expect("selected catalog scalar")?;
         control.check()?;
         if control.budget().is_none() {
             Ok(control.finish(value, None)?)

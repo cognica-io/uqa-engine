@@ -138,6 +138,14 @@ impl<'a> CatalogImageReader<'a> {
                 let binding = entry.take()?;
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
             }
+            Entries::SecurityLabels(entries) => {
+                let (key, label) = entries.next()?;
+                self.fields.scalar(key.object.class_id.to_le_bytes());
+                self.fields.scalar(key.object.object_id.to_le_bytes());
+                self.fields.scalar(key.object.sub_id.to_le_bytes());
+                self.fields.text(&key.provider);
+                self.fields.text(&label.text);
+            }
             Entries::RoleSettings(entries) => {
                 let (key, settings) = entries.next()?;
                 self.fields.scalar(key.database.to_le_bytes());

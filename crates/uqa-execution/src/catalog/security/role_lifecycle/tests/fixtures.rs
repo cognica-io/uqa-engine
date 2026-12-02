@@ -33,6 +33,8 @@ use uqa_sql::{
 };
 
 pub(super) struct Catalog {
+    labels: RefCell<uqa_sql::catalog::security_labels::SecurityLabels>,
+    comments: RefCell<crate::catalog::comments::CommentRegistry>,
     pub settings: RefCell<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub roles: RefCell<RoleDefinitions>,
     pub memberships: RefCell<RoleMemberships>,
@@ -61,6 +63,8 @@ impl Catalog {
     pub fn new() -> Self {
         Self {
             settings: RefCell::default(),
+            labels: RefCell::default(),
+            comments: RefCell::default(),
             roles: RefCell::new(
                 RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())])
                     .unwrap(),
@@ -452,4 +456,37 @@ impl crate::catalog::security::role_settings::RoleSettingsPublication for Catalo
     fn publish_role_settings(&self, value: uqa_sql::catalog::roles::settings::RoleSettings) {
         *self.settings.borrow_mut() = value;
     }
+}
+
+impl crate::catalog::security_labels::SecurityLabelPublication for Catalog {
+    fn security_labels(&self) -> uqa_sql::catalog::security_labels::SecurityLabels {
+        self.labels.borrow().clone()
+    }
+    fn security_label_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        None
+    }
+    fn security_labels_write(
+        &self,
+    ) -> Box<dyn std::ops::DerefMut<Target = uqa_sql::catalog::security_labels::SecurityLabels> + '_>
+    {
+        Box::new(self.labels.borrow_mut())
+    }
+    fn security_labels_changed(&self) {}
+}
+
+impl crate::catalog::comments::CommentPublication for Catalog {
+    fn comments(
+        &self,
+    ) -> Box<dyn std::ops::Deref<Target = crate::catalog::comments::CommentRegistry> + '_> {
+        Box::new(self.comments.borrow())
+    }
+    fn comments_write(
+        &self,
+    ) -> Box<dyn std::ops::DerefMut<Target = crate::catalog::comments::CommentRegistry> + '_> {
+        Box::new(self.comments.borrow_mut())
+    }
+    fn comment_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        None
+    }
+    fn comments_changed(&self) {}
 }

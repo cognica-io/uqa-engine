@@ -38,6 +38,17 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
         {
             qualified_name(&stmt.defnames).map(Statement::CreateShellType)
         }
+        NodeEnum::CommentStmt(stmt)
+            if matches!(
+                stmt.objtype(),
+                ObjectType::ObjectRole
+                    | ObjectType::ObjectDatabase
+                    | ObjectType::ObjectTablespace
+                    | ObjectType::ObjectSubscription
+            ) =>
+        {
+            super::security_labels::compile_comment(stmt).map(Statement::CommentObject)
+        }
         NodeEnum::CommentStmt(stmt) if type_object_kind(stmt.objtype()).is_some() => {
             compile_type_comment(stmt)
         }

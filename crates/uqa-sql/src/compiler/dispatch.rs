@@ -83,6 +83,9 @@ impl<'sql> ParsedStatement<'sql> {
                 Statement::AlterForeignServer(server) => {
                     super::foreign_servers::retain_alter_version(self.sql, server)?;
                 }
+                Statement::SecurityLabel(label) => {
+                    super::security_labels::retain_label(self.sql, label)?;
+                }
                 _ => {}
             }
             Ok(statement)
@@ -264,6 +267,9 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         | NodeEnum::AlterEnumStmt(_) => type_lifecycle::compile_type_statement(inner),
         NodeEnum::CreateTransformStmt(stmt) => {
             super::transforms::create(stmt).map(Statement::CreateTransform)
+        }
+        NodeEnum::SecLabelStmt(stmt) => {
+            super::security_labels::compile(stmt).map(Statement::SecurityLabel)
         }
         NodeEnum::CreateFunctionStmt(stmt) => {
             compile_create_function(stmt).map(|f| Statement::CreateFunction(Box::new(f)))

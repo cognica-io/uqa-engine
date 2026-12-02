@@ -6,6 +6,7 @@
 
 //! Preserve absent and explicitly empty server strings across protobuf's scalar-string representation.
 
+use super::declaration_tokens;
 use crate::{
     ast::{AlterForeignServer, CreateForeignServer, ForeignOptionChange, ForeignServerVersion},
     SQLError,
@@ -149,16 +150,6 @@ pub(super) fn retain_string_presence(
         statement.version.get_or_insert_with(String::new);
     }
     Ok(())
-}
-
-fn declaration_tokens(sql: &str) -> Result<Vec<Token>, SQLError> {
-    let scanned = crate::parser::scan(sql)?;
-    Ok(scanned
-        .tokens
-        .iter()
-        .map(|token| token.token())
-        .filter(|token| !matches!(token, Token::SqlComment | Token::CComment))
-        .collect())
 }
 
 /// Unicode identifiers and string literals may carry an explicit UESCAPE string after the token itself.

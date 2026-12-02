@@ -63,7 +63,7 @@ impl CommentCatalogInput {
                     let object = address(&row.name).ok_or_else(|| {
                         StorageBackendError::Other("invalid catalog comment address".into())
                     })?;
-                    if row.value.is_empty() {
+                    if !object.valid_text_length(row.value.len()) {
                         return Err(StorageBackendError::Other(
                             "invalid catalog comment text".into(),
                         ));

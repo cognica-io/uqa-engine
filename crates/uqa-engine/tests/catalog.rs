@@ -42,6 +42,10 @@ mod relation_creation_namespaces;
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]
 mod schema_rename;
+#[path = "catalog/security_labels.rs"]
+mod security_labels;
+#[path = "catalog/shared_descriptions.rs"]
+mod shared_descriptions;
 #[path = "sql_analyze_persistence.rs"]
 mod sql_analyze_persistence;
 #[path = "sql_analyzer_ddl.rs"]
