@@ -103,8 +103,16 @@ fn bounded_session_overflow_is_terminal_and_never_reports_missing_events_as_succ
             let failure = listener.try_take_sql_notifications().unwrap_err();
             assert!(failure.to_string().contains("NOTIFICATION_BACKPRESSURE"));
         }
+        exec(&root, "NOTIFY events, 'after overflow'");
+        assert!(listener
+            .try_take_sql_notifications()
+            .unwrap_err()
+            .to_string()
+            .contains("NOTIFICATION_BACKPRESSURE"));
         listener.close().unwrap();
-        exec(&root, "NOTIFY events, 'after close'");
+        if native_listener.is_some() {
+            exec(&root, "NOTIFY events, 'after close'");
+        }
     }
 }
 
