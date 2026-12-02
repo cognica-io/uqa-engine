@@ -9,6 +9,7 @@
 use crate::plan::{ProjectionPlan, QueryBlockPlan};
 use crate::{FunctionTypeResolver, RowSchema, ScalarExpr};
 use crate::{SQLError, SQLParam};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_core::Value;
 
 use super::validation::{
@@ -179,14 +180,38 @@ pub fn prepare_group_set_projection(
     }))
 }
 
+struct AggregateTargets {
+    dependencies: Produced<Vec<ProjectionPlan>>,
+    outputs: Produced<Vec<super::PhysicalProjection>>,
+    expression_memory: Option<uqa_core::memory::MemoryReservation>,
+}
+
 fn rewrite_aggregate_dependencies(
     engine: &dyn SetFunctionCatalog,
-    group_by: &[&ScalarExpr],
+    statement: &QueryBlockPlan,
     expression: &mut ScalarExpr,
-    dependencies: &mut Vec<ProjectionPlan>,
-) {
-    if is_aggregate(engine, expression)
-        || group_by.iter().any(|group| exprs_match(expression, group))
+    dependencies: &mut ProductionVec<'_, ProjectionPlan>,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
+    control.check()?;
+    let mut capture = if control.budget().is_some() {
+        crate::semantics::aggregates::is_aggregate_with_control(engine, expression, control)?
+    } else {
+        is_aggregate(engine, expression)
+    };
+    if !capture {
+        for group in statement
+            .group_by
+            .iter()
+            .chain(statement.grouping_sets.iter().flatten())
+        {
+            if crate::semantics::aggregates::exprs_match_with_control(expression, group, control)? {
+                capture = true;
+                break;
+            }
+        }
+    }
+    if capture
         || matches!(
             expression,
             ScalarExpr::Column(_)
@@ -195,16 +220,99 @@ fn rewrite_aggregate_dependencies(
                 | ScalarExpr::InternalColumn(_)
         )
     {
+        dependencies.reserve(1)?;
         let position = ScalarExpr::Position(dependencies.len());
-        dependencies.push(ProjectionPlan {
-            expr: std::mem::replace(expression, position),
-            alias: None,
-        });
+        let expr = std::mem::replace(expression, position);
+        dependencies.push_produced(control.finish(
+            ProjectionPlan { expr, alias: None },
+            control.empty_reservation(),
+        )?)?;
     } else {
         for child in expression.children_mut(crate::ir::children::Scope::AggregateDependencies) {
-            rewrite_aggregate_dependencies(engine, group_by, child, dependencies);
+            rewrite_aggregate_dependencies(engine, statement, child, dependencies, control)?;
         }
     }
+    Ok(())
+}
+
+fn aggregate_targets(
+    engine: &dyn SetFunctionCatalog,
+    statement: &QueryBlockPlan,
+    internal_targets: &[(usize, crate::ast::InternalColumnRef)],
+    control: &ProductionControl<'_>,
+) -> Result<AggregateTargets, SQLError> {
+    let labels =
+        crate::semantics::projection_labels_with_control(&statement.projections, &[], control)?;
+    let mut dependencies = ProductionVec::new(*control);
+    let mut outputs = ProductionVec::new(*control);
+    let mut expression_memory = control.empty_reservation();
+    for (index, (projection, label)) in statement.projections.iter().zip(labels.iter()).enumerate()
+    {
+        outputs.reserve(1)?;
+        let (target, memory) = match internal_targets
+            .iter()
+            .find(|(position, _)| *position == index)
+        {
+            Some((_, column)) => (
+                ProjectionTarget::Internal(*column),
+                control.empty_reservation(),
+            ),
+            None => {
+                let (name, memory) = control.copy_text(label)?.into_parts();
+                (ProjectionTarget::Column(name), memory)
+            }
+        };
+        let (mut expression, original) = projection.expr.clone_with_control(control)?.into_parts();
+        // Each subtree stays in either a dependency or its final projection. Keep their original lease with the pair until both consumers finish construction.
+        expression_memory = control.combine(expression_memory, original);
+        rewrite_aggregate_dependencies(
+            engine,
+            statement,
+            &mut expression,
+            &mut dependencies,
+            control,
+        )?;
+        outputs.push_produced(control.finish((target, expression), memory)?)?;
+    }
+    if dependencies.is_empty() {
+        dependencies.push_produced(control.finish(
+            ProjectionPlan {
+                expr: ScalarExpr::Literal(Value::Int(1)),
+                alias: None,
+            },
+            control.empty_reservation(),
+        )?)?;
+    }
+    Ok(AggregateTargets {
+        dependencies: dependencies.finish()?,
+        outputs: outputs.finish()?,
+        expression_memory,
+    })
+}
+
+/// Prepare only the grouped inputs evaluated by the physical aggregate. The final ordering operator owns the sort terms and row limits.
+pub fn prepare_aggregate_operator_projection(
+    engine: &dyn SetFunctionCatalog,
+    statement: &QueryBlockPlan,
+    internal_targets: &[(usize, crate::ast::InternalColumnRef)],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<AggregateOutputProjectionPlan>, SQLError> {
+    let targets = aggregate_targets(engine, statement, internal_targets, control)?;
+    let (statement, aggregate_memory) = statement
+        .aggregate_evaluation_with_projections(targets.dependencies, control)?
+        .into_parts();
+    let (projections, output_memory) = targets.outputs.into_parts();
+    let memory = control.combine(
+        targets.expression_memory,
+        control.combine(aggregate_memory, output_memory),
+    );
+    Ok(control.finish(
+        AggregateOutputProjectionPlan {
+            statement,
+            projections,
+        },
+        memory,
+    )?)
 }
 
 pub fn prepare_aggregate_output_projection(
@@ -212,45 +320,19 @@ pub fn prepare_aggregate_output_projection(
     statement: &QueryBlockPlan,
     internal_targets: &[(usize, crate::ast::InternalColumnRef)],
 ) -> AggregateOutputProjectionPlan {
-    let labels = projection_columns(&statement.projections);
-    // A grouping-set expression remains one aggregate dependency. Splitting it into its input columns would replace those ungrouped inputs with NULL before evaluating the final projection.
-    let group_by = statement
-        .group_by
-        .iter()
-        .chain(statement.grouping_sets.iter().flatten())
-        .collect::<Vec<_>>();
-    let mut dependencies = Vec::new();
-    let mut aggregate_statement = statement.clone();
-    let projections = std::mem::take(&mut aggregate_statement.projections)
-        .into_iter()
-        .enumerate()
-        .zip(labels)
-        .map(|((position, mut projection), label)| {
-            let target = internal_targets
-                .iter()
-                .find(|(target_position, _)| *target_position == position)
-                .map_or_else(
-                    || ProjectionTarget::Column(label),
-                    |(_, column)| ProjectionTarget::Internal(*column),
-                );
-            rewrite_aggregate_dependencies(
-                engine,
-                &group_by,
-                &mut projection.expr,
-                &mut dependencies,
-            );
-            (target, projection.expr)
-        })
-        .collect();
-    if dependencies.is_empty() {
-        dependencies.push(ProjectionPlan {
-            expr: ScalarExpr::Literal(Value::Int(1)),
-            alias: None,
-        });
-    }
-    aggregate_statement.projections = dependencies;
+    let control = ProductionControl::uncontrolled();
+    let targets = aggregate_targets(engine, statement, internal_targets, &control)
+        .expect("ordinary aggregate targets");
+    let mut statement = statement.clone();
+    statement.projections = targets
+        .dependencies
+        .into_uncontrolled()
+        .expect("ordinary aggregate dependencies");
     AggregateOutputProjectionPlan {
-        statement: aggregate_statement,
-        projections,
+        statement,
+        projections: targets
+            .outputs
+            .into_uncontrolled()
+            .expect("ordinary aggregate output"),
     }
 }

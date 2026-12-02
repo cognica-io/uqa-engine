@@ -16,7 +16,7 @@ use crate::query::{CteScope, OutputColumnMapping, PhysicalProjection};
 use crate::{ProjectionTarget, SharedExpressionEvaluator};
 use std::sync::Arc;
 use uqa_core::Value;
-use uqa_sql::semantics::sets::validation::projections_may_return_set;
+use uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control;
 use uqa_sql::{plan::QueryBlockPlan, SQLError, SQLParam, ScalarExpr};
 
 #[derive(Clone)]
@@ -40,13 +40,16 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {
         let (statement, output) = ordering;
+        let resources = execution.context.expressions.production_resources()?;
+        let control = resources.control();
         let type_resolver = execution.context.expression_scope(execution.ctes)?;
-        let returns_set = projections_may_return_set(
+        let returns_set = expressions_may_return_set_with_control(
             execution.context.catalog,
             type_resolver.as_ref(),
-            &projections,
+            projections.iter().map(|(_, expression)| expression),
             operator.row_schema(),
             execution.params,
+            &control,
         )?;
         if execution.ctes.streams_command_progress()
             && !statement.order_by.is_empty()
@@ -84,16 +87,20 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
                 operator.wrap(|input| Box::new(RowAtATime::new(input)));
             }
             let work_mem = runtime.work_mem_bytes()?;
-            operator.wrap(|input| {
-                Box::new(
-                    crate::Project::with_target_evaluator(
+            operator.attach(|input| {
+                let projections = projections.iter().map(|projection| {
+                    crate::query::projection::copy_physical_projection(projection, &control)
+                });
+                Ok(Box::new(
+                    crate::Project::with_owned_target_evaluator(
                         input,
                         projections,
                         Arc::clone(&evaluator),
-                    )
+                        &control,
+                    )?
                     .with_memory_budget(work_mem),
-                )
-            });
+                ))
+            })?;
         }
         operator.attach(|input| {
             attach_order_limit(

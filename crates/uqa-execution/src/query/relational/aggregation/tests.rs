@@ -7,6 +7,7 @@
 use super::*;
 use crate::catalog::test_support::NoRoutines;
 use crate::physical::run_to_rows;
+use crate::query::ordering::identity_order_columns;
 use crate::query::relational::limit::resolved_sort_keys;
 use crate::query::relational::ordering::prepare_deferred_order_projection;
 use crate::relational::WindowSpec;
@@ -34,6 +35,76 @@ impl uqa_sql::routines::RoutineResolution for NoSetFunctions {}
 impl uqa_sql::plan::AggregateClassifier for NoSetFunctions {
     fn is_registered_aggregate(&self, _: &str) -> bool {
         false
+    }
+}
+
+#[test]
+fn hidden_aggregate_key_is_admitted_once_for_repeated_order_terms() {
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::CancellationToken;
+
+    let sql = "SELECT count(*) AS n FROM t ORDER BY max('x'), max('x') DESC";
+    let uqa_sql::Statement::Select(select) = uqa_sql::compile(sql).unwrap().remove(0) else {
+        panic!("expected SELECT");
+    };
+    let RelationalPlan::QueryBlock(mut statement) = QueryPlan::lower(*select).root else {
+        panic!("expected query block");
+    };
+    let bytes = 4 << 20;
+    for term in &mut statement.order_by {
+        let ScalarExpr::Func { args, .. } = &mut term.expr else {
+            panic!("expected aggregate");
+        };
+        args[0] = ScalarExpr::Literal(Value::Str("s".repeat(bytes)));
+    }
+    let labels = identity_order_columns(&["n".into()]);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let memory = MemoryBudget::new(32 << 20);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let build = || native_aggregate_keys(&statement, &labels, &control);
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut rejected = None;
+    let allocation = allocation_counter::measure(|| rejected = Some(build()));
+    assert_eq!(rejected.unwrap().err().unwrap().sqlstate(), Some("53200"));
+    assert!(allocation.bytes_total < 256 << 10, "{allocation:?}");
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+
+    let keys = build().unwrap().unwrap();
+    assert_eq!(keys.statement.projections.len(), 2);
+    assert_eq!(keys.targets.len(), 1);
+    assert_eq!(keys.order_by[0].1, keys.order_by[1].1);
+    assert_eq!(
+        keys.statement.order_by[0].expr,
+        keys.statement.order_by[1].expr
+    );
+    assert!(keys.statement.order_by[1].descending);
+    assert!(
+        (bytes..bytes * 2).contains(&memory.used()),
+        "{}",
+        memory.used()
+    );
+    drop(keys);
+    assert_eq!(memory.used(), 0);
+
+    for cancel_original in [false, true] {
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        if cancel_original {
+            original.cancel();
+        } else {
+            invoking.cancel();
+        }
+        let control = ProductionControl::new(&memory, &original, &invoking);
+        assert_eq!(
+            native_aggregate_keys(&statement, &labels, &control)
+                .err()
+                .unwrap()
+                .sqlstate(),
+            Some("57014")
+        );
+        assert_eq!(memory.used(), 0);
     }
 }
 

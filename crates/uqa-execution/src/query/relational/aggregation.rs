@@ -8,15 +8,11 @@
 
 use crate::{FunctionTypeResolver, ProjectionTarget, RowSchema, ScalarExpr};
 use uqa_sql::ast::InternalColumnRef;
-use uqa_sql::plan::{ProjectionPlan, QueryBlockPlan};
+use uqa_sql::plan::QueryBlockPlan;
 use uqa_sql::{SQLError, SQLParam};
 
-use super::ordering::{
-    distinct_output_target_position, identity_order_columns, one_based_output_position,
-    output_target_position, prior_distinct_key_index, resolve_order_expression,
-};
 use crate::query::{OutputColumnMapping, PhysicalProjection};
-use uqa_sql::semantics::{projection_columns, sets::SetFunctionCatalog};
+use uqa_sql::semantics::sets::SetFunctionCatalog;
 
 #[cfg(test)]
 mod tests;
@@ -94,7 +90,7 @@ pub(super) fn visit_distinct_set_projections<'a>(
     output_columns: &'a [OutputColumnMapping],
     control: &uqa_core::memory::ProductionControl<'_>,
     mut observe: impl FnMut(usize, InternalColumnRef, &'a ScalarExpr) -> Result<(), SQLError>,
-) -> Result<(), SQLError> {
+) -> Result<uqa_sql::ast::InternalRelationId, SQLError> {
     let relation = uqa_sql::ast::InternalRelationId::allocate();
     let mut count = 0;
     for (index, expression) in statement.distinct_on.iter().enumerate() {
@@ -127,89 +123,9 @@ pub(super) fn visit_distinct_set_projections<'a>(
         observe(index, relation.column(count), expression)?;
         count += 1;
     }
-    Ok(())
+    Ok(relation)
 }
 
-pub struct AggregateKeyStatement {
-    pub statement: QueryBlockPlan,
-    pub targets: Vec<(usize, InternalColumnRef)>,
-    pub distinct_on: Vec<(usize, InternalColumnRef)>,
-    pub order_by: Vec<(usize, InternalColumnRef)>,
-}
-
-pub fn prepare_aggregate_key_statement(
-    statement: &QueryBlockPlan,
-) -> Result<Option<AggregateKeyStatement>, SQLError> {
-    let output = identity_order_columns(&projection_columns(&statement.projections));
-    let mut prepared: Option<QueryBlockPlan> = None;
-    let relation = uqa_sql::ast::InternalRelationId::allocate();
-    let mut targets = Vec::new();
-    let mut distinct_on = Vec::new();
-    let mut order_by = Vec::new();
-    for (index, expression) in statement.distinct_on.iter().enumerate() {
-        if prior_distinct_key_index(statement, index, expression, &output)?.is_some() {
-            continue;
-        }
-        if distinct_output_target_position(statement, expression, &output)?.is_some() {
-            continue;
-        }
-        let expression = resolve_order_expression(expression, &output)?;
-        let prepared = prepared.get_or_insert_with(|| statement.clone());
-        let position = prepared.projections.len();
-        let column = relation.column(targets.len());
-        prepared.projections.push(ProjectionPlan {
-            expr: expression,
-            alias: None,
-        });
-        targets.push((position, column));
-        distinct_on.push((index, column));
-    }
-    for (index, order) in statement.order_by.iter().enumerate() {
-        if let Some(target) = output_target_position(statement, &order.expr, &output)? {
-            if !target.direct {
-                prepared.get_or_insert_with(|| statement.clone()).order_by[index].expr =
-                    one_based_output_position(target.position)?;
-            }
-            continue;
-        }
-        let expression = resolve_order_expression(&order.expr, &output)?;
-        let current = prepared.as_ref().unwrap_or(statement);
-        let existing = current
-            .projections
-            .iter()
-            .enumerate()
-            .find(|(_, projection)| {
-                uqa_sql::semantics::aggregates::exprs_match(&projection.expr, &expression)
-            })
-            .map(|(position, _)| position);
-        let prepared = prepared.get_or_insert_with(|| statement.clone());
-        let key = if let Some(position) = existing {
-            if let Some((_, column)) = targets
-                .iter()
-                .find(|(target_position, _)| *target_position == position)
-            {
-                order_by.push((index, *column));
-                ScalarExpr::InternalColumn(*column)
-            } else {
-                ScalarExpr::Position(position)
-            }
-        } else {
-            let position = prepared.projections.len();
-            let column = relation.column(targets.len());
-            prepared.projections.push(ProjectionPlan {
-                expr: expression,
-                alias: None,
-            });
-            targets.push((position, column));
-            order_by.push((index, column));
-            ScalarExpr::InternalColumn(column)
-        };
-        prepared.order_by[index].expr = key;
-    }
-    Ok(prepared.map(|statement| AggregateKeyStatement {
-        statement,
-        targets,
-        distinct_on,
-        order_by,
-    }))
-}
+mod aggregate_keys;
+pub(super) use aggregate_keys::native_aggregate_keys;
+pub use aggregate_keys::{prepare_aggregate_key_statement, AggregateKeyStatement};

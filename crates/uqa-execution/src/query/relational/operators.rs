@@ -6,7 +6,7 @@
 
 //! Relational physical-operator assembly.
 
-use super::aggregation::prepare_aggregate_key_statement;
+use super::aggregation::native_aggregate_keys;
 use super::filter::attach_relational_filter;
 use super::limit::attach_order_limit;
 use super::ordering::{
@@ -17,8 +17,7 @@ use super::ordering::{
 use super::{build_set_projection, RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
 use crate::query::projection::{
-    expand_bound_projection_stars, physical_projections, physical_work_mem_bytes,
-    projection_set_batch_size,
+    physical_projections, physical_work_mem_bytes, projection_set_batch_size,
 };
 use crate::query::row_at_a_time::RowAtATime;
 use crate::query::runtime::QueryRuntimeView;
@@ -27,7 +26,7 @@ use crate::{ColumnSelection, HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
 use uqa_sql::semantics::sets::rewrite::{
-    prepare_aggregate_output_projection, prepare_group_set_projection,
+    prepare_aggregate_operator_projection, prepare_group_set_projection,
 };
 use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
@@ -50,23 +49,31 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         let control = resources.control();
         let type_resolver = context.expression_scope(ctes)?;
         let mut resjunk = RelationalResjunk::default();
-        let expanded_statement = statement
-            .projections
-            .iter()
-            .any(|projection| {
-                matches!(
-                    projection.expr,
-                    ScalarExpr::Star | ScalarExpr::QualifiedStar(_)
-                )
-            })
-            .then(|| {
-                let mut expanded = statement.clone();
-                expanded.projections =
-                    expand_bound_projection_stars(&statement.projections, operator.row_schema())?;
-                Ok::<_, SQLError>(expanded)
-            })
-            .transpose()?;
-        let statement = expanded_statement.as_ref().unwrap_or(statement);
+        let has_source = statement.from.is_some();
+        let has_wildcard = statement.projections.iter().any(|projection| {
+            matches!(
+                projection.expr,
+                ScalarExpr::Star | ScalarExpr::QualifiedStar(_)
+            )
+        });
+        let has_groups = matches!(statement.compute, ComputePlan::Aggregate)
+            && !(statement.group_by.is_empty() && statement.grouping_sets.is_empty());
+        let computation = if has_wildcard || has_groups {
+            let expanded = has_wildcard
+                .then(|| {
+                    uqa_sql::semantics::expand_bound_projection_stars_with_control(
+                        &statement.projections,
+                        operator.row_schema(),
+                        operator.row_schema(),
+                        &control,
+                    )
+                })
+                .transpose()?;
+            Some(statement.copy_computation_with_control(expanded, None, &control)?)
+        } else {
+            None
+        };
+        let statement = computation.as_deref().unwrap_or(statement);
         if statement.distinct {
             let mut constants = uqa_core::memory::ProductionVec::new(control);
             for (position, projection) in statement.projections.iter().enumerate() {
@@ -81,7 +88,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         if ctes.streams_command_progress() {
             operator.wrap(|operator| Box::new(RowAtATime::new(operator)));
         }
-        if ctes.scans_backwards() && statement.from.is_some() {
+        if ctes.scans_backwards() && has_source {
             operator.wrap(|operator| crate::prepare_backward_scan(operator));
         }
         if let Some(clause) = statement.locking.first() {
@@ -341,19 +348,27 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                 }
             }
             ComputePlan::Aggregate => {
-                let public_projection_count = statement.projections.len();
-                let key_statement = prepare_aggregate_key_statement(statement)?;
-                if let Some(keys) = &key_statement {
-                    resjunk.distinct_on.extend(keys.distinct_on.iter().copied());
-                    resjunk.order_by.extend(keys.order_by.iter().copied());
-                }
-                let internal_targets = key_statement
+                let labels = uqa_sql::semantics::projection_labels_with_control(
+                    &statement.projections,
+                    &[],
+                    &control,
+                )?;
+                let output = crate::query::ordering::identity_order_columns_with_control(
+                    labels.iter(),
+                    &control,
+                )?;
+                let (key_statement, targets) =
+                    match native_aggregate_keys(statement, &output, &control)? {
+                        Some(keys) => {
+                            resjunk.install_keys(keys.distinct_on, keys.order_by, &control);
+                            (Some(keys.statement), Some(keys.targets))
+                        }
+                        None => (None, None),
+                    };
+                let internal_targets = targets
                     .as_ref()
-                    .map_or(&[][..], |keys| keys.targets.as_slice());
-                let statement = key_statement
-                    .as_ref()
-                    .map_or(statement, |keys| &keys.statement);
-                let schema = projection_columns(&statement.projections[..public_projection_count]);
+                    .map_or(&[][..], |columns| columns.as_slice());
+                let statement = key_statement.as_deref().unwrap_or(statement);
                 let input_schema = operator.row_schema().clone();
                 for expression in statement
                     .group_by
@@ -365,11 +380,13 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     }
                 }
                 let work_mem_bytes = physical_work_mem_bytes(runtime)?;
-                let output_plan = prepare_aggregate_output_projection(
+                let (output_plan, _output_memory) = prepare_aggregate_operator_projection(
                     context.catalog,
                     statement,
                     internal_targets,
-                );
+                    &control,
+                )?
+                .into_parts();
                 let aggregate_schema = projection_columns(&output_plan.statement.projections);
                 let aggregate_types = output_plan
                     .statement
@@ -401,7 +418,6 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         Box::new(aggregate_executor),
                     ))
                 });
-                let output = identity_order_columns(&schema);
                 operator.attach(|operator| {
                     attach_final_projection_order(
                         operator,

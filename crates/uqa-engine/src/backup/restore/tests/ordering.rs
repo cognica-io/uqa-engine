@@ -7,7 +7,7 @@
 use super::{providers::compare_full_and_incremental_restores, Engine, Value};
 use crate::tests::providers::Provider;
 
-const QUERIES: [&str; 7] = [
+const QUERIES: [&str; 12] = [
     "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
     "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
@@ -15,6 +15,11 @@ const QUERIES: [&str; 7] = [
     "SELECT v FROM (SELECT id, generate_series(1, id % 2 + 1) AS v FROM ordering_input ORDER BY COALESCE(score, -1) DESC, id FETCH FIRST 3 ROWS ONLY) AS s ORDER BY id, v",
     "SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM ordering_input ORDER BY COALESCE(score, -1) DESC, rn LIMIT 3) AS s ORDER BY id",
     "SELECT DISTINCT ON (score) id FROM ordering_input ORDER BY score DESC NULLS LAST, id DESC LIMIT 2",
+    "SELECT count(*) AS n FROM ordering_input GROUP BY score ORDER BY max(id) DESC FETCH FIRST 2 ROWS ONLY",
+    "SELECT picked FROM (SELECT DISTINCT ON (count(*)) max(id) AS picked FROM ordering_input GROUP BY score ORDER BY count(*), max(id) DESC) AS s ORDER BY picked",
+    "SELECT score_key FROM (SELECT COALESCE(score, -1) AS score_key FROM ordering_input GROUP BY GROUPING SETS ((score), ()) ORDER BY count(*) DESC, COALESCE(score, -1) DESC FETCH FIRST 2 ROWS WITH TIES) AS s ORDER BY score_key",
+    "SELECT id FROM (SELECT ordering_input.* FROM ordering_input WHERE score IS NOT NULL ORDER BY score DESC, id FETCH FIRST 2 ROWS ONLY) AS s ORDER BY id",
+    "SELECT k FROM (SELECT min(id) AS k FROM ordering_input GROUP BY score HAVING count(*) >= 1 ORDER BY (SELECT max(id) FROM ordering_input) DESC, min(id) DESC LIMIT 2) AS s ORDER BY k",
 ];
 
 fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
@@ -77,7 +82,12 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
             vec![1, 2, 3],
             vec![1, 2, 1],
             vec![1, 2, 3],
-            vec![1, 3]
+            vec![1, 3],
+            vec![1, 1],
+            vec![3, 5],
+            vec![-1, 2],
+            vec![1, 2],
+            vec![4, 5]
         ]
     );
     assert_eq!(
@@ -89,7 +99,12 @@ fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provide
             vec![4, 6],
             vec![1, 1, 1],
             vec![2, 4, 6],
-            vec![6, 3]
+            vec![6, 3],
+            vec![2, 1],
+            vec![5, 6],
+            vec![-1, 4],
+            vec![4, 6],
+            vec![4, 5]
         ]
     );
 }
