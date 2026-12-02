@@ -483,6 +483,12 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 )?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::SecurityLabel(statement) => {
+                self.context
+                    .security_labels
+                    .with_security_label_write(Box::new(|context| context.apply(statement)))?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::AlterRoleSetting(statement) => {
                 self.context
                     .role_settings

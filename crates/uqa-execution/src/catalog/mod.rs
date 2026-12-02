@@ -24,6 +24,7 @@ mod image_input_tests;
 pub mod image_validation;
 pub mod range_type;
 pub mod security;
+pub mod security_labels;
 pub mod sequence;
 pub mod shell_type;
 pub mod table_capture;
@@ -183,6 +184,7 @@ pub struct CatalogDefinitionSnapshot {
     pub database_security: RetainedValue<uqa_sql::catalog::security::database::DatabaseAuthority>,
     pub default_acls: RetainedValue<uqa_sql::catalog::security::default_acl::DefaultAcls>,
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
+    pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub schemas: RetainedValue<SchemaRegistry>,
     pub sequences: RetainedValue<sequence::registry::SequenceCatalog>,

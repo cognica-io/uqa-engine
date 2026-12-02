@@ -29,6 +29,7 @@ pub(crate) use identity_claims::{
 
 mod expression_nodes;
 mod request;
+pub(crate) mod security_labels;
 pub(crate) use request::CatalogRequest;
 
 pub fn is_virtual_catalog_relation(resolution: &RelationNameResolution, name: &str) -> bool {
@@ -173,6 +174,12 @@ fn project_catalog_rows(
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgDescription => crate::catalog::comments::rows(catalog),
+        VirtualRelation::PgSecLabel | VirtualRelation::PgShSecLabel => {
+            security_labels::storage_rows(catalog, relation == VirtualRelation::PgShSecLabel)
+        }
+        VirtualRelation::PgSecLabels => {
+            security_labels::view_rows(context, catalog, resolution, session)?
+        }
         VirtualRelation::PgDepend => {
             dependencies::retained_dependencies(context, catalog, resolution)?.depend_rows()
         }

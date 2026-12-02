@@ -253,7 +253,14 @@ pub fn pg_class_catalog_row(
             }),
         ),
         ("relfilenode", int_value(0)),
-        ("reltablespace", int_value(if shared { 1664 } else { 0 })),
+        (
+            "reltablespace",
+            int_value(if shared {
+                i64::from(uqa_sql::catalog::tablespaces::GLOBAL_TABLESPACE)
+            } else {
+                0
+            }),
+        ),
         ("relpages", int_value(0)),
         ("reltuples", Value::Float(tuples)),
         ("relallvisible", int_value(0)),

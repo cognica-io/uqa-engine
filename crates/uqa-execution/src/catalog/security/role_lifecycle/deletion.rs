@@ -63,6 +63,14 @@ pub fn drop_roles(
             context.publication,
             target.identity(),
         )?;
+        crate::catalog::security_labels::remove_objects(
+            context.publication,
+            context.locks,
+            std::iter::once(uqa_sql::catalog::dependencies::ObjectAddress::whole(
+                ROLE_CATALOG_CLASS_ID,
+                target.oid,
+            )),
+        )?;
         let mut roles = context.registry.write_roles();
         let name = tuple.revalidate(&roles)?.name.clone();
         let mut next = roles.clone();

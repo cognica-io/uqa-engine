@@ -30,6 +30,7 @@ pub struct CatalogRemovalContext<'a> {
     pub transforms: &'a dyn crate::catalog::transforms::TransformPublication,
     pub default_acls: &'a dyn crate::catalog::security::default_acl::DefaultAclPublication,
     pub comments: &'a dyn crate::catalog::comments::CommentPublication,
+    pub security_labels: &'a dyn crate::catalog::security_labels::SecurityLabelPublication,
     pub catalog: CatalogContext<'a>,
     pub locks: &'a dyn RelationDefinitionSession,
     pub shared_locks: &'a dyn crate::row_locks::shared_objects::SharedObjectLockSession,
@@ -118,6 +119,11 @@ fn delete_objects(
             continue;
         }
         let notice = targets.report(cascade, original, &describe)?;
+        crate::catalog::security_labels::remove_objects(
+            context.security_labels,
+            context.shared_locks,
+            targets.targets().iter().map(|target| target.object),
+        )?;
         plan.execute(context)?;
         // Implicit arrays and relation row types are deletion targets even when their owners remove the physical definitions.
         let described_types = targets
