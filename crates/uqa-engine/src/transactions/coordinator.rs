@@ -230,6 +230,9 @@ impl Engine {
         }
         let read_only = read_only || characteristics.read_only;
         let outer = stack.is_empty();
+        let virtual_transaction = outer
+            .then(|| self.row_locks.begin_virtual_transaction(self.session_id))
+            .transpose()?;
         let started_at_micros = self.statement_timestamp_micros();
         let (storage_savepoint, data_snapshot, snapshot_change_baseline) = if outer {
             let (data_snapshot, baseline) =
@@ -288,6 +291,7 @@ impl Engine {
             fixed_catalog_records: None,
             fixed_catalog_baseline: None,
             xid_levels: vec![None],
+            virtual_transaction,
             savepoints: Vec::new(),
             session_snapshot,
             data_snapshot,
@@ -345,24 +349,35 @@ impl Engine {
 
     /// Return the transaction ID that creates a new tuple version. IDs are allocated lazily, and a first write below a savepoint allocates every missing ancestor ID before the active subtransaction ID, matching `PostgreSQL`'s top-XID/sub-XID hierarchy. Direct in-memory APIs intentionally omit a heavyweight transaction snapshot when no frame is open; each such autocommit row write still receives its own durable XID.
     pub(crate) fn tuple_version_xid(&self) -> Result<u32, SQLError> {
+        if let Some(xid) = self.assign_tuple_xid_in_frame()? {
+            return Ok(xid);
+        }
+        self.row_locks.allocate_transaction_xid()
+    }
+
+    /// Successful row marks and writes share the XID of the active frame. Direct operations with no frame have no transaction-level lock to retain.
+    pub(crate) fn assign_tuple_xid_in_frame(&self) -> Result<Option<u32>, SQLError> {
         let mut stack = self.session.transactions.lock();
-        if stack.is_empty() {
-            drop(stack);
-            return self.row_locks.allocate_transaction_xid();
+        let Some(frame) = stack.last() else {
+            return Ok(None);
+        };
+        let active_xid =
+            |frame: &TransactionFrame| frame.xid_levels.last()?.as_ref()?.assigned_xid();
+        if let Some(xid) = active_xid(frame) {
+            return Ok(Some(xid));
         }
         for frame in stack.iter_mut() {
             for xid in &mut frame.xid_levels {
                 if xid.is_none() {
-                    *xid = Some(self.row_locks.allocate_transaction_xid()?);
+                    *xid = Some(self.row_locks.assign_transaction_id(self.session_id)?);
                 }
             }
         }
-        stack
+        let xid = stack
             .last()
-            .and_then(|frame| frame.xid_levels.last())
-            .copied()
-            .flatten()
-            .ok_or_else(|| SQLError::Internal("transaction XID path is empty".into()))
+            .and_then(active_xid)
+            .ok_or_else(|| SQLError::Internal("transaction XID path is empty".into()))?;
+        Ok(Some(xid))
     }
 
     fn begin_outer_transaction_snapshot(

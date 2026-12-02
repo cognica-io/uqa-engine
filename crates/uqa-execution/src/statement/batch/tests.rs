@@ -293,6 +293,13 @@ impl BatchTransactions for Inputs {
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
         panic!("commands do not take the query writer-promotion path")
     }
+    fn read_transaction_lock(
+        &self,
+    ) -> Result<std::sync::Arc<crate::row_locks::TransactionLock>, SQLError> {
+        let manager = std::sync::Arc::new(crate::row_locks::RowLockManager::new());
+        let session = manager.allocate_backend_session(1)?;
+        manager.begin_virtual_transaction(session)
+    }
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError> {
         self.record(format!("begin.statement.{read_only}"));
         assert_eq!(self.depth.replace(1), 0);

@@ -35,6 +35,11 @@ impl uqa_execution::statement::batch::context::BatchTransactions for Engine {
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError> {
         Engine::prepare_explicit_transaction_writer(self)
     }
+    fn read_transaction_lock(
+        &self,
+    ) -> Result<std::sync::Arc<uqa_execution::row_locks::TransactionLock>, SQLError> {
+        self.row_locks.begin_virtual_transaction(self.session_id)
+    }
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError> {
         Engine::begin_implicit_statement_transaction(self, read_only)
     }

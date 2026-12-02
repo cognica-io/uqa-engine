@@ -13,12 +13,18 @@ impl RowLockManager {
     /// Bind the lock manager's session number to the SQL backend PID assigned by the database.
     pub fn allocate_backend_session(&self, process_id: i32) -> Result<u64, SQLError> {
         let session = self.allocate_session();
-        if let Some(coordinator) = self.coordinator()? {
+        let number = if let Some(coordinator) = self.coordinator()? {
             coordinator
                 .register_backend(session, process_id)
-                .map_err(SQLError::Internal)?;
-        }
-        self.state.lock().backend_pids.insert(session, process_id);
+                .map_err(SQLError::Internal)?
+        } else {
+            u32::try_from(session)
+                .map_err(|_| SQLError::Internal("backend number exhausted".into()))?
+        };
+        self.state.lock().backends.insert(
+            session,
+            super::transaction_locks::BackendLocks::new(process_id, number),
+        );
         Ok(session)
     }
 
@@ -29,7 +35,7 @@ impl RowLockManager {
                 .unregister_backend(session)
                 .map_err(SQLError::Internal)?;
         }
-        self.state.lock().backend_pids.remove(&session);
+        self.state.lock().backends.remove(&session);
         Ok(())
     }
 
@@ -41,15 +47,15 @@ impl RowLockManager {
         } else {
             let state = self.state.lock();
             let Some(session) = state
-                .backend_pids
+                .backends
                 .iter()
-                .find_map(|(&session, &pid)| (pid == process_id).then_some(session))
+                .find_map(|(&session, backend)| (backend.pid == process_id).then_some(session))
             else {
                 return Ok(Vec::new());
             };
             state
                 .blocking_sessions(session)
-                .filter_map(|blocker| state.backend_pids.get(&blocker).copied())
+                .filter_map(|blocker| state.backends.get(&blocker).map(|b| b.pid))
                 .collect()
         };
         pids.sort_unstable();

@@ -671,6 +671,31 @@ impl FileLockCoordinator {
         Ok(())
     }
 
+    pub(in crate::row_locks) fn transaction_locks(
+        &self,
+    ) -> Result<Vec<(i32, crate::row_locks::TransactionLockId)>, String> {
+        let mut state = self.state.lock();
+        let backends = Self::backend_sessions(&state)?;
+        let table = self.lock_row_claim_table(&mut state.rows)?;
+        let mut locks = Vec::new();
+        table
+            .table()
+            .scan(&mut |entry| {
+                if let ClaimIdentity::Transaction(id) = entry.identity {
+                    if let Some(&pid) =
+                        backends.get(&(entry.owner.slot, entry.owner.generation, entry.session))
+                    {
+                        if self.row_claim_owner_alive(&mut state.rows, entry.owner)? {
+                            locks.push((pid, id));
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|error| table_error("read transaction owners from", &error))?;
+        Ok(locks)
+    }
+
     /// Read all hard wait edges from one version of the shared claim table.
     pub(super) fn lock_holders_in(
         &self,

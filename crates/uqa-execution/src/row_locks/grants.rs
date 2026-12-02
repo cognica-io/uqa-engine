@@ -35,7 +35,7 @@ impl LockGrant {
 }
 
 pub(super) struct LockTable {
-    pub(super) backend_pids: HashMap<u64, i32>,
+    pub(super) backends: HashMap<u64, super::transaction_locks::BackendLocks>,
     pub(super) rows: HashMap<RowLockKey, Vec<LockGrant>>,
     pub(super) waiting: HashMap<u64, HashMap<RowLockKey, LockStrength>>,
     pub(super) relations: HashMap<u64, Vec<RelationLockGrant>>,

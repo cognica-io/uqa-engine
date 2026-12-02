@@ -26,7 +26,7 @@ fn rejects_peer(path: &std::path::Path, expected: &str) {
 
 #[test]
 fn incompatible_live_claim_table_rejects_open_without_resetting_the_table() {
-    for legacy in [1_u32, 2] {
+    for legacy in [1_u32, 2, 3] {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("protocol.db");
         let coordinator = FileLockCoordinator::open(&path).unwrap();
@@ -41,13 +41,13 @@ fn incompatible_live_claim_table_rejects_open_without_resetting_the_table() {
         drop(coordinator);
         let reopened = FileLockCoordinator::open(&path).unwrap();
         super::super::super::read_exact_at(&reopened.claim_file, &mut version, 4).unwrap();
-        assert_eq!(version, 3_u32.to_be_bytes());
+        assert_eq!(version, 4_u32.to_be_bytes());
     }
 }
 
 #[test]
 fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it() {
-    for legacy in [1_u32, 2, 3] {
+    for legacy in [1_u32, 2, 3, 4] {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("registry.db");
         let coordinator = FileLockCoordinator::open(&path).unwrap();
@@ -71,7 +71,7 @@ fn incompatible_live_relation_registry_rejects_open_and_cold_epoch_rebuilds_it()
             registry
                 .pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
                 .unwrap(),
-            4
+            5
         );
     }
 }

@@ -20,7 +20,7 @@ pub(super) fn attach(
     connection
         .execute_batch(
             "CREATE TABLE IF NOT EXISTS lock_backends (
-            pid INTEGER PRIMARY KEY, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
+            backend_number INTEGER PRIMARY KEY, pid INTEGER NOT NULL UNIQUE, native_pid INTEGER NOT NULL, session INTEGER NOT NULL,
             owner_slot INTEGER NOT NULL, owner_generation INTEGER NOT NULL,
             UNIQUE(native_pid, session)
         )",
@@ -62,15 +62,15 @@ impl FileLockCoordinator {
         &self,
         session: u64,
         pid: i32,
-    ) -> Result<(), String> {
+    ) -> Result<u32, String> {
         let state = self.state.lock();
         let (slot, generation) = state.rows.attachment();
         state
             .relation_identities
             .connection()
-            .execute(
+            .query_row(
                 "INSERT INTO lock_backends(pid,native_pid,session,owner_slot,owner_generation)
-                 VALUES (?1,?2,?3,?4,?5)",
+                 VALUES (?1,?2,?3,?4,?5) RETURNING backend_number",
                 params![
                     pid,
                     std::process::id(),
@@ -78,9 +78,9 @@ impl FileLockCoordinator {
                     slot,
                     generation
                 ],
+                |row| row.get(0),
             )
-            .map_err(registry_error)?;
-        Ok(())
+            .map_err(registry_error)
     }
 
     pub(in crate::row_locks) fn unregister_backend(&self, session: u64) -> Result<(), String> {
@@ -109,6 +109,27 @@ impl FileLockCoordinator {
         Ok(self
             .backend_attachment_alive(&mut state.rows, backend.slot, backend.generation)?
             .then_some(backend))
+    }
+
+    pub(super) fn backend_sessions(
+        state: &CoordinatorState,
+    ) -> Result<std::collections::HashMap<(u16, u32, u64), i32>, String> {
+        let mut statement = state
+            .relation_identities
+            .connection()
+            .prepare_cached(
+                "SELECT pid,native_pid,session,owner_slot,owner_generation FROM lock_backends",
+            )
+            .map_err(registry_error)?;
+        let backends = statement
+            .query_map([], Backend::from_row)
+            .map_err(registry_error)?;
+        backends
+            .map(|backend| {
+                let b = backend.map_err(registry_error)?;
+                Ok(((b.slot, b.generation, b.session), b.pid))
+            })
+            .collect()
     }
 
     pub(in crate::row_locks) fn blocking_backend_pids(&self, pid: i32) -> Result<Vec<i32>, String> {

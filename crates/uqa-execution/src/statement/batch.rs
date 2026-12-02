@@ -874,6 +874,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
                             abort_explicit_statement_error(context.transactions, error)
                         })?;
                 }
+                let _transaction = (!runs_outside_transaction)
+                    .then(|| context.transactions.read_transaction_lock())
+                    .transpose()?;
                 // In-memory read-only queries run without a transaction snapshot.
                 // Catalog generations protect identity, while SQL analysis decides
                 // whether input constants also require a fresh message boundary.

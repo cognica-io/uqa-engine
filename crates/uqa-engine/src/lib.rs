@@ -348,7 +348,9 @@ struct TransactionFrame {
     /// Last committed table catalog installed while a fixed row snapshot is active. Immutable fingerprints distinguish this transaction's own DDL overlay from definitions refreshed from sibling commits.
     fixed_catalog_baseline: Option<FixedTransactionCatalogBaseline>,
     /// `PostgreSQL` transaction/subtransaction IDs along the active frame path. The first slot belongs to this frame and each following slot to the correspondingly indexed SQL savepoint.
-    xid_levels: Vec<Option<u32>>,
+    xid_levels: Vec<Option<row_locks::TransactionLock>>,
+    /// The outer frame owns the virtual transaction until completion or top-level abort.
+    virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
     savepoints: Vec<TransactionSavepoint>,
     session_snapshot: SessionStateSnapshot,
     data_snapshot: transactions::FrameDataSnapshot,

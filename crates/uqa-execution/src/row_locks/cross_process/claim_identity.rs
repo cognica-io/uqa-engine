@@ -7,6 +7,7 @@
 //! Exact claim identities. Hashes choose probe positions, never equality.
 
 use super::RelationLockMode;
+use crate::row_locks::{TransactionLockId, VirtualTransactionId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(in crate::row_locks) enum ClaimIdentity {
@@ -18,6 +19,7 @@ pub(in crate::row_locks) enum ClaimIdentity {
         digest: [u8; 32],
         doc_id: u64,
     },
+    Transaction(TransactionLockId),
     RelationMode {
         generation: u64,
         mode: RelationLockMode,
@@ -37,6 +39,15 @@ impl ClaimIdentity {
                 bytes[0] = 2;
                 bytes[8..40].copy_from_slice(&digest);
                 bytes[40..48].copy_from_slice(&doc_id.to_be_bytes());
+            }
+            Self::Transaction(TransactionLockId::Assigned(xid)) => {
+                bytes[0] = 4;
+                bytes[8..12].copy_from_slice(&xid.to_be_bytes());
+            }
+            Self::Transaction(TransactionLockId::Virtual(id)) => {
+                bytes[0] = 5;
+                bytes[8..12].copy_from_slice(&id.backend.to_be_bytes());
+                bytes[12..16].copy_from_slice(&id.local.to_be_bytes());
             }
             Self::RelationMode { generation, mode } => {
                 bytes[0] = 3;
@@ -65,6 +76,17 @@ impl ClaimIdentity {
                 let generation = u64::from_be_bytes(bytes.get(8..16)?.try_into().ok()?);
                 let mode = *RelationLockMode::ALL.get(usize::from(bytes[16]))?;
                 (generation != 0).then_some(Self::RelationMode { generation, mode })
+            }
+            4 if bytes.get(12..48)? == [0; 36] => {
+                let xid = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
+                (xid >= 3).then_some(Self::Transaction(TransactionLockId::Assigned(xid)))
+            }
+            5 if bytes.get(16..48)? == [0; 32] => {
+                let backend = u32::from_be_bytes(bytes.get(8..12)?.try_into().ok()?);
+                let local = u32::from_be_bytes(bytes.get(12..16)?.try_into().ok()?);
+                (local != 0).then_some(Self::Transaction(TransactionLockId::Virtual(
+                    VirtualTransactionId { backend, local },
+                )))
             }
             _ => None,
         }

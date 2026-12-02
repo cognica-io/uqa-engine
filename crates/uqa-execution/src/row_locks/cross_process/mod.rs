@@ -318,10 +318,16 @@ mod fallback {
     impl FileLockCoordinator {
         pub(in crate::row_locks) fn register_backend(
             &self,
-            _session: u64,
+            session: u64,
             _pid: i32,
-        ) -> Result<(), String> {
-            Ok(())
+        ) -> Result<u32, String> {
+            u32::try_from(session).map_err(|_| "backend number exhausted".to_owned())
+        }
+
+        pub(in crate::row_locks) fn transaction_locks(
+            &self,
+        ) -> Result<Vec<(i32, crate::row_locks::TransactionLockId)>, String> {
+            Ok(Vec::new())
         }
 
         pub(in crate::row_locks) fn unregister_backend(&self, _session: u64) -> Result<(), String> {

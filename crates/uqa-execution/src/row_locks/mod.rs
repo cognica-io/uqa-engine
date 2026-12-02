@@ -27,7 +27,9 @@ mod relation_queue;
 mod sequence_positions;
 pub mod shared_objects;
 pub mod temporary_roles;
+mod transaction_locks;
 mod waits;
+pub use transaction_locks::{TransactionLock, TransactionLockId, VirtualTransactionId};
 
 pub use change_gate::{RowChangePreparation, RowChangePublication};
 use change_resolution::{

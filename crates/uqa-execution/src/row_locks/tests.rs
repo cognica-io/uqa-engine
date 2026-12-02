@@ -319,7 +319,7 @@ fn deadlock_edges_ignore_compatible_holders() {
         }],
     };
     let mut state = LockTable {
-        backend_pids: HashMap::new(),
+        backends: HashMap::new(),
         rows: HashMap::from([
             (
                 wanted,

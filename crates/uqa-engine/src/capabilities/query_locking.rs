@@ -117,6 +117,7 @@ impl QueryRowLockSession for Engine {
         };
         match self.acquire_catalog_lock(key.lock(), mode, wait == LockWait::Block)? {
             Some(guard) => {
+                self.assign_tuple_xid_in_frame()?;
                 guard.retain();
                 Ok(true)
             }

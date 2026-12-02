@@ -125,6 +125,17 @@ fn row_claim_peer() {
         let mut command = line.split_whitespace();
         let operation = command.next().unwrap();
         match operation {
+            "own-xid" => {
+                let xid = command.next().unwrap().parse().unwrap();
+                let claim = crate::row_locks::transaction_locks::native_claim(
+                    crate::row_locks::TransactionLockId::Assigned(xid),
+                );
+                coordinator
+                    .try_claim(PEER_SESSION, &[claim])
+                    .unwrap()
+                    .unwrap();
+                respond("granted");
+            }
             "backend" => {
                 let pid = command.next().unwrap().parse().unwrap();
                 coordinator.register_backend(PEER_SESSION, pid).unwrap();
@@ -204,6 +215,24 @@ fn cross_process_row_blockers_use_database_backend_pids_until_the_holder_exits()
     assert_eq!(coordinator.try_claim(PEER_SESSION, &requested), Ok(Ok(())));
     coordinator.release(PEER_SESSION, &requested);
     coordinator.unregister_backend(PEER_SESSION).unwrap();
+}
+
+#[test]
+fn a_foreign_transaction_lock_ends_when_its_backend_process_exits() {
+    use crate::row_locks::TransactionLockId;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("transaction-observation.db");
+    let coordinator = FileLockCoordinator::open(&path).unwrap();
+    coordinator.register_backend(PEER_SESSION, 801).unwrap();
+    let mut peer = Peer::start(&path);
+    assert_eq!(peer.request("backend 802"), "registered");
+    assert_eq!(peer.request("own-xid 777"), "granted");
+    assert_eq!(
+        coordinator.transaction_locks().unwrap(),
+        [(802, TransactionLockId::Assigned(777))]
+    );
+    peer.terminate();
+    assert!(coordinator.transaction_locks().unwrap().is_empty());
 }
 
 #[test]

@@ -113,6 +113,10 @@ pub trait BatchTransactions: StatementTransactions {
     fn prepare_explicit_statement_snapshot(&self, sets_snapshot: bool) -> Result<(), SQLError>;
     fn prepare_explicit_transaction_writer(&self) -> Result<bool, SQLError>;
     fn begin_implicit_statement_transaction(&self, read_only: bool) -> Result<(), SQLError>;
+    /// Own the virtual transaction of a snapshot-free memory read for the duration of its execution.
+    fn read_transaction_lock(
+        &self,
+    ) -> Result<std::sync::Arc<crate::row_locks::TransactionLock>, SQLError>;
 }
 
 pub(in crate::statement) fn with_active_transaction<T>(
