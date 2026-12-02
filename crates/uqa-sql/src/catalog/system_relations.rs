@@ -68,6 +68,10 @@ macro_rules! system_relations {
 }
 
 system_relations! {
+    PgEventTrigger => ("pg_catalog", "pg_event_trigger", 3466, "table"),
+    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, "table"),
+    PgPublication => ("pg_catalog", "pg_publication", 6104, "table"),
+    PgSubscription => ("pg_catalog", "pg_subscription", 6100, "table"),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view"),
 }
 
@@ -114,10 +118,7 @@ impl SystemRelation {
     }
 
     pub fn bootstrap_security(self) -> BoundTableSecurity {
-        let (acl, count) = self.bootstrap_acl();
-        let mut security = BoundTableSecurity::owner(super::roles::RoleIdentity::BOOTSTRAP);
-        security.acl = Some(acl.into_iter().take(count).collect());
-        security
+        self.security_with_overrides(None)
     }
 
     /// Borrowing authorization consumers retain the at-most-two bootstrap entries inline.
@@ -141,7 +142,8 @@ impl SystemRelation {
         };
         let count = if matches!(
             self,
-            Self::Projected(VirtualRelation::PgShadow)
+            Self::PgSubscription
+                | Self::Projected(VirtualRelation::PgShadow)
                 | Self::Projected(VirtualRelation::PgUserMapping)
                 | Self::Projected(VirtualRelation::PgStatistic)
                 | Self::Projected(
@@ -243,10 +245,52 @@ impl SystemRelation {
                 P(PgAttribute),
                 P(PgNamespace),
             ],
+            P(VirtualRelation::PgSecLabels) => Self::security_label_view_sources(),
             P(VirtualRelation::PgSequences) => &[Self::PgSequence, P(PgClass), P(PgNamespace)],
             Self::InformationEnabledRoles => &[Self::Projected(VirtualRelation::PgAuthid)],
             _ => self.role_view_sources(),
         }
+    }
+
+    const fn security_label_view_sources() -> &'static [Self] {
+        use SystemRelation::Projected as P;
+        use VirtualRelation::{
+            PgAttribute, PgAuthid, PgClass, PgDatabase, PgLanguage, PgNamespace, PgProc,
+            PgSecLabel, PgShSecLabel, PgTablespace, PgType,
+        };
+        &[
+            P(PgSecLabel),
+            P(PgClass),
+            P(PgNamespace),
+            P(PgSecLabel),
+            P(PgClass),
+            P(PgAttribute),
+            P(PgNamespace),
+            P(PgSecLabel),
+            P(PgProc),
+            P(PgNamespace),
+            P(PgSecLabel),
+            P(PgType),
+            P(PgNamespace),
+            P(PgSecLabel),
+            Self::PgLargeObjectMetadata,
+            P(PgSecLabel),
+            P(PgLanguage),
+            P(PgSecLabel),
+            P(PgNamespace),
+            P(PgSecLabel),
+            Self::PgEventTrigger,
+            P(PgSecLabel),
+            Self::PgPublication,
+            P(PgShSecLabel),
+            Self::PgSubscription,
+            P(PgShSecLabel),
+            P(PgDatabase),
+            P(PgShSecLabel),
+            P(PgTablespace),
+            P(PgShSecLabel),
+            P(PgAuthid),
+        ]
     }
 
     const fn role_view_sources(self) -> &'static [Self] {

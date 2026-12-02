@@ -8,6 +8,7 @@
 
 use super::{
     table::{role_has_privilege, TableAclPrivilege, TablePrivilegeCheck},
+    table_binding::BoundTableAclEntry,
     BoundTableSecurity, TableSecurity,
 };
 use crate::catalog::roles::identity::RoleSubject;
@@ -33,19 +34,55 @@ pub struct SystemRelationSecurity {
     pub table: Option<SystemAcl>,
     pub columns: OwnedMap<String, SystemAcl>,
 }
+impl SystemRelation {
+    pub(in crate::catalog) fn security_with_overrides(
+        self,
+        stored: Option<&SystemRelationSecurity>,
+    ) -> BoundTableSecurity {
+        let mut result = BoundTableSecurity::owner(crate::catalog::roles::RoleIdentity::BOOTSTRAP);
+        let (bootstrap, count) = self.bootstrap_acl();
+        let acl = stored
+            .and_then(|security| security.table.as_ref())
+            .map_or(&bootstrap[..count], |table| table.acl.as_slice());
+        result.acl = Some(acl.to_vec());
+        result.column_acls = self
+            .effective_column_acls(stored)
+            .map(|(name, acl)| (name.to_owned(), acl.to_vec()))
+            .collect();
+        result
+    }
+
+    pub(super) fn effective_column_acl<'a>(
+        self,
+        stored: Option<&'a SystemRelationSecurity>,
+        column: &str,
+    ) -> Option<&'a [BoundTableAclEntry]> {
+        if let Some(entry) = stored.and_then(|security| security.columns.get(column)) {
+            return Some(&entry.acl);
+        }
+        self.bootstrap_column_acls()
+            .find_map(|(name, acl)| (name == column).then_some(acl))
+    }
+
+    pub(super) fn effective_column_acls(
+        self,
+        stored: Option<&SystemRelationSecurity>,
+    ) -> impl Iterator<Item = (&str, &[BoundTableAclEntry])> + '_ {
+        let overrides = stored
+            .into_iter()
+            .flat_map(|security| security.columns.iter())
+            .filter(|(_, entry)| !entry.acl.is_empty())
+            .map(|(name, entry)| (name.as_str(), entry.acl.as_slice()));
+        let defaults = self.bootstrap_column_acls().filter(move |(name, _)| {
+            stored.is_none_or(|security| !security.columns.contains_key(*name))
+        });
+        overrides.chain(defaults)
+    }
+}
+
 impl SystemRelationSecurity {
     pub fn security(&self, relation: SystemRelation) -> BoundTableSecurity {
-        let mut security = relation.bootstrap_security();
-        if let Some(table) = &self.table {
-            security.acl = Some(table.acl.clone());
-        }
-        security.column_acls = self
-            .columns
-            .iter()
-            .filter(|(_, value)| !value.acl.is_empty())
-            .map(|(name, value)| (name.clone(), value.acl.clone()))
-            .collect();
-        security
+        relation.security_with_overrides(Some(self))
     }
     pub fn entry(&self, column: Option<&str>) -> Option<&SystemAcl> {
         column.map_or_else(|| self.table.as_ref(), |column| self.columns.get(column))

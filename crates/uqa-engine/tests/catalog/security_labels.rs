@@ -38,6 +38,53 @@ fn register_dummy(engine: &uqa_engine::Engine) {
 }
 
 #[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn security_label_view_locks_each_underlying_catalog(#[case] provider: usize) {
+    use std::collections::BTreeSet;
+    use uqa_sql::catalog::{SystemRelation, VirtualRelation};
+
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("view_locks"));
+    let reader = writer.new_session().unwrap();
+    reader.sql("SET lock_timeout = '100ms'", &[]).unwrap();
+    let sources: BTreeSet<_> = SystemRelation::Projected(VirtualRelation::PgSecLabels)
+        .view_sources()
+        .iter()
+        .map(|source| source.qualified_name())
+        .collect();
+    assert_eq!(sources.len(), 15);
+    for source in sources {
+        let exclusive = format!("LOCK TABLE {source} IN ACCESS EXCLUSIVE MODE");
+        writer.sql(&format!("BEGIN; {exclusive}"), &[]).unwrap();
+        let err = reader
+            .sql("SELECT count(*) FROM pg_catalog.pg_seclabels", &[])
+            .unwrap_err();
+        assert_eq!(err.sqlstate(), Some("55P03"), "{source}: {err}");
+        reader.sql("BEGIN", &[]).unwrap();
+        let err = reader
+            .sql(
+                "LOCK TABLE pg_catalog.pg_seclabels IN ACCESS SHARE MODE NOWAIT",
+                &[],
+            )
+            .unwrap_err();
+        assert_eq!(err.sqlstate(), Some("55P03"), "{source}: {err}");
+        reader.sql("ROLLBACK", &[]).unwrap();
+        writer.sql("ROLLBACK", &[]).unwrap();
+
+        reader
+            .sql("BEGIN; SELECT count(*) FROM pg_catalog.pg_seclabels", &[])
+            .unwrap();
+        writer.sql("BEGIN", &[]).unwrap();
+        let err = writer.sql(&format!("{exclusive} NOWAIT"), &[]).unwrap_err();
+        assert_eq!(err.sqlstate(), Some("55P03"), "{source}: {err}");
+        writer.sql("ROLLBACK", &[]).unwrap();
+        reader.sql("COMMIT", &[]).unwrap();
+    }
+}
+
+#[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]

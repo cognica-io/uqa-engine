@@ -31,13 +31,20 @@ pub(super) fn resolve<'a>(
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<TableSecurity>, SQLError> {
-    inline(resolve_from(owner, acl, columns, roles, control, &mut ()))
+    inline(resolve_from(
+        owner,
+        acl,
+        columns.map(|(name, entries)| (name.as_str(), entries.as_slice())),
+        roles,
+        control,
+        &mut (),
+    ))
 }
 
 pub(in crate::catalog::security) async fn resolve_from<'a>(
     owner: RoleIdentity,
     acl: Option<&[BoundTableAclEntry]>,
-    columns: impl Iterator<Item = (&'a String, &'a Vec<BoundTableAclEntry>)>,
+    columns: impl Iterator<Item = (&'a str, &'a [BoundTableAclEntry])>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,

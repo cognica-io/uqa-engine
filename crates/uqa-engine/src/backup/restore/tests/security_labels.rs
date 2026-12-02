@@ -13,6 +13,48 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_subscription_attributes_preserve_default_and_replaced_privileges(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE ROLE archive_reader;
+                    GRANT SELECT (subconninfo) ON pg_catalog.pg_subscription TO archive_reader;
+                    REVOKE SELECT (subname) ON pg_catalog.pg_subscription FROM PUBLIC",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "REVOKE SELECT (subconninfo) ON pg_catalog.pg_subscription FROM archive_reader;
+                    GRANT SELECT (subname) ON pg_catalog.pg_subscription TO PUBLIC;
+                    REVOKE SELECT (suborigin) ON pg_catalog.pg_subscription FROM PUBLIC",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let row = &db.sql("SELECT
+                has_column_privilege('archive_reader','pg_catalog.pg_subscription','subconninfo','SELECT') AS connection,
+                has_column_privilege('archive_reader','pg_catalog.pg_subscription','subname','SELECT') AS name,
+                has_column_privilege('archive_reader','pg_catalog.pg_subscription','suborigin','SELECT') AS origin,
+                has_column_privilege('archive_reader','pg_catalog.pg_subscription','subowner','SELECT') AS owner,
+                has_table_privilege('archive_reader','pg_catalog.pg_subscription','SELECT') AS whole", &[]).unwrap().rows[0];
+            ["connection", "name", "origin", "owner", "whole"].map(|column| row[column].clone())
+        },
+    );
+    assert_eq!(initial, [true, false, true, true, false].map(Value::Bool));
+    assert_eq!(changed, [false, true, false, true, false].map(Value::Bool));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn incremental_images_keep_provider_and_subobject_identities(#[case] provider: Provider) {
     let query = "SELECT objoid,classoid,objsubid,objtype,objname,provider,label FROM pg_seclabels ORDER BY provider,objtype,objname";
     let (initial, changed) = compare_full_and_incremental_restores(
