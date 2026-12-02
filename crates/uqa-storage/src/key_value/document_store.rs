@@ -120,6 +120,9 @@ fn put_document(
     let bytes = encode_stored_document_value(&StoredDocument::with_metadata(fields, metadata))?;
     if let Some(owner) = owner {
         owner.observe(batch, id)?;
+        if let Some(location) = metadata.tuple_location() {
+            owner.observe_tuple(batch, location)?;
+        }
     }
     batch.put(&document_key(table, id)?, &bytes)
 }

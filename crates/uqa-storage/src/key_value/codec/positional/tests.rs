@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::key_value::codec::decode_retained_stored_document_value;
+use crate::key_value::DOCUMENT_VALUE_V2_PREFIX;
 use uqa_core::Value;
 
 fn parity(prefix: &[u8], input: &str) {

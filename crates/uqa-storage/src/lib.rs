@@ -83,6 +83,7 @@ pub use document_store::{
     DocumentMetadata, DocumentStore, MemoryDocumentStore, MemoryDocumentStoreBuilder,
     RetainedDocumentFields, RetainedDocumentPage, RetainedDocumentStore,
     RetainedDocumentStoreBuilder, RetainedStoredDocument, SharedDocumentRow, StoredDocument,
+    TupleLocation,
 };
 pub use hnsw_index::HNSWIndex;
 pub use index_abc::Index;

@@ -31,7 +31,9 @@ fn install_predecessor(connection: &ManagedConnection) {
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         super::diskann::remove_empty_table(&transaction)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(
+            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+        )?;
         transaction.execute_batch(PREDECESSOR)?;
         transaction.execute("INSERT INTO _uqa_mvcc_native_format VALUES (1,8,49)", [])?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
@@ -61,6 +63,11 @@ pub(in crate::mvcc::native) fn preserved(
         .iter()
         .map(|table| {
             let mut statement = sqlite.prepare(&format!("SELECT * FROM {table} ORDER BY 1,2"))?;
+            // A predecessor document has no location column. Compare its entire logical row with the nullable column added by the upgrade.
+            if *table == "_documents" && statement.column_count() == 4 {
+                statement = sqlite
+                    .prepare("SELECT *, NULL AS tuple_location FROM _documents ORDER BY 1,2")?;
+            }
             let columns = statement.column_count();
             let rows = statement.query_map([], |row| {
                 (0..columns).map(|column| row.get(column)).collect()

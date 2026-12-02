@@ -9,8 +9,8 @@
 use uqa_core::memory::{Budgeted, BudgetedVec, MemoryError};
 
 use super::{
-    legacy_tuple_xmin, retained::current_field_input, DOCUMENT_VALUE_V1_PREFIX,
-    DOCUMENT_VALUE_V2_PREFIX, LEGACY_SYSTEM_XMIN, LEGACY_USER_XMIN_MARKER,
+    legacy_tuple_xmin, retained::current_field_input, DocumentRecord, DOCUMENT_VALUE_V1_PREFIX,
+    LEGACY_SYSTEM_XMIN, LEGACY_USER_XMIN_MARKER,
 };
 use crate::{
     document_store::decoding::{
@@ -28,10 +28,10 @@ pub(in crate::key_value) fn decode_stored_document_slots(
 ) -> StorageBackendResult<Budgeted<ProjectedDocumentFields>> {
     control.check()?;
     let mut builder = ProjectedFieldsBuilder::new(fields, control.memory())?;
-    if let Some(body) = bytes.strip_prefix(DOCUMENT_VALUE_V2_PREFIX) {
+    if let Some(record) = DocumentRecord::read(bytes)? {
         // Envelope structure and tuple metadata are validated before its field
         // values, exactly as in the complete retained-document decoder.
-        let (input, _) = current_field_input(body, control)?;
+        let (input, _) = current_field_input(record.body, control)?;
         decoder(control)
             .with_depth_limit(126)
             .visit_fields(text(input)?, &mut |name, value| {

@@ -249,6 +249,23 @@ impl Engine {
         )
     }
 
+    fn allocate_table_catalog_oids(
+        &self,
+        name: &str,
+        relation: &uqa_core::RelationIdentity,
+    ) -> StorageBackendResult<uqa_sql::catalog::relation_oids::RelationCatalogOids> {
+        self.relation_creation_context()
+            .reserve_row_type_name(name)
+            .map_err(|error| StorageBackendError::backend("CREATE TABLE name", error))?;
+        self.catalog_identity_reservation_context()
+            .allocator(uqa_execution::catalog::identity::allocate_catalog_object_id)
+            .allocate_relation_oids(
+                uqa_sql::catalog::relation_oids::RelationOidKind::Table,
+                relation,
+            )
+            .map_err(|error| StorageBackendError::backend("CREATE TABLE OIDs", error))
+    }
+
     /// Create a table under the canonical name that relation creation resolved, in the namespace and with the persistence it chose. `CREATE TABLE` passes the OIDs it allocated where `heap_create_with_catalog` allocates them; a table the API or `CREATE TABLE AS` creates reserves its row type name and takes its OIDs here.
     #[expect(
         clippy::too_many_arguments,
@@ -290,19 +307,9 @@ impl Engine {
         self.relation_creation_context()
             .retain_owner(owner)
             .map_err(|error| StorageBackendError::backend("CREATE TABLE owner", error))?;
-        let catalog_oids = if let Some(catalog_oids) = catalog_oids {
-            catalog_oids
-        } else {
-            self.relation_creation_context()
-                .reserve_row_type_name(name)
-                .map_err(|error| StorageBackendError::backend("CREATE TABLE name", error))?;
-            self.catalog_identity_reservation_context()
-                .allocator(uqa_execution::catalog::identity::allocate_catalog_object_id)
-                .allocate_relation_oids(
-                    uqa_sql::catalog::relation_oids::RelationOidKind::Table,
-                    &relation,
-                )
-                .map_err(|error| StorageBackendError::backend("CREATE TABLE OIDs", error))?
+        let catalog_oids = match catalog_oids {
+            Some(oids) => oids,
+            None => self.allocate_table_catalog_oids(name, &relation)?,
         };
         let row_type_array_name = uqa_execution::schema::types::arrays::reserve_array_name(
             &self.relation_creation_context(),
@@ -310,6 +317,7 @@ impl Engine {
             &relation.name,
         )
         .map_err(|error| StorageBackendError::backend("CREATE TABLE array type", error))?;
+        let storage_generation = crate::new_table_storage_generation()?;
         let table = TableState {
             _image_memory: None,
             lifecycle_id: std::sync::atomic::AtomicU64::new(crate::next_table_lifecycle_id()),
@@ -319,7 +327,7 @@ impl Engine {
                     .defaults
                     .table_security(owner.identity(), &relation.schema),
             ),
-            storage_generation: CatalogCell::new(crate::new_table_storage_generation()?),
+            storage_generation: CatalogCell::new(storage_generation),
             document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(docs.into()),
             inverted_index: uqa_storage::memory_capture::MemoryCaptureCell::new(inv.into()),
             vector_indexes: self.storage.memory_vector_indexes(persistence),
@@ -327,6 +335,12 @@ impl Engine {
             columns: crate::state::TableDefinitionCell::new(&Vec::new())?,
             columns_declared: CatalogCell::new(false),
             next_id: CatalogCell::new(1),
+            tuple_locations: CatalogCell::new(
+                uqa_storage::document_store::TupleLocationCursor::restored(
+                    storage_generation,
+                    None,
+                ),
+            ),
             maps_integer_keys: CatalogCell::new(true),
             analyzer: CatalogCell::new(uqa_analysis::AnalyzerDefinition::new(analyzer)),
             column_stats: CatalogCell::new(uqa_planner::ColumnStatistics::default()),

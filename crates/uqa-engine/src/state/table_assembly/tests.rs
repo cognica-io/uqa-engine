@@ -90,6 +90,7 @@ fn contents(control: &StorageReadControl, literal_bytes: usize) -> TableContents
         constraints,
         analyzer,
         next_id: 7,
+        last_tuple_location: None,
         maps_integer_keys: false,
         statistics: uqa_planner::ColumnStatistics::default(),
         statistics_loaded: true,
@@ -166,6 +167,10 @@ fn header_sizes(value: &TableContents, control: &StorageReadControl) -> Vec<usiz
         header(&value.columns, control),
         header(&false, control),
         header(&value.next_id, control),
+        header(
+            &uqa_storage::document_store::TupleLocationCursor::default(),
+            control,
+        ),
         header(&false, control),
         header(&value.analyzer, control),
         header(&value.statistics, control),

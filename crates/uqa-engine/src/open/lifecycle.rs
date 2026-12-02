@@ -388,7 +388,7 @@ impl Engine {
         Ok(engine)
     }
 
-    pub(super) fn activate_persistent_provider(&mut self) -> StorageBackendResult<()> {
+    pub(crate) fn activate_persistent_provider(&mut self) -> StorageBackendResult<()> {
         let provider = self.storage.provider.as_ref().expect("persistent provider");
         let identity = provider.storage_identity()?;
         let row_locks = crate::row_locks::shared_provider_manager(identity.clone(), provider);

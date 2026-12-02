@@ -60,7 +60,7 @@ fn restore_format_two(
             [],
         )?;
         transaction.execute_batch(&capture_sql)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _occurrence_skips; DROP TABLE _occurrence_block_max; DROP TABLE _uqa_mvcc_native_format; CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 2), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49)); INSERT INTO _uqa_mvcc_native_format VALUES (1, 2, 49);")?;
+        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _occurrence_skips; DROP TABLE _occurrence_block_max; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format; CREATE TABLE _uqa_mvcc_native_format (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), format INTEGER NOT NULL CHECK(format = 2), catalog_version INTEGER NOT NULL CHECK(catalog_version = 49)); INSERT INTO _uqa_mvcc_native_format VALUES (1, 2, 49);")?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
             transaction.execute_batch(&schema::trigger("_uqa_mvcc_native_format", action).1)?;
         }

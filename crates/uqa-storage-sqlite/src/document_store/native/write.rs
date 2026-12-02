@@ -108,6 +108,14 @@ impl NativeDocumentRead<'_> {
             generation,
             super::super::document_id_from_sqlite(id)?,
         )?;
+        if let Some(location) = metadata.tuple_location() {
+            uqa_storage::document_store::identifiers::observe_tuple_location(
+                batch, identity, generation, location,
+            )?;
+        }
+        let location = metadata
+            .tuple_location()
+            .map(uqa_storage::TupleLocation::to_le_bytes);
         let row = [
             ValueRef::Text(self.table.as_bytes()),
             ValueRef::Integer(id),
@@ -115,6 +123,9 @@ impl NativeDocumentRead<'_> {
             metadata
                 .tuple_xmin()
                 .map_or(ValueRef::Null, |xmin| ValueRef::Integer(i64::from(xmin))),
+            location
+                .as_ref()
+                .map_or(ValueRef::Null, |bytes| ValueRef::Blob(bytes)),
         ];
         if unused {
             self.snapshot

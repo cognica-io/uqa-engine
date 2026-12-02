@@ -32,6 +32,10 @@ pub mod decoding;
 pub mod identifiers;
 pub mod image;
 pub mod maximum;
+mod tuple_location;
+pub use tuple_location::{TupleLocation, TupleLocationCursor};
+mod tuple_migration;
+pub use tuple_migration::{TupleLocationMigration, TupleMigrationRead};
 mod retained;
 pub use retained::{RetainedDocumentFields, RetainedStoredDocument};
 mod retained_store;
@@ -44,6 +48,7 @@ pub type Document = BTreeMap<FieldName, Value>;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DocumentMetadata {
     tuple_xmin: Option<u32>,
+    tuple_location: Option<TupleLocation>,
 }
 
 impl DocumentMetadata {
@@ -51,12 +56,26 @@ impl DocumentMetadata {
     pub const fn with_tuple_xmin(tuple_xmin: u32) -> Self {
         Self {
             tuple_xmin: Some(tuple_xmin),
+            tuple_location: None,
         }
     }
 
     #[must_use]
     pub const fn tuple_xmin(self) -> Option<u32> {
         self.tuple_xmin
+    }
+
+    #[must_use]
+    pub const fn with_tuple_location(self, location: TupleLocation) -> Self {
+        Self {
+            tuple_location: Some(location),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub const fn tuple_location(self) -> Option<TupleLocation> {
+        self.tuple_location
     }
 }
 

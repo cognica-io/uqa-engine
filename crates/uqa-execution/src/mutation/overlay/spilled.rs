@@ -6,7 +6,7 @@
 
 //! The rows a command staged for a table and then moved out of memory, kept as private records that spill to encrypted temporary files as a transaction's own changes do.
 //!
-//! A row is the record `ROW` followed by its identity in big-endian order, whose value is the row's tuple xmin and fields, or no value for a row the command deleted. An exact index entry is the record `INDEX`, the index's ordinal, the length of the row's canonical key and the key, followed by the row's identity, whose value records whether the row holds every field of the index; an entry the command removed has no value. Identities in big-endian order keep both kinds of records in identity order. A key record is the record `KEY`, the index's ordinal, the key's length and the key, whose value counts the key's entries; a probe of a key that no spilled row holds reads only that record, which the spilled runs' key filters answer without reading a run.
+//! A row is the record `ROW` followed by its identity in big-endian order, whose value is the row's tuple metadata and fields, or no value for a row the command deleted. An exact index entry is the record `INDEX`, the index's ordinal, the length of the row's canonical key and the key, followed by the row's identity, whose value records whether the row holds every field of the index; an entry the command removed has no value. Identities in big-endian order keep both kinds of records in identity order. A key record is the record `KEY`, the index's ordinal, the key's length and the key, whose value counts the key's entries; a probe of a key that no spilled row holds reads only that record, which the spilled runs' key filters answer without reading a run.
 
 use std::sync::Arc;
 
@@ -139,16 +139,20 @@ pub(super) fn index_value(complete: bool) -> Vec<u8> {
     vec![u8::from(complete)]
 }
 
-/// The value of a row record: its tuple xmin and its fields.
+/// The tuple metadata, fields and optional comparison keys of a staged row.
 pub(super) fn encode_row(row: &CommandStoredDocument) -> StorageBackendResult<Vec<u8>> {
     let fields = row.fields.as_ref();
+    let location = row
+        .metadata
+        .tuple_location()
+        .map(uqa_storage::TupleLocation::to_le_bytes);
     let bytes = crate::spill::encoded_document_size(fields)
         .map_err(exec_error)?
         .checked_add(row.index_values.as_ref().map_or(Ok(0), |values| {
             crate::spill::encoded_document_size(values.as_ref()).map_err(exec_error)
         })?)
         .ok_or_else(|| invalid("spilled command key size overflow"))?
-        .checked_add(1 + size_of::<u32>())
+        .checked_add(1 + size_of::<u32>() + location.as_ref().map_or(0, |address| address.len()))
         .ok_or_else(|| invalid("spilled command row size overflow"))?;
     let mut value = Vec::new();
     value.try_reserve_exact(bytes).map_err(|error| {
@@ -163,6 +167,10 @@ pub(super) fn encode_row(row: &CommandStoredDocument) -> StorageBackendResult<Ve
     }
     value[0] |= u8::from(row.published) << 1;
     value[0] |= u8::from(row.index_values.is_some()) << 2;
+    if let Some(address) = location {
+        value[0] |= 8;
+        value.extend_from_slice(&address);
+    }
     crate::spill::encode_document(&mut value, fields).map_err(exec_error)?;
     if let Some(keys) = &row.index_values {
         crate::spill::encode_document(&mut value, keys.as_ref()).map_err(exec_error)?;
@@ -178,7 +186,7 @@ fn decode_row(
     let (header, document) = value
         .split_at_checked(1 + size_of::<u32>())
         .ok_or_else(|| invalid("a spilled command row lacks its header"))?;
-    if header[0] > 7 {
+    if header[0] > 15 {
         return Err(invalid("a spilled command row has invalid flags"));
     }
     let metadata = match header[0] & 1 {
@@ -187,6 +195,16 @@ fn decode_row(
             header[1..].try_into().expect("four xmin bytes"),
         )),
         _ => return Err(invalid("a spilled command row has an invalid xmin flag")),
+    };
+    let (metadata, document) = if header[0] & 8 == 0 {
+        (metadata, document)
+    } else {
+        let (bytes, document) = document
+            .split_first_chunk::<6>()
+            .ok_or_else(|| invalid("a spilled command row lacks its tuple location"))?;
+        let location = uqa_storage::TupleLocation::from_le_bytes(*bytes)
+            .ok_or_else(|| invalid("a spilled command row has an invalid tuple location"))?;
+        (metadata.with_tuple_location(location), document)
     };
     let (fields, rest) = crate::spill::decode_document(document).map_err(exec_error)?;
     let (keys, rest) = if header[0] & 4 == 0 {

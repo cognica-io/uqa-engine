@@ -274,6 +274,7 @@ async fn hydrate(
         constraints: constraints.into_native().map_err(sql_error)?,
         analyzer,
         next_id: scalars.next_id,
+        last_tuple_location: None,
         maps_integer_keys: scalars.maps_integer_keys,
         statistics: scalars.statistics,
         statistics_loaded: true,

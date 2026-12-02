@@ -4,12 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{value_error, DocumentMetadata, StorageBackendResult, StorageReadControl, MAGIC};
+use super::{
+    value_error, DocumentMetadata, StorageBackendResult, StorageReadControl, LOCATED_MAGIC, MAGIC,
+};
 use crate::image_io::ImageRead;
 use uqa_core::{value_image::ValueImageReader, Value};
 
 pub(in crate::document_store) struct DocumentImageCursor<'a, 'control, I> {
-    header: [u8; 13],
+    header: [u8; 19],
     length: usize,
     position: usize,
     values: ValueImageReader<'a, 'control, I>,
@@ -24,15 +26,24 @@ impl<'a, 'control, I: ExactSizeIterator<Item = (&'a str, &'a Value)>>
         metadata: DocumentMetadata,
         control: &'control StorageReadControl,
     ) -> Self {
-        let mut header = [0; 13];
-        header[..8].copy_from_slice(MAGIC);
+        let mut header = [0; 19];
+        let location = metadata.tuple_location();
+        header[..8].copy_from_slice(if location.is_some() {
+            LOCATED_MAGIC
+        } else {
+            MAGIC
+        });
         header[8] = u8::from(metadata.tuple_xmin().is_some());
-        let length = if let Some(xmin) = metadata.tuple_xmin() {
-            header[9..].copy_from_slice(&xmin.to_le_bytes());
+        let mut length = if let Some(xmin) = metadata.tuple_xmin() {
+            header[9..13].copy_from_slice(&xmin.to_le_bytes());
             13
         } else {
             9
         };
+        if let Some(location) = location {
+            header[length..length + 6].copy_from_slice(&location.to_le_bytes());
+            length += 6;
+        }
         Self {
             header,
             length,

@@ -16,7 +16,8 @@ use crate::key_value::{KeyValueStore, TAG_DOCUMENT, TAG_METADATA, TAG_TABLE};
 use crate::{StorageBackendResult, TableSchema};
 
 const DOCUMENT_FORMAT_METADATA_KEY: &str = "document_storage_format";
-const DOCUMENT_FORMAT_NAME: &str = "record-v2";
+const DOCUMENT_FORMAT_NAME: &str = "record-v3";
+const PRE_LOCATION_FORMAT: &[u8] = b"record-v2";
 const MIGRATION_PAGE_SIZE: usize = 512;
 
 impl KeyValueDocumentStore {
@@ -26,10 +27,12 @@ impl KeyValueDocumentStore {
             if format == DOCUMENT_FORMAT_NAME.as_bytes() {
                 return Ok(());
             }
-            return Err(other_error(format!(
-                "unsupported KeyValue document format `{}`",
-                String::from_utf8_lossy(&format)
-            )));
+            if format != PRE_LOCATION_FORMAT {
+                return Err(other_error(format!(
+                    "unsupported KeyValue document format `{}`",
+                    String::from_utf8_lossy(&format)
+                )));
+            }
         }
         if store.in_transaction() {
             return Err(other_error(
@@ -53,6 +56,20 @@ impl KeyValueDocumentStore {
         store: &dyn KeyValueStore,
         marker: &[u8],
     ) -> StorageBackendResult<()> {
+        // V2 records use the same field encoding and implicitly carry no location. The catalog migration assigns their addresses in document identity order.
+        match store.get(marker)?.as_deref() {
+            Some(PRE_LOCATION_FORMAT) => {
+                return store.put(marker, &string_value(DOCUMENT_FORMAT_NAME))
+            }
+            Some(format) if format == DOCUMENT_FORMAT_NAME.as_bytes() => return Ok(()),
+            Some(format) => {
+                return Err(other_error(format!(
+                    "unsupported KeyValue document format `{}`",
+                    String::from_utf8_lossy(format)
+                )))
+            }
+            None => {}
+        }
         let (known_tables, declared_xmin_tables) = catalog_xmin_tables(store)?;
         let prefix = key_with_tag(TAG_DOCUMENT);
         let mut after = None::<Vec<u8>>;

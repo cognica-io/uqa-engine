@@ -132,6 +132,7 @@ table_sources! {
     columns: CapturedMemoryValue<uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>>,
     columns_declared: CapturedMemoryValue<bool>,
     next_id: CapturedMemoryValue<u128>,
+    tuple_locations: CapturedMemoryValue<uqa_storage::document_store::TupleLocationCursor>,
     maps_integer_keys: CapturedMemoryValue<bool>,
     analyzer: CapturedMemoryValue<uqa_analysis::AnalyzerConfigurationImage>,
     column_stats: CapturedMemoryValue<uqa_planner::ColumnStatistics>,

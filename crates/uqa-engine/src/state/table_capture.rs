@@ -72,6 +72,7 @@ impl StorageContext {
         });
         capture!(storage_generation, inline);
         capture!(next_id, inline);
+        capture!(tuple_locations, inline);
         capture!(maps_integer_keys, inline);
         capture!(column_stats_loaded, inline);
         capture!(column_stats_dirty, inline);

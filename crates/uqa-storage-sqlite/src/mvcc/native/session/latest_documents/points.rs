@@ -11,7 +11,7 @@ use crate::{connection::Result, mvcc::PhysicalResult, read_control::reserve_bind
 use rusqlite::{params, types::ValueRef};
 use uqa_storage::mvcc::VersionError;
 
-const RANGE: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?4 THEN body END, tuple_xmin FROM _documents WHERE table_name = ?1 AND doc_id BETWEEN ?2 AND ?3 ORDER BY doc_id";
+const RANGE: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?4 THEN body END, tuple_xmin, tuple_location FROM _documents WHERE table_name = ?1 AND doc_id BETWEEN ?2 AND ?3 ORDER BY doc_id";
 type PointVisitor<'a> = dyn FnMut(i64, Option<&[ValueRef<'_>]>) -> Result<bool> + 'a;
 
 impl LatestDocuments<'_> {

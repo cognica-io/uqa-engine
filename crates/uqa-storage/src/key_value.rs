@@ -117,6 +117,7 @@ const TAG_HNSW_NODE: u8 = b'h';
 /// `Bytes`-before-`List` interpretation without misreading newly written lists.
 const DOCUMENT_VALUE_V1_PREFIX: &[u8] = b"\0uqa-document-json-v1\0";
 const DOCUMENT_VALUE_V2_PREFIX: &[u8] = b"\0uqa-document-record-v2\0";
+const DOCUMENT_VALUE_V3_PREFIX: &[u8] = b"\0uqa-document-record-v3\0";
 
 #[derive(Debug, Clone)]
 enum KeyValueBatchOperation {

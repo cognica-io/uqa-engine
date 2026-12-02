@@ -37,6 +37,8 @@ mod type_input;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub(crate) use persistent_input::{PersistentEngineInput, PersistentEngineState};
 mod table_restore;
+mod tuple_locations;
+pub(crate) use tuple_locations::CatalogTupleLocations;
 mod value_restoration;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

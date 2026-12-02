@@ -93,7 +93,7 @@ fn downgrade(connection: &ManagedConnection, namespace: uqa_storage::mvcc::Datab
             )?;
         }
         transaction.execute_batch(&format!(
-            "DROP TABLE {}; DROP TABLE _uqa_mvcc_native_format",
+            "DROP TABLE {}; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
             Family::SequenceValues.layout().table
         ))?;
         transaction.execute_batch(FORMAT_THIRTEEN)?;

@@ -7,11 +7,45 @@
 use super::super::{decode_stored_document_value, encode_stored_document_value};
 use super::*;
 use crate::document_store::StoredDocument;
+use crate::key_value::DOCUMENT_VALUE_V2_PREFIX;
 use crate::StorageBackendError;
 use uqa_core::{memory::MemoryError, Value};
 
 fn encoded(prefix: &[u8], body: &str) -> Vec<u8> {
     [prefix, body.as_bytes()].concat()
+}
+
+#[test]
+fn located_records_preserve_the_address_and_reject_truncated_or_invalid_locations() {
+    use crate::key_value::{codec::decode_stored_document_slots, DOCUMENT_VALUE_V3_PREFIX};
+    use crate::TupleLocation;
+
+    let location = TupleLocation::new(u32::MAX - 1, 17).unwrap();
+    let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX).with_tuple_location(location);
+    let source = StoredDocument::with_metadata(
+        Document::from([("tuple_location".into(), Value::Int(-4))]),
+        metadata,
+    );
+    let encoded = encode_stored_document_value(&source).unwrap();
+    assert!(encoded.starts_with(DOCUMENT_VALUE_V3_PREFIX));
+    let stored = parity(&encoded).unwrap();
+    assert_eq!(stored.metadata(), metadata);
+    let control = StorageReadControl::with_limit(1 << 20);
+    let slots = decode_stored_document_slots(&encoded, &["tuple_location"], &control).unwrap();
+    assert_eq!(slots.get(0), Some(&Value::Int(-4)));
+    for address in [
+        &[][..],
+        &[1, 2, 3, 4, 5],
+        &[0; 6],
+        &[255, 255, 255, 255, 1, 0],
+    ] {
+        let mut invalid = [DOCUMENT_VALUE_V3_PREFIX, address].concat();
+        if address.len() == 6 {
+            invalid.extend_from_slice(br#"{"fields":{}}"#);
+        }
+        assert!(parity(&invalid).is_none());
+        assert!(decode_stored_document_slots(&invalid, &[], &control).is_err());
+    }
 }
 
 fn parity(bytes: &[u8]) -> Option<RetainedStoredDocument> {

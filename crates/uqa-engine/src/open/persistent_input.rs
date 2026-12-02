@@ -251,6 +251,7 @@ pub(crate) type PrivateEngine = Arc<Budgeted<Box<Engine>>>;
 /// The complete private catalog still owns its read transaction. Closing or dropping this owner releases that transaction before the provider can publish its files.
 pub(crate) struct PersistentEngineState {
     engine: PrivateEngine,
+    pub(crate) needs_tuple_locations: bool,
     version: Option<u64>,
     read_view: Option<KeyValueReadRevision>,
     revisions: Option<CatalogCacheRevisions>,
@@ -284,16 +285,15 @@ impl PersistentEngineInput {
         backend.begin_read_transaction()?;
         backend.pin_transaction_snapshot()?;
         let read_view = backend.read_view_revision()?;
-        let revisions = engine
-            .storage
-            .catalog
-            .as_ref()
-            .expect("persistent catalog")
-            .cache_revisions()?;
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let revisions = catalog.cache_revisions()?;
+        let needs_tuple_locations =
+            super::CatalogTupleLocations::for_restore(catalog.as_ref(), limits, control)?.is_some();
         Ok(Self {
             candidate: Some(Candidate {
                 session: PersistentEngineState {
                     engine,
+                    needs_tuple_locations,
                     version,
                     read_view,
                     revisions,

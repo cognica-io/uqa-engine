@@ -12,8 +12,8 @@ use uqa_core::{
 };
 
 use super::{
-    migrate_legacy_stored_document, Document, DocumentMetadata, StorageBackendResult,
-    DOCUMENT_VALUE_V1_PREFIX, DOCUMENT_VALUE_V2_PREFIX,
+    migrate_legacy_stored_document, Document, DocumentMetadata, DocumentRecord,
+    StorageBackendResult, DOCUMENT_VALUE_V1_PREFIX,
 };
 use crate::{
     document_store::{
@@ -31,8 +31,9 @@ pub(in crate::key_value) fn decode_retained_stored_document_value(
     control: &StorageReadControl,
 ) -> StorageBackendResult<RetainedStoredDocument> {
     control.check()?;
-    let (fields, metadata) = if let Some(body) = bytes.strip_prefix(DOCUMENT_VALUE_V2_PREFIX) {
-        current_fields(body, control)?
+    let (fields, metadata) = if let Some(record) = DocumentRecord::read(bytes)? {
+        let (fields, metadata) = current_fields(record.body, control)?;
+        (fields, record.metadata(metadata))
     } else {
         let fields = if let Some(body) = bytes.strip_prefix(DOCUMENT_VALUE_V1_PREFIX) {
             decoder(control).fields(text(body)?).map_err(read_error)?

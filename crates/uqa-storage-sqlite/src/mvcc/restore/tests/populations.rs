@@ -51,7 +51,7 @@ fn interrupted_native_population_upgrade_preserves_restore_intent_and_original_h
                     );
                     transaction.execute_batch(&format!("DROP TABLE {table}"))?;
                 }
-                transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+                transaction.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")?;
                 transaction.execute_batch(NATIVE_PREDECESSOR)?;
                 transaction.execute(
                     "INSERT INTO _uqa_mvcc_native_format VALUES(1,12,49,?1)",

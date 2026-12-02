@@ -183,6 +183,12 @@ impl Engine {
             table.columns.restore(&table_snapshot.columns);
             *table.columns_declared.write() = **table_snapshot.columns_declared;
             *table.next_id.write() = **table_snapshot.next_id;
+            // A rollback in the same generation does not make a version address available again.
+            if table.tuple_locations.read().generation()
+                != table_snapshot.tuple_locations.generation()
+            {
+                *table.tuple_locations.write() = **table_snapshot.tuple_locations;
+            }
             *table.maps_integer_keys.write() = **table_snapshot.maps_integer_keys;
             table.analyzer.restore(&table_snapshot.analyzer);
             table.column_stats.restore(&table_snapshot.column_stats);

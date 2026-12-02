@@ -79,6 +79,45 @@ impl Engine {
         Ok(document.map(StoredDocument::into_fields))
     }
 
+    pub(crate) fn serialized_tuple_catalog(
+        &self,
+        table: &TableState,
+    ) -> Option<&dyn uqa_storage::CatalogFacade> {
+        if table.persistence == uqa_sql::ast::RelationPersistence::Temporary
+            || self
+                .storage
+                .backend
+                .as_ref()?
+                .identifier_allocator()
+                .is_some()
+        {
+            return None;
+        }
+        self.storage.catalog.as_deref()
+    }
+
+    pub(crate) fn allocate_document_version(
+        &self,
+        table: &crate::TableState,
+    ) -> Result<DocumentMetadata, SQLError> {
+        let xid = self.tuple_version_xid()?;
+        let location = self
+            .table_identifier_allocator(table)
+            .and_then(|allocator| {
+                allocator.allocate_tuple_location(
+                    &mut table.tuple_locations.write(),
+                    self.serialized_tuple_catalog(table),
+                )
+            })
+            .map_err(|error| {
+                uqa_execution::mutation::errors::identifier_storage_error(
+                    "allocate tuple location",
+                    &error,
+                )
+            })?;
+        Ok(DocumentMetadata::with_tuple_xmin(xid).with_tuple_location(location))
+    }
+
     pub(crate) fn get_query_document_metadata(
         &self,
         table: &str,

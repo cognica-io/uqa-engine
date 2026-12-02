@@ -87,22 +87,10 @@ impl DocumentStore for SQLiteDocumentStore {
          -> SQLiteResult<(DocId, StoredDocument)> {
             let doc_id = read_doc_id(row, 0)?;
             let body = row.get::<_, String>(1)?;
-            let tuple_xmin = row.get::<_, Option<i64>>(2)?;
+            let metadata =
+                super::stored_metadata(row.get_ref(2)?, row.get_ref(3)?, &self.table, doc_id)?;
             let mut fields = decode_legacy_document_body(&body)?;
             hydrate_document_blobs(connection, &self.table, doc_id, &mut fields)?;
-            let metadata = tuple_xmin.map_or_else(
-                || Ok(DocumentMetadata::default()),
-                |tuple_xmin| {
-                    u32::try_from(tuple_xmin)
-                        .map(DocumentMetadata::with_tuple_xmin)
-                        .map_err(|_| {
-                            SQLiteError::StorageBackend(format!(
-                                "document `{}` row {doc_id} has an out-of-range tuple xmin",
-                                self.table
-                            ))
-                        })
-                },
-            )?;
             Ok((doc_id, StoredDocument::with_metadata(fields, metadata)))
         };
 
@@ -111,7 +99,7 @@ impl DocumentStore for SQLiteDocumentStore {
         if should_probe {
             let leading = [rusqlite::types::Value::Text(self.table.as_str().to_owned())];
             let sql = format!(
-                "SELECT doc_id, body, tuple_xmin FROM _documents
+                "SELECT doc_id, body, tuple_xmin, tuple_location FROM _documents
                  WHERE table_name = ?1 AND doc_id IN ({})",
                 doc_id_in_placeholders(2, DOC_ID_IN_CHUNK)?
             );
@@ -133,7 +121,7 @@ impl DocumentStore for SQLiteDocumentStore {
         let requested = sorted_unique_doc_ids(doc_ids)?;
         self.conn.with(|connection| {
             let mut statement = connection.prepare_cached(
-                "SELECT doc_id, body, tuple_xmin FROM _documents
+                "SELECT doc_id, body, tuple_xmin, tuple_location FROM _documents
                  WHERE table_name = ?1
                  ORDER BY doc_id",
             )?;
@@ -156,35 +144,18 @@ impl DocumentStore for SQLiteDocumentStore {
             return Ok(metadata);
         }
         let sqlite_doc_id = sqlite_doc_id(doc_id)?;
-        let tuple_xmin = self.conn.with(|connection| {
-            Ok(connection
-                .prepare_cached(
-                    "SELECT tuple_xmin FROM _documents
-                     WHERE table_name = ?1 AND doc_id = ?2",
-                )?
-                .query_row(params![self.table.as_str(), sqlite_doc_id], |row| {
-                    row.get::<_, Option<i64>>(0)
+        Ok(self.conn.with(|connection| {
+            let mut statement = connection.prepare_cached(
+                "SELECT tuple_xmin, tuple_location FROM _documents
+                 WHERE table_name = ?1 AND doc_id = ?2",
+            )?;
+            let mut rows = statement.query(params![self.table.as_str(), sqlite_doc_id])?;
+            rows.next()?
+                .map(|row| {
+                    super::stored_metadata(row.get_ref(0)?, row.get_ref(1)?, &self.table, doc_id)
                 })
-                .optional()?)
-        })?;
-        tuple_xmin
-            .map(|tuple_xmin| {
-                tuple_xmin.map_or_else(
-                    || Ok(DocumentMetadata::default()),
-                    |tuple_xmin| {
-                        u32::try_from(tuple_xmin)
-                            .map(DocumentMetadata::with_tuple_xmin)
-                            .map_err(|_| {
-                                SQLiteError::StorageBackend(format!(
-                                    "document `{}` row {doc_id} has an out-of-range tuple xmin",
-                                    self.table
-                                ))
-                                .into()
-                            })
-                    },
-                )
-            })
-            .transpose()
+                .transpose()
+        })?)
     }
 
     fn contains_doc_id(&self, doc_id: DocId) -> StorageBackendResult<bool> {

@@ -25,12 +25,17 @@ fn narrow_rows_spill_using_retained_bytes_beside_large_plan_owners() {
         !spills(&overlays[0]),
         "replacing a row does not accumulate its old reservation"
     );
+    let metadata = |id| {
+        DocumentMetadata::with_tuple_xmin(17).with_tuple_location(
+            uqa_storage::TupleLocation::new(123, u16::try_from(id).unwrap()).unwrap(),
+        )
+    };
     for id in 1..=4_000 {
         overlays[0]
             .stage(
                 "items",
                 id,
-                Some((Arc::new(fields(id)), DocumentMetadata::with_tuple_xmin(17))),
+                Some((Arc::new(fields(id)), metadata(id))),
                 &control,
             )
             .unwrap_or_else(|error| panic!("stage narrow row {id}: {error}"));
@@ -43,7 +48,7 @@ fn narrow_rows_spill_using_retained_bytes_beside_large_plan_owners() {
         let row = staged(&overlays[0], id);
         assert_eq!(row.fields.len(), 7);
         assert_eq!(row.fields.get("g"), Some(&Value::Int(id as i64)));
-        assert_eq!(row.metadata.tuple_xmin(), Some(17));
+        assert_eq!(row.metadata, metadata(id));
         assert_eq!(find_a(&mut overlays, id as i64, &control), Some(id));
     }
     drop(overlays);

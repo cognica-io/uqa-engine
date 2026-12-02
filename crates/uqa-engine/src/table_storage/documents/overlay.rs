@@ -135,6 +135,7 @@ impl Engine {
                 self.command_indexed_document(
                     &table,
                     fields,
+                    // Publication replaces this command preview with the stored version and its allocated location.
                     DocumentMetadata::with_tuple_xmin(self.tuple_version_xid()?),
                     &control,
                 )

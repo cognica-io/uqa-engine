@@ -638,6 +638,7 @@ struct TableDataSnapshot {
     /// represents `u64::MAX + 1`, so exhaustion is distinguishable from an
     /// available final id and can never wrap or issue a duplicate.
     next_id: state::CatalogSnapshot<u128>,
+    tuple_locations: state::CatalogSnapshot<uqa_storage::document_store::TupleLocationCursor>,
     maps_integer_keys: state::CatalogSnapshot<bool>,
     analyzer: state::CatalogSnapshot<
         uqa_analysis::AnalyzerDefinition,
@@ -696,6 +697,8 @@ pub(crate) struct TableState {
     columns_declared: state::CatalogCell<bool>,
     /// Retained document-ID floor. Capable persistent backends reserve from the storage-owned durable namespace; temporary, memory and serialized backends use this local state. `u128` preserves the exhausted `u64::MAX + 1` value.
     next_id: state::CatalogCell<u128>,
+    /// The current block of stored row versions in this table generation. Persistent sessions own disjoint blocks.
+    tuple_locations: state::CatalogCell<uqa_storage::document_store::TupleLocationCursor>,
     /// Whether the table's single integer primary key, if it has one, names its rows' identities (see `MutationIdentifiers::maps_integer_keys`). A table an earlier version wrote with a row at an identity its key does not name resolves its keys through the key's index instead.
     maps_integer_keys: state::CatalogCell<bool>,
     analyzer: state::CatalogCell<

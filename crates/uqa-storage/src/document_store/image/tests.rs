@@ -13,6 +13,41 @@ mod input;
 mod stream;
 
 #[test]
+fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
+    let control = StorageReadControl::with_limit(1 << 20);
+    let fields = Document::from([("tuple_location".into(), Value::Int(-7))]);
+    let location = TupleLocation::new(u32::MAX - 1, 123).unwrap();
+    for legacy in [
+        DocumentMetadata::default(),
+        DocumentMetadata::with_tuple_xmin(u32::MAX),
+    ] {
+        let located = legacy.with_tuple_location(location);
+        for (metadata, version) in [(legacy, MAGIC), (located, LOCATED_MAGIC)] {
+            let mut bytes = Vec::new();
+            write(
+                fields.iter().map(|(name, value)| (name.as_str(), value)),
+                metadata,
+                &mut bytes,
+                &control,
+            )
+            .unwrap();
+            assert_eq!(&bytes[..8], version);
+            let decoded = decode_document_image(&bytes, &control).unwrap();
+            assert_eq!(decoded.metadata(), metadata);
+            assert_eq!(decoded.fields(), &fields);
+            if version == LOCATED_MAGIC {
+                let offset = 9 + 4 * usize::from(legacy.tuple_xmin().is_some());
+                for length in 0..6 {
+                    assert!(decode_document_image(&bytes[..offset + length], &control).is_err());
+                }
+                bytes[offset..offset + 6].fill(0);
+                assert!(decode_document_image(&bytes, &control).is_err());
+            }
+        }
+    }
+}
+
+#[test]
 fn document_image_headers_keep_typed_cancellation_between_io_attempts() {
     struct Interrupted {
         token: uqa_core::CancellationToken,

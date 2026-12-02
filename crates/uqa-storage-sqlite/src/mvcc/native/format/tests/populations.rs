@@ -29,7 +29,9 @@ fn native_diskann_population_format_upgrade_is_atomic_and_preserves_history_and_
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_populations(&transaction)?;
-        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(
+            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
+        )?;
         transaction.execute_batch(FORMAT_TWELVE)?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES(1,12,49,?1)",

@@ -295,7 +295,7 @@ fn encode(
         return Err(invalid("native row exceeded its reserved size").into());
     }
     layout.validate_values(&values)?;
-    Ok(encode_row(&values, control)?)
+    Ok(layout.encode_values(&values, control)?)
 }
 
 pub(super) fn visit(
@@ -325,7 +325,7 @@ pub(super) fn visit(
         else {
             break;
         };
-        let values = decode_row(&row, layout.columns.len(), control)?;
+        let values = layout.decode_values(&row, control)?;
         let next = physical_key(layout, &values, control)?;
         visit(&values)?;
         drop(key);

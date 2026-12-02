@@ -41,7 +41,7 @@ fn graph_path_pair_upgrade_preserves_old_pairs_and_rolls_back_atomically(#[case]
         )?;
         if let Some(namespace) = namespace {
             install_family_guards(&tx, Family::GraphPathPairs)?;
-            tx.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+            tx.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")?;
             tx.execute_batch(FORMAT_EIGHTEEN)?;
             tx.execute(
                 "INSERT INTO _uqa_mvcc_native_format VALUES(1,18,49,?1)",

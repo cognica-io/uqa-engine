@@ -129,6 +129,12 @@ impl Engine {
             ),
             columns_declared: CatalogCell::from_snapshot(source.columns_declared.snapshot()),
             next_id: crate::state::CatalogCell::new(*source.next_id.read()),
+            tuple_locations: crate::state::CatalogCell::new(
+                uqa_storage::document_store::TupleLocationCursor::restored(
+                    source.storage_generation(),
+                    None,
+                ),
+            ),
             maps_integer_keys: crate::state::CatalogCell::new(*source.maps_integer_keys.read()),
             analyzer: CatalogCell::from_snapshot(source.analyzer.snapshot()),
             column_stats: CatalogCell::from_snapshot(source.column_stats.snapshot()),

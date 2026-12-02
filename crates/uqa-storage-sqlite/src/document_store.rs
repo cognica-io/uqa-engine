@@ -54,6 +54,44 @@ use typed_value::{
     encode_stored_value, StoredValue,
 };
 
+fn stored_metadata(
+    xmin: rusqlite::types::ValueRef<'_>,
+    location: rusqlite::types::ValueRef<'_>,
+    table: &str,
+    id: DocId,
+) -> SQLiteResult<DocumentMetadata> {
+    use rusqlite::types::ValueRef;
+    use uqa_storage::TupleLocation;
+
+    let metadata = match xmin {
+        ValueRef::Null => DocumentMetadata::default(),
+        _ => xmin
+            .as_i64()
+            .ok()
+            .and_then(|value| u32::try_from(value).ok())
+            .map(DocumentMetadata::with_tuple_xmin)
+            .ok_or_else(|| {
+                SQLiteError::StorageBackend(format!(
+                    "document `{table}` row {id} has an out-of-range tuple xmin"
+                ))
+            })?,
+    };
+    if location == ValueRef::Null {
+        return Ok(metadata);
+    }
+    let location = location
+        .as_blob()
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .and_then(TupleLocation::from_le_bytes)
+        .ok_or_else(|| {
+            SQLiteError::StorageBackend(format!(
+                "document `{table}` row {id} has an invalid tuple location"
+            ))
+        })?;
+    Ok(metadata.with_tuple_location(location))
+}
+
 #[derive(Clone)]
 pub struct SQLiteDocumentStore {
     conn: ManagedConnection,

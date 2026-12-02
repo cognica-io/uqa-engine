@@ -420,3 +420,4 @@ mod shared_descriptions;
 mod statistics_and_catalogs;
 mod timezones;
 mod transforms;
+mod tuple_locations;

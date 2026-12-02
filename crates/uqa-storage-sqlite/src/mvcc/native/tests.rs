@@ -276,7 +276,21 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
     let (identity, decoded) = decode_record(record.key(), record.row(), &control).unwrap();
     assert_eq!(identity.owner(), owner());
     assert_eq!(identity.family(), NativeRecordFamily::Documents);
-    assert_eq!(&*decoded, &row);
+    assert_eq!(record.row(), &*encode_row(&row, &control).unwrap());
+    let mut normalized = row.to_vec();
+    normalized.push(ValueRef::Null);
+    assert_eq!(&*decoded, normalized);
+    assert_eq!(
+        NativeRecord::encode(
+            NativeRecordFamily::Documents,
+            owner(),
+            &normalized,
+            &control
+        )
+        .unwrap()
+        .row(),
+        record.row()
+    );
     for length in 0..record.key().len() {
         assert!(decode_record(&record.key()[..length], record.row(), &control).is_err());
     }
