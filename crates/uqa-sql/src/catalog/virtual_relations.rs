@@ -108,6 +108,7 @@ virtual_relations! {
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
     PgDescription => ("pg_catalog", "pg_description", 2609),
+    PgTablespace => ("pg_catalog", "pg_tablespace", 1213),
     PgDepend => ("pg_catalog", "pg_depend", 2608),
     PgShdepend => ("pg_catalog", "pg_shdepend", 1214),
     PgMatviews => ("pg_catalog", "pg_matviews", 12038),
@@ -224,6 +225,12 @@ impl SystemCatalogDescriptor {
             required_columns: 2,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTablespace,
+            row_type: 10_056,
+            array_type: 10_055,
+            required_columns: 3,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgSecLabel,
             row_type: 10_092,
             array_type: 10_091,
@@ -311,6 +318,7 @@ impl VirtualRelation {
         matches!(
             self,
             Self::PgDbRoleSetting
+                | Self::PgTablespace
                 | Self::PgShSecLabel
                 | Self::PgDatabase
                 | Self::PgAuthid
@@ -381,6 +389,7 @@ impl VirtualRelation {
             | Self::PgForeignServer
             | Self::PgUserMapping
             | Self::PgDatabase
+            | Self::PgTablespace
             | Self::PgAuthid
             | Self::PgAuthMembers
             | Self::PgDefaultAcl

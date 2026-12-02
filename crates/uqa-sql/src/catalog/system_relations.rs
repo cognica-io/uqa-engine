@@ -68,11 +68,14 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgTablespace => ("pg_catalog", "pg_tablespace", 1213, "table"),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view"),
 }
 
 impl SystemRelation {
+    /// The tablespace identity shared by catalog scans, ACLs and dependent views.
+    #[allow(non_upper_case_globals)] // Preserve the public spelling of the former enum variant.
+    pub const PgTablespace: Self = Self::Projected(VirtualRelation::PgTablespace);
+
     /// The collation catalog identity shared by scans, stored ACLs and dependent views.
     #[allow(non_upper_case_globals)] // Preserve the public spelling of the former enum variant.
     pub const PgCollation: Self = Self::Projected(VirtualRelation::PgCollation);

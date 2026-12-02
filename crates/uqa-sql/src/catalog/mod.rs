@@ -677,6 +677,13 @@ impl VirtualRelation {
                 "extconfig" => Array(ColumnType::Oid),
                 "extcondition" => Array(ColumnType::Text),
             ],
+            Self::PgTablespace => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "spcname" => Inline(ColumnType::Name),
+                "spcowner" => Inline(ColumnType::Oid),
+                "spcacl" => Array(ColumnType::AclItem),
+                "spcoptions" => Array(ColumnType::Text),
+            ],
             Self::PgDatabase => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "datname" => Inline(ColumnType::Name),

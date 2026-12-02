@@ -335,21 +335,6 @@ fn source_rows(
     if let Some(relation) = VirtualRelation::from_qualified_name(name) {
         return project_catalog_rows(context, catalog, resolution, session, relation, request);
     }
-    if name == "pg_catalog.pg_tablespace" {
-        return Ok(uqa_sql::catalog::tablespaces::BOOTSTRAP_TABLESPACES
-            .into_iter()
-            .map(|(oid, name)| {
-                row([
-                    ("oid", int_value(i64::from(oid))),
-                    ("spcname", str_value(name)),
-                    (
-                        "spcowner",
-                        int_value(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid),
-                    ),
-                ])
-            })
-            .collect());
-    }
     Ok(Vec::new())
 }
 

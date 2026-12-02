@@ -172,6 +172,7 @@ fn project_catalog_rows(
         | VirtualRelation::PgStats => {
             project_pg_metadata_rows(context, catalog, resolution, session, relation)?
         }
+        VirtualRelation::PgTablespace => pg_catalog::build_pg_tablespace(),
         VirtualRelation::PgSettings => build_pg_settings(session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,

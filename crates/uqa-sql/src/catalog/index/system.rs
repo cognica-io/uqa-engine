@@ -41,6 +41,26 @@ impl SystemKeyColumn {
 impl SystemKey {
     pub const ALL: &'static [Self] = &[
         Self {
+            relation: VirtualRelation::PgTablespace,
+            name: "pg_tablespace_oid_index",
+            index_oid: 2697,
+            constraint_oid: 10_212,
+            primary: true,
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10_211,
+                "pg_tablespace_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgTablespace,
+            name: "pg_tablespace_spcname_index",
+            index_oid: 2698,
+            constraint_oid: 10_213,
+            primary: false,
+            columns: &[SystemKeyColumn::new("spcname")],
+        },
+        Self {
             relation: VirtualRelation::PgSecLabel,
             name: "pg_seclabel_object_index",
             index_oid: 3597,

@@ -360,6 +360,24 @@ pub fn build_pg_matviews(
     Ok(rows)
 }
 
+pub(in crate::catalog::projection) fn build_pg_tablespace() -> Vec<ResultRow> {
+    uqa_sql::catalog::tablespaces::BOOTSTRAP_TABLESPACES
+        .into_iter()
+        .map(|(oid, name)| {
+            row([
+                ("oid", int_value(i64::from(oid))),
+                ("spcname", str_value(name)),
+                (
+                    "spcowner",
+                    int_value(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid),
+                ),
+                ("spcacl", Value::Null),
+                ("spcoptions", Value::Null),
+            ])
+        })
+        .collect()
+}
+
 pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     let bound = catalog.database_security();
     let security = catalog.database_security_names()?;
