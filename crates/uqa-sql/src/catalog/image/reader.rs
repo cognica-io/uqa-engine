@@ -304,6 +304,21 @@ impl<'a> CatalogImageReader<'a> {
         self.acl = Acl::Default(row.acl.iter());
     }
 
+    fn system_relation_security(
+        &mut self,
+        relation: &'a RelationIdentity,
+        security: &'a SystemRelationSecurity,
+    ) {
+        self.fields.text(&relation.schema);
+        self.fields.text(&relation.name);
+        self.fields.count(security.columns.len());
+        self.fields.flag(security.table.is_some());
+        self.columns = Columns::System(security.columns.iter());
+        if let Some(table) = &security.table {
+            self.system_acl(table);
+        }
+    }
+
     fn next_record(&mut self) -> Result<bool, SQLError> {
         self.fields = Fields::new();
         if self.next_child()? {
@@ -378,19 +393,10 @@ impl<'a> CatalogImageReader<'a> {
                 self.acl = Acl::Object(execute_acl.iter());
             }
             Entries::SystemRelations(entries) => {
-                let Some((key, value)) = entries.next() else {
+                let Some((relation, security)) = entries.next() else {
                     return Ok(false);
                 };
-                let RelationIdentity { schema, name } = key;
-                let SystemRelationSecurity { table, columns } = value;
-                self.fields.text(schema);
-                self.fields.text(name);
-                self.fields.count(columns.len());
-                self.fields.flag(table.is_some());
-                self.columns = Columns::System(columns.iter());
-                if let Some(table) = table {
-                    self.system_acl(table);
-                }
+                self.system_relation_security(relation, security);
             }
             Entries::FunctionBinding(_)
             | Entries::RoleSettings(_)
