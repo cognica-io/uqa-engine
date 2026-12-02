@@ -6,11 +6,55 @@
 
 //! Fixed OUT parameters shared by range functions and record-valued SELECT targets.
 
-use crate::ColumnType;
+use crate::ast::FunctionBinding;
+use crate::schema::{RecordDescriptor, RecordFieldMetadata, RecordFields, RecordMetadata};
+use crate::{ColumnType, SQLError};
+use uqa_core::memory::{ProductionControl, ProductionVec};
 
+#[derive(Clone, Copy)]
 pub(crate) struct FixedRecordOutput {
     pub names: &'static [&'static str],
     pub types: &'static [ColumnType],
+}
+
+impl FixedRecordOutput {
+    pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        let name = match binding {
+            Some(binding) if binding.builtin => binding.name.as_str(),
+            Some(_) => return None,
+            None => name,
+        };
+        fixed_record_output(crate::semantics::normalized_builtin_dispatch_name(name))
+    }
+
+    pub(crate) fn metadata(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<RecordMetadata, SQLError> {
+        let types = RecordFields::from_types_with_control(self.types.iter().map(Some), control)?;
+        let mut names = ProductionVec::new(*control);
+        let mut fields = ProductionVec::new(*control);
+        for (&name, ty) in self.names.iter().zip(self.types) {
+            names.push_produced(control.copy_text(name)?)?;
+            fields.push_copy(RecordFieldMetadata {
+                collation_oid: u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(
+                    ty,
+                ))
+                .expect("field collation identity"),
+                sql_unknown: false,
+            })?;
+        }
+        let descriptor = RecordDescriptor::from_parts_with_control(
+            types.clone(),
+            Some(names.finish()?),
+            fields.finish()?,
+            control,
+        )?;
+        Ok(RecordMetadata {
+            types: Some(types),
+            descriptor: Some(descriptor),
+        })
+    }
 }
 
 pub(crate) fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {

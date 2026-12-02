@@ -90,21 +90,22 @@ pub fn build_set_projection<'a, S: Clone + 'static>(
     evaluator: SharedExpressionEvaluator<'a>,
     output: SetProjectionOutput,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
-    let (operator, (work_mem, scope)) =
+    let (operator, (work_mem, scope, resources)) =
         crate::physical::construction::OperatorBuild::run(operator, |_| {
             Ok((
                 context.runtime.work_mem_bytes()?,
                 context.expression_scope(ctes)?,
+                context.expressions.production_resources()?,
             ))
         })?;
-    crate::query::set_projection::build_set_projection(
+    crate::query::set_projection::build_set_projection_with_control(
         operator,
         context.catalog,
         scope,
         params,
         evaluator,
-        work_mem,
         output,
+        (work_mem, &resources.control()),
     )
 }
 

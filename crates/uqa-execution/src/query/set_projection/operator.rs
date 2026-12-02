@@ -52,57 +52,96 @@ fn set_call_output_type(
         .flatten()
 }
 
+fn expansion_target(
+    (target, expression): &(ProjectionTarget, ScalarExpr),
+) -> Option<uqa_sql::ast::InternalColumnRef> {
+    if matches!(expression, ScalarExpr::Star) {
+        return None;
+    }
+    let ProjectionTarget::Internal(column) = target else {
+        unreachable!("set-call expansion target must be an internal attribute");
+    };
+    Some(*column)
+}
+
 impl<'a> SetProjection<'a> {
     pub fn from_plan(
         child: Box<dyn PhysicalOperator + 'a>,
         runtime: Arc<dyn SetFunctionRuntime + 'a>,
         params: &'a [SQLParam],
         evaluator: SharedExpressionEvaluator<'a>,
-        mut plan: SetProjectionPlan,
+        plan: SetProjectionPlan,
         pass_through: bool,
         output_batch_size: usize,
     ) -> Self {
-        for call in &mut plan.calls {
-            for argument in &mut call.args {
-                *argument = evaluator.bind_type_introspection(argument.clone(), child.row_schema());
-            }
-        }
-        let projections = &plan.projections;
-        let resolver = runtime.as_ref();
-        let call_types = plan
-            .calls
-            .iter()
-            .map(|call| set_call_output_type(resolver, call, child.row_schema(), params))
-            .collect::<Vec<_>>();
-        let appended = projections
-            .iter()
-            .zip(&call_types)
-            .filter(|((_, expression), _)| !matches!(expression, ScalarExpr::Star))
-            .map(|((target, _), ty)| {
-                let ProjectionTarget::Internal(column) = target else {
-                    unreachable!("set-call expansion target must be an internal attribute");
+        Self::from_plan_with_control(
+            child,
+            runtime,
+            params,
+            evaluator,
+            plan,
+            (pass_through, output_batch_size),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary set projection schema")
+    }
+
+    pub(super) fn from_plan_with_control(
+        child: Box<dyn PhysicalOperator + 'a>,
+        runtime: Arc<dyn SetFunctionRuntime + 'a>,
+        params: &'a [SQLParam],
+        evaluator: SharedExpressionEvaluator<'a>,
+        mut plan: SetProjectionPlan,
+        (pass_through, output_batch_size): (bool, usize),
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        assert!(
+            pass_through,
+            "set-call expansion always preserves its input"
+        );
+        let (child, (schema, evaluation_schema)) =
+            crate::physical::construction::OperatorBuild::run(child, |input| {
+                let input = input.row_schema();
+                for call in &mut plan.calls {
+                    for argument in &mut call.args {
+                        *argument = evaluator.bind_type_introspection(argument.clone(), input);
+                    }
+                }
+                let call_types = plan
+                    .calls
+                    .iter()
+                    .map(|call| set_call_output_type(runtime.as_ref(), call, input, params))
+                    .collect::<Vec<_>>();
+                let calls = plan.calls.iter().zip(&call_types);
+                let evaluation_schema = RowSchema::append_internal_set_results_with_control(
+                    input,
+                    calls
+                        .clone()
+                        .map(|(call, ty)| (call.placeholder, call, ty.as_ref())),
+                    control,
+                )?;
+                let targets = plan.projections.iter().map(expansion_target);
+                let schema = if targets
+                    .clone()
+                    .eq(plan.calls.iter().map(|call| Some(call.placeholder)))
+                {
+                    evaluation_schema.clone()
+                } else {
+                    RowSchema::append_internal_set_results_with_control(
+                        input,
+                        targets
+                            .zip(calls)
+                            .filter_map(|(target, (call, ty))| Some((target?, call, ty.as_ref()))),
+                        control,
+                    )?
                 };
-                (*column, ty.clone())
-            })
-            .collect::<Vec<_>>();
-        let schema = if pass_through {
-            RowSchema::append_internal_typed(child.row_schema(), &appended)
-        } else {
-            unreachable!("set-call expansion always preserves its input")
-        };
-        let evaluation_columns = plan
-            .calls
-            .iter()
-            .zip(call_types)
-            .map(|(call, ty)| (call.placeholder, ty))
-            .collect::<Vec<_>>();
-        let evaluation_schema =
-            RowSchema::append_internal_typed(child.row_schema(), &evaluation_columns);
+                Ok((schema, evaluation_schema))
+            })?;
         let output_batch_size = output_batch_size.max(1);
         let routine_descriptions = (0..plan.calls.len())
             .map(|_| RoutineCallDescriptions::default())
             .collect();
-        Self {
+        Ok(Self {
             child,
             runtime,
             params,
@@ -126,7 +165,7 @@ impl<'a> SetProjection<'a> {
             input: Vec::new().into_iter(),
             expansion: None,
             exhausted: false,
-        }
+        })
     }
 
     fn next_input(&mut self, demanded: bool) -> ExecResult<Option<OwnedPhysicalRow>> {

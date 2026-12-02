@@ -894,7 +894,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             *distinct,
             within_group.then_some(args.len()),
         );
-        result.bind_builtin_record_output(selected_binding, &self.scope.control())?;
+        result.bind_builtin_record_output(name, selected_binding, &self.scope.control())?;
         Ok(result)
     }
 

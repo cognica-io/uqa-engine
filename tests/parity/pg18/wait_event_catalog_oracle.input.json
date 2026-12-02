@@ -85,6 +85,22 @@
       "sql": "SELECT pg_get_viewdef('pg_catalog.pg_wait_events'::regclass) AS definition, (SELECT name FROM pg_catalog.pg_wait_events WHERE type='BufferPin') AS built_in, (SELECT pg_get_wait_events()) AS local"
     },
     {
+      "id": "replace_shadow_with_record",
+      "sql": "DROP FUNCTION wait_event_probe.pg_get_wait_events(); CREATE FUNCTION wait_event_probe.pg_get_wait_events() RETURNS SETOF record LANGUAGE SQL AS 'SELECT 1,2'"
+    },
+    {
+      "id": "shadow_record_field",
+      "sql": "SELECT (pg_get_wait_events()).name"
+    },
+    {
+      "id": "shadow_projected_record_field",
+      "sql": "SELECT (w.entry).name FROM (SELECT pg_get_wait_events() AS entry) AS w"
+    },
+    {
+      "id": "qualified_field_with_shadow",
+      "sql": "SELECT (pg_catalog.pg_get_wait_events()).name LIMIT 1"
+    },
+    {
       "id": "remove_shadow",
       "sql": "RESET search_path; DROP FUNCTION wait_event_probe.pg_get_wait_events(); DROP SCHEMA wait_event_probe"
     },

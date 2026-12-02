@@ -670,6 +670,74 @@
       "id": "shadowed_definition"
     },
     {
+      "sql": "DROP FUNCTION wait_event_probe.pg_get_wait_events(); CREATE FUNCTION wait_event_probe.pg_get_wait_events() RETURNS SETOF record LANGUAGE SQL AS 'SELECT 1,2'",
+      "command_tags": [
+        "DROP FUNCTION",
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "replace_shadow_with_record"
+    },
+    {
+      "sql": "SELECT (pg_get_wait_events()).name",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "could not identify column \"name\" in record data type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shadow_record_field"
+    },
+    {
+      "sql": "SELECT (w.entry).name FROM (SELECT pg_get_wait_events() AS entry) AS w",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "record type has not been registered",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "shadow_projected_record_field"
+    },
+    {
+      "sql": "SELECT (pg_catalog.pg_get_wait_events()).name LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ArchiverMain"
+            ]
+          ]
+        }
+      ],
+      "id": "qualified_field_with_shadow"
+    },
+    {
       "sql": "RESET search_path; DROP FUNCTION wait_event_probe.pg_get_wait_events(); DROP SCHEMA wait_event_probe",
       "command_tags": [
         "RESET",
@@ -965,7 +1033,7 @@
   "provenance": {
     "reference": "PostgreSQL 18.4, plpgsql, UTF8",
     "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
-    "input_sha256": "78bd11ca71a7a3ac6747584dbe808bb107c0429c15f7a7929e2d4b0afb7944c7",
+    "input_sha256": "8ed3146698cc7c179822ebfc51de7fdb6f7b4a8ec356be0ff3980b883d4e5b5b",
     "options": [
       "--rows",
       "--details"
