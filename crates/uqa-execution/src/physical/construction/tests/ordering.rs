@@ -293,3 +293,71 @@ fn ordered_distinct_releases_both_sorts_when_the_stable_sort_cannot_be_built() {
     closed(&counts);
     assert_eq!(low.used(), 0);
 }
+
+#[test]
+fn nested_set_projection_closes_its_child_and_releases_partial_levels() {
+    use crate::query::relational::values::test_support::Services;
+    use crate::query::set_projection::{build_set_projection_with_control, SetProjectionOutput};
+    use std::sync::Arc;
+    use uqa_sql::plan::{RelationalPlan, UnifiedPlan};
+
+    let sql = "SELECT generate_series(1, generate_series(1, 2)) AS sample";
+    let UnifiedPlan::Query(plan) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
+    else {
+        panic!("expected query");
+    };
+    let RelationalPlan::QueryBlock(block) = plan.root else {
+        panic!("expected SELECT");
+    };
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let build = |child, memory: &MemoryBudget| {
+        let control = ProductionControl::new(memory, &original, &invoking);
+        build_set_projection_with_control(
+            child,
+            &Services,
+            Arc::new(Services),
+            &[],
+            DefaultExpressionEvaluator::shared(Vec::new()),
+            (8192, &control),
+            SetProjectionOutput {
+                projections: [("sample".into(), block.projections[0].expr.clone())],
+                pass_through: false,
+                batch_size: 32,
+            },
+        )
+    };
+    let high = MemoryBudget::new(1 << 20);
+    let (child, counts) = input(1, "set input close failed");
+    let mut built = build(child, &high).unwrap();
+    let peak = high.peak();
+    assert!(high.used() > 0);
+    assert!(built.close().is_err());
+    drop(built);
+    closed(&counts);
+    assert_eq!(high.used(), 0);
+
+    let rejected = |memory: &MemoryBudget, state| {
+        let (child, counts) = input(1, "set input close failed");
+        let error = build(child, memory).err().expect("set construction failed");
+        assert_eq!(error.sqlstate(), Some(state));
+        assert_eq!(
+            error
+                .detail()
+                .unwrap()
+                .matches("set input close failed")
+                .count(),
+            1
+        );
+        closed(&counts);
+        assert_eq!(memory.used(), 0);
+    };
+    for limit in [0, peak / 2, peak - 1] {
+        rejected(&MemoryBudget::new(limit), "53200");
+    }
+    for token in [&original, &invoking] {
+        token.cancel();
+        rejected(&high, "57014");
+        token.reset();
+    }
+}
