@@ -168,6 +168,31 @@ fn restore_distinguishes_retired_server_references_from_inconsistent_live_identi
                 .unwrap()
                 .rows
                 .is_empty());
+            let dependencies = db.sql(
+                "SELECT refobjid FROM pg_depend WHERE classid=1418 AND objid=$1 AND refclassid=1417 AND deptype='n'",
+                &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(mapping.oid)))],
+            ).unwrap().rows;
+            assert_eq!(dependencies.len(), 1);
+            assert_eq!(dependencies[0]["refobjid"], base[0]["umserver"]);
+            let error = db.sql("DROP ROLE saved_mapped_role", &[]).unwrap_err();
+            assert_eq!(error.sqlstate(), Some("XX000"));
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "cache lookup failed for foreign server {}",
+                    original.server.oid
+                )
+            );
+            assert_eq!(
+                db.sql(
+                    "SELECT oid FROM pg_roles WHERE rolname='saved_mapped_role'",
+                    &[]
+                )
+                .unwrap()
+                .rows
+                .len(),
+                1
+            );
         }
         MappingReference::ConflictingServer => {
             assert_rejected(provider, &repo, root, &target, "live server incarnation");

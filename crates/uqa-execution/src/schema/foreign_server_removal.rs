@@ -180,22 +180,21 @@ impl ForeignServerRemovalPublication<'_> {
         key: uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
         object_id: [u8; 16],
     ) -> Result<(), SQLError> {
-        let mappings = self.registry.user_mappings().clone();
-        if mappings
-            .get(&key)
-            .is_none_or(|mapping| mapping.object_id != object_id)
-        {
-            return Err(SQLError::Internal(
-                "foreign user mapping changed before catalog removal".into(),
-            ));
-        }
         crate::catalog::foreign::user_mappings::publish(
             self.registry,
             self.catalog,
             self.changes,
-            mappings,
             key,
             None,
+            |current| {
+                if current.is_some_and(|mapping| mapping.object_id == object_id) {
+                    Ok(())
+                } else {
+                    Err(SQLError::Internal(
+                        "foreign user mapping changed before catalog removal".into(),
+                    ))
+                }
+            },
         )
     }
 

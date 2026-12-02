@@ -56,9 +56,11 @@ impl DependencyBuilder<'_> {
             );
         }
         for (key, mapping) in definitions.user_mappings.iter() {
+            let server = ObjectAddress::whole(FOREIGN_SERVER_CLASS, key.server.oid);
+            self.objects.unpin(server);
             self.recorder.record(
                 ObjectAddress::whole(USER_MAPPING_CLASS, mapping.oid),
-                ObjectAddress::whole(FOREIGN_SERVER_CLASS, key.server.oid),
+                server,
                 DependencyKind::Normal,
             );
         }

@@ -206,29 +206,44 @@ impl ForeignCreationContext<'_> {
             .runtime
             .fence_catalog_writer_and_refresh_snapshot()?;
         self.creation.locks.refresh_shared_catalog()?;
-        let mappings = self.registry.user_mappings().clone();
-        match (previous, mappings.get(&key)) {
-            (None, Some(_)) => return Err(SQLError::Diagnostic {
-                sqlstate: "23505".into(),
-                message: "duplicate key value violates unique constraint \"pg_user_mapping_user_server_index\"".into(),
-                detail: Some(format!("Key (umuser, umserver)=({role_oid}, {}) already exists.", key.server.oid)),
-                hint: None,
-            }),
-            (Some(old), Some(current)) if old.object_id != current.object_id => return Err(diagnostic("XX000", "tuple concurrently deleted".into())),
-            (Some(_), None) => return Err(diagnostic("XX000", "tuple concurrently deleted".into())),
-            (Some(old), Some(current)) if old.revision != current.revision => return Err(diagnostic("XX000", "tuple concurrently updated".into())),
-            _ => (),
-        }
-        guard.retain();
         crate::catalog::foreign::user_mappings::publish(
             self.registry,
             self.catalog,
             self.changes,
-            mappings,
             key,
             next,
-        )
+            |current| check_current_mapping(key, previous, current),
+        )?;
+        guard.retain();
+        Ok(())
     }
+}
+
+fn check_current_mapping(
+    key: UserMappingKey,
+    previous: Option<&UserMapping>,
+    current: Option<&UserMapping>,
+) -> Result<(), SQLError> {
+    if let Some(original) = previous {
+        let Some(current) = current.filter(|row| row.object_id == original.object_id) else {
+            return Err(diagnostic("XX000", "tuple concurrently deleted".into()));
+        };
+        if current.revision != original.revision {
+            return Err(diagnostic("XX000", "tuple concurrently updated".into()));
+        }
+    } else if current.is_some() {
+        let role_oid = key.role.map_or(0, |role| role.oid);
+        return Err(SQLError::Diagnostic {
+            sqlstate: "23505".into(),
+            message: r#"duplicate key value violates unique constraint "pg_user_mapping_user_server_index""#.into(),
+            detail: Some(format!(
+                "Key (umuser, umserver)=({role_oid}, {}) already exists.",
+                key.server.oid
+            )),
+            hint: None,
+        });
+    }
+    Ok(())
 }
 
 fn diagnostic(sqlstate: &str, message: String) -> SQLError {

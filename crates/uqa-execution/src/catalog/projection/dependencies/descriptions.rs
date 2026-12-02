@@ -49,7 +49,7 @@ pub(super) fn describe(
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
             .map(|name| format!("schema {name}")),
-        USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id),
+        USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id)?,
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)
             .map(|name| format!("server {name}")),
@@ -130,14 +130,30 @@ pub(super) fn describe(
     })
 }
 
-fn user_mapping_description(objects: &CatalogObjects, oid: u32) -> Option<String> {
-    let (key, _) = objects.user_mappings.get(&oid)?;
+fn user_mapping_description(
+    objects: &CatalogObjects,
+    oid: u32,
+) -> Result<Option<String>, SQLError> {
+    let Some((key, _)) = objects.user_mappings.get(&oid) else {
+        return Ok(None);
+    };
+    let server = objects
+        .foreign_server_name(key.server.oid)
+        .ok_or_else(|| SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: format!("cache lookup failed for foreign server {}", key.server.oid),
+        })?;
     let role = match key.role {
         None => "public",
-        Some(role) => objects.role_name(u32::try_from(role.oid).ok()?)?,
+        Some(role) => u32::try_from(role.oid)
+            .ok()
+            .and_then(|oid| objects.role_name(oid))
+            .ok_or_else(|| SQLError::Routine {
+                sqlstate: "42704".into(),
+                message: format!("invalid role OID: {}", role.oid),
+            })?,
     };
-    let server = objects.foreign_server_name(key.server.oid)?;
-    Some(format!("user mapping for {role} on server {server}"))
+    Ok(Some(format!("user mapping for {role} on server {server}")))
 }
 
 fn member_description(

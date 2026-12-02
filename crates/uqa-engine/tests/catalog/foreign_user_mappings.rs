@@ -24,6 +24,57 @@ fn foreign_user_mappings_match_postgresql(#[case] provider: usize) {
 #[case::sqlite_native(1)]
 #[case::sqlite_kv(2)]
 #[case::redb(3)]
+fn independent_mapping_writers_preserve_each_others_changes(#[case] provider: usize) {
+    use std::{sync::Barrier, thread};
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("mapping_writers");
+    let db = crate::open_test_provider(provider, &path);
+    db.sql(
+        "CREATE ROLE west; CREATE ROLE east; CREATE SERVER paired FOREIGN DATA WRAPPER memory_fdw",
+        &[],
+    )
+    .unwrap();
+    let left = db.new_session().unwrap();
+    let right = db.new_session().unwrap();
+    let run_pair = |west: &str, east: &str| {
+        let start = Barrier::new(2);
+        thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                start.wait();
+                right.sql(east, &[]).unwrap();
+            });
+            start.wait();
+            left.sql(west, &[]).unwrap();
+            other.join().unwrap();
+        });
+    };
+    run_pair(
+        "CREATE USER MAPPING FOR west SERVER paired OPTIONS (route 'w')",
+        "CREATE USER MAPPING FOR east SERVER paired OPTIONS (route 'e')",
+    );
+    let read = "SELECT umid, usename, umoptions[1] AS route FROM pg_user_mappings WHERE srvname='paired' ORDER BY usename";
+    let pairs = db.sql(read, &[]).unwrap().rows;
+    assert_eq!(pairs.len(), 2);
+    assert_eq!(pairs[0]["route"], Value::Str("route=e".into()));
+    assert_eq!(pairs[1]["route"], Value::Str("route=w".into()));
+    run_pair(
+        "DROP USER MAPPING FOR west SERVER paired",
+        "ALTER USER MAPPING FOR east SERVER paired OPTIONS (SET route 'east')",
+    );
+    let remaining = db.sql(read, &[]).unwrap().rows;
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["umid"], pairs[0]["umid"]);
+    assert_eq!(remaining[0]["route"], Value::Str("route=east".into()));
+    drop((left, right, db));
+    let reopened = crate::open_test_provider(provider, &path);
+    assert_eq!(reopened.sql(read, &[]).unwrap().rows, remaining);
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
 fn mapping_changes_and_role_visibility_survive_reopen(#[case] provider: usize) {
     use uqa_core::Value;
     let directory = tempfile::tempdir().unwrap();

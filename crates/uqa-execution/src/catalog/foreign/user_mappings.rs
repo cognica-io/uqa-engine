@@ -38,10 +38,13 @@ pub(crate) fn publish(
     registry: &dyn crate::schema::foreign_creation::ForeignCreationRegistry,
     catalog: Option<&dyn CatalogFacade>,
     changes: &dyn crate::schema::publication::dependencies::CatalogPublicationChanges,
-    mut mappings: UserMappings,
     key: UserMappingKey,
     next: Option<UserMapping>,
+    check: impl FnOnce(Option<&UserMapping>) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
+    let mut registry = registry.user_mappings_write();
+    check(registry.get(&key))?;
+    let mut mappings = registry.clone();
     if let Some(mapping) = next {
         mappings.insert(key, mapping)?;
     } else {
@@ -50,7 +53,8 @@ pub(crate) fn publish(
     if let Some(catalog) = catalog {
         write(catalog, key, mappings.get(&key))?;
     }
-    **registry.user_mappings_write() = mappings;
+    **registry = mappings;
+    drop(registry);
     changes.catalog_registry_changed();
     Ok(())
 }
