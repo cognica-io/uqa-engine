@@ -7,6 +7,7 @@
 use super::providers::{compare_full_and_incremental_restores, destination};
 use super::{capture, prepare, repository, Engine, RestoreOptions, StorageReadControl, Value};
 use crate::tests::providers::Provider;
+use std::collections::BTreeMap;
 use uqa_core::DocId;
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
 
@@ -51,7 +52,7 @@ fn stored_tuple_versions_survive_full_and_incremental_restore(#[case] provider: 
             let original = location(db, 7);
             db.sql("BEGIN; SAVEPOINT before_change", &[]).unwrap();
             assert!(db
-                .update_document_fields("located", 7, document(4), Default::default())
+                .update_document_fields("located", 7, document(4), BTreeMap::new())
                 .unwrap());
             assert_ne!(location(db, 7), original);
             db.sql("ROLLBACK TO before_change; COMMIT", &[]).unwrap();
@@ -63,7 +64,7 @@ fn stored_tuple_versions_survive_full_and_incremental_restore(#[case] provider: 
             .unwrap();
             assert_eq!(location(db, 7), original);
             db.delete_document("located", 0).unwrap();
-            db.update_document_fields("located", 7, document(5), Default::default())
+            db.update_document_fields("located", 7, document(5), BTreeMap::new())
                 .unwrap();
             db.add_document("located", maximum - 1, document(6))
                 .unwrap();
