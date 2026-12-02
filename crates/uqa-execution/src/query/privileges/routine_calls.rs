@@ -411,13 +411,11 @@ pub(crate) fn source_calls<S: Clone + Send + Sync + 'static>(
             if !ctes.is_visible_cte_with_control(name, &control)? {
                 let catalog = ctes.catalog_read_view()?;
                 let resolution = ctes.relation_name_resolution_with_control(&control)?;
-                if catalog.virtual_relation_resolved_with_control(&resolution, name, &control)?
-                    == Some(uqa_sql::catalog::VirtualRelation::PgLocks)
+                if let Some(view) = catalog
+                    .virtual_relation_resolved_with_control(&resolution, name, &control)?
+                    .and_then(uqa_sql::catalog::VirtualRelation::record_function_view)
                 {
-                    permissions.require_selected_with_control(
-                        uqa_sql::catalog::lock_status::ROUTINE,
-                        &control,
-                    )?;
+                    permissions.require_selected_with_control(view.routine, &control)?;
                 }
             }
         }

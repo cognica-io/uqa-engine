@@ -28,17 +28,23 @@ fn can_read(db: &Engine, sql: &str) -> bool {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn lock_status_privileges_survive_full_and_incremental_restore(#[case] provider: Provider) {
+fn lock_and_wait_event_privileges_survive_full_and_incremental_restore(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |db| {
             db.sql("CREATE ROLE kept; CREATE ROLE removed; CREATE ROLE added; CREATE ROLE view_only; CREATE ROLE routine_only; CREATE ROLE reader;
-                REVOKE EXECUTE ON FUNCTION pg_catalog.pg_lock_status(), pg_catalog.pg_blocking_pids(integer) FROM PUBLIC;
+                REVOKE EXECUTE ON FUNCTION pg_catalog.pg_lock_status(), pg_catalog.pg_blocking_pids(integer), pg_catalog.pg_get_wait_events() FROM PUBLIC;
                 GRANT SELECT ON pg_catalog.pg_locks TO kept, removed, view_only;
+                GRANT SELECT ON pg_catalog.pg_wait_events TO kept, added, view_only;
+                GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO kept, added, routine_only;
                 GRANT EXECUTE ON FUNCTION pg_catalog.pg_lock_status(), pg_catalog.pg_blocking_pids(integer) TO kept, removed, routine_only", &[]).unwrap();
         },
         |db| {
             db.sql("REVOKE SELECT ON pg_catalog.pg_locks FROM PUBLIC, removed;
+                REVOKE SELECT ON pg_catalog.pg_wait_events FROM PUBLIC, added;
+                REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() FROM added;
+                GRANT SELECT ON pg_catalog.pg_wait_events TO removed;
+                GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO removed;
                 REVOKE EXECUTE ON FUNCTION pg_catalog.pg_lock_status(), pg_catalog.pg_blocking_pids(integer) FROM removed;
                 GRANT SELECT ON pg_catalog.pg_locks TO added;
                 GRANT EXECUTE ON FUNCTION pg_catalog.pg_lock_status(), pg_catalog.pg_blocking_pids(integer) TO added", &[]).unwrap();
@@ -48,39 +54,44 @@ fn lock_status_privileges_survive_full_and_incremental_restore(#[case] provider:
             db.sql(&format!("SET ROLE {role}"), &[]).unwrap();
             let result = db.sql("SELECT has_table_privilege(current_user,'pg_catalog.pg_locks','SELECT') AS view,
                 has_function_privilege(current_user,'pg_catalog.pg_lock_status()','EXECUTE') AS status,
-                has_function_privilege(current_user,'pg_catalog.pg_blocking_pids(integer)','EXECUTE') AS blockers", &[]).unwrap();
-            let [view, status, blockers] = ["view", "status", "blockers"].map(|col| match result.rows[0][col] {
+                has_function_privilege(current_user,'pg_catalog.pg_blocking_pids(integer)','EXECUTE') AS blockers,
+                has_table_privilege(current_user,'pg_catalog.pg_wait_events','SELECT') AS definitions,
+                has_function_privilege(current_user,'pg_catalog.pg_get_wait_events()','EXECUTE') AS events", &[]).unwrap();
+            let privileges = ["view", "status", "blockers", "definitions", "events"].map(|col| match result.rows[0][col] {
                 Value::Bool(value) => value,
                 ref other => panic!("unexpected privilege for {role}.{col}: {other:?}"),
             });
+            let [view, status, blockers, definitions, events] = privileges;
             assert_eq!(can_read(db, "SELECT count(*) > 0 AS active FROM pg_catalog.pg_locks WHERE pid = pg_backend_pid()"), view && status);
             assert_eq!(can_read(db, "SELECT count(*) > 0 AS active FROM pg_catalog.pg_lock_status() WHERE pid = pg_backend_pid()"), status);
             assert_eq!(can_read(db, "SELECT cardinality(pg_catalog.pg_blocking_pids(pg_backend_pid())) = 0 AS active"), blockers);
+            assert_eq!(can_read(db, "SELECT count(*) = 273 AS active FROM pg_catalog.pg_wait_events"), definitions && events);
+            assert_eq!(can_read(db, "SELECT count(*) = 273 AS active FROM pg_catalog.pg_get_wait_events()"), events);
             db.sql("RESET ROLE", &[]).unwrap();
-            [view, status, blockers]
+            privileges
         })
         },
     );
     assert_eq!(
         initial,
         [
-            [true; 3],
-            [true; 3],
-            [true, false, false],
-            [true, false, false],
-            [true; 3],
-            [true, false, false]
+            [true; 5],
+            [true, true, true, true, false],
+            [true, false, false, true, true],
+            [true, false, false, true, false],
+            [true; 5],
+            [true, false, false, true, false]
         ]
     );
     assert_eq!(
         changed,
         [
-            [true; 3],
-            [false; 3],
-            [true; 3],
-            [true, false, false],
-            [false, true, true],
-            [false; 3]
+            [true; 5],
+            [false, false, false, true, true],
+            [true, true, true, false, false],
+            [true, false, false, true, false],
+            [false, true, true, false, true],
+            [false; 5]
         ]
     );
 }
@@ -96,7 +107,9 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
     let source = provider.open(&directory.path().join("source"));
     source
         .sql(
-            "CREATE TABLE locked_rows(i integer); INSERT INTO locked_rows VALUES (1)",
+            "CREATE TABLE locked_rows(i integer); INSERT INTO locked_rows VALUES (1);
+             CREATE VIEW wait_event_names AS SELECT (w.entry).name AS name
+             FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) AS w",
             &[],
         )
         .unwrap();
@@ -126,6 +139,17 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
     });
     let locks = "SELECT mode,granted FROM pg_catalog.pg_locks WHERE relation='locked_rows'::regclass AND mode IN ('RowShareLock','AccessExclusiveLock')";
     let active = source.sql(locks, &[]).unwrap();
+    let wait_descriptions = "SELECT w.description FROM pg_catalog.pg_locks AS l
+        JOIN pg_catalog.pg_wait_events AS w ON w.type='Lock' AND w.name=l.locktype
+        WHERE NOT l.granted AND l.relation='locked_rows'::regclass";
+    let observed = source.sql(wait_descriptions, &[]).unwrap().rows;
+    assert_eq!(observed.len(), usize::from(worker.is_some()));
+    if let Some(wait) = observed.first() {
+        assert_eq!(
+            wait["description"],
+            Value::Str("Waiting to acquire a lock on a relation".into())
+        );
+    }
     assert!(active
         .rows
         .iter()
@@ -154,6 +178,19 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
         prepare(&mut job);
         let restored = job.publish().unwrap();
         assert!(restored.sql(locks, &[]).unwrap().rows.is_empty(), "{name}");
+        assert!(
+            restored
+                .sql(wait_descriptions, &[])
+                .unwrap()
+                .rows
+                .is_empty(),
+            "{name}"
+        );
+        assert!(can_read(&restored, "SELECT count(*) = 1 AS active FROM pg_catalog.pg_wait_events WHERE type='Lock' AND name='relation'"));
+        assert!(can_read(
+            &restored,
+            "SELECT count(*) = 273 AND count(DISTINCT name) > 1 AS active FROM wait_event_names"
+        ));
         restored
             .sql(
                 "BEGIN; LOCK TABLE locked_rows IN ACCESS EXCLUSIVE MODE NOWAIT",

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `pg_catalog.pg_wait_events` and `pg_get_wait_events()` with the 273 built-in wait definitions from PostgreSQL 18.4. Full and incremental backups preserve the view and function grants.
+
 - Added shared object descriptions through `COMMENT ON ROLE`, `COMMENT ON DATABASE`, `COMMENT ON TABLESPACE`, `pg_shdescription` and `shobj_description`. The `pg_tablespace` catalog exposes the bootstrap tablespaces. Full and incremental backups retain comments, removals of bootstrap descriptions and catalog privileges.
 
 - Added foreign user mappings and the PostgreSQL catalogs `pg_user_mapping` and `pg_user_mappings`. The public view shows mapping options according to the current role's privileges. Full and incremental backups preserve the mappings and the grants on their servers and wrappers.

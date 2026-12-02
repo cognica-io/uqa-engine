@@ -95,7 +95,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
         }
         "json_each" | "json_each_text" => (&[ColumnType::Json], &ColumnType::Record),
         "jsonb_each" | "jsonb_each_text" => (&[ColumnType::JsonB], &ColumnType::Record),
-        "pg_lock_status" => (&[], &ColumnType::Record),
+        "pg_lock_status" | "pg_get_wait_events" => (&[], &ColumnType::Record),
         "pg_get_sequence_data" => (&[ColumnType::Regclass], &ColumnType::Record),
         "pg_sequence_parameters" => (&[ColumnType::Oid], &ColumnType::Record),
         "aclexplode" => {

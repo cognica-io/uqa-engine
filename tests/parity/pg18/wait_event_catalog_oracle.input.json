@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "identity",
+      "sql": "SELECT c.oid,c.reltype,t.typarray,c.relkind::text,c.relisshared,c.relhasindex FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_wait_events'::regclass"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT attnum,attname,atttypid,attcollation,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_wait_events'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "procedure",
+      "sql": "SELECT oid,proname,prorettype,proretset,proisstrict,provolatile::text,proparallel::text,procost::integer,prorows::integer,proargtypes::text,proallargtypes::text,proargmodes::text,proargnames::text FROM pg_catalog.pg_proc WHERE oid='pg_get_wait_events()'::regprocedure"
+    },
+    {
+      "id": "classes",
+      "sql": "SELECT type,count(*) AS definitions FROM pg_catalog.pg_wait_events GROUP BY type ORDER BY type COLLATE \"C\""
+    },
+    {
+      "id": "lock_definitions",
+      "sql": "SELECT name,description FROM pg_wait_events WHERE type='Lock' ORDER BY name COLLATE \"C\""
+    },
+    {
+      "id": "enumeration",
+      "sql": "SELECT ordinality,type,name,description FROM pg_catalog.pg_get_wait_events() WITH ORDINALITY WHERE ordinality IN (1,18,100,273) ORDER BY ordinality"
+    },
+    {
+      "id": "record_target",
+      "sql": "SELECT (v.entry).name AS event_name FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) AS v LIMIT 2"
+    },
+    {
+      "id": "field_collation",
+      "sql": "SELECT pg_collation_for((pg_catalog.pg_get_wait_events()).name)::text AS field_collation LIMIT 1"
+    },
+    {
+      "id": "prepare_field",
+      "sql": "PREPARE wait_event_record(text) AS SELECT count(*) FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) v WHERE (v.entry).type=$1"
+    },
+    {
+      "id": "execute_field",
+      "sql": "EXECUTE wait_event_record('Lock'); DEALLOCATE wait_event_record"
+    },
+    {
+      "id": "unknown_field",
+      "sql": "SELECT (v.entry).missing FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) AS v LIMIT 0"
+    },
+    {
+      "id": "lock_record_target",
+      "sql": "SELECT count(*)>0 AS own FROM (SELECT pg_catalog.pg_lock_status() AS entry) AS w WHERE (w.entry).pid=pg_backend_pid()"
+    },
+    {
+      "id": "json_record_target",
+      "sql": "SELECT (v.entry).key AS key,(v.entry).value AS value FROM (SELECT jsonb_each_text('{\"one\":1}'::jsonb) AS entry) AS v"
+    },
+    {
+      "id": "aliases",
+      "sql": "SELECT event_type,event_name,source_position FROM pg_catalog.pg_get_wait_events() WITH ORDINALITY AS w(event_type,event_name,detail,source_position) WHERE event_name='transactionid'"
+    },
+    {
+      "id": "wrong_arguments",
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events(42)"
+    },
+    {
+      "id": "out_column_definitions",
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events() AS w(t text,n text,d text)"
+    },
+    {
+      "id": "view_definition",
+      "sql": "SELECT pg_get_viewdef('pg_catalog.pg_wait_events'::regclass,true) AS ddl,pg_get_viewdef('pg_catalog.pg_wait_events'::text) AS by_name"
+    },
+    {
+      "id": "listed_view",
+      "sql": "SELECT schemaname,viewname,viewowner=current_user AS owned,definition FROM pg_catalog.pg_views WHERE schemaname='pg_catalog' AND viewname='pg_wait_events'"
+    },
+    {
+      "id": "create_shadow",
+      "sql": "CREATE SCHEMA wait_event_probe; CREATE FUNCTION wait_event_probe.pg_get_wait_events() RETURNS SETOF text LANGUAGE SQL AS 'SELECT ''private''::text'; SET search_path=wait_event_probe,pg_catalog"
+    },
+    {
+      "id": "shadowed_definition",
+      "sql": "SELECT pg_get_viewdef('pg_catalog.pg_wait_events'::regclass) AS definition, (SELECT name FROM pg_catalog.pg_wait_events WHERE type='BufferPin') AS built_in, (SELECT pg_get_wait_events()) AS local"
+    },
+    {
+      "id": "remove_shadow",
+      "sql": "RESET search_path; DROP FUNCTION wait_event_probe.pg_get_wait_events(); DROP SCHEMA wait_event_probe"
+    },
+    {
+      "id": "create_reader",
+      "sql": "CREATE ROLE wait_event_probe_reader"
+    },
+    {
+      "id": "initial_access",
+      "sql": "SELECT has_table_privilege('wait_event_probe_reader','pg_wait_events','SELECT') AS may_select,has_function_privilege('wait_event_probe_reader','pg_get_wait_events()','EXECUTE') AS may_execute"
+    },
+    {
+      "id": "deny_function",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() FROM PUBLIC"
+    },
+    {
+      "id": "become_reader",
+      "sql": "SET ROLE wait_event_probe_reader"
+    },
+    {
+      "id": "denied_view",
+      "sql": "SELECT count(*) FROM pg_wait_events"
+    },
+    {
+      "id": "denied_function",
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events() LIMIT 0"
+    },
+    {
+      "id": "restore_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "allow_function",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO wait_event_probe_reader"
+    },
+    {
+      "id": "deny_view",
+      "sql": "REVOKE SELECT ON pg_catalog.pg_wait_events FROM PUBLIC"
+    },
+    {
+      "id": "become_reader_again",
+      "sql": "SET ROLE wait_event_probe_reader"
+    },
+    {
+      "id": "allowed_routine",
+      "sql": "SELECT count(*) FROM pg_get_wait_events()"
+    },
+    {
+      "id": "denied_relation",
+      "sql": "SELECT * FROM pg_catalog.pg_wait_events LIMIT 0"
+    },
+    {
+      "id": "final_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "restore_view",
+      "sql": "GRANT SELECT ON pg_catalog.pg_wait_events TO PUBLIC"
+    },
+    {
+      "id": "restore_routine",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO PUBLIC"
+    },
+    {
+      "id": "remove_grant",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() FROM wait_event_probe_reader"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP ROLE wait_event_probe_reader"
+    }
+  ]
+}

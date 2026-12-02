@@ -21,6 +21,7 @@ pub use uqa_sql::catalog::domain::domain_object_oid;
 
 mod identity_claims;
 mod locks;
+pub(crate) mod wait_events;
 pub use identity_claims::{
     catalog_oid_in_use, largest_catalog_oid, validate_catalog_identity_claim,
 };
@@ -183,6 +184,7 @@ fn project_catalog_rows(
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgLocks => locks::rows(context)?,
+        VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),

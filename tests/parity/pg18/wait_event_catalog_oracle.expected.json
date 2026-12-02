@@ -1,0 +1,974 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.reltype,t.typarray,c.relkind::text,c.relisshared,c.relhasindex FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_wait_events'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "12351",
+              "12353",
+              "12352",
+              "v",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "identity"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attcollation,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid='pg_wait_events'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attcollation",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "type",
+              "25",
+              "100",
+              "f"
+            ],
+            [
+              "2",
+              "name",
+              "25",
+              "100",
+              "f"
+            ],
+            [
+              "3",
+              "description",
+              "25",
+              "100",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "columns"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proretset,proisstrict,provolatile::text,proparallel::text,procost::integer,prorows::integer,proargtypes::text,proallargtypes::text,proargmodes::text,proargnames::text FROM pg_catalog.pg_proc WHERE oid='pg_get_wait_events()'::regprocedure",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "procost",
+            "prorows",
+            "proargtypes",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            25,
+            25,
+            23,
+            23,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "6318",
+              "pg_get_wait_events",
+              "2249",
+              "t",
+              "t",
+              "v",
+              "s",
+              "10",
+              "250",
+              "",
+              "{25,25,25}",
+              "{o,o,o}",
+              "{type,name,description}"
+            ]
+          ]
+        }
+      ],
+      "id": "procedure"
+    },
+    {
+      "sql": "SELECT type,count(*) AS definitions FROM pg_catalog.pg_wait_events GROUP BY type ORDER BY type COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type",
+            "definitions"
+          ],
+          "type_oids": [
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "Activity",
+              "18"
+            ],
+            [
+              "BufferPin",
+              "1"
+            ],
+            [
+              "Client",
+              "9"
+            ],
+            [
+              "Extension",
+              "1"
+            ],
+            [
+              "IO",
+              "81"
+            ],
+            [
+              "IPC",
+              "57"
+            ],
+            [
+              "LWLock",
+              "84"
+            ],
+            [
+              "Lock",
+              "12"
+            ],
+            [
+              "Timeout",
+              "10"
+            ]
+          ]
+        }
+      ],
+      "id": "classes"
+    },
+    {
+      "sql": "SELECT name,description FROM pg_wait_events WHERE type='Lock' ORDER BY name COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 12"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name",
+            "description"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "advisory",
+              "Waiting to acquire an advisory user lock"
+            ],
+            [
+              "applytransaction",
+              "Waiting to acquire a lock on a remote transaction being applied by a logical replication subscriber"
+            ],
+            [
+              "extend",
+              "Waiting to extend a relation"
+            ],
+            [
+              "frozenid",
+              "Waiting to update pg_database.datfrozenxid and pg_database.datminmxid"
+            ],
+            [
+              "object",
+              "Waiting to acquire a lock on a non-relation database object"
+            ],
+            [
+              "page",
+              "Waiting to acquire a lock on a page of a relation"
+            ],
+            [
+              "relation",
+              "Waiting to acquire a lock on a relation"
+            ],
+            [
+              "spectoken",
+              "Waiting to acquire a speculative insertion lock"
+            ],
+            [
+              "transactionid",
+              "Waiting for a transaction to finish"
+            ],
+            [
+              "tuple",
+              "Waiting to acquire a lock on a tuple"
+            ],
+            [
+              "userlock",
+              "Waiting to acquire a user lock"
+            ],
+            [
+              "virtualxid",
+              "Waiting to acquire a virtual transaction ID lock"
+            ]
+          ]
+        }
+      ],
+      "id": "lock_definitions"
+    },
+    {
+      "sql": "SELECT ordinality,type,name,description FROM pg_catalog.pg_get_wait_events() WITH ORDINALITY WHERE ordinality IN (1,18,100,273) ORDER BY ordinality",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ordinality",
+            "type",
+            "name",
+            "description"
+          ],
+          "type_oids": [
+            20,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "Activity",
+              "ArchiverMain",
+              "Waiting in main loop of archiver process"
+            ],
+            [
+              "18",
+              "Activity",
+              "WalWriterMain",
+              "Waiting in main loop of WAL writer process"
+            ],
+            [
+              "100",
+              "IO",
+              "WalCopyRead",
+              "Waiting for a read when creating a new WAL segment by copying an existing one"
+            ],
+            [
+              "273",
+              "Timeout",
+              "WalSummarizerError",
+              "Waiting after a WAL summarizer error"
+            ]
+          ]
+        }
+      ],
+      "id": "enumeration"
+    },
+    {
+      "sql": "SELECT (v.entry).name AS event_name FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) AS v LIMIT 2",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "event_name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "ArchiverMain"
+            ],
+            [
+              "AutovacuumMain"
+            ]
+          ]
+        }
+      ],
+      "id": "record_target"
+    },
+    {
+      "sql": "SELECT pg_collation_for((pg_catalog.pg_get_wait_events()).name)::text AS field_collation LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "field_collation"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "\"default\""
+            ]
+          ]
+        }
+      ],
+      "id": "field_collation"
+    },
+    {
+      "sql": "PREPARE wait_event_record(text) AS SELECT count(*) FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) v WHERE (v.entry).type=$1",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "prepare_field"
+    },
+    {
+      "sql": "EXECUTE wait_event_record('Lock'); DEALLOCATE wait_event_record",
+      "command_tags": [
+        "SELECT 1",
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "12"
+            ]
+          ]
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "execute_field"
+    },
+    {
+      "sql": "SELECT (v.entry).missing FROM (SELECT pg_catalog.pg_get_wait_events() AS entry) AS v LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42703",
+        "message": "could not identify column \"missing\" in record data type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "unknown_field"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS own FROM (SELECT pg_catalog.pg_lock_status() AS entry) AS w WHERE (w.entry).pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "own"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "lock_record_target"
+    },
+    {
+      "sql": "SELECT (v.entry).key AS key,(v.entry).value AS value FROM (SELECT jsonb_each_text('{\"one\":1}'::jsonb) AS entry) AS v",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "key",
+            "value"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "one",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "json_record_target"
+    },
+    {
+      "sql": "SELECT event_type,event_name,source_position FROM pg_catalog.pg_get_wait_events() WITH ORDINALITY AS w(event_type,event_name,detail,source_position) WHERE event_name='transactionid'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "event_type",
+            "event_name",
+            "source_position"
+          ],
+          "type_oids": [
+            25,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "Lock",
+              "transactionid",
+              "176"
+            ]
+          ]
+        }
+      ],
+      "id": "aliases"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events(42)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "function pg_catalog.pg_get_wait_events(integer) does not exist",
+        "detail": null,
+        "hint": "No function matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "id": "wrong_arguments"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events() AS w(t text,n text,d text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "a column definition list is redundant for a function with OUT parameters",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "out_column_definitions"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('pg_catalog.pg_wait_events'::regclass,true) AS ddl,pg_get_viewdef('pg_catalog.pg_wait_events'::text) AS by_name",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ddl",
+            "by_name"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT type,\n    name,\n    description\n   FROM pg_get_wait_events() pg_get_wait_events(type, name, description);",
+              " SELECT type,\n    name,\n    description\n   FROM pg_get_wait_events() pg_get_wait_events(type, name, description);"
+            ]
+          ]
+        }
+      ],
+      "id": "view_definition"
+    },
+    {
+      "sql": "SELECT schemaname,viewname,viewowner=current_user AS owned,definition FROM pg_catalog.pg_views WHERE schemaname='pg_catalog' AND viewname='pg_wait_events'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "schemaname",
+            "viewname",
+            "owned",
+            "definition"
+          ],
+          "type_oids": [
+            19,
+            19,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "pg_wait_events",
+              "t",
+              " SELECT type,\n    name,\n    description\n   FROM pg_get_wait_events() pg_get_wait_events(type, name, description);"
+            ]
+          ]
+        }
+      ],
+      "id": "listed_view"
+    },
+    {
+      "sql": "CREATE SCHEMA wait_event_probe; CREATE FUNCTION wait_event_probe.pg_get_wait_events() RETURNS SETOF text LANGUAGE SQL AS 'SELECT ''private''::text'; SET search_path=wait_event_probe,pg_catalog",
+      "command_tags": [
+        "CREATE SCHEMA",
+        "CREATE FUNCTION",
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "create_shadow"
+    },
+    {
+      "sql": "SELECT pg_get_viewdef('pg_catalog.pg_wait_events'::regclass) AS definition, (SELECT name FROM pg_catalog.pg_wait_events WHERE type='BufferPin') AS built_in, (SELECT pg_get_wait_events()) AS local",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "definition",
+            "built_in",
+            "local"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              " SELECT type,\n    name,\n    description\n   FROM pg_catalog.pg_get_wait_events() pg_get_wait_events(type, name, description);",
+              "BufferPin",
+              "private"
+            ]
+          ]
+        }
+      ],
+      "id": "shadowed_definition"
+    },
+    {
+      "sql": "RESET search_path; DROP FUNCTION wait_event_probe.pg_get_wait_events(); DROP SCHEMA wait_event_probe",
+      "command_tags": [
+        "RESET",
+        "DROP FUNCTION",
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "remove_shadow"
+    },
+    {
+      "sql": "CREATE ROLE wait_event_probe_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "create_reader"
+    },
+    {
+      "sql": "SELECT has_table_privilege('wait_event_probe_reader','pg_wait_events','SELECT') AS may_select,has_function_privilege('wait_event_probe_reader','pg_get_wait_events()','EXECUTE') AS may_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "may_select",
+            "may_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "initial_access"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deny_function"
+    },
+    {
+      "sql": "SET ROLE wait_event_probe_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "become_reader"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_wait_events",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_wait_events",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "denied_view"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_get_wait_events() LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_get_wait_events",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "denied_function"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "restore_role"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO wait_event_probe_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "allow_function"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_wait_events FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deny_view"
+    },
+    {
+      "sql": "SET ROLE wait_event_probe_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "become_reader_again"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_get_wait_events()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "273"
+            ]
+          ]
+        }
+      ],
+      "id": "allowed_routine"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_wait_events LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_wait_events",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "denied_relation"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "final_role"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_wait_events TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "restore_view"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "restore_routine"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_get_wait_events() FROM wait_event_probe_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "remove_grant"
+    },
+    {
+      "sql": "DROP ROLE wait_event_probe_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cleanup"
+    }
+  ],
+  "provenance": {
+    "reference": "PostgreSQL 18.4, plpgsql, UTF8",
+    "capture_script_sha256": "d74ec69cd54adf7dae4a2c79fa59d3bc1e22209cfe0e9acb2b8e9f5740240368",
+    "input_sha256": "78bd11ca71a7a3ac6747584dbe808bb107c0429c15f7a7929e2d4b0afb7944c7",
+    "options": [
+      "--rows",
+      "--details"
+    ]
+  }
+}

@@ -16,6 +16,54 @@ use crate::schema::{RecordDescriptor, RecordFieldMetadata};
 use crate::type_resolution::{base_type, field_selection};
 use std::sync::Arc;
 
+impl ExpressionType {
+    /// Carry the selected function's OUT descriptor through a projection so that an enclosing query can resolve fields before reading a row.
+    pub(super) fn bind_builtin_record_output(
+        &mut self,
+        binding: Option<&FunctionBinding>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.ty.as_deref() != Some(&ColumnType::Record) {
+            return Ok(());
+        }
+        let Some(output) = binding
+            .filter(|binding| binding.builtin)
+            .and_then(|binding| {
+                crate::semantics::fixed_record_output(
+                    crate::semantics::normalized_builtin_dispatch_name(&binding.name),
+                )
+            })
+        else {
+            return Ok(());
+        };
+        let types = crate::schema::RecordFields::from_types_with_control(
+            output.types.iter().map(Some),
+            control,
+        )?;
+        let mut names = uqa_core::memory::ProductionVec::new(*control);
+        let mut fields = uqa_core::memory::ProductionVec::new(*control);
+        for (&name, ty) in output.names.iter().zip(output.types) {
+            names.push_produced(control.copy_text(name)?)?;
+            fields.push_copy(RecordFieldMetadata {
+                collation_oid: u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(
+                    ty,
+                ))
+                .expect("field collation identity"),
+                sql_unknown: false,
+            })?;
+        }
+        let descriptor = RecordDescriptor::from_parts_with_control(
+            types,
+            Some(names.finish()?),
+            fields.finish()?,
+            control,
+        )?;
+        self.record_fields = Some(descriptor.types.clone());
+        self.record_descriptor = Some(descriptor);
+        Ok(())
+    }
+}
+
 pub(super) fn whole_row_descriptor(
     input: &RowSchema,
     qualifier: &str,

@@ -107,6 +107,7 @@ virtual_relations! {
     PgTimezoneNames => ("pg_catalog", "pg_timezone_names", 12126),
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
     PgLocks => ("pg_catalog", "pg_locks", 12073),
+    PgWaitEvents => ("pg_catalog", "pg_wait_events", 12351),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
     PgDescription => ("pg_catalog", "pg_description", 2609),
     PgShDescription => ("pg_catalog", "pg_shdescription", 2396),
@@ -305,6 +306,12 @@ impl SystemCatalogDescriptor {
             required_columns: 0,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgWaitEvents,
+            row_type: 12_353,
+            array_type: 12_352,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgTimezoneAbbrevs,
             row_type: 12_124,
             array_type: 12_123,
@@ -454,6 +461,30 @@ impl VirtualRelation {
             "view"
         }
     }
+
+    /// Bootstrap views that project the OUT parameters of one built-in function.
+    pub const fn record_function_view(self) -> Option<RecordFunctionView> {
+        match self {
+            Self::PgLocks => Some(RecordFunctionView {
+                routine: super::lock_status::ROUTINE,
+                alias: "l",
+                columns: super::lock_status::NAMES,
+            }),
+            Self::PgWaitEvents => Some(RecordFunctionView {
+                routine: super::wait_events::ROUTINE,
+                alias: super::wait_events::ROUTINE.name,
+                columns: &super::wait_events::NAMES,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// The retained range alias and OUT columns of a view over a set-returning function.
+pub struct RecordFunctionView {
+    pub routine: super::security::builtin_routines::BuiltinRoutineIdentity,
+    pub(crate) alias: &'static str,
+    pub(crate) columns: &'static [&'static str],
 }
 
 /// Resolve SQL spelling among virtual definitions. Catalog-aware consumers must also stop at earlier physical relations in the effective namespace.

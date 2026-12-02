@@ -158,6 +158,9 @@ fn builtin_types<'a>(
 ) -> Result<Types<'a>, SQLError> {
     let name =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
+    if let Some(outputs) = super::fixed_record_output(name.as_str()) {
+        return fixed(outputs.types, control);
+    }
     match name.as_str() {
         "generate_series" => series_types(routines, request, input, params, resolver, control),
         "unnest" if super::is_tsvector_unnest(request.binding) => fixed(
@@ -195,34 +198,6 @@ fn builtin_types<'a>(
         | "jsonb_array_elements_text" => fixed(&[ColumnType::Text], control),
         "analyze_text" | "jsonb_array_elements" => fixed(&[ColumnType::JsonB], control),
         "json_array_elements" => fixed(&[ColumnType::Json], control),
-        "json_each" => fixed(&[ColumnType::Text, ColumnType::Json], control),
-        "jsonb_each" => fixed(&[ColumnType::Text, ColumnType::JsonB], control),
-        "json_each_text" | "jsonb_each_text" => {
-            fixed(&[ColumnType::Text, ColumnType::Text], control)
-        }
-        "pg_lock_status" => fixed(crate::catalog::lock_status::TYPES, control),
-        "pg_get_sequence_data" => fixed(&[ColumnType::BigInteger, ColumnType::Boolean], control),
-        "pg_sequence_parameters" => fixed(
-            &[
-                ColumnType::BigInteger,
-                ColumnType::BigInteger,
-                ColumnType::BigInteger,
-                ColumnType::BigInteger,
-                ColumnType::Boolean,
-                ColumnType::BigInteger,
-                ColumnType::Oid,
-            ],
-            control,
-        ),
-        "aclexplode" => fixed(
-            &[
-                ColumnType::Oid,
-                ColumnType::Oid,
-                ColumnType::Text,
-                ColumnType::Boolean,
-            ],
-            control,
-        ),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => fixed(
             &[ColumnType::BigInteger, ColumnType::DoublePrecision],
