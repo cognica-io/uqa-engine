@@ -204,14 +204,13 @@ async fn hydrate(
         AnalyzerDefault::from_definition(analyzer.clone(), sources.analyzers.clone(), control)?;
     let documents = backend.document_store_with_control(name.clone(), control)?;
     let text = backend.inverted_index_with_control(name.clone(), default, control)?;
-    let mut vector_input = PersistentVectorIndexesBuilder::catalog_input(
+    let vector_input = PersistentVectorIndexesBuilder::catalog_input(
         backend.clone(),
         name.clone(),
         vector_fields,
         control,
     )?;
-    let vectors = read_vectors(&mut vector_input, &mut reader.input()).await?;
-    drop(vector_input);
+    let vectors = read_vectors(vector_input, &mut reader.input()).await?;
     reader.input().checkpoint().await?;
     let constraints = names.decode_stored_fields_with_control(
         &relation,
@@ -285,7 +284,7 @@ async fn hydrate(
 }
 
 async fn read_vectors(
-    input: &mut ImageDecoder<uqa_storage::vector_index::VectorIndexes, StorageBackendError>,
+    mut input: ImageDecoder<uqa_storage::vector_index::VectorIndexes, StorageBackendError>,
     reader: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<uqa_storage::vector_index::VectorIndexes> {
     loop {
