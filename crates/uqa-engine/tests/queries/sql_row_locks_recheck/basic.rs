@@ -18,6 +18,7 @@ fn blocking_wait_rechecks_predicate_against_a_fresh_snapshot() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -26,7 +27,7 @@ fn blocking_wait_rechecks_predicate_against_a_fresh_snapshot() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE accounts SET balance = 99 WHERE id = 1", &[])
         .unwrap();
@@ -52,6 +53,7 @@ fn blocking_wait_returns_the_current_row_version_when_it_still_qualifies() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -60,7 +62,7 @@ fn blocking_wait_returns_the_current_row_version_when_it_still_qualifies() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE accounts SET balance = 101 WHERE id = 1", &[])
         .unwrap();
@@ -207,6 +209,7 @@ fn row_lock_recheck_keeps_the_original_unmarked_join_partner() {
         .sql("UPDATE epq_target SET match_key = 2 WHERE id = 1", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -216,7 +219,7 @@ fn row_lock_recheck_keeps_the_original_unmarked_join_partner() {
             .unwrap();
     });
     scanned_rx.recv_timeout(crate::waits::COMPLETION).unwrap();
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder.sql("COMMIT", &[]).unwrap();
     let result = done_rx
         .recv_timeout(crate::waits::COMPLETION)
@@ -242,6 +245,7 @@ fn row_lock_recheck_keeps_each_original_values_partner() {
         .sql("UPDATE epq_values_target SET v = 99 WHERE id = 1", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -250,7 +254,7 @@ fn row_lock_recheck_keeps_each_original_values_partner() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder.sql("COMMIT", &[]).unwrap();
     let result = done_rx
         .recv_timeout(crate::waits::COMPLETION)
@@ -283,6 +287,7 @@ fn update_from_recheck_keeps_the_original_source_tuple() {
         )
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -291,7 +296,7 @@ fn update_from_recheck_keeps_the_original_source_tuple() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder.sql("COMMIT", &[]).unwrap();
     let result = done_rx
         .recv_timeout(crate::waits::COMPLETION)
@@ -332,6 +337,7 @@ fn delete_using_recheck_keeps_the_original_source_tuple() {
         )
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -340,7 +346,7 @@ fn delete_using_recheck_keeps_the_original_source_tuple() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder.sql("COMMIT", &[]).unwrap();
     let result = done_rx
         .recv_timeout(crate::waits::COMPLETION)
@@ -368,12 +374,13 @@ fn pure_lock_wait_keeps_concurrent_inserts_out_of_the_command_snapshot() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql("SELECT id FROM accounts ORDER BY id FOR UPDATE", &[]))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     inserter
         .sql(
             "INSERT INTO accounts (id, owner, balance) VALUES (4, 'dana', 400)",
@@ -409,6 +416,7 @@ fn explicit_transaction_wait_rechecks_with_a_fresh_snapshot() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -417,7 +425,7 @@ fn explicit_transaction_wait_rechecks_with_a_fresh_snapshot() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE accounts SET balance = 99 WHERE id = 1", &[])
         .unwrap();
@@ -613,6 +621,7 @@ fn order_by_limit_retains_the_original_candidate_after_a_concurrent_reorder() {
         .sql("SELECT id FROM ranked WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -621,7 +630,7 @@ fn order_by_limit_retains_the_original_candidate_after_a_concurrent_reorder() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE ranked SET rank = 3 WHERE id = 1", &[])
         .unwrap();
@@ -655,6 +664,7 @@ fn order_by_limit_surfaces_the_next_candidate_when_the_recheck_drops_the_row() {
         .sql("SELECT id FROM ranked WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -663,7 +673,7 @@ fn order_by_limit_surfaces_the_next_candidate_when_the_recheck_drops_the_row() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE ranked SET rank = 99 WHERE id = 1", &[])
         .unwrap();
@@ -691,6 +701,7 @@ fn blocking_wait_follows_a_primary_key_rewrite_to_the_successor_row() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &waiter, &holder);
     let waiting_thread = std::thread::spawn(move || {
         done_tx
             .send(waiter.sql(
@@ -699,7 +710,7 @@ fn blocking_wait_follows_a_primary_key_rewrite_to_the_successor_row() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&waiting_thread));
     holder
         .sql("UPDATE accounts SET id = 5 WHERE id = 1", &[])
         .unwrap();

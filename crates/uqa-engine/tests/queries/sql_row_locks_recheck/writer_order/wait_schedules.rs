@@ -26,6 +26,7 @@ fn insert_conflict_wait_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -34,7 +35,7 @@ fn insert_conflict_wait_precedes_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("DELETE FROM conflict_writer_order WHERE id = 1", &[])
         .unwrap();
@@ -67,12 +68,13 @@ fn foreign_key_wait_precedes_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql("INSERT INTO child_writer_order VALUES (10, 1)", &[]))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE parent_writer_order SET value = 1 WHERE id = 1", &[])
         .unwrap();
@@ -104,12 +106,13 @@ fn multirow_insert_foreign_keys_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql("INSERT INTO multirow_fk_child VALUES (10, 1), (20, 2)", &[]))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE multirow_fk_parent SET value = 1 WHERE id = 2", &[])
         .unwrap();
@@ -152,6 +155,7 @@ fn multirow_insert_conflicts_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -160,7 +164,7 @@ fn multirow_insert_conflicts_precede_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql(
             "UPDATE multirow_conflict_target SET value = 9 WHERE id = 2",
@@ -203,6 +207,7 @@ fn multirow_update_foreign_keys_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &updater, &holder);
     let update_thread = std::thread::spawn(move || {
         done_tx
             .send(updater.sql(
@@ -211,7 +216,7 @@ fn multirow_update_foreign_keys_precede_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&update_thread));
     holder
         .sql("UPDATE update_fk_parent SET value = 1 WHERE id = 2", &[])
         .unwrap();
@@ -245,12 +250,13 @@ fn delete_cascade_dependencies_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &deleter, &holder);
     let delete_thread = std::thread::spawn(move || {
         done_tx
             .send(deleter.sql("DELETE FROM delete_parent WHERE id IN (1, 2)", &[]))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&delete_thread));
     holder
         .sql("UPDATE delete_child SET value = 1 WHERE id = 20", &[])
         .unwrap();
@@ -289,6 +295,7 @@ fn insert_select_dependencies_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -297,7 +304,7 @@ fn insert_select_dependencies_precede_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE select_fk_parent SET value = 1 WHERE id = 2", &[])
         .unwrap();
@@ -335,6 +342,7 @@ fn conflict_update_dependencies_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &inserter, &holder);
     let insert_thread = std::thread::spawn(move || {
         done_tx
             .send(inserter.sql(
@@ -343,7 +351,7 @@ fn conflict_update_dependencies_precede_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&insert_thread));
     holder
         .sql("UPDATE conflict_fk_parent SET value = 1 WHERE id = 2", &[])
         .unwrap();
@@ -382,6 +390,7 @@ fn merge_insert_dependencies_precede_the_data_writer() {
         .unwrap();
 
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &merger, &holder);
     let merge_thread = std::thread::spawn(move || {
         done_tx
             .send(merger.sql(
@@ -390,7 +399,7 @@ fn merge_insert_dependencies_precede_the_data_writer() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&merge_thread));
     holder
         .sql("UPDATE merge_fk_parent SET value = 1 WHERE id = 2", &[])
         .unwrap();
@@ -420,6 +429,7 @@ fn create_table_as_locking_select_rechecks_concurrent_updates() {
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
     let (done_tx, done_rx) = mpsc::channel();
+    let wait = crate::waits::LockWait::between(&root, &creator, &holder);
     let create_thread = std::thread::spawn(move || {
         done_tx
             .send(creator.sql(
@@ -428,7 +438,7 @@ fn create_table_as_locking_select_rechecks_concurrent_updates() {
             ))
             .unwrap();
     });
-    assert!(done_rx.recv_timeout(Duration::from_millis(150)).is_err());
+    assert!(wait.observed(&create_thread));
     holder
         .sql("UPDATE accounts SET balance = 555 WHERE id = 1", &[])
         .unwrap();

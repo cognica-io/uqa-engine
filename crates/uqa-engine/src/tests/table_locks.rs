@@ -7,7 +7,7 @@
 //! Explicit SQL table locks across every persistent provider and session boundary.
 
 use super::relation_lock_support::{error, sessions, sql, wait_for_relation};
-use super::waits::blocked_by;
+use super::waits::LockWait;
 use super::*;
 use std::{sync::mpsc, thread, time::Duration};
 
@@ -161,7 +161,7 @@ fn table_locks_wait_until_commit_rollback_and_savepoint_undo() {
         for finish in ["COMMIT", "ROLLBACK", "ROLLBACK TO before_lock"] {
             let (_directory, first, second) = sessions(provider);
             sql(&first, "BEGIN; SAVEPOINT before_lock; LOCK t IN SHARE MODE");
-            let waiter_pid = second.backend_process_id();
+            let wait = LockWait::between(&first, &second, &first);
             let cancel = second.runtime.cancellation.clone();
             let (send, done) = mpsc::channel();
             let worker = thread::spawn(move || {
@@ -169,9 +169,7 @@ fn table_locks_wait_until_commit_rollback_and_savepoint_undo() {
                 let _ = send.send(result);
                 second
             });
-            let waited = blocked_by(&first, waiter_pid, first.backend_process_id(), || {
-                worker.is_finished()
-            });
+            let waited = wait.observed(&worker);
             sql(&first, finish);
             let result = done.recv_timeout(Duration::from_secs(30));
             if result.is_err() {
