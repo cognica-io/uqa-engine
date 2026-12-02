@@ -33,7 +33,7 @@ const CHUNK: u64 = 32 * 1024;
 const HEADER_SIZE: usize = 64;
 const HEADER_MAGIC: u32 = 0x5551_5243;
 // Virtual and assigned transaction IDs extend the claim identity format. A fresh database attachment rebuilds the transient table.
-const HEADER_VERSION: u32 = 4;
+const HEADER_VERSION: u32 = 5;
 const STATE_EMPTY: u8 = 0;
 const STATE_LIVE: u8 = 1;
 pub(super) const STATE_TOMBSTONE: u8 = 2;
@@ -109,6 +109,7 @@ pub(super) struct Entry {
     pub(super) owner: Owner,
     pub(super) key: Mode,
     pub(super) row: Mode,
+    pub(super) fastpath: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +143,11 @@ impl Slot {
                     },
                     key,
                     row,
+                    fastpath: match bytes[65] {
+                        0 => false,
+                        1 => true,
+                        _ => return Err(invalid("relation fast-path flag")),
+                    },
                 }))
             }
             _ => Err(invalid("row claim state")),
@@ -161,6 +167,7 @@ impl Slot {
                 bytes[STATE_OFFSET] = STATE_LIVE;
                 bytes[63] = entry.key as u8;
                 bytes[64] = entry.row as u8;
+                bytes[65] = u8::from(entry.fastpath);
             }
         }
         bytes

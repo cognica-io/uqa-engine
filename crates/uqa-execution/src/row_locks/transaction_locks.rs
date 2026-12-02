@@ -38,6 +38,21 @@ pub(super) struct BackendLocks {
 }
 
 impl BackendLocks {
+    pub(super) fn transaction_ids(&self) -> impl Iterator<Item = TransactionLockId> + '_ {
+        let active = (self.active.strong_count() != 0).then_some(TransactionLockId::Virtual(
+            VirtualTransactionId {
+                backend: self.number,
+                local: self.local,
+            },
+        ));
+        active.into_iter().chain(
+            self.assigned
+                .iter()
+                .copied()
+                .map(TransactionLockId::Assigned),
+        )
+    }
+
     pub(super) fn new(pid: i32, number: u32) -> Self {
         Self {
             pid,
@@ -132,29 +147,14 @@ impl RowLockManager {
 
     /// Take the transaction part of the heavyweight lock snapshot across all live SQL backends.
     pub fn transaction_locks(&self) -> Result<Vec<(i32, TransactionLockId)>, SQLError> {
-        if let Some(coordinator) = self.coordinator()? {
-            return coordinator.transaction_locks().map_err(SQLError::Internal);
-        }
-        let state = self.state.lock();
-        let mut locks = Vec::new();
-        for backend in state.backends.values() {
-            if backend.active.strong_count() != 0 {
-                locks.push((
-                    backend.pid,
-                    TransactionLockId::Virtual(VirtualTransactionId {
-                        backend: backend.number,
-                        local: backend.local,
-                    }),
-                ));
-            }
-            locks.extend(
-                backend
-                    .assigned
-                    .iter()
-                    .map(|&xid| (backend.pid, TransactionLockId::Assigned(xid))),
-            );
-        }
-        Ok(locks)
+        Ok(self
+            .observed_locks()?
+            .into_iter()
+            .filter_map(|lock| match lock.target {
+                super::LockTarget::Transaction(id) => Some((lock.pid, id)),
+                _ => None,
+            })
+            .collect())
     }
 }
 

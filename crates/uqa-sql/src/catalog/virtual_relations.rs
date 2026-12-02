@@ -106,6 +106,7 @@ virtual_relations! {
     PgTimezoneAbbrevs => ("pg_catalog", "pg_timezone_abbrevs", 12122),
     PgTimezoneNames => ("pg_catalog", "pg_timezone_names", 12126),
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
+    PgLocks => ("pg_catalog", "pg_locks", 12073),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
     PgDescription => ("pg_catalog", "pg_description", 2609),
     PgShDescription => ("pg_catalog", "pg_shdescription", 2396),
@@ -295,6 +296,12 @@ impl SystemCatalogDescriptor {
             relation: VirtualRelation::PgUserMappings,
             row_type: 12_340,
             array_type: 12_339,
+            required_columns: 0,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgLocks,
+            row_type: 12_075,
+            array_type: 12_074,
             required_columns: 0,
         },
         SystemCatalogDescriptor {

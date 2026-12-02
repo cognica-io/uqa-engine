@@ -39,6 +39,7 @@ fn entry(identity: u64) -> Entry {
         owner: OWNER,
         key: Mode::Shared,
         row: Mode::Exclusive,
+        fastpath: false,
     }
 }
 
@@ -93,6 +94,7 @@ fn an_entry_and_a_header_survive_their_encoding() {
         },
         key: Mode::None,
         row: Mode::Shared,
+        fastpath: false,
     });
     assert_eq!(Slot::decode(&stored.encode()).unwrap(), stored);
     for mode in crate::row_locks::RelationLockMode::ALL {

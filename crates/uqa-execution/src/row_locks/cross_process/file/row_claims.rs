@@ -19,7 +19,9 @@ use super::super::{row_claim, row_claim_address, ClaimIdentity, RowByte, PROCESS
 use super::waits::HolderSlot;
 use super::{lock_would_block, ByteClaim, CoordinatorState, FileLockCoordinator};
 
+mod fastpath;
 mod mapping;
+mod observation;
 pub(super) use mapping::Mapping;
 mod table;
 use table::{Entry, Header, Mode, Owner, Slot, Table};
@@ -499,12 +501,14 @@ impl FileLockCoordinator {
     ) -> std::io::Result<()> {
         let own = rows.owner.expect("attached to the row claim table");
         let (key, row) = change.after.modes();
+        let fastpath = self.relation_fastpath_on_grant(rows, lock, change.identity)?;
         let entry = Slot::Live(Entry {
             identity: change.identity,
             session,
             owner: own,
             key,
             row,
+            fastpath,
         });
         if let Some(index) = placement.own {
             return lock.table().write(index, &entry);
@@ -647,6 +651,7 @@ impl FileLockCoordinator {
                 owner: rows.owner.expect("attached to the row claim table"),
                 key,
                 row,
+                fastpath: false,
             }),
         )
     }
@@ -671,29 +676,18 @@ impl FileLockCoordinator {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(in crate::row_locks) fn transaction_locks(
         &self,
     ) -> Result<Vec<(i32, crate::row_locks::TransactionLockId)>, String> {
-        let mut state = self.state.lock();
-        let backends = Self::backend_sessions(&state)?;
-        let table = self.lock_row_claim_table(&mut state.rows)?;
-        let mut locks = Vec::new();
-        table
-            .table()
-            .scan(&mut |entry| {
-                if let ClaimIdentity::Transaction(id) = entry.identity {
-                    if let Some(&pid) =
-                        backends.get(&(entry.owner.slot, entry.owner.generation, entry.session))
-                    {
-                        if self.row_claim_owner_alive(&mut state.rows, entry.owner)? {
-                            locks.push((pid, id));
-                        }
-                    }
-                }
-                Ok(())
+        Ok(self
+            .observed_locks()?
+            .into_iter()
+            .filter_map(|lock| match lock.target {
+                crate::row_locks::LockTarget::Transaction(id) => Some((lock.pid, id)),
+                _ => None,
             })
-            .map_err(|error| table_error("read transaction owners from", &error))?;
-        Ok(locks)
+            .collect())
     }
 
     /// Read all hard wait edges from one version of the shared claim table.

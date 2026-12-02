@@ -32,6 +32,7 @@ pub struct CatalogContext<'a> {
     pub expressions: &'a dyn CatalogExpressionEvaluation,
     pub counts: &'a dyn RelationCounts,
     pub views: &'a dyn ViewCatalogCapabilities,
+    pub locks: &'a crate::row_locks::RowLockManager,
     pub cache: &'a RegtypeOutputCache,
 }
 

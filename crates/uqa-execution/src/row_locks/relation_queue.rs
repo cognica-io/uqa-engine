@@ -9,15 +9,27 @@
 use super::RelationLockMode;
 use std::collections::HashMap;
 
+#[derive(Clone, Copy)]
+pub(super) struct RelationWait {
+    pub(super) mode: RelationLockMode,
+    pub(super) started: i64,
+}
+
 #[derive(Default)]
 pub(super) struct RelationWaitQueues {
-    by_session: HashMap<u64, HashMap<u64, RelationLockMode>>,
+    by_session: HashMap<u64, HashMap<u64, RelationWait>>,
     by_relation: HashMap<u64, Vec<u64>>,
 }
 
 impl RelationWaitQueues {
-    pub(super) fn for_session(&self, session: u64) -> Option<&HashMap<u64, RelationLockMode>> {
+    pub(super) fn for_session(&self, session: u64) -> Option<&HashMap<u64, RelationWait>> {
         self.by_session.get(&session)
+    }
+
+    pub(super) fn has_strong_waiter(&self, table: u64) -> bool {
+        self.order(table).iter().any(|session| {
+            self.by_session[session][&table].mode > RelationLockMode::ShareUpdateExclusive
+        })
     }
 
     pub(super) fn order(&self, table: u64) -> &[u64] {
@@ -47,7 +59,7 @@ impl RelationWaitQueues {
                 // A holder upgrading its lock goes ahead of the first waiter that already has to wait for it.
                 queue
                     .iter()
-                    .position(|waiter| holder_conflicts(self.by_session[waiter][&table]))
+                    .position(|waiter| holder_conflicts(self.by_session[waiter][&table].mode))
             });
         &queue[..position.unwrap_or(queue.len())]
     }
@@ -75,7 +87,7 @@ impl RelationWaitQueues {
         preceding
             .iter()
             .copied()
-            .filter(move |waiter| mode.conflicts_with(self.by_session[waiter][&table]))
+            .filter(move |waiter| mode.conflicts_with(self.by_session[waiter][&table].mode))
     }
 
     pub(super) fn register(
@@ -90,7 +102,7 @@ impl RelationWaitQueues {
             .get_mut(&session)
             .and_then(|tables| tables.get_mut(&table))
         {
-            *existing = mode;
+            existing.mode = mode;
             return;
         }
         let position = self.preceding(table, session, holder_conflicts).len();
@@ -98,10 +110,13 @@ impl RelationWaitQueues {
             .entry(table)
             .or_default()
             .insert(position, session);
-        self.by_session
-            .entry(session)
-            .or_default()
-            .insert(table, mode);
+        self.by_session.entry(session).or_default().insert(
+            table,
+            RelationWait {
+                mode,
+                started: uqa_core::clock_timestamp_micros(),
+            },
+        );
     }
 
     fn leave_queue(&mut self, table: u64, session: u64) {

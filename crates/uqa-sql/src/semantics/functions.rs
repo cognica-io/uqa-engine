@@ -139,6 +139,7 @@ fn is_pg_catalog_function(local: &str) -> bool {
             | "pg_is_other_temp_schema"
             | "pg_trigger_depth"
             | "pg_listening_channels"
+            | "pg_lock_status"
             | "pg_notify"
             | "pg_notification_queue_usage"
             | "pg_get_expr"

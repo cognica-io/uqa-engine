@@ -49,6 +49,7 @@ impl Engine {
             expressions: self,
             counts: self,
             views: self,
+            locks: &self.row_locks,
             cache: &self.runtime.regtype_output_cache,
         }
     }

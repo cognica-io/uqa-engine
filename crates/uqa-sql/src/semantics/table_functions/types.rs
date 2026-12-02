@@ -200,6 +200,7 @@ fn builtin_types<'a>(
         "json_each_text" | "jsonb_each_text" => {
             fixed(&[ColumnType::Text, ColumnType::Text], control)
         }
+        "pg_lock_status" => fixed(crate::catalog::lock_status::TYPES, control),
         "pg_get_sequence_data" => fixed(&[ColumnType::BigInteger, ColumnType::Boolean], control),
         "pg_sequence_parameters" => fixed(
             &[

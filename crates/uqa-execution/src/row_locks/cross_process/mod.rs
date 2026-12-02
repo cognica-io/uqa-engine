@@ -206,6 +206,44 @@ fn requested_relation(offset: u64) -> Option<(u64, RelationLockMode)> {
     (index < 8 * RELATION_SPAN).then(|| (index / 8, RelationLockMode::ALL[(index % 8) as usize]))
 }
 
+/// Announce a strong acquisition before it can wait, so compatible weak modes use the shared lock table for its entire lifetime.
+pub(super) struct StrongRelationRequest<'a> {
+    coordinator: &'a FileLockCoordinator,
+    session: u64,
+    claim: ByteClaim,
+}
+
+impl<'a> StrongRelationRequest<'a> {
+    pub(super) fn begin(
+        coordinator: &'a FileLockCoordinator,
+        session: u64,
+        generation: u64,
+    ) -> Result<Self, super::SQLError> {
+        let claim = row_claim(
+            ClaimIdentity::StrongRelation(generation),
+            RowByte::Row,
+            false,
+        );
+        coordinator
+            .try_claim(session, &[claim])
+            .map_err(super::SQLError::Internal)?
+            .map_err(|_| {
+                super::SQLError::Internal("shared strong-lock registration conflicted".into())
+            })?;
+        Ok(Self {
+            coordinator,
+            session,
+            claim,
+        })
+    }
+}
+
+impl Drop for StrongRelationRequest<'_> {
+    fn drop(&mut self) {
+        self.coordinator.release(self.session, &[self.claim]);
+    }
+}
+
 /// A wait descriptor names the complete requested mode, including every conflicting holder. This address is metadata only and is never claimed as a native lock byte.
 pub(super) fn relation_wait_claim(relation: u64, mode: RelationLockMode) -> ByteClaim {
     ByteClaim {
@@ -324,10 +362,10 @@ mod fallback {
             u32::try_from(session).map_err(|_| "backend number exhausted".to_owned())
         }
 
-        pub(in crate::row_locks) fn transaction_locks(
+        pub(in crate::row_locks) fn observed_locks(
             &self,
-        ) -> Result<Vec<(i32, crate::row_locks::TransactionLockId)>, String> {
-            Ok(Vec::new())
+        ) -> Result<Vec<crate::row_locks::ObservedLock>, String> {
+            Err("native lock observation is unavailable for this target".into())
         }
 
         pub(in crate::row_locks) fn unregister_backend(&self, _session: u64) -> Result<(), String> {

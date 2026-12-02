@@ -41,6 +41,14 @@ impl Engine {
         self.run_transaction_scope(scope, f, map_transaction_error)
     }
 
+    pub(crate) fn with_implicit_statement_read(
+        &self,
+        operation: impl FnOnce() -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        let scope = TransactionScope::begin_implicit_statement(self, true)?;
+        self.run_transaction_scope(scope, |_| operation(), std::convert::identity)
+    }
+
     pub(super) fn run_transaction_scope<R, E: super::TransactionError>(
         &self,
         mut scope: TransactionScope<'_>,

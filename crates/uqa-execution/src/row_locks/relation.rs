@@ -36,6 +36,19 @@ impl RelationLockMode {
         Self::AccessExclusive,
     ];
 
+    pub const fn sql_name(self) -> &'static str {
+        match self {
+            Self::AccessShare => "AccessShareLock",
+            Self::RowShare => "RowShareLock",
+            Self::RowExclusive => "RowExclusiveLock",
+            Self::ShareUpdateExclusive => "ShareUpdateExclusiveLock",
+            Self::Share => "ShareLock",
+            Self::ShareRowExclusive => "ShareRowExclusiveLock",
+            Self::Exclusive => "ExclusiveLock",
+            Self::AccessExclusive => "AccessExclusiveLock",
+        }
+    }
+
     pub const fn for_tuple(strength: super::LockStrength) -> Self {
         match strength {
             super::LockStrength::ForKeyShare => Self::AccessShare,
@@ -107,6 +120,7 @@ impl Drop for ScopedRelationLock<'_> {
 pub(super) struct MarkedRelationMode {
     pub(super) mode: RelationLockMode,
     pub(super) mark: u32,
+    pub(super) fastpath: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -303,6 +317,17 @@ impl RowLockManager {
         let mut identity = coordinator
             .map(|coordinator| coordinator.pin_relation(&relation, request.cancel))
             .transpose()?;
+        let _strong = coordinator
+            .zip(identity.as_ref())
+            .filter(|_| request.mode > RelationLockMode::ShareUpdateExclusive)
+            .map(|(coordinator, lease)| {
+                super::cross_process::StrongRelationRequest::begin(
+                    coordinator,
+                    request.session_id,
+                    lease.generation(),
+                )
+            })
+            .transpose()?;
         self.wait_for_relation(request, wait, coordinator, identity.as_mut())
     }
 
@@ -484,6 +509,17 @@ fn try_grant_relation(
     tuple_mark: bool,
 ) -> RelationGrantAttempt {
     let grants = state.relations.entry(table).or_default();
+    if mode > RelationLockMode::ShareUpdateExclusive {
+        for grant in grants.iter_mut().flat_map(|held| &mut held.acquisitions) {
+            grant.fastpath = false;
+        }
+    }
+    let fastpath = mode < RelationLockMode::ShareUpdateExclusive
+        && !state.waiting_relations.has_strong_waiter(table)
+        && !grants
+            .iter()
+            .flat_map(|held| &held.acquisitions)
+            .any(|held| held.mode > RelationLockMode::ShareUpdateExclusive);
     if grants
         .iter()
         .any(|grant| grant.session_id != session_id && grant.conflicting_mode(mode).is_some())
@@ -514,14 +550,20 @@ fn try_grant_relation(
         return RelationGrantAttempt::Conflict;
     }
     if let Some(existing) = existing {
-        existing
-            .acquisitions
-            .push(MarkedRelationMode { mode, mark });
+        existing.acquisitions.push(MarkedRelationMode {
+            mode,
+            mark,
+            fastpath,
+        });
         return RelationGrantAttempt::Granted;
     }
     grants.push(RelationLockGrant {
         session_id,
-        acquisitions: vec![MarkedRelationMode { mode, mark }],
+        acquisitions: vec![MarkedRelationMode {
+            mode,
+            mark,
+            fastpath,
+        }],
     });
     RelationGrantAttempt::Granted
 }

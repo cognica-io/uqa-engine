@@ -32,6 +32,8 @@ mod foreign_user_mappings;
 mod function_sqlbody;
 #[path = "catalog/legacy_type_names.rs"]
 mod legacy_type_names;
+#[path = "catalog/lock_status.rs"]
+mod lock_status;
 #[path = "catalog/pg18_constraint_lifecycle.rs"]
 mod pg18_constraint_lifecycle;
 #[path = "catalog/regcollation.rs"]
@@ -42,6 +44,7 @@ mod relation_creation_namespaces;
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]
 mod schema_rename;
+
 #[path = "catalog/security_labels.rs"]
 mod security_labels;
 #[path = "catalog/shared_descriptions.rs"]

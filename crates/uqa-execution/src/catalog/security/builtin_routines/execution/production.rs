@@ -32,7 +32,7 @@ impl BuiltinRoutinePermissions {
         Ok(Arc::new(ControlledPermissions(permissions)))
     }
 
-    pub(super) fn require_selected_with_control(
+    pub(crate) fn require_selected_with_control(
         &self,
         routine: BuiltinRoutineIdentity,
         control: &ProductionControl<'_>,

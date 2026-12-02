@@ -228,7 +228,6 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
     let needs_transaction =
         context.persistent_backend || requires_statement_transaction || has_row_locks;
     if !needs_transaction {
-        let _transaction = context.transactions.read_transaction_lock()?;
         let optimized = if let Some(plan) = cached_optimized {
             plan
         } else {
@@ -251,7 +250,9 @@ fn execute_uncached_or_snapshot_scoped<S: Clone + Send + Sync + 'static>(
             params,
             nested_statement,
         );
-        return execute_spilled(&executor, optimized.as_ref());
+        return super::batch::context::with_implicit_read(context.transactions, || {
+            execute_spilled(&executor, optimized.as_ref())
+        });
     }
 
     drop(initial_plan);

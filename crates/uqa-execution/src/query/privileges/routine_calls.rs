@@ -405,6 +405,22 @@ pub(crate) fn source_calls<S: Clone + Send + Sync + 'static>(
                 initialize(context, permissions, query, params, &scope, outer)?;
             }
         }
+        SourcePlan::Table { name, .. } => {
+            let resources = context.ctes.production_resources()?;
+            let control = resources.control();
+            if !ctes.is_visible_cte_with_control(name, &control)? {
+                let catalog = ctes.catalog_read_view()?;
+                let resolution = ctes.relation_name_resolution_with_control(&control)?;
+                if catalog.virtual_relation_resolved_with_control(&resolution, name, &control)?
+                    == Some(uqa_sql::catalog::VirtualRelation::PgLocks)
+                {
+                    permissions.require_selected_with_control(
+                        uqa_sql::catalog::lock_status::ROUTINE,
+                        &control,
+                    )?;
+                }
+            }
+        }
         SourcePlan::Subquery { body, .. } => {
             initialize(context, permissions, body, params, ctes, outer)?;
         }

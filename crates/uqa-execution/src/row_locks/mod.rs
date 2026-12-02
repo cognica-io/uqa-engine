@@ -26,8 +26,10 @@ mod relation;
 mod relation_queue;
 mod sequence_positions;
 pub mod shared_objects;
+mod status;
 pub mod temporary_roles;
 mod transaction_locks;
+pub use status::{LockTarget, ObservedLock};
 mod waits;
 pub use transaction_locks::{TransactionLock, TransactionLockId, VirtualTransactionId};
 

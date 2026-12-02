@@ -67,7 +67,7 @@ pub(super) fn attach(
 }
 
 /// A descriptor and its lease change under the same metadata byte, so a reader cannot inspect a reassigned lease.
-struct Metadata<'a>(&'a std::fs::File);
+pub(super) struct Metadata<'a>(&'a std::fs::File);
 
 impl Drop for Metadata<'_> {
     fn drop(&mut self) {
@@ -90,7 +90,7 @@ impl FileLockCoordinator {
         !self.state.lock().waits.is_empty()
     }
 
-    fn wait_metadata(&self) -> Result<Metadata<'_>, String> {
+    pub(super) fn wait_metadata(&self) -> Result<Metadata<'_>, String> {
         lock_byte(&self.file, SLOT_METADATA_LOCK_BYTE, true)
             .map_err(|error| format!("lock native wait metadata: {error}"))?;
         Ok(Metadata(&self.file))
@@ -221,6 +221,25 @@ impl FileLockCoordinator {
         Ok(waits)
     }
 
+    pub(super) fn observed_relation_waits(
+        &self,
+        state: &CoordinatorState,
+    ) -> Result<Vec<ObservedRelationWait>, String> {
+        let waits = self.live_waits(state, "SELECT * FROM lock_waits ORDER BY id", [])?;
+        Ok(waits
+            .into_iter()
+            .filter_map(|wait| {
+                let (_, mode) = super::super::requested_relation(wait.claim.offset)?;
+                Some(ObservedRelationWait {
+                    owner: (wait.slot, wait.owner_generation, wait.session),
+                    generation: wait.generation,
+                    mode,
+                    started: wait.started,
+                })
+            })
+            .collect())
+    }
+
     #[cfg(test)]
     pub(super) fn wait_of(
         &self,
@@ -251,7 +270,17 @@ impl FileLockCoordinator {
     }
 }
 
+pub(super) struct ObservedRelationWait {
+    pub(super) owner: (u16, u32, u64),
+    pub(super) generation: u64,
+    pub(super) mode: crate::row_locks::RelationLockMode,
+    pub(super) started: i64,
+}
+
 struct WaitRecord {
+    slot: u16,
+    owner_generation: u32,
+    started: i64,
     id: i64,
     pid: u32,
     session: u64,
@@ -271,6 +300,9 @@ impl WaitRecord {
         };
         Ok(Self {
             id: row.get("id")?,
+            slot: row.get("owner_slot")?,
+            owner_generation: row.get("owner_generation")?,
+            started: row.get("started")?,
             pid: row.get("native_pid")?,
             session: row.get::<_, i64>("session")?.cast_unsigned(),
             claim,

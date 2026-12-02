@@ -41,6 +41,7 @@ pub(super) struct Fixture {
     pub refreshes: Cell<usize>,
     catalog: CatalogReadView,
     cache: RegtypeOutputCache,
+    locks: crate::row_locks::RowLockManager,
     foreign: crate::catalog::foreign::ForeignCatalog,
 }
 
@@ -100,6 +101,7 @@ impl Fixture {
             refreshes: Cell::new(0),
             catalog: CatalogReadView::new(catalog),
             cache: RegtypeOutputCache::default(),
+            locks: crate::row_locks::RowLockManager::new(),
             foreign: crate::catalog::foreign::ForeignCatalog::default(),
         }
     }
@@ -123,6 +125,7 @@ impl Fixture {
                 expressions: &Services,
                 counts: &Services,
                 views: &Services,
+                locks: &self.locks,
                 cache: &self.cache,
             },
         }

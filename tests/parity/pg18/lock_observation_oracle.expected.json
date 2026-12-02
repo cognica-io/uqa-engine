@@ -1,0 +1,1248 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT c.oid,c.reltype,t.typarray,c.relkind::text,c.relisshared,c.relhasindex FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype WHERE c.oid='pg_catalog.pg_locks'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "reltype",
+            "typarray",
+            "relkind",
+            "relisshared",
+            "relhasindex"
+          ],
+          "type_oids": [
+            26,
+            26,
+            26,
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "12073",
+              "12075",
+              "12074",
+              "v",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "view_identity"
+    },
+    {
+      "sql": "SELECT attnum,attname,atttypid,attnotnull,atttypmod FROM pg_catalog.pg_attribute WHERE attrelid='pg_catalog.pg_locks'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 16"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "atttypid",
+            "attnotnull",
+            "atttypmod"
+          ],
+          "type_oids": [
+            21,
+            19,
+            26,
+            16,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "locktype",
+              "25",
+              "f",
+              "-1"
+            ],
+            [
+              "2",
+              "database",
+              "26",
+              "f",
+              "-1"
+            ],
+            [
+              "3",
+              "relation",
+              "26",
+              "f",
+              "-1"
+            ],
+            [
+              "4",
+              "page",
+              "23",
+              "f",
+              "-1"
+            ],
+            [
+              "5",
+              "tuple",
+              "21",
+              "f",
+              "-1"
+            ],
+            [
+              "6",
+              "virtualxid",
+              "25",
+              "f",
+              "-1"
+            ],
+            [
+              "7",
+              "transactionid",
+              "28",
+              "f",
+              "-1"
+            ],
+            [
+              "8",
+              "classid",
+              "26",
+              "f",
+              "-1"
+            ],
+            [
+              "9",
+              "objid",
+              "26",
+              "f",
+              "-1"
+            ],
+            [
+              "10",
+              "objsubid",
+              "21",
+              "f",
+              "-1"
+            ],
+            [
+              "11",
+              "virtualtransaction",
+              "25",
+              "f",
+              "-1"
+            ],
+            [
+              "12",
+              "pid",
+              "23",
+              "f",
+              "-1"
+            ],
+            [
+              "13",
+              "mode",
+              "25",
+              "f",
+              "-1"
+            ],
+            [
+              "14",
+              "granted",
+              "16",
+              "f",
+              "-1"
+            ],
+            [
+              "15",
+              "fastpath",
+              "16",
+              "f",
+              "-1"
+            ],
+            [
+              "16",
+              "waitstart",
+              "1184",
+              "f",
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "view_columns"
+    },
+    {
+      "sql": "SELECT oid,proname,prorettype,proretset,proisstrict,provolatile::text,proparallel::text,proargtypes::text,proallargtypes::text,proargmodes::text,proargnames::text FROM pg_catalog.pg_proc WHERE proname IN ('pg_lock_status','pg_blocking_pids') ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prorettype",
+            "proretset",
+            "proisstrict",
+            "provolatile",
+            "proparallel",
+            "proargtypes",
+            "proallargtypes",
+            "proargmodes",
+            "proargnames"
+          ],
+          "type_oids": [
+            26,
+            19,
+            26,
+            16,
+            16,
+            25,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "1371",
+              "pg_lock_status",
+              "2249",
+              "t",
+              "t",
+              "v",
+              "s",
+              "",
+              "{25,26,26,23,21,25,28,26,26,21,25,23,25,16,16,1184}",
+              "{o,o,o,o,o,o,o,o,o,o,o,o,o,o,o,o}",
+              "{locktype,database,relation,page,tuple,virtualxid,transactionid,classid,objid,objsubid,virtualtransaction,pid,mode,granted,fastpath,waitstart}"
+            ],
+            [
+              "2561",
+              "pg_blocking_pids",
+              "1007",
+              "f",
+              "t",
+              "v",
+              "s",
+              "23",
+              null,
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "procedure_identities"
+    },
+    {
+      "sql": "SELECT pg_typeof(pg_catalog.pg_blocking_pids(0))::text AS result_type,pg_catalog.pg_blocking_pids(-1) AS missing,pg_catalog.pg_blocking_pids(pg_backend_pid()) AS self,pg_catalog.pg_blocking_pids(NULL::int) IS NULL AS null_pid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result_type",
+            "missing",
+            "self",
+            "null_pid"
+          ],
+          "type_oids": [
+            25,
+            1007,
+            1007,
+            16
+          ],
+          "rows": [
+            [
+              "integer[]",
+              "{}",
+              "{}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "blocker_arguments"
+    },
+    {
+      "sql": "CREATE ROLE lock_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_role"
+    },
+    {
+      "sql": "SELECT has_table_privilege(current_user,'pg_catalog.pg_locks','SELECT') AS can_select,has_table_privilege(current_user,'pg_catalog.pg_locks','UPDATE') AS can_update,has_function_privilege(current_user,'pg_catalog.pg_lock_status()','EXECUTE') AS can_status,has_function_privilege(current_user,'pg_catalog.pg_blocking_pids(integer)','EXECUTE') AS can_check",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "can_select",
+            "can_update",
+            "can_status",
+            "can_check"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "public_access"
+    },
+    {
+      "sql": "SELECT locktype,mode,granted,fastpath,waitstart IS NULL AS immediate FROM pg_catalog.pg_locks WHERE relation='pg_catalog.pg_locks'::regclass AND pid=pg_backend_pid() ORDER BY mode",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "locktype",
+            "mode",
+            "granted",
+            "fastpath",
+            "immediate"
+          ],
+          "type_oids": [
+            25,
+            25,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "relation",
+              "AccessShareLock",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_read"
+    },
+    {
+      "sql": "SELECT locktype,virtualxid=virtualtransaction AS own_xid,pid=pg_backend_pid() AS self,mode,granted,fastpath,waitstart IS NULL AS immediate,relation IS NULL AS no_relation,transactionid IS NULL AS no_xid FROM pg_catalog.pg_lock_status() WHERE pid=pg_backend_pid() AND locktype='virtualxid'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "locktype",
+            "own_xid",
+            "self",
+            "mode",
+            "granted",
+            "fastpath",
+            "immediate",
+            "no_relation",
+            "no_xid"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            25,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "virtualxid",
+              "t",
+              "t",
+              "ExclusiveLock",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "own_virtual_xid"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_role"
+    },
+    {
+      "sql": "CREATE TABLE lock_fixture(id integer PRIMARY KEY,v text)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO lock_fixture VALUES(1,'original')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "insert"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "LOCK TABLE lock_fixture IN ACCESS SHARE MODE",
+      "command_tags": [
+        "LOCK TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "weak_lock"
+    },
+    {
+      "sql": "SELECT mode,granted,fastpath,waitstart IS NULL AS immediate,page IS NULL AS no_page,tuple IS NULL AS no_tuple,classid IS NULL AS no_class,objid IS NULL AS no_object FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid() AND relation='lock_fixture'::regclass ORDER BY mode",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mode",
+            "granted",
+            "fastpath",
+            "immediate",
+            "no_page",
+            "no_tuple",
+            "no_class",
+            "no_object"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "AccessShareLock",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "weak_row"
+    },
+    {
+      "sql": "SAVEPOINT lock_sub",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "savepoint"
+    },
+    {
+      "sql": "UPDATE lock_fixture SET v='changed' WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "write"
+    },
+    {
+      "sql": "SELECT mode,granted,fastpath,count(*) AS xids FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' GROUP BY mode,granted,fastpath ORDER BY mode",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mode",
+            "granted",
+            "fastpath",
+            "xids"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "ExclusiveLock",
+              "t",
+              "f",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "write_xids"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lock_sub",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_sub"
+    },
+    {
+      "sql": "SELECT mode,granted,fastpath,count(*) AS xids FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid() AND locktype='transactionid' GROUP BY mode,granted,fastpath ORDER BY mode",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mode",
+            "granted",
+            "fastpath",
+            "xids"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            20
+          ],
+          "rows": [
+            [
+              "ExclusiveLock",
+              "t",
+              "f",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_sub_xids"
+    },
+    {
+      "sql": "SELECT mode,granted,waitstart IS NULL AS immediate FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid() AND relation='lock_fixture'::regclass ORDER BY mode",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "mode",
+            "granted",
+            "immediate"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "AccessShareLock",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_sub_relation"
+    },
+    {
+      "sql": "COMMIT",
+      "command_tags": [
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "commit"
+    },
+    {
+      "sql": "SELECT count(*) AS remaining FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid() AND (relation='lock_fixture'::regclass OR locktype='transactionid')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remaining"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_commit"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_locks FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_revoked"
+    },
+    {
+      "sql": "SELECT locktype FROM pg_catalog.pg_locks LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for view pg_locks",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_view"
+    },
+    {
+      "sql": "SELECT count(*) AS own FROM pg_catalog.pg_lock_status() WHERE pid=pg_backend_pid() AND locktype='virtualxid'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "own"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "direct_status"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave_revoked"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_locks TO lock_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_role"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_granted"
+    },
+    {
+      "sql": "SELECT has_table_privilege(current_user,'pg_catalog.pg_locks','SELECT') AS allowed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "allowed"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restored_access"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave_granted"
+    },
+    {
+      "sql": "REVOKE SELECT ON pg_catalog.pg_locks FROM lock_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_role"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_locks TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_public"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_lock_status() FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_status"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_status_revoked"
+    },
+    {
+      "sql": "SELECT has_table_privilege(current_user,'pg_catalog.pg_locks','SELECT') AS can_select,has_function_privilege(current_user,'pg_catalog.pg_lock_status()','EXECUTE') AS can_execute",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "can_select",
+            "can_execute"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "status_privileges"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_catalog.pg_lock_status()",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_lock_status",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_status"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_catalog.pg_locks",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_lock_status",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_view_status"
+    },
+    {
+      "sql": "SELECT mode FROM pg_catalog.pg_locks LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_lock_status",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_view_status"
+    },
+    {
+      "sql": "SELECT mode FROM pg_catalog.pg_lock_status() LIMIT 0",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function pg_lock_status",
+        "detail": null,
+        "hint": null,
+        "context": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "empty_direct_status"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave_status_revoked"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_lock_status() TO lock_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_reader_status"
+    },
+    {
+      "sql": "SET ROLE lock_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "switch_status_granted"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS active FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "active"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "granted_view_status"
+    },
+    {
+      "sql": "SELECT count(*)>0 AS active FROM pg_catalog.pg_lock_status() WHERE pid=pg_backend_pid()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "active"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "granted_direct_status"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "leave_status_granted"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_lock_status() FROM lock_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_reader_status"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.pg_lock_status() TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_public_status"
+    },
+    {
+      "sql": "DROP TABLE lock_fixture",
+      "command_tags": [
+        "DROP TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_table"
+    },
+    {
+      "sql": "DROP ROLE lock_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_role"
+    }
+  ]
+}

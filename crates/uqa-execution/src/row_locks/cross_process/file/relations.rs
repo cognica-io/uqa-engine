@@ -16,12 +16,25 @@ const RELATION_ADMISSION_BYTE: u64 = 14;
 
 pub(super) mod identities;
 
-fn ownership_claim(state: &CoordinatorState, relation: u64, mode: RelationLockMode) -> ByteClaim {
+fn ownership_claims(
+    state: &CoordinatorState,
+    relation: u64,
+    mode: RelationLockMode,
+) -> ([ByteClaim; 2], usize) {
     let generation = state.relation_identities.pinned_generation(relation);
-    row_claim(
+    let owner = row_claim(
         ClaimIdentity::RelationMode { generation, mode },
         RowByte::Row,
         false,
+    );
+    let strong = row_claim(
+        ClaimIdentity::StrongRelation(generation),
+        RowByte::Row,
+        false,
+    );
+    (
+        [owner, strong],
+        1 + usize::from(mode > RelationLockMode::ShareUpdateExclusive),
     )
 }
 
@@ -116,9 +129,9 @@ impl FileLockCoordinator {
         if let Err(conflict) = self.try_claim_in(state, session, &held)? {
             return Ok(Err(RelationClaimWait::Conflict(conflict)));
         }
-        let owner = ownership_claim(state, relation, mode);
+        let (owners, count) = ownership_claims(state, relation, mode);
         let published = self
-            .try_claim_rows(state, session, &[owner])
+            .try_claim_rows(state, session, &owners[..count])
             .and_then(|result| {
                 result.map_err(|_| "unexpected exclusive relation-owner entry".to_owned())
             });
@@ -136,8 +149,8 @@ impl FileLockCoordinator {
         relation: u64,
         mode: RelationLockMode,
     ) {
-        let owner = ownership_claim(state, relation, mode);
-        self.release_rows(state, session, &[owner]);
+        let (owners, count) = ownership_claims(state, relation, mode);
+        self.release_rows(state, session, &owners[..count]);
         for claim in relation_byte_claims(relation, mode) {
             self.release_one(state, session, claim);
         }

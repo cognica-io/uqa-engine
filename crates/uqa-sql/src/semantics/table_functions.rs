@@ -425,6 +425,7 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
             | "json_each_text"
             | "jsonb_each_text"
             | "pg_get_sequence_data"
+            | "pg_lock_status"
             | "pg_sequence_parameters"
             | "aclexplode"
     )
@@ -465,6 +466,7 @@ pub fn is_builtin_table_function(name: &str) -> bool {
             | "json_each_text"
             | "jsonb_each_text"
             | "pg_get_sequence_data"
+            | "pg_lock_status"
             | "pg_sequence_parameters"
             | "aclexplode"
             | "create_analyzer"

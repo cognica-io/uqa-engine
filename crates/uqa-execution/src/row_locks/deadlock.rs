@@ -39,14 +39,14 @@ impl LockTable {
                 }
             }
         }
-        for (&table, &mode) in self
+        for (&table, wait) in self
             .waiting_relations
             .for_session(session)
             .into_iter()
             .flatten()
         {
             for grant in self.relations.get(&table).into_iter().flatten() {
-                if grant.session_id != session && grant.conflicting_mode(mode).is_some() {
+                if grant.session_id != session && grant.conflicting_mode(wait.mode).is_some() {
                     blockers.push(grant.session_id);
                 }
             }
@@ -93,7 +93,7 @@ impl RelationWaitQueues {
                 queued_on: None,
             })
             .collect();
-        for (&table, &mode) in self.for_session(session).into_iter().flatten() {
+        for (&table, wait) in self.for_session(session).into_iter().flatten() {
             let queue = orders
                 .get(&table)
                 .map_or_else(|| self.order(table), Vec::as_slice);
@@ -102,7 +102,7 @@ impl RelationWaitQueues {
                 .position(|waiter| *waiter == session)
                 .expect("registered relation waiter");
             edges.extend(
-                self.conflicts_in(table, mode, &queue[..position])
+                self.conflicts_in(table, wait.mode, &queue[..position])
                     .map(|blocker| WaitEdge {
                         waiter: session,
                         blocker,

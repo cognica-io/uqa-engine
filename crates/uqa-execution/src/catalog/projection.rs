@@ -20,12 +20,14 @@ use uqa_sql::catalog::constraints::ConstraintIdentity;
 pub use uqa_sql::catalog::domain::domain_object_oid;
 
 mod identity_claims;
+mod locks;
 pub use identity_claims::{
     catalog_oid_in_use, largest_catalog_oid, validate_catalog_identity_claim,
 };
 pub(crate) use identity_claims::{
     legacy_relation_claims, non_range_type_oid_in_use, relation_claims, type_oid_in_use,
 };
+pub use locks::lock_status_values;
 
 mod expression_nodes;
 mod request;
@@ -180,6 +182,7 @@ fn project_catalog_rows(
         VirtualRelation::PgTimezoneNames => timezones::names()?,
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
+        VirtualRelation::PgLocks => locks::rows(context)?,
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),
