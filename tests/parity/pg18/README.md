@@ -7,6 +7,13 @@ export PG_COMPLETION_CONNECTION='dbname=uqa user=postgres'
 python3 capture_command_completion_oracle.py --case-ids --rows --details --notices < role_settings_catalog_oracle.input.json > role_settings_catalog_oracle.expected.json
 ```
 
+The security label references use fresh PostgreSQL 18.4 databases. Capture the catalog transcript in a session with no label provider. For the registered-provider transcript, build PostgreSQL's `src/test/modules/dummy_seclabel` and load `dummy_seclabel` in the capture session using `session_preload_libraries`. The fixture exercises table, column and role labels through ownership changes, renames, rollback and deletion.
+
+```sh
+python3 capture_command_completion_oracle.py --case-ids --rows --details --notices < security_label_catalog_oracle.input.json > security_label_catalog_oracle.expected.json
+PGOPTIONS='-c session_preload_libraries=dummy_seclabel' python3 capture_command_completion_oracle.py --case-ids --rows --details --notices < registered_security_label_oracle.input.json > registered_security_label_oracle.expected.json
+```
+
 `sequence_catalog_oracle.input.json` covers PostgreSQL 18.4 sequence definitions, type and attribute identities, catalog privileges, allocation, transactional DDL and temporary and identity sequences. The AGE fixture covers graph and label allocators and requires Apache AGE 1.8.0. Point `PG_COMPLETION_CONNECTION` at a fresh database for each capture. The sequence integration tests replay both transcripts on all four embedded backends.
 
 ```sh

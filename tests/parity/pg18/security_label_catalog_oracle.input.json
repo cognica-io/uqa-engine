@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "pg_seclabel_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_seclabel LIMIT 0"
+    },
+    {
+      "id": "pg_seclabel_path",
+      "sql": "SELECT * FROM pg_seclabel LIMIT 0"
+    },
+    {
+      "id": "pg_shseclabel_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_shseclabel LIMIT 0"
+    },
+    {
+      "id": "pg_shseclabel_path",
+      "sql": "SELECT * FROM pg_shseclabel LIMIT 0"
+    },
+    {
+      "id": "pg_seclabels_qualified",
+      "sql": "SELECT * FROM pg_catalog.pg_seclabels LIMIT 0"
+    },
+    {
+      "id": "pg_seclabels_path",
+      "sql": "SELECT * FROM pg_seclabels LIMIT 0"
+    },
+    {
+      "id": "metadata",
+      "sql": "SELECT c.relname, c.oid, c.relkind, c.relnatts, c.reltype, c.relisshared, has_table_privilege('public',c.oid,'SELECT') AS public_read FROM pg_class c WHERE c.oid IN ('pg_catalog.pg_seclabel'::regclass,'pg_catalog.pg_shseclabel'::regclass,'pg_catalog.pg_seclabels'::regclass) ORDER BY c.relname"
+    },
+    {
+      "id": "attribute_types",
+      "sql": "SELECT c.relname, a.attnum, a.attname, a.atttypid, a.attnotnull, a.attcollation FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid WHERE c.oid IN ('pg_catalog.pg_seclabel'::regclass,'pg_catalog.pg_shseclabel'::regclass,'pg_catalog.pg_seclabels'::regclass) AND a.attnum>0 ORDER BY c.relname,a.attnum"
+    },
+    {
+      "id": "catalog_indexes",
+      "sql": "SELECT c.relname,i.indexrelid, i.indisprimary,i.indisunique,i.indkey::text FROM pg_class c JOIN pg_index i ON c.oid=i.indrelid WHERE c.oid IN ('pg_catalog.pg_seclabel'::regclass,'pg_catalog.pg_shseclabel'::regclass,'pg_catalog.pg_seclabels'::regclass) ORDER BY c.relname,i.indexrelid"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE catalog_label_probe"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE catalog_label_source(id integer)"
+    },
+    {
+      "id": "provider_omitted",
+      "sql": "SECURITY LABEL ON TABLE catalog_label_source IS 'fixture'"
+    },
+    {
+      "id": "provider_missing",
+      "sql": "SECURITY LABEL FOR missing_label_1049 ON TABLE catalog_label_source IS 'fixture'"
+    },
+    {
+      "id": "shared_provider_missing",
+      "sql": "SECURITY LABEL FOR missing_label_1049 ON ROLE catalog_label_probe IS 'fixture'"
+    },
+    {
+      "id": "read_as_role",
+      "sql": "SET ROLE catalog_label_probe"
+    },
+    {
+      "id": "pg_seclabel_reader",
+      "sql": "SELECT count(*) AS entries FROM pg_catalog.pg_seclabel"
+    },
+    {
+      "id": "pg_shseclabel_reader",
+      "sql": "SELECT count(*) AS entries FROM pg_catalog.pg_shseclabel"
+    },
+    {
+      "id": "pg_seclabels_reader",
+      "sql": "SELECT count(*) AS entries FROM pg_catalog.pg_seclabels"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE catalog_label_source"
+    },
+    {
+      "id": "drop_role",
+      "sql": "DROP ROLE catalog_label_probe"
+    }
+  ]
+}
