@@ -7,10 +7,10 @@
 //! Row-lock waits, cross-process claims, and deadlock detection.
 
 use super::{
-    lock_strengths_conflict, remove_inactive_versions, rollback_grant, row_byte_claims, try_grant,
-    ByteClaim, CrossAttachment, FileLockCoordinator, GrantAttempt, HashSet, LockAcquire,
-    LockRequest, LockStrength, LockTable, MutexGuard, RelationLockMode, RowLockAcquisition,
-    RowLockKey, RowLockManager, SQLError, WAIT_SLICE,
+    remove_inactive_versions, rollback_grant, row_byte_claims, try_grant, ByteClaim,
+    CrossAttachment, FileLockCoordinator, GrantAttempt, LockAcquire, LockRequest, LockStrength,
+    LockTable, MutexGuard, RowLockAcquisition, RowLockKey, RowLockManager, SQLError,
+    WaitResolution, WAIT_SLICE,
 };
 
 impl RowLockManager {
@@ -29,17 +29,6 @@ impl RowLockManager {
                 coordinator.release_row_identity(&self.relation_bytes(key.table));
             }
         }
-    }
-
-    /// Whether the cross-process wait-for graph from `wanted` closes back on `session_id`. Bytes held by other local sessions are followed through those sessions' own foreign waits.
-    pub(super) fn cross_wait_cycle(
-        state: &LockTable,
-        coordinator: &FileLockCoordinator,
-        session_id: u64,
-        wanted: ByteClaim,
-    ) -> bool {
-        let local_wait = |session: u64| state.advertised_waits.get(&session).copied();
-        coordinator.wait_cycle_reaches_session(session_id, wanted, &local_wait)
     }
 
     fn finish_row_wait(&self, mut state: MutexGuard<'_, LockTable>, session_id: u64) {
@@ -122,27 +111,26 @@ impl RowLockManager {
                     return Err(lock_unavailable(request.relation));
                 }
                 uqa_sql::ast::LockWait::Block => {
-                    if deadlock_exists(&state, request.session_id, request.key, request.strength) {
-                        self.finish_row_wait(state, request.session_id);
-                        return Err(deadlock_detected());
-                    }
-                    if let (Some(coordinator), Some(contended)) = (coordinator, contended_claim) {
-                        cross_wait.register(&mut state, contended);
-                        if Self::cross_wait_cycle(
-                            &state,
-                            coordinator,
-                            request.session_id,
-                            contended,
-                        ) {
-                            self.finish_row_wait(state, request.session_id);
-                            return Err(deadlock_detected());
-                        }
-                    }
                     state
                         .waiting
                         .entry(request.session_id)
                         .or_default()
                         .insert(request.key, request.strength);
+                    match state.resolve_wait(request.session_id) {
+                        WaitResolution::Deadlock => {
+                            self.finish_row_wait(state, request.session_id);
+                            return Err(deadlock_detected());
+                        }
+                        WaitResolution::Reordered => {
+                            self.wake.notify_all();
+                            continue;
+                        }
+                        WaitResolution::Waiting => {}
+                    }
+                    if let Err(error) = cross_wait.register(&mut state, contended_claim) {
+                        self.finish_row_wait(state, request.session_id);
+                        return Err(error);
+                    }
                     waited = true;
                     let started = *wait_started.get_or_insert_with(std::time::Instant::now);
                     let slice = request.cancel.lock_wait_slice(started, WAIT_SLICE);
@@ -182,12 +170,23 @@ impl<'a> CrossWaitGuard<'a> {
         }
     }
 
-    pub(super) fn register(&self, state: &mut LockTable, claim: ByteClaim) {
-        if let Some(coordinator) = self.coordinator {
-            coordinator.register_wait(self.session_id, claim);
-            state.advertised_waits.insert(self.session_id, claim);
-            self.registered.set(true);
+    /// Publish a contended claim and follow its owners across processes, including other local sessions waiting on a foreign owner.
+    pub(super) fn register(
+        &self,
+        state: &mut LockTable,
+        claim: Option<ByteClaim>,
+    ) -> Result<(), SQLError> {
+        let (Some(coordinator), Some(claim)) = (self.coordinator, claim) else {
+            return Ok(());
+        };
+        coordinator.register_wait(self.session_id, claim);
+        state.advertised_waits.insert(self.session_id, claim);
+        self.registered.set(true);
+        let local_wait = |session: u64| state.advertised_waits.get(&session).copied();
+        if coordinator.wait_cycle_reaches_session(self.session_id, claim, &local_wait) {
+            return Err(deadlock_detected());
         }
+        Ok(())
     }
 
     pub(super) fn clear(&self, state: &mut LockTable) {
@@ -261,97 +260,6 @@ fn locally_contended_row_claim(
 
 fn byte_claims_conflict(wanted: ByteClaim, held: ByteClaim) -> bool {
     wanted.row == held.row && wanted.offset == held.offset && (wanted.write || held.write)
-}
-
-pub(super) fn deadlock_exists(
-    state: &LockTable,
-    waiter: u64,
-    wanted: RowLockKey,
-    wanted_strength: LockStrength,
-) -> bool {
-    wait_cycle_reaches(
-        state,
-        waiter,
-        holders_of(state, wanted, waiter, wanted_strength),
-    )
-}
-
-pub(super) fn relation_deadlock_exists(
-    state: &LockTable,
-    waiter: u64,
-    table: u64,
-    mode: RelationLockMode,
-) -> bool {
-    wait_cycle_reaches(
-        state,
-        waiter,
-        relation_holders_of(state, table, waiter, mode),
-    )
-}
-
-fn wait_cycle_reaches(state: &LockTable, waiter: u64, mut stack: Vec<u64>) -> bool {
-    let mut seen = HashSet::from([waiter]);
-    while let Some(session) = stack.pop() {
-        if !seen.insert(session) {
-            continue;
-        }
-        if let Some(waiting_for) = state.waiting.get(&session) {
-            for (key, strength) in waiting_for {
-                for holder in holders_of(state, *key, session, *strength) {
-                    if holder == waiter {
-                        return true;
-                    }
-                    stack.push(holder);
-                }
-            }
-        }
-        if let Some(waiting_for) = state.waiting_relations.get(&session) {
-            for (table, mode) in waiting_for {
-                for holder in relation_holders_of(state, *table, session, *mode) {
-                    if holder == waiter {
-                        return true;
-                    }
-                    stack.push(holder);
-                }
-            }
-        }
-    }
-    false
-}
-
-fn relation_holders_of(
-    state: &LockTable,
-    table: u64,
-    except: u64,
-    wanted_mode: RelationLockMode,
-) -> Vec<u64> {
-    state
-        .relations
-        .get(&table)
-        .into_iter()
-        .flatten()
-        .filter(|grant| grant.session_id != except && grant.conflicting_mode(wanted_mode).is_some())
-        .map(|grant| grant.session_id)
-        .collect()
-}
-
-fn holders_of(
-    state: &LockTable,
-    key: RowLockKey,
-    except: u64,
-    wanted_strength: LockStrength,
-) -> Vec<u64> {
-    state
-        .rows
-        .get(&key)
-        .into_iter()
-        .flatten()
-        .filter(|grant| {
-            grant.session_id != except
-                && lock_strengths_conflict(grant.effective_strength(), wanted_strength)
-        })
-        .map(|grant| grant.session_id)
-        .collect()
 }
 
 pub fn lock_unavailable(relation: &str) -> SQLError {

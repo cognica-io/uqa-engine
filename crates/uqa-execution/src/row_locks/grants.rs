@@ -8,7 +8,7 @@
 
 use super::{
     AtomicU64, ByteClaim, CommittedRowChange, HashMap, LockStrength, Ordering, RelationLockGrant,
-    RelationLockMode, RowLockKey,
+    RowLockKey,
 };
 
 #[derive(Clone, Debug)]
@@ -39,7 +39,7 @@ pub(super) struct LockTable {
     pub(super) rows: HashMap<RowLockKey, Vec<LockGrant>>,
     pub(super) waiting: HashMap<u64, HashMap<RowLockKey, LockStrength>>,
     pub(super) relations: HashMap<u64, Vec<RelationLockGrant>>,
-    pub(super) waiting_relations: HashMap<u64, HashMap<u64, RelationLockMode>>,
+    pub(super) waiting_relations: super::RelationWaitQueues,
     /// The sidecar byte each local session is currently blocked on, whether its immediate holder is local or foreign. Publishing local edges lets another process walk mixed local/cross-process deadlock cycles.
     pub(super) advertised_waits: HashMap<u64, ByteClaim>,
     pub(super) changes: Vec<CommittedRowChange>,

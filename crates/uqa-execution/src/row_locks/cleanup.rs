@@ -46,7 +46,7 @@ impl RowLockManager {
             !grants.is_empty()
         });
         state.waiting.remove(&session_id);
-        state.waiting_relations.remove(&session_id);
+        state.waiting_relations.remove_session(session_id);
         state.advertised_waits.remove(&session_id);
         remove_inactive_versions(&mut state);
         drop(state);
@@ -89,7 +89,7 @@ impl RowLockManager {
             !grants.is_empty()
         });
         state.waiting.remove(&session_id);
-        state.waiting_relations.remove(&session_id);
+        state.waiting_relations.remove_session(session_id);
         state.advertised_waits.remove(&session_id);
         remove_inactive_versions(&mut state);
         drop(state);

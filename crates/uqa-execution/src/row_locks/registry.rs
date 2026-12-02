@@ -57,7 +57,7 @@ impl RowLockManager {
                 rows: HashMap::new(),
                 waiting: HashMap::new(),
                 relations: HashMap::new(),
-                waiting_relations: HashMap::new(),
+                waiting_relations: super::RelationWaitQueues::default(),
                 advertised_waits: HashMap::new(),
                 changes: Vec::new(),
                 change_epoch: 0,
@@ -197,7 +197,7 @@ impl RowLockManager {
         self.state
             .lock()
             .waiting_relations
-            .get(&session_id)
+            .for_session(session_id)
             .is_some_and(|relations| relations.contains_key(&key))
     }
 

@@ -10,8 +10,8 @@ use super::cross_process::{
     relation_wait_claim, FileLockCoordinator, RelationClaimWait, RelationIdentityLease,
 };
 use super::{
-    deadlock_detected, relation_deadlock_exists, CrossAttachment, CrossWaitGuard, LockTable,
-    RowLockManager, SQLError, WAIT_SLICE,
+    deadlock_detected, CrossAttachment, CrossWaitGuard, LockTable, RowLockManager, SQLError,
+    WaitResolution, WAIT_SLICE,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -263,7 +263,7 @@ impl RowLockManager {
             let checked = wait_started
                 .map_or_else(|| cancel.check(), |started| cancel.check_lock_wait(started));
             if let Err(error) = checked {
-                state.waiting_relations.remove(&session_id);
+                state.waiting_relations.remove(table, session_id);
                 drop(state);
                 self.wake.notify_all();
                 return Err(error.into());
@@ -272,7 +272,7 @@ impl RowLockManager {
                 match try_grant_relation(&mut state, session_id, table, mode, mark) {
                     RelationGrantAttempt::Conflict => wanted,
                     RelationGrantAttempt::AlreadyHeld => {
-                        state.waiting_relations.remove(&session_id);
+                        state.waiting_relations.remove(table, session_id);
                         return Ok(true);
                     }
                     RelationGrantAttempt::Granted => {
@@ -286,13 +286,13 @@ impl RowLockManager {
                                 Ok(Err(RelationClaimWait::Conflict(_))) => wanted,
                                 Ok(Err(RelationClaimWait::AdmissionBusy)) => {
                                     rollback_relation_grant(&mut state, session_id, table);
-                                    state.waiting_relations.remove(&session_id);
                                     cross_wait.clear(&mut state);
                                     self.wake.wait_for(&mut state, WAIT_SLICE);
                                     continue;
                                 }
                                 Err(error) => {
                                     rollback_relation_grant(&mut state, session_id, table);
+                                    state.waiting_relations.remove(table, session_id);
                                     drop(state);
                                     self.wake.notify_all();
                                     return Err(SQLError::Internal(error));
@@ -306,7 +306,7 @@ impl RowLockManager {
                                 if let Some(identity) = identity.as_mut() {
                                     identity.retain();
                                 }
-                                state.waiting_relations.remove(&session_id);
+                                state.waiting_relations.remove(table, session_id);
                                 return Ok(true);
                             }
                             Some(contended) => {
@@ -317,32 +317,31 @@ impl RowLockManager {
                     }
                 };
             if !wait {
-                state.waiting_relations.remove(&session_id);
+                state.waiting_relations.remove(table, session_id);
                 drop(state);
                 self.wake.notify_all();
                 return Ok(false);
             }
-            if relation_deadlock_exists(&state, session_id, table, mode) {
-                state.waiting_relations.remove(&session_id);
-                drop(state);
-                self.wake.notify_all();
-                return Err(deadlock_detected());
-            }
-            if let (Some(coordinator), Some(contended)) = (coordinator, contended_claim) {
-                cross_wait.register(&mut state, contended);
-                if Self::cross_wait_cycle(&state, coordinator, session_id, contended) {
-                    state.waiting_relations.remove(&session_id);
-                    state.advertised_waits.remove(&session_id);
+            state.register_relation_wait(table, session_id, mode);
+            match state.resolve_wait(session_id) {
+                WaitResolution::Deadlock => {
+                    state.waiting_relations.remove(table, session_id);
                     drop(state);
                     self.wake.notify_all();
                     return Err(deadlock_detected());
                 }
+                WaitResolution::Reordered => {
+                    self.wake.notify_all();
+                    continue;
+                }
+                WaitResolution::Waiting => {}
             }
-            state
-                .waiting_relations
-                .entry(session_id)
-                .or_default()
-                .insert(table, mode);
+            if let Err(error) = cross_wait.register(&mut state, contended_claim) {
+                state.waiting_relations.remove(table, session_id);
+                drop(state);
+                self.wake.notify_all();
+                return Err(error);
+            }
             let started = *wait_started.get_or_insert_with(std::time::Instant::now);
             self.wake
                 .wait_for(&mut state, cancel.lock_wait_slice(started, WAIT_SLICE));
@@ -371,6 +370,21 @@ enum RelationGrantAttempt {
     Granted,
 }
 
+impl LockTable {
+    pub(super) fn register_relation_wait(
+        &mut self,
+        table: u64,
+        session: u64,
+        mode: RelationLockMode,
+    ) {
+        let held = self
+            .relations
+            .get(&table)
+            .and_then(|grants| grants.iter().find(|grant| grant.session_id == session));
+        self.waiting_relations.register(table, session, mode, held);
+    }
+}
+
 fn try_grant_relation(
     state: &mut LockTable,
     session_id: u64,
@@ -385,17 +399,26 @@ fn try_grant_relation(
     {
         return RelationGrantAttempt::Conflict;
     }
-    if let Some(existing) = grants
+    let existing = grants
         .iter_mut()
-        .find(|grant| grant.session_id == session_id)
-    {
-        if existing
+        .find(|grant| grant.session_id == session_id);
+    if existing.as_deref().is_some_and(|grant| {
+        grant
             .acquisitions
             .iter()
             .any(|acquisition| acquisition.mode == mode)
-        {
-            return RelationGrantAttempt::AlreadyHeld;
-        }
+    }) {
+        return RelationGrantAttempt::AlreadyHeld;
+    }
+    if state
+        .waiting_relations
+        .blockers(table, session_id, mode, existing.as_deref())
+        .next()
+        .is_some()
+    {
+        return RelationGrantAttempt::Conflict;
+    }
+    if let Some(existing) = existing {
         existing
             .acquisitions
             .push(MarkedRelationMode { mode, mark });

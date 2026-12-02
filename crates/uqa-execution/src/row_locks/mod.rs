@@ -15,12 +15,14 @@ mod change_resolution;
 mod changes;
 mod cleanup;
 mod cross_process;
+mod deadlock;
 mod grants;
 mod identity;
 mod identity_registry;
 mod physical_changes;
 mod registry;
 mod relation;
+mod relation_queue;
 mod sequence_positions;
 pub mod shared_objects;
 pub mod temporary_roles;
@@ -58,6 +60,7 @@ pub use changes::{
     PendingRowChange, PendingRowChangeKind, RowChangeBaseline, RowChangeObservation,
     RowChangeTarget,
 };
+use deadlock::WaitResolution;
 #[cfg(test)]
 use grants::MarkedStrength;
 pub use grants::{lock_strengths_conflict, LockAcquire, LockRequest, RowLockAcquisition};
@@ -68,13 +71,12 @@ pub use identity_registry::KeyReservationIdentity;
 pub use registry::{shared_backend_manager, shared_provider_manager};
 use relation::RelationLockGrant;
 pub use relation::{RelationLockMode, ScopedRelationLock};
+use relation_queue::RelationWaitQueues;
 pub use sequence_positions::{
     RecordedSequencePosition, SequencePosition, SequencePositionGuard, SequencePositionKey,
 };
-#[cfg(test)]
-use waits::deadlock_exists;
 pub use waits::lock_unavailable;
-use waits::{deadlock_detected, relation_deadlock_exists, CrossWaitGuard};
+use waits::{deadlock_detected, CrossWaitGuard};
 
 /// Cross-process coordination attachment for durable file databases. A sidecar that cannot be opened surfaces its reason on the first lock attempt instead of silently degrading to process-local locking.
 enum CrossAttachment {

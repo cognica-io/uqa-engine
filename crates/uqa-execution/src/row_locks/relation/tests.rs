@@ -8,6 +8,8 @@
 
 use super::*;
 
+mod queue;
+
 #[test]
 fn enclosing_retention_preserves_only_the_requested_mode_across_savepoint_undo() {
     use RelationLockMode::{AccessExclusive, AccessShare, RowExclusive, Share};
@@ -128,19 +130,13 @@ fn failed_conditional_upgrade_preserves_modes_marks_and_does_not_report_a_deadlo
             .acquire_relation(session, table, RowExclusive, 0, &cancel)
             .unwrap();
     }
-    manager
-        .state
-        .lock()
-        .waiting_relations
-        .entry(2)
-        .or_default()
-        .insert(table, Share);
+    manager.state.lock().register_relation_wait(table, 2, Share);
     assert!(!manager
         .try_acquire_relation(1, table, Share, 1, &cancel)
         .unwrap());
     {
         let state = manager.state.lock();
-        assert!(!state.waiting_relations.contains_key(&1));
+        assert!(state.waiting_relations.for_session(1).is_none());
         assert!(state.advertised_waits.is_empty());
         let grant = state.relations[&table]
             .iter()
@@ -316,12 +312,9 @@ fn relation_deadlock_detection_includes_every_held_mode() {
         .acquire_relation(2, second, RowExclusive, 0, &cancel)
         .unwrap();
     let mut state = manager.state.lock();
-    state
-        .waiting_relations
-        .entry(1)
-        .or_default()
-        .insert(second, Share);
-    assert!(relation_deadlock_exists(&state, 2, first, Share));
+    state.register_relation_wait(second, 1, Share);
+    state.register_relation_wait(first, 2, Share);
+    assert_eq!(state.resolve_wait(2), WaitResolution::Deadlock);
 }
 
 #[test]
