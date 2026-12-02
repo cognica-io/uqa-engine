@@ -156,6 +156,7 @@ fn setup_foreign_trigger_privileges(engine: &Engine) {
         "CREATE ROLE foreign_trigger_next_owner",
         "GRANT CREATE ON DATABASE uqa TO foreign_trigger_schema_owner",
         "CREATE SERVER foreign_trigger_acl_memory FOREIGN DATA WRAPPER memory_fdw OPTIONS (kind 'memory')",
+        "GRANT USAGE ON FOREIGN SERVER foreign_trigger_acl_memory TO foreign_trigger_owner",
         "SET ROLE foreign_trigger_schema_owner",
         "CREATE SCHEMA foreign_trigger_acl",
         "GRANT USAGE, CREATE ON SCHEMA foreign_trigger_acl TO foreign_trigger_owner, foreign_trigger_function_owner",

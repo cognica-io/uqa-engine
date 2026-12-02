@@ -43,6 +43,7 @@ fn schema_create_engine() -> Engine {
         "REVOKE CREATE ON DATABASE uqa FROM schema_create_owner",
         "GRANT USAGE ON SCHEMA schema_create_space TO schema_create_worker",
         "CREATE SERVER schema_create_memory FOREIGN DATA WRAPPER memory_fdw OPTIONS (kind 'memory')",
+        "GRANT USAGE ON FOREIGN SERVER schema_create_memory TO schema_create_worker, schema_create_group",
     ] {
         execute(&engine, sql);
     }
