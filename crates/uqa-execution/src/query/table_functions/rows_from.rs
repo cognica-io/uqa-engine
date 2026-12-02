@@ -11,8 +11,10 @@ use std::collections::VecDeque;
 use crate::{
     Batch, ExecError, ExecResult, PhysicalOperator, PhysicalRow, RowSchema, DEFAULT_BATCH_SIZE,
 };
+use uqa_core::memory::{MemoryReservation, ProductionControl, ProductionVec};
 use uqa_core::Value;
 use uqa_sql::ast::ColumnType;
+use uqa_sql::SQLError;
 
 struct RowsFromChild<'a> {
     operator: Box<dyn PhysicalOperator + 'a>,
@@ -30,57 +32,107 @@ pub struct RowsFromOperator<'a> {
     next_ordinality: i64,
     closed: bool,
     exhausted: bool,
+    _memory: Option<MemoryReservation>,
 }
 
 impl<'a> RowsFromOperator<'a> {
     pub fn new(operators: Vec<Box<dyn PhysicalOperator + 'a>>, ordinality: bool) -> Self {
-        debug_assert!(!operators.is_empty());
-        let mut schemas = operators
-            .iter()
-            .map(|operator| operator.row_schema().clone());
-        let mut schema = schemas.next().unwrap_or_default();
-        for child in schemas {
-            schema = RowSchema::join(&schema, &child, std::iter::empty());
-        }
-        if ordinality {
-            let ordinality_schema = RowSchema::with_types(
-                vec!["ordinality".into()],
-                vec![Some(ColumnType::BigInteger)],
-            );
-            schema = RowSchema::join(&schema, &ordinality_schema, std::iter::empty());
-        }
-        Self::with_schema(operators, ordinality, schema)
+        let mut operators = operators.into_iter();
+        Self::from_members(
+            operators.len(),
+            ordinality,
+            None,
+            &ProductionControl::uncontrolled(),
+            |_| Ok(operators.next().expect("one operator per ROWS FROM member")),
+        )
+        .expect("ordinary ROWS FROM construction")
     }
 
-    /// Reopen the same prepared members with their previously assembled physical layout.
-    pub(crate) fn with_schema(
-        operators: Vec<Box<dyn PhysicalOperator + 'a>>,
+    /// Initialize members in SQL order. A cached description shares its existing layout on subsequent outer rows.
+    pub(crate) fn from_members(
+        count: usize,
         ordinality: bool,
-        schema: RowSchema,
-    ) -> Self {
-        debug_assert_eq!(
-            operators
-                .iter()
-                .map(|operator| operator.row_schema().len())
-                .sum::<usize>()
-                + usize::from(ordinality),
-            schema.len()
-        );
-        Self {
-            children: operators
-                .into_iter()
-                .map(|operator| RowsFromChild {
-                    operator,
-                    pending: VecDeque::new(),
-                    exhausted: false,
-                })
-                .collect(),
+        saved_schema: Option<&RowSchema>,
+        control: &ProductionControl<'_>,
+        mut initialize: impl FnMut(usize) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>,
+    ) -> Result<Self, SQLError> {
+        debug_assert!(count != 0);
+        let mut children = ProductionVec::new(*control);
+        children.reserve(count)?;
+        let (children, buffer) = children.finish()?.into_parts();
+        let memory = control.combine(buffer, control.reserve(size_of::<Self>())?);
+        let first = (count != 0).then(|| initialize(0)).transpose()?;
+        let schema = match (saved_schema, &first) {
+            (Some(saved), _) => saved.clone(),
+            (None, Some(first)) => first.row_schema().clone(),
+            (None, None) => RowSchema::empty_with_control(control)?,
+        };
+        let mut group = Self {
+            children,
             schema,
             ordinality,
             next_ordinality: 1,
             closed: false,
             exhausted: false,
+            _memory: memory,
+        };
+        if let Some(first) = first {
+            group.push_member(first);
         }
+        let prepared = (|| {
+            for index in 1..count {
+                control.check()?;
+                group.push_member(initialize(index)?);
+            }
+            if saved_schema.is_none() {
+                for child in group.children.iter().skip(1) {
+                    group.schema = RowSchema::join_with_control(
+                        &group.schema,
+                        child.operator.row_schema(),
+                        [],
+                        control,
+                    )?;
+                }
+                if ordinality {
+                    let ordinal = RowSchema::with_column_metadata_with_control(
+                        None,
+                        [("ordinality", Some(&ColumnType::BigInteger), None)],
+                        control,
+                    )?;
+                    group.schema =
+                        RowSchema::join_with_control(&group.schema, &ordinal, [], control)?;
+                }
+            }
+            debug_assert_eq!(
+                group.schema.len(),
+                group
+                    .children
+                    .iter()
+                    .map(|child| child.operator.row_schema().len())
+                    .sum::<usize>()
+                    + usize::from(ordinality)
+            );
+            control.check()?;
+            Ok::<(), SQLError>(())
+        })();
+        match prepared {
+            Ok(()) => Ok(group),
+            Err(error) => Err(match group.close() {
+                Ok(()) => error,
+                Err(cleanup) => error.with_cleanup(
+                    crate::physical::physical_exec_error(cleanup),
+                    "close ROWS FROM members after construction failure",
+                ),
+            }),
+        }
+    }
+
+    fn push_member(&mut self, operator: Box<dyn PhysicalOperator + 'a>) {
+        self.children.push(RowsFromChild {
+            operator,
+            pending: VecDeque::new(),
+            exhausted: false,
+        });
     }
 
     fn next_child_row(
@@ -119,6 +171,12 @@ impl<'a> RowsFromOperator<'a> {
             );
         }
         result
+    }
+}
+
+impl Drop for RowsFromOperator<'_> {
+    fn drop(&mut self) {
+        let _ = self.close();
     }
 }
 

@@ -137,6 +137,7 @@ pub struct PhysicalRowIteratorScan<'a> {
     rows: crate::SQLRowStream<'a, PhysicalRow>,
     batch_size: std::num::NonZeroUsize,
     exhausted: bool,
+    _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl<'a> RowIteratorScan<'a> {
@@ -243,7 +244,22 @@ impl<'a> PhysicalRowIteratorScan<'a> {
             batch_size: std::num::NonZeroUsize::new(DEFAULT_BATCH_SIZE)
                 .expect("default scan batch is nonempty"),
             exhausted: false,
+            _memory: None,
         }
+    }
+
+    pub(crate) fn from_stream_with_control(
+        schema: RowSchema,
+        mut rows: crate::SQLRowStream<'a, PhysicalRow>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Box<Self>, uqa_sql::SQLError> {
+        let memory = control
+            .reserve(size_of::<Self>())
+            .map_err(|error| rows.fail(error.into()))?;
+        Ok(Box::new(Self {
+            _memory: memory,
+            ..Self::from_stream(schema, rows)
+        }))
     }
 
     /// Limit retained producer values when individual rows may exceed the consumer's work allowance.

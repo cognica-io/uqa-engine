@@ -91,36 +91,39 @@ pub fn qualify_source_operator_with_columns<'a>(
     aliases: &[String],
     rebind_lock_origins: bool,
 ) -> Box<dyn crate::PhysicalOperator + 'a> {
-    let mapping = source_columns
-        .iter()
-        .enumerate()
-        .filter_map(|(index, source)| {
-            let source_base = operator.row_schema().public_name(index).unwrap_or(source);
-            let column = aliases.get(index).map_or(source_base, String::as_str);
-            if !source_column_requested(column, qualifier, prune) {
-                return None;
-            }
-            let identity = if qualifier.is_empty() {
-                crate::ColumnIdentity::unqualified(column)
-            } else {
-                crate::ColumnIdentity::qualified(qualifier, column)
-            };
-            Some((column.to_string(), identity, index))
-        })
-        .collect();
-    let mut selection = crate::ColumnSelection::with_identities(operator, mapping)
-        .rebinding_score_sources(qualifier);
-    if selection.row_schema().is_empty()
-        && !qualifier.is_empty()
-        && !selection.row_schema().has_qualifier(qualifier)
-    {
-        selection = selection.with_relation_qualifier(qualifier);
-    }
-    if rebind_lock_origins {
-        Box::new(selection.rebinding_lock_origins(qualifier))
-    } else {
-        Box::new(selection.discarding_lock_origins())
-    }
+    qualify_source_with_control(
+        operator,
+        Some(source_columns),
+        qualifier,
+        prune,
+        aliases,
+        rebind_lock_origins,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .expect("ordinary source qualification")
+}
+
+pub(crate) fn qualify_source_with_control<'a>(
+    operator: Box<dyn crate::PhysicalOperator + 'a>,
+    source_columns: Option<&[String]>,
+    qualifier: &str,
+    prune: Option<&ColumnPrune>,
+    aliases: &[String],
+    rebind_lock_origins: bool,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
+    let wanted = prune
+        .filter(|_| !qualifier.is_empty())
+        .and_then(|prune| prune.get(qualifier));
+    ColumnSelection::with_source_projection_with_control(
+        operator,
+        source_columns,
+        qualifier,
+        aliases,
+        wanted,
+        rebind_lock_origins,
+        control,
+    )
 }
 
 pub use uqa_sql::semantics::join_alias_columns;

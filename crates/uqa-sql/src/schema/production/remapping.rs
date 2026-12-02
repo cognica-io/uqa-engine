@@ -229,6 +229,32 @@ impl RowSchema {
         columns: impl IntoIterator<Item = (&'a str, usize)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::logical_output(input, qualifier, columns, None, control)
+    }
+
+    /// Apply a FROM item’s public names and score qualifier, including a source with no visible columns.
+    pub fn with_qualified_source_with_control<'a>(
+        input: &Self,
+        qualifier: &str,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let public = (!qualifier.is_empty()).then_some(qualifier);
+        let schema = Self::logical_output(input, public, columns, Some(qualifier), control)?;
+        if schema.is_empty() && public.is_some() && !schema.has_qualifier(qualifier) {
+            Self::with_relation_qualifier_with_control(&schema, qualifier, control)
+        } else {
+            Ok(schema)
+        }
+    }
+
+    fn logical_output<'a>(
+        input: &Self,
+        qualifier: Option<&str>,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        score_qualifier: Option<&str>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut layout = Layout::new(input, control)?;
         for (name, logical) in columns {
             layout.push(
@@ -240,7 +266,7 @@ impl RowSchema {
                 input.index.cold.wildcard_hidden.contains(&logical),
             )?;
         }
-        layout.finish(input.physical_width(), &[], true, None, control)
+        layout.finish(input.physical_width(), &[], true, score_qualifier, control)
     }
 }
 

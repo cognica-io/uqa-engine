@@ -16,6 +16,12 @@ enum OutputPositions {
     Logical,
 }
 
+#[derive(Clone, Copy)]
+enum ProjectionColumns<'a> {
+    Scan,
+    Source(Option<&'a [String]>),
+}
+
 impl<'a> ColumnSelection<'a> {
     pub(crate) fn dropping_internal_with_control(
         child: Box<dyn PhysicalOperator + 'a>,
@@ -133,22 +139,78 @@ impl<'a> ColumnSelection<'a> {
         rebind_locks: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        Self::project_columns(
+            child,
+            ProjectionColumns::Scan,
+            qualifier,
+            aliases,
+            wanted,
+            rebind_locks,
+            control,
+        )
+    }
+
+    pub(crate) fn with_source_projection_with_control(
+        child: Box<dyn PhysicalOperator + 'a>,
+        source_columns: Option<&[String]>,
+        qualifier: &str,
+        aliases: &[String],
+        wanted: Option<&uqa_sql::plan::source_projection::SourceProjection>,
+        rebind_locks: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        Self::project_columns(
+            child,
+            ProjectionColumns::Source(source_columns),
+            qualifier,
+            aliases,
+            wanted,
+            rebind_locks,
+            control,
+        )
+    }
+
+    fn project_columns(
+        child: Box<dyn PhysicalOperator + 'a>,
+        columns: ProjectionColumns<'_>,
+        qualifier: &str,
+        aliases: &[String],
+        wanted: Option<&uqa_sql::plan::source_projection::SourceProjection>,
+        rebind_locks: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         crate::physical::construction::OperatorBuild::build(child, |owner| {
             let mut selected = ProductionVec::new(*control);
-            for (position, identity) in owner.row_schema().identities().iter().enumerate() {
-                let name = aliases
-                    .get(position)
-                    .map_or(identity.column(), String::as_str);
+            let declared = match columns {
+                ProjectionColumns::Source(Some(names)) => names,
+                _ => owner.row_schema().columns(),
+            };
+            for (position, fallback) in declared.iter().enumerate() {
+                control.check()?;
+                let name = aliases.get(position).map_or_else(
+                    || owner.row_schema().public_name(position).unwrap_or(fallback),
+                    String::as_str,
+                );
                 if wanted.is_none_or(|wanted| wanted.contains(name)) {
                     selected.push_copy((name, position))?;
                 }
             }
-            let schema = crate::RowSchema::with_scan_projection_with_control(
-                owner.row_schema(),
-                qualifier,
-                selected.iter().copied(),
-                control,
-            )?;
+            let schema = match columns {
+                ProjectionColumns::Scan => crate::RowSchema::with_scan_projection_with_control(
+                    owner.row_schema(),
+                    qualifier,
+                    selected.iter().copied(),
+                    control,
+                ),
+                ProjectionColumns::Source(_) => {
+                    crate::RowSchema::with_qualified_source_with_control(
+                        owner.row_schema(),
+                        qualifier,
+                        selected.iter().copied(),
+                        control,
+                    )
+                }
+            }?;
             let mut ordering = ProductionVec::new(*control);
             for order in owner.output_ordering() {
                 let Some(position) = selected
@@ -176,7 +238,8 @@ impl<'a> ColumnSelection<'a> {
                     schema,
                     ordering,
                     rebind_lock_qualifier,
-                    discard_lock_origins: false,
+                    discard_lock_origins: matches!(columns, ProjectionColumns::Source(_))
+                        && !rebind_locks,
                     compact_slots: None,
                     _memory: memory,
                 })

@@ -21,6 +21,69 @@ const LATERAL: &str =
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn rows_from_output_names_belong_to_the_last_schema_reader(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("rows-from.db"));
+    let sql = format!("SELECT * FROM {ZIPPED}");
+    let UnifiedPlan::Query(mut query) =
+        UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = &mut query.root else {
+        panic!("query block")
+    };
+    let source = block.from.as_mut().unwrap();
+    let uqa_sql::plan::SourcePlan::FunctionGroup { column_aliases, .. } = source else {
+        panic!("ROWS FROM")
+    };
+    column_aliases[0] = "x".repeat(4 << 20);
+    let context = engine.source_execution_context();
+    let mut scope = crate::capabilities::query_scope::new_for_statement(&engine, None).unwrap();
+    let retention = engine.query_retention_control().unwrap();
+    let memory = retention.memory();
+    let baseline = memory.used();
+    let mut build = || build_join_operator_with_ctes(&context, source, &[], &mut scope, None, None);
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut result = None;
+    let allocations = allocation_counter::measure(|| result = Some(build()));
+    let error = result.unwrap().err();
+    assert_eq!(
+        error.as_ref().and_then(uqa_sql::SQLError::sqlstate),
+        Some("53200"),
+        "{provider:?}: {allocations:?}"
+    );
+    assert!(
+        allocations.bytes_total < 256 << 10,
+        "{provider:?}: {allocations:?}"
+    );
+    assert_eq!(memory.used(), baseline + occupied.bytes());
+    drop(occupied);
+    for token in [
+        retention.cancellation(),
+        engine.query_runtime_view().cancellation,
+    ] {
+        token.cancel();
+        assert_eq!(build().err().unwrap().sqlstate(), Some("57014"));
+        assert_eq!(memory.used(), baseline);
+        token.reset();
+    }
+    let mut operator = build().unwrap();
+    let schema = operator.row_schema().clone();
+    assert_eq!(schema.public_name(0).unwrap().len(), 4 << 20);
+    assert_eq!(schema.qualified_slot("f", "n"), Some(1));
+    operator.close().unwrap();
+    drop(operator);
+    assert!(memory.used() >= baseline + (4 << 20));
+    drop(schema);
+    assert_eq!(memory.used(), baseline);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn function_sources_admit_arguments_before_capture(
     #[case] provider: Provider,
     #[values(FUNCTION, ORDINALITY, ZIPPED, LATERAL)] from: &str,
