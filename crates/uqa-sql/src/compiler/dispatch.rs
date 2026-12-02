@@ -84,7 +84,7 @@ impl<'sql> ParsedStatement<'sql> {
                     super::foreign_servers::retain_alter_version(self.sql, server)?;
                 }
                 Statement::SecurityLabel(label) => {
-                    super::security_labels::retain_label(self.sql, label)?
+                    super::security_labels::retain_label(self.sql, label)?;
                 }
                 _ => {}
             }

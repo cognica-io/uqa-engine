@@ -47,7 +47,7 @@ impl continuation::CatalogEntries for SecurityLabels {
     async fn read_entry(
         input: &mut Fields<'_>,
         result: &mut Self,
-        _: &mut Self::Scratch,
+        (): &mut Self::Scratch,
     ) -> Result<(), SQLError> {
         let object = ObjectAddress {
             class_id: u32::from_le_bytes(input.binary.array().await?),

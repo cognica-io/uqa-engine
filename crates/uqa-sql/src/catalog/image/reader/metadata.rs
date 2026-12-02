@@ -139,9 +139,7 @@ impl<'a> CatalogImageReader<'a> {
                 self.tail = Tail::FunctionBinding(Binding::new(binding));
             }
             Entries::SecurityLabels(entries) => {
-                let Some((key, label)) = entries.next() else {
-                    return false;
-                };
+                let (key, label) = entries.next()?;
                 self.fields.scalar(key.object.class_id.to_le_bytes());
                 self.fields.scalar(key.object.object_id.to_le_bytes());
                 self.fields.scalar(key.object.sub_id.to_le_bytes());
