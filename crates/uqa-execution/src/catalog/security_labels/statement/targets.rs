@@ -23,7 +23,14 @@ use uqa_sql::{
         AlterRoutineKind, RelationPersistence, RoutineTarget as WrittenRoutine,
         SecurityLabelTarget as Target,
     },
-    catalog::{dependencies::*, temporary_namespace::is_temporary_schema_name},
+    catalog::{
+        dependencies::{
+            DATABASE_CLASS, EVENT_TRIGGER_CLASS, LANGUAGE_CLASS, LARGE_OBJECT_CLASS,
+            NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS, ROLE_CLASS,
+            SUBSCRIPTION_CLASS, TABLESPACE_CLASS, TYPE_CLASS,
+        },
+        temporary_namespace::is_temporary_schema_name,
+    },
     routines::{
         declaration::resolve_routine_identity_types,
         lifecycle::{routine_name_display, routine_signature_display},
@@ -108,15 +115,15 @@ pub(super) fn relation(
         .ok_or_else(missing)?;
     let local = text(&row, "relname").ok_or_else(missing)?;
     let relkind = text(&row, "relkind");
-    let fits = match (kind, relkind) {
+    let fits = matches!(
+        (kind, relkind),
         ("column", _)
-        | ("table", Some("r" | "p"))
-        | ("view", Some("v"))
-        | ("materialized view", Some("m"))
-        | ("foreign table", Some("f"))
-        | ("sequence", Some("S")) => true,
-        _ => false,
-    };
+            | ("table", Some("r" | "p"))
+            | ("view", Some("v"))
+            | ("materialized view", Some("m"))
+            | ("foreign table", Some("f"))
+            | ("sequence", Some("S"))
+    );
     if !fits {
         return Err(wrong_relation(local, kind));
     }
@@ -211,23 +218,7 @@ pub(super) fn object(
                 .ok_or_else(|| missing("42704", "language", name))?;
             LabelObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
         }
-        Target::Schema(name) => {
-            let security = context
-                .catalog
-                .schema_security_for_privilege(name)
-                .ok_or_else(|| missing("3F000", "schema", name))?;
-            let mut object = LabelObject::new(
-                NAMESPACE_CLASS,
-                i64::from(security.namespace_oid(name)),
-                "schema",
-                name,
-                security.role_owner.oid,
-            )?;
-            if is_temporary_schema_name(name) {
-                object.persistence = RelationPersistence::Temporary
-            }
-            Ok(object)
-        }
+        Target::Schema(name) => schema(&context.catalog, name),
         Target::Database(name) => {
             if name != uqa_sql::catalog::DATABASE_NAME {
                 return Err(missing("3D000", "database", name));
@@ -289,29 +280,7 @@ pub(super) fn object(
             "subowner",
             name,
         ),
-        Target::LargeObject(name) => {
-            let oid = name.parse::<u32>().map_err(|_| {
-                error(
-                    "22003",
-                    format!("value \"{name}\" is out of range for type oid"),
-                )
-            })?;
-            let row = object_rows(
-                &context.catalog,
-                "pg_catalog.pg_largeobject_metadata",
-                &["oid", "lomowner"],
-            )?
-            .into_iter()
-            .find(|row| integer(row, "oid") == Some(i64::from(oid)))
-            .ok_or_else(|| error("42704", format!("large object {oid} does not exist")))?;
-            LabelObject::new(
-                LARGE_OBJECT_CLASS,
-                i64::from(oid),
-                "large object",
-                name,
-                property(&row, "lomowner")?,
-            )
-        }
+        Target::LargeObject(name) => large_object(&context.catalog, name),
         _ => Err(error(
             "42809",
             "security labels are not supported for this type of object",
@@ -321,6 +290,48 @@ pub(super) fn object(
 
 fn missing(state: &str, kind: &str, name: &str) -> SQLError {
     error(state, format!("{kind} \"{name}\" does not exist"))
+}
+
+fn schema(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject, SQLError> {
+    let security = context
+        .schema_security_for_privilege(name)
+        .ok_or_else(|| missing("3F000", "schema", name))?;
+    let mut object = LabelObject::new(
+        NAMESPACE_CLASS,
+        security.namespace_oid(name),
+        "schema",
+        name,
+        security.role_owner.oid,
+    )?;
+    if is_temporary_schema_name(name) {
+        object.persistence = RelationPersistence::Temporary;
+    }
+    Ok(object)
+}
+
+fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject, SQLError> {
+    let oid = name.parse::<u32>().map_err(|_| {
+        error(
+            "22003",
+            format!("value \"{name}\" is out of range for type oid"),
+        )
+    })?;
+    let oid = i64::from(oid);
+    let row = object_rows(
+        context,
+        "pg_catalog.pg_largeobject_metadata",
+        &["oid", "lomowner"],
+    )?
+    .into_iter()
+    .find(|row| integer(row, "oid") == Some(oid))
+    .ok_or_else(|| error("42704", format!("large object {oid} does not exist")))?;
+    LabelObject::new(
+        LARGE_OBJECT_CLASS,
+        oid,
+        "large object",
+        name,
+        property(&row, "lomowner")?,
+    )
 }
 
 fn named(
@@ -424,7 +435,7 @@ fn routine(
         object.owner = bound_routine_owner(&routine.def)?.oid;
         object.incarnation = routine.def.object_id;
         if is_temporary_schema_name(&identity.relation.schema) {
-            object.persistence = RelationPersistence::Temporary
+            object.persistence = RelationPersistence::Temporary;
         }
     }
     Ok(object)

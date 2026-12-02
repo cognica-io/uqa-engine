@@ -160,6 +160,10 @@ fn project_catalog_rows(
         | VirtualRelation::PgAuthMembers
         | VirtualRelation::PgDefaultAcl
         | VirtualRelation::PgInitPrivs
+        | VirtualRelation::PgSecLabel
+        | VirtualRelation::PgShSecLabel
+        | VirtualRelation::PgDepend
+        | VirtualRelation::PgShdepend
         | VirtualRelation::PgRoles
         | VirtualRelation::PgUser
         | VirtualRelation::PgShadow
@@ -174,17 +178,8 @@ fn project_catalog_rows(
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgDescription => crate::catalog::comments::rows(catalog),
-        VirtualRelation::PgSecLabel | VirtualRelation::PgShSecLabel => {
-            security_labels::storage_rows(catalog, relation == VirtualRelation::PgShSecLabel)
-        }
         VirtualRelation::PgSecLabels => {
             security_labels::view_rows(context, catalog, resolution, session)?
-        }
-        VirtualRelation::PgDepend => {
-            dependencies::retained_dependencies(context, catalog, resolution)?.depend_rows()
-        }
-        VirtualRelation::PgShdepend => {
-            dependencies::retained_dependencies(context, catalog, resolution)?.shared_depend_rows()
         }
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),
@@ -271,6 +266,14 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
         VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,
         VirtualRelation::PgInitPrivs => pg_catalog::init_privs::rows(catalog)?,
+        VirtualRelation::PgSecLabel => security_labels::storage_rows(catalog, false),
+        VirtualRelation::PgShSecLabel => security_labels::storage_rows(catalog, true),
+        VirtualRelation::PgDepend => {
+            dependencies::retained_dependencies(context, catalog, resolution)?.depend_rows()
+        }
+        VirtualRelation::PgShdepend => {
+            dependencies::retained_dependencies(context, catalog, resolution)?.shared_depend_rows()
+        }
         VirtualRelation::PgRoles => build_pg_roles(catalog)?,
         VirtualRelation::PgUser => build_pg_user(catalog)?,
         VirtualRelation::PgShadow => pg_catalog::build_pg_shadow(catalog)?,

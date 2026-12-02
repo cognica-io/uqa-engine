@@ -21,7 +21,7 @@ pub type LabelProvider = Arc<dyn Fn(SecurityLabelCheck<'_>) -> Result<(), SQLErr
 pub struct SecurityLabelProviders(Vec<(String, LabelProvider)>);
 
 impl SecurityLabelProviders {
-    /// Explicit selection uses the first registration for the name, as in PostgreSQL.
+    /// Explicit selection uses the first registration for the name, as in `PostgreSQL`.
     pub fn register(&mut self, name: String, callback: LabelProvider) -> Result<(), SQLError> {
         if name.is_empty() || name.contains('\0') {
             return Err(invalid("invalid security label provider name".into()));

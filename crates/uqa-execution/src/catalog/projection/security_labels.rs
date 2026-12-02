@@ -17,7 +17,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::Value;
 use uqa_sql::{
     catalog::{
-        dependencies::*,
+        dependencies::{
+            ObjectAddress, DATABASE_CLASS, EVENT_TRIGGER_CLASS, LANGUAGE_CLASS, LARGE_OBJECT_CLASS,
+            NAMESPACE_CLASS, PROCEDURE_CLASS, PUBLICATION_CLASS, RELATION_CLASS, ROLE_CLASS,
+            SUBSCRIPTION_CLASS, TABLESPACE_CLASS, TYPE_CLASS,
+        },
         security_labels::{SecurityLabel, SecurityLabelKey},
         VirtualRelation,
     },
@@ -199,34 +203,7 @@ impl LabelViewObjects {
                 Some(LabelDescription::new(Some(kind), Some(namespace), name))
             }
             PROCEDURE_CLASS => {
-                let Some(parts) = super::regtypes::routine_name_parts(context, oid)? else {
-                    return Ok(None);
-                };
-                let name = parts
-                    .iter()
-                    .map(|name| quote_ident(name))
-                    .collect::<Vec<_>>()
-                    .join(".");
-                let Value::Str(arguments) =
-                    super::routine_definitions::pg_get_function_arguments_value(
-                        context,
-                        &[int_value(oid)],
-                    )?
-                else {
-                    return Ok(None);
-                };
-                let kind = match text(object, "prokind") {
-                    Some("f") => Some("function"),
-                    Some("p") => Some("procedure"),
-                    Some("a") => Some("aggregate"),
-                    Some("w") => Some("window"),
-                    _ => None,
-                };
-                Some(LabelDescription::new(
-                    kind,
-                    integer(object, "pronamespace"),
-                    format!("{name}({arguments})"),
-                ))
+                return routine_description(context, oid, object);
             }
             NAMESPACE_CLASS => text(object, "nspname")
                 .map(|name| LabelDescription::new(Some("schema"), Some(oid), quote_ident(name))),
@@ -245,6 +222,38 @@ impl LabelViewObjects {
             _ => None,
         })
     }
+}
+
+fn routine_description(
+    context: &CatalogContext<'_>,
+    oid: i64,
+    object: &ResultRow,
+) -> Result<Option<LabelDescription>, SQLError> {
+    let Some(parts) = super::regtypes::routine_name_parts(context, oid)? else {
+        return Ok(None);
+    };
+    let name = parts
+        .iter()
+        .map(|name| quote_ident(name))
+        .collect::<Vec<_>>()
+        .join(".");
+    let Value::Str(arguments) =
+        super::routine_definitions::pg_get_function_arguments_value(context, &[int_value(oid)])?
+    else {
+        return Ok(None);
+    };
+    let kind = match text(object, "prokind") {
+        Some("f") => Some("function"),
+        Some("p") => Some("procedure"),
+        Some("a") => Some("aggregate"),
+        Some("w") => Some("window"),
+        _ => None,
+    };
+    Ok(Some(LabelDescription::new(
+        kind,
+        integer(object, "pronamespace"),
+        format!("{name}({arguments})"),
+    )))
 }
 
 struct LabelDescription {
