@@ -100,11 +100,25 @@ pub fn order_projection(
 }
 
 pub fn identity_order_columns(columns: &[String]) -> Vec<OutputColumnMapping> {
-    columns
-        .iter()
-        .enumerate()
-        .map(|(position, column)| (column.clone(), ScalarExpr::Position(position)))
-        .collect()
+    identity_order_columns_with_control(
+        columns,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .expect("ordinary ordering columns")
+    .into_uncontrolled()
+    .expect("ordinary ordering columns")
+}
+
+pub(crate) fn identity_order_columns_with_control(
+    columns: &[String],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<OutputColumnMapping>>, SQLError> {
+    let mut output = uqa_core::memory::ProductionVec::new(*control);
+    for (position, column) in columns.iter().enumerate() {
+        let (label, memory) = control.copy_text(column)?.into_parts();
+        output.push_produced(control.finish((label, ScalarExpr::Position(position)), memory)?)?;
+    }
+    Ok(output.finish()?)
 }
 
 pub fn output_selection_positions(

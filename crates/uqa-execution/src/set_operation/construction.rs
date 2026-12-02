@@ -11,11 +11,13 @@ use super::{
     ExternalSetOperation, RowCursor,
 };
 use crate::physical::construction::OperatorBuild;
+use crate::relational::SortTerm;
 use crate::{
     ExecError, ExecResult, ExternalSort, PhysicalOperator, RowSchema, ScalarExpr,
-    SharedExpressionEvaluator, SortKey,
+    SharedExpressionEvaluator,
 };
 use std::sync::Arc;
+use uqa_core::memory::ProductionControl;
 use uqa_sql::ast::{ColumnType, SetOpKind};
 
 impl<'a> AlignSchema<'a> {
@@ -91,18 +93,14 @@ impl<'a> ExternalSetOperation<'a> {
         work_mem_bytes: usize,
         evaluator: SharedExpressionEvaluator<'a>,
     ) -> ExecResult<Self> {
-        let (left, right, output_types) = OperatorBuild::pair(left, right, |left, right| {
-            set_operation_types(left.row_schema(), right.row_schema())
-                .map_err(crate::physical::physical_exec_error)
-        })?;
-        Self::new_with_types_and_evaluator(
+        Self::new_with_sort_control(
             left,
             right,
-            kind,
-            all,
-            output_types,
+            (kind, all),
+            None,
             work_mem_bytes,
             evaluator,
+            &ProductionControl::uncontrolled(),
         )
     }
 
@@ -149,43 +147,69 @@ impl<'a> ExternalSetOperation<'a> {
         work_mem_bytes: usize,
         evaluator: SharedExpressionEvaluator<'a>,
     ) -> ExecResult<Self> {
-        let output = left.schema().to_vec();
-        let (left, right, ()) = OperatorBuild::pair(left, right, |left, right| {
-            left.attach(|input| {
-                AlignSchema::new(input, output.clone(), &output_types)
-                    .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
-                    .map_err(crate::physical::physical_exec_error)
+        Self::new_with_sort_control(
+            left,
+            right,
+            (kind, all),
+            Some(output_types),
+            work_mem_bytes,
+            evaluator,
+            &ProductionControl::uncontrolled(),
+        )
+    }
+
+    pub(crate) fn new_with_sort_control(
+        left: Box<dyn PhysicalOperator + 'a>,
+        right: Box<dyn PhysicalOperator + 'a>,
+        operation: (SetOpKind, bool),
+        output_types: Option<Vec<Option<ColumnType>>>,
+        work_mem_bytes: usize,
+        evaluator: SharedExpressionEvaluator<'a>,
+        control: &ProductionControl<'_>,
+    ) -> ExecResult<Self> {
+        let (kind, all) = operation;
+        let (left, right, (output, output_types)) =
+            OperatorBuild::pair(left, right, |left, right| {
+                let output_types = match output_types {
+                    Some(types) => types,
+                    None => set_operation_types(left.row_schema(), right.row_schema())
+                        .map_err(crate::physical::physical_exec_error)?,
+                };
+                let output = left.schema().to_vec();
+                left.attach(|input| {
+                    AlignSchema::new(input, output.clone(), &output_types)
+                        .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
+                        .map_err(crate::physical::physical_exec_error)
+                })?;
+                right.attach(|input| {
+                    AlignSchema::new(input, output.clone(), &output_types)
+                        .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
+                        .map_err(crate::physical::physical_exec_error)
+                })?;
+                if !matches!((kind, all), (SetOpKind::Union, true)) {
+                    // Each input owns its sort and half of the merge's work memory.
+                    let per_input = (work_mem_bytes / 2).max(1);
+                    for input in [left, right] {
+                        input.attach(|child| {
+                            let keys = (0..output.len()).map(|position| SortTerm {
+                                expr: ScalarExpr::Position(position),
+                                descending: false,
+                                nulls_first: Some(true),
+                            });
+                            Ok(ExternalSort::new_with_control(
+                                child,
+                                keys,
+                                Arc::clone(&evaluator),
+                                None,
+                                per_input,
+                                crate::relational::SortComparisonDomain::Grouping,
+                                control,
+                            )?)
+                        })?;
+                    }
+                }
+                Ok((output, output_types))
             })?;
-            right.attach(|input| {
-                AlignSchema::new(input, output.clone(), &output_types)
-                    .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
-                    .map_err(crate::physical::physical_exec_error)
-            })
-        })?;
-        let (left, right) = if matches!((kind, all), (SetOpKind::Union, true)) {
-            (left, right)
-        } else {
-            let keys = (0..output.len())
-                .map(|position| SortKey {
-                    expr: ScalarExpr::Position(position),
-                    descending: false,
-                    nulls_first: Some(true),
-                })
-                .collect::<Vec<_>>();
-            // Both merge inputs are live concurrently. Split the configured
-            // budget so their encoded in-memory runs cannot each claim it.
-            let per_input = (work_mem_bytes / 2).max(1);
-            (
-                Box::new(
-                    ExternalSort::new(left, keys.clone(), evaluator.clone(), None, per_input)
-                        .with_equality_keys(),
-                ) as Box<dyn PhysicalOperator + 'a>,
-                Box::new(
-                    ExternalSort::new(right, keys, Arc::clone(&evaluator), None, per_input)
-                        .with_equality_keys(),
-                ) as Box<dyn PhysicalOperator + 'a>,
-            )
-        };
         Ok(Self {
             left: RowCursor::new(left),
             right: RowCursor::new(right),

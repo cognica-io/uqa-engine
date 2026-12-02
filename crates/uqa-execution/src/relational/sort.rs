@@ -11,6 +11,9 @@ use super::{
     SharedExpressionEvaluator, Value,
 };
 
+mod keys;
+pub(crate) use keys::{PreparedSortKeys, SortKeyRef, SortKeyTypes, SortTerm};
+
 #[derive(Debug, Clone)]
 pub struct SortKey {
     pub expr: ScalarExpr,

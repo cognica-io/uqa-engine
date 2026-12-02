@@ -1,0 +1,83 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::*;
+use std::sync::Arc;
+use uqa_execution::{query::relational::limit::attach_order_limit, RowSchema, TableScan};
+use uqa_sql::{plan::RelationalPlan, ScalarExpr};
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn native_ordered_slice_rejects_oversized_keys_before_copying(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("ordering-memory.db"));
+    let scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
+    let context = engine.relational_context();
+    let evaluator = context.evaluator(&[], &scope).unwrap();
+    let resources = engine.query_retention_control().unwrap();
+    let memory = resources.memory();
+    let UnifiedPlan::Query(mut query) = UnifiedPlan::lower(
+        uqa_sql::compile("SELECT 1 ORDER BY 1 FETCH FIRST 2 ROWS WITH TIES")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = &mut query.root else {
+        panic!("query block")
+    };
+    let bytes = 4 << 20;
+    block.order_by[0].expr = ScalarExpr::Literal(Value::Str("s".repeat(bytes)));
+    let schema = RowSchema::new(vec!["v".into()]);
+    let attach = || {
+        attach_order_limit(
+            Box::new(TableScan::from_physical_rows(schema.clone(), Vec::new())),
+            block,
+            &[],
+            context,
+            &[],
+            &scope,
+            context.runtime,
+            Arc::clone(&evaluator),
+            None,
+        )
+    };
+    let before = memory.used();
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut rejected = None;
+    let allocated = allocation_counter::measure(|| rejected = Some(attach()));
+    let error = rejected
+        .unwrap()
+        .err()
+        .expect("ORDER BY keys exceeded the available planning memory");
+    assert_eq!(error.sqlstate(), Some("53200"), "{provider:?}: {error}");
+    assert!(
+        allocated.bytes_total < 256 << 10,
+        "{provider:?}: {allocated:?}"
+    );
+    assert_eq!(memory.used(), before + occupied.bytes());
+    drop(occupied);
+    let operator = attach().unwrap();
+    assert!(memory.used() >= before + bytes, "{provider:?}");
+    drop(operator);
+    assert_eq!(memory.used(), before);
+    drop((evaluator, scope));
+    let result = engine
+        .sql(
+            "SELECT v FROM (VALUES (2), (1)) AS t(v) ORDER BY v FETCH FIRST ROW WITH TIES",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(result.value_at(0, 0), Some(&Value::Int(1)));
+    assert_eq!(result.rows.len(), 1);
+    drop(result);
+    engine.close().unwrap();
+    drop(engine);
+    assert_eq!(memory.used(), 0);
+}

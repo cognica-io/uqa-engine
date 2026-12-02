@@ -16,7 +16,7 @@ use crate::query::{
     binding::{analyze_query_plan_schema, bind_query_plan_schema},
     block::execute_query_block_output,
     cte::{finish_statement_ctes, install_statement_ctes, strategy::schedule_plan_ctes},
-    ordering::identity_order_columns,
+    ordering::identity_order_columns_with_control,
     output::{QueryOutput, QueryRows},
     projection::{physical_exec_error, physical_work_mem_bytes},
     relational::{
@@ -282,7 +282,7 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
             )
             .map_err(physical_exec_error)?,
         );
-        let (input, (resolved_offset, resolved_limit)) =
+        let (input, (resolved_offset, resolved_limit, arena_resources)) =
             crate::physical::construction::OperatorBuild::run(operation, |_| {
                 let arena_resources = context.source.ctes.production_resources()?;
                 let scoped_ctes = ctes
@@ -303,15 +303,17 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
                         "LIMIT",
                         &scoped_ctes,
                     )?,
+                    arena_resources,
                 ))
             })?;
         operation = input;
         if resolved_offset != 0 || resolved_limit.is_some() {
-            operation = Box::new(crate::Limit::new(
+            operation = crate::Limit::new_with_control(
                 operation,
                 resolved_offset,
                 resolved_limit,
-            ));
+                &arena_resources.control(),
+            )?;
         }
         return collect_query_operator(
             context,
@@ -414,29 +416,29 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
     let columns = lhs.columns.clone();
     let left: Box<dyn crate::PhysicalOperator + '_> = lhs.into_public_operator();
     let right: Box<dyn crate::PhysicalOperator + '_> = rhs.into_public_operator();
-    let (left, right, (work_mem, evaluator)) =
+    let (left, right, (work_mem, evaluator, resources)) =
         crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
             Ok((
                 physical_work_mem_bytes(context.source.relational.runtime)?,
                 context.source.relational.evaluator(params, ctes)?,
+                context.source.ctes.production_resources()?,
             ))
         })?;
     let operation: Box<dyn crate::PhysicalOperator + '_> = Box::new(
-        crate::ExternalSetOperation::new_with_types_and_evaluator(
+        crate::ExternalSetOperation::new_with_sort_control(
             left,
             right,
-            *kind,
-            *all,
-            set_schema.column_types().to_vec(),
+            (*kind, *all),
+            Some(set_schema.column_types().to_vec()),
             work_mem,
             evaluator,
+            &resources.control(),
         )
         .map_err(physical_exec_error)?,
     );
     if !order_by.is_empty() || limit.is_some() || offset.is_some() {
         let operation =
             crate::physical::construction::OperatorBuild::build(operation, |operation| {
-                let resources = context.source.ctes.production_resources()?;
                 let synthetic = plan.set_ordering_with_control(&resources.control())?;
                 let ordering_scope =
                     ctes.enter_scalar_subqueries_with_control(subqueries, &resources.control())?;
@@ -444,7 +446,7 @@ fn execute_set_operation<S: Clone + Send + Sync + 'static>(
                     .source
                     .relational
                     .evaluator(params, &ordering_scope)?;
-                let output = identity_order_columns(&columns);
+                let output = identity_order_columns_with_control(&columns, &resources.control())?;
                 operation.attach(|input| {
                     attach_order_limit(
                         input,

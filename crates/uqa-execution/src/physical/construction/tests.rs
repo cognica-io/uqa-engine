@@ -5,6 +5,7 @@
 //
 
 use super::*;
+mod ordering;
 use crate::{PhysicalRow, PhysicalRowIteratorScan, RowSchema, SQLRowSource, SQLRowStream};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},

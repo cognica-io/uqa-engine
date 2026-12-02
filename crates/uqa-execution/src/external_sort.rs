@@ -17,18 +17,18 @@
 use std::cmp::Ordering;
 use std::path::PathBuf;
 
+use uqa_core::memory::{MemoryReservation, ProductionControl};
 use uqa_core::Value;
-use uqa_sql::expr::enums::{EnumComparisonState, EnumLabelCatalog};
+use uqa_sql::expr::enums::EnumComparisonState;
 
 use crate::batch::{Batch, PhysicalRow, RowSchema};
-use crate::physical::{
-    order_expression_position, ExecError, ExecResult, PhysicalOperator, PhysicalOrder,
-};
-use crate::relational::{SharedExpressionEvaluator, SortKey};
+use crate::physical::{ExecError, ExecResult, PhysicalOperator, PhysicalOrder};
+use crate::relational::{PreparedSortKeys, SharedExpressionEvaluator, SortKey, SortTerm};
 use crate::relational::{SortComparison, SortComparisonDomain};
 use crate::spill::{EncodedBatchSizer, SpillBatchWriter, SpillBuffer, SpillDrain, SpillFileArena};
 
 mod comparison;
+mod construction;
 mod runs;
 use runs::RunList;
 mod top_k;
@@ -37,20 +37,18 @@ use comparison::compare_records;
 /// Maximum number of input runs opened by one merge operation.
 pub const EXTERNAL_SORT_MERGE_FAN_IN: usize = 16;
 
+#[cfg(test)]
 fn run_schema(source_width: usize, key_count: usize) -> RowSchema {
-    RowSchema::with_internal_relation_types(
-        uqa_sql::ast::InternalRelationId::allocate(),
-        vec![None; source_width + key_count + 1],
-    )
+    construction::run_schema(source_width, key_count, &ProductionControl::uncontrolled()).unwrap()
 }
 
 /// Physical external sort with stable SQL ordering and optional global top-K.
 pub struct ExternalSort<'a> {
     child: Box<dyn PhysicalOperator + 'a>,
-    keys: crate::scalar::PreparedExpressions<Vec<SortKey>>,
+    keys: PreparedSortKeys,
     evaluator: SharedExpressionEvaluator<'a>,
     comparison_states: Vec<EnumComparisonState>,
-    key_types: Vec<Option<uqa_sql::ColumnType>>,
+    key_types: crate::relational::SortKeyTypes,
     comparison_domain: SortComparisonDomain,
     physical_key_slots: Vec<usize>,
     cancellation: Option<uqa_core::CancellationToken>,
@@ -64,73 +62,107 @@ pub struct ExternalSort<'a> {
     output: Option<SpillDrain>,
     initial_run_count: usize,
     merge_pass_count: usize,
+    _memory: Option<MemoryReservation>,
 }
 
 impl<'a> ExternalSort<'a> {
     /// Sort keys are bound against the child's declared row types, as projections and filters bind their expressions, so a key that nests a catalog function resolves it by its argument types rather than by the runtime values.
     pub fn new(
         child: Box<dyn PhysicalOperator + 'a>,
-        mut keys: Vec<SortKey>,
+        keys: Vec<SortKey>,
         evaluator: SharedExpressionEvaluator<'a>,
         keep: Option<usize>,
         work_mem_bytes: usize,
     ) -> Self {
-        for key in &mut keys {
-            let expression =
-                std::mem::replace(&mut key.expr, uqa_sql::ir::ScalarExpr::Literal(Value::Null));
-            key.expr = evaluator.bind_type_introspection(expression, child.row_schema());
-        }
-        let (schema, input_slots) = child.row_schema().canonical_projection();
-        let run_schema = run_schema(input_slots.len(), keys.len());
-        let ordering = keys
-            .iter()
-            .map(|key| {
-                order_expression_position(&schema, &key.expr).map(|position| PhysicalOrder {
-                    position,
-                    descending: key.descending,
-                    nulls_first: Some(key.nulls_first.unwrap_or(key.descending)),
-                    nullable: true,
-                })
-            })
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_default();
+        let keys = PreparedSortKeys::bind_owned(keys, child.row_schema(), evaluator.as_ref());
+        let layout = construction::SortLayout::new(
+            child.row_schema(),
+            &keys,
+            evaluator.as_ref(),
+            SortComparisonDomain::SqlOrdering,
+            &ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary external sort layout");
+        Self::from_layout(
+            child,
+            keys,
+            evaluator,
+            keep,
+            work_mem_bytes,
+            layout,
+            &ProductionControl::uncontrolled(),
+        )
+    }
+
+    pub(crate) fn new_with_control<E: std::borrow::Borrow<crate::ScalarExpr>>(
+        child: Box<dyn PhysicalOperator + 'a>,
+        keys: impl IntoIterator<Item = SortTerm<E>>,
+        evaluator: SharedExpressionEvaluator<'a>,
+        keep: Option<usize>,
+        work_mem_bytes: usize,
+        domain: SortComparisonDomain,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<Self>, uqa_sql::SQLError> {
+        let (child, (keys, layout)) =
+            crate::physical::construction::OperatorBuild::run(child, |input| {
+                let keys = PreparedSortKeys::bind_with_control(
+                    keys,
+                    input.row_schema(),
+                    evaluator.as_ref(),
+                    control,
+                )?;
+                let mut layout = construction::SortLayout::new(
+                    input.row_schema(),
+                    &keys,
+                    evaluator.as_ref(),
+                    domain,
+                    control,
+                )?;
+                layout.memory =
+                    control.combine(layout.memory.take(), control.reserve(size_of::<Self>())?);
+                Ok((keys, layout))
+            })?;
+        Ok(Box::new(Self::from_layout(
+            child,
+            keys,
+            evaluator,
+            keep,
+            work_mem_bytes,
+            layout,
+            control,
+        )))
+    }
+
+    fn from_layout(
+        child: Box<dyn PhysicalOperator + 'a>,
+        keys: PreparedSortKeys,
+        evaluator: SharedExpressionEvaluator<'a>,
+        keep: Option<usize>,
+        work_mem_bytes: usize,
+        layout: construction::SortLayout,
+        control: &ProductionControl<'_>,
+    ) -> Self {
         Self {
             child,
-            comparison_states: if evaluator
-                .enum_labels()
-                .is_some_and(EnumLabelCatalog::has_enum_types)
-            {
-                (0..keys.len())
-                    .map(|_| EnumComparisonState::default())
-                    .collect()
-            } else {
-                Vec::new()
-            },
-            keys: crate::scalar::PreparedExpressions::sort_keys(keys),
+            comparison_states: layout.comparison_states,
+            _memory: layout.memory,
+            keys,
             evaluator,
-            comparison_domain: SortComparisonDomain::SqlOrdering,
+            comparison_domain: layout.domain,
             physical_key_slots: Vec::new(),
             cancellation: None,
-            key_types: Vec::new(),
+            key_types: crate::relational::SortKeyTypes::new(control),
             keep,
             work_mem_bytes,
             spill_directory: None,
-            schema,
-            input_slots,
-            run_schema,
-            ordering,
+            schema: layout.schema,
+            input_slots: layout.input_slots,
+            run_schema: layout.run_schema,
+            ordering: layout.ordering,
             output: None,
             initial_run_count: 0,
             merge_pass_count: 0,
         }
-    }
-
-    /// Internal set grouping requires equality classes, without exposing this identity order as SQL ORDER BY.
-    pub(crate) fn with_equality_keys(mut self) -> Self {
-        self.comparison_domain = SortComparisonDomain::Grouping;
-        self.comparison_states = Vec::new();
-        self.ordering.clear();
-        self
     }
 
     /// Place sort runs in a caller-selected temporary-data directory.
@@ -307,14 +339,12 @@ impl<'a> ExternalSort<'a> {
         if let Some(cancellation) = &self.cancellation {
             cancellation.check().map_err(uqa_sql::SQLError::Cancelled)?;
         }
-        self.key_types = if self.comparison_domain == SortComparisonDomain::Physical {
-            Vec::new()
+        if self.comparison_domain == SortComparisonDomain::Physical {
+            self.key_types.clear();
         } else {
-            self.keys
-                .iter()
-                .map(|key| self.evaluator.expression_type(&key.expr, &self.schema))
-                .collect::<Result<_, _>>()?
-        };
+            self.key_types
+                .resolve(&self.keys, &self.schema, self.evaluator.as_ref())?;
+        }
         for state in &mut self.comparison_states {
             *state = EnumComparisonState::default();
         }
@@ -616,6 +646,16 @@ mod tests {
     }
 
     fn sort(rows: Vec<ResultRow>, budget: usize, keep: Option<usize>) -> ExternalSort<'static> {
+        sort_by(rows, budget, keep, false, None)
+    }
+
+    fn sort_by(
+        rows: Vec<ResultRow>,
+        budget: usize,
+        keep: Option<usize>,
+        descending: bool,
+        nulls_first: Option<bool>,
+    ) -> ExternalSort<'static> {
         ExternalSort::new(
             Box::new(TableScan::from_rows(
                 vec!["key".into(), "input".into()],
@@ -623,8 +663,8 @@ mod tests {
             )),
             vec![SortKey {
                 expr: ScalarExpr::Column("key".into()),
-                descending: false,
-                nulls_first: None,
+                descending,
+                nulls_first,
             }],
             Arc::new(Columns),
             keep,

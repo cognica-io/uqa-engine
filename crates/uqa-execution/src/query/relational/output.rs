@@ -8,9 +8,12 @@
 
 use super::{
     filter::attach_relational_filter,
-    limit::resolved_sort_keys,
+    limit::resolved_order_keys,
     operators::build_relational_operator,
-    ordering::{distinct_output_target_position, identity_order_columns, prior_distinct_key_index},
+    ordering::{
+        distinct_output_target_position, identity_order_columns,
+        identity_order_columns_with_control, prior_distinct_key_index,
+    },
     row_count::{resolve_fetch_limit_with_ties, resolve_limit_offset_with_ctes},
     RelationalContext, RelationalResjunk,
 };
@@ -316,27 +319,42 @@ pub(crate) fn prepare_query_block_output_operator<'a, S: Clone + 'static>(
             if original.with_ties {
                 let limit =
                     resolve_fetch_limit_with_ties(original.limit.as_ref(), context, params, ctes)?;
-                let output = identity_order_columns(columns);
-                let mut ordering = original.clone();
-                for (index, column) in &resjunk.order_by {
-                    ordering.order_by[*index].expr = ScalarExpr::InternalColumn(*column);
+                let resources = context.expressions.production_resources()?;
+                let control = resources.control();
+                let output = identity_order_columns_with_control(columns, &control)?;
+                let mut positions = uqa_core::memory::ProductionMap::new(control);
+                let mut hidden = uqa_core::memory::ProductionVec::new(control);
+                for &(index, column) in &resjunk.order_by {
+                    positions.insert_copy(index, hidden.len())?;
+                    hidden.push_produced(control.finish(
+                        ScalarExpr::InternalColumn(column),
+                        control.empty_reservation(),
+                    )?)?;
                 }
                 let evaluator = context.evaluator(params, ctes)?;
-                let keys = resolved_sort_keys(
-                    &ordering,
+                let keys = resolved_order_keys(
+                    original.order_by.iter().enumerate().map(|(index, term)| {
+                        let mut key = crate::relational::SortKeyRef::from(term);
+                        if let Some(position) = positions.get(&index) {
+                            key.expr = &hidden[*position];
+                        }
+                        key
+                    }),
                     &output,
                     Some(operator.row_schema()),
                     evaluator.as_ref(),
+                    &control,
                 )?;
-                operator.wrap(|input| {
-                    Box::new(Limit::with_ties(
+                operator.attach(|input| {
+                    Ok(Limit::with_ties_and_control(
                         input,
                         offset.unwrap_or(0),
                         limit,
-                        keys,
+                        &keys,
                         evaluator,
-                    ))
-                });
+                        &control,
+                    )?)
+                })?;
             } else {
                 let limit = resolve_limit_offset_with_ctes(
                     original.limit.as_ref(),
@@ -345,7 +363,15 @@ pub(crate) fn prepare_query_block_output_operator<'a, S: Clone + 'static>(
                     "LIMIT",
                     ctes,
                 )?;
-                operator.wrap(|input| Box::new(Limit::new(input, offset.unwrap_or(0), limit)));
+                let resources = context.expressions.production_resources()?;
+                operator.attach(|input| {
+                    Ok(Limit::new_with_control(
+                        input,
+                        offset.unwrap_or(0),
+                        limit,
+                        &resources.control(),
+                    )?)
+                })?;
             }
         }
         let resjunk_columns = resjunk.columns();

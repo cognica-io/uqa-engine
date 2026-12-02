@@ -20,6 +20,7 @@ mod inference;
 mod insert_source;
 mod insert_values;
 mod namespaces;
+mod ordering;
 mod privileges;
 mod relation_locks;
 mod retrieval;

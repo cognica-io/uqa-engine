@@ -1,0 +1,68 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::{providers::compare_full_and_incremental_restores, Engine, Value};
+use crate::tests::providers::Provider;
+
+const QUERIES: [&str; 3] = [
+    "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
+    "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
+    "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
+];
+
+fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
+    QUERIES
+        .iter()
+        .map(|sql| {
+            let direct = db.sql(sql, &[]).unwrap();
+            let statement = db.prepare_statement(sql, &[]).unwrap();
+            let prepared = db.execute_prepared_statement(&statement, &[]).unwrap();
+            assert_eq!(prepared.rows, direct.rows, "{sql}");
+            db.finalize_prepared_statement(&statement);
+            let explain = db
+                .sql(
+                    &format!("EXPLAIN (ANALYZE, MEMORY, FORMAT JSON) {sql}"),
+                    &[],
+                )
+                .unwrap();
+            let Some(Value::Json(output) | Value::Str(output)) = explain.value_at(0, 0) else {
+                panic!("missing JSON plan for {sql}")
+            };
+            let document: serde_json::Value = serde_json::from_str(output).unwrap();
+            let planning = &document[0]["Planning"];
+            assert!(
+                planning["Memory Allocated"].as_u64().unwrap()
+                    >= planning["Memory Used"].as_u64().unwrap()
+            );
+            (0..direct.rows.len())
+                .map(|row| match direct.value_at(row, 0) {
+                    Some(Value::Int(value)) => *value,
+                    other => panic!("unexpected ordered value {other:?} for {sql}"),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE ordering_input(id integer PRIMARY KEY, score integer); INSERT INTO ordering_input VALUES (1,3),(2,2),(3,2),(4,1),(5,NULL)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("DELETE FROM ordering_input WHERE id=1; UPDATE ordering_input SET score=4 WHERE id=4; INSERT INTO ordering_input VALUES(6,4)", &[]).unwrap();
+        },
+        ordered_rows,
+    );
+    assert_eq!(initial, [vec![3, 2, 2], vec![3, 2], vec![2, 3]]);
+    assert_eq!(changed, [vec![4, 4], vec![4, 2], vec![6, 2]]);
+}
