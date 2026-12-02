@@ -958,7 +958,7 @@ fn a_new_row_rewritten_in_its_inserting_transaction_has_no_old_generation() {
     assert!(normalized.is_empty(), "unexpected changes: {normalized:?}");
 }
 
-#[cfg(any(unix, windows))]
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 #[test]
 fn durable_change_journal_retains_history_beyond_the_old_ring_capacity() {
     let directory = tempfile::tempdir().unwrap();

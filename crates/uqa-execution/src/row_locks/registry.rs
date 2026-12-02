@@ -78,19 +78,17 @@ impl RowLockManager {
         path: &std::path::Path,
         key: Option<uqa_storage::StorageEncryptionKey>,
     ) -> Self {
-        #[cfg(any(unix, windows))]
-        {
-            let cross = match FileLockCoordinator::open_with_key(path, key) {
-                Ok(coordinator) => CrossAttachment::Active(Arc::new(coordinator)),
-                Err(reason) => CrossAttachment::Unavailable(reason),
-            };
-            Self::with_cross_attachment(Some(cross))
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        let coordinator = Some(FileLockCoordinator::open_with_key(path, key));
+        #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
+        let coordinator: Option<Result<FileLockCoordinator, String>> = {
             let _ = (path, key);
-            Self::with_cross_attachment(None)
-        }
+            None
+        };
+        Self::with_cross_attachment(coordinator.map(|opened| match opened {
+            Ok(coordinator) => CrossAttachment::Active(Arc::new(coordinator)),
+            Err(reason) => CrossAttachment::Unavailable(reason),
+        }))
     }
 
     pub fn allocate_session(&self) -> u64 {

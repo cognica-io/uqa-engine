@@ -287,8 +287,6 @@ pub(super) use fallback::JournalReadLease;
 
 #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
 mod fallback {
-    use std::path::Path;
-
     #[derive(Debug)]
     pub(in crate::row_locks) struct JournalReadLease;
 
@@ -297,8 +295,8 @@ mod fallback {
     };
     use super::{ByteClaim, ClaimIdentity, RelationClaimWait, RelationLockMode};
 
-    /// Sandboxed targets without native processes retain process-local lock semantics instead of rejecting every persistent mutation.
-    pub(in crate::row_locks) struct FileLockCoordinator {}
+    /// Targets without native processes use the database's shared process-local lock manager.
+    pub(in crate::row_locks) enum FileLockCoordinator {}
 
     pub(in crate::row_locks) struct RelationIdentityLease<'a>(std::marker::PhantomData<&'a ()>);
     impl RelationIdentityLease<'_> {
@@ -384,13 +382,6 @@ mod fallback {
             _pid: i32,
         ) -> Result<Vec<i32>, String> {
             Ok(Vec::new())
-        }
-
-        pub(in crate::row_locks) fn open_with_key(
-            _database_path: &Path,
-            _key: Option<uqa_storage::StorageEncryptionKey>,
-        ) -> Result<Self, String> {
-            Ok(Self {})
         }
 
         pub(in crate::row_locks) fn pin_row<'a>(
