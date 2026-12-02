@@ -169,7 +169,7 @@ fn row_claim_peer() {
                     });
                     match blocked {
                         Some(claim) => {
-                            respond(format!("conflict {} {}", claim.offset, claim.write))
+                            respond(format!("conflict {} {}", claim.offset, claim.write));
                         }
                         None => respond("granted"),
                     }
