@@ -154,8 +154,8 @@ pub(in crate::compiler) fn compile_usage_grant<K>(
     stmt: &pg_query::protobuf::GrantStmt,
     kind: K,
     object_name: impl FnMut(&pg_query::protobuf::Node) -> Result<String>,
-) -> Result<crate::ast::GrantUsageStmt<K>> {
-    use crate::ast::{GrantUsageStmt, TypePrivilege, TypeRevokeBehavior};
+) -> Result<crate::ast::GrantTypeStmt<K>> {
+    use crate::ast::{GrantTypeStmt, TypePrivilege, TypeRevokeBehavior};
     use pg_query::protobuf::{DropBehavior, GrantTargetType};
     if stmt.targtype() != GrantTargetType::AclTargetObject {
         return Err(SQLError::Internal(
@@ -193,7 +193,7 @@ pub(in crate::compiler) fn compile_usage_grant<K>(
         .as_ref()
         .map(|role| compile_role_specification(role, "GRANTED BY"))
         .transpose()?;
-    Ok(GrantUsageStmt {
+    Ok(GrantTypeStmt {
         kind,
         is_grant: stmt.is_grant,
         grant_option: stmt.grant_option,

@@ -23,10 +23,9 @@ pub enum TypeRevokeBehavior {
     Cascade,
 }
 
-/// `GRANT | REVOKE [GRANT OPTION FOR] privileges ON TYPE | DOMAIN names TO | FROM grantees [WITH GRANT OPTION] [GRANTED BY role] [CASCADE | RESTRICT]`. An empty privilege list is `ALL [PRIVILEGES]`.
+/// GRANT or REVOKE on a type, domain, foreign server or foreign data wrapper. The original struct name is part of the diagnostic for malformed stored type grants.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename = "GrantTypeStmt")] // The shared USAGE payload retains its original stored record name.
-pub struct GrantUsageStmt<K> {
+pub struct GrantTypeStmt<K = TypeObjectKind> {
     pub kind: K,
     pub is_grant: bool,
     pub grant_option: bool,
@@ -39,12 +38,10 @@ pub struct GrantUsageStmt<K> {
     pub revoke_behavior: TypeRevokeBehavior,
 }
 
-pub type GrantTypeStmt = GrantUsageStmt<TypeObjectKind>;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ForeignUsageTarget {
     Server,
     DataWrapper,
 }
 
-pub type GrantForeignUsageStmt = GrantUsageStmt<ForeignUsageTarget>;
+pub type GrantForeignUsageStmt = GrantTypeStmt<ForeignUsageTarget>;

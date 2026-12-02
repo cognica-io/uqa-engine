@@ -102,7 +102,7 @@ pub struct UsageGrantRoles<'a> {
 impl UsagePrivilegeObject<'_> {
     pub fn change<K>(
         &self,
-        statement: &crate::ast::GrantUsageStmt<K>,
+        statement: &crate::ast::GrantTypeStmt<K>,
         usage: bool,
         subjects: &UsageGrantRoles<'_>,
     ) -> Result<(Vec<ObjectAclEntry>, Option<crate::SQLNotice>), SQLError> {
