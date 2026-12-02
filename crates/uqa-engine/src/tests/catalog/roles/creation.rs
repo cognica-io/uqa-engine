@@ -130,7 +130,16 @@ const TARGETS: &[Target] = &[
 ];
 
 fn setup(engine: &Engine) -> SharedCatalogLock<'static> {
-    sql(engine, "CREATE ROLE dependent; GRANT CREATE ON DATABASE uqa TO PUBLIC; GRANT CREATE ON SCHEMA public TO PUBLIC; GRANT INSERT ON t TO PUBLIC; CREATE SERVER remote FOREIGN DATA WRAPPER memory_fdw");
+    // The creation privileges must survive role rename and leave the role droppable after rollback.
+    sql(
+        engine,
+        "CREATE ROLE dependent;
+         GRANT CREATE ON DATABASE uqa TO PUBLIC;
+         GRANT CREATE ON SCHEMA public TO PUBLIC;
+         GRANT INSERT ON t TO PUBLIC;
+         CREATE SERVER remote FOREIGN DATA WRAPPER memory_fdw;
+         GRANT USAGE ON FOREIGN SERVER remote TO PUBLIC",
+    );
     SharedCatalogLock::Object {
         class_id: ROLE_CATALOG_CLASS_ID,
         oid: u32::try_from(engine.durable.roles.read()["dependent"].oid).unwrap(),
