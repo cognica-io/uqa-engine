@@ -35,15 +35,7 @@ impl RowLockManager {
         self.acquire_row(request, None, None)
     }
 
-    /// Only a blocking conflict needs the heavyweight queue for the addressed version.
-    pub fn acquire_stored_row(
-        &self,
-        request: &LockRequest<'_>,
-        mut version: impl FnMut() -> Result<Option<super::TupleLockTag>, SQLError>,
-    ) -> Result<LockAcquire, SQLError> {
-        self.acquire_row(request, Some(&mut version), None)
-    }
-
+    /// Resolve a stored version's heavyweight tuple tag only after a blocking conflict.
     pub(super) fn acquire_row(
         &self,
         request: &LockRequest<'_>,

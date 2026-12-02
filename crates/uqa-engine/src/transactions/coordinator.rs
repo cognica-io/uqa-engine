@@ -379,7 +379,9 @@ impl Engine {
                             .assign_transaction_id_with_parent(self.session_id, parent)?,
                     );
                 }
-                parent = xid.as_ref().and_then(|lock| lock.assigned_xid());
+                parent = xid
+                    .as_ref()
+                    .and_then(crate::row_locks::TransactionLock::assigned_xid);
             }
         }
         let xid =
