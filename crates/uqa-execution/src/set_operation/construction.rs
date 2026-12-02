@@ -7,67 +7,75 @@
 //! Set-operation input validation and physical construction.
 
 use super::{
-    set_operation_types, AlignSchema, ColumnEvaluator, DirectionalAppendPosition,
-    ExternalSetOperation, RowCursor,
+    AlignSchema, ColumnEvaluator, DirectionalAppendPosition, ExternalSetOperation, RowCursor,
 };
 use crate::physical::construction::OperatorBuild;
 use crate::relational::SortTerm;
 use crate::{
-    ExecError, ExecResult, ExternalSort, PhysicalOperator, RowSchema, ScalarExpr,
-    SharedExpressionEvaluator,
+    ExecResult, ExternalSort, PhysicalOperator, RowSchema, ScalarExpr, SharedExpressionEvaluator,
 };
 use std::sync::Arc;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_sql::ast::{ColumnType, SetOpKind};
+use uqa_sql::SQLError;
 
-impl<'a> AlignSchema<'a> {
-    pub(super) fn new(
-        child: Box<dyn PhysicalOperator + 'a>,
-        output: Vec<String>,
-        output_types: &[Option<ColumnType>],
-    ) -> ExecResult<Self> {
-        let (child, (schema, coercions)) = OperatorBuild::run(child, |child| {
-            let source = child.schema().to_vec();
-            if source.len() != output.len() {
-                return Err(crate::physical::physical_exec_error(ExecError::Other(
-                    format!(
-                        "set-operation inputs have different widths: {} and {}",
-                        output.len(),
-                        source.len()
-                    ),
-                )));
-            }
-            if output.len() != output_types.len() {
-                return Err(crate::physical::physical_exec_error(ExecError::Other(
-                    format!(
-                        "set-operation output type width {} does not match input width {}",
-                        output_types.len(),
-                        output.len()
-                    ),
-                )));
-            }
-            let coercions = child
-                .row_schema()
-                .column_types()
-                .iter()
-                .zip(output_types)
-                .map(|(source, target)| {
-                    target
-                        .as_ref()
-                        .filter(|target| source.as_ref() != Some(*target))
-                        .cloned()
-                })
-                .collect();
-            let schema = RowSchema::with_types(output, output_types.to_vec());
-            Ok((schema, coercions))
-        })?;
-        Ok(Self {
-            input_pending: crate::physical::demand::PendingRows::default(),
-            child,
-            schema,
-            coercions,
-        })
+fn output_schema(
+    left: &RowSchema,
+    right: &RowSchema,
+    specified: Option<&[Option<ColumnType>]>,
+    control: &ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
+    control.check()?;
+    if let Some(types) = specified {
+        if types.len() != left.len() {
+            return Err(SQLError::Internal(format!(
+                "set-operation output type width {} does not match input width {}",
+                types.len(),
+                left.len()
+            )));
+        }
     }
+    if left.len() != right.len() {
+        return Err(SQLError::Internal(format!(
+            "set-operation inputs have different widths: {} and {}",
+            left.len(),
+            right.len()
+        )));
+    }
+    let inferred;
+    let types = if let Some(types) = specified {
+        types
+    } else {
+        let mut types = ProductionVec::new(*control);
+        for (left, right) in left.column_types().iter().zip(right.column_types()) {
+            types.reserve(1)?;
+            let ty = match (left, right) {
+                (None, None) => None,
+                (Some(ty), None) | (None, Some(ty)) => Some(ty.clone_with_control(control)?),
+                (Some(left), Some(right)) => {
+                    Some(uqa_sql::common_type_with_control(left, right, control)?)
+                }
+            };
+            let (ty, memory) = match ty {
+                Some(ty) => {
+                    let (value, memory) = ty.into_parts();
+                    (Some(value), memory)
+                }
+                None => (None, control.empty_reservation()),
+            };
+            types.push_produced(control.finish(ty, memory)?)?;
+        }
+        inferred = types.finish()?;
+        &inferred
+    };
+    RowSchema::with_column_metadata_with_control(
+        None,
+        left.columns()
+            .iter()
+            .zip(types)
+            .map(|(name, ty)| (name.as_str(), ty.as_ref(), None)),
+        control,
+    )
 }
 
 impl<'a> ExternalSetOperation<'a> {
@@ -78,11 +86,14 @@ impl<'a> ExternalSetOperation<'a> {
         all: bool,
         work_mem_bytes: usize,
     ) -> ExecResult<Self> {
-        let (left, right, output_types) = OperatorBuild::pair(left, right, |left, right| {
-            set_operation_types(left.row_schema(), right.row_schema())
-                .map_err(crate::physical::physical_exec_error)
-        })?;
-        Self::new_with_types(left, right, kind, all, output_types, work_mem_bytes)
+        Self::new_with_evaluator(
+            left,
+            right,
+            kind,
+            all,
+            work_mem_bytes,
+            Arc::new(ColumnEvaluator),
+        )
     }
 
     pub fn new_with_evaluator(
@@ -168,55 +179,59 @@ impl<'a> ExternalSetOperation<'a> {
         control: &ProductionControl<'_>,
     ) -> ExecResult<Self> {
         let (kind, all) = operation;
-        let (left, right, (output, output_types)) =
-            OperatorBuild::pair(left, right, |left, right| {
-                let output_types = match output_types {
-                    Some(types) => types,
-                    None => set_operation_types(left.row_schema(), right.row_schema())
-                        .map_err(crate::physical::physical_exec_error)?,
-                };
-                let output = left.schema().to_vec();
-                left.attach(|input| {
-                    AlignSchema::new(input, output.clone(), &output_types)
-                        .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
-                        .map_err(crate::physical::physical_exec_error)
-                })?;
-                right.attach(|input| {
-                    AlignSchema::new(input, output.clone(), &output_types)
-                        .map(|input| Box::new(input) as Box<dyn PhysicalOperator + 'a>)
-                        .map_err(crate::physical::physical_exec_error)
-                })?;
+        let (left, right, (schema, memory)) = OperatorBuild::pair(left, right, |left, right| {
+            let schema = output_schema(
+                left.row_schema(),
+                right.row_schema(),
+                output_types.as_deref(),
+                control,
+            )?;
+            let memory = control.reserve(size_of::<Self>() + 2 * size_of::<AlignSchema<'_>>())?;
+            for input in [left, right] {
+                let needs_coercion = input
+                    .row_schema()
+                    .column_types()
+                    .iter()
+                    .zip(schema.column_types())
+                    .any(|(source, target)| target.is_some() && source != target);
+                input.wrap(|child| {
+                    Box::new(AlignSchema {
+                        input_pending: crate::physical::demand::PendingRows::default(),
+                        child,
+                        schema: schema.clone(),
+                        needs_coercion,
+                    })
+                });
                 if !matches!((kind, all), (SetOpKind::Union, true)) {
                     // Each input owns its sort and half of the merge's work memory.
                     let per_input = (work_mem_bytes / 2).max(1);
-                    for input in [left, right] {
-                        input.attach(|child| {
-                            let keys = (0..output.len()).map(|position| SortTerm {
-                                expr: ScalarExpr::Position(position),
-                                descending: false,
-                                nulls_first: Some(true),
-                            });
-                            Ok(ExternalSort::new_with_control(
-                                child,
-                                keys,
-                                Arc::clone(&evaluator),
-                                None,
-                                per_input,
-                                crate::relational::SortComparisonDomain::Grouping,
-                                control,
-                            )?)
-                        })?;
-                    }
+                    input.attach(|child| {
+                        let keys = (0..schema.len()).map(|position| SortTerm {
+                            expr: ScalarExpr::Position(position),
+                            descending: false,
+                            nulls_first: Some(true),
+                        });
+                        Ok(ExternalSort::new_with_control(
+                            child,
+                            keys,
+                            Arc::clone(&evaluator),
+                            None,
+                            per_input,
+                            crate::relational::SortComparisonDomain::Grouping,
+                            control,
+                        )?)
+                    })?;
                 }
-                Ok((output, output_types))
-            })?;
+            }
+            Ok((schema, memory))
+        })?;
         Ok(Self {
             left: RowCursor::new(left),
             right: RowCursor::new(right),
             evaluator,
             kind,
             all,
-            schema: RowSchema::with_types(output, output_types),
+            schema,
             left_group: None,
             right_group: None,
             pending_row: None,
@@ -225,6 +240,7 @@ impl<'a> ExternalSetOperation<'a> {
             union_all_left_done: false,
             incremental_union_all: false,
             directional_position: DirectionalAppendPosition::BeforeFirst,
+            _construction_memory: memory,
         })
     }
 }

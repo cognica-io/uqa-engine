@@ -129,10 +129,10 @@ pub(crate) use common::effective_overload_argument_type_ref_with_params;
 pub(crate) use common::same_declaration_with_work;
 pub use common::{
     common_context_expression_type, common_type, common_type_in, common_type_in_with_control,
-    effective_overload_argument_type, effective_overload_argument_type_with_params,
-    function_call_argument_signature, function_call_argument_signature_with_control,
-    select_common_input_type, values_column_types, CommonTypeContext,
-    FunctionCallArgumentSignature,
+    common_type_with_control, effective_overload_argument_type,
+    effective_overload_argument_type_with_params, function_call_argument_signature,
+    function_call_argument_signature_with_control, select_common_input_type, values_column_types,
+    CommonTypeContext, FunctionCallArgumentSignature,
 };
 pub(crate) use equality::foreign_key_operand_type_with_work;
 pub use equality::{

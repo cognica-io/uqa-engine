@@ -44,8 +44,12 @@ impl Drop for Source {
 }
 
 fn input(width: usize, label: &'static str) -> (Input<'static>, Arc<Counts>) {
-    let counts = Arc::new(Counts::default());
     let schema = RowSchema::new((0..width).map(|n| format!("n{n}")).collect());
+    input_with_schema(schema, label)
+}
+
+fn input_with_schema(schema: RowSchema, label: &'static str) -> (Input<'static>, Arc<Counts>) {
+    let counts = Arc::new(Counts::default());
     let input = Box::new(PhysicalRowIteratorScan::from_stream(
         schema,
         SQLRowStream::from_source(Source {

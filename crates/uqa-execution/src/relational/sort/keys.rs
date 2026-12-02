@@ -34,6 +34,7 @@ impl SortKeyTypes {
         schema: &RowSchema,
         evaluator: &dyn ExpressionEvaluator,
     ) -> Result<(), SQLError> {
+        self.clear();
         let control = self.resources.control();
         let mut types = ProductionVec::new(control);
         for key in keys {
@@ -138,5 +139,40 @@ impl PreparedSortKeys {
             )?)?;
         }
         Self::produced_sort_keys(bound.finish()?, control)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::relational::DefaultExpressionEvaluator;
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    #[test]
+    fn reopening_reuses_the_budget_for_the_previous_key_types() {
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let schema = RowSchema::with_types(vec!["n".into()], vec![Some(ColumnType::Text)]);
+        let evaluator = DefaultExpressionEvaluator::shared(Vec::new());
+        let keys = [SortKey {
+            expr: ScalarExpr::Position(0),
+            descending: false,
+            nulls_first: None,
+        }];
+        let large = MemoryBudget::new(1 << 20);
+        let resolve = |types: &mut SortKeyTypes| {
+            types.resolve(&keys, &schema, evaluator.as_ref()).unwrap();
+            assert_eq!(types.as_slice(), [Some(ColumnType::Text)]);
+        };
+        let mut first = SortKeyTypes::new(&ProductionControl::new(&large, &original, &invoking));
+        resolve(&mut first);
+        drop(first);
+        assert_eq!(large.used(), 0);
+        let exact = MemoryBudget::new(large.peak());
+        let mut state = SortKeyTypes::new(&ProductionControl::new(&exact, &original, &invoking));
+        resolve(&mut state);
+        resolve(&mut state);
+        drop(state);
+        assert_eq!(exact.used(), 0);
     }
 }

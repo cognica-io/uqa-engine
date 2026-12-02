@@ -56,29 +56,28 @@ pub fn combine_set_spills_with_order_output<'a, S: Clone + 'static>(
 ) -> Result<QueryOutput, SQLError> {
     use crate::{ExternalSetOperation, PhysicalOperator};
 
-    let public_positions = || {
-        execution
-            .columns
-            .iter()
-            .cloned()
-            .enumerate()
-            .map(|(position, column)| (column, position))
-            .collect::<Vec<_>>()
-    };
-    let left: Box<dyn PhysicalOperator> = Box::new(crate::ColumnSelection::with_positions(
-        Box::new(crate::SharedSpillScan::new(execution.lhs)),
-        public_positions(),
-    ));
-    let right: Box<dyn PhysicalOperator> = Box::new(crate::ColumnSelection::with_positions(
-        Box::new(crate::SharedSpillScan::new(execution.rhs)),
-        public_positions(),
-    ));
+    let left: Box<dyn PhysicalOperator> = Box::new(crate::SharedSpillScan::new(execution.lhs));
+    let right: Box<dyn PhysicalOperator> = Box::new(crate::SharedSpillScan::new(execution.rhs));
     let (left, right, (work_mem, evaluator, resources)) =
-        crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
+        crate::physical::construction::OperatorBuild::pair(left, right, |left, right| {
+            let resources = context.expressions.production_resources()?;
+            let control = resources.control();
+            for input in [left, right] {
+                let columns = execution
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| (name.as_str(), i));
+                input.attach(|child| {
+                    Ok(Box::new(crate::ColumnSelection::with_logical_output(
+                        child, columns, &control,
+                    )?))
+                })?;
+            }
             Ok((
                 physical_work_mem_bytes(context.runtime)?,
                 context.evaluator(params, ctes)?,
-                context.expressions.production_resources()?,
+                resources,
             ))
         })?;
     let mut operation: Box<dyn PhysicalOperator + '_> = Box::new(

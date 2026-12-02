@@ -40,29 +40,6 @@ impl ExpressionEvaluator for ColumnEvaluator {
     }
 }
 
-fn set_operation_types(left: &RowSchema, right: &RowSchema) -> ExecResult<Vec<Option<ColumnType>>> {
-    if left.len() != right.len() {
-        return Err(ExecError::Other(format!(
-            "set-operation inputs have different widths: {} and {}",
-            left.len(),
-            right.len()
-        )));
-    }
-    left.column_types()
-        .iter()
-        .zip(right.column_types())
-        .map(|(left, right)| match (left, right) {
-            (None, None) => Ok(None),
-            (Some(ty), None) | (None, Some(ty)) => Ok(Some(ty.clone())),
-            (Some(left), Some(right)) => uqa_execution_common_type(left, right).map(Some),
-        })
-        .collect()
-}
-
-fn uqa_execution_common_type(left: &ColumnType, right: &ColumnType) -> ExecResult<ColumnType> {
-    crate::common_type(left, right).map_err(ExecError::from)
-}
-
 fn coerce_set_value(
     value: Value,
     source_type: Option<&ColumnType>,
@@ -81,7 +58,7 @@ struct AlignSchema<'a> {
     input_pending: crate::physical::demand::PendingRows,
     child: Box<dyn PhysicalOperator + 'a>,
     schema: RowSchema,
-    coercions: Vec<Option<ColumnType>>,
+    needs_coercion: bool,
 }
 
 impl PhysicalOperator for AlignSchema<'_> {
@@ -135,7 +112,7 @@ impl AlignSchema<'_> {
         let identity_layout = batch.schema.physical_width() == self.schema.physical_width()
             && (0..batch.schema.len())
                 .all(|position| batch.schema.slot(position) == Some(position));
-        if self.coercions.iter().all(Option::is_none) && identity_layout {
+        if !self.needs_coercion && identity_layout {
             let rows = batch
                 .rows
                 .into_iter()
@@ -143,7 +120,7 @@ impl AlignSchema<'_> {
                 .collect();
             return Ok(Batch::from_physical_rows(self.schema.clone(), rows));
         }
-        if self.coercions.iter().all(Option::is_none) {
+        if !self.needs_coercion {
             let slots = (0..batch.schema.len())
                 .map(|position| {
                     batch.schema.slot(position).ok_or_else(|| {
@@ -164,17 +141,22 @@ impl AlignSchema<'_> {
         for row in batch.rows {
             let view = batch.schema.view(&row);
             let values = self
-                .coercions
+                .schema
+                .column_types()
                 .iter()
                 .enumerate()
                 .map(|(position, target)| match target {
-                    Some(target) => coerce_set_value(
-                        view.value_at(position).cloned().unwrap_or(Value::Null),
-                        batch.schema.column_type(position),
-                        target,
-                    )
-                    .map(RowProjectionValue::Owned),
-                    None => Ok(batch.schema.slot(position).map_or(
+                    Some(target)
+                        if self.child.row_schema().column_type(position) != Some(target) =>
+                    {
+                        coerce_set_value(
+                            view.value_at(position).cloned().unwrap_or(Value::Null),
+                            batch.schema.column_type(position),
+                            target,
+                        )
+                        .map(RowProjectionValue::Owned)
+                    }
+                    _ => Ok(batch.schema.slot(position).map_or(
                         RowProjectionValue::Owned(Value::Null),
                         RowProjectionValue::InputSlot,
                     )),
@@ -365,6 +347,7 @@ pub struct ExternalSetOperation<'a> {
     union_all_left_done: bool,
     incremental_union_all: bool,
     directional_position: DirectionalAppendPosition,
+    _construction_memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl ExternalSetOperation<'_> {

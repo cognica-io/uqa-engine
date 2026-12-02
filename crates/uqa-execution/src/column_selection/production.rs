@@ -10,6 +10,12 @@ use super::{ColumnSelection, PhysicalOperator};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::SQLError;
 
+#[derive(Clone, Copy)]
+enum OutputPositions {
+    Physical,
+    Logical,
+}
+
 impl<'a> ColumnSelection<'a> {
     pub(crate) fn dropping_internal_with_control(
         child: Box<dyn PhysicalOperator + 'a>,
@@ -52,15 +58,34 @@ impl<'a> ColumnSelection<'a> {
         columns: impl Iterator<Item = (&'s str, usize)> + Clone,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_output_positions(child, columns, OutputPositions::Physical, control)
+    }
+
+    pub(crate) fn with_logical_output<'s>(
+        child: Box<dyn PhysicalOperator + 'a>,
+        columns: impl Iterator<Item = (&'s str, usize)> + Clone,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::with_output_positions(child, columns, OutputPositions::Logical, control)
+    }
+
+    fn with_output_positions<'s>(
+        child: Box<dyn PhysicalOperator + 'a>,
+        columns: impl Iterator<Item = (&'s str, usize)> + Clone,
+        kind: OutputPositions,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let (child, (schema, ordering, memory)) =
             crate::physical::construction::OperatorBuild::run(child, |owner| {
                 let mut positions = ProductionVec::new(*control);
                 for (_, slot) in columns.clone() {
                     control.check()?;
-                    positions
-                        .push_copy((0..owner.row_schema().len()).find(|index| {
-                            owner.row_schema().physical_slot(*index) == Some(slot)
-                        }))?;
+                    let position = match kind {
+                        OutputPositions::Logical => Some(slot),
+                        OutputPositions::Physical => (0..owner.row_schema().len())
+                            .find(|index| owner.row_schema().physical_slot(*index) == Some(slot)),
+                    };
+                    positions.push_copy(position)?;
                 }
                 let (ordering, memory) = super::remap_ordering_with_control(
                     owner.output_ordering(),
@@ -68,11 +93,21 @@ impl<'a> ColumnSelection<'a> {
                     control,
                 )?
                 .into_parts();
-                let schema = crate::RowSchema::with_physical_output_with_control(
-                    owner.row_schema(),
-                    columns,
-                    control,
-                )?;
+                let schema = match kind {
+                    OutputPositions::Physical => {
+                        crate::RowSchema::with_physical_output_with_control(
+                            owner.row_schema(),
+                            columns,
+                            control,
+                        )
+                    }
+                    OutputPositions::Logical => crate::RowSchema::with_logical_output_with_control(
+                        owner.row_schema(),
+                        None,
+                        columns,
+                        control,
+                    ),
+                }?;
                 Ok((
                     schema,
                     ordering,

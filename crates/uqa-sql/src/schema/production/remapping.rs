@@ -219,11 +219,21 @@ impl RowSchema {
         columns: impl IntoIterator<Item = (&'a str, usize)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_logical_output_with_control(input, Some(qualifier), columns, control)
+    }
+
+    /// Select logical positions, including separate public identities that share a physical slot.
+    pub fn with_logical_output_with_control<'a>(
+        input: &Self,
+        qualifier: Option<&str>,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut layout = Layout::new(input, control)?;
         for (name, logical) in columns {
             layout.push(
                 name,
-                (Some(qualifier), name),
+                (qualifier, name),
                 input.slot(logical).unwrap_or(NULL_SLOT),
                 input.column_type(logical),
                 input.inherited_column_collation(logical),

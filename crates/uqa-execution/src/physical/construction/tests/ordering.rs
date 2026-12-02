@@ -130,6 +130,59 @@ fn physical_order_output_admits_aliases_and_closes_the_input_on_failure() {
 }
 
 #[test]
+fn set_operation_inputs_share_the_admitted_output_declaration() {
+    use super::input_with_schema;
+    use crate::{ExternalSetOperation, RowSchema};
+    use uqa_sql::{ast::SetOpKind, ColumnType};
+
+    let name = "x".repeat(4 << 20);
+    let schema = RowSchema::with_types(vec![name.clone()], vec![Some(ColumnType::Integer)]);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let memory = MemoryBudget::new(128 << 20);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    for (kind, all) in [(SetOpKind::Union, true), (SetOpKind::Intersect, false)] {
+        let build = |left, right| {
+            ExternalSetOperation::new_with_sort_control(
+                left,
+                right,
+                (kind, all),
+                None,
+                8192,
+                DefaultExpressionEvaluator::shared(Vec::new()),
+                &control,
+            )
+        };
+        let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+        let (left, left_counts) = input_with_schema(schema.clone(), "close left set input");
+        let (right, right_counts) = input_with_schema(schema.clone(), "close right set input");
+        let mut result = None;
+        let allocations = allocation_counter::measure(|| result = Some(build(left, right)));
+        let error = crate::physical::physical_exec_error(result.unwrap().err().unwrap());
+        assert_eq!(error.sqlstate(), Some("53200"));
+        assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+        closed(&left_counts);
+        closed(&right_counts);
+        assert_eq!(memory.used(), occupied.bytes());
+        drop(occupied);
+
+        let (left, left_counts) = input_with_schema(schema.clone(), "close left set input");
+        let (right, right_counts) = input_with_schema(schema.clone(), "close right set input");
+        let mut operation = build(left, right).unwrap();
+        let reader = operation.row_schema().clone();
+        assert_eq!(reader.exact_slot(&name), Some(0));
+        assert_eq!(reader.column_type(0), Some(&ColumnType::Integer));
+        assert!(operation.close().is_err());
+        drop(operation);
+        closed(&left_counts);
+        closed(&right_counts);
+        assert!(memory.used() >= name.len());
+        drop(reader);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn ordered_constructors_observe_both_cancellation_owners() {
     for kind in [Slice::Limit, Slice::Ties, Slice::Sort, Slice::TopK] {
         for cancel_original in [true, false] {

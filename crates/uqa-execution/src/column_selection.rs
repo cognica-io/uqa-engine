@@ -143,21 +143,14 @@ impl<'a> ColumnSelection<'a> {
         child: Box<dyn PhysicalOperator + 'a>,
         columns: Vec<(String, usize)>,
     ) -> Self {
-        let input_positions = columns
-            .iter()
-            .map(|(_, position)| Some(*position))
-            .collect::<Vec<_>>();
-        let ordering = remap_ordering(child.output_ordering(), &input_positions);
-        let schema = RowSchema::remap_positions(child.row_schema(), &columns, &[]);
-        Self {
+        Self::with_logical_output(
             child,
-            schema,
-            ordering,
-            rebind_lock_qualifier: None,
-            discard_lock_origins: false,
-            _memory: None,
-            compact_slots: None,
-        }
+            columns
+                .iter()
+                .map(|(name, position)| (name.as_str(), *position)),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+        .expect("ordinary logical column selection")
     }
 
     /// Select flattened physical slots, including executor-only internal
