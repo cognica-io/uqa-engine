@@ -134,21 +134,42 @@ fn ordered_window_rows(
     let statement = prepared.as_ref().unwrap_or(statement);
     let evaluator = crate::relational::DefaultExpressionEvaluator::shared(Vec::new());
     let ordered: Box<dyn PhysicalOperator> = if deferred {
-        let (sort_statement, sort_projections, projections) =
-            prepare_deferred_order_projection(statement, &output, projections).unwrap();
-        let projection = Project::appending_targets(Box::new(window), sort_projections, Vec::new());
-        let keys = resolved_sort_keys(
-            &sort_statement,
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let prepared =
+            prepare_deferred_order_projection(statement, &output, projections, &control).unwrap();
+        let projection = Project::appending_owned_targets(
+            Box::new(window),
+            prepared.sort_projections,
+            evaluator.clone(),
+            &control,
+        )
+        .unwrap();
+        let ordering = crate::query::relational::limit::OrderedSlice {
+            replacements: &prepared.replacements,
+            ..statement.into()
+        };
+        let keys = crate::query::relational::limit::resolved_order_keys(
+            ordering.keys(),
             &[],
             Some(projection.row_schema()),
             evaluator.as_ref(),
+            &control,
         )
         .unwrap();
-        let sorted = Sort::with_work_mem(Box::new(projection), keys, Vec::new(), 1);
-        let limited = Limit::new(Box::new(sorted), 0, Some(limit));
+        let sorted = crate::ExternalSort::new_with_control(
+            Box::new(projection),
+            keys.iter().copied(),
+            evaluator.clone(),
+            None,
+            1,
+            crate::relational::SortComparisonDomain::SqlOrdering,
+            &control,
+        )
+        .unwrap();
+        let limited = Limit::new(sorted, 0, Some(limit));
         Box::new(Project::with_targets(
             Box::new(limited),
-            projections,
+            prepared.projections,
             Vec::new(),
         ))
     } else {

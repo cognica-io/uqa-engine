@@ -136,8 +136,8 @@ fn set_row_value(row: PhysicalRow, columns: &[String]) -> Value {
 }
 
 /// Projection and output batching applied after set expansion.
-pub struct SetProjectionOutput {
-    pub projections: Vec<PhysicalProjection>,
+pub struct SetProjectionOutput<P = Vec<PhysicalProjection>> {
+    pub projections: P,
     pub pass_through: bool,
     pub batch_size: usize,
 }
@@ -149,7 +149,7 @@ pub fn build_set_projection<'a>(
     params: &'a [SQLParam],
     evaluator: SharedExpressionEvaluator<'a>,
     work_mem: usize,
-    output: SetProjectionOutput,
+    output: SetProjectionOutput<impl IntoIterator<Item = PhysicalProjection>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SetProjectionOutput {
         projections,

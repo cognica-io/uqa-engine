@@ -14,7 +14,7 @@ use super::limit::attach_order_limit;
 use super::ordering::{
     append_row_at_time_projection, attach_final_projection_order, identity_order_columns,
     order_projection, output_selection_positions, resolve_order_expression,
-    split_locking_order_projections, validate_distinct_ordering, FinalProjectionExecution,
+    validate_distinct_ordering_with_control, FinalProjectionExecution,
 };
 use super::{build_set_projection, RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
@@ -81,7 +81,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                 })
                 .collect();
         }
-        validate_distinct_ordering(statement)?;
+        validate_distinct_ordering_with_control(statement, &control)?;
         if ctes.streams_command_progress() {
             operator.wrap(|operator| Box::new(RowAtATime::new(operator)));
         }
@@ -387,71 +387,20 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                             )
                         })?;
                     } else {
-                        let effective_order_statement =
-                            order_statement.as_ref().unwrap_or(statement);
-                        let recheck_projections = physical.clone();
-                        let (mut sort_statement, before_sort, after_sort) =
-                            split_locking_order_projections(
-                                effective_order_statement,
-                                &order_output,
-                                physical,
-                            )?;
-                        if !before_sort.is_empty() {
-                            let work_mem = runtime.work_mem_bytes()?;
-                            operator.wrap(|operator| {
-                                Box::new(
-                                    Project::appending_target_evaluator(
-                                        operator,
-                                        before_sort,
-                                        Arc::clone(&evaluator),
-                                    )
-                                    .with_memory_budget(work_mem),
-                                )
-                            });
-                        }
-                        sort_statement.locking.clear();
-                        sort_statement.limit = None;
-                        sort_statement.with_ties = false;
-                        sort_statement.offset = None;
-                        operator.attach(|operator| {
-                            attach_order_limit(
-                                operator,
-                                &sort_statement,
-                                &order_output,
+                        super::ordering::attach_locking_order_projection(
+                            operator,
+                            statement,
+                            (order_statement.as_ref().unwrap_or(statement), &order_output),
+                            physical,
+                            FinalProjectionExecution {
                                 context,
                                 params,
                                 ctes,
                                 runtime,
-                                Arc::clone(&evaluator),
-                                None,
-                            )
-                        })?;
-                        operator.wrap(|input| {
-                            append_row_at_time_projection(input, after_sort, Arc::clone(&evaluator))
-                        });
-                        let mut lock_statement = statement.clone();
-                        lock_statement.order_by = sort_statement.order_by;
-                        operator.attach(|operator| {
-                            attach_order_limit(
-                        operator,
-                        &lock_statement,
-                        &order_output,
-                        context,
-                        params,
-                        ctes,
-                        runtime,
-                        Arc::clone(&evaluator),
-                        Some(
-                            crate::query::recheck_source::LockRowsRecheckInput::with_projections(
-                                statement,
-                                ctes,
-                                true,
-                                recheck_projections,
-                                &control,
-                            ),
-                        ),
-                    )
-                        })?;
+                                evaluator: Arc::clone(&evaluator),
+                            },
+                            &control,
+                        )?;
                     }
                     let output = output_selection_positions(operator.row_schema(), output)?;
                     operator.wrap(|operator| {

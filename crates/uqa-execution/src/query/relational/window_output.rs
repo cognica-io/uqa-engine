@@ -54,13 +54,9 @@ pub(super) fn attach_window_output<'a, S: Clone + 'static>(
                     execution.ctes,
                     Arc::clone(&execution.evaluator),
                     crate::query::set_projection::SetProjectionOutput {
-                        projections: keys
-                            .iter()
-                            .cloned()
-                            .map(|(column, expression)| {
-                                (crate::ProjectionTarget::Internal(column), expression)
-                            })
-                            .collect(),
+                        projections: keys.iter().cloned().map(|(column, expression)| {
+                            (crate::ProjectionTarget::Internal(column), expression)
+                        }),
                         pass_through: true,
                         batch_size: crate::DEFAULT_BATCH_SIZE,
                     },

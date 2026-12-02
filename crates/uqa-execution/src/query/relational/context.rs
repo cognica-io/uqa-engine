@@ -88,7 +88,7 @@ pub fn build_set_projection<'a, S: Clone + 'static>(
     params: &'a [SQLParam],
     ctes: &CteScope<S>,
     evaluator: SharedExpressionEvaluator<'a>,
-    output: SetProjectionOutput,
+    output: SetProjectionOutput<impl IntoIterator<Item = crate::query::PhysicalProjection>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let (operator, (work_mem, scope)) =
         crate::physical::construction::OperatorBuild::run(operator, |_| {

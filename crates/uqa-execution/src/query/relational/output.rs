@@ -10,13 +10,12 @@ use super::{
     filter::attach_relational_filter,
     limit::resolved_order_keys,
     operators::build_relational_operator,
-    ordering::{
-        distinct_output_target_position, identity_order_columns,
-        identity_order_columns_with_control, prior_distinct_key_index,
-    },
+    ordering::identity_order_columns_with_control,
     row_count::{resolve_fetch_limit_with_ties, resolve_limit_offset_with_ctes},
     RelationalContext, RelationalResjunk,
 };
+mod distinct;
+
 use crate::physical::construction::OperatorBuild;
 use crate::query::{
     collection::collect_query_operator,
@@ -27,8 +26,8 @@ use crate::query::{
     CteScope,
 };
 use crate::{
-    physical::run_to_batches, scan::TableScan, ColumnSelection, Distinct, Filter, Limit,
-    PhysicalOperator, ScalarExpr,
+    physical::run_to_batches, scan::TableScan, ColumnSelection, Filter, Limit, PhysicalOperator,
+    ScalarExpr,
 };
 use uqa_sql::{
     plan::{ComputePlan, QueryBlockPlan},
@@ -193,120 +192,15 @@ pub(crate) fn prepare_query_block_output_operator<'a, S: Clone + 'static>(
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {
         if original.distinct {
-            let work_mem_bytes = physical_work_mem_bytes(runtime)?;
-            let resolver = context.expression_scope(ctes)?;
-            if original.distinct_on.is_empty() {
-                let mut ordered = false;
-                let mut support = uqa_sql::type_resolution::ComparisonKeySupport::default();
-                let mut keys = Vec::new();
-                let mut key_types = Vec::new();
-                for position in 0..columns.len() {
-                    if resjunk.constant_distinct_columns.contains(&position) {
-                        continue;
-                    }
-                    keys.push(ScalarExpr::Position(position));
-                    let ty = operator.row_schema().column_type(position);
-                    if let Some(ty) = ty {
-                        crate::require_equality_operator(ty)?;
-                        support.include(ty, resolver.as_ref())?;
-                        ordered |= uqa_sql::expr::type_comparison_can_fail(ty);
-                    }
-                    key_types.push(ty.cloned());
-                }
-                support.require_implementation("DISTINCT")?;
-                let evaluator = context.evaluator(params, ctes)?;
-                if ordered && support.ordering {
-                    operator.wrap(|input| {
-                        crate::distinct::ordered::operator(
-                            input,
-                            keys,
-                            key_types,
-                            evaluator,
-                            work_mem_bytes,
-                        )
-                    });
-                } else if keys.len() == columns.len() {
-                    operator.wrap(|input| {
-                        Box::new(
-                            Distinct::all_with_work_mem(input, work_mem_bytes)
-                                .with_evaluator(evaluator),
-                        )
-                    });
-                } else {
-                    operator.wrap(|input| {
-                        Box::new(Distinct::on_with_work_mem(
-                            input,
-                            keys,
-                            evaluator,
-                            work_mem_bytes,
-                        ))
-                    });
-                }
-            } else {
-                let output = identity_order_columns(columns);
-                let mut distinct_on: Vec<ScalarExpr> =
-                    Vec::with_capacity(original.distinct_on.len());
-                for (index, expression) in original.distinct_on.iter().enumerate() {
-                    let key = if let Some((_, column)) = resjunk
-                        .distinct_on
-                        .iter()
-                        .find(|(key_index, _)| *key_index == index)
-                    {
-                        ScalarExpr::InternalColumn(*column)
-                    } else if let Some(prior) =
-                        prior_distinct_key_index(original, index, expression, &output)?
-                    {
-                        distinct_on[prior].clone()
-                    } else if let Some(target) =
-                        distinct_output_target_position(original, expression, &output)?
-                    {
-                        ScalarExpr::Position(target.position)
-                    } else {
-                        expression.clone()
-                    };
-                    distinct_on.push(key);
-                }
-                distinct_on.retain(|key| match key {
-                    ScalarExpr::Position(position) => {
-                        !resjunk.constant_distinct_columns.contains(position)
-                    }
-                    key => !uqa_sql::type_resolution::comparison_key_is_constant(key),
-                });
-                let mut ordered = false;
-                let mut support = uqa_sql::type_resolution::ComparisonKeySupport::default();
-                let mut key_types = Vec::new();
-                for expression in &distinct_on {
-                    let ty = crate::scalar_type(expression, operator.row_schema(), params)?;
-                    if let Some(ty) = &ty {
-                        crate::require_equality_operator(ty)?;
-                        support.include(ty, resolver.as_ref())?;
-                        ordered |= uqa_sql::expr::type_comparison_can_fail(ty);
-                    }
-                    key_types.push(ty);
-                }
-                support.require_implementation("DISTINCT")?;
-                let evaluator = context.evaluator(params, ctes)?;
-                if ordered && support.ordering {
-                    operator.wrap(|input| {
-                        crate::distinct::ordered::operator(
-                            input,
-                            distinct_on,
-                            key_types,
-                            evaluator,
-                            work_mem_bytes,
-                        )
-                    });
-                } else {
-                    operator.wrap(|input| {
-                        Box::new(Distinct::on_with_work_mem(
-                            input,
-                            distinct_on,
-                            evaluator,
-                            work_mem_bytes,
-                        ))
-                    });
-                }
-            }
+            distinct::attach(
+                operator,
+                original,
+                (columns, &resjunk),
+                context,
+                params,
+                ctes,
+                physical_work_mem_bytes(runtime)?,
+            )?;
         }
         if should_defer_distinct_limit(original) {
             let offset = resolve_limit_offset_with_ctes(

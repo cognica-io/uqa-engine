@@ -42,7 +42,7 @@ fn repeated_ordering_terms_borrow_the_first_expression_and_keep_its_direction() 
     let keys = keys.unwrap();
     assert!(allocation.bytes_total < 32 << 10, "{allocation:?}");
     assert_eq!(keys.len(), 1);
-    assert!(std::ptr::eq(keys[0].expr, &expression));
+    assert!(std::ptr::eq(keys[0].expr, &raw const expression));
     assert!(!keys[0].descending);
     assert_eq!(keys[0].nulls_first, None);
     assert!(memory.used() > 0);

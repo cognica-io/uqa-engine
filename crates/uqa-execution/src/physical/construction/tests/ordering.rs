@@ -117,3 +117,84 @@ fn ordered_constructors_observe_both_cancellation_owners() {
         }
     }
 }
+
+#[test]
+fn sort_releases_partial_keys_and_closes_the_input_on_unwind() {
+    let memory = MemoryBudget::new(1 << 20);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let expression = ScalarExpr::Column("n0".into());
+    let (child, counts) = input(1, "unwind closes sort input");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let keys = (0..2).map(|index| {
+            if index == 1 {
+                assert!(memory.used() > 0);
+                panic!("stop after retaining the first sort key");
+            }
+            SortKeyRef {
+                expr: &expression,
+                descending: false,
+                nulls_first: None,
+            }
+        });
+        ExternalSort::new_with_control(
+            child,
+            keys,
+            DefaultExpressionEvaluator::shared(Vec::new()),
+            None,
+            8192,
+            crate::relational::SortComparisonDomain::SqlOrdering,
+            &control,
+        )
+    }));
+    assert_eq!(
+        result
+            .err()
+            .and_then(|panic| panic.downcast::<&str>().ok())
+            .as_deref(),
+        Some(&"stop after retaining the first sort key"),
+    );
+    closed(&counts);
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn ordered_distinct_releases_both_sorts_when_the_stable_sort_cannot_be_built() {
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let build = |child, memory: &MemoryBudget| {
+        let control = ProductionControl::new(memory, &original, &invoking);
+        let empty_keys = control
+            .finish(Vec::new(), control.empty_reservation())
+            .unwrap();
+        let empty_types = control
+            .finish(Vec::new(), control.empty_reservation())
+            .unwrap();
+        crate::distinct::ordered::with_control(
+            child,
+            empty_keys,
+            empty_types,
+            DefaultExpressionEvaluator::shared(Vec::new()),
+            64,
+            &control,
+        )
+    };
+    let high = MemoryBudget::new(1 << 20);
+    let (child, counts) = input(4, "ordered DISTINCT close");
+    let mut built = build(child, &high).unwrap();
+    let required = high.peak();
+    assert!(high.used() > 0);
+    assert!(built.close().is_err());
+    drop(built);
+    closed(&counts);
+    assert_eq!(high.used(), 0);
+
+    let low = MemoryBudget::new(required - 1);
+    let (child, counts) = input(4, "ordered DISTINCT close");
+    let error = build(child, &low).err().expect("final sort admission");
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert!(error.detail().unwrap().contains("ordered DISTINCT close"));
+    closed(&counts);
+    assert_eq!(low.used(), 0);
+}

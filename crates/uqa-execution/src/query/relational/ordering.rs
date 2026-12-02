@@ -19,6 +19,7 @@ use uqa_core::Value;
 use uqa_sql::semantics::sets::validation::projections_may_return_set;
 use uqa_sql::{plan::QueryBlockPlan, SQLError, SQLParam, ScalarExpr};
 
+#[derive(Clone)]
 pub struct FinalProjectionExecution<'context, 'scope, S: Clone + 'static> {
     pub context: RelationalContext<'context, S>,
     pub params: &'context [SQLParam],
@@ -29,7 +30,7 @@ pub struct FinalProjectionExecution<'context, 'scope, S: Clone + 'static> {
 
 pub use crate::query::ordering::*;
 mod streaming;
-pub(super) use streaming::attach_streaming_order_projection;
+pub(super) use streaming::{attach_locking_order_projection, attach_streaming_order_projection};
 
 pub fn attach_final_projection_order<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
@@ -110,112 +111,141 @@ fn attach_deferred_order_projection<'a, S: Clone + 'static>(
     execution: FinalProjectionExecution<'a, '_, S>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {
-        let FinalProjectionExecution {
-            context,
-            params,
-            ctes,
-            runtime,
-            evaluator,
-        } = execution;
-        let (sort_statement, sort_projections, projections) =
-            prepare_deferred_order_projection(statement, output, projections)?;
+        let resources = execution.context.expressions.production_resources()?;
+        let control = resources.control();
+        let prepared = prepare_deferred_order_projection(statement, output, projections, &control)?;
+        let runtime = execution.runtime;
         let work_mem = runtime.work_mem_bytes()?;
-        operator.wrap(|input| {
-            Box::new(
-                crate::Project::appending_target_evaluator(
-                    input,
-                    sort_projections,
-                    Arc::clone(&evaluator),
-                )
-                .with_memory_budget(work_mem),
-            )
-        });
+        let evaluator = Arc::clone(&execution.evaluator);
         operator.attach(|input| {
-            attach_order_limit(
+            Ok(Box::new(
+                crate::Project::appending_owned_targets(
+                    input,
+                    prepared.sort_projections,
+                    Arc::clone(&evaluator),
+                    &control,
+                )?
+                .with_memory_budget(work_mem),
+            ))
+        })?;
+        operator.attach(|input| {
+            super::limit::attach_ordered_slice(
                 input,
-                &sort_statement,
+                super::limit::OrderedSlice {
+                    replacements: &prepared.replacements,
+                    ..statement.into()
+                },
                 &[],
-                context,
-                params,
-                ctes,
-                runtime,
-                Arc::clone(&evaluator),
+                execution,
                 None,
+                false,
             )
         })?;
         operator.wrap(|input| Box::new(RowAtATime::new(input)));
         let work_mem = runtime.work_mem_bytes()?;
-        operator.wrap(|input| {
-            Box::new(
-                crate::Project::with_target_evaluator(input, projections, evaluator)
-                    .with_memory_budget(work_mem),
-            )
-        });
-        Ok(())
+        operator.attach(|input| {
+            let projections = prepared
+                .projections
+                .iter()
+                .map(|p| crate::query::projection::copy_physical_projection(p, &control));
+            Ok(Box::new(
+                crate::Project::with_owned_target_evaluator(
+                    input,
+                    projections,
+                    evaluator,
+                    &control,
+                )?
+                .with_memory_budget(work_mem),
+            ))
+        })
     })
 }
 
-type PreparedDeferredOrderProjection = (
-    QueryBlockPlan,
-    Vec<PhysicalProjection>,
-    Vec<PhysicalProjection>,
+type SortProjection = (
+    uqa_core::memory::Produced<ProjectionTarget>,
+    uqa_sql::plan::OwnedScalarExpr,
 );
+
+pub(super) struct PreparedDeferredOrderProjection {
+    pub(super) replacements: uqa_core::memory::Produced<Vec<Option<ScalarExpr>>>,
+    pub(super) sort_projections: uqa_core::memory::Produced<Vec<SortProjection>>,
+    pub(super) projections: Vec<PhysicalProjection>,
+}
 
 pub(super) fn prepare_deferred_order_projection(
     statement: &QueryBlockPlan,
     output: &[OutputColumnMapping],
     mut projections: Vec<PhysicalProjection>,
+    control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<PreparedDeferredOrderProjection, SQLError> {
-    let mut sort_statement = statement.clone();
-    let sort_relation = uqa_sql::ast::InternalRelationId::allocate();
-    let mut sort_projections =
-        Vec::<(Option<usize>, ScalarExpr, uqa_sql::ast::InternalColumnRef)>::new();
-    for (order_index, order) in statement.order_by.iter().enumerate() {
-        let resolved = resolve_order_expression(&order.expr, output)?;
-        let direct_target = match &order.expr {
+    use uqa_core::memory::ProductionVec;
+    use uqa_sql::semantics::aggregates::exprs_match_with_control;
+    let relation = uqa_sql::ast::InternalRelationId::allocate();
+    let mut sort_projections = ProductionVec::<SortProjection>::new(*control);
+    let mut targets = ProductionVec::<Option<usize>>::new(*control);
+    let mut replacements = ProductionVec::new(*control);
+    for order in &statement.order_by {
+        control.check()?;
+        let resolved = resolve_order_expression_ref(&order.expr, output)?;
+        let mut target = match &order.expr {
             ScalarExpr::Literal(Value::Int(position)) => usize::try_from(*position)
                 .ok()
                 .and_then(|position| position.checked_sub(1)),
             ScalarExpr::Column(name) => output.iter().position(|(label, _)| label == name),
             _ => None,
         };
-        let target = direct_target
-            .or_else(|| {
-                projections.iter().position(|(target, projected)| {
-                    matches!(
-                        (target, &resolved),
-                        (ProjectionTarget::Internal(column), ScalarExpr::InternalColumn(required))
-                            if column == required
-                    ) || uqa_sql::semantics::aggregates::exprs_match(projected, &resolved)
-                })
-            })
-            .filter(|position| *position < projections.len());
-        let expression = target
-            .map(|position| projections[position].1.clone())
-            .unwrap_or(resolved);
-        let existing_column = sort_projections
-            .iter()
-            .find(|(existing_target, existing, _)| {
-                target == *existing_target
-                    && (target.is_some()
-                        || uqa_sql::semantics::aggregates::exprs_match(existing, &expression))
-            })
-            .map(|(_, _, column)| *column);
-        let column = if let Some(column) = existing_column {
-            column
+        if target.is_none() {
+            for (index, (target_name, projected)) in projections.iter().enumerate() {
+                if matches!((target_name, resolved), (ProjectionTarget::Internal(column), ScalarExpr::InternalColumn(required)) if column == required)
+                    || exprs_match_with_control(projected, resolved, control)?
+                {
+                    target = Some(index);
+                    break;
+                }
+            }
+        }
+        let target = target.filter(|position| *position < projections.len());
+        let expression = target.map_or(resolved, |position| &projections[position].1);
+        let mut existing = None;
+        for (index, (previous, (_, captured))) in
+            targets.iter().zip(sort_projections.iter()).enumerate()
+        {
+            control.check()?;
+            if target == *previous
+                && (target.is_some() || exprs_match_with_control(captured, expression, control)?)
+            {
+                existing = Some(index);
+                break;
+            }
+        }
+        let index = if let Some(index) = existing {
+            index
         } else {
-            let column = sort_relation.column(sort_projections.len());
-            sort_projections.push((target, expression, column));
-            column
+            let index = sort_projections.len();
+            sort_projections.reserve(1)?;
+            targets.push_copy(target)?;
+            let capture = control.finish(
+                ProjectionTarget::Internal(relation.column(index)),
+                control.empty_reservation(),
+            )?;
+            let projection =
+                crate::query::projection::owned_physical_projection(capture, expression, control)?;
+            sort_projections
+                .push_produced(control.finish(projection, control.empty_reservation())?)?;
+            index
         };
-        sort_statement.order_by[order_index].expr = ScalarExpr::InternalColumn(column);
+        let column = relation.column(index);
+        replacements.push_produced(control.finish(
+            Some(ScalarExpr::InternalColumn(column)),
+            control.empty_reservation(),
+        )?)?;
         if let Some(target) = target {
             projections[target].1 = ScalarExpr::InternalColumn(column);
         }
     }
-    let sort_projections = sort_projections
-        .into_iter()
-        .map(|(_, expression, column)| (ProjectionTarget::Internal(column), expression))
-        .collect();
-    Ok((sort_statement, sort_projections, projections))
+    Ok(PreparedDeferredOrderProjection {
+        replacements: replacements.finish()?,
+        sort_projections: sort_projections.finish()?,
+        projections,
+    })
 }

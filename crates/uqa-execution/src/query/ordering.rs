@@ -6,10 +6,11 @@
 
 //! Physical output positions and ordering expression identities.
 
-use crate::query::projection::{projection_target_expression, visible_projection_source_position};
+use crate::query::projection::visible_projection_source_position;
 use crate::query::{OutputColumnMapping, PhysicalProjection};
 use crate::{ProjectionTarget, ScalarExpr, SharedExpressionEvaluator};
 use std::collections::HashSet;
+use uqa_core::memory::ProductionControl;
 use uqa_core::Value;
 use uqa_sql::{
     plan::{ProjectionPlan, QueryBlockPlan},
@@ -18,6 +19,8 @@ use uqa_sql::{
 };
 
 pub use uqa_sql::semantics::output_position_error;
+mod targets;
+pub(crate) use targets::projected_order;
 
 /// Build collision-free physical target columns for a plain SELECT whose ORDER BY must be able to see both input columns and SELECT-list aliases. Public aliases cannot safely be appended directly: `SELECT x + 1 AS x ... ORDER BY x` must order by the output alias, while `ORDER BY x + 1` still resolves `x` against the input namespace. Each non-star target is therefore computed once under an opaque internal attribute and assigned its public label only after Sort/Limit has consumed it.
 pub fn order_projection(
@@ -110,12 +113,12 @@ pub fn identity_order_columns(columns: &[String]) -> Vec<OutputColumnMapping> {
 }
 
 pub(crate) fn identity_order_columns_with_control(
-    columns: &[String],
+    columns: impl IntoIterator<Item = impl AsRef<str>>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<uqa_core::memory::Produced<Vec<OutputColumnMapping>>, SQLError> {
     let mut output = uqa_core::memory::ProductionVec::new(*control);
-    for (position, column) in columns.iter().enumerate() {
-        let (label, memory) = control.copy_text(column)?.into_parts();
+    for (position, column) in columns.into_iter().enumerate() {
+        let (label, memory) = control.copy_text(column.as_ref())?.into_parts();
         output.push_produced(control.finish((label, ScalarExpr::Position(position)), memory)?)?;
     }
     Ok(output.finish()?)
@@ -193,7 +196,13 @@ pub fn output_target_position(
     expression: &ScalarExpr,
     output: &[OutputColumnMapping],
 ) -> Result<Option<OutputTarget>, SQLError> {
-    output_target_position_for(statement, expression, output, "ORDER BY")
+    output_target_position_for(
+        statement,
+        expression,
+        output,
+        "ORDER BY",
+        &ProductionControl::uncontrolled(),
+    )
 }
 
 pub fn distinct_output_target_position(
@@ -201,7 +210,21 @@ pub fn distinct_output_target_position(
     expression: &ScalarExpr,
     output: &[OutputColumnMapping],
 ) -> Result<Option<OutputTarget>, SQLError> {
-    output_target_position_for(statement, expression, output, "DISTINCT ON")
+    distinct_output_target_position_with_control(
+        statement,
+        expression,
+        output,
+        &ProductionControl::uncontrolled(),
+    )
+}
+
+pub(crate) fn distinct_output_target_position_with_control(
+    statement: &QueryBlockPlan,
+    expression: &ScalarExpr,
+    output: &[OutputColumnMapping],
+    control: &ProductionControl<'_>,
+) -> Result<Option<OutputTarget>, SQLError> {
+    output_target_position_for(statement, expression, output, "DISTINCT ON", control)
 }
 
 fn output_target_position_for(
@@ -209,7 +232,9 @@ fn output_target_position_for(
     expression: &ScalarExpr,
     output: &[OutputColumnMapping],
     clause: &str,
+    control: &ProductionControl<'_>,
 ) -> Result<Option<OutputTarget>, SQLError> {
+    control.check()?;
     match expression {
         ScalarExpr::Literal(Value::Int(position)) => {
             let position =
@@ -220,14 +245,14 @@ fn output_target_position_for(
             }));
         }
         ScalarExpr::Column(name) => {
-            let mut matches = output
-                .iter()
-                .enumerate()
-                .filter(|(_, (label, _))| label == name);
-            if let Some((position, _)) = matches.next() {
-                if matches.next().is_some() {
+            let mut found = None;
+            for (position, (label, _)) in output.iter().enumerate() {
+                control.check()?;
+                if label == name && found.replace(position).is_some() {
                     return Err(SQLError::AmbiguousColumn(name.to_string()));
                 }
+            }
+            if let Some(position) = found {
                 return Ok(Some(OutputTarget {
                     position,
                     direct: true,
@@ -239,16 +264,19 @@ fn output_target_position_for(
     if statement.projections.len() != output.len() {
         return Ok(None);
     }
-    Ok(statement
-        .projections
-        .iter()
-        .position(|projection| {
-            uqa_sql::semantics::aggregates::exprs_match(&projection.expr, expression)
-        })
-        .map(|position| OutputTarget {
-            position,
-            direct: false,
-        }))
+    for (position, projection) in statement.projections.iter().enumerate() {
+        if uqa_sql::semantics::aggregates::exprs_match_with_control(
+            &projection.expr,
+            expression,
+            control,
+        )? {
+            return Ok(Some(OutputTarget {
+                position,
+                direct: false,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 pub fn one_based_output_position(position: usize) -> Result<ScalarExpr, SQLError> {
@@ -265,19 +293,23 @@ fn distinct_key_expressions_match(
     right: &ScalarExpr,
     output: &[OutputColumnMapping],
     right_is_order_by: bool,
+    control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
-    let left_target = distinct_output_target_position(statement, left, output)?;
-    let right_target = if right_is_order_by {
-        output_target_position(statement, right, output)?
+    let left_target =
+        distinct_output_target_position_with_control(statement, left, output, control)?;
+    let right_clause = if right_is_order_by {
+        "ORDER BY"
     } else {
-        distinct_output_target_position(statement, right, output)?
+        "DISTINCT ON"
     };
+    let right_target = output_target_position_for(statement, right, output, right_clause, control)?;
     match (left_target, right_target) {
         (Some(left), Some(right)) => Ok(left.position == right.position),
-        (None, None) => Ok(uqa_sql::semantics::aggregates::exprs_match(
-            &resolve_order_expression(left, output)?,
-            &resolve_order_expression(right, output)?,
-        )),
+        (None, None) => uqa_sql::semantics::aggregates::exprs_match_with_control(
+            resolve_order_expression_ref(left, output)?,
+            resolve_order_expression_ref(right, output)?,
+            control,
+        ),
         _ => Ok(false),
     }
 }
@@ -288,8 +320,25 @@ pub fn prior_distinct_key_index(
     expression: &ScalarExpr,
     output: &[OutputColumnMapping],
 ) -> Result<Option<usize>, SQLError> {
+    prior_distinct_key_index_with_control(
+        statement,
+        index,
+        expression,
+        output,
+        &ProductionControl::uncontrolled(),
+    )
+}
+
+pub(crate) fn prior_distinct_key_index_with_control(
+    statement: &QueryBlockPlan,
+    index: usize,
+    expression: &ScalarExpr,
+    output: &[OutputColumnMapping],
+    control: &ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
     for (prior, candidate) in statement.distinct_on[..index].iter().enumerate() {
-        if distinct_key_expressions_match(statement, candidate, expression, output, false)? {
+        if distinct_key_expressions_match(statement, candidate, expression, output, false, control)?
+        {
             return Ok(Some(prior));
         }
     }
@@ -297,17 +346,34 @@ pub fn prior_distinct_key_index(
 }
 
 pub fn validate_distinct_ordering(statement: &QueryBlockPlan) -> Result<(), SQLError> {
+    validate_distinct_ordering_with_control(statement, &ProductionControl::uncontrolled())
+}
+
+pub(crate) fn validate_distinct_ordering_with_control(
+    statement: &QueryBlockPlan,
+    control: &ProductionControl<'_>,
+) -> Result<(), SQLError> {
     if !statement.distinct || statement.order_by.is_empty() {
         return Ok(());
     }
-    let output = identity_order_columns(&projection_columns(&statement.projections));
+    let labels =
+        uqa_sql::semantics::projection_labels_with_control(&statement.projections, &[], control)?;
+    let output = identity_order_columns_with_control(labels.iter(), control)?;
     if statement.distinct_on.is_empty() {
         if statement
             .order_by
             .iter()
             .try_fold(false, |invalid, order| {
                 Ok::<_, SQLError>(
-                    invalid || output_target_position(statement, &order.expr, &output)?.is_none(),
+                    invalid
+                        || output_target_position_for(
+                            statement,
+                            &order.expr,
+                            &output,
+                            "ORDER BY",
+                            control,
+                        )?
+                        .is_none(),
                 )
             })?
         {
@@ -319,14 +385,24 @@ pub fn validate_distinct_ordering(statement: &QueryBlockPlan) -> Result<(), SQLE
         }
         return Ok(());
     }
-    let mut matched = vec![false; statement.distinct_on.len()];
+    let mut matched = uqa_core::memory::ProductionVec::new(*control);
+    for _ in &statement.distinct_on {
+        matched.push_copy(false)?;
+    }
     let mut encountered_non_distinct = false;
     for order in &statement.order_by {
         let mut order_is_distinct = false;
         for (index, expression) in statement.distinct_on.iter().enumerate() {
-            if distinct_key_expressions_match(statement, expression, &order.expr, &output, true)? {
+            if distinct_key_expressions_match(
+                statement,
+                expression,
+                &order.expr,
+                &output,
+                true,
+                control,
+            )? {
                 order_is_distinct = true;
-                matched[index] = true;
+                matched.as_mut_slice()[index] = true;
             }
         }
         if order_is_distinct {
@@ -374,35 +450,29 @@ pub fn order_projection_targets(
     output: &[OutputColumnMapping],
     physical: &[PhysicalProjection],
 ) -> Result<(QueryBlockPlan, HashSet<ProjectionTarget>), SQLError> {
-    let mut sort_statement = statement.clone();
-    let mut required = HashSet::new();
-    for (index, order) in statement.order_by.iter().enumerate() {
-        let expression = resolve_order_expression(&order.expr, output)?;
-        if let Some((target, _)) = physical.iter().find(|(target, _)| {
-            uqa_sql::semantics::aggregates::exprs_match(
-                &projection_target_expression(target),
-                &expression,
-            )
-        }) {
-            required.insert(target.clone());
-            sort_statement.order_by[index].expr = projection_target_expression(target);
-            continue;
-        }
-        if let ScalarExpr::Column(column) = &expression {
-            let target = ProjectionTarget::Column(column.to_string());
-            if physical.iter().any(|(candidate, _)| candidate == &target) {
-                required.insert(target);
-                continue;
-            }
-        }
-        if let Some((target, _)) = physical.iter().find(|(_, projected)| {
-            uqa_sql::semantics::aggregates::exprs_match(projected, &expression)
-        }) {
-            required.insert(target.clone());
-            sort_statement.order_by[index].expr = projection_target_expression(target);
+    let projected = projected_order(
+        statement,
+        output,
+        physical,
+        &ProductionControl::uncontrolled(),
+    )?;
+    let mut sorted = statement.clone();
+    let replacements = projected
+        .replacements
+        .into_uncontrolled()
+        .expect("ordinary projected ordering");
+    for (order, replacement) in sorted.order_by.iter_mut().zip(replacements) {
+        if let Some(expression) = replacement {
+            order.expr = expression;
         }
     }
-    Ok((sort_statement, required))
+    let required = physical
+        .iter()
+        .zip(projected.required.iter())
+        .filter(|(_, required)| **required)
+        .map(|((target, _), _)| target.clone())
+        .collect();
+    Ok((sorted, required))
 }
 
 pub fn append_row_at_time_projection<'a>(

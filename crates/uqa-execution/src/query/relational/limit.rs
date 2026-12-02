@@ -22,6 +22,61 @@ use uqa_sql::{plan::QueryBlockPlan, SQLError, SQLParam};
 #[cfg(test)]
 mod tests;
 
+/// Each execution stage borrows only the ordering, row count and row marks it consumes.
+pub(super) struct OrderedSlice<'a> {
+    pub(super) terms: &'a [uqa_sql::plan::OrderPlan],
+    pub(super) replacements: &'a [Option<crate::ScalarExpr>],
+    pub(super) count: Option<&'a QueryBlockPlan>,
+    pub(super) locks: Option<&'a QueryBlockPlan>,
+}
+
+impl<'a> From<&'a QueryBlockPlan> for OrderedSlice<'a> {
+    fn from(statement: &'a QueryBlockPlan) -> Self {
+        Self {
+            terms: &statement.order_by,
+            replacements: &[],
+            count: Some(statement),
+            locks: (!statement.locking.is_empty()).then_some(statement),
+        }
+    }
+}
+
+impl OrderedSlice<'_> {
+    fn row_counts<S: Clone + 'static>(
+        &self,
+        context: RelationalContext<'_, S>,
+        params: &[SQLParam],
+        ctes: &CteScope<S>,
+    ) -> Result<(Option<u64>, Option<u64>, bool), SQLError> {
+        // DISTINCT executes before slicing. Its internal execution statement keeps the semantic flag so ORDER BY values are projected exactly once, but clears the count; only a statement that still has that count attaches the tie boundary here.
+        let count = self.count.and_then(|statement| statement.limit.as_ref());
+        let with_ties = self.count.is_some_and(|statement| statement.with_ties) && count.is_some();
+        let offset = resolve_limit_offset_with_ctes(
+            self.count.and_then(|statement| statement.offset.as_ref()),
+            context,
+            params,
+            "OFFSET",
+            ctes,
+        )?;
+        let limit = if with_ties {
+            Some(resolve_fetch_limit_with_ties(count, context, params, ctes)?)
+        } else {
+            resolve_limit_offset_with_ctes(count, context, params, "LIMIT", ctes)?
+        };
+        Ok((offset, limit, with_ties))
+    }
+
+    pub(super) fn keys(&self) -> impl Iterator<Item = SortKeyRef<'_>> {
+        self.terms.iter().enumerate().map(|(index, term)| {
+            let mut key = SortKeyRef::from(term);
+            if let Some(Some(expression)) = self.replacements.get(index) {
+                key.expr = expression;
+            }
+            key
+        })
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "keeps SELECT scope inputs aligned"
@@ -39,13 +94,15 @@ pub fn attach_order_limit<'a, S: Clone + 'static>(
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     attach_ordered_slice(
         operator,
-        statement,
+        statement.into(),
         output_columns,
-        context,
-        params,
-        ctes,
-        runtime,
-        evaluator,
+        super::ordering::FinalProjectionExecution {
+            context,
+            params,
+            ctes,
+            runtime,
+            evaluator,
+        },
         recheck_source,
         false,
     )
@@ -59,67 +116,38 @@ pub(super) fn attach_presorted_limit<'a, S: Clone + 'static>(
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     attach_ordered_slice(
         operator,
-        statement,
+        statement.into(),
         output_columns,
-        execution.context,
-        execution.params,
-        execution.ctes,
-        execution.runtime,
-        execution.evaluator,
+        execution,
         None,
         true,
     )
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "keeps SELECT scope and established ordering explicit"
-)]
-fn attach_ordered_slice<'a, S: Clone + 'static>(
+pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
     operator: Box<dyn crate::PhysicalOperator + 'a>,
-    statement: &QueryBlockPlan,
+    selection: OrderedSlice<'_>,
     output_columns: &[OutputColumnMapping],
-    context: RelationalContext<'a, S>,
-    params: &'a [SQLParam],
-    ctes: &CteScope<S>,
-    runtime: QueryRuntimeView<'a>,
-    evaluator: SharedExpressionEvaluator<'a>,
+    execution: super::ordering::FinalProjectionExecution<'a, '_, S>,
     recheck_source: Option<crate::query::recheck_source::LockRowsRecheckInput<'_, S>>,
     presorted: bool,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
     use crate::{ExternalSort, Limit};
+    let super::ordering::FinalProjectionExecution {
+        context,
+        params,
+        ctes,
+        runtime,
+        evaluator,
+    } = execution;
     OperatorBuild::build(operator, |operator| {
-        // DISTINCT executes before slicing. Its internal execution statement keeps the semantic flag so ORDER BY values are projected exactly once, but clears the count; only a statement that still has that count attaches the tie boundary here.
-        let with_ties = statement.with_ties && statement.limit.is_some();
-        let offset = resolve_limit_offset_with_ctes(
-            statement.offset.as_ref(),
-            context,
-            params,
-            "OFFSET",
-            ctes,
-        )?;
-        let limit = if with_ties {
-            Some(resolve_fetch_limit_with_ties(
-                statement.limit.as_ref(),
-                context,
-                params,
-                ctes,
-            )?)
-        } else {
-            resolve_limit_offset_with_ctes(
-                statement.limit.as_ref(),
-                context,
-                params,
-                "LIMIT",
-                ctes,
-            )?
-        };
+        let (offset, limit, with_ties) = selection.row_counts(context, params, ctes)?;
         let mut tie_keys = None;
-        if !statement.order_by.is_empty() {
+        if !selection.terms.is_empty() {
             let resources = context.expressions.production_resources()?;
             let control = resources.control();
             let keys = resolved_order_keys(
-                statement.order_by.iter().map(SortKeyRef::from),
+                selection.keys(),
                 output_columns,
                 Some(operator.row_schema()),
                 evaluator.as_ref(),
@@ -135,7 +163,7 @@ fn attach_ordered_slice<'a, S: Clone + 'static>(
                         input,
                         keys.iter().copied(),
                         Arc::clone(&evaluator),
-                        keep.filter(|_| statement.locking.is_empty() && !with_ties),
+                        keep.filter(|_| selection.locks.is_none() && !with_ties),
                         work_mem,
                         crate::relational::SortComparisonDomain::SqlOrdering,
                         &control,
@@ -149,7 +177,7 @@ fn attach_ordered_slice<'a, S: Clone + 'static>(
                 tie_keys = Some((keys, resources));
             }
         }
-        if !statement.locking.is_empty() {
+        if let Some(statement) = selection.locks {
             let max_rows = if with_ties {
                 None
             } else {
