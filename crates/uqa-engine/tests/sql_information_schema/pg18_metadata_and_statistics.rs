@@ -14,7 +14,7 @@ const ORACLE: &str = include_str!(concat!(
     "/../../tests/parity/pg18/pg_catalog_metadata_and_statistics_oracle.expected.json"
 ));
 
-// The inheritance cases create both tables in one transaction so pg_stats observes each explicit ANALYZE before background maintenance can see the child.
+// Keep inheritance and partition changes private through the last pg_stats assertion so each result reflects the explicit ANALYZE.
 #[test]
 fn pg18_metadata_and_statistics_catalogs_match_oracle_across_providers() {
     for provider in 0..4 {
