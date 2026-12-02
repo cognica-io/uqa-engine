@@ -119,8 +119,11 @@ pub(super) fn visit_distinct_set_projections<'a>(
         {
             continue;
         }
-        let expression =
-            crate::query::ordering::resolve_order_expression_ref(expression, output_columns)?;
+        let expression = crate::query::ordering::resolve_order_expression_with_control(
+            expression,
+            output_columns,
+            control,
+        )?;
         observe(index, relation.column(count), expression)?;
         count += 1;
     }

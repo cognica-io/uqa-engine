@@ -7,8 +7,8 @@
 //! Select projected ordering expressions without copying unrelated query clauses.
 
 use super::{
-    resolve_order_expression_ref, OutputColumnMapping, PhysicalProjection, ProjectionTarget,
-    QueryBlockPlan, SQLError, ScalarExpr,
+    resolve_order_expression_with_control, OutputColumnMapping, PhysicalProjection,
+    ProjectionTarget, QueryBlockPlan, SQLError, ScalarExpr,
 };
 use uqa_core::memory::{Produced, ProductionControl, ProductionMap, ProductionVec};
 use uqa_sql::semantics::aggregates::exprs_match_with_control;
@@ -88,8 +88,11 @@ pub(crate) fn projected_order(
     let mut replacements = ProductionVec::new(*control);
     for (index, order) in declarations.terms.iter().enumerate() {
         control.check()?;
-        let expression =
-            resolve_order_expression_ref(declarations.expression(index, order), output)?;
+        let expression = resolve_order_expression_with_control(
+            declarations.expression(index, order),
+            output,
+            control,
+        )?;
         let mut selected = None;
         for (target, _) in physical {
             control.check()?;

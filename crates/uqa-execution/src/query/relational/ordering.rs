@@ -186,7 +186,7 @@ pub(super) fn prepare_deferred_order_projection(
     let mut replacements = ProductionVec::new(*control);
     for order in &statement.order_by {
         control.check()?;
-        let resolved = resolve_order_expression_ref(&order.expr, output)?;
+        let resolved = resolve_order_expression_with_control(&order.expr, output, control)?;
         let mut target = match &order.expr {
             ScalarExpr::Literal(Value::Int(position)) => usize::try_from(*position)
                 .ok()

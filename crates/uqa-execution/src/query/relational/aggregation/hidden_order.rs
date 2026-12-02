@@ -9,7 +9,7 @@
 use crate::query::{
     ordering::{
         one_based_output_position, output_target_position_with_control,
-        resolve_order_expression_ref, target_expression,
+        resolve_order_expression_with_control, target_expression,
     },
     OutputColumnMapping, PhysicalProjection,
 };
@@ -129,7 +129,7 @@ pub(in crate::query::relational) fn select<'a>(
                 control.empty_reservation(),
             )?
         } else {
-            let expression = resolve_order_expression_ref(&term.expr, output)?;
+            let expression = resolve_order_expression_with_control(&term.expr, output, control)?;
             let mut existing = None;
             if !statement.with_ties {
                 for (target, projected) in projections {

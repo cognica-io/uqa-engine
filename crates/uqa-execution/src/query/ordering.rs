@@ -109,26 +109,49 @@ pub fn resolve_order_expression_ref<'a>(
     expression: &'a ScalarExpr,
     output_columns: &'a [OutputColumnMapping],
 ) -> Result<&'a ScalarExpr, SQLError> {
+    resolve_order_expression_with_control(
+        expression,
+        output_columns,
+        &ProductionControl::uncontrolled(),
+    )
+}
+
+pub(crate) fn resolve_order_expression_with_control<'a>(
+    expression: &'a ScalarExpr,
+    output_columns: &'a [OutputColumnMapping],
+    control: &ProductionControl<'_>,
+) -> Result<&'a ScalarExpr, SQLError> {
+    let position = direct_output_position(
+        expression,
+        output_columns.iter().map(|(name, _)| name.as_str()),
+        "ORDER BY",
+        control,
+    )?;
+    Ok(position.map_or(expression, |index| &output_columns[index].1))
+}
+
+pub(crate) fn direct_output_position<'s>(
+    expression: &ScalarExpr,
+    labels: impl ExactSizeIterator<Item = &'s str>,
+    clause: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
+    control.check()?;
     match expression {
         ScalarExpr::Literal(Value::Int(position)) => {
-            let index = uqa_sql::semantics::query_output_position(
-                *position,
-                output_columns.len(),
-                "ORDER BY",
-            )?;
-            Ok(&output_columns[index].1)
+            uqa_sql::semantics::query_output_position(*position, labels.len(), clause).map(Some)
         }
         ScalarExpr::Column(name) => {
-            let mut matches = output_columns.iter().filter(|(output, _)| output == name);
-            let Some((_, physical)) = matches.next() else {
-                return Ok(expression);
-            };
-            if matches.next().is_some() {
-                return Err(SQLError::AmbiguousColumn(name.to_string()));
+            let mut found = None;
+            for (position, label) in labels.enumerate() {
+                control.check()?;
+                if label == name.as_str() && found.replace(position).is_some() {
+                    return Err(SQLError::AmbiguousColumn(name.to_string()));
+                }
             }
-            Ok(physical)
+            Ok(found)
         }
-        _ => Ok(expression),
+        _ => Ok(None),
     }
 }
 
@@ -189,32 +212,16 @@ fn output_target_position_for(
     clause: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Option<OutputTarget>, SQLError> {
-    control.check()?;
-    match expression {
-        ScalarExpr::Literal(Value::Int(position)) => {
-            let position =
-                uqa_sql::semantics::query_output_position(*position, output.len(), clause)?;
-            return Ok(Some(OutputTarget {
-                position,
-                direct: true,
-            }));
-        }
-        ScalarExpr::Column(name) => {
-            let mut found = None;
-            for (position, (label, _)) in output.iter().enumerate() {
-                control.check()?;
-                if label == name && found.replace(position).is_some() {
-                    return Err(SQLError::AmbiguousColumn(name.to_string()));
-                }
-            }
-            if let Some(position) = found {
-                return Ok(Some(OutputTarget {
-                    position,
-                    direct: true,
-                }));
-            }
-        }
-        _ => {}
+    if let Some(position) = direct_output_position(
+        expression,
+        output.iter().map(|(label, _)| label.as_str()),
+        clause,
+        control,
+    )? {
+        return Ok(Some(OutputTarget {
+            position,
+            direct: true,
+        }));
     }
     if statement.projections.len() != output.len() {
         return Ok(None);
@@ -261,8 +268,8 @@ fn distinct_key_expressions_match(
     match (left_target, right_target) {
         (Some(left), Some(right)) => Ok(left.position == right.position),
         (None, None) => uqa_sql::semantics::aggregates::exprs_match_with_control(
-            resolve_order_expression_ref(left, output)?,
-            resolve_order_expression_ref(right, output)?,
+            resolve_order_expression_with_control(left, output, control)?,
+            resolve_order_expression_with_control(right, output, control)?,
             control,
         ),
         _ => Ok(false),

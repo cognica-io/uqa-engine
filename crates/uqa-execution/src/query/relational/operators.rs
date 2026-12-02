@@ -96,8 +96,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                 if found {
                     return Ok(true);
                 }
-                let expression =
-                    crate::query::ordering::resolve_order_expression_ref(&order.expr, &output)?;
+                let expression = crate::query::ordering::resolve_order_expression_with_control(
+                    &order.expr,
+                    &output,
+                    &control,
+                )?;
                 uqa_sql::semantics::sets::validation::expression_may_return_set_with_control(
                     context.catalog,
                     type_resolver.as_ref(),

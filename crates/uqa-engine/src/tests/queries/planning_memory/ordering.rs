@@ -14,6 +14,65 @@ use uqa_sql::{plan::RelationalPlan, ScalarExpr};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn cursor_order_analysis_borrows_unselected_outputs(#[case] provider: Provider) {
+    use uqa_execution::query::statement::directional_support::query_plan_backward_scan_support;
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("cursor-order.db"));
+    engine
+        .sql("CREATE TABLE cursor_order (n integer)", &[])
+        .unwrap();
+    let scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
+    let resources = engine
+        .cte_execution_context()
+        .production_resources()
+        .unwrap();
+    let control = resources.control();
+    let storage = engine.query_retention_control().unwrap();
+    let memory = storage.memory();
+    let baseline = memory.used();
+    let mut measured = Vec::new();
+    for select in ["n", "cursor_order.*"] {
+        let sql = format!("SELECT {select}, 'x' AS unused FROM cursor_order ORDER BY 1");
+        let UnifiedPlan::Query(mut query) =
+            UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
+        else {
+            panic!("query")
+        };
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("query block")
+        };
+        block.projections[1].expr = ScalarExpr::Literal(Value::Str("p".repeat(4 << 20)));
+        let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+        let mut result = None;
+        let allocation = allocation_counter::measure(|| {
+            result = Some(query_plan_backward_scan_support(
+                &engine,
+                &engine,
+                &query,
+                &[],
+                &scope,
+                control,
+            ));
+        });
+        assert_eq!(
+            result.unwrap().unwrap(),
+            uqa_execution::BackwardScanSupport::Native
+        );
+        drop(occupied);
+        assert_eq!(memory.used(), baseline);
+        measured.push((select, allocation.bytes_total));
+    }
+    assert!(
+        measured.iter().all(|(_, actual)| *actual < 256 << 10),
+        "{provider:?}: {measured:?}"
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn native_ordered_slice_rejects_oversized_keys_before_copying(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("ordering-memory.db"));

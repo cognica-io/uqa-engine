@@ -6,7 +6,7 @@
 
 //! Ordered slicing and `FETCH ... WITH TIES` physical operators.
 
-use super::ordering::resolve_order_expression_ref;
+use super::ordering::resolve_order_expression_with_control;
 use super::row_count::{resolve_fetch_limit_with_ties, resolve_limit_offset_with_ctes};
 use super::RelationalContext;
 use crate::physical::construction::OperatorBuild;
@@ -262,7 +262,7 @@ pub(super) fn resolved_order_keys<'a>(
     let mut keys = ProductionVec::<SortKeyRef<'_>>::new(*control);
     'orders: for order in orders {
         control.check()?;
-        let expr = resolve_order_expression_ref(order.expr, output_columns)?;
+        let expr = resolve_order_expression_with_control(order.expr, output_columns, control)?;
         if let Some(schema) = hidden_schema {
             if control.budget().is_some() {
                 if let Some(ty) = evaluator.expression_type_with_control(expr, schema, control)? {
