@@ -198,38 +198,41 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
     source
         .sql("INSERT INTO locked_rows VALUES (2)", &[])
         .unwrap();
-    let waiter = match provider {
+    let sessions = match provider {
         Provider::Memory => None,
-        _ => Some(source.new_session().unwrap()),
+        _ => Some([source.new_session().unwrap(), source.new_session().unwrap()]),
     };
     source
         .sql("BEGIN; SELECT i FROM locked_rows FOR UPDATE", &[])
         .unwrap();
-    let worker = waiter.map(|waiter| {
-        let wait = LockWait::between(&source, &waiter, &source);
-        let worker = std::thread::spawn(move || {
-            waiter
-                .sql(
-                    "BEGIN; LOCK TABLE locked_rows IN ACCESS EXCLUSIVE MODE; ROLLBACK",
-                    &[],
-                )
-                .unwrap();
-        });
-        assert!(wait.observed(&worker));
-        worker
-    });
+    let waiters = sessions.map(|[writer, reader]| queued_relation_waiters(&source, writer, reader));
     let locks = "SELECT mode,granted FROM pg_catalog.pg_locks WHERE relation='locked_rows'::regclass AND mode IN ('RowShareLock','AccessExclusiveLock')";
     let active = source.sql(locks, &[]).unwrap();
-    let wait_descriptions = "SELECT w.description FROM pg_catalog.pg_locks AS l
+    let wait_descriptions = "SELECT l.pid,l.mode,w.description FROM pg_catalog.pg_locks AS l
         JOIN pg_catalog.pg_wait_events AS w ON w.type='Lock' AND w.name=l.locktype
         WHERE NOT l.granted AND l.relation='locked_rows'::regclass";
     let observed = source.sql(wait_descriptions, &[]).unwrap().rows;
-    assert_eq!(observed.len(), usize::from(worker.is_some()));
-    if let Some(wait) = observed.first() {
-        assert_eq!(
-            wait["description"],
-            Value::Str("Waiting to acquire a lock on a relation".into())
-        );
+    if let Some(waiters) = &waiters {
+        for ((pid, _), mode) in waiters
+            .iter()
+            .zip(["AccessExclusiveLock", "AccessShareLock"])
+        {
+            let mut matching = observed
+                .iter()
+                .filter(|row| row["pid"] == Value::Int(i64::from(*pid)));
+            let wait = matching.next().expect("scheduled backend is waiting");
+            assert_eq!(wait["mode"], Value::Str(mode.into()));
+            assert_eq!(
+                wait["description"],
+                Value::Str("Waiting to acquire a lock on a relation".into())
+            );
+            assert!(
+                matching.next().is_none(),
+                "duplicate wait for PID {pid}: {observed:?}"
+            );
+        }
+    } else {
+        assert!(observed.is_empty());
     }
     assert!(active
         .rows
@@ -241,7 +244,7 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
             .rows
             .iter()
             .any(|row| row["granted"] == Value::Bool(false)),
-        worker.is_some()
+        waiters.is_some()
     );
     let child = capture(&source, &repo, Some(parent.backup()));
     let full = capture(&source, &repo, None);
@@ -289,9 +292,34 @@ fn restoring_committed_rows_excludes_source_lock_owners_and_waiters(#[case] prov
         restored.sql("COMMIT", &[]).unwrap();
     }
     source.sql("ROLLBACK", &[]).unwrap();
-    if let Some(worker) = worker {
+    for (_, worker) in waiters.into_iter().flatten() {
         worker.join().unwrap();
     }
+}
+
+fn queued_relation_waiters(
+    holder: &Engine,
+    writer: Engine,
+    reader: Engine,
+) -> [(i32, std::thread::JoinHandle<()>); 2] {
+    let writer_wait = LockWait::between(holder, &writer, holder);
+    let reader_wait = LockWait::between(holder, &reader, &writer);
+    let start = |session: Engine, sql: &'static str, wait: LockWait<'_>| {
+        let pid = session.backend_process_id();
+        let worker = std::thread::spawn(move || {
+            session.sql(sql, &[]).unwrap();
+        });
+        assert!(wait.observed(&worker));
+        (pid, worker)
+    };
+    [
+        start(
+            writer,
+            "BEGIN; LOCK TABLE locked_rows IN ACCESS EXCLUSIVE MODE; ROLLBACK",
+            writer_wait,
+        ),
+        start(reader, "SELECT i FROM locked_rows", reader_wait),
+    ]
 }
 
 #[rstest::rstest]
