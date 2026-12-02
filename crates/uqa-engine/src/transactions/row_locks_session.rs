@@ -194,11 +194,13 @@ impl Engine {
             cancel: &self.runtime.cancellation,
             relation: display_name,
         })?;
-        if let crate::row_locks::LockAcquire::Granted { acquisition, .. } = outcome {
+        if let crate::row_locks::LockAcquire::Granted {
+            acquisition: Some(acquisition),
+            ..
+        } = outcome
+        {
             if let Err(error) = self.assign_tuple_xid_in_frame() {
-                if let Some(acquisition) = acquisition {
-                    self.row_locks.rollback_acquisition(acquisition);
-                }
+                self.row_locks.rollback_acquisition(acquisition);
                 return Err(error);
             }
         }

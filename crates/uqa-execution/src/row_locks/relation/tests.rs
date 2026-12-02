@@ -239,12 +239,12 @@ fn all_eight_relation_modes_match_postgresql_table_13_2() {
             let table = manager.table_key("t");
             let mut state = manager.state.lock();
             assert!(matches!(
-                try_grant_relation(&mut state, 1, table, left, 0),
+                try_grant_relation(&mut state, 1, table, left, 0, false),
                 RelationGrantAttempt::Granted
             ));
             assert_eq!(
                 matches!(
-                    try_grant_relation(&mut state, 2, table, right, 0),
+                    try_grant_relation(&mut state, 2, table, right, 0, false),
                     RelationGrantAttempt::Conflict
                 ),
                 conflict == b'X'
@@ -273,23 +273,23 @@ fn mixed_relation_modes_retain_each_conflict_until_its_acquisition_is_released()
         assert_eq!(state.relations[&table][0].acquisitions.len(), 2);
         for mode in [RowExclusive, Share] {
             assert!(matches!(
-                try_grant_relation(&mut state, 2, table, mode, 0),
+                try_grant_relation(&mut state, 2, table, mode, 0, false),
                 RelationGrantAttempt::Conflict
             ));
         }
         assert!(matches!(
-            try_grant_relation(&mut state, 3, table, AccessShare, 0),
+            try_grant_relation(&mut state, 3, table, AccessShare, 0, false),
             RelationGrantAttempt::Granted
         ));
     }
     manager.release_mark_above(1, 0);
     let mut state = manager.state.lock();
     assert!(matches!(
-        try_grant_relation(&mut state, 2, table, Share, 0),
+        try_grant_relation(&mut state, 2, table, Share, 0, false),
         RelationGrantAttempt::Conflict
     ));
     assert!(matches!(
-        try_grant_relation(&mut state, 2, table, RowExclusive, 0),
+        try_grant_relation(&mut state, 2, table, RowExclusive, 0, false),
         RelationGrantAttempt::Granted
     ));
     assert_eq!(state.relations[&table][0].acquisitions.len(), 1);

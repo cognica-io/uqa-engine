@@ -130,3 +130,75 @@ fn a_row_mark_assigns_an_xid_only_after_the_wait_succeeds(#[case] provider: Prov
     assert_eq!(granted.1.len(), 2);
     assert_eq!(owned_by(&observer, pid), (vec![], vec![]));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn a_subtransaction_assigns_an_xid_only_for_a_stronger_row_mark(
+    #[case] provider: Provider,
+    #[values(false, true)] catalog: bool,
+    #[values(0, 1, 2, 3)] held: usize,
+) {
+    const STRENGTHS: [&str; 4] = ["KEY SHARE", "SHARE", "NO KEY UPDATE", "UPDATE"];
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("mark_strength.db"));
+    let row = if catalog {
+        "SELECT oid FROM pg_catalog.pg_tablespace WHERE spcname='pg_default'"
+    } else {
+        engine
+            .sql(
+                "CREATE TABLE mark_strength(i integer); INSERT INTO mark_strength VALUES (1)",
+                &[],
+            )
+            .unwrap();
+        "SELECT i FROM mark_strength WHERE i=1"
+    };
+    for (wanted, mode) in STRENGTHS.iter().enumerate() {
+        engine
+            .sql(
+                &format!("BEGIN; {row} FOR {}; SAVEPOINT inner_mark", STRENGTHS[held]),
+                &[],
+            )
+            .unwrap();
+        assert_eq!(owned(&engine).1.len(), 1);
+        engine.sql(&format!("{row} FOR {mode}"), &[]).unwrap();
+        let assigned = owned(&engine).1;
+        assert_eq!(
+            assigned.len(),
+            1 + usize::from(wanted > held),
+            "{} followed by {mode}",
+            STRENGTHS[held]
+        );
+        engine.sql("ROLLBACK", &[]).unwrap();
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn deleting_a_row_locked_by_the_parent_assigns_a_subtransaction_id(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("deletion.db"));
+    let sql = |statement| engine.sql(statement, &[]).unwrap();
+    sql("CREATE TABLE delete_target(i integer); INSERT INTO delete_target VALUES (1)");
+    sql("BEGIN; SELECT i FROM delete_target FOR UPDATE; SAVEPOINT before_delete");
+    let parent = owned(&engine);
+    assert_eq!(parent.1.len(), 1);
+    sql("DELETE FROM delete_target WHERE i = 2");
+    assert_eq!(owned(&engine), parent);
+    sql("DELETE FROM delete_target WHERE i = 1");
+    let deleted = owned(&engine);
+    assert_eq!(deleted.0, parent.0);
+    assert_eq!(deleted.1.len(), 2);
+    assert!(deleted.1.contains(&parent.1[0]));
+    sql("ROLLBACK TO before_delete");
+    assert_eq!(owned(&engine), parent);
+    let restored = sql("SELECT i FROM delete_target");
+    assert_eq!(super::integer_column(&restored, "i"), [1]);
+    sql("COMMIT");
+    assert_eq!(owned(&engine), (vec![], vec![]));
+}

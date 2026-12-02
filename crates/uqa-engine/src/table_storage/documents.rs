@@ -666,6 +666,7 @@ impl Engine {
             .is_some();
         if existed {
             uqa_execution::serializable::observe_row_write(self, &table_name, doc_id)?;
+            self.assign_tuple_xid_in_frame()?;
         }
         let old_indexed = self.value_indexes_old_values(&t, doc_id)?;
         self.observe_value_index_write(
