@@ -244,7 +244,7 @@ impl RowLockManager {
         request: RelationRequest<'_>,
         wait: bool,
         coordinator: Option<&FileLockCoordinator>,
-        mut identity: Option<&mut RelationIdentityLease<'_>>,
+        identity: Option<&mut RelationIdentityLease<'_>>,
     ) -> Result<bool, SQLError> {
         let RelationRequest {
             session_id,
@@ -272,6 +272,7 @@ impl RowLockManager {
                     RelationGrantAttempt::Conflict => wanted,
                     RelationGrantAttempt::AlreadyHeld => {
                         state.waiting_relations.remove(table, session_id);
+                        cross_wait.clear(&mut state)?;
                         return Ok(true);
                     }
                     RelationGrantAttempt::Granted => {
@@ -285,7 +286,6 @@ impl RowLockManager {
                                 Ok(Err(RelationClaimWait::Conflict(_))) => wanted,
                                 Ok(Err(RelationClaimWait::AdmissionBusy)) => {
                                     rollback_relation_grant(&mut state, session_id, table);
-                                    cross_wait.clear(&mut state);
                                     self.wake.wait_for(&mut state, WAIT_SLICE);
                                     continue;
                                 }
@@ -302,11 +302,12 @@ impl RowLockManager {
                         };
                         match foreign_conflict {
                             None => {
-                                if let Some(identity) = identity.as_mut() {
-                                    identity.retain();
-                                }
-                                state.waiting_relations.remove(table, session_id);
-                                return Ok(true);
+                                return self.finish_relation_grant(
+                                    state,
+                                    &request,
+                                    identity,
+                                    &cross_wait,
+                                )
                             }
                             Some(contended) => {
                                 rollback_relation_grant(&mut state, session_id, table);
@@ -345,6 +346,28 @@ impl RowLockManager {
             self.wake
                 .wait_for(&mut state, cancel.lock_wait_slice(started, WAIT_SLICE));
         }
+    }
+    fn finish_relation_grant(
+        &self,
+        mut state: super::MutexGuard<'_, LockTable>,
+        request: &RelationRequest<'_>,
+        identity: Option<&mut RelationIdentityLease<'_>>,
+        wait: &CrossWaitGuard<'_>,
+    ) -> Result<bool, SQLError> {
+        if let Some(identity) = identity {
+            identity.retain();
+        }
+        state
+            .waiting_relations
+            .remove(request.table, request.session_id);
+        if let Err(error) = wait.clear(&mut state) {
+            rollback_relation_grant(&mut state, request.session_id, request.table);
+            drop(state);
+            self.release_relation_claims(request.session_id, request.table, request.mode);
+            self.wake.notify_all();
+            return Err(error);
+        }
+        Ok(true)
     }
 }
 

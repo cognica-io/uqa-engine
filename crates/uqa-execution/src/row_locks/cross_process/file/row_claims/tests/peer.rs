@@ -193,14 +193,14 @@ fn cross_process_row_blockers_use_database_backend_pids_until_the_holder_exits()
         .try_claim(PEER_SESSION, &requested)
         .unwrap()
         .unwrap_err();
-    coordinator.register_wait(PEER_SESSION, blocked);
+    coordinator.register_wait(PEER_SESSION, blocked).unwrap();
     assert_eq!(coordinator.blocking_backend_pids(751).unwrap(), [752]);
     assert_eq!(peer.request("blockers 751"), "[752]");
     assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
     peer.terminate();
     assert!(coordinator.blocking_backend_pids(751).unwrap().is_empty());
     assert!(coordinator.blocking_backend_pids(752).unwrap().is_empty());
-    coordinator.clear_wait(PEER_SESSION);
+    coordinator.clear_wait(PEER_SESSION).unwrap();
     assert_eq!(coordinator.try_claim(PEER_SESSION, &requested), Ok(Ok(())));
     coordinator.release(PEER_SESSION, &requested);
     coordinator.unregister_backend(PEER_SESSION).unwrap();

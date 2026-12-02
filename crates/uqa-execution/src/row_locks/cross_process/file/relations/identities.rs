@@ -289,6 +289,7 @@ impl FileLockCoordinator {
         };
         let opened = self.open_relation_registry(first).and_then(|connection| {
             super::super::backends::attach(&connection, state.rows.attachment())?;
+            super::super::wait_registry::attach(&connection, state.rows.attachment())?;
             Ok(connection)
         });
         let connection = match opened {
@@ -354,7 +355,7 @@ impl FileLockCoordinator {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(sql)?;
-        if (!first && version != 2) || (first && version != 0) {
+        if (!first && version != 3) || (first && version != 0) {
             return Err("invalid relation registry version".into());
         }
         // Every new mapping commits before releasing admission. Reuse its rollback journal across
@@ -366,7 +367,7 @@ impl FileLockCoordinator {
             )
             .map_err(sql)?;
         if first {
-            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL CHECK(generation>0)); PRAGMA user_version=2;").map_err(sql)?;
+            connection.execute_batch("CREATE TABLE generation(value INTEGER NOT NULL); INSERT INTO generation VALUES(0); CREATE TABLE identities(slot INTEGER PRIMARY KEY CHECK(slot>=0 AND slot<1048576), identity BLOB NOT NULL UNIQUE, generation INTEGER NOT NULL CHECK(generation>0)); PRAGMA user_version=3;").map_err(sql)?;
         }
         Ok(connection)
     }

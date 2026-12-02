@@ -161,20 +161,22 @@ fn relation_lock_peer() {
                 respond("released");
             }
             "wait" => {
-                coordinator.clear_wait(session);
+                coordinator.clear_wait(session).unwrap();
                 waiting = Some(
                     coordinator
                         .pin_relation(&relation, &uqa_core::CancellationToken::new())
                         .unwrap(),
                 );
-                coordinator.register_wait(
-                    session,
-                    relation_wait_claim(waiting.as_ref().unwrap().slot(), mode.unwrap()),
-                );
+                coordinator
+                    .register_wait(
+                        session,
+                        relation_wait_claim(waiting.as_ref().unwrap().slot(), mode.unwrap()),
+                    )
+                    .unwrap();
                 respond("waiting");
             }
             "clear" => {
-                coordinator.clear_wait(session);
+                coordinator.clear_wait(session).unwrap();
                 waiting.take();
                 respond("cleared");
             }

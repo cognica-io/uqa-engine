@@ -130,7 +130,7 @@ impl FileLockCoordinator {
         let Some(backend) = backend else {
             return Ok(Vec::new());
         };
-        let Some((claim, generation)) = self.wait_of(backend.native_pid, backend.session) else {
+        let Some((claim, generation)) = self.wait_of(backend.native_pid, backend.session)? else {
             return Ok(Vec::new());
         };
         let native_pid = std::process::id();

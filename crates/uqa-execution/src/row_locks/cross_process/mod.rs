@@ -63,7 +63,7 @@ pub(super) enum PublishedRowChangeKind {
     Rewrite(PublishedRowIdentity),
 }
 
-/// Sidecar layout. Coordination bytes and wait/holder slots occupy the low addresses; record-lock byte ranges start above them so lock offsets never alias structured data offsets.
+/// The sidecar reserves its low addresses for coordination and holder records. Relation locks, process liveness and active wait leases have separate address ranges above them.
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 const RELATION_BASE: u64 = 1 << 20;
 const RELATION_SPAN: u64 = 1 << 20;
@@ -461,9 +461,17 @@ mod fallback {
 
         pub(in crate::row_locks) fn release(&self, _session: u64, _claims: &[ByteClaim]) {}
 
-        pub(in crate::row_locks) fn register_wait(&self, _session: u64, _claim: ByteClaim) {}
+        pub(in crate::row_locks) fn register_wait(
+            &self,
+            _session: u64,
+            _claim: ByteClaim,
+        ) -> Result<(), String> {
+            Ok(())
+        }
 
-        pub(in crate::row_locks) fn clear_wait(&self, _session: u64) {}
+        pub(in crate::row_locks) fn clear_wait(&self, _session: u64) -> Result<(), String> {
+            Ok(())
+        }
 
         pub(in crate::row_locks) fn wait_cycle_reaches_session(
             &self,
