@@ -415,6 +415,7 @@ mod routine_types;
 mod rule_bindings;
 mod security_labels;
 mod sequence_catalog;
+mod shared_descriptions;
 mod statistics_and_catalogs;
 mod timezones;
 mod transforms;

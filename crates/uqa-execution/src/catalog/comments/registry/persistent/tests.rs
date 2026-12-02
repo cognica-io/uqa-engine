@@ -209,6 +209,16 @@ fn persistent_comment_input_completes_physical_input_before_address_and_text_val
             "invalid catalog comment address",
         ),
         (key(object(1)), "", "invalid catalog comment text"),
+        (
+            format!("{PREFIX}1262:1:1"),
+            "subobject",
+            "invalid catalog comment address",
+        ),
+        (
+            format!("{PREFIX}1262:999:0"),
+            "",
+            "invalid catalog comment text",
+        ),
         (key(object(1)), "bad\0text", "invalid catalog comment text"),
     ] {
         let catalog = fixture(0);

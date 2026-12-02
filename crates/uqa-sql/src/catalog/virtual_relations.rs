@@ -108,6 +108,7 @@ virtual_relations! {
     PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095),
     PgCursors => ("pg_catalog", "pg_cursors", 12077),
     PgDescription => ("pg_catalog", "pg_description", 2609),
+    PgShDescription => ("pg_catalog", "pg_shdescription", 2396),
     PgTablespace => ("pg_catalog", "pg_tablespace", 1213),
     PgDepend => ("pg_catalog", "pg_depend", 2608),
     PgShdepend => ("pg_catalog", "pg_shdepend", 1214),
@@ -231,6 +232,12 @@ impl SystemCatalogDescriptor {
             required_columns: 3,
         },
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgShDescription,
+            row_type: 10_062,
+            array_type: 10_061,
+            required_columns: 3,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgSecLabel,
             row_type: 10_092,
             array_type: 10_091,
@@ -318,6 +325,7 @@ impl VirtualRelation {
         matches!(
             self,
             Self::PgDbRoleSetting
+                | Self::PgShDescription
                 | Self::PgTablespace
                 | Self::PgShSecLabel
                 | Self::PgDatabase
@@ -404,6 +412,7 @@ impl VirtualRelation {
             Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
             Self::PgSecLabel => Some(&["objoid", "classoid", "objsubid", "provider"]),
             Self::PgShSecLabel => Some(&["objoid", "classoid", "provider"]),
+            Self::PgShDescription => Some(&["objoid", "classoid"]),
             Self::PgInitPrivs | Self::PgDescription => Some(&["objoid", "classoid", "objsubid"]),
             Self::PgStatistic => Some(&["starelid", "staattnum", "stainherit"]),
             Self::PgSequence => Some(&["seqrelid"]),

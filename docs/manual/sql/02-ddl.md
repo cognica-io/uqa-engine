@@ -23,6 +23,20 @@ Creating a table, view, materialized view, foreign table, sequence, schema, func
 
 `DROP OWNED BY role [, ...] [RESTRICT | CASCADE]` revokes the named roles’ grants and drops their objects in the current database. The roles themselves survive. The caller must have the privileges of each named role. With the default `RESTRICT`, a dependency from an object outside the drop set prevents the entire command. Listing both owners makes their objects part of the same drop set. `CASCADE` also removes dependent objects owned by other roles. Rolling back the command restores both objects and privileges.
 
+## Shared object descriptions
+
+`COMMENT ON ROLE`, `COMMENT ON DATABASE` and `COMMENT ON TABLESPACE` store a description for the original object's OID. Use `IS NULL` or an empty string to remove a description. Renaming a role preserves its description. Dropping the role removes it. These changes participate in transactions, full backups and incremental backups.
+
+```sql execute
+CREATE ROLE inventory_reader;
+COMMENT ON ROLE inventory_reader IS 'Reads the inventory catalog';
+SELECT shobj_description(oid, 'pg_authid') AS description FROM pg_roles WHERE rolname = 'inventory_reader';
+COMMENT ON ROLE inventory_reader IS NULL;
+DROP ROLE inventory_reader;
+```
+
+`pg_shdescription` contains the object OID, catalog OID and text for each shared description. `shobj_description(oid, catalog_name)` returns the text or SQL NULL. The bootstrap databases have initial descriptions, including entries for `template0` and `template1`. The `pg_tablespace` catalog exposes `pg_default` and `pg_global` and their owners, privileges and options.
+
 ## Security labels
 
 `SECURITY LABEL` assigns a provider's text label to a database object. A Rust host registers a provider on the executing session with `Engine::register_security_label_provider`. When exactly one provider is registered, SQL may omit `FOR provider`. PostgreSQL error `22023` identifies an unavailable provider or an ambiguous implicit selection. The engine checks ownership before calling the provider. A provider can reject a change by returning a SQL error.

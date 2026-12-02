@@ -155,6 +155,7 @@ fn project_catalog_rows(
         | VirtualRelation::PgUserMappings
         | VirtualRelation::PgForeignTable
         | VirtualRelation::PgDatabase
+        | VirtualRelation::PgTablespace
         | VirtualRelation::PgAuthid
         | VirtualRelation::PgDbRoleSetting
         | VirtualRelation::PgAuthMembers
@@ -162,6 +163,9 @@ fn project_catalog_rows(
         | VirtualRelation::PgInitPrivs
         | VirtualRelation::PgSecLabel
         | VirtualRelation::PgShSecLabel
+        | VirtualRelation::PgSecLabels
+        | VirtualRelation::PgDescription
+        | VirtualRelation::PgShDescription
         | VirtualRelation::PgDepend
         | VirtualRelation::PgShdepend
         | VirtualRelation::PgRoles
@@ -172,16 +176,11 @@ fn project_catalog_rows(
         | VirtualRelation::PgStats => {
             project_pg_metadata_rows(context, catalog, resolution, session, relation)?
         }
-        VirtualRelation::PgTablespace => pg_catalog::build_pg_tablespace(),
         VirtualRelation::PgSettings => build_pg_settings(session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
         VirtualRelation::PgPreparedStatements => prepared_statements::rows(session)?,
         VirtualRelation::PgCursors => cursors::rows(session),
-        VirtualRelation::PgDescription => crate::catalog::comments::rows(catalog),
-        VirtualRelation::PgSecLabels => {
-            security_labels::view_rows(context, catalog, resolution, session)?
-        }
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
@@ -262,6 +261,7 @@ fn project_pg_metadata_rows(
             pg_catalog::foreign::visible_user_mappings(catalog, &session.current_role())?
         }
         VirtualRelation::PgDatabase => build_pg_database(catalog)?,
+        VirtualRelation::PgTablespace => pg_catalog::build_pg_tablespace(),
         VirtualRelation::PgDbRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
@@ -269,6 +269,11 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgInitPrivs => pg_catalog::init_privs::rows(catalog)?,
         VirtualRelation::PgSecLabel => security_labels::storage_rows(catalog, false),
         VirtualRelation::PgShSecLabel => security_labels::storage_rows(catalog, true),
+        VirtualRelation::PgSecLabels => {
+            security_labels::view_rows(context, catalog, resolution, session)?
+        }
+        VirtualRelation::PgDescription => crate::catalog::comments::rows(catalog),
+        VirtualRelation::PgShDescription => crate::catalog::comments::shared_rows(catalog),
         VirtualRelation::PgDepend => {
             dependencies::retained_dependencies(context, catalog, resolution)?.depend_rows()
         }

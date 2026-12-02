@@ -28,6 +28,30 @@ fn role_name(roles: &RoleDefinitions, identity: RoleIdentity) -> Result<&str, St
 }
 
 impl BoundDatabaseSecurity {
+    /// Bootstrap templates grant PUBLIC the connect privilege and the original owner all database privileges.
+    pub fn template() -> Self {
+        let owner = RoleIdentity::BOOTSTRAP;
+        let grant = |role, privileges| BoundDatabaseAclEntry {
+            role,
+            grantor: owner,
+            privileges,
+            grant_options: DatabasePrivileges::default(),
+        };
+        Self {
+            role_owner: owner,
+            acl: Some(vec![
+                grant(
+                    None,
+                    DatabasePrivileges {
+                        connect: true,
+                        ..DatabasePrivileges::default()
+                    },
+                ),
+                grant(Some(owner), DatabasePrivileges::ALL),
+            ]),
+        }
+    }
+
     pub fn bootstrap() -> Self {
         Self {
             role_owner: RoleDefinition::bootstrap().identity(),

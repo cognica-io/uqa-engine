@@ -278,6 +278,7 @@ declarations! { static LOCAL;
             Signature::new(const { &[ColumnType::Oid] }, ColumnType::Text),
             Signature::new(const { &[ColumnType::Oid, ColumnType::Name] }, ColumnType::Text),
         ],
+        "shobj_description" => &[Signature::new(const { &[ColumnType::Oid, ColumnType::Name] }, ColumnType::Text)],
         "pg_describe_object" => &[Signature::new(const { &[ColumnType::Oid, ColumnType::Oid, ColumnType::Integer] },
             ColumnType::Text,
         )],

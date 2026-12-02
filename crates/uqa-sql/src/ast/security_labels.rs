@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityLabelStmt {
     pub provider: Option<String>,
-    pub target: SecurityLabelTarget,
+    pub target: CatalogObjectTarget,
     pub label: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum SecurityLabelTarget {
+pub enum CatalogObjectTarget {
     Table(String),
     Column { relation: String, column: String },
     View(String),
@@ -39,4 +39,13 @@ pub enum SecurityLabelTarget {
     Tablespace(String),
     Role(String),
     Unsupported,
+}
+
+pub use CatalogObjectTarget as SecurityLabelTarget;
+
+/// A comment belongs to the resolved object address and follows the object through renames.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObjectComment {
+    pub target: CatalogObjectTarget,
+    pub description: Option<String>,
 }

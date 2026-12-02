@@ -379,31 +379,46 @@ pub(in crate::catalog::projection) fn build_pg_tablespace() -> Vec<ResultRow> {
 }
 
 pub fn build_pg_database(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
-    let bound = catalog.database_security();
-    let security = catalog.database_security_names()?;
-    Ok(vec![row([
-        ("oid", int_value(uqa_sql::catalog::DATABASE_OID)),
-        ("datname", str_value(uqa_sql::catalog::DATABASE_NAME)),
-        ("datdba", int_value(bound.role_owner.oid)),
-        ("encoding", int_value(6)),
-        ("datlocprovider", str_value("b")),
-        ("datistemplate", bool_value(false)),
-        ("datallowconn", bool_value(true)),
-        ("dathasloginevt", bool_value(false)),
-        ("datconnlimit", int_value(-1)),
-        ("datfrozenxid", int_value(0)),
-        ("datminmxid", int_value(0)),
-        ("dattablespace", int_value(0)),
-        ("datcollate", str_value("C")),
-        ("datctype", str_value("C")),
-        ("datlocale", str_value("PG_UNICODE_FAST")),
-        ("daticurules", Value::Null),
-        (
-            "datcollversion",
-            str_value(uqa_sql::catalog::collations::BUILTIN_PROVIDER_VERSION),
-        ),
-        ("datacl", database_acl_catalog_value(&security)?),
-    ])])
+    let template = crate::catalog::security::BoundDatabaseSecurity::template();
+    uqa_sql::catalog::databases::BOOTSTRAP_DATABASES
+        .iter()
+        .map(|database| {
+            let bound = if database.is_template {
+                &template
+            } else {
+                catalog.database_security()
+            };
+            let security = bound
+                .resolve(&catalog.snapshot().definitions.roles)
+                .map_err(SQLError::Internal)?;
+            Ok(row([
+                ("oid", int_value(i64::from(database.oid))),
+                ("datname", str_value(database.name)),
+                ("datdba", int_value(bound.role_owner.oid)),
+                ("encoding", int_value(6)),
+                ("datlocprovider", str_value("b")),
+                ("datistemplate", bool_value(database.is_template)),
+                ("datallowconn", bool_value(database.allows_connections)),
+                ("dathasloginevt", bool_value(false)),
+                ("datconnlimit", int_value(-1)),
+                ("datfrozenxid", int_value(0)),
+                ("datminmxid", int_value(0)),
+                (
+                    "dattablespace",
+                    int_value(i64::from(uqa_sql::catalog::tablespaces::DEFAULT_TABLESPACE)),
+                ),
+                ("datcollate", str_value("C")),
+                ("datctype", str_value("C")),
+                ("datlocale", str_value("PG_UNICODE_FAST")),
+                ("daticurules", Value::Null),
+                (
+                    "datcollversion",
+                    str_value(uqa_sql::catalog::collations::BUILTIN_PROVIDER_VERSION),
+                ),
+                ("datacl", database_acl_catalog_value(&security)?),
+            ]))
+        })
+        .collect()
 }
 
 fn database_acl_catalog_value(

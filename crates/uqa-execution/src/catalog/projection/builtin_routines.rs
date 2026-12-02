@@ -66,8 +66,10 @@ impl BuiltinRoutineCatalogEntry {
             return C_LANGUAGE as i64;
         }
         match self.oid {
-            1215 | 1348 | 1384 | 1810 | 1811 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426 | 1848
-            | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => SQL_LANGUAGE as i64,
+            1215 | 1348 | 1384 | 1810 | 1811 | 1993 | 2074 | 3935 | 3936 | 1296 | 1298 | 1426
+            | 1848 | 2003 | 2004 | 2546 | 2547 | 2548 | 2549 | 2550 | 2631 | 5023 => {
+                SQL_LANGUAGE as i64
+            }
             _ => INTERNAL_LANGUAGE as i64,
         }
     }
@@ -76,6 +78,7 @@ impl BuiltinRoutineCatalogEntry {
         let (function_oid, parameter_type, collation_oid) = match self.oid {
             1215 => return Some(comments::BODY_1215.into()),
             1348 => return Some(comments::BODY_1348.into()),
+            1993 => return Some(comments::BODY_1993.into()),
             1384 => return Some(temporal::DATE_PART_DATE_SQL_BODY.into()),
             2074 => return Some(substrings::SIMILAR_SUBSTRING_SQL_BODY.into()),
             1810 => (720, 17, 0),

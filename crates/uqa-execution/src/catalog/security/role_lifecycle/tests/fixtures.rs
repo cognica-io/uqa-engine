@@ -34,6 +34,7 @@ use uqa_sql::{
 
 pub(super) struct Catalog {
     labels: RefCell<uqa_sql::catalog::security_labels::SecurityLabels>,
+    comments: RefCell<crate::catalog::comments::CommentRegistry>,
     pub settings: RefCell<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub roles: RefCell<RoleDefinitions>,
     pub memberships: RefCell<RoleMemberships>,
@@ -63,6 +64,7 @@ impl Catalog {
         Self {
             settings: RefCell::default(),
             labels: RefCell::default(),
+            comments: RefCell::default(),
             roles: RefCell::new(
                 RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())])
                     .unwrap(),
@@ -470,4 +472,21 @@ impl crate::catalog::security_labels::SecurityLabelPublication for Catalog {
         Box::new(self.labels.borrow_mut())
     }
     fn security_labels_changed(&self) {}
+}
+
+impl crate::catalog::comments::CommentPublication for Catalog {
+    fn comments(
+        &self,
+    ) -> Box<dyn std::ops::Deref<Target = crate::catalog::comments::CommentRegistry> + '_> {
+        Box::new(self.comments.borrow())
+    }
+    fn comments_write(
+        &self,
+    ) -> Box<dyn std::ops::DerefMut<Target = crate::catalog::comments::CommentRegistry> + '_> {
+        Box::new(self.comments.borrow_mut())
+    }
+    fn comment_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        None
+    }
+    fn comments_changed(&self) {}
 }

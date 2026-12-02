@@ -5,7 +5,12 @@
 //
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
-use crate::ast::{SecurityLabelStmt, SecurityLabelTarget};
+use crate::ast::{ObjectComment, SecurityLabelStmt, SecurityLabelTarget};
+
+stored_struct!(ObjectComment {
+    target: required,
+    description: optional
+});
 
 stored_struct!(SecurityLabelStmt {
     provider: optional,

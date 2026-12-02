@@ -4,9 +4,9 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Bind label targets to their catalog address and owner using the statement's current namespace.
+//! Bind annotation targets to their catalog address and owner using the statement's current namespace.
 
-use super::{error, LabelObject, SecurityLabelContext};
+use super::{error, AnnotatedObject, ObjectAnnotationContext};
 use crate::{
     catalog::{
         context::CatalogContext,
@@ -20,8 +20,8 @@ use crate::{
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{
-        AlterRoutineKind, RelationPersistence, RoutineTarget as WrittenRoutine,
-        SecurityLabelTarget as Target,
+        AlterRoutineKind, CatalogObjectTarget as Target, RelationPersistence,
+        RoutineTarget as WrittenRoutine,
     },
     catalog::{
         dependencies::{
@@ -61,7 +61,7 @@ pub(super) fn relation(
     name: &str,
     kind: &'static str,
     column: Option<&str>,
-) -> Result<(LabelObject, String), SQLError> {
+) -> Result<(AnnotatedObject, String), SQLError> {
     let display = routine_name_display(name);
     let missing = || error("42P01", format!("relation \"{display}\" does not exist"));
     let oid = projection::resolve_regclass_oid(context, name)?.ok_or_else(missing)?;
@@ -75,7 +75,7 @@ pub(super) fn relation(
             if !matches!(kind, "table" | "column") {
                 return Err(wrong_relation(&identity.name, kind));
             }
-            let mut object = LabelObject::new(
+            let mut object = AnnotatedObject::new(
                 RELATION_CLASS,
                 oid,
                 kind,
@@ -127,7 +127,7 @@ pub(super) fn relation(
     if !fits {
         return Err(wrong_relation(local, kind));
     }
-    let mut object = LabelObject::new(
+    let mut object = AnnotatedObject::new(
         RELATION_CLASS,
         oid,
         kind,
@@ -196,9 +196,9 @@ fn attribute(
 }
 
 pub(super) fn object(
-    context: &SecurityLabelContext<'_>,
+    context: &ObjectAnnotationContext<'_>,
     target: &Target,
-) -> Result<LabelObject, SQLError> {
+) -> Result<AnnotatedObject, SQLError> {
     let catalog = context.catalog.catalog_read_view();
     let defs = &catalog.snapshot().definitions;
     match target {
@@ -207,7 +207,7 @@ pub(super) fn object(
                 .roles
                 .get(name)
                 .ok_or_else(|| missing("42704", "role", name))?;
-            let mut object = LabelObject::new(ROLE_CLASS, role.oid, "role", name, role.oid)?;
+            let mut object = AnnotatedObject::new(ROLE_CLASS, role.oid, "role", name, role.oid)?;
             object.incarnation = Some(role.object_id);
             Ok(object)
         }
@@ -216,23 +216,20 @@ pub(super) fn object(
             let oid = language_oid(name)
                 .filter(|&oid| language_name(oid) == Some(name))
                 .ok_or_else(|| missing("42704", "language", name))?;
-            LabelObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
+            AnnotatedObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
         }
-        Target::Schema(name) => schema(&context.catalog, name),
-        Target::Database(name) => {
-            if name != uqa_sql::catalog::DATABASE_NAME {
-                return Err(missing("3D000", "database", name));
-            }
-            LabelObject::new(
-                DATABASE_CLASS,
-                uqa_sql::catalog::DATABASE_OID,
-                "database",
-                name,
-                defs.database_security.role_owner.oid,
-            )
-        }
+        Target::Schema(name) => schema(context.catalog, name),
+        Target::Database(name) => named(
+            context.catalog,
+            DATABASE_CLASS,
+            "database",
+            "pg_catalog.pg_database",
+            "datname",
+            "datdba",
+            name,
+        ),
         Target::Type(name) | Target::Domain(name) => {
-            type_object(&context.catalog, name, matches!(target, Target::Domain(_)))
+            type_object(context.catalog, name, matches!(target, Target::Domain(_)))
         }
         Target::Function(written) => {
             routine(context, written, AlterRoutineKind::Function, "function")
@@ -245,7 +242,7 @@ pub(super) fn object(
             routine(context, written, AlterRoutineKind::Function, "aggregate")
         }
         Target::Tablespace(name) => named(
-            &context.catalog,
+            context.catalog,
             TABLESPACE_CLASS,
             "tablespace",
             "pg_catalog.pg_tablespace",
@@ -254,7 +251,7 @@ pub(super) fn object(
             name,
         ),
         Target::EventTrigger(name) => named(
-            &context.catalog,
+            context.catalog,
             EVENT_TRIGGER_CLASS,
             "event trigger",
             "pg_catalog.pg_event_trigger",
@@ -263,7 +260,7 @@ pub(super) fn object(
             name,
         ),
         Target::Publication(name) => named(
-            &context.catalog,
+            context.catalog,
             PUBLICATION_CLASS,
             "publication",
             "pg_catalog.pg_publication",
@@ -272,7 +269,7 @@ pub(super) fn object(
             name,
         ),
         Target::Subscription(name) => named(
-            &context.catalog,
+            context.catalog,
             SUBSCRIPTION_CLASS,
             "subscription",
             "pg_catalog.pg_subscription",
@@ -280,7 +277,7 @@ pub(super) fn object(
             "subowner",
             name,
         ),
-        Target::LargeObject(name) => large_object(&context.catalog, name),
+        Target::LargeObject(name) => large_object(context.catalog, name),
         _ => Err(error(
             "42809",
             "security labels are not supported for this type of object",
@@ -292,11 +289,11 @@ fn missing(state: &str, kind: &str, name: &str) -> SQLError {
     error(state, format!("{kind} \"{name}\" does not exist"))
 }
 
-fn schema(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject, SQLError> {
+fn schema(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
     let security = context
         .schema_security_for_privilege(name)
         .ok_or_else(|| missing("3F000", "schema", name))?;
-    let mut object = LabelObject::new(
+    let mut object = AnnotatedObject::new(
         NAMESPACE_CLASS,
         security.namespace_oid(name),
         "schema",
@@ -309,7 +306,7 @@ fn schema(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject, SQLEr
     Ok(object)
 }
 
-fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject, SQLError> {
+fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
     let oid = name.parse::<u32>().map_err(|_| {
         error(
             "22003",
@@ -325,7 +322,7 @@ fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<LabelObject,
     .into_iter()
     .find(|row| integer(row, "oid") == Some(oid))
     .ok_or_else(|| error("42704", format!("large object {oid} does not exist")))?;
-    LabelObject::new(
+    AnnotatedObject::new(
         LARGE_OBJECT_CLASS,
         oid,
         "large object",
@@ -342,12 +339,22 @@ fn named(
     name_column: &str,
     owner_column: &str,
     name: &str,
-) -> Result<LabelObject, SQLError> {
+) -> Result<AnnotatedObject, SQLError> {
     let row = object_rows(context, catalog, &["oid", name_column, owner_column])?
         .into_iter()
         .find(|row| text(row, name_column) == Some(name))
-        .ok_or_else(|| missing("42704", kind, name))?;
-    LabelObject::new(
+        .ok_or_else(|| {
+            missing(
+                if class == DATABASE_CLASS {
+                    "3D000"
+                } else {
+                    "42704"
+                },
+                kind,
+                name,
+            )
+        })?;
+    AnnotatedObject::new(
         class,
         property(&row, "oid")?,
         kind,
@@ -360,7 +367,7 @@ fn type_object(
     context: &CatalogContext<'_>,
     name: &str,
     domain: bool,
-) -> Result<LabelObject, SQLError> {
+) -> Result<AnnotatedObject, SQLError> {
     let absent = || missing("42704", "type", name);
     let oid = projection::resolve_type_object_oid(context, name)?.ok_or_else(absent)?;
     let row = object_rows(
@@ -374,7 +381,8 @@ fn type_object(
     if domain && text(&row, "typtype") != Some("d") {
         return Err(error("42809", format!("\"{name}\" is not a domain")));
     }
-    let mut object = LabelObject::new(TYPE_CLASS, oid, "type", name, property(&row, "typowner")?)?;
+    let mut object =
+        AnnotatedObject::new(TYPE_CLASS, oid, "type", name, property(&row, "typowner")?)?;
     let namespace = property(&row, "typnamespace")?;
     if context
         .catalog_read_view()
@@ -392,16 +400,16 @@ fn type_object(
 }
 
 fn routine(
-    context: &SecurityLabelContext<'_>,
+    context: &ObjectAnnotationContext<'_>,
     written: &WrittenRoutine,
     lookup: AlterRoutineKind,
     kind: &'static str,
-) -> Result<LabelObject, SQLError> {
+) -> Result<AnnotatedObject, SQLError> {
     let types = resolve_routine_identity_types(
         context.types,
         written.arg_types.as_deref(),
         &written.arg_type_references,
-        "SECURITY LABEL",
+        context.command,
     )?;
     let catalog = context.catalog.catalog_read_view();
     let targets =
@@ -424,7 +432,7 @@ fn routine(
             format!("function {name} is not an aggregate"),
         ));
     }
-    let mut object = LabelObject::new(
+    let mut object = AnnotatedObject::new(
         PROCEDURE_CLASS,
         i64::from(identity.oid),
         kind,

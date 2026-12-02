@@ -6,6 +6,11 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_struct!(crate::ast::ObjectComment {
+    target,
+    description
+});
+
 syntax_struct!(crate::ast::SecurityLabelStmt {
     provider,
     target,

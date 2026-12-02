@@ -16,6 +16,7 @@ pub mod access_methods;
 pub mod aggregates;
 pub mod collations;
 pub mod conversions;
+pub mod databases;
 pub mod definition_capture;
 pub mod expression_text;
 pub mod foreign_relations;
@@ -803,6 +804,11 @@ impl VirtualRelation {
                 "objsubid" => Inline(ColumnType::Integer),
                 "description" => Inline(ColumnType::Text),
             ],
+            Self::PgShDescription => columns![
+                "objoid" => Inline(ColumnType::Oid),
+                "classoid" => Inline(ColumnType::Oid),
+                "description" => Inline(ColumnType::Text),
+            ],
             Self::PgDepend => columns![
                 "classid" => Inline(ColumnType::Oid),
                 "objid" => Inline(ColumnType::Oid),
@@ -1087,8 +1093,8 @@ pub mod constraints;
 
 pub mod dependencies;
 
-pub const DATABASE_NAME: &str = "uqa";
-pub const DATABASE_OID: i64 = 5;
+pub const DATABASE_NAME: &str = databases::CURRENT.name;
+pub const DATABASE_OID: i64 = databases::CURRENT.oid as i64;
 
 pub mod stored_ast;
 

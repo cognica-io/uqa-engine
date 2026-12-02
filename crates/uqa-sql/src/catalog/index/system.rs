@@ -61,6 +61,17 @@ impl SystemKey {
             columns: &[SystemKeyColumn::new("spcname")],
         },
         Self {
+            relation: VirtualRelation::PgShDescription,
+            name: "pg_shdescription_o_c_index",
+            index_oid: 2397,
+            constraint_oid: 10_223,
+            primary: true,
+            columns: &[
+                SystemKeyColumn::required("objoid", 10_221, "pg_shdescription_objoid_not_null"),
+                SystemKeyColumn::required("classoid", 10_222, "pg_shdescription_classoid_not_null"),
+            ],
+        },
+        Self {
             relation: VirtualRelation::PgSecLabel,
             name: "pg_seclabel_object_index",
             index_oid: 3597,

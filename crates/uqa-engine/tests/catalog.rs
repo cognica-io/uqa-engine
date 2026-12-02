@@ -44,6 +44,8 @@ mod role_settings;
 mod schema_rename;
 #[path = "catalog/security_labels.rs"]
 mod security_labels;
+#[path = "catalog/shared_descriptions.rs"]
+mod shared_descriptions;
 #[path = "sql_analyze_persistence.rs"]
 mod sql_analyze_persistence;
 #[path = "sql_analyzer_ddl.rs"]

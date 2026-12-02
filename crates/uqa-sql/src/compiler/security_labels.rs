@@ -6,18 +6,37 @@
 
 use super::{domains::qualified_name, extract_string, routines::compile_object_with_args};
 use crate::{
-    ast::{SecurityLabelStmt, SecurityLabelTarget as Target},
+    ast::{CatalogObjectTarget as Target, ObjectComment, SecurityLabelStmt},
     SQLError,
 };
 use pg_query::{
-    protobuf::{ObjectType, SecLabelStmt, Token},
+    protobuf::{CommentStmt, Node, ObjectType, SecLabelStmt, Token},
     NodeEnum,
 };
 
 pub(super) fn compile(stmt: &SecLabelStmt) -> Result<SecurityLabelStmt, SQLError> {
+    Ok(SecurityLabelStmt {
+        provider: (!stmt.provider.is_empty()).then(|| stmt.provider.clone()),
+        target: parse_target(stmt.objtype(), stmt.object.as_deref(), "SECURITY LABEL")?,
+        label: Some(stmt.label.clone()),
+    })
+}
+
+pub(super) fn compile_comment(stmt: &CommentStmt) -> Result<ObjectComment, SQLError> {
+    Ok(ObjectComment {
+        target: parse_target(stmt.objtype(), stmt.object.as_deref(), "COMMENT")?,
+        description: (!stmt.comment.is_empty()).then(|| stmt.comment.clone()),
+    })
+}
+
+fn parse_target(
+    kind: ObjectType,
+    object: Option<&Node>,
+    command: &str,
+) -> Result<Target, SQLError> {
     use ObjectType as O;
-    let malformed = || SQLError::Internal("malformed SECURITY LABEL target".into());
-    let node = stmt.object.as_deref().ok_or_else(malformed)?;
+    let malformed = || SQLError::Internal(format!("malformed {command} target"));
+    let node = object.ok_or_else(malformed)?;
     let body = node.node.as_ref().ok_or_else(malformed)?;
     let items = || match body {
         NodeEnum::List(list) => Ok(list.items.as_slice()),
@@ -26,14 +45,14 @@ pub(super) fn compile(stmt: &SecLabelStmt) -> Result<SecurityLabelStmt, SQLError
     let relation = || qualified_name(items()?);
     let name = || extract_string(node);
     let routine = || match body {
-        NodeEnum::ObjectWithArgs(object) => compile_object_with_args(object, "SECURITY LABEL"),
+        NodeEnum::ObjectWithArgs(object) => compile_object_with_args(object, command),
         _ => Err(malformed()),
     };
     let type_name = || match body {
         NodeEnum::TypeName(name) => Ok(super::routines::compile_transform_type(name)?.type_name),
         _ => Err(malformed()),
     };
-    let target = match stmt.objtype() {
+    let target = match kind {
         O::ObjectTable => Target::Table(relation()?),
         O::ObjectView => Target::View(relation()?),
         O::ObjectMatview => Target::MaterializedView(relation()?),
@@ -67,11 +86,7 @@ pub(super) fn compile(stmt: &SecLabelStmt) -> Result<SecurityLabelStmt, SQLError
         O::ObjectRole => Target::Role(name()?),
         _ => Target::Unsupported,
     };
-    Ok(SecurityLabelStmt {
-        provider: (!stmt.provider.is_empty()).then(|| stmt.provider.clone()),
-        target,
-        label: Some(stmt.label.clone()),
-    })
+    Ok(target)
 }
 
 /// A protobuf scalar string combines the explicit empty literal and SQL NULL.

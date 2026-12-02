@@ -28,7 +28,5 @@ pub fn comment(
         ObjectAddress::whole(TYPE_CLASS, resolved.oid()),
         resolved.persistence(&context.binding)?,
         description,
-    )?;
-    context.changes.catalog_registry_changed();
-    Ok(())
+    )
 }

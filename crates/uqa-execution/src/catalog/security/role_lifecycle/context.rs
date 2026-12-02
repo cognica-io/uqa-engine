@@ -23,6 +23,7 @@ pub trait RoleRegistry {
 pub trait RolePublication:
     super::super::role_settings::RoleSettingsPublication
     + crate::catalog::security_labels::SecurityLabelPublication
+    + crate::catalog::comments::CommentPublication
 {
     fn prepare_writer(&self) -> Result<(), SQLError>;
     fn persist_roles(

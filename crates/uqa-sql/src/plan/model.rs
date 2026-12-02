@@ -894,6 +894,7 @@ pub enum CommandPlan {
     CreateTransform(crate::ast::CreateTransform),
     DropTransform(crate::ast::DropTransform),
     SecurityLabel(crate::ast::SecurityLabelStmt),
+    CommentObject(crate::ast::ObjectComment),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

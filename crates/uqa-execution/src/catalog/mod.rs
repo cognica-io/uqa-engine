@@ -22,6 +22,7 @@ pub mod identity;
 #[cfg(test)]
 mod image_input_tests;
 pub mod image_validation;
+pub mod object_annotation;
 pub mod range_type;
 pub mod security;
 pub mod security_labels;

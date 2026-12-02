@@ -489,6 +489,12 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     .with_security_label_write(Box::new(|context| context.apply(statement)))?;
                 Ok(SQLResult::empty())
             }
+            CommandPlan::CommentObject(statement) => {
+                self.context
+                    .object_comments
+                    .with_object_comment_write(Box::new(|context| context.apply(statement)))?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::AlterRoleSetting(statement) => {
                 self.context
                     .role_settings

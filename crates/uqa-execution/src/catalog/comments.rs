@@ -8,7 +8,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    ops::Deref,
+    ops::{Deref, DerefMut},
 };
 use uqa_core::memory::RetainedValue;
 use uqa_sql::{ast::RelationPersistence, catalog::dependencies::ObjectAddress, SQLError};
@@ -21,6 +21,24 @@ pub struct CommentAddress {
     sub_id: i32,
     class_id: u32,
 }
+
+impl CommentAddress {
+    fn shared(self) -> bool {
+        use uqa_sql::catalog::dependencies::{DATABASE_CLASS, ROLE_CLASS, TABLESPACE_CLASS};
+        matches!(
+            self.class_id,
+            DATABASE_CLASS | ROLE_CLASS | TABLESPACE_CLASS
+        )
+    }
+
+    fn is_valid(self) -> bool {
+        self.class_id != 0
+            && self.object_id != 0
+            && self.sub_id >= 0
+            && (!self.shared() || self.sub_id == 0)
+    }
+}
+
 impl From<ObjectAddress> for CommentAddress {
     fn from(object: ObjectAddress) -> Self {
         Self {
@@ -30,14 +48,20 @@ impl From<ObjectAddress> for CommentAddress {
         }
     }
 }
+mod descriptions;
 mod registry;
+pub(crate) use descriptions::read_description;
+pub use descriptions::{object_description, rows, shared_rows};
+mod statement;
 pub use registry::{CapturedComments, CommentCatalogInput, CommentRegistry};
+pub use statement::{ObjectCommentContext, ObjectCommentTransactions, ObjectCommentWrite};
 pub mod capture;
 pub mod snapshot;
 pub trait CommentPublication {
     fn comments(&self) -> Box<dyn Deref<Target = CommentRegistry> + '_>;
+    fn comments_write(&self) -> Box<dyn DerefMut<Target = CommentRegistry> + '_>;
     fn comment_catalog(&self) -> Option<&dyn CatalogFacade>;
-    fn publish_comments(&self, registry: CommentRegistry);
+    fn comments_changed(&self);
 }
 
 const PREFIX: &str = "uqa.sql.comment.v1:";
@@ -56,7 +80,7 @@ fn address(key_text: &str) -> Option<CommentAddress> {
         object_id: address_number(parts.next()?)?,
         sub_id: i32::try_from(address_number(parts.next()?)?).ok()?,
     };
-    (parts.next().is_none() && value.class_id != 0 && value.object_id != 0).then_some(value)
+    (parts.next().is_none() && value.is_valid()).then_some(value)
 }
 
 fn address_number(text: &str) -> Option<u32> {
@@ -81,7 +105,7 @@ pub fn restore(
             let object = address(&name).ok_or_else(|| {
                 StorageBackendError::Other("invalid catalog comment address".into())
             })?;
-            if description.is_empty() || description.contains('\0') {
+            if !object.valid_text_length(description.len()) || description.contains('\0') {
                 return Err(StorageBackendError::Other(
                     "invalid catalog comment text".into(),
                 ));
@@ -149,8 +173,11 @@ pub fn set(
     description: Option<&str>,
 ) -> Result<(), SQLError> {
     let object = CommentAddress::from(object);
-    let description = description.filter(|text| !text.is_empty());
-    let mut registry = publication.comments().clone();
+    let description = description
+        .filter(|text| !text.is_empty())
+        .or_else(|| object.bootstrap_description().map(|_| ""));
+    let mut guard = publication.comments_write();
+    let mut registry = guard.clone();
     let was_durable = registry.get(&object).is_some() && !registry.is_temporary(&object);
     if let Some(text) = description {
         registry.insert(object, text, persistence)?;
@@ -167,7 +194,9 @@ pub fn set(
         }
         .map_err(|error| uqa_sql::catalog::errors::storage_error("catalog comment", &error))?;
     }
-    publication.publish_comments(registry);
+    **guard = registry;
+    drop(guard);
+    publication.comments_changed();
     Ok(())
 }
 
@@ -177,7 +206,7 @@ pub fn remove(
     class: u32,
     targets: &BTreeSet<u32>,
 ) -> Result<bool, SQLError> {
-    let comments = publication.comments();
+    let mut comments = publication.comments_write();
     let addresses = targets
         .iter()
         .flat_map(|&object_id| {
@@ -197,11 +226,10 @@ pub fn remove(
         })
         .map(|object| (object, comments.is_temporary(&object)))
         .collect::<Vec<_>>();
-    drop(comments);
     if addresses.is_empty() {
         return Ok(false);
     }
-    let mut registry = publication.comments().clone();
+    let mut registry = comments.clone();
     for (object, _) in &addresses {
         registry.remove(object)?;
     }
@@ -215,72 +243,29 @@ pub fn remove(
             })?;
         }
     }
-    publication.publish_comments(registry);
+    **comments = registry;
+    drop(comments);
+    publication.comments_changed();
     Ok(true)
 }
 
-pub fn rows(catalog: &super::CatalogReadView) -> Vec<uqa_sql::ResultRow> {
-    use uqa_core::Value;
-    catalog
-        .snapshot()
-        .definitions
-        .comments
-        .iter()
-        .map(|(object, description)| {
-            BTreeMap::from([
-                ("objoid".into(), Value::Int(i64::from(object.object_id))),
-                ("classoid".into(), Value::Int(i64::from(object.class_id))),
-                ("objsubid".into(), Value::Int(i64::from(object.sub_id))),
-                ("description".into(), Value::Str(description.clone())),
-            ])
-        })
-        .collect()
-}
-
-pub fn object_description(
-    catalog: &super::CatalogReadView,
-    arguments: &[uqa_core::Value],
-) -> Result<uqa_core::Value, SQLError> {
-    use uqa_core::Value;
-    if arguments.contains(&Value::Null) {
-        return Ok(Value::Null);
+pub(crate) fn remove_role(
+    publication: &dyn CommentPublication,
+    locks: &dyn crate::row_locks::shared_objects::SharedObjectLockSession,
+    oid: u32,
+) -> Result<(), SQLError> {
+    use crate::row_locks::{shared_objects::CatalogTupleKey, RelationLockMode};
+    use uqa_sql::catalog::dependencies::ROLE_CLASS;
+    let object = ObjectAddress::whole(ROLE_CLASS, oid);
+    let address = CommentAddress::from(object);
+    if publication.comments().get(&address).is_some() {
+        let tuple = CatalogTupleKey::description(address.relation(), object);
+        locks
+            .acquire_shared_catalog(tuple.lock(), RelationLockMode::AccessExclusive)?
+            .retain();
+        remove(publication, ROLE_CLASS, &BTreeSet::from([oid]))?;
     }
-    let (oid, class) = match arguments {
-        [Value::Int(oid)] => (*oid, None),
-        [Value::Int(oid), Value::Str(class)] => {
-            let Some(class) = uqa_sql::catalog::SystemRelation::at("pg_catalog", class) else {
-                return Ok(Value::Null);
-            };
-            (*oid, Some(class.oid()))
-        }
-        _ => {
-            return Err(SQLError::TypeMismatch(
-                "obj_description requires an oid and an optional catalog name".into(),
-            ))
-        }
-    };
-    let Ok(object_id) = u32::try_from(oid) else {
-        return Ok(Value::Null);
-    };
-    let snapshot = catalog.snapshot();
-    let comments = &snapshot.definitions.comments;
-    let first = CommentAddress {
-        object_id,
-        sub_id: 0,
-        class_id: 0,
-    };
-    let description = if let Some(class_id) = class {
-        u32::try_from(class_id)
-            .ok()
-            .and_then(|class_id| comments.get(&CommentAddress { class_id, ..first }))
-    } else {
-        let last = CommentAddress {
-            class_id: u32::MAX,
-            ..first
-        };
-        comments.range(first..=last).next().map(|(_, text)| text)
-    };
-    Ok(description.map_or(Value::Null, |text| Value::Str(text.clone())))
+    Ok(())
 }
 
 #[cfg(test)]
@@ -299,13 +284,14 @@ mod tests {
         fn comments(&self) -> Box<dyn Deref<Target = CommentRegistry> + '_> {
             Box::new(self.comments.borrow())
         }
+        fn comments_write(&self) -> Box<dyn DerefMut<Target = CommentRegistry> + '_> {
+            Box::new(self.comments.borrow_mut())
+        }
         fn comment_catalog(&self) -> Option<&dyn CatalogFacade> {
             self.persistence_calls.set(self.persistence_calls.get() + 1);
             Some(&self.catalog)
         }
-        fn publish_comments(&self, registry: CommentRegistry) {
-            *self.comments.borrow_mut() = registry;
-        }
+        fn comments_changed(&self) {}
     }
 
     #[test]

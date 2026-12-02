@@ -118,6 +118,8 @@ fn native_comment_images_reject_partial_malformed_and_unadmitted_input() {
         wire(&[(address(0, 0, 1259), b"text")]),
         wire(&[(address(1, -1, 1259), b"text")]),
         wire(&[(address(1, 0, 0), b"text")]),
+        wire(&[(address(1, 1, 1262), b"shared subobject")]),
+        wire(&[(address(999, 0, 1262), b"")]),
         wire(&[(first, b"")]),
         wire(&[(first, b"bad\0text")]),
         wire(&[(first, b"\xff")]),
@@ -197,6 +199,7 @@ fn native_comment_image_output_rejects_invalid_native_entries() {
     let memory = MemoryBudget::new(1 << 20);
     for (address, text) in [
         (address(0, 0, 1259), "invalid address"),
+        (address(1, 1, 1262), "shared subobject"),
         (address(1, 0, 1259), ""),
         (address(1, 0, 1259), "invalid\0description"),
     ] {

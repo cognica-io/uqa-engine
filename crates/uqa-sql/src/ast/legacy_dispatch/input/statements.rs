@@ -68,6 +68,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::CreateTransform(_)
         | Statement::DropTransform(_)
         | Statement::SecurityLabel(_)
+        | Statement::CommentObject(_)
         | Statement::CreateCompositeType(_)
         | Statement::AlterEnum(_)
         | Statement::AlterTypeObject(_)

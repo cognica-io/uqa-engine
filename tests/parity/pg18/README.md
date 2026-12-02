@@ -7,6 +7,12 @@ export PG_COMPLETION_CONNECTION='dbname=uqa user=postgres'
 python3 capture_command_completion_oracle.py --case-ids --rows --details --notices < role_settings_catalog_oracle.input.json > role_settings_catalog_oracle.expected.json
 ```
 
+The shared description reference uses a fresh PostgreSQL 18.4 cluster initialized with `initdb -U uqa --no-locale -E UTF8`. Connect to its `postgres` database as `uqa` so catalog ACLs include the same bootstrap owner as the embedded engine. The transcript covers database templates, tablespace identities, role ownership and removal, and missing-object diagnostics.
+
+```sh
+PG_COMPLETION_CONNECTION='dbname=postgres user=uqa' python3 capture_command_completion_oracle.py --case-ids --rows --details --notices --context < shared_description_oracle.input.json > shared_description_oracle.expected.json
+```
+
 The security label references use fresh PostgreSQL 18.4 databases. Capture the catalog transcript in a session with no label provider. For the registered-provider transcript, build PostgreSQL's `src/test/modules/dummy_seclabel` and load `dummy_seclabel` in the capture session using `session_preload_libraries`. The fixture exercises table, column and role labels through ownership changes, renames, rollback and deletion.
 
 ```sh

@@ -71,6 +71,7 @@ pub fn drop_roles(
                 target.oid,
             )),
         )?;
+        crate::catalog::comments::remove_role(context.publication, context.locks, target.oid)?;
         let mut roles = context.registry.write_roles();
         let name = tuple.revalidate(&roles)?.name.clone();
         let mut next = roles.clone();

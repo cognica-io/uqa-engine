@@ -263,6 +263,7 @@ fn builtin_is_stable(lower: &str) -> bool {
                 | "format_type"
                 | "pg_describe_object"
             | "obj_description"
+            | "shobj_description"
                 | "pg_has_role"
                 | "pg_get_userbyid"
                 | "pg_char_to_encoding"
