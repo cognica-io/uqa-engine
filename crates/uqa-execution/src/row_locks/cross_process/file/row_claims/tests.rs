@@ -61,7 +61,7 @@ fn a_truncated_claim_file_returns_an_error_without_using_the_old_extent() {
         .is_err());
 }
 
-fn claims(doc_id: u64, strength: LockStrength) -> Vec<ByteClaim> {
+fn claims(doc_id: u64, strength: LockStrength) -> smallvec::SmallVec<[ByteClaim; 2]> {
     row_byte_claims(
         ClaimIdentity::Relation {
             generation: 1,
@@ -356,6 +356,7 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
                     fastpath: false,
+                    members: RowMembers::default(),
                 }),
             )
             .unwrap();
@@ -393,6 +394,7 @@ fn entries_of_a_dead_process_do_not_block_and_are_removed() {
                     key: Mode::Exclusive,
                     row: Mode::Exclusive,
                     fastpath: false,
+                    members: RowMembers::default(),
                 }),
             )
             .unwrap();

@@ -166,12 +166,16 @@ pub(super) fn row_claim(identity: ClaimIdentity, byte: RowByte, write: bool) -> 
     }
 }
 
-pub(super) fn row_byte_claims(identity: ClaimIdentity, strength: LockStrength) -> Vec<ByteClaim> {
+pub(super) fn row_byte_claims(
+    identity: ClaimIdentity,
+    strength: LockStrength,
+) -> smallvec::SmallVec<[ByteClaim; 2]> {
+    use smallvec::smallvec;
     match strength {
-        LockStrength::ForKeyShare => vec![row_claim(identity, RowByte::Key, false)],
-        LockStrength::ForShare => vec![row_claim(identity, RowByte::Row, false)],
-        LockStrength::ForNoKeyUpdate => vec![row_claim(identity, RowByte::Row, true)],
-        LockStrength::ForUpdate => vec![
+        LockStrength::ForKeyShare => smallvec![row_claim(identity, RowByte::Key, false)],
+        LockStrength::ForShare => smallvec![row_claim(identity, RowByte::Row, false)],
+        LockStrength::ForNoKeyUpdate => smallvec![row_claim(identity, RowByte::Row, true)],
+        LockStrength::ForUpdate => smallvec![
             row_claim(identity, RowByte::Key, true),
             row_claim(identity, RowByte::Row, true),
         ],
@@ -204,44 +208,6 @@ fn held_relation_mode(offset: u64) -> Option<RelationLockMode> {
 fn requested_relation(offset: u64) -> Option<(u64, RelationLockMode)> {
     let index = offset.checked_sub(RELATION_WAIT_BASE)?;
     (index < 8 * RELATION_SPAN).then(|| (index / 8, RelationLockMode::ALL[(index % 8) as usize]))
-}
-
-/// Announce a strong acquisition before it can wait, so compatible weak modes use the shared lock table for its entire lifetime.
-pub(super) struct StrongRelationRequest<'a> {
-    coordinator: &'a FileLockCoordinator,
-    session: u64,
-    claim: ByteClaim,
-}
-
-impl<'a> StrongRelationRequest<'a> {
-    pub(super) fn begin(
-        coordinator: &'a FileLockCoordinator,
-        session: u64,
-        generation: u64,
-    ) -> Result<Self, super::SQLError> {
-        let claim = row_claim(
-            ClaimIdentity::StrongRelation(generation),
-            RowByte::Row,
-            false,
-        );
-        coordinator
-            .try_claim(session, &[claim])
-            .map_err(super::SQLError::Internal)?
-            .map_err(|_| {
-                super::SQLError::Internal("shared strong-lock registration conflicted".into())
-            })?;
-        Ok(Self {
-            coordinator,
-            session,
-            claim,
-        })
-    }
-}
-
-impl Drop for StrongRelationRequest<'_> {
-    fn drop(&mut self) {
-        self.coordinator.release(self.session, &[self.claim]);
-    }
 }
 
 /// A wait descriptor names the complete requested mode, including every conflicting holder. This address is metadata only and is never claimed as a native lock byte.
@@ -321,8 +287,6 @@ pub(super) use fallback::JournalReadLease;
 
 #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
 mod fallback {
-    use std::path::Path;
-
     #[derive(Debug)]
     pub(in crate::row_locks) struct JournalReadLease;
 
@@ -331,8 +295,8 @@ mod fallback {
     };
     use super::{ByteClaim, ClaimIdentity, RelationClaimWait, RelationLockMode};
 
-    /// Sandboxed targets without native processes retain process-local lock semantics instead of rejecting every persistent mutation.
-    pub(in crate::row_locks) struct FileLockCoordinator {}
+    /// Targets without native processes use the database's shared process-local lock manager.
+    pub(in crate::row_locks) enum FileLockCoordinator {}
 
     pub(in crate::row_locks) struct RelationIdentityLease<'a>(std::marker::PhantomData<&'a ()>);
     impl RelationIdentityLease<'_> {
@@ -372,18 +336,52 @@ mod fallback {
             Ok(())
         }
 
+        pub(in crate::row_locks) fn register_subtransaction(
+            &self,
+            _session: u64,
+            _child: u32,
+            _parent: u32,
+            _root: u32,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn retire_subtransactions(&self, _root: u32) {}
+
+        pub(in crate::row_locks) fn bind_row_member(
+            &self,
+            _session: u64,
+            _relation: &[u8],
+            _doc_id: u64,
+            _strength: super::LockStrength,
+            _xid: u32,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+
+        pub(in crate::row_locks) fn try_claim_row_member(
+            &self,
+            session: u64,
+            claims: &[ByteClaim],
+            _member: (super::LockStrength, u32),
+        ) -> Result<Result<(), ByteClaim>, String> {
+            self.try_claim(session, claims)
+        }
+
+        pub(in crate::row_locks) fn blocking_row_xid(
+            &self,
+            _session: u64,
+            _identity: ClaimIdentity,
+            _wanted: super::LockStrength,
+        ) -> Result<Option<u32>, String> {
+            Ok(None)
+        }
+
         pub(in crate::row_locks) fn blocking_backend_pids(
             &self,
             _pid: i32,
         ) -> Result<Vec<i32>, String> {
             Ok(Vec::new())
-        }
-
-        pub(in crate::row_locks) fn open_with_key(
-            _database_path: &Path,
-            _key: Option<uqa_storage::StorageEncryptionKey>,
-        ) -> Result<Self, String> {
-            Ok(Self {})
         }
 
         pub(in crate::row_locks) fn pin_row<'a>(
@@ -395,14 +393,13 @@ mod fallback {
             cancel.check()?;
             Ok(RowIdentityLease)
         }
-        pub(in crate::row_locks) fn retained_row_identity(
+        pub(in crate::row_locks) fn release_row_grants(
             &self,
-            _relation: &[u8],
-            _doc_id: u64,
-        ) -> Option<ClaimIdentity> {
-            None
+            _session: u64,
+            _registry: &crate::row_locks::identity_registry::IdentityRegistry,
+            _rows: &[(crate::row_locks::RowLockKey, super::LockStrength)],
+        ) {
         }
-        pub(in crate::row_locks) fn release_row_identity(&self, _relation: &[u8]) {}
 
         pub(in crate::row_locks) fn pin_relation<'a>(
             &'a self,

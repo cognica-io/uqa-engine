@@ -26,6 +26,44 @@ use uqa_sql::{
 };
 
 impl Engine {
+    pub(crate) fn sql_relation_lock_key(&self, name: &str) -> Result<u64, SQLError> {
+        let relation =
+            uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
+        if let Some(oid) = self
+            .table_relation_oid(&relation)
+            .or_else(|| uqa_sql::catalog::system_relation_oid(&relation.schema, &relation.name))
+        {
+            return Ok(self.row_locks.relation_oid_key(oid));
+        }
+        let catalog = self.catalog_execution();
+        let mut resolution = catalog.session.relation_name_resolution();
+        resolution.set_lookup_mode(uqa_execution::catalog::RelationLookupMode::Bound);
+        let oid = uqa_execution::catalog::projection::resolved_relation_dependency_with_control(
+            &catalog.catalog_read_view(),
+            &resolution,
+            &relation.qualified_name(),
+            &ProductionControl::uncontrolled(),
+        )?;
+        Ok(oid.map_or_else(
+            || self.row_locks.table_key(name),
+            |oid| self.row_locks.relation_oid_key(oid),
+        ))
+    }
+
+    fn table_relation_oid(&self, relation: &uqa_core::RelationIdentity) -> Option<u32> {
+        if let Some(table) = self.storage.tables.read().get(relation) {
+            return Some(table.relation_oids().relation);
+        }
+        if let Some(view) = self.durable.views.read().get(relation) {
+            return Some(view.relation_oids().relation);
+        }
+        self.durable
+            .foreign_catalog
+            .tables()
+            .get(relation)
+            .map(|table| table.relation_oids().relation)
+    }
+
     pub(crate) fn table_lock_context(&self) -> TableLockContext<'_> {
         TableLockContext {
             catalog: self,
@@ -92,23 +130,7 @@ impl RelationLockSession for Engine {
         nowait: bool,
     ) -> Result<Option<ScopedRelationLock<'_>>, SQLError> {
         self.prepare_transaction_lock_wait()?;
-        let relation =
-            uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
-        let identity = self
-            .durable
-            .catalog_indexes
-            .read()
-            .get(&relation)
-            .map(crate::catalog_indexes::index_definition)
-            .transpose()
-            .map_err(|error| {
-                uqa_sql::catalog::errors::storage_error("index lock identity", &error)
-            })?
-            .and_then(|definition| definition.catalog.map(|catalog| catalog.identity.object_id));
-        let table = identity.map_or_else(
-            || self.row_locks.table_key(name),
-            |identity| self.row_locks.index_key(identity),
-        );
+        let table = self.sql_relation_lock_key(name)?;
         let marks = self.temporary_relation_lock_marks()?;
         if nowait {
             self.row_locks.try_acquire_scoped_relation(
@@ -252,18 +274,7 @@ impl RelationLockCatalog for Engine {
     fn relation_catalog_oid(&self, name: &str) -> Result<Option<u32>, SQLError> {
         let relation =
             uqa_core::RelationIdentity::from_legacy_name(name).map_err(SQLError::Internal)?;
-        if let Some(table) = self.storage.tables.read().get(&relation) {
-            return Ok(Some(table.relation_oids().relation));
-        }
-        if let Some(view) = self.durable.views.read().get(&relation) {
-            return Ok(Some(view.relation_oids().relation));
-        }
-        Ok(self
-            .durable
-            .foreign_catalog
-            .tables()
-            .get(&relation)
-            .map(|table| table.relation_oids().relation))
+        Ok(self.table_relation_oid(&relation))
     }
     fn table_name(&self, object_id: [u8; 16]) -> Option<String> {
         self.table_name_with_control(object_id, &ProductionControl::uncontrolled())

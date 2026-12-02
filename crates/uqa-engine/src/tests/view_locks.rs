@@ -315,7 +315,7 @@ fn materialized_view_options_allow_reads_and_exclude_other_maintenance() {
             result
                 .expect("fillfactor change must finish while the reader remains open")
                 .unwrap();
-            let relation = first.row_locks.table_key("public.m");
+            let relation = first.sql_relation_lock_key("public.m").unwrap();
             for (mode, allowed) in [
                 (RelationLockMode::ShareUpdateExclusive, false),
                 (RelationLockMode::RowExclusive, true),

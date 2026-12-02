@@ -35,6 +35,40 @@ fn requests<'a>(
 
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 #[test]
+fn releasing_key_reservations_allocates_for_the_batch() {
+    let directory = tempfile::tempdir().unwrap();
+    let manager = RowLockManager::for_database_file(&directory.path().join("claims.db"));
+    let cancel = CancellationToken::new();
+    let keys = (0..512_u64)
+        .map(|number| {
+            let mut digest = [0; 32];
+            digest[..8].copy_from_slice(&number.to_be_bytes());
+            manager.retain_key_reservation(digest)
+        })
+        .collect::<Vec<_>>();
+    let requests = keys
+        .iter()
+        .map(|key| LockRequest {
+            session_id: 1,
+            key: RowLockKey {
+                table: key.table_key(),
+                doc_id: 0,
+            },
+            strength: LockStrength::ForUpdate,
+            mark: 1,
+            wait: LockWait::NoWait,
+            cancel: &cancel,
+            relation: "reservations",
+        })
+        .collect::<Vec<_>>();
+    manager.acquire_batch(&requests).unwrap();
+    let allocations = allocation_counter::measure(|| manager.release_session(1));
+    assert!(allocations.count_total < 64, "{allocations:?}");
+    assert!(manager.state.lock().rows.is_empty());
+}
+
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+#[test]
 fn batches_bound_claim_table_arbitration_and_preserve_every_grant() {
     for count in [2, 64, 65, 128] {
         let directory = tempfile::tempdir().unwrap();

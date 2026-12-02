@@ -58,6 +58,7 @@ impl RowLockManager {
                 rows: HashMap::new(),
                 waiting: HashMap::new(),
                 relations: HashMap::new(),
+                fast_path: super::fastpath::MemoryFastPath::default(),
                 waiting_relations: super::RelationWaitQueues::default(),
                 changes: Vec::new(),
                 change_epoch: 0,
@@ -77,19 +78,17 @@ impl RowLockManager {
         path: &std::path::Path,
         key: Option<uqa_storage::StorageEncryptionKey>,
     ) -> Self {
-        #[cfg(any(unix, windows))]
-        {
-            let cross = match FileLockCoordinator::open_with_key(path, key) {
-                Ok(coordinator) => CrossAttachment::Active(Arc::new(coordinator)),
-                Err(reason) => CrossAttachment::Unavailable(reason),
-            };
-            Self::with_cross_attachment(Some(cross))
-        }
-        #[cfg(not(any(unix, windows)))]
-        {
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        let coordinator = Some(FileLockCoordinator::open_with_key(path, key));
+        #[cfg(not(any(windows, all(unix, not(target_os = "emscripten")))))]
+        let coordinator: Option<Result<FileLockCoordinator, String>> = {
             let _ = (path, key);
-            Self::with_cross_attachment(None)
-        }
+            None
+        };
+        Self::with_cross_attachment(coordinator.map(|opened| match opened {
+            Ok(coordinator) => CrossAttachment::Active(Arc::new(coordinator)),
+            Err(reason) => CrossAttachment::Unavailable(reason),
+        }))
     }
 
     pub fn allocate_session(&self) -> u64 {
@@ -142,6 +141,14 @@ impl RowLockManager {
 
     pub fn table_key(&self, table: &str) -> u64 {
         self.relation_key(LockRelationIdentity::Table(Arc::from(table)))
+    }
+
+    /// The relation's heavyweight lock, also held when its `pg_class` address is first reserved.
+    pub fn relation_oid_key(&self, oid: u32) -> u64 {
+        self.shared_catalog_key(super::shared_objects::SharedCatalogLock::Object {
+            class_id: uqa_sql::catalog::dependencies::RELATION_CLASS,
+            oid,
+        })
     }
 
     /// An index keeps its relation lock across renames and receives a new one after same-name recreation.

@@ -316,6 +316,7 @@ fn deadlock_edges_ignore_compatible_holders() {
             acquisition_id,
             strength,
             mark: 0,
+            xid: None,
         }],
     };
     let mut state = LockTable {
@@ -338,6 +339,7 @@ fn deadlock_edges_ignore_compatible_holders() {
             HashMap::from([(held_by_waiter, LockStrength::ForUpdate)]),
         )]),
         relations: HashMap::new(),
+        fast_path: super::fastpath::MemoryFastPath::default(),
         waiting_relations: RelationWaitQueues::default(),
         changes: Vec::new(),
         change_epoch: 0,
@@ -389,6 +391,124 @@ fn cancellation_removes_the_registered_wait_edge() {
         assert_eq!(error.sqlstate(), Some("57014"));
     });
     assert!(!manager.state.lock().waiting.contains_key(&waiter));
+}
+
+fn observed_modes(
+    manager: &RowLockManager,
+    target: &LockTarget,
+) -> Vec<(i32, RelationLockMode, bool, bool)> {
+    manager
+        .observed_locks()
+        .unwrap()
+        .into_iter()
+        .filter(|entry| &entry.target == target)
+        .map(|entry| {
+            (
+                entry.pid,
+                entry.mode,
+                entry.fastpath,
+                entry.wait_started.is_some(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn cancelling_the_admitted_tuple_waiter_hands_the_version_to_its_successor() {
+    let manager = Arc::new(RowLockManager::new());
+    let holder = manager.allocate_backend_session(401).unwrap();
+    let first = manager.allocate_backend_session(402).unwrap();
+    let next = manager.allocate_backend_session(403).unwrap();
+    let parent = manager.assign_transaction_id(holder).unwrap();
+    let child = manager
+        .assign_transaction_id_with_parent(holder, parent.assigned_xid())
+        .unwrap();
+    let xid = child.assigned_xid().unwrap();
+    let key = RowLockKey {
+        table: manager.table_key("accounts"),
+        doc_id: 73,
+    };
+    let tag = TupleLockTag {
+        relation: 18001,
+        location: uqa_storage::TupleLocation::new(7, 3).unwrap(),
+    };
+    let baseline = manager.identities.retained_counts().0;
+    let cancel_first = uqa_core::CancellationToken::new();
+    let cancel = uqa_core::CancellationToken::new();
+    let timeout = Duration::from_secs(15);
+    cancel_first.set_lock_timeout(Some(timeout));
+    cancel.set_lock_timeout(Some(timeout));
+    let lock = |session_id, strength, cancel: &uqa_core::CancellationToken| {
+        manager.acquire_transaction_row(
+            &LockRequest {
+                session_id,
+                key,
+                strength,
+                mark: 0,
+                wait: uqa_sql::ast::LockWait::Block,
+                cancel,
+                relation: "accounts",
+            },
+            (session_id == holder).then_some(xid),
+            || {
+                assert_ne!(session_id, holder, "uncontended rows need no tuple queue");
+                Ok(Some(tag))
+            },
+            || Ok(None),
+        )
+    };
+    let waiting_on = |pid, xid| {
+        let target = LockTarget::Transaction(TransactionLockId::Assigned(xid));
+        observed_modes(&manager, &target).contains(&(pid, RelationLockMode::Share, false, true))
+    };
+    let observed = || observed_modes(&manager, &LockTarget::Tuple(tag));
+    assert_granted(lock(holder, LockStrength::ForUpdate, &cancel));
+    std::thread::scope(|scope| {
+        let admitted = scope.spawn(|| lock(first, LockStrength::ForShare, &cancel_first));
+        wait_until_registered(&manager, first);
+        let queued = scope.spawn(|| lock(next, LockStrength::ForUpdate, &cancel));
+        let deadline = Instant::now() + timeout;
+        while manager.blocking_pids(403).unwrap() != [402] && Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        let mut before_cancel = observed();
+        assert!(waiting_on(402, xid));
+        cancel_first.cancel();
+        let error = admitted.join().unwrap().unwrap_err();
+        wait_until_registered(&manager, next);
+        let after_cancel = observed();
+        assert!(waiting_on(403, xid));
+        assert!(!waiting_on(402, xid));
+        drop(child);
+        let deadline = Instant::now() + timeout;
+        while !waiting_on(403, parent.assigned_xid().unwrap()) {
+            assert!(
+                Instant::now() < deadline,
+                "waiter did not follow the released subtransaction"
+            );
+            std::thread::yield_now();
+        }
+        let blockers = manager.blocking_pids(403).unwrap();
+        manager.release_session(holder);
+        assert_granted(queued.join().unwrap());
+        assert_eq!(error.sqlstate(), Some("57014"));
+        before_cancel.sort_by_key(|entry| entry.0);
+        assert_eq!(
+            before_cancel,
+            [
+                (402, RelationLockMode::RowShare, false, false),
+                (403, RelationLockMode::AccessExclusive, false, true),
+            ]
+        );
+        assert_eq!(
+            after_cancel,
+            [(403, RelationLockMode::AccessExclusive, false, false)]
+        );
+        assert_eq!(blockers, [401]);
+    });
+    manager.release_session(next);
+    assert!(observed().is_empty());
+    assert_eq!(manager.identities.retained_counts().0, baseline);
 }
 
 #[test]
@@ -838,7 +958,7 @@ fn a_new_row_rewritten_in_its_inserting_transaction_has_no_old_generation() {
     assert!(normalized.is_empty(), "unexpected changes: {normalized:?}");
 }
 
-#[cfg(any(unix, windows))]
+#[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 #[test]
 fn durable_change_journal_retains_history_beyond_the_old_ring_capacity() {
     let directory = tempfile::tempdir().unwrap();

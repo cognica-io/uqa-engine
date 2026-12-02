@@ -36,7 +36,7 @@ fn cross_process_lock_holder_child() {
     };
     let handshake = std::path::PathBuf::from(std::env::var("UQA_CROSS_LOCK_CHILD_DIR").unwrap());
     let engine = Engine::open(std::path::Path::new(&database)).unwrap();
-    engine.sql("BEGIN", &[]).unwrap();
+    engine.sql("BEGIN; SAVEPOINT row_mark", &[]).unwrap();
     engine
         .sql("SELECT id FROM accounts WHERE id = 1 FOR UPDATE", &[])
         .unwrap();
@@ -110,8 +110,53 @@ fn publish_file_contents(path: &std::path::Path, contents: impl AsRef<[u8]>) {
     std::fs::rename(temporary, path).unwrap();
 }
 
-#[test]
-fn separate_processes_coordinate_row_locks() {
+fn cancel_access_exclusive_wait(engine: &Engine, child_pid: i32) {
+    let relation_waiter = engine.new_session().unwrap();
+    relation_waiter.sql("BEGIN", &[]).unwrap();
+    let relation_pid = relation_waiter.backend_process_id();
+    let cancellation = relation_waiter.cancellation_token();
+    let relation_thread = std::thread::spawn(move || {
+        let result = relation_waiter.sql("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE", &[]);
+        (relation_waiter, result)
+    });
+    let relation_observed = crate::waits::blocked_by(engine, relation_pid, child_pid, || {
+        relation_thread.is_finished()
+    });
+    cancellation.cancel();
+    let (relation_waiter, cancelled) = relation_thread.join().unwrap();
+    assert!(relation_observed, "the idle child held a relation lock");
+    assert_eq!(sqlstate(&cancelled.unwrap_err()), "57014");
+    let cleared = engine
+        .sql(
+            "SELECT cardinality(pg_catalog.pg_blocking_pids($1::integer)) AS blockers",
+            &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
+                relation_pid,
+            )))],
+        )
+        .unwrap();
+    assert_eq!(cleared.rows[0]["blockers"], Value::Int(0));
+    relation_waiter.reset_cancellation();
+    relation_waiter.sql("ROLLBACK", &[]).unwrap();
+}
+
+fn assert_subtransaction_wait(xids: &[uqa_sql::ResultRow], child_pid: i32, waiter_pid: i32) {
+    assert_eq!(xids.len(), 3);
+    for granted in &xids[..2] {
+        assert_eq!(granted["pid"], Value::Int(i64::from(child_pid)));
+        assert_eq!(granted["mode"], Value::Str("ExclusiveLock".into()));
+        assert_eq!(granted["waiting"], Value::Bool(false));
+    }
+    assert_ne!(xids[0]["transactionid"], xids[1]["transactionid"]);
+    assert_eq!(xids[1]["transactionid"], xids[2]["transactionid"]);
+    assert_eq!(xids[2]["pid"], Value::Int(i64::from(waiter_pid)));
+    assert_eq!(xids[2]["mode"], Value::Str("ShareLock".into()));
+    assert_eq!(xids[2]["waiting"], Value::Bool(true));
+}
+
+#[rstest::rstest]
+#[case::commit(false)]
+#[case::process_exit(true)]
+fn separate_processes_coordinate_row_locks(#[case] exit_holding_row: bool) {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("cross-process.db");
     {
@@ -150,32 +195,7 @@ fn separate_processes_coordinate_row_locks() {
         vec![Value::Int(2)]
     );
 
-    let relation_waiter = engine.new_session().unwrap();
-    relation_waiter.sql("BEGIN", &[]).unwrap();
-    let relation_pid = relation_waiter.backend_process_id();
-    let cancellation = relation_waiter.cancellation_token();
-    let relation_thread = std::thread::spawn(move || {
-        let result = relation_waiter.sql("LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE", &[]);
-        (relation_waiter, result)
-    });
-    let relation_observed = crate::waits::blocked_by(&engine, relation_pid, child_pid, || {
-        relation_thread.is_finished()
-    });
-    cancellation.cancel();
-    let (relation_waiter, cancelled) = relation_thread.join().unwrap();
-    assert!(relation_observed, "the idle child held a relation lock");
-    assert_eq!(sqlstate(&cancelled.unwrap_err()), "57014");
-    let cleared = engine
-        .sql(
-            "SELECT cardinality(pg_catalog.pg_blocking_pids($1::integer)) AS blockers",
-            &[uqa_sql::SQLParam::Scalar(Value::Int(i64::from(
-                relation_pid,
-            )))],
-        )
-        .unwrap();
-    assert_eq!(cleared.rows[0]["blockers"], Value::Int(0));
-    relation_waiter.reset_cancellation();
-    relation_waiter.sql("ROLLBACK", &[]).unwrap();
+    cancel_access_exclusive_wait(&engine, child_pid);
 
     let (done_tx, done_rx) = mpsc::channel();
     let waiter = Engine::open(&database).unwrap();
@@ -191,15 +211,43 @@ fn separate_processes_coordinate_row_locks() {
     let observed = crate::waits::blocked_by(&engine, waiter_pid, child_pid, || {
         waiting_thread.is_finished()
     });
-    std::fs::write(directory.path().join("release-child"), b"1").unwrap();
+    let tuple_grant = engine.sql(
+        "SELECT pid, mode, page, tuple FROM pg_locks WHERE locktype = 'tuple' AND relation = 'accounts'::regclass AND granted AND NOT fastpath AND waitstart IS NULL",
+        &[],
+    );
+    let xid_locks = engine.sql(
+        "SELECT pid, transactionid, mode, granted, waitstart IS NOT NULL AS waiting FROM pg_locks WHERE locktype='transactionid' AND NOT fastpath ORDER BY granted DESC, transactionid::text::bigint", &[]);
+    if exit_holding_row {
+        child.kill().unwrap();
+    } else {
+        std::fs::write(directory.path().join("release-child"), b"1").unwrap();
+    }
     let result = done_rx
         .recv_timeout(Duration::from_secs(20))
         .unwrap()
         .unwrap();
     waiting_thread.join().unwrap();
     assert_eq!(result.rows.len(), 1);
-    assert_eq!(result.rows[0].get("balance"), Some(&Value::Int(901)));
-    assert!(child.wait().unwrap().success());
+    assert_eq!(
+        result.rows[0]["balance"],
+        Value::Int(if exit_holding_row { 100 } else { 901 })
+    );
+    assert_eq!(child.wait().unwrap().success(), !exit_holding_row);
+    assert_subtransaction_wait(&xid_locks.unwrap().rows, child_pid, waiter_pid);
+    assert!(engine
+        .sql(
+            "SELECT pid FROM pg_locks WHERE locktype='transactionid'",
+            &[]
+        )
+        .unwrap()
+        .rows
+        .is_empty());
+    let locks = tuple_grant.unwrap().rows;
+    assert_eq!(locks.len(), 1);
+    assert_eq!(locks[0]["pid"], Value::Int(i64::from(waiter_pid)));
+    assert_eq!(locks[0]["mode"], Value::Str("AccessExclusiveLock".into()));
+    assert_eq!(locks[0]["page"], Value::Int(0));
+    assert_eq!(locks[0]["tuple"], Value::Int(1));
     assert!(
         observed,
         "the waiting row lock did not report the child backend PID"

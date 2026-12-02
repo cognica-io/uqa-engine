@@ -6,6 +6,11 @@
 
 //! `PostgreSQL` 18 hash primitives (`common/hashfn.c`) shared by hash partitioning and SQL hash support functions.
 
+/// The 32-bit `PostgreSQL` hash of a byte string, also used for heavyweight lock tags.
+pub fn hash_bytes(bytes: &[u8]) -> u32 {
+    hash_bytes_extended(bytes, 0) as u32
+}
+
 /// `hash_bytes_extended`: Jenkins lookup3 over a byte string with a 64-bit seed.
 pub(crate) fn hash_bytes_extended(bytes: &[u8], seed: u64) -> u64 {
     let length = u32::try_from(bytes.len()).expect("SQL value length fits PostgreSQL's int width");

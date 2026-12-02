@@ -186,7 +186,7 @@ fn explicit_names_rebind_after_an_index_rename_wait_and_savepoint_undo() {
                 &first,
                 second,
                 "BEGIN; SAVEPOINT retained; ALTER INDEX idx RENAME TO final_name",
-                original.catalog.as_ref().unwrap().identity.object_id,
+                original.catalog.as_ref().unwrap().identity.oid,
                 if commit { "COMMIT" } else { "ROLLBACK" },
             );
             if commit {
@@ -215,7 +215,7 @@ fn index_statement_rebinds_a_replacement_table_with_table_locking() {
             &first,
             second,
             "ALTER INDEX idx RENAME TO renamed_table",
-            original.catalog.as_ref().unwrap().identity.object_id,
+            original.catalog.as_ref().unwrap().identity.oid,
             "COMMIT",
         );
         result.unwrap();
@@ -238,7 +238,7 @@ fn index_deletion_waits_for_rename_then_releases_the_superseded_heap_lock() {
             &first,
             second,
             "BEGIN; DROP INDEX idx",
-            original.catalog.as_ref().unwrap().identity.object_id,
+            original.catalog.as_ref().unwrap().identity.oid,
             "COMMIT",
         );
         assert_eq!(result.unwrap_err().sqlstate(), Some("42704"));
@@ -292,7 +292,7 @@ fn key_constraint_rename_retains_its_index_after_waiting_for_an_index_rename() {
             &first,
             second,
             "ALTER TABLE t RENAME CONSTRAINT idx TO final_name",
-            original.catalog.as_ref().unwrap().identity.object_id,
+            original.catalog.as_ref().unwrap().identity.oid,
             "COMMIT",
         );
         result.unwrap();
@@ -311,7 +311,7 @@ fn table_deletion_waits_for_an_index_rename_before_removing_the_current_graph() 
             &first,
             second,
             "DROP TABLE t",
-            original.catalog.as_ref().unwrap().identity.object_id,
+            original.catalog.as_ref().unwrap().identity.oid,
             "COMMIT",
         );
         result.unwrap();

@@ -56,7 +56,7 @@ pub use virtual_relations::{
     catalog_descriptors, resolve_virtual_relation, SystemCatalogDescriptor, VirtualRelation,
 };
 mod system_relations;
-pub use system_relations::SystemRelation;
+pub use system_relations::{system_relation_oid, SystemRelation};
 
 impl VirtualRelation {
     pub fn schema(self) -> Vec<(String, ColumnType)> {

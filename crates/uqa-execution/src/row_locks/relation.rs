@@ -65,12 +65,13 @@ impl RelationLockMode {
     }
 }
 
-/// A temporary acquisition above a caller-owned mark. The session must not acquire unrelated locks until this guard is dropped.
+/// A temporary relation acquisition. Dropping the guard releases its own new grant.
 pub struct ScopedRelationLock<'a> {
     manager: &'a RowLockManager,
     session_id: u64,
     table: u64,
     mode: RelationLockMode,
+    acquisition_id: u64,
     keep_mark: u32,
     retained: bool,
     newly_acquired: bool,
@@ -82,7 +83,7 @@ impl ScopedRelationLock<'_> {
         self.newly_acquired
     }
 
-    /// Keep the successful binding acquisition in the caller's transaction/savepoint after catalog revalidation. No unrelated locks may be acquired while the temporary guard is alive.
+    /// Keep the successful binding acquisition in the caller's transaction/savepoint after catalog revalidation.
     pub fn retain(self) {
         let mark = self.keep_mark;
         self.retain_at(mark);
@@ -98,7 +99,9 @@ impl ScopedRelationLock<'_> {
                 .find(|grant| grant.session_id == self.session_id)
         }) {
             for acquisition in &mut grant.acquisitions {
-                if acquisition.mode == self.mode {
+                if acquisition.acquisition_id == self.acquisition_id
+                    && acquisition.mode == self.mode
+                {
                     acquisition.mark = acquisition.mark.min(mark);
                 }
             }
@@ -109,18 +112,29 @@ impl ScopedRelationLock<'_> {
 
 impl Drop for ScopedRelationLock<'_> {
     fn drop(&mut self) {
-        if !self.retained {
-            self.manager
-                .release_mark_above(self.session_id, self.keep_mark);
+        if self.newly_acquired && !self.retained {
+            let released = take_relation_grant(
+                &mut self.manager.state.lock(),
+                self.session_id,
+                self.table,
+                self.acquisition_id,
+            );
+            if let Some(mode) = released {
+                self.manager
+                    .release_relation_claims(self.session_id, self.table, mode);
+                self.manager.wake.notify_all();
+            }
         }
     }
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct MarkedRelationMode {
+    pub(super) acquisition_id: u64,
     pub(super) mode: RelationLockMode,
     pub(super) mark: u32,
     pub(super) fastpath: bool,
+    pub(super) strong_partition: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -148,6 +162,38 @@ impl RelationLockGrant {
 }
 
 impl RowLockManager {
+    /// The scoped grant drops before its transient identity, preserving the native name through release.
+    pub(super) fn acquire_tuple_queue(
+        &self,
+        request: &super::LockRequest<'_>,
+        tag: super::TupleLockTag,
+    ) -> Result<
+        (
+            ScopedRelationLock<'_>,
+            super::Arc<super::identity_registry::Retained>,
+        ),
+        SQLError,
+    > {
+        let identity = self
+            .identities
+            .temporary(super::LockRelationIdentity::Tuple(tag));
+        let grant = self
+            .scoped_mode(
+                RelationRequest {
+                    session_id: request.session_id,
+                    table: identity.table,
+                    mode: RelationLockMode::for_tuple(request.strength),
+                    mark: request.mark,
+                    cancel: request.cancel,
+                    tuple_mark: false,
+                },
+                None,
+                true,
+            )?
+            .expect("blocking acquisition");
+        Ok((grant, identity))
+    }
+
     pub fn acquire_scoped_relation(
         &self,
         session_id: u64,
@@ -166,7 +212,7 @@ impl RowLockManager {
                     cancel,
                     tuple_mark: false,
                 },
-                marks.0,
+                Some(marks.0),
                 true,
             )?
             .expect("blocking acquisition"))
@@ -189,7 +235,7 @@ impl RowLockManager {
                 cancel,
                 tuple_mark: false,
             },
-            marks.0,
+            Some(marks.0),
             false,
         )
     }
@@ -213,7 +259,7 @@ impl RowLockManager {
                 cancel,
                 tuple_mark: true,
             },
-            marks.0,
+            Some(marks.0),
             wait == uqa_sql::ast::LockWait::Block,
         )
     }
@@ -221,31 +267,34 @@ impl RowLockManager {
     fn scoped_mode(
         &self,
         request: RelationRequest<'_>,
-        keep_mark: u32,
+        promotion_mark: Option<u32>,
         wait: bool,
     ) -> Result<Option<ScopedRelationLock<'_>>, SQLError> {
-        if request.mark <= keep_mark {
+        if promotion_mark.is_some_and(|keep| request.mark <= keep) {
             return Err(SQLError::Internal(
                 "temporary relation lock requires a newer mark".into(),
             ));
         }
+        let keep_mark = promotion_mark.unwrap_or(request.mark);
         let RelationRequest {
             session_id,
             table,
             mode,
             ..
         } = request;
-        let outcome = self.acquire_relation_inner(request, wait)?;
-        if outcome == RelationGrantAttempt::Conflict {
-            return Ok(None);
-        }
+        let (acquisition_id, newly_acquired) = match self.acquire_relation_inner(request, wait)? {
+            RelationGrantAttempt::AlreadyHeld(id) => (id, false),
+            RelationGrantAttempt::Granted(id) => (id, true),
+            RelationGrantAttempt::Conflict => return Ok(None),
+        };
         Ok(Some(ScopedRelationLock {
             manager: self,
             session_id,
             table,
             mode,
+            acquisition_id,
             keep_mark,
-            newly_acquired: outcome == RelationGrantAttempt::Granted,
+            newly_acquired,
             retained: false,
         }))
     }
@@ -314,21 +363,26 @@ impl RowLockManager {
     ) -> Result<RelationGrantAttempt, SQLError> {
         let coordinator = self.coordinator()?;
         let relation = self.relation_bytes(request.table);
+        let path = super::fastpath::RelationPath::of(&relation);
         let mut identity = coordinator
             .map(|coordinator| coordinator.pin_relation(&relation, request.cancel))
             .transpose()?;
-        let _strong = coordinator
-            .zip(identity.as_ref())
+        #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+        let _strong = identity
+            .as_ref()
             .filter(|_| request.mode > RelationLockMode::ShareUpdateExclusive)
-            .map(|(coordinator, lease)| {
-                super::cross_process::StrongRelationRequest::begin(
-                    coordinator,
-                    request.session_id,
-                    lease.generation(),
-                )
-            })
+            .map(|lease| lease.begin_strong_request(request.session_id, path.local()))
             .transpose()?;
-        self.wait_for_relation(request, wait, coordinator, identity.as_mut())
+        let local_path = if coordinator.is_none() {
+            path
+        } else {
+            super::fastpath::RelationPath::SharedTable
+        };
+        let _local_strong = local_path
+            .local()
+            .filter(|_| request.mode > RelationLockMode::ShareUpdateExclusive)
+            .map(|tag| super::fastpath::StrongRequest::new(self, tag));
+        self.wait_for_relation(request, wait, coordinator, identity.as_mut(), local_path)
     }
 
     fn wait_for_relation(
@@ -337,14 +391,14 @@ impl RowLockManager {
         wait: bool,
         coordinator: Option<&FileLockCoordinator>,
         identity: Option<&mut RelationIdentityLease<'_>>,
+        local_path: super::fastpath::RelationPath,
     ) -> Result<RelationGrantAttempt, SQLError> {
         let RelationRequest {
             session_id,
             table,
             mode,
-            mark,
             cancel,
-            tuple_mark,
+            ..
         } = request;
         let slot = identity.as_deref().map(RelationIdentityLease::slot);
         let wanted = slot.map(|slot| relation_wait_claim(slot, mode));
@@ -360,55 +414,55 @@ impl RowLockManager {
                 self.wake.notify_all();
                 return Err(error.into());
             }
-            let contended_claim =
-                match try_grant_relation(&mut state, session_id, table, mode, mark, tuple_mark) {
-                    RelationGrantAttempt::Conflict => wanted,
-                    RelationGrantAttempt::AlreadyHeld => {
-                        state.waiting_relations.remove(table, session_id);
-                        cross_wait.clear()?;
-                        return Ok(RelationGrantAttempt::AlreadyHeld);
-                    }
-                    RelationGrantAttempt::Granted => {
-                        let foreign_conflict = if let Some(coordinator) = coordinator {
-                            match coordinator.try_slot_claim(
-                                session_id,
-                                slot.expect("durable relation identity"),
-                                mode,
-                            ) {
-                                Ok(Ok(())) => None,
-                                Ok(Err(RelationClaimWait::Conflict(_))) => wanted,
-                                Ok(Err(RelationClaimWait::AdmissionBusy)) => {
-                                    rollback_relation_grant(&mut state, session_id, table);
-                                    self.wake.wait_for(&mut state, WAIT_SLICE);
-                                    continue;
-                                }
-                                Err(error) => {
-                                    rollback_relation_grant(&mut state, session_id, table);
-                                    state.waiting_relations.remove(table, session_id);
-                                    drop(state);
-                                    self.wake.notify_all();
-                                    return Err(SQLError::Internal(error));
-                                }
+            let contended_claim = match self.try_grant_relation(&mut state, &request, local_path) {
+                RelationGrantAttempt::Conflict => wanted,
+                RelationGrantAttempt::AlreadyHeld(id) => {
+                    state.waiting_relations.remove(table, session_id);
+                    cross_wait.clear()?;
+                    return Ok(RelationGrantAttempt::AlreadyHeld(id));
+                }
+                RelationGrantAttempt::Granted(id) => {
+                    let foreign_conflict = if let Some(coordinator) = coordinator {
+                        match coordinator.try_slot_claim(
+                            session_id,
+                            slot.expect("durable relation identity"),
+                            mode,
+                        ) {
+                            Ok(Ok(())) => None,
+                            Ok(Err(RelationClaimWait::Conflict(_))) => wanted,
+                            Ok(Err(RelationClaimWait::AdmissionBusy)) => {
+                                take_relation_grant(&mut state, session_id, table, id);
+                                self.wake.wait_for(&mut state, WAIT_SLICE);
+                                continue;
                             }
-                        } else {
-                            None
-                        };
-                        match foreign_conflict {
-                            None => {
-                                return self.finish_relation_grant(
-                                    state,
-                                    &request,
-                                    identity,
-                                    &cross_wait,
-                                )
-                            }
-                            Some(contended) => {
-                                rollback_relation_grant(&mut state, session_id, table);
-                                Some(contended)
+                            Err(error) => {
+                                take_relation_grant(&mut state, session_id, table, id);
+                                state.waiting_relations.remove(table, session_id);
+                                drop(state);
+                                self.wake.notify_all();
+                                return Err(SQLError::Internal(error));
                             }
                         }
+                    } else {
+                        None
+                    };
+                    match foreign_conflict {
+                        None => {
+                            return self.finish_relation_grant(
+                                state,
+                                &request,
+                                identity,
+                                &cross_wait,
+                                id,
+                            )
+                        }
+                        Some(contended) => {
+                            take_relation_grant(&mut state, session_id, table, id);
+                            Some(contended)
+                        }
                     }
-                };
+                }
+            };
             if !wait {
                 state.waiting_relations.remove(table, session_id);
                 drop(state);
@@ -442,6 +496,7 @@ impl RowLockManager {
         request: &RelationRequest<'_>,
         identity: Option<&mut RelationIdentityLease<'_>>,
         wait: &CrossWaitGuard<'_>,
+        acquisition_id: u64,
     ) -> Result<RelationGrantAttempt, SQLError> {
         if let Some(identity) = identity {
             identity.retain();
@@ -450,36 +505,52 @@ impl RowLockManager {
             .waiting_relations
             .remove(request.table, request.session_id);
         if let Err(error) = wait.clear() {
-            rollback_relation_grant(&mut state, request.session_id, request.table);
+            take_relation_grant(
+                &mut state,
+                request.session_id,
+                request.table,
+                acquisition_id,
+            );
             drop(state);
             self.release_relation_claims(request.session_id, request.table, request.mode);
             self.wake.notify_all();
             return Err(error);
         }
-        Ok(RelationGrantAttempt::Granted)
+        Ok(RelationGrantAttempt::Granted(acquisition_id))
     }
 }
 
-/// Undo one just-granted relation acquisition whose cross-process claim failed: the newest acquisition of this session on the table.
-fn rollback_relation_grant(state: &mut LockTable, session_id: u64, table: u64) {
-    if let Some(grants) = state.relations.get_mut(&table) {
-        grants.retain_mut(|grant| {
-            if grant.session_id == session_id {
-                grant.acquisitions.pop();
-            }
-            !grant.acquisitions.is_empty()
-        });
-        if grants.is_empty() {
-            state.relations.remove(&table);
-        }
+/// Take the specified acquisition if the session, savepoint and grant still exist.
+fn take_relation_grant(
+    state: &mut LockTable,
+    session_id: u64,
+    table: u64,
+    acquisition_id: u64,
+) -> Option<RelationLockMode> {
+    let grants = state.relations.get_mut(&table)?;
+    let owner = grants
+        .iter()
+        .position(|grant| grant.session_id == session_id)?;
+    let acquisitions = &mut grants[owner].acquisitions;
+    let index = acquisitions
+        .iter()
+        .position(|grant| grant.acquisition_id == acquisition_id)?;
+    let removed = acquisitions.remove(index);
+    if acquisitions.is_empty() {
+        grants.remove(owner);
     }
+    if grants.is_empty() {
+        state.relations.remove(&table);
+    }
+    state.release_fast_path(session_id, table, removed);
+    Some(removed.mode)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RelationGrantAttempt {
     Conflict,
-    AlreadyHeld,
-    Granted,
+    AlreadyHeld(u64),
+    Granted(u64),
 }
 
 impl LockTable {
@@ -500,72 +571,99 @@ impl LockTable {
     }
 }
 
-fn try_grant_relation(
-    state: &mut LockTable,
-    session_id: u64,
-    table: u64,
-    mode: RelationLockMode,
-    mark: u32,
-    tuple_mark: bool,
-) -> RelationGrantAttempt {
-    let grants = state.relations.entry(table).or_default();
-    if mode > RelationLockMode::ShareUpdateExclusive {
-        for grant in grants.iter_mut().flat_map(|held| &mut held.acquisitions) {
-            grant.fastpath = false;
+impl RowLockManager {
+    fn try_grant_relation(
+        &self,
+        state: &mut LockTable,
+        request: &RelationRequest<'_>,
+        local_path: super::fastpath::RelationPath,
+    ) -> RelationGrantAttempt {
+        let RelationRequest {
+            session_id,
+            table,
+            mode,
+            mark,
+            tuple_mark,
+            ..
+        } = *request;
+        let grants = state.relations.entry(table).or_default();
+        if mode > RelationLockMode::ShareUpdateExclusive {
+            for grant in grants.iter_mut().flat_map(|held| &mut held.acquisitions) {
+                grant.fastpath = false;
+            }
         }
-    }
-    let fastpath = mode < RelationLockMode::ShareUpdateExclusive
-        && !state.waiting_relations.has_strong_waiter(table)
-        && !grants
+        let local_tag = local_path.local();
+        let fastpath = !matches!(local_path, super::fastpath::RelationPath::SharedTable)
+            && mode < RelationLockMode::ShareUpdateExclusive
+            && local_tag.is_none_or(|tag| state.fast_path.accepts(session_id, tag))
+            && !state.waiting_relations.has_strong_waiter(table)
+            && !grants
+                .iter()
+                .flat_map(|held| &held.acquisitions)
+                .any(|held| held.mode > RelationLockMode::ShareUpdateExclusive);
+        if grants
             .iter()
-            .flat_map(|held| &held.acquisitions)
-            .any(|held| held.mode > RelationLockMode::ShareUpdateExclusive);
-    if grants
-        .iter()
-        .any(|grant| grant.session_id != session_id && grant.conflicting_mode(mode).is_some())
-    {
-        return RelationGrantAttempt::Conflict;
-    }
-    let existing = grants
-        .iter_mut()
-        .find(|grant| grant.session_id == session_id);
-    if existing.as_deref().is_some_and(|grant| {
-        grant
-            .acquisitions
-            .iter()
-            .any(|acquisition| acquisition.mode == mode || (tuple_mark && acquisition.mode > mode))
-    }) {
-        return RelationGrantAttempt::AlreadyHeld;
-    }
-    if state
-        .waiting_relations
-        .blockers(table, session_id, mode, |wanted| {
-            existing
+            .any(|grant| grant.session_id != session_id && grant.conflicting_mode(mode).is_some())
+        {
+            return RelationGrantAttempt::Conflict;
+        }
+        let existing = grants
+            .iter_mut()
+            .find(|grant| grant.session_id == session_id);
+        if let Some(held) = existing.as_deref().and_then(|grant| {
+            grant.acquisitions.iter().find(|acquisition| {
+                acquisition.mode == mode || (tuple_mark && acquisition.mode > mode)
+            })
+        }) {
+            return RelationGrantAttempt::AlreadyHeld(held.acquisition_id);
+        }
+        if state
+            .waiting_relations
+            .blockers(table, session_id, mode, |wanted| {
+                existing
+                    .as_deref()
+                    .is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
+            })
+            .next()
+            .is_some()
+        {
+            return RelationGrantAttempt::Conflict;
+        }
+        let acquisition_id = self.next_acquisition.fetch_add(1, super::Ordering::Relaxed);
+        if let Some(tag) = local_tag.filter(|_| fastpath) {
+            let existing_slot = existing
                 .as_deref()
-                .is_some_and(|grant| grant.conflicting_mode(wanted).is_some())
-        })
-        .next()
-        .is_some()
-    {
-        return RelationGrantAttempt::Conflict;
-    }
-    if let Some(existing) = existing {
-        existing.acquisitions.push(MarkedRelationMode {
+                .is_some_and(|grant| grant.acquisitions.iter().any(|acquired| acquired.fastpath));
+            state
+                .fast_path
+                .backends
+                .entry(session_id)
+                .or_default()
+                .grant(tag, table, mode, existing_slot);
+        }
+        let strong_partition = local_tag
+            .filter(|_| mode > RelationLockMode::ShareUpdateExclusive)
+            .map(|tag| tag.partition);
+        if let Some(partition) = strong_partition {
+            state.fast_path.add_strong(partition);
+        }
+        let acquisition = MarkedRelationMode {
+            acquisition_id,
             mode,
             mark,
             fastpath,
-        });
-        return RelationGrantAttempt::Granted;
+            strong_partition,
+        };
+        if let Some(existing) = existing {
+            existing.acquisitions.push(acquisition);
+        } else {
+            grants.push(RelationLockGrant {
+                session_id,
+                acquisitions: vec![acquisition],
+            });
+        }
+        RelationGrantAttempt::Granted(acquisition_id)
     }
-    grants.push(RelationLockGrant {
-        session_id,
-        acquisitions: vec![MarkedRelationMode {
-            mode,
-            mark,
-            fastpath,
-        }],
-    });
-    RelationGrantAttempt::Granted
 }
 
 #[cfg(test)]

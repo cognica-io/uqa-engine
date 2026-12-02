@@ -6,8 +6,11 @@
 
 //! Relation-scoped pins for exact row addresses; key reservations already carry their complete fixed identity.
 
-use super::super::ClaimIdentity;
+use super::super::{row_byte_claims, ClaimIdentity};
 use super::{FileLockCoordinator, RelationIdentityLease};
+use crate::row_locks::{
+    identity_registry::IdentityRegistry, LockRelationIdentity, LockStrength, RowLockKey,
+};
 use uqa_core::CancellationToken;
 use uqa_sql::SQLError;
 
@@ -28,6 +31,51 @@ impl RowIdentityLease<'_> {
 }
 
 impl FileLockCoordinator {
+    /// Release one session's grants, grouped by the manager's unique row keys. Other processes see the updated claims before their relation pins can be reused.
+    pub(in crate::row_locks) fn release_row_grants(
+        &self,
+        session: u64,
+        registry: &IdentityRegistry,
+        rows: &[(RowLockKey, LockStrength)],
+    ) {
+        if rows.is_empty() {
+            return;
+        }
+        let mut state = self.state.lock();
+        let mut claims = Vec::with_capacity(2 * rows.len());
+        let mut pins = Vec::new();
+        for group in rows.chunk_by(|left, right| left.0 == right.0) {
+            let RowLockKey { table, doc_id } = group[0].0;
+            let relation = registry
+                .identity(table)
+                .expect("retained row lock identity");
+            let identity = match relation {
+                LockRelationIdentity::KeyReservation(digest) => {
+                    ClaimIdentity::Key { digest, doc_id }
+                }
+                relation => {
+                    let name = relation.stable_bytes();
+                    let slot = state
+                        .relation_identities
+                        .pinned_slot(&name)
+                        .expect("held relation pin");
+                    let generation = state.relation_identities.pinned_generation(slot);
+                    pins.push((name, group.len()));
+                    ClaimIdentity::Relation { generation, doc_id }
+                }
+            };
+            for (_, strength) in group {
+                claims.extend(row_byte_claims(identity, *strength));
+            }
+        }
+        self.release_rows(&mut state, session, &claims);
+        for (name, count) in pins {
+            for _ in 0..count {
+                self.unpin_relation(&mut state, &name);
+            }
+        }
+    }
+
     pub(in crate::row_locks) fn pin_row<'a>(
         &'a self,
         relation: &'a [u8],

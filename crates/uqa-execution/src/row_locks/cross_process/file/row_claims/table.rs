@@ -14,7 +14,7 @@ use std::io::{Error, ErrorKind, Result};
 use uqa_storage::native_file::read_zero_extended_at;
 
 use super::super::{read_exact_at, write_all_at};
-use super::Mapping;
+use super::{Mapping, RowMembers};
 
 pub(super) const PROCESS_SLOT_COUNT: u16 = 4096;
 const PROCESS_SLOT_BASE: u64 = 64;
@@ -32,8 +32,8 @@ const WINDOW: u64 = 16;
 const CHUNK: u64 = 32 * 1024;
 const HEADER_SIZE: usize = 64;
 const HEADER_MAGIC: u32 = 0x5551_5243;
-// Virtual and assigned transaction IDs extend the claim identity format. A fresh database attachment rebuilds the transient table.
-const HEADER_VERSION: u32 = 5;
+// Row entries store the XID for each strength. A fresh attachment rebuilds the transient table.
+const HEADER_VERSION: u32 = 7;
 const STATE_EMPTY: u8 = 0;
 const STATE_LIVE: u8 = 1;
 pub(super) const STATE_TOMBSTONE: u8 = 2;
@@ -110,6 +110,7 @@ pub(super) struct Entry {
     pub(super) key: Mode,
     pub(super) row: Mode,
     pub(super) fastpath: bool,
+    pub(super) members: RowMembers,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,8 +127,18 @@ impl Slot {
             STATE_EMPTY => Ok(Self::Empty),
             STATE_TOMBSTONE => Ok(Self::Tombstone),
             STATE_LIVE => {
-                let key = Mode::decode(bytes[63])?;
-                let row = Mode::decode(bytes[64])?;
+                let flags = bytes[63];
+                if flags >> 6 != 0 {
+                    return Err(invalid("row claim flags"));
+                }
+                let key = Mode::decode(flags & 3)?;
+                let row = Mode::decode((flags >> 2) & 3)?;
+                let mut members = RowMembers::default();
+                if flags & 32 != 0 {
+                    for (xid, encoded) in members.0.iter_mut().zip(bytes[64..80].chunks_exact(4)) {
+                        *xid = u32::from_be_bytes(encoded.try_into().expect("row member XID"));
+                    }
+                }
                 if key == Mode::None && row == Mode::None {
                     return Err(invalid("row claim without a mode"));
                 }
@@ -143,11 +154,8 @@ impl Slot {
                     },
                     key,
                     row,
-                    fastpath: match bytes[65] {
-                        0 => false,
-                        1 => true,
-                        _ => return Err(invalid("relation fast-path flag")),
-                    },
+                    fastpath: flags & 16 != 0,
+                    members,
                 }))
             }
             _ => Err(invalid("row claim state")),
@@ -165,9 +173,14 @@ impl Slot {
                 bytes[56..60].copy_from_slice(&entry.owner.generation.to_be_bytes());
                 bytes[60..62].copy_from_slice(&entry.owner.slot.to_be_bytes());
                 bytes[STATE_OFFSET] = STATE_LIVE;
-                bytes[63] = entry.key as u8;
-                bytes[64] = entry.row as u8;
-                bytes[65] = u8::from(entry.fastpath);
+                bytes[63] =
+                    entry.key as u8 | ((entry.row as u8) << 2) | (u8::from(entry.fastpath) << 4);
+                if entry.members != RowMembers::default() {
+                    bytes[63] |= 32;
+                    for (encoded, xid) in bytes[64..80].chunks_exact_mut(4).zip(entry.members.0) {
+                        encoded.copy_from_slice(&xid.to_be_bytes());
+                    }
+                }
             }
         }
         bytes
@@ -448,6 +461,7 @@ impl<'a> Table<'a> {
 
     /// Remove the claim at `index`. A claim that ends its run empties its slot and the tombstones before it, which no longer separate any claim from its home slot; any other claim leaves a tombstone.
     pub(super) fn remove(&self, index: u64) -> Result<()> {
+        const EMPTY_SLOTS: &[u8] = &[0; (WINDOW * ENTRY_SIZE) as usize];
         let end = slots(self.capacity_log2);
         if index + 1 < end && self.read_slot(index + 1)? != Slot::Empty {
             return self.write(index, &Slot::Tombstone);
@@ -469,8 +483,17 @@ impl<'a> Table<'a> {
                 first -= 1;
             }
         }
-        let zeros = vec![0_u8; ((index - first + 1) * ENTRY_SIZE) as usize];
-        self.write_bytes(&zeros, slot_offset(first))
+        // Clearing from the tail keeps the probe chain valid after each write.
+        let mut end = index + 1;
+        while end > first {
+            let count = WINDOW.min(end - first);
+            end -= count;
+            self.write_bytes(
+                &EMPTY_SLOTS[..(count * ENTRY_SIZE) as usize],
+                slot_offset(end),
+            )?;
+        }
+        Ok(())
     }
 
     /// Visit every claim of the table.

@@ -15,6 +15,12 @@ use super::{
     TransactionIntent, TransactionStatus,
 };
 
+impl TransactionFrame {
+    pub(super) fn active_xid(&self) -> Option<u32> {
+        self.xid_levels.last()?.as_ref()?.assigned_xid()
+    }
+}
+
 impl Engine {
     pub(super) fn transaction_dirty_state(&self) -> TransactionDirtyState {
         TransactionDirtyState {
@@ -361,22 +367,25 @@ impl Engine {
         let Some(frame) = stack.last() else {
             return Ok(None);
         };
-        let active_xid =
-            |frame: &TransactionFrame| frame.xid_levels.last()?.as_ref()?.assigned_xid();
-        if let Some(xid) = active_xid(frame) {
+        if let Some(xid) = frame.active_xid() {
             return Ok(Some(xid));
         }
+        let mut parent = None;
         for frame in stack.iter_mut() {
             for xid in &mut frame.xid_levels {
                 if xid.is_none() {
-                    *xid = Some(self.row_locks.assign_transaction_id(self.session_id)?);
+                    *xid = Some(
+                        self.row_locks
+                            .assign_transaction_id_with_parent(self.session_id, parent)?,
+                    );
                 }
+                parent = xid
+                    .as_ref()
+                    .and_then(crate::row_locks::TransactionLock::assigned_xid);
             }
         }
-        let xid = stack
-            .last()
-            .and_then(active_xid)
-            .ok_or_else(|| SQLError::Internal("transaction XID path is empty".into()))?;
+        let xid =
+            parent.ok_or_else(|| SQLError::Internal("transaction XID path is empty".into()))?;
         Ok(Some(xid))
     }
 

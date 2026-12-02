@@ -12,6 +12,16 @@ use super::{
 };
 mod columns;
 
+/// The `pg_class` OID of a built-in relation or its catalog index.
+pub fn system_relation_oid(schema: &str, name: &str) -> Option<u32> {
+    SystemRelation::at(schema, name)
+        .map(SystemRelation::oid)
+        .or_else(|| {
+            super::index::system::SystemKey::named(schema, name).map(|index| index.index_oid)
+        })
+        .map(|oid| u32::try_from(oid).expect("bootstrap pg_class OID"))
+}
+
 macro_rules! system_relations {
     ($($variant:ident => ($schema:literal, $name:literal, $oid:literal, $kind:literal)),* $(,)?) => {
         /// Catalog identity is independent of whether a virtual row projector is available.

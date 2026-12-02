@@ -238,11 +238,8 @@ fn at(
     control: &ProductionControl<'_>,
 ) -> Result<Option<i64>, SQLError> {
     control.check()?;
-    if let Some(relation) = uqa_sql::catalog::SystemRelation::at(schema, name) {
-        return Ok(Some(relation.oid()));
-    }
-    if let Some(key) = uqa_sql::catalog::index::system::SystemKey::named(schema, name) {
-        return Ok(Some(key.index_oid));
+    if let Some(oid) = uqa_sql::catalog::system_relation_oid(schema, name) {
+        return Ok(Some(i64::from(oid)));
     }
     let identity = identity(schema, name, control)?;
     let snapshot = catalog.snapshot();

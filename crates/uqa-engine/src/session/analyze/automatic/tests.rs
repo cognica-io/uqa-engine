@@ -278,9 +278,9 @@ fn statistics_publication_waits_for_table_retirement_and_rechecks_its_identity()
             .unwrap()
             .unwrap();
         backend.rollback_transaction().unwrap();
+        let relation = writer.sql_relation_lock_key("public.t").unwrap();
         writer.sql("BEGIN; DROP TABLE t", &[]).unwrap();
         let worker_id = worker.session_id;
-        let relation = writer.row_locks.table_key("public.t");
         let publish =
             std::thread::spawn(move || worker.publish_automatic_analysis("public.t", sampled));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);

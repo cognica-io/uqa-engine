@@ -32,8 +32,8 @@ impl Default for IdentityRegistry {
     }
 }
 
-struct Retained {
-    table: u64,
+pub(super) struct Retained {
+    pub(super) table: u64,
     registry: Weak<Mutex<State>>,
 }
 
@@ -117,13 +117,16 @@ impl IdentityRegistry {
     }
 
     pub(super) fn key(&self, digest: [u8; 32]) -> KeyReservationIdentity {
-        let identity = LockRelationIdentity::KeyReservation(digest);
+        KeyReservationIdentity(self.temporary(LockRelationIdentity::KeyReservation(digest)))
+    }
+
+    pub(super) fn temporary(&self, identity: LockRelationIdentity) -> Arc<Retained> {
         let mut state = self.0.lock();
         let existing = state.by_identity.get(&identity).copied();
         let table = if let Some(table) = existing {
             let record = &state.by_id[&table];
             if let Some(retained) = record.retained.upgrade() {
-                return KeyReservationIdentity(retained);
+                return retained;
             }
             if record.permanent {
                 table
@@ -144,7 +147,7 @@ impl IdentityRegistry {
             .get_mut(&table)
             .expect("interned identity")
             .retained = Arc::downgrade(&retained);
-        KeyReservationIdentity(retained)
+        retained
     }
 
     pub(super) fn retain(&self, table: u64) -> Option<KeyReservationIdentity> {

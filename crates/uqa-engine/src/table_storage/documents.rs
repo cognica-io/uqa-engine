@@ -123,9 +123,21 @@ impl Engine {
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<DocumentMetadata>, SQLError> {
+        Ok(self
+            .query_document_version(table, doc_id)?
+            .map(|(_, metadata)| metadata))
+    }
+
+    pub(crate) fn query_document_version(
+        &self,
+        table: &str,
+        doc_id: DocId,
+    ) -> Result<Option<(u32, DocumentMetadata)>, SQLError> {
         let table_state = self.require_query_table(table)?;
         self.raw_command_visible_document(table, &table_state, doc_id)
-            .map(|document| document.map(|document| document.metadata()))
+            .map(|document| {
+                document.map(|document| (table_state.relation_oids().relation, document.metadata()))
+            })
     }
 
     /// Read the latest committed tuple through an independent persistent session while this session keeps its statement snapshot pinned.

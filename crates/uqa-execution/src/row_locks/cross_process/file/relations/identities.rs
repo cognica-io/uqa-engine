@@ -55,7 +55,15 @@ pub(in crate::row_locks) struct RelationIdentityLease<'a> {
     retained: bool,
 }
 
-impl RelationIdentityLease<'_> {
+impl<'a> RelationIdentityLease<'a> {
+    pub(in crate::row_locks) fn begin_strong_request(
+        &self,
+        session: u64,
+        tag: Option<crate::row_locks::fastpath::FastPathTag>,
+    ) -> Result<super::StrongRelationRequest<'a>, SQLError> {
+        super::StrongRelationRequest::begin(self.coordinator, session, self.generation, tag)
+    }
+
     pub(in crate::row_locks) fn generation(&self) -> u64 {
         self.generation
     }
@@ -226,10 +234,18 @@ impl FileLockCoordinator {
             },
         );
         identities.slots.insert(slot, generation);
+        let path = crate::row_locks::fastpath::RelationPath::of(relation);
+        if !matches!(path, crate::row_locks::fastpath::RelationPath::Internal) {
+            state.rows.tags.insert(generation, path);
+        }
         Ok(slot)
     }
 
-    pub(super) fn unpin_relation(&self, state: &mut CoordinatorState, relation: &[u8]) {
+    pub(in crate::row_locks::cross_process::file) fn unpin_relation(
+        &self,
+        state: &mut CoordinatorState,
+        relation: &[u8],
+    ) {
         let identities = &mut state.relation_identities;
         let Some(pin) = identities.pins.get_mut(relation) else {
             return;
@@ -241,7 +257,11 @@ impl FileLockCoordinator {
                 .apply_byte_mode(RELATION_BASE + pin.slot, Some(false), None)
                 .is_ok()
             {
-                identities.slots.remove(&pin.slot);
+                let generation = identities
+                    .slots
+                    .remove(&pin.slot)
+                    .expect("pinned relation generation");
+                state.rows.tags.remove(&generation);
                 identities.pins.remove(relation);
             }
         }
@@ -258,30 +278,6 @@ impl FileLockCoordinator {
             let slot = pin.slot;
             self.release_slot_claim(&mut state, session, slot, mode);
             self.unpin_relation(&mut state, relation);
-        }
-    }
-
-    pub(in crate::row_locks) fn retained_row_identity(
-        &self,
-        relation: &[u8],
-        doc_id: u64,
-    ) -> Option<super::super::super::ClaimIdentity> {
-        use super::super::super::ClaimIdentity;
-        if let Some(identity) = ClaimIdentity::key(relation, doc_id) {
-            return Some(identity);
-        }
-        let state = self.state.lock();
-        let identities = &state.relation_identities;
-        let slot = identities.pins.get(relation)?.slot;
-        Some(ClaimIdentity::Relation {
-            generation: *identities.slots.get(&slot)?,
-            doc_id,
-        })
-    }
-
-    pub(in crate::row_locks) fn release_row_identity(&self, relation: &[u8]) {
-        if super::super::super::ClaimIdentity::key(relation, 0).is_none() {
-            self.unpin_relation(&mut self.state.lock(), relation);
         }
     }
 

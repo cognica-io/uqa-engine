@@ -22,6 +22,7 @@ pub(super) struct MarkedStrength {
     pub(super) acquisition_id: u64,
     pub(super) strength: LockStrength,
     pub(super) mark: u32,
+    pub(super) xid: Option<u32>,
 }
 
 impl LockGrant {
@@ -39,6 +40,7 @@ pub(super) struct LockTable {
     pub(super) rows: HashMap<RowLockKey, Vec<LockGrant>>,
     pub(super) waiting: HashMap<u64, HashMap<RowLockKey, LockStrength>>,
     pub(super) relations: HashMap<u64, Vec<RelationLockGrant>>,
+    pub(super) fast_path: super::fastpath::MemoryFastPath,
     pub(super) waiting_relations: super::RelationWaitQueues,
     pub(super) changes: Vec<CommittedRowChange>,
     pub(super) change_epoch: u64,
@@ -100,6 +102,7 @@ pub(super) fn try_grant(
     request: &LockRequest<'_>,
     next_acquisition: &AtomicU64,
     identity: Option<&super::KeyReservationIdentity>,
+    xid: Option<u32>,
 ) -> GrantAttempt {
     let LockRequest {
         session_id,
@@ -127,6 +130,7 @@ pub(super) fn try_grant(
             acquisition_id,
             strength,
             mark,
+            xid,
         });
         return GrantAttempt::Granted(Some(RowLockAcquisition {
             session_id,
@@ -142,6 +146,7 @@ pub(super) fn try_grant(
             acquisition_id,
             strength,
             mark,
+            xid,
         }],
     });
     GrantAttempt::Granted(Some(RowLockAcquisition {
