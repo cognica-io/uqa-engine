@@ -22,10 +22,10 @@ use crate::query::CteScope;
 use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
+use uqa_sql::semantics::grouping_sets::prepare_grouping_sets_with_control;
 use uqa_sql::semantics::sets::rewrite::{
     prepare_aggregate_operator_projection, prepare_group_set_projection_with_control,
 };
-use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets_with_control, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
 #[expect(
@@ -366,7 +366,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     .iter()
                     .chain(statement.grouping_sets.iter().flatten())
                 {
-                    if let Some(ty) = evaluator.expression_type(expression, &input_schema)? {
+                    if let Some(ty) = evaluator.expression_type_with_control(
+                        expression,
+                        &input_schema,
+                        &control,
+                    )? {
                         crate::require_equality_operator(&ty)?;
                     }
                 }
@@ -378,37 +382,30 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     &control,
                 )?
                 .into_parts();
-                let aggregate_schema = projection_columns(&output_plan.statement.projections);
-                let aggregate_types = output_plan
-                    .statement
-                    .projections
-                    .iter()
-                    .map(|projection| {
-                        evaluator
-                            .expression_type(&projection.expr, &input_schema)
-                            .ok()
-                            .flatten()
-                    })
-                    .collect::<Vec<_>>();
-                let aggregate_row_schema =
-                    crate::RowSchema::with_types(aggregate_schema.clone(), aggregate_types.clone());
-                let aggregate_executor = PhysicalAggregateExecutor::with_outer_scope(
-                    context.expression_scope(ctes)?,
-                    &output_plan.statement,
-                    params,
-                    input_schema,
-                    aggregate_row_schema,
-                    work_mem_bytes,
-                    aggregate_outer,
+                let aggregate_schema = super::aggregation::aggregate_output_schema(
+                    &output_plan.statement.projections,
+                    &input_schema,
+                    evaluator.as_ref(),
+                    &control,
                 )?;
-                operator.wrap(|operator| {
-                    Box::new(HashAggregate::with_typed_executor(
-                        operator,
+                operator.attach(|input| {
+                    HashAggregate::with_native_executor(
+                        input,
                         aggregate_schema,
-                        aggregate_types,
-                        Box::new(aggregate_executor),
-                    ))
-                });
+                        &control,
+                        |schema| {
+                            PhysicalAggregateExecutor::with_outer_scope(
+                                type_resolver,
+                                &output_plan.statement,
+                                params,
+                                input_schema,
+                                schema,
+                                work_mem_bytes,
+                                aggregate_outer,
+                            )
+                        },
+                    )
+                })?;
                 operator.attach(|operator| {
                     attach_final_projection_order(
                         operator,

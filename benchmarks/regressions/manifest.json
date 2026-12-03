@@ -79507,6 +79507,32 @@
     {
       "package": "uqa-execution",
       "kind": "lib",
+      "test": "aggregate_output_schema_admits_names_and_keeps_positional_types",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/query/relational/aggregation/tests.rs",
+      "capability": "Aggregate output metadata",
+      "workload": "Resolve duplicate labels on a typed input and an unknown column, then request a four MiB label with 64 KiB available.",
+      "invariant": "Duplicate names retain their individual positional types. The oversized label is rejected before 256 KiB is allocated and cancellation releases all reservations.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "native_aggregate_shares_the_output_schema_and_admits_both_boxes",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/query/expression/tests/aggregate_types.rs",
+      "capability": "Aggregate operator ownership",
+      "workload": "Build a COUNT aggregate with one byte below the space for both boxes and with exactly that space, then drain the aggregate on empty input.",
+      "invariant": "Insufficient space rejects construction before the executor is created. The executor, operator and output batch retain one schema, the result is zero and each owner releases its own allocations.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
       "test": "private_run_schema_preserves_its_identity_at_constant_cost_across_payload_widths",
       "cases": 1,
       "source": "crates/uqa-execution/src/external_sort/tests/physical_keys.rs",

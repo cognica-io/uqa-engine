@@ -109,6 +109,21 @@ pub trait ExpressionEvaluator: Send + Sync {
 
 pub type SharedExpressionEvaluator<'a> = Arc<dyn ExpressionEvaluator + 'a>;
 
+impl dyn ExpressionEvaluator + '_ {
+    /// Output metadata may have an unknown type until evaluation. Cancellation and resource exhaustion still end construction.
+    pub(crate) fn projection_type_with_control(
+        &self,
+        expression: &ScalarExpr,
+        input: &RowSchema,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<uqa_core::memory::Produced<ColumnType>>, SQLError> {
+        match self.expression_type_with_control(expression, input, control) {
+            Err(error) if !matches!(error.sqlstate(), Some("53200" | "57014")) => Ok(None),
+            result => result,
+        }
+    }
+}
+
 pub trait RowPredicate: Send + Sync {
     fn keep_physical(&self, schema: &RowSchema, row: &PhysicalRow) -> ExecResult<bool>;
 }
