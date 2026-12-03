@@ -34,15 +34,15 @@ pub(crate) struct CatalogTupleLocations {
 
 impl CatalogTupleLocations {
     pub(crate) fn for_catalog(catalog: &dyn CatalogFacade) -> StorageBackendResult<Option<Self>> {
-        Ok(Self::for_format(
-            needs_upgrade(catalog.get_metadata(FORMAT_KEY)?.as_deref())?,
-            needs_upgrade(catalog.get_metadata(RELATION_FORMAT)?.as_deref())?,
+        Self::for_format(
+            |key| needs_upgrade(catalog.get_metadata(key)?.as_deref()),
             if catalog.transaction_model().is_versioned() {
                 TupleMigrationRead::Controlled
             } else {
                 TupleMigrationRead::Serialized
             },
-        ))
+            true,
+        )
     }
 
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -51,23 +51,32 @@ impl CatalogTupleLocations {
         limits: uqa_storage::catalog::input::CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<Self>> {
-        let format = catalog.get_metadata_with_control(FORMAT_KEY, limits, control)?;
-        Ok(Self::for_format(
-            needs_upgrade(format.as_ref().map(|value| value.as_str()))?,
-            false,
+        Self::for_format(
+            |key| {
+                let format = catalog.get_metadata_with_control(key, limits, control)?;
+                needs_upgrade(format.as_ref().map(|value| value.as_str()))
+            },
             TupleMigrationRead::Controlled,
-        ))
+            false,
+        )
     }
 
-    fn for_format(documents: bool, relations: bool, read: TupleMigrationRead) -> Option<Self> {
-        let relations = relations.then(RelationCatalogUpgrade::new);
-        (documents || relations.is_some()).then_some(Self {
+    fn for_format(
+        missing_format: impl Fn(&str) -> StorageBackendResult<bool>,
+        read: TupleMigrationRead,
+        assign_relation_positions: bool,
+    ) -> StorageBackendResult<Option<Self>> {
+        let documents = missing_format(FORMAT_KEY)?;
+        let missing_relations = missing_format(RELATION_FORMAT)?;
+        let relations =
+            (missing_relations && assign_relation_positions).then(RelationCatalogUpgrade::new);
+        Ok((documents || relations.is_some()).then_some(Self {
             read,
             documents,
             relations,
             after: None,
             current: None,
-        })
+        }))
     }
 
     pub(crate) fn changed_catalog(&self) -> bool {

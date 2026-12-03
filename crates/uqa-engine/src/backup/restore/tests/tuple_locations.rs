@@ -378,7 +378,10 @@ fn predecessor_tuple_rows_restore_from_full_and_incremental_images(#[case] provi
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn unknown_tuple_storage_format_rejects_the_private_backup_candidate(#[case] provider: Provider) {
+fn unknown_tuple_storage_format_rejects_the_private_backup_candidate(
+    #[case] provider: Provider,
+    #[values("uqa.storage.tuple_locations", "uqa.catalog.relation_tuple_locations")] format: &str,
+) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(&root.path().join("archive"));
     let db = provider.open(&root.path().join("source"));
@@ -388,7 +391,7 @@ fn unknown_tuple_storage_format_rejects_the_private_backup_candidate(#[case] pro
         .catalog
         .as_ref()
         .unwrap()
-        .set_metadata("uqa.storage.tuple_locations", "2")
+        .set_metadata(format, "2")
         .unwrap();
     db.sql("COMMIT", &[]).unwrap();
     let saved = capture(&db, &repo, None);
