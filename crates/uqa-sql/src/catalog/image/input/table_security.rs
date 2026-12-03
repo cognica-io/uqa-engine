@@ -75,22 +75,10 @@ impl Fields<'_> {
     async fn table_authority_header(
         &mut self,
     ) -> Result<(Option<uqa_core::TupleLocation>, usize), SQLError> {
-        let magic = self.binary.array::<8>().await?;
-        if magic != super::super::TABLE_SECURITY && magic != super::super::TABLE_SECURITY_LOCATIONS
-        {
-            return Err(invalid("table authority version"));
-        }
-        if self.binary.count().await? != 1 {
+        if self.header(super::super::TABLE_SECURITY).await? != 1 {
             return Err(invalid("table authority count"));
         }
-        if magic == super::super::TABLE_SECURITY {
-            return Ok((None, 0));
-        }
-        let relation = if self.flag().await? {
-            Some(self.tuple_location().await?)
-        } else {
-            None
-        };
+        let relation = self.optional_tuple_location().await?;
         Ok((relation, self.binary.count().await?))
     }
 }

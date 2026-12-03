@@ -47,7 +47,7 @@ impl AsRef<str> for MemoryImageName {
     }
 }
 
-/// A decoded address in memory mapping version 1. Component owners interpret catalog slots, resource kinds and metadata slots; decoding alone does not certify complete membership.
+/// A decoded memory image address. Component owners interpret catalog slots, resource kinds and metadata slots.
 #[derive(Debug)]
 pub enum DecodedMemoryImageAddress {
     Header,

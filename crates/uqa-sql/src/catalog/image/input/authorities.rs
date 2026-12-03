@@ -34,11 +34,7 @@ impl Fields<'_> {
 
     async fn system_acl(&mut self) -> Result<Budgeted<SystemAcl>, SQLError> {
         let revision = self.revision().await?;
-        let location = if self.flag().await? {
-            Some(self.tuple_location().await?)
-        } else {
-            None
-        };
+        let location = self.optional_tuple_location().await?;
         let (acl, reservation) = self.acl_entries().await?.into_parts();
         Ok(Budgeted::new(
             SystemAcl {

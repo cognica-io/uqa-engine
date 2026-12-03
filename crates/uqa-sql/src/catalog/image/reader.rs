@@ -197,10 +197,7 @@ impl<'a> CatalogImageReader<'a> {
             location,
         } = value;
         self.fields.scalar(*revision);
-        self.fields.flag(location.is_some());
-        if let Some(location) = location {
-            self.fields.scalar(location.to_le_bytes());
-        }
+        self.fields.optional_tuple_location(*location);
         self.fields.count(acl.len());
         self.acl = Acl::Table(acl.iter());
     }
@@ -212,8 +209,8 @@ impl<'a> CatalogImageReader<'a> {
             relation_location,
             column_locations,
         } = value;
-        self.fields
-            .table_locations(*relation_location, column_locations.len());
+        self.fields.optional_tuple_location(*relation_location);
+        self.fields.count(column_locations.len());
         self.fields.identity(privileges.role_owner);
         self.fields.optional_incarnation(*relation_revision);
         self.fields.count(privileges.column_acls().len());
@@ -227,10 +224,9 @@ impl<'a> CatalogImageReader<'a> {
         self.tail = Tail::TableRevisions(column_revisions.iter(), column_locations.iter());
     }
     fn native_table_security(&mut self, value: &'a BoundTableSecurity) {
-        self.fields.table_locations(
-            value.tuple_locations.relation,
-            value.tuple_locations.columns.len(),
-        );
+        self.fields
+            .optional_tuple_location(value.tuple_locations.relation);
+        self.fields.count(value.tuple_locations.columns.len());
         self.fields.identity(value.role_owner);
         self.fields
             .optional_incarnation(value.acl_revisions.relation);

@@ -45,6 +45,16 @@ impl Fields<'_> {
             .ok_or_else(|| invalid("catalog tuple location"))
     }
 
+    pub(super) async fn optional_tuple_location(
+        &mut self,
+    ) -> Result<Option<uqa_core::TupleLocation>, SQLError> {
+        if self.flag().await? {
+            Ok(Some(self.tuple_location().await?))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub(super) async fn flag(&mut self) -> Result<bool, SQLError> {
         match self.binary.array::<1>().await?[0] {
             0 => Ok(false),

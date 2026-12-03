@@ -13,7 +13,7 @@ use super::{
 use crate::{
     backup::{
         BackupError, BackupImageReader, BackupLeaseInput, BackupReadStep, BackupResult, BackupRoot,
-        BackupSourceStep, ImageFormat, ImageProvider, UnitKind,
+        BackupSourceStep, ImageFormat, UnitKind,
     },
     read_control::StorageReadControl,
 };
@@ -52,9 +52,7 @@ impl<'a> MemoryImageImportReader<'a> {
     ) -> BackupResult<Self> {
         let lease = lease.into();
         let root = lease.root();
-        if root.cut().format != ImageFormat::new(ImageProvider::Memory, 1)?
-            || root.cut().sequence.is_some()
-        {
+        if root.cut().format != ImageFormat::MEMORY || root.cut().sequence.is_some() {
             return Err(BackupError::Unsupported("memory import image format"));
         }
         Ok(Self {

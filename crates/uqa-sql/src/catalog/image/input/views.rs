@@ -103,24 +103,16 @@ macro_rules! view_fields {
                 let column_acls = view_map!($read, self, memory, |input, memory| {
                     Ok(payload($read!(input.acl_entries())?, memory))
                 })?;
-                let mut tuple_locations = RelationTupleLocations::default();
-                let relation = match $read!(self.binary.array::<1>())?[0] {
-                    0 => None,
-                    1 => Some($read!(self.object_id())?),
-                    super::super::VIEW_SECURITY_LOCATIONS => {
-                        if $read!(self.flag())? {
-                            tuple_locations.relation = Some($read!(self.tuple_location())?);
-                        }
-                        tuple_locations.columns = view_map!($read, self, memory, |input, _| {
-                            $read!(input.tuple_location())
-                        })?;
-                        $read!(self.optional_incarnation())?
-                    }
-                    _ => return Err(invalid("view security version")),
-                };
+                let relation = $read!(self.optional_incarnation())?;
                 let columns = view_map!($read, self, memory, |input, _| {
                     $read!(input.object_id())
                 })?;
+                let tuple_locations = RelationTupleLocations {
+                    relation: $read!(self.optional_tuple_location())?,
+                    columns: view_map!($read, self, memory, |input, _| {
+                        $read!(input.tuple_location())
+                    })?,
+                };
                 Ok(BoundTableSecurity {
                     role_owner,
                     acl,
@@ -272,7 +264,7 @@ pub(in super::super) fn views(
     cancellation: &CancellationToken,
 ) -> Result<ViewDefinitions, SQLError> {
     let mut input = Input::new(reader, memory, cancellation);
-    let count = input.header(*b"UQAVIW01")?;
+    let count = input.header(super::super::VIEWS)?;
     let mut result = ViewDefinitions::with_budget(memory);
     let mut identities = Identities::new(memory);
     for _ in 0..count {
@@ -299,7 +291,7 @@ impl ViewDefinitions {
 
 impl super::continuation::CatalogEntries for ViewDefinitions {
     type Scratch = Identities;
-    const MAGIC: [u8; 8] = *b"UQAVIW01";
+    const MAGIC: [u8; 8] = super::super::VIEWS;
     fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
         (Self::with_budget(memory), Identities::new(memory))
     }

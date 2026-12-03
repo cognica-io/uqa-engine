@@ -32,7 +32,7 @@ impl CapturedViewDefinitions {
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
         let mut reader = DefinitionImageReader::start(
             ImageFrame::NextView,
-            *b"UQAVIW01",
+            crate::catalog::image::VIEWS,
             self.len(),
             memory,
             cancellation,
@@ -84,25 +84,13 @@ image_struct!(StoredViewDefinition {
     row_type_array_name,
     query,
 });
-impl Node for BoundTableSecurity {
-    fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
-        let Self {
-            role_owner,
-            acl,
-            column_acls,
-            acl_revisions,
-            tuple_locations,
-        } = self;
-        Ok(match position {
-            0..=2 => fields(position, &[role_owner, acl, column_acls]),
-            3 if tuple_locations.is_empty() => Some(Part::Node(acl_revisions)),
-            3 => Some(Part::Tag(crate::catalog::image::VIEW_SECURITY_LOCATIONS)),
-            4 if !tuple_locations.is_empty() => Some(Part::Node(tuple_locations)),
-            5 if !tuple_locations.is_empty() => Some(Part::Node(acl_revisions)),
-            _ => None,
-        })
-    }
-}
+image_struct!(BoundTableSecurity {
+    role_owner,
+    acl,
+    column_acls,
+    acl_revisions,
+    tuple_locations
+});
 image_struct!(RelationAclRevisions { relation, columns });
 image_struct!(RelationTupleLocations { relation, columns });
 

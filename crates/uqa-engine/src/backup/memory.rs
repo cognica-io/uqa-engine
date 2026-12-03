@@ -20,7 +20,7 @@ mod tables;
 use crate::Engine;
 use uqa_storage::{
     backup::{
-        BackupCut, BackupResult, ImageFormat, ImageProvider, MemoryImageHeader, NativeBackupImage,
+        BackupCut, BackupResult, ImageFormat, MemoryImageHeader, NativeBackupImage,
         OwnedBackupImage, SnapshotId,
     },
     mvcc::DatabaseId,
@@ -64,7 +64,7 @@ pub(super) fn from_snapshot(
         let cut = BackupCut {
             source: database,
             snapshot: SnapshotId::new()?,
-            format: ImageFormat::new(ImageProvider::Memory, 1)?,
+            format: ImageFormat::MEMORY,
             sequence: None,
         };
         NativeBackupImage::new(cut, entries::Entries::new(source, header), control)

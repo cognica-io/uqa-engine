@@ -13,7 +13,9 @@ use uqa_core::{catalog_acl::TablePrivileges, memory::MemoryBudget, CancellationT
 #[test]
 fn native_bound_authority_images_preserve_existing_wire_and_admitted_maps() {
     use crate::catalog::security::BoundTableSecurity;
-    let expected = fixture();
+    let mut expected = fixture();
+    expected.relation_location = uqa_core::TupleLocation::new(7, 3);
+    expected.column_locations = vec![("x".into(), uqa_core::TupleLocation::new(9, 4).unwrap())];
     let bytes = encode(&expected, 17);
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
@@ -35,6 +37,11 @@ fn native_bound_authority_images_preserve_existing_wire_and_admitted_maps() {
         .iter()
         .map(|(key, value)| (key, value))));
     assert_eq!(decoded.acl_revisions.relation, expected.relation_revision);
+    assert_eq!(decoded.tuple_locations.relation, expected.relation_location);
+    assert!(decoded.tuple_locations.columns.iter().eq(expected
+        .column_locations
+        .iter()
+        .map(|(key, value)| (key, value))));
     assert!(decoded.acl_revisions.columns.iter().eq(expected
         .column_revisions
         .iter()
@@ -183,7 +190,9 @@ fn text(bytes: &mut Vec<u8>, value: &str) {
 #[test]
 fn native_table_authority_images_match_independent_acl_and_revision_bytes() {
     let value = fixture();
-    let mut expected = b"UQATSA01\x01\0\0\0\0\0\0\0".to_vec();
+    let mut expected = b"UQATSA02\x01\0\0\0\0\0\0\0".to_vec();
+    expected.push(0); // Absent relation position.
+    expected.extend(0u64.to_le_bytes()); // Empty column positions.
     expected.extend(65536i64.to_le_bytes());
     expected.extend([1; 16]);
     expected.push(1);
@@ -259,6 +268,13 @@ fn native_table_authority_images_preserve_optional_acl_paths_and_all_privileges(
         if mask & 2 == 0 {
             value.column_revisions.clear();
         }
+        if mask & 4 != 0 {
+            value.relation_location = uqa_core::TupleLocation::new(1, 4);
+        }
+        if mask & 8 != 0 {
+            value.column_locations =
+                vec![("x".into(), uqa_core::TupleLocation::new(2, 5).unwrap())];
+        }
         let bytes = encode(&value, 37);
         let memory = MemoryBudget::new(1 << 20);
         let saved = CapturedTableSecurity::read_image(
@@ -285,7 +301,7 @@ fn native_table_authority_input_rejects_invalid_order_and_partial_or_denied_imag
     let mut trailing = bytes.clone();
     trailing.push(0);
     assert!(CapturedTableSecurity::read_image(&mut trailing.as_slice(), &memory, &token).is_err());
-    for (start, end) in [(8, 16), (57, 65), (65, 73)] {
+    for (start, end) in [(8, 16), (17, 25), (66, 74), (74, 82)] {
         let mut invalid = bytes.clone();
         invalid[start..end].fill(255);
         assert!(
@@ -293,7 +309,7 @@ fn native_table_authority_input_rejects_invalid_order_and_partial_or_denied_imag
         );
         assert_eq!(memory.used(), 0);
     }
-    for position in [0, 40, 73] {
+    for position in [0, 16, 49, 82] {
         let mut invalid = bytes.clone();
         invalid[position] = 255;
         assert!(

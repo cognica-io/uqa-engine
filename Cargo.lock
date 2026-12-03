@@ -3919,7 +3919,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "smallvec",
- "tar",
  "tempfile",
  "thiserror 1.0.69",
  "uqa-analysis",
