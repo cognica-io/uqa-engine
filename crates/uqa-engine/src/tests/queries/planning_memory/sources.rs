@@ -251,3 +251,78 @@ fn native_borrowed_source_optimization_preserves_private_destinations(#[case] pr
     assert_eq!(rows, original);
     engine.close().unwrap();
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn filtered_lateral_source_retains_one_specialized_body(
+    #[case] provider: Provider,
+    #[values("", "::text")] cast: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("lateral-source.db"));
+    let payload = "x".repeat(2 << 20);
+    let sql = format!("SELECT * FROM (VALUES(7)) l(n) CROSS JOIN LATERAL (SELECT v.id AS k, '{payload}'{cast} AS payload, l.n AS outer_n FROM (VALUES(1),(2)) v(id)) q WHERE q.k=2");
+    let UnifiedPlan::Query(mut query) =
+        UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
+    else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = &mut query.root else {
+        panic!("query block")
+    };
+    let source = block.from.as_ref().unwrap();
+    let predicate = block.r#where.take().unwrap();
+    let uqa_sql::plan::SourcePlan::Join { right, .. } = source else {
+        panic!("join")
+    };
+    let uqa_sql::plan::SourcePlan::Subquery {
+        body,
+        column_aliases,
+        ..
+    } = right.as_ref()
+    else {
+        panic!("lateral subquery")
+    };
+    assert!(engine
+        .push_derived_output_filter(body, "q", &predicate, Some(column_aliases))
+        .unwrap()
+        .is_some());
+    let filters =
+        uqa_sql::plan::source_projection::QualifierFilters::from([("q".into(), vec![predicate])]);
+    let context = engine.source_execution_context();
+    let mut scope = crate::capabilities::query_scope::new_for_statement(&engine, None).unwrap();
+    let resources = engine.query_retention_control().unwrap();
+    let memory = resources.memory();
+    let baseline = memory.used();
+    // One payload plus space for its schema and predicates. A second retained copy exceeds this allowance.
+    let occupied = memory
+        .reserve(memory.available() - payload.len() - (512 << 10))
+        .unwrap();
+    let mut operator =
+        build_join_operator_with_ctes(&context, source, &[], &mut scope, None, Some(&filters))
+            .unwrap();
+    drop(occupied);
+    let key = operator.row_schema().qualified_slot("q", "k").unwrap();
+    let text = operator
+        .row_schema()
+        .qualified_slot("q", "payload")
+        .unwrap();
+    let outer = operator
+        .row_schema()
+        .qualified_slot("q", "outer_n")
+        .unwrap();
+    operator.open().unwrap();
+    let rows = operator.next().unwrap().unwrap().rows;
+    assert_eq!(rows.len(), 1);
+    let values = rows.into_iter().next().unwrap().into_physical_values();
+    assert_eq!(values.get(key), Some(&Value::Int(2)));
+    assert_eq!(values.get(outer), Some(&Value::Int(7)));
+    assert_eq!(values.get(text), Some(&Value::Str(payload)));
+    assert!(operator.next().unwrap().is_none());
+    operator.close().unwrap();
+    drop(operator);
+    assert_eq!(memory.used(), baseline);
+}

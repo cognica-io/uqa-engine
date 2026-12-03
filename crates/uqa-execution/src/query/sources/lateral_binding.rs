@@ -15,6 +15,7 @@ use super::{
 };
 use crate::physical::construction::OperatorBuild;
 use crate::{OwnedPhysicalRow, PhysicalRow, SQLRowSource, SQLRowStream};
+use uqa_core::memory::Produced;
 use uqa_sql::semantics::from_qualifier_set;
 use uqa_sql::semantics::{join_using_predicate_owned, resolve_join_using_with_control};
 
@@ -88,9 +89,10 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
         } else {
             binding.filters
         };
-        let right = specialized.as_deref().unwrap_or(binding.right);
         let runtime_columns = bound.columns_are_open(None);
-        let bind = |left_schema: RowSchema, right_schema: RowSchema| {
+        let bind = |left_schema: RowSchema,
+                    right_schema: RowSchema,
+                    specialized: Option<Produced<SourcePlan>>| {
             let (on, evaluator) = bind_join_on_schema(
                 context,
                 on.as_ref(),
@@ -136,7 +138,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                         .map_err(physical_exec_error)
                 })
                 .transpose()?;
-            let qualifiers = from_qualifier_set(right);
+            let qualifiers = from_qualifier_set(specialized.as_deref().unwrap_or(binding.right));
             let right_filter = combine_filters(
                 qualifiers
                     .iter()
@@ -171,7 +173,10 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                     _ => None,
                 },
                 context: *context,
-                right: right.copy_for_rewrite(&control)?.finish(&control)?,
+                right: match specialized {
+                    Some(right) => right,
+                    None => binding.right.copy_for_rewrite(&control)?.finish(&control)?,
+                },
                 right_filter,
                 on: effective_on
                     .map(|expression| -> Result<_, SQLError> {
@@ -192,7 +197,7 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                         ))
                     })
                     .transpose()?,
-                function_arguments: match right {
+                function_arguments: match binding.right {
                     SourcePlan::Function { args, .. } => {
                         let evaluator = context.relational.evaluator(params, ctes)?;
                         Some(super::function_source::prepare_function_arguments(
@@ -240,15 +245,27 @@ pub(super) fn build_lateral_join<'a, S: Clone + Send + Sync + 'static>(
                         None => left_row.clone(),
                     };
                     scope.set_row_lock_outer_row(row);
-                    build_join_operator_with_ctes(context, right, params, &mut scope, None, None)
+                    build_join_operator_with_ctes(
+                        context,
+                        specialized.as_deref().unwrap_or(binding.right),
+                        params,
+                        &mut scope,
+                        None,
+                        None,
+                    )
                 })?;
                 let (left, first, binding) = OperatorBuild::pair(left, first, |left, first| {
-                    bind(left.row_schema().clone(), first.row_schema().clone())
+                    bind(
+                        left.row_schema().clone(),
+                        first.row_schema().clone(),
+                        specialized,
+                    )
                 })?;
                 (left, Some(first), binding)
             } else {
-                let (left, binding) =
-                    OperatorBuild::run(left, |left| bind(left.row_schema().clone(), bound))?;
+                let (left, binding) = OperatorBuild::run(left, |left| {
+                    bind(left.row_schema().clone(), bound, specialized)
+                })?;
                 (left, None, binding)
             };
             source.prepared_right = first;
