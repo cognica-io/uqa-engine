@@ -42,6 +42,19 @@ pub(super) fn select<'a>(
     }
 }
 
+pub(super) fn take_literal_value(
+    expression: OwnedScalarExpr,
+    production: super::ScalarProduction<'_, '_>,
+) -> Result<Produced<Value>, SQLError> {
+    let value = expression.into_literal_value(&production.storage)?;
+    let control = &production.config.production;
+    if production.storage.budget().is_none() && control.budget().is_some() {
+        return Ok(control
+            .retain_external_value(value.into_uncontrolled().expect("caller-owned literal"))?);
+    }
+    Ok(value)
+}
+
 pub(in crate::optimizer::scalar) fn retain_large_literal(
     expression: OwnedScalarExpr,
     production: super::ScalarProduction<'_, '_>,
@@ -100,17 +113,17 @@ pub(in crate::optimizer::scalar) fn retain_large_literal(
         _ => unreachable!("selected literal"),
     };
     // An existing typed leaf owns its allocating fields together. Copy the surviving value through its producer, retaining the original leaf until the store publishes the new owner.
-    let value = if production.storage.budget().is_none() {
+    let value = if matches!(&*expression, ScalarExpr::Literal(_)) {
+        take_literal_value(expression, production)?
+    } else if production.storage.budget().is_none() {
         let ordinary = expression
             .finish(&production.storage)?
             .into_uncontrolled()
             .expect("caller-owned literal");
-        let (ScalarExpr::Literal(value) | ScalarExpr::TypedLiteral { value, .. }) = ordinary else {
+        let ScalarExpr::TypedLiteral { value, .. } = ordinary else {
             unreachable!("selected literal")
         };
         control.retain_external_value(value)?
-    } else if matches!(&*expression, ScalarExpr::Literal(_)) {
-        expression.into_literal_value(control)?
     } else {
         control.copy_value(value)?
     };

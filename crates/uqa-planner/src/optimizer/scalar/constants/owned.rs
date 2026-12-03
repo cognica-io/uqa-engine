@@ -109,7 +109,13 @@ pub(super) fn fold_selected(
         Some(ty) => Some(ty),
         None => eligibility::scalar_type(&expression, resolver, control)?,
     };
-    let (value, was_cast) = if strict_null {
+    let text_input = result_type.is_none()
+        && ty.as_deref() == Some(&ColumnType::Text)
+        && matches!(&*expression, ScalarExpr::Cast { expr, .. } if matches!(expr.as_ref(), ScalarExpr::Literal(Value::Str(_))));
+    let (value, was_cast) = if text_input {
+        let argument = expression.into_children().next().expect("cast operand");
+        (storage::take_literal_value(argument, production)?, true)
+    } else if strict_null {
         // The selected type and the NULL argument determine the result.
         drop(expression);
         (

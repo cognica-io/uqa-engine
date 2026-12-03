@@ -15,7 +15,7 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
     pub(super) fn read_literal(
         &mut self,
         origin: AnalysisIdentity<ScalarExpr>,
-        text: &str,
+        text: Produced<String>,
         target: &ColumnType,
     ) -> Result<(), SQLError> {
         let owner = self.control.clone();
@@ -64,7 +64,7 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
 
     fn input_value(
         &self,
-        text: &str,
+        text: Produced<String>,
         input_type: &ColumnType,
     ) -> Result<Option<ReadInput>, SQLError> {
         let control = self.control();
@@ -80,11 +80,17 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
                 ))
             })?;
             return catalog
-                .read_unknown_input_with_control(text, input_type, &control)
+                .read_unknown_input_with_control(&text, input_type, &control)
                 .map(|value| Some(ReadInput::session_dependent(value)));
         }
-        let (owned_text, memory) = control.copy_text(text)?.into_parts();
-        let input = control.finish(Value::Str(owned_text), memory)?;
+        let (text, memory) = text.into_parts();
+        let input = control.finish(Value::Str(text), memory)?;
+        if input_type == &ColumnType::Text {
+            return Ok(Some(ReadInput {
+                value: input,
+                session_dependent: false,
+            }));
+        }
         if self.input_constants.is_some() && crate::expr::enums::is_enum_bearing(input_type) {
             if let Some(value) = crate::expr::enums::fold_unknown_literal_with_control(
                 self.inputs.enum_labels(),
@@ -96,6 +102,9 @@ impl<I: super::LiteralInput> ParameterTypes<'_, I> {
             }
         }
         if crate::type_resolution::catalog_input_type(input_type) {
+            let Value::Str(text) = &*input else {
+                unreachable!("unknown literal is text")
+            };
             return self.inputs.aliases().map_or(Ok(None), |catalog| {
                 crate::schema::dependencies::oid_alias::read_unknown_constant_with_control(
                     catalog, input_type, text, &control,

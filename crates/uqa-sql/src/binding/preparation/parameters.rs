@@ -861,8 +861,8 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
         if expression.unknown == UnknownOrigin::NonConstant {
             return Err(crate::type_resolution::field_selection::unknown_conversion_error(target));
         }
-        if let Some((origin, text)) = &expression.literal {
-            self.read_literal(*origin, text, target)?;
+        if let Some((origin, text)) = expression.literal.take() {
+            self.read_literal(origin, text, target)?;
         }
         let control_owner = self.control.clone();
         let control = control_owner.control();

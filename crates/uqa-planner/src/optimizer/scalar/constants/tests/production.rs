@@ -30,6 +30,58 @@ fn repeated(bytes: i64) -> ScalarExpr {
 }
 
 #[test]
+fn text_cast_transfers_the_unknown_literal_to_its_typed_result() {
+    use crate::optimizer::scalar::ScalarProduction;
+    use uqa_sql::plan::OwnedScalarExpr;
+
+    const BYTES: usize = 2 << 20;
+    let memory = MemoryBudget::new(BYTES + (64 << 10));
+    let token = CancellationToken::new();
+    let mut config =
+        crate::OptimizerConfig::new(uqa_execution::scalar::eval_constant_scalar_with_control);
+    config.production = ProductionControl::new(&memory, &token, &token);
+    for admitted in [false, true] {
+        let expression = ScalarExpr::Cast {
+            expr: Box::new(ScalarExpr::Literal(Value::Str("x".repeat(BYTES)))),
+            ty: "pg_catalog.text".into(),
+            implicit: false,
+        };
+        let (input, production) = if admitted {
+            (
+                expression.copy_for_rewrite(&config.production).unwrap(),
+                ScalarProduction::admitted(&config),
+            )
+        } else {
+            (
+                OwnedScalarExpr::uncontrolled(expression),
+                ScalarProduction::caller(&config),
+            )
+        };
+        let ScalarExpr::Cast { expr, .. } = &*input else {
+            unreachable!()
+        };
+        let ScalarExpr::Literal(Value::Str(text)) = expr.as_ref() else {
+            unreachable!()
+        };
+        let pointer = text.as_ptr();
+        let output = owned::fold(input, None, production).unwrap();
+        assert_eq!(
+            scalar_type(&output, &RowSchema::default(), &[]).unwrap(),
+            Some(ColumnType::Text)
+        );
+        let value = literal_value(&output).unwrap().unwrap();
+        let Value::Str(text) = &*value else {
+            panic!("typed text value")
+        };
+        assert_eq!(text.len(), BYTES);
+        assert_eq!(text.as_ptr(), pointer);
+        drop(value);
+        drop(output);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn strict_null_comparison_folds_without_binding_discarded_array_elements() {
     use crate::optimizer::scalar::ScalarProduction;
     use uqa_sql::plan::OwnedScalarExpr;
