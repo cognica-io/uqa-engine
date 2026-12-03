@@ -7,12 +7,18 @@
 //! Physical assembly for table-function sources and `ROWS FROM` groups.
 
 use super::{
-    attach_closed_qualifier_filter, resolve_user_table_function,
-    validate_table_function_alias_count, validate_table_function_column_definition, ColumnPrune,
-    CteScope, PhysicalOperator, QualifierFilters, RowsFromOperator, SQLError, SQLParam,
-    SourceContext, SourcePlan, TableFunctionCall, TableFunctionTypeRequest,
+    attach_closed_qualifier_filter, resolve_user_table_function_with_control,
+    validate_table_function_alias_count_with_control,
+    validate_table_function_column_definition_with_control, ColumnPrune, CteScope,
+    PhysicalOperator, QualifierFilters, RowsFromOperator, SQLError, SQLParam, SourceContext,
+    SourcePlan, TableFunctionCall, TableFunctionTypeRequest,
 };
-use uqa_sql::{ast::FunctionBinding, plan::TableFunctionPlan};
+use uqa_core::memory::{AllocationUsage, Produced, ProductionControl};
+use uqa_sql::{
+    ast::FunctionBinding,
+    plan::TableFunctionPlan,
+    semantics::{ControlledUserTableFunction, TableFunctionAnalysis},
+};
 
 #[cfg(test)]
 #[path = "function_source/tests/runtime.rs"]
@@ -42,10 +48,11 @@ impl FunctionProjection<'_> {
         retain: impl FnOnce(&RowsFromOperator<'a, M>) -> Result<(), SQLError>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         let (operator, layout) = operator.finish_construction(|input| {
-            validate_table_function_alias_count(
+            validate_table_function_alias_count_with_control(
                 qualifier,
                 input.row_schema().len(),
                 column_aliases.len(),
+                &self.control,
             )?;
             let wanted = crate::query::source_projection::wanted_source_columns(prune, qualifier);
             let layout = crate::ColumnSelection::prepare_source_projection(
@@ -197,7 +204,15 @@ fn build_table_function_operator<'a, S: Clone + Send + Sync + 'static>(
         emit_lock_origins: ctes.lock_identities.emit,
         control: resources.control(),
     };
-    let initialized = initialize_function_source(context, &source, params, ctes, &hook, outer_row)?;
+    let initialized = initialize_function_source(
+        context,
+        &source,
+        params,
+        ctes,
+        &hook,
+        outer_row,
+        &projection.control,
+    )?;
     let operator = initialized.operator(&source, prune, projection)?;
     attach_closed_qualifier_filter(
         operator,
@@ -246,20 +261,25 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     ctes: &CteScope<S>,
     hook: &std::sync::Arc<dyn crate::query::set_projection::SetFunctionRuntime + 'a>,
     outer_row: Option<crate::OwnedPhysicalRow>,
+    control: &ProductionControl<'_>,
 ) -> Result<InitializedFunctionSource<'a>, SQLError> {
     let input_schema = outer_row
         .as_ref()
         .map_or_else(crate::RowSchema::default, |row| row.schema.clone());
-    let resolved = resolve_user_table_function(
-        context.relational.catalog,
+    let analysis = TableFunctionAnalysis {
+        routines: context.relational.catalog,
+        types: hook.as_ref(),
+    };
+    let resolved = resolve_user_table_function_with_control(
+        TableFunctionAnalysis { ..analysis },
         source.name,
         source.binding,
         source.args,
         &input_schema,
         params,
-        hook.as_ref(),
+        control,
     )?;
-    validate_table_function_column_definition(
+    validate_table_function_column_definition_with_control(
         context.relational.catalog,
         uqa_sql::semantics::ColumnDefinitionRequest {
             name: source.name,
@@ -275,12 +295,13 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
         &input_schema,
         params,
         hook.as_ref(),
+        control,
     )?;
     let call = TableFunctionCall {
         name: source.name,
         binding: resolved
             .as_ref()
-            .map(|resolved| &resolved.binding)
+            .map(|resolved| &*resolved.binding)
             .or(source.binding),
         output_name: source.output_name,
         relations: source.relations,
@@ -293,47 +314,41 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
         column_types: source.column_types,
     };
     let (columns, mut rows, prepared) = function_rows(
-        context,
-        source,
+        context.relational.catalog,
         call,
         resolved.as_ref(),
         hook,
         params,
         outer_row,
+        control,
     )?;
-    if let Err(error) = validate_table_function_alias_count(
+    if let Err(error) = validate_table_function_alias_count_with_control(
         source.alias.unwrap_or(source.output_name),
         columns.len(),
         source.column_aliases.len(),
+        control,
     ) {
         return Err(rows.fail(error));
     }
-    let schema = (|| {
-        let resources = context.ctes.production_resources()?;
-        let control = resources.control();
-        uqa_sql::binding::bind_table_function_result_schema(
-            uqa_sql::semantics::TableFunctionAnalysis {
-                routines: context.relational.catalog,
-                types: hook.as_ref(),
-            },
-            TableFunctionTypeRequest {
-                name: source.name,
-                binding: source.binding,
-                args: source.args,
-                user_function: resolved.as_ref().map(|resolved| &**resolved.function),
-                user_invocation: resolved
-                    .as_ref()
-                    .and_then(|resolved| resolved.binding.invocation.as_deref()),
-                declared_types: source.column_types,
-                columns: &columns,
-                ordinality: source.ordinality,
-            },
-            &input_schema,
-            params,
-            || crate::query::binding::binding_context_with_control(ctes, &control),
-            &control,
-        )
-    })()
+    let schema = uqa_sql::binding::bind_table_function_result_schema(
+        analysis,
+        TableFunctionTypeRequest {
+            name: source.name,
+            binding: source.binding,
+            args: source.args,
+            user_function: resolved.as_ref().map(|resolved| &**resolved.function),
+            user_invocation: resolved
+                .as_ref()
+                .and_then(|resolved| resolved.binding.invocation.as_deref()),
+            declared_types: source.column_types,
+            columns: &columns,
+            ordinality: source.ordinality,
+        },
+        &input_schema,
+        params,
+        || crate::query::binding::binding_context_with_control(ctes, control),
+        control,
+    )
     .map_err(|error| rows.fail(error))?;
     Ok(InitializedFunctionSource {
         schema,
@@ -342,42 +357,60 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     })
 }
 
-type InitializedRows<'a> = (Vec<String>, FunctionRows<'a>, Option<SharedFunctionCall>);
+type InitializedRows<'a> = (
+    Produced<Vec<String>>,
+    FunctionRows<'a>,
+    Option<SharedFunctionCall>,
+);
 
 type FunctionRows<'a> = crate::SQLRowStream<'a, crate::PhysicalRow>;
 
 /// The output columns and rows of a function in FROM. `PostgreSQL` checks EXECUTE when it initializes a function scan and calls the function only when the scan's first row is requested; a call whose columns only its result reveals runs at once.
-fn function_rows<'a, S: Clone + Send + Sync + 'static>(
-    context: &SourceContext<'a, S>,
-    source: &FunctionSource<'_>,
+fn function_rows<'a>(
+    catalog: &dyn uqa_sql::semantics::sets::SetFunctionCatalog,
     call: TableFunctionCall<'_>,
-    resolved: Option<&uqa_sql::semantics::ResolvedUserTableFunction>,
+    resolved: Option<&ControlledUserTableFunction>,
     hook: &std::sync::Arc<dyn crate::query::set_projection::SetFunctionRuntime + 'a>,
     params: &'a [SQLParam],
     outer_row: Option<crate::OwnedPhysicalRow>,
+    control: &ProductionControl<'_>,
 ) -> Result<InitializedRows<'a>, SQLError> {
     let deferred_columns = match resolved {
         Some(resolved) => {
             hook.require_user_function_execute(&resolved.function)?;
-            Some(user_function_columns(
-                context.relational.catalog,
-                resolved,
-                source,
-            )?)
-        }
-        None => {
-            let declared = context
-                .relational
-                .catalog
-                .registered_table_function_columns(call.name);
-            let columns = match declared {
-                Some(columns) => Some(uqa_sql::semantics::apply_table_function_aliases(
-                    columns,
+            Some(
+                uqa_sql::semantics::user_table_function_columns_with_control(
+                    catalog,
+                    &resolved.function,
+                    resolved.binding.invocation.as_deref(),
+                    call.output_name,
+                    call.alias,
                     call.column_aliases,
                     call.ordinality,
-                )),
-                None => crate::query::table_functions::deferred_table_function_columns(&call)
-                    .transpose()?,
+                    control,
+                )?,
+            )
+        }
+        None => {
+            let declared =
+                catalog.registered_table_function_columns_with_control(call.name, control)?;
+            let columns = match declared {
+                Some(columns) if call.column_aliases.is_empty() && !call.ordinality => {
+                    Some(columns)
+                }
+                Some(columns) => Some(
+                    uqa_sql::semantics::apply_table_function_aliases_with_control(
+                        &columns,
+                        call.column_aliases,
+                        call.ordinality,
+                        control,
+                    )?,
+                ),
+                None => {
+                    crate::query::table_functions::deferred_table_function_columns_with_control(
+                        &call, control,
+                    )?
+                }
             };
             if let Some(binding) = call.binding.filter(|binding| binding.builtin) {
                 if columns.is_some() {
@@ -391,28 +424,27 @@ fn function_rows<'a, S: Clone + Send + Sync + 'static>(
         .as_ref()
         .map_or_else(crate::RowSchema::default, |row| row.schema.clone());
     require_argument_function_execute(
-        context.relational.catalog,
+        catalog,
         hook.as_ref(),
-        source.args,
+        call.args,
         &input_schema,
         params,
+        control,
     )?;
     if let Some(columns) = deferred_columns {
-        let resources = context.ctes.production_resources()?;
-        let control = resources.control();
         let bind = hook.routine_description_scope().is_some();
-        let prepared = PreparedFunctionCall::capture(&call, bind, &control, |argument| {
+        let prepared = PreparedFunctionCall::capture(&call, bind, control, |argument| {
             if !bind {
-                return Ok(argument.clone_with_control(&control)?);
+                return Ok(argument.clone_with_control(control)?);
             }
             let expression = uqa_sql::bind_type_introspection_owned(
-                argument.copy_for_rewrite(&control)?,
+                argument.copy_for_rewrite(control)?,
                 &input_schema,
                 params,
                 Some(hook.as_ref()),
-                &control,
+                control,
             )?;
-            Ok(expression.finish(&control)?)
+            Ok(expression.finish(control)?)
         })?;
         let rows = deferred_function_rows(
             std::sync::Arc::clone(&prepared),
@@ -420,13 +452,23 @@ fn function_rows<'a, S: Clone + Send + Sync + 'static>(
             params,
             outer_row,
             columns.len(),
-            &control,
+            control,
         )?;
         return Ok((columns, rows, Some(prepared)));
     }
     let output = hook.table_function_rows(call, params, outer_row.as_ref())?;
-    let rows: FunctionRows<'a> = output.rows;
-    Ok((output.columns, rows, None))
+    let mut rows: FunctionRows<'a> = output.rows;
+    // The runtime owns construction when the call has no declared result. Retain its actual column buffers while SQL binds their types.
+    let columns = (|| {
+        let memory = if control.budget().is_some() {
+            control.reserve(AllocationUsage::measure(&output.columns, control)?.allocated_bytes)?
+        } else {
+            None
+        };
+        Ok(control.finish(output.columns, memory)?)
+    })()
+    .map_err(|error| rows.fail(error))?;
+    Ok((columns, rows, None))
 }
 
 /// Initialize argument calls without evaluating them. Their retained routine identities must pass EXECUTE even when the scan is never fetched.
@@ -436,9 +478,11 @@ pub(super) fn require_argument_function_execute(
     arguments: &[uqa_sql::ScalarExpr],
     schema: &crate::RowSchema,
     params: &[SQLParam],
+    control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     for argument in arguments {
         argument.try_visit(&mut |expression| {
+            control.check()?;
             if let uqa_sql::ScalarExpr::Func {
                 name,
                 binding,
@@ -448,14 +492,17 @@ pub(super) fn require_argument_function_execute(
             {
                 if let Some(binding) = binding.as_ref().filter(|binding| binding.builtin) {
                     runtime.require_builtin_execute(binding)?;
-                } else if let Some(resolved) = resolve_user_table_function(
-                    catalog,
+                } else if let Some(resolved) = resolve_user_table_function_with_control(
+                    TableFunctionAnalysis {
+                        routines: catalog,
+                        types: runtime,
+                    },
                     name,
                     binding.as_ref(),
                     args,
                     schema,
                     params,
-                    runtime,
+                    control,
                 )? {
                     runtime.require_user_function_execute(&resolved.function)?;
                 }
@@ -464,21 +511,4 @@ pub(super) fn require_argument_function_execute(
         })?;
     }
     Ok(())
-}
-
-/// The output columns of a user function in FROM, including an ordinality column, as its declared result and the FROM item's aliases name them.
-fn user_function_columns(
-    catalog: &dyn uqa_sql::semantics::sets::SetFunctionCatalog,
-    resolved: &uqa_sql::semantics::ResolvedUserTableFunction,
-    source: &FunctionSource<'_>,
-) -> Result<Vec<String>, SQLError> {
-    uqa_sql::semantics::user_table_function_columns(
-        catalog,
-        &resolved.function,
-        resolved.binding.invocation.as_deref(),
-        source.output_name,
-        source.alias,
-        source.column_aliases,
-        source.ordinality,
-    )
 }

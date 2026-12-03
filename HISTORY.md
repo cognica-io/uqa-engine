@@ -38,6 +38,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions. A private sort run retains one field identity regardless of the number of values carried through a spill.
 
+- Table functions in `FROM` and correlated `ROWS FROM` calls now charge result column names, invocation metadata, and pending row streams to the request. An unfetched function releases its callback and row source when closed. Built-in and SQL functions reject an oversized column alias before copying it.
+
+- Native SELECT planning now charges the request for each boxed scalar projection and single-row demand operator, including projections for set-returning expressions and locking queries. The single-row operator borrows its input's ordering. Both operators release their charges when dropped, even when another reader retains the output schema.
+
 - `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. Concurrent schema and privilege changes report the page and item offset of the affected namespace, relation or column. Full and incremental backups preserve these catalog positions.
 
 - Relation locks now retain the OID of a renamed or private relation and expose PostgreSQL's per-backend fast-path slot and strong-lock partition behavior through `pg_locks`. The WebAssembly build uses process-local locks for its memory and SQLite databases.
@@ -65,9 +69,6 @@ This release adds online full and incremental backup for all four embedded stora
 ### Changed
 
 - Planner output pruning now charges the temporary typed expressions it creates for unused columns against the planning memory limit, including when the caller supplies the query plan. Pruning keeps the table and column privileges required by scalar subqueries in those outputs. A materialized CTE referenced only by a discarded output still reports planning-time errors. Its rows are read only when a surviving expression needs them.
-- A pending table function in `FROM` or a correlated `ROWS FROM` now reserves memory for its callback and row source before allocating either. The first fetch starts the function. Closing an unfetched stream releases both reservations without evaluating the function.
-
-- Native SELECT planning now charges the request for each boxed scalar projection and single-row demand operator, including projections for set-returning expressions and locking queries. The single-row operator borrows its input's ordering. Both operators release their charges when dropped, even when another reader retains the output schema.
 - Graph traversal and centrality results share subgraph vertices, edges and names across postings. Rust callers can use `.into()` for these three `GraphPayload` fields.
 - Scalar predicates in `UPDATE` and `DELETE` reuse the target table, its column definitions and its view of transaction-private changes across rows.
 

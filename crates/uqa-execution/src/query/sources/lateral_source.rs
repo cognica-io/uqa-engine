@@ -7,11 +7,12 @@
 //! Lateral source execution and correlated query-block remapping.
 
 use super::{
-    build_join_operator_with_ctes, resolve_user_table_function,
-    validate_table_function_column_definition, CteScope, SQLError, SQLParam, ScalarExpr,
-    SourceContext, SourcePlan, TableFunctionCall,
+    build_join_operator_with_ctes, resolve_user_table_function_with_control,
+    validate_table_function_column_definition_with_control, CteScope, SQLError, SQLParam,
+    ScalarExpr, SourceContext, SourcePlan, TableFunctionCall,
 };
 use uqa_sql::expr::RowLookup;
+use uqa_sql::semantics::TableFunctionAnalysis;
 
 /// Enforce EXECUTE on each function of a lateral FROM item, which the join calls once per outer row, as `PostgreSQL` checks it when it initializes the scan, before any outer row is read.
 pub(super) fn require_lateral_function_execute<S: Clone + Send + Sync + 'static>(
@@ -21,35 +22,41 @@ pub(super) fn require_lateral_function_execute<S: Clone + Send + Sync + 'static>
     params: &[SQLParam],
     ctes: &CteScope<S>,
 ) -> Result<(), SQLError> {
-    let calls = match source {
+    let (single, members) = match source {
         SourcePlan::Function {
             name,
             binding,
             args,
             ..
-        } => vec![(name.as_str(), binding.as_ref(), args.as_slice())],
-        SourcePlan::FunctionGroup { functions, .. } => functions
-            .iter()
-            .map(|function| {
-                (
-                    function.name.as_str(),
-                    function.binding.as_ref(),
-                    function.args.as_slice(),
-                )
-            })
-            .collect(),
+        } => (
+            Some((name.as_str(), binding.as_ref(), args.as_slice())),
+            &[][..],
+        ),
+        SourcePlan::FunctionGroup { functions, .. } => (None, functions.as_slice()),
         _ => return Ok(()),
     };
     let hook = context.relational.expression_scope(ctes)?;
-    for (name, binding, args) in calls {
-        match resolve_user_table_function(
-            context.relational.catalog,
+    let resources = context.ctes.production_resources()?;
+    let control = resources.control();
+    let calls = members.iter().map(|function| {
+        (
+            function.name.as_str(),
+            function.binding.as_ref(),
+            function.args.as_slice(),
+        )
+    });
+    for (name, binding, args) in single.into_iter().chain(calls) {
+        match resolve_user_table_function_with_control(
+            TableFunctionAnalysis {
+                routines: context.relational.catalog,
+                types: hook.as_ref(),
+            },
             name,
             binding,
             args,
             input_schema,
             params,
-            hook.as_ref(),
+            &control,
         )? {
             Some(resolved) => hook.require_user_function_execute(&resolved.function)?,
             None => {
@@ -64,6 +71,7 @@ pub(super) fn require_lateral_function_execute<S: Clone + Send + Sync + 'static>
             args,
             input_schema,
             params,
+            &control,
         )?;
     }
     Ok(())
@@ -235,6 +243,8 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
             return Ok(None);
         };
         let hook = self.expression_runtime()?;
+        let resources = self.context.ctes.production_resources()?;
+        let control = resources.control();
         let retained_function = binding
             .as_ref()
             .filter(|binding| !binding.builtin && left_row.schema == self.input_schema)
@@ -245,24 +255,27 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
         let resolved = if retained_function.is_some() {
             None
         } else {
-            resolve_user_table_function(
-                self.context.relational.catalog,
+            resolve_user_table_function_with_control(
+                TableFunctionAnalysis {
+                    routines: self.context.relational.catalog,
+                    types: hook.as_ref(),
+                },
                 name,
                 binding.as_ref(),
                 args,
                 &left_row.schema,
                 self.params,
-                hook.as_ref(),
+                &control,
             )?
         };
         let selected_binding = resolved
             .as_ref()
-            .map(|resolved| &resolved.binding)
+            .map(|resolved| &*resolved.binding)
             .or(binding.as_ref());
         // A successful fixed-source validation precedes publication of this
         // call's description. Explicit record definitions retain live lookup.
         if retained_function.is_none() || !column_types.is_empty() {
-            validate_table_function_column_definition(
+            validate_table_function_column_definition_with_control(
                 self.context.relational.catalog,
                 uqa_sql::semantics::ColumnDefinitionRequest {
                     name,
@@ -280,6 +293,7 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
                 &left_row.schema,
                 self.params,
                 hook.as_ref(),
+                &control,
             )?;
         }
         let call = TableFunctionCall {

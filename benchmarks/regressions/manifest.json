@@ -79412,6 +79412,72 @@
       "case_names": [
         ""
       ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "private_run_schema_preserves_its_identity_at_constant_cost_across_payload_widths",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/external_sort/tests/physical_keys.rs",
+      "capability": "Spill record column identities",
+      "workload": "Construct two-key sort records with four and 8,192 payloads under a 16 KiB allowance.",
+      "invariant": "Keep exactly one private ordinal, preserve its slot, keep metadata and sizing costs constant, and release all memory on drop.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-execution",
+      "kind": "lib",
+      "test": "pending_and_started_rows_retain_their_own_allocations",
+      "cases": 1,
+      "source": "crates/uqa-execution/src/query/table_functions/deferred/tests.rs",
+      "capability": "Deferred table function ownership",
+      "workload": "Open and close an unfetched function and fetch a function with the allowance at its allocation boundary.",
+      "invariant": "Admit the callback and stream before allocation and release each when its owner finishes.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "locking_projections_admit_their_targets_before_copying",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/tests/queries/planning_memory/ordering.rs",
+      "capability": "Locking projection memory",
+      "workload": "Construct ordered and unordered locking projections with a four MiB label under a 64 KiB allowance on each backend.",
+      "invariant": "Return SQLSTATE 53200 before copying the label, allocate less than 256 KiB, release the allowance and execute the original query.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "function_output_names_belong_to_the_last_schema_reader",
+      "cases": 12,
+      "source": "crates/uqa-engine/src/tests/queries/planning_memory/sources.rs",
+      "capability": "Table function column names",
+      "workload": "Build a ROWS FROM group, an unnest call with ordinality and a SQL function with a four MiB column alias on each backend.",
+      "invariant": "Reject the alias within 256 KiB when 64 KiB is available, observe both cancellation tokens and retain the admitted name until the last schema reader drops.",
+      "case_names": [
+        "case_1_memory::from_1_ZIPPED",
+        "case_1_memory::from_2_ORDINALITY",
+        "case_1_memory::from_3_ROUTINE",
+        "case_2_sqlite_native::from_1_ZIPPED",
+        "case_2_sqlite_native::from_2_ORDINALITY",
+        "case_2_sqlite_native::from_3_ROUTINE",
+        "case_3_sqlite_kv::from_1_ZIPPED",
+        "case_3_sqlite_kv::from_2_ORDINALITY",
+        "case_3_sqlite_kv::from_3_ROUTINE",
+        "case_4_redb::from_1_ZIPPED",
+        "case_4_redb::from_2_ORDINALITY",
+        "case_4_redb::from_3_ROUTINE"
+      ]
     }
   ]
 }

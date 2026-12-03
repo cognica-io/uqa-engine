@@ -171,4 +171,5 @@ mod records;
 mod regular_expressions;
 mod stream;
 mod unnest;
+pub(crate) use stream::deferred_table_function_columns_with_control;
 pub use stream::{build_table_function_row_stream_with_row, deferred_table_function_columns};

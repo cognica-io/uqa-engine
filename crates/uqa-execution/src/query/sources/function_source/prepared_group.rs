@@ -61,6 +61,7 @@ impl PreparedFunctionGroup {
                     ctes,
                     runtime,
                     Some(outer.clone()),
+                    &resources.control(),
                 )
             },
         )

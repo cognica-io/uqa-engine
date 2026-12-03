@@ -32,10 +32,10 @@ use uqa_sql::{
     },
     semantics::{
         cte_names::query_cte_names_with_control,
-        resolve_user_table_function,
+        resolve_user_table_function_with_control,
         source_filters::{combine_filters, qualifier_filter},
-        validate_table_function_alias_count, validate_table_function_column_definition,
-        TableFunctionTypeRequest,
+        validate_table_function_alias_count_with_control,
+        validate_table_function_column_definition_with_control, TableFunctionTypeRequest,
     },
     SQLError, SQLParam, ScalarExpr,
 };

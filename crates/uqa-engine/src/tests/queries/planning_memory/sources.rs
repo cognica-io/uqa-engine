@@ -15,16 +15,26 @@ const ZIPPED: &str =
     "ROWS FROM (unnest(ARRAY['seed'::text]), generate_series(1,2)) WITH ORDINALITY AS f(v,n,i)";
 const LATERAL: &str =
     "(VALUES (1)) AS t(n) CROSS JOIN LATERAL unnest(ARRAY['seed'::text || t.n::text]) AS f(v)";
+const ROUTINE: &str = "source_rows() WITH ORDINALITY AS f(v,n)";
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn rows_from_output_names_belong_to_the_last_schema_reader(#[case] provider: Provider) {
+fn function_output_names_belong_to_the_last_schema_reader(
+    #[case] provider: Provider,
+    #[values(ZIPPED, ORDINALITY, ROUTINE)] from: &str,
+) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("rows-from.db"));
-    let sql = format!("SELECT * FROM {ZIPPED}");
+    engine
+        .sql(
+            "CREATE FUNCTION source_rows() RETURNS SETOF integer LANGUAGE SQL AS 'SELECT 1'",
+            &[],
+        )
+        .unwrap();
+    let sql = format!("SELECT * FROM {from}");
     let UnifiedPlan::Query(mut query) =
         UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
     else {
@@ -34,8 +44,10 @@ fn rows_from_output_names_belong_to_the_last_schema_reader(#[case] provider: Pro
         panic!("query block")
     };
     let source = block.from.as_mut().unwrap();
-    let uqa_sql::plan::SourcePlan::FunctionGroup { column_aliases, .. } = source else {
-        panic!("ROWS FROM")
+    let column_aliases = match source {
+        uqa_sql::plan::SourcePlan::FunctionGroup { column_aliases, .. }
+        | uqa_sql::plan::SourcePlan::Function { column_aliases, .. } => column_aliases,
+        _ => panic!("expected a table-function source"),
     };
     column_aliases[0] = "x".repeat(4 << 20);
     let context = engine.source_execution_context();
