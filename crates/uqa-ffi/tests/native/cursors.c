@@ -106,7 +106,7 @@ static size_t temporary_files(const char *path) {
     return inspect_temporary_files(path, 0);
 }
 
-/* Corrupt only the cursor's encrypted scratch files in the harness-owned directory. Database files use a separate explicit name. */
+/* Database files live outside the cursor's temporary directory. */
 static void terminal_io(uqa_engine engine, uqa_result result, int explicit_tx) {
     uqa_cursor cursor = NULL;
     uqa_error original = NULL, repeated = NULL;
