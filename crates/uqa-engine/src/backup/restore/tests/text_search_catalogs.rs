@@ -13,6 +13,59 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn text_search_configuration_changes_retain_dictionary_order_and_oids(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE SCHEMA ts_archive;
+                     CREATE TEXT SEARCH CONFIGURATION ts_archive.saved (PARSER=pg_catalog.default);
+                     ALTER TEXT SEARCH CONFIGURATION ts_archive.saved ADD MAPPING FOR word WITH simple, english_stem, simple;
+                     CREATE TEXT SEARCH CONFIGURATION ts_archive.retired (COPY=ts_archive.saved)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TEXT SEARCH CONFIGURATION ts_archive.added (COPY=ts_archive.saved);
+                     ALTER TEXT SEARCH CONFIGURATION ts_archive.saved ALTER MAPPING FOR word WITH russian_stem, simple;
+                     DROP TEXT SEARCH CONFIGURATION ts_archive.retired, pg_catalog.english;
+                     ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR word WITH english_stem",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let query = "SELECT c.oid,c.cfgname,n.nspname,c.cfgowner,c.cfgparser,m.mapseqno,d.dictname
+                FROM pg_ts_config c JOIN pg_namespace n ON c.cfgnamespace=n.oid
+                JOIN pg_ts_config_map m ON c.oid=m.mapcfg JOIN pg_ts_dict d ON m.mapdict=d.oid
+                WHERE (n.nspname='ts_archive' OR (n.nspname='pg_catalog' AND c.cfgname IN ('english','simple'))) AND m.maptokentype=2
+                ORDER BY n.nspname,c.cfgname,m.mapseqno";
+            let mut bytes = Vec::new();
+            engine
+                .copy_to(&format!("COPY ({query}) TO STDOUT"), &mut bytes)
+                .unwrap();
+            String::from_utf8(bytes).unwrap()
+        },
+    );
+    assert!(initial.contains("\tretired\t"));
+    assert!(initial.contains("\tenglish\tpg_catalog\t"));
+    assert!(changed.contains("\tadded\t"));
+    assert!(!changed.contains("\tretired\t"));
+    assert!(!changed.contains("\tenglish\tpg_catalog\t"));
+    assert!(changed
+        .lines()
+        .any(|line| line.contains("\tsaved\t") && line.ends_with("\t1\trussian_stem")));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn text_search_views_and_catalog_grants_follow_the_restored_snapshot(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

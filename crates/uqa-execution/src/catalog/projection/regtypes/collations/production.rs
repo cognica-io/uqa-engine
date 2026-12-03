@@ -6,7 +6,7 @@
 
 //! Collation selection borrows catalog ACLs and admits only parsed names and namespace workspace.
 
-use super::super::input::installed::{self, InstalledObject};
+use super::super::input::namespaced::{self, NamespacedObject};
 use super::{CatalogContext, SQLError};
 use uqa_core::memory::ProductionControl;
 
@@ -25,9 +25,9 @@ pub(super) fn resolve_named_collation(
     missing_schema_ok: bool,
     control: &ProductionControl<'_>,
 ) -> Result<i64, SQLError> {
-    installed::resolve(
+    namespaced::resolve(
         context,
-        InstalledObject::Collation,
+        NamespacedObject::Collation,
         input,
         missing_schema_ok,
         control,

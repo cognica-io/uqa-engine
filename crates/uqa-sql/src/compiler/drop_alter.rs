@@ -91,6 +91,10 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
+        ObjectType::ObjectTsconfiguration => {
+            return super::text_search::drop_configurations(stmt)
+                .map(Statement::TextSearchConfiguration)
+        }
         ObjectType::ObjectTransform => {
             return super::transforms::drop_target(stmt).map(Statement::DropTransform)
         }

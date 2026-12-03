@@ -58,6 +58,7 @@ enum Scheduled {
     Foreign,
     Types,
     Transforms,
+    TextSearchConfigurations,
     PlanRelations,
     Hierarchies,
     Sequences,
@@ -74,6 +75,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
+    Predicate::Scheduled(Scheduled::TextSearchConfigurations),
     Predicate::Scheduled(Scheduled::PlanRelations),
     Predicate::Binding(Binding::Expressions),
     Predicate::Declarations,
@@ -319,6 +321,9 @@ impl Scheduled {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
+            Self::TextSearchConfigurations => {
+                !snapshot.definitions.text_search_configurations.is_empty()
+            }
             Self::PlanRelations => {
                 let definitions = &snapshot.definitions;
                 !definitions.views.is_empty()
@@ -393,6 +398,9 @@ impl Scheduled {
             Self::Transforms => {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
+            Self::TextSearchConfigurations => {
+                reader!(input => super::text_search::with_work(&catalog, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
+            }
             Self::PlanRelations => {
                 reader!(input => super::plan_dependencies::validate_with_work(
                     &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
@@ -448,6 +456,9 @@ impl Scheduled {
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
             ),
+            Self::TextSearchConfigurations => {
+                super::text_search::validate(catalog, memory, cancellation)
+            }
             Self::PlanRelations => validate_plan_relations(
                 catalog,
                 &ProductionControl::new(memory, cancellation, cancellation),

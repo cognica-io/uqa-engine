@@ -31,6 +31,7 @@ pub(super) enum Tail<'a> {
     ),
     NativeTableLocations(BudgetedMapIter<'a, String, uqa_core::TupleLocation>),
     TextPairs(Iter<'a, (String, String)>),
+    TextSearchMappings(Iter<'a, (i32, u32)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
     Composite(Iter<'a, StoredCompositeAttribute>),
@@ -57,6 +58,13 @@ impl<'a> Tail<'a> {
         }
         match self {
             Self::None => {}
+            Self::TextSearchMappings(mappings) => {
+                if let Some(&(token, dictionary)) = mappings.next() {
+                    fields.scalar(token.to_le_bytes());
+                    fields.scalar(dictionary.to_le_bytes());
+                    return Ok(true);
+                }
+            }
             Self::TextPairs(values) => {
                 if let Some((name, value)) = values.next() {
                     fields.text(name);
@@ -177,6 +185,11 @@ impl<'a> CatalogImageReader<'a> {
                 self.fields.count(settings.0.len());
                 self.tail = Tail::TextPairs(settings.0.iter());
             }
+            Entries::TextSearchConfigurations(entries) => {
+                let (&oid, change) = entries.next()?;
+                let mappings = self.fields.text_search_configuration(oid, change);
+                self.tail = Tail::TextSearchMappings(mappings.iter());
+            }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;
                 for field in row.catalog_oids(key) {
@@ -215,13 +228,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::UserMappings(entries) => {
                 let (key, row) = entries.next()?;
-                self.fields.scalar(key.server.oid.to_le_bytes());
-                self.fields.scalar(key.server.object_id);
-                self.fields.optional_role(key.role);
-                self.fields.scalar(row.oid.to_le_bytes());
-                self.fields.scalar(row.object_id);
-                self.fields.scalar(row.revision.to_le_bytes());
-                self.fields.count(row.options.len());
+                self.fields.user_mapping(key, row);
                 self.tail = Tail::TextPairs(row.options.iter());
             }
             Entries::ForeignServers(entries) => {

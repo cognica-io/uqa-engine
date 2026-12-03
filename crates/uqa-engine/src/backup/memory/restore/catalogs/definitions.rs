@@ -32,6 +32,7 @@ use uqa_sql::catalog::{
     },
     security_labels::SecurityLabels,
     stored_view::ViewDefinitions,
+    text_search::configurations::Configurations,
     transforms::Transforms,
 };
 use uqa_sql::{routines::registry::RoutineRegistry, SQLError};
@@ -53,6 +54,7 @@ pub(super) enum DefinitionInput {
     RoleSettings(CatalogImageInput<RoleSettings>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
     Transforms(CatalogImageInput<Transforms>),
+    TextSearchConfigurations(CatalogImageInput<Configurations>),
     BuiltinRoutines(CatalogImageInput<BuiltinRoutineSecurities>),
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
     ForeignWrappers(CatalogImageInput<ForeignWrappers>),
@@ -120,6 +122,7 @@ impl DefinitionInput {
             24 => Self::Scoring(ScoringParameters::image_input(control, mutations)?),
             25 => input!(DefaultAcls, DefaultAcls),
             26 => input!(Transforms, Transforms),
+            30 => input!(TextSearchConfigurations, Configurations),
             27 => input!(RoleSettings, RoleSettings),
             28 => input!(UserMappings, UserMappings),
             29 => input!(SecurityLabels, SecurityLabels),
@@ -174,6 +177,9 @@ impl DefinitionInput {
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
+            Self::TextSearchConfigurations(input) => {
+                publish!(input, text_search_configurations, Configurations)
+            }
             Self::BuiltinRoutines(input) => {
                 publish!(input, builtin_routine_security, BuiltinRoutineSecurities);
             }

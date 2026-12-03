@@ -31,6 +31,10 @@ pub const ATTRIBUTE_DEFAULT_CLASS: u32 = 2604;
 pub const REWRITE_CLASS: u32 = 2618;
 /// `pg_transform`.
 pub const TRANSFORM_CLASS: u32 = 3576;
+pub const TEXT_SEARCH_CONFIG_CLASS: u32 = 3602;
+pub const TEXT_SEARCH_DICTIONARY_CLASS: u32 = 3600;
+pub const TEXT_SEARCH_PARSER_CLASS: u32 = 3601;
+pub const TEXT_SEARCH_TEMPLATE_CLASS: u32 = 3764;
 /// `pg_trigger`.
 pub const TRIGGER_CLASS: u32 = 2620;
 /// `pg_namespace`.

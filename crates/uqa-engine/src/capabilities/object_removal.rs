@@ -13,6 +13,7 @@ impl CatalogRemovalInputs for Engine {
     fn catalog_removal_context(&self) -> CatalogRemovalContext<'_> {
         CatalogRemovalContext {
             transforms: self,
+            text_search: self,
             default_acls: self,
             comments: self,
             security_labels: self,

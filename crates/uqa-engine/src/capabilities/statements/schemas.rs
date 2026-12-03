@@ -126,3 +126,39 @@ impl uqa_execution::catalog::transforms::TransformTransactions for Engine {
         })
     }
 }
+
+impl uqa_execution::catalog::text_search::ConfigurationPublication for Engine {
+    fn configurations(&self) -> uqa_sql::catalog::text_search::configurations::Configurations {
+        self.durable.text_search_configurations.read().clone()
+    }
+    fn configuration_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        self.storage.catalog.as_deref()
+    }
+    fn publish_configurations(
+        &self,
+        next: uqa_sql::catalog::text_search::configurations::Configurations,
+    ) {
+        *self.durable.text_search_configurations.write() = next;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl uqa_execution::catalog::text_search::ConfigurationTransactions for Engine {
+    fn execute_configuration(
+        &self,
+        stmt: &uqa_sql::ast::TextSearchConfigurationStmt,
+    ) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| {
+            uqa_execution::catalog::text_search::ConfigurationContext {
+                catalog: engine.catalog_execution(),
+                creation: engine.relation_creation_context(),
+                writer: engine,
+                publication: engine,
+                deletion: engine,
+                notices: engine,
+                cancellation: &engine.runtime.cancellation,
+            }
+            .execute(stmt)
+        })
+    }
+}

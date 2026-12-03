@@ -15,7 +15,8 @@ use uqa_execution::{
         security::default_acl::persistence::DefaultAclInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
-        security_labels::SecurityLabelInput, transforms::persistence::TransformCatalogInput,
+        security_labels::SecurityLabelInput, text_search::persistence::ConfigurationCatalogInput,
+        transforms::persistence::TransformCatalogInput,
     },
     routines::{
         catalog::input::RoutineCatalogPlaceholderInput, restoration::RetainedRoutineFinalization,
@@ -54,6 +55,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     Transforms {
         input: TransformCatalogInput,
+        domains: DomainRestoreState,
+    },
+    TextSearchConfigurations {
+        input: ConfigurationCatalogInput,
         domains: DomainRestoreState,
     },
     Routines {
@@ -144,6 +149,31 @@ impl PersistentAuthorityInput {
         Ok(Self::Transforms { input, domains })
     }
 
+    fn read_transforms(
+        mut input: TransformCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(transforms) = input.advance(1)? else {
+            return Ok(Self::Transforms { input, domains });
+        };
+        engine
+            .durable
+            .transforms
+            .write()
+            .replace_durable(transforms);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        let input = ConfigurationCatalogInput::new(
+            Arc::clone(catalog),
+            limits,
+            engine.durable.text_search_configurations.read().budget(),
+            control,
+        )?;
+        Ok(Self::TextSearchConfigurations { input, domains })
+    }
+
     /// The owning Engine candidate retires its complete private session on any failure or unwind. Later registry compilation retains domain completion and pending routine definitions.
     pub(super) fn advance(
         self,
@@ -222,10 +252,16 @@ impl PersistentAuthorityInput {
             Self::SecurityLabels { input, domains } => {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }
-            Self::Transforms { mut input, domains } => match input.advance(1)? {
-                None => Self::Transforms { input, domains },
-                Some(transforms) => {
-                    durable.transforms.write().replace_durable(transforms);
+            Self::Transforms { input, domains } => {
+                Self::read_transforms(input, domains, engine, limits, control)?
+            }
+            Self::TextSearchConfigurations { mut input, domains } => match input.advance(1)? {
+                None => Self::TextSearchConfigurations { input, domains },
+                Some(configurations) => {
+                    durable
+                        .text_search_configurations
+                        .write()
+                        .replace_durable(configurations);
                     Self::Routines {
                         input: engine.routine_placeholder_input(limits, control)?,
                         domains,

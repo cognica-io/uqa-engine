@@ -15,6 +15,11 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         command: &CommandPlan,
     ) -> Result<SQLResult, SQLError> {
         match command {
+            CommandPlan::TextSearchConfiguration(stmt) => self
+                .context
+                .schemas
+                .text_search
+                .execute_configuration(stmt)?,
             CommandPlan::CreateDomain(statement) => {
                 crate::schema::domains::create_domain(
                     &self.context.schemas.inputs.domain_creation_context(),

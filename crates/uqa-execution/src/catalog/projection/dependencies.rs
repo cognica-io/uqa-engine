@@ -27,6 +27,7 @@ mod relations;
 mod routines;
 mod rows;
 mod shared;
+mod text_search;
 mod types;
 
 pub(super) use cache::retained_dependencies;
@@ -73,6 +74,7 @@ impl CatalogDependencies {
         };
         builder.record_types()?;
         builder.record_transforms();
+        builder.record_text_search();
         builder.record_bundled_extensions();
         builder.record_relations()?;
         builder.record_foreign()?;

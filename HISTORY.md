@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Exposed the installed text search parsers, templates, dictionaries, configurations and ordered dictionary mappings through the five PostgreSQL `pg_ts_*` catalogs.
+- Exposed text search parsers, templates, dictionaries, configurations and ordered dictionary mappings through the five PostgreSQL `pg_ts_*` catalogs. Added configuration creation, copying, mapping changes and removal. Full and incremental backups retain configuration identities and dictionary order.
 
 - Added `pg_catalog.pg_wait_events` and `pg_get_wait_events()` with the 273 built-in wait definitions from PostgreSQL 18.4. Full and incremental backups preserve the view and function grants.
 

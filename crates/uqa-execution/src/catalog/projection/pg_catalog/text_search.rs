@@ -11,39 +11,53 @@ use uqa_core::{catalog_role::RoleIdentity, Value};
 use uqa_sql::{
     catalog::{
         oids::schema_oid,
-        text_search::{default_token_types, CONFIGURATIONS, DEFAULT_PARSER_OID, TEMPLATES},
+        text_search::{CONFIGURATIONS, DEFAULT_PARSER_OID, TEMPLATES},
     },
     ResultRow,
 };
 
-pub(in crate::catalog::projection) fn configurations() -> Vec<ResultRow> {
-    let namespace = schema_oid("pg_catalog");
-    CONFIGURATIONS
-        .iter()
+pub(in crate::catalog::projection) fn configurations(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .text_search_configurations
+        .configurations()
         .map(|config| {
             row([
-                ("oid", int_value(config.oid)),
+                ("oid", int_value(i64::from(config.oid))),
                 ("cfgname", str_value(config.name)),
-                ("cfgnamespace", int_value(namespace)),
-                ("cfgowner", int_value(RoleIdentity::BOOTSTRAP.oid)),
-                ("cfgparser", int_value(DEFAULT_PARSER_OID)),
+                (
+                    "cfgnamespace",
+                    int_value(crate::catalog::projection::schema_object_oid(
+                        catalog,
+                        config.schema,
+                    )),
+                ),
+                ("cfgowner", int_value(config.owner.oid)),
+                ("cfgparser", int_value(i64::from(config.parser))),
             ])
         })
         .collect()
 }
 
-pub(in crate::catalog::projection) fn mappings() -> Vec<ResultRow> {
-    CONFIGURATIONS
-        .iter()
+pub(in crate::catalog::projection) fn mappings(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .text_search_configurations
+        .configurations()
         .flat_map(|config| {
-            default_token_types().filter_map(move |(token, _, _)| {
-                let dictionary = config.dictionary_for_token(token)?;
-                Some(row([
-                    ("mapcfg", int_value(config.oid)),
+            config.mappings().map(move |(token, position, dict)| {
+                row([
+                    ("mapcfg", int_value(i64::from(config.oid))),
                     ("maptokentype", int_value(i64::from(token))),
-                    ("mapseqno", int_value(1)),
-                    ("mapdict", int_value(dictionary)),
-                ]))
+                    ("mapseqno", int_value(i64::from(position))),
+                    ("mapdict", int_value(i64::from(dict))),
+                ])
             })
         })
         .collect()
@@ -56,11 +70,11 @@ pub(in crate::catalog::projection) fn dictionaries() -> Vec<ResultRow> {
         .map(|config| {
             let dict = &config.dictionary;
             row([
-                ("oid", int_value(dict.oid)),
+                ("oid", int_value(i64::from(dict.oid))),
                 ("dictname", str_value(dict.name)),
                 ("dictnamespace", int_value(namespace)),
                 ("dictowner", int_value(RoleIdentity::BOOTSTRAP.oid)),
-                ("dicttemplate", int_value(dict.template_oid)),
+                ("dicttemplate", int_value(i64::from(dict.template_oid))),
                 (
                     "dictinitoption",
                     dict.options.map_or(Value::Null, str_value),
@@ -72,7 +86,7 @@ pub(in crate::catalog::projection) fn dictionaries() -> Vec<ResultRow> {
 
 pub(in crate::catalog::projection) fn parsers() -> Vec<ResultRow> {
     vec![row([
-        ("oid", int_value(DEFAULT_PARSER_OID)),
+        ("oid", int_value(i64::from(DEFAULT_PARSER_OID))),
         ("prsname", str_value("default")),
         ("prsnamespace", int_value(schema_oid("pg_catalog"))),
         ("prsstart", int_value(3717)),
@@ -88,14 +102,8 @@ pub fn parser_oid(
     name: &str,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<i64, uqa_sql::SQLError> {
-    use super::super::regtypes::input::installed::{self, InstalledObject};
-    installed::resolve(
-        context,
-        InstalledObject::TextSearchParser,
-        name,
-        false,
-        control,
-    )
+    use super::super::regtypes::input::namespaced::{self, NamespacedObject};
+    namespaced::resolve(context, NamespacedObject::Parser, name, false, control)
 }
 
 pub(in crate::catalog::projection) fn templates() -> Vec<ResultRow> {
@@ -104,11 +112,11 @@ pub(in crate::catalog::projection) fn templates() -> Vec<ResultRow> {
         .iter()
         .map(|template| {
             row([
-                ("oid", int_value(template.oid)),
+                ("oid", int_value(i64::from(template.oid))),
                 ("tmplname", str_value(template.name)),
                 ("tmplnamespace", int_value(namespace)),
-                ("tmplinit", int_value(template.init)),
-                ("tmpllexize", int_value(template.lexize)),
+                ("tmplinit", int_value(i64::from(template.init))),
+                ("tmpllexize", int_value(i64::from(template.lexize))),
             ])
         })
         .collect()

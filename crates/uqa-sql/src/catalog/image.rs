@@ -23,6 +23,7 @@ use super::{
         system_relations::{CapturedSystemRelationSecurities, SystemRelationSecurities},
     },
     shell_type::StoredShellType,
+    text_search::configurations::{CapturedConfigurations, Configurations},
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
 };
@@ -69,6 +70,7 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
+const TEXT_SEARCH_CONFIGURATIONS: [u8; 8] = *b"UQATSC01";
 const SYSTEM_RELATIONS: [u8; 8] = *b"UQASRA02";
 const COMPOSITES: [u8; 8] = *b"UQACMP01";
 const RANGES: [u8; 8] = *b"UQARNG01";
@@ -269,6 +271,13 @@ catalog_image!(
     Transforms,
     TRANSFORMS,
     transforms
+);
+catalog_image!(
+    CapturedConfigurations,
+    Configurations,
+    TextSearchConfigurations,
+    TEXT_SEARCH_CONFIGURATIONS,
+    text_search_configurations
 );
 catalog_image!(
     CapturedBuiltinRoutineSecurities,

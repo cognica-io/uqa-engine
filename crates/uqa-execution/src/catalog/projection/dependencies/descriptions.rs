@@ -19,9 +19,9 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 22] = [
-    1213, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 3600, 3601, 3602,
-    3764, 6100, 6104, 6106, 6237, 6243,
+const EMPTY_CLASSES: [u32; 18] = [
+    1213, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 6100, 6104, 6106,
+    6237, 6243,
 ];
 
 pub(super) fn describe(
@@ -65,6 +65,12 @@ pub(super) fn describe(
         EXTENSION_CLASS => (object.object_id == PLPGSQL_EXTENSION)
             .then(|| language_name(PLPGSQL_LANGUAGE).map(|name| format!("extension {name}")))
             .flatten(),
+        uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS
+        | uqa_sql::catalog::dependencies::TEXT_SEARCH_DICTIONARY_CLASS
+        | uqa_sql::catalog::dependencies::TEXT_SEARCH_PARSER_CLASS
+        | uqa_sql::catalog::dependencies::TEXT_SEARCH_TEMPLATE_CLASS => {
+            super::text_search::describe(context, objects, object)?
+        }
         uqa_sql::catalog::dependencies::TRANSFORM_CLASS => {
             let Some(key) = objects.transforms.get(&object.object_id) else {
                 return Ok(None);

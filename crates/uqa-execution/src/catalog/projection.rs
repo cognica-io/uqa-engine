@@ -30,6 +30,7 @@ pub(crate) use identity_claims::{
 };
 pub use locks::lock_status_values;
 pub use pg_catalog::text_search::parser_oid as text_search_parser_oid;
+pub(crate) use regtypes::input::namespaced::{split_name as split_object_name, NamespacedObject};
 
 mod expression_nodes;
 mod request;
@@ -121,8 +122,8 @@ fn project_catalog_rows(
         VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
-        VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(),
-        VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(),
+        VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
+        VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
         VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(),
         VirtualRelation::PgTsParser => pg_catalog::text_search::parsers(),
         VirtualRelation::PgTsTemplate => pg_catalog::text_search::templates(),

@@ -89,6 +89,9 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
+                CatalogObject::TextSearchConfiguration(oid) => {
+                    crate::catalog::text_search::remove(context.text_search, *oid)?
+                }
                 CatalogObject::Transform(key) => {
                     crate::catalog::transforms::remove(context.transforms, *key)?;
                 }

@@ -85,6 +85,7 @@ impl CommandPlan {
             | Self::CreateEnum(_)
             | Self::CreateRange(_)
             | Self::CreateTransform(_)
+            | Self::TextSearchConfiguration(_)
             | Self::DropTransform(_)
             | Self::SecurityLabel(_)
             | Self::CommentObject(_)

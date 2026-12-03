@@ -6,11 +6,14 @@
 
 //! Installed `PostgreSQL` text search objects and the default parser's dictionary mappings.
 
-pub const DEFAULT_PARSER_OID: i64 = 3722;
-pub const SIMPLE_TEMPLATE_OID: i64 = 3727;
-pub const SNOWBALL_TEMPLATE_OID: i64 = 13_234;
-pub const SIMPLE_DICTIONARY_OID: i64 = 3765;
-const ENGLISH_DICTIONARY_OID: i64 = 13_247;
+pub mod configurations;
+
+pub const DEFAULT_PARSER_OID: u32 = 3722;
+pub const SIMPLE_TEMPLATE_OID: u32 = 3727;
+pub const SNOWBALL_TEMPLATE_OID: u32 = 13_234;
+pub const SIMPLE_CONFIGURATION_OID: u32 = 3748;
+pub const SIMPLE_DICTIONARY_OID: u32 = 3765;
+const ENGLISH_DICTIONARY_OID: u32 = 13_247;
 
 pub const TOKEN_COLUMNS: &[&str] = &["tokid", "alias", "description"];
 
@@ -47,10 +50,10 @@ pub fn default_token_types() -> impl Iterator<Item = (i32, &'static str, &'stati
 }
 
 pub struct TextSearchTemplate {
-    pub oid: i64,
+    pub oid: u32,
     pub name: &'static str,
-    pub init: i64,
-    pub lexize: i64,
+    pub init: u32,
+    pub lexize: u32,
 }
 
 pub const TEMPLATES: &[TextSearchTemplate] = &[
@@ -87,23 +90,23 @@ pub const TEMPLATES: &[TextSearchTemplate] = &[
 ];
 
 pub struct InstalledDictionary {
-    pub oid: i64,
+    pub oid: u32,
     pub name: &'static str,
-    pub template_oid: i64,
+    pub template_oid: u32,
     pub options: Option<&'static str>,
 }
 
 /// Each installation entry creates one dictionary and one configuration using the default parser.
 pub struct InstalledConfiguration {
-    pub oid: i64,
+    pub oid: u32,
     pub name: &'static str,
     pub dictionary: InstalledDictionary,
-    ascii_dictionary: i64,
+    ascii_dictionary: u32,
 }
 
 impl InstalledConfiguration {
     /// Dictionary chosen for a token in the initial, single-dictionary mappings.
-    pub const fn dictionary_for_token(&self, token_type: i32) -> Option<i64> {
+    pub const fn dictionary_for_token(&self, token_type: i32) -> Option<u32> {
         match token_type {
             1 | 11 | 16 => Some(self.ascii_dictionary),
             2 | 10 | 17 => Some(self.dictionary.oid),
@@ -134,7 +137,7 @@ macro_rules! snowball {
 
 pub const CONFIGURATIONS: &[InstalledConfiguration] = &[
     InstalledConfiguration {
-        oid: 3748,
+        oid: SIMPLE_CONFIGURATION_OID,
         name: "simple",
         dictionary: InstalledDictionary {
             oid: SIMPLE_DICTIONARY_OID,

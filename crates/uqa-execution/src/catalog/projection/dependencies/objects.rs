@@ -127,6 +127,8 @@ pub(super) struct CatalogObjects {
     members: BTreeMap<(u32, u32), MemberObject>,
     roles: BTreeMap<u32, String>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
+    pub(super) text_search_configurations:
+        uqa_sql::catalog::text_search::configurations::Configurations,
     pub(super) default_acls: BTreeMap<u32, uqa_sql::catalog::security::default_acl::DefaultAclKey>,
     foreign_servers: BTreeMap<u32, (String, [u8; 16])>,
     foreign_wrappers: BTreeMap<u32, (String, [u8; 16])>,
@@ -149,6 +151,7 @@ impl CatalogObjects {
     ) -> Result<Self, SQLError> {
         let mut objects = Self::default();
         objects.collect_namespaces(catalog);
+        objects.collect_text_search(catalog);
         for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
             objects.transforms.insert(row.oid.get(), key);
             objects.unpin(ObjectAddress::whole(

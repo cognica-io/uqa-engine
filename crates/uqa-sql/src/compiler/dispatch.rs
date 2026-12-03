@@ -257,6 +257,14 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),
+        NodeEnum::DefineStmt(stmt)
+            if stmt.kind() == pg_query::protobuf::ObjectType::ObjectTsconfiguration =>
+        {
+            super::text_search::create(stmt).map(Statement::TextSearchConfiguration)
+        }
+        NodeEnum::AlterTsconfigurationStmt(stmt) => {
+            super::text_search::mapping(stmt).map(Statement::TextSearchConfiguration)
+        }
         NodeEnum::CreateDomainStmt(_)
         | NodeEnum::AlterDomainStmt(_)
         | NodeEnum::DefineStmt(_)

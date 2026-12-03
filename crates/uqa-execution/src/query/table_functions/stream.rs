@@ -322,7 +322,7 @@ fn parser_token_types(
             ))
         }
     };
-    if oid != DEFAULT_PARSER_OID {
+    if oid != i64::from(DEFAULT_PARSER_OID) {
         return Err(SQLError::Routine {
             sqlstate: "XX000".into(),
             message: format!("cache lookup failed for text search parser {oid}"),

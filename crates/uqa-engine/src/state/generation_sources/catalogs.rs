@@ -27,6 +27,7 @@ use uqa_sql::catalog::{
     graph_oids::{CapturedGraphOidRegistry, GraphOidRegistry},
     range_type::StoredRange,
     shell_type::StoredShellType,
+    text_search::configurations::{CapturedConfigurations, Configurations},
     transforms::{CapturedTransforms, Transforms},
 };
 use uqa_storage::{memory_capture::MemoryCaptureRegistry, StorageBackendResult};
@@ -80,6 +81,7 @@ catalog_sources! {
     role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
+    text_search_configurations: Configurations => CapturedConfigurations, Configurations::capture;
     default_acls: uqa_sql::catalog::security::default_acl::DefaultAcls => uqa_sql::catalog::security::default_acl::CapturedDefaultAcls, uqa_sql::catalog::security::default_acl::DefaultAcls::capture;
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;
     system_relation_security: uqa_sql::catalog::security::system_relations::SystemRelationSecurities => uqa_sql::catalog::security::system_relations::CapturedSystemRelationSecurities, uqa_sql::catalog::security::system_relations::SystemRelationSecurities::capture;

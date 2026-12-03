@@ -66,6 +66,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         Statement::CreateEnum(_)
         | Statement::CreateRange(_)
         | Statement::CreateTransform(_)
+        | Statement::TextSearchConfiguration(_)
         | Statement::DropTransform(_)
         | Statement::SecurityLabel(_)
         | Statement::CommentObject(_)

@@ -823,6 +823,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             | CommandPlan::CreateEnum(_)
             | CommandPlan::CreateRange(_)
             | CommandPlan::CreateTransform(_)
+            | CommandPlan::TextSearchConfiguration(_)
             | CommandPlan::DropTransform(_)
             | CommandPlan::CommentType(_)
             | CommandPlan::CreateShellType(_)

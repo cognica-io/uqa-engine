@@ -35,6 +35,7 @@ mod sequence_declaration;
 mod special;
 mod statements;
 mod table_alteration;
+mod text_search;
 mod type_lifecycle;
 mod type_privileges;
 
