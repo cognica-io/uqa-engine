@@ -13,6 +13,8 @@ use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criteri
 
 #[path = "../tests/support/tpch_fixture.rs"]
 mod tpch_fixture;
+#[path = "../tests/support/workspace.rs"]
+mod workspace;
 
 fn bench_tpch_sf0001(c: &mut Criterion) {
     let engine = tpch_fixture::load_engine();

@@ -10,10 +10,8 @@
 //! scores. Also covers crash safety: write, drop the engine, reopen on
 //! the same path, verify the state survived.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use tempfile::tempdir;
 use uqa_core::{FieldName, Value};
 use uqa_engine::{Engine, HybridSearchParams, RobustHybridSearchParams, ScoringMode};
@@ -76,19 +74,6 @@ struct Hit {
     score: f64,
 }
 
-fn parity_path(name: &str) -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
-        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join(name)
-}
-
 fn parse_mode(name: &str) -> ScoringMode {
     match name {
         "bm25" => ScoringMode::BM25(BM25Params::default()),
@@ -99,7 +84,10 @@ fn parse_mode(name: &str) -> ScoringMode {
 
 #[test]
 fn sqlite_engine_matches_text_search_fixture() {
-    let bytes = std::fs::read(parity_path("text_search_fixture.json")).unwrap();
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/text_search_fixture.json",
+    ))
+    .unwrap();
     let fx: TextFixture = serde_json::from_slice(&bytes).unwrap();
 
     let dir = tempdir().unwrap();
@@ -141,7 +129,10 @@ fn sqlite_engine_matches_text_search_fixture() {
 
 #[test]
 fn sqlite_engine_matches_robust_hybrid_search_fixture() {
-    let bytes = std::fs::read(parity_path("hybrid_search_fixture.json")).unwrap();
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/hybrid_search_fixture.json",
+    ))
+    .unwrap();
     let fx: HybridFixture = serde_json::from_slice(&bytes).unwrap();
 
     let dir = tempdir().unwrap();

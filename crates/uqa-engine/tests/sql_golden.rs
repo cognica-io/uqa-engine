@@ -12,8 +12,6 @@
 //! engine-agnostic so expected values can be reviewed and regenerated
 //! independently.
 
-use std::path::PathBuf;
-
 use serde::Deserialize;
 use serde_json::Value as JSONValue;
 use uqa_core::Value;
@@ -35,20 +33,11 @@ struct GoldenCase {
     expected: Vec<JSONValue>,
 }
 
-fn fixture_path() -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join("sql_golden_fixture.json")
-}
-
 fn load_fixture() -> Fixture {
-    let bytes = std::fs::read(fixture_path()).expect("fixture present");
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/sql_golden_fixture.json",
+    ))
+    .expect("fixture present");
     serde_json::from_slice(&bytes).expect("fixture parses")
 }
 

@@ -8,7 +8,8 @@
 #[test]
 fn installed_headers_compile_independently_in_each_linkage_mode() {
     use std::{path::PathBuf, process::Command};
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
     let output = tempfile::tempdir().unwrap();
     let source = output.path().join("headers.c");
     let copyright =
