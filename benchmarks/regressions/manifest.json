@@ -78636,6 +78636,32 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
+      "test": "grouping_name_lookup_borrows_projection_labels_and_the_selected_expression",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
+      "capability": "Grouping output-name lookup",
+      "workload": "Resolve an output name with two equivalent matches after a four MiB nonmatching alias.",
+      "invariant": "Return the first matching expression by reference without a heap allocation. Cancellation releases all request memory.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "grouping_expression_rewrites_retain_explicit_output_names",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
+      "capability": "Grouping expression output names",
+      "workload": "Qualify projection expressions, then bind them again with four-byte and four MiB aliases.",
+      "invariant": "Both alias sizes allocate the same bytes during each pass. The explicit alias keeps its buffer, and the implicit name remains unchanged.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
       "test": "grouped_column_slots_preserve_aliases_correlations_and_expression_identity",
       "cases": 1,
       "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",

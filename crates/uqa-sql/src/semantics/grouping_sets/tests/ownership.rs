@@ -125,6 +125,78 @@ fn controlled_grouping_identity_keeps_only_serialized_output_until_release() {
 }
 
 #[test]
+fn grouping_name_lookup_borrows_projection_labels_and_the_selected_expression() {
+    let mut query = block("SELECT id AS ignored, n AS chosen, n AS chosen FROM t GROUP BY chosen");
+    query.projections[0].alias = Some("x".repeat(4 << 20));
+    let schema = input();
+    let budget = MemoryBudget::new(4096);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &original, &invoking);
+    let resolve = || {
+        resolve_grouping_expression_reference_with_control(
+            &Catalog,
+            &query.group_by[0],
+            &query.projections,
+            &schema,
+            None,
+            &[],
+            &control,
+        )
+    };
+    let allocations = allocation_counter::measure(|| {
+        assert!(std::ptr::eq(
+            resolve().unwrap(),
+            std::ptr::from_ref(&query.projections[1].expr)
+        ));
+    });
+    assert_eq!(allocations.count_total, 0);
+    assert_eq!(budget.used(), 0);
+    invoking.cancel();
+    assert_eq!(resolve().unwrap_err().sqlstate(), Some("57014"));
+}
+
+#[test]
+fn grouping_expression_rewrites_retain_explicit_output_names() {
+    let schema =
+        RowSchema::with_qualified_types("t", vec!["n".into()], vec![Some(ColumnType::Integer)]);
+    let measured = |size| {
+        let mut query = block("SELECT n AS output, n FROM t GROUP BY n");
+        query.projections[0].alias = Some("x".repeat(size));
+        let name_ptr = query.projections[0].alias.as_ref().unwrap().as_ptr();
+        let rewrite = allocation_counter::measure(|| {
+            assert!(super::super::expressions::bind_grouping_expressions(
+                &Catalog,
+                &mut query,
+                &schema,
+                &[]
+            )
+            .unwrap());
+        });
+        assert_eq!(
+            query.projections[0].alias.as_ref().unwrap().as_ptr(),
+            name_ptr
+        );
+        assert!(query.projections[1].alias.is_none());
+        assert_eq!(
+            crate::semantics::projection_label_at(&query.projections[1]),
+            "n"
+        );
+        let unchanged = allocation_counter::measure(|| {
+            assert!(!super::super::expressions::bind_grouping_expressions(
+                &Catalog,
+                &mut query,
+                &schema,
+                &[]
+            )
+            .unwrap());
+        });
+        (rewrite.bytes_total, unchanged.bytes_total)
+    };
+    assert_eq!(measured(4), measured(4 << 20));
+}
+
+#[test]
 fn grouped_column_slots_preserve_aliases_correlations_and_expression_identity() {
     let source = RowSchema::with_identities(
         vec!["id".into(), "n".into(), "outer_id".into()],

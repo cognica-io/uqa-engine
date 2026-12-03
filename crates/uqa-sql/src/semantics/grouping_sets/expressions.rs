@@ -7,8 +7,8 @@
 //! Use one executable tree for expressions with the same analyzed grouping identity.
 
 use super::expression_identity;
-use crate::plan::QueryBlockPlan;
-use crate::semantics::{aggregates::exprs_match, projection_label_at};
+use crate::plan::{ProjectionPlan, QueryBlockPlan};
+use crate::semantics::{aggregates::exprs_match, projection_label_at, with_projection_label};
 use crate::{FunctionTypeResolver, RowSchema, SQLError, SQLParam, ScalarExpr};
 
 pub(super) fn bind_grouping_expressions(
@@ -27,13 +27,7 @@ pub(super) fn bind_grouping_expressions(
         changed |= qualify_columns(expression, schema);
     }
     for projection in &mut statement.projections {
-        let label = projection_label_at(projection);
-        if qualify_columns(&mut projection.expr, schema) {
-            if projection.alias.is_none() && projection_label_at(projection) != label {
-                projection.alias = Some(label);
-            }
-            changed = true;
-        }
+        changed |= rewrite_projection(projection, |expr| Ok(qualify_columns(expr, schema)))?;
     }
     if let Some(having) = &mut statement.having {
         changed |= qualify_columns(having, schema);
@@ -70,13 +64,7 @@ pub(super) fn bind_grouping_expressions(
         result
     };
     for projection in &mut statement.projections {
-        let label = projection_label_at(projection);
-        if rewrite(&mut projection.expr)? {
-            if projection.alias.is_none() && projection_label_at(projection) != label {
-                projection.alias = Some(label);
-            }
-            changed = true;
-        }
+        changed |= rewrite_projection(projection, rewrite)?;
     }
     for expression in statement
         .having
@@ -85,6 +73,25 @@ pub(super) fn bind_grouping_expressions(
         .chain(statement.distinct_on.iter_mut())
     {
         changed |= rewrite(expression)?;
+    }
+    Ok(changed)
+}
+
+/// An explicit alias survives any expression rewrite. An implicit name needs an alias only when the rewritten expression would expose a different name.
+fn rewrite_projection(
+    projection: &mut ProjectionPlan,
+    rewrite: impl FnOnce(&mut ScalarExpr) -> Result<bool, SQLError>,
+) -> Result<bool, SQLError> {
+    let original_name = projection
+        .alias
+        .is_none()
+        .then(|| projection_label_at(projection));
+    let changed = rewrite(&mut projection.expr)?;
+    if let Some(name) = original_name.filter(|_| changed) {
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        if with_projection_label(projection, &control, |current| Ok(current != name))? {
+            projection.alias = Some(name);
+        }
     }
     Ok(changed)
 }
