@@ -38,4 +38,8 @@ fn configuration_changes_match_postgresql(#[case] provider: usize) {
             "../../../../tests/parity/pg18/text_search_configuration_oracle.expected.json"
         ),
     );
+    super::verify_catalog_copy(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/text_search_configured_mappings.json"),
+    );
 }
