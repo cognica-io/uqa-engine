@@ -58,6 +58,9 @@ def commands(configuration: str, *, target: str | None = None) -> list[list[str]
     if configuration not in ("minimal", "default"):
         features += ["--features", configuration]
     cargo = ["cargo", "+nightly"] if target else ["cargo"]
+    if target == "x86_64-unknown-linux-gnu" and configuration == "arrow-export":
+        # Keep the instrumented SQL compilation within the Linux runner's memory budget.
+        cargo += ["--config", "profile.test.package.uqa-sql.opt-level=0"]
     common = ["--locked", "-p", "uqa-ffi", *features]
     if target:
         common += ["-Zbuild-std", "--target", target]
