@@ -9,7 +9,7 @@
 use super::{
     context::TableFunctionContext,
     records::{operator_join_rows, singleton_record_rows},
-    registered_table_function_rows, TableFunctionCall, TableFunctionRows,
+    returned_table_function_rows, ResultColumns, RetainedTableFunctionRows, TableFunctionCall,
 };
 use crate::routines::invocation;
 use crate::scalar::plan::PlanSubqueryArena;
@@ -26,13 +26,13 @@ pub(super) fn build_table_function_rows_with_row(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
-) -> Result<TableFunctionRows, SQLError> {
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
     let TableFunctionCall {
         name,
         binding,
         relations,
         args,
-        alias,
         column_aliases,
         column_types,
         ..
@@ -54,6 +54,7 @@ pub(super) fn build_table_function_rows_with_row(
     if binding.is_none_or(|binding| binding.builtin)
         && uqa_sql::registry::is_operator_join_table_function(&lower)
     {
+        let columns = names.builtin(&lower)?;
         let (relations, tree) = context
             .joins
             .lower(&lower, relations, args, context.params)?;
@@ -63,7 +64,7 @@ pub(super) fn build_table_function_rows_with_row(
             context.params,
             &tree,
         )?;
-        return operator_join_rows(tuples, alias, column_aliases);
+        return operator_join_rows(tuples, columns);
     }
     let call_args = eval_call_arguments(args, &ctx)?;
     let has_named_args = call_args.iter().any(|(name, _)| name.is_some());
@@ -90,7 +91,7 @@ pub(super) fn build_table_function_rows_with_row(
                 })
             })
         {
-            return registered_table_function_rows(name, result?, alias, column_aliases);
+            return returned_table_function_rows(name, result?)?.name_returned_columns(names);
         }
     }
     let record_definition = (!column_types.is_empty()).then_some((column_aliases, column_types));
@@ -100,7 +101,7 @@ pub(super) fn build_table_function_rows_with_row(
     let retained = invocation::context::RoutineCallRetention {
         descriptions: call.routine_descriptions.unwrap_or(&local_descriptions),
         scope: &scope,
-        control: uqa_core::memory::ProductionControl::uncontrolled(),
+        control: names.control,
     };
     let user_result = match binding {
         Some(binding) if binding.builtin => None,
@@ -119,7 +120,7 @@ pub(super) fn build_table_function_rows_with_row(
         ),
     };
     if let Some(result) = user_result {
-        return registered_table_function_rows(name, result?, alias, column_aliases);
+        return returned_table_function_rows(name, result?)?.name_returned_columns(names);
     }
     if let Some(binding) = binding.filter(|binding| !binding.builtin) {
         return Err(SQLError::Routine {
@@ -135,23 +136,13 @@ pub(super) fn build_table_function_rows_with_row(
         return Err(unknown_function_error(&lower, &call_args));
     }
     match lower.as_ref() {
-        "pg_get_sequence_data" => singleton_record_rows(
-            context.session.sequence_data(&evaluated)?,
-            &["last_value", "is_called"],
-            column_aliases,
-        ),
+        "pg_get_sequence_data" => {
+            singleton_record_rows(context.session.sequence_data(&evaluated)?, &lower, names)
+        }
         "pg_sequence_parameters" => singleton_record_rows(
             context.session.sequence_parameters(&evaluated)?,
-            &[
-                "start_value",
-                "minimum_value",
-                "maximum_value",
-                "increment",
-                "cycle_option",
-                "cache_size",
-                "data_type",
-            ],
-            column_aliases,
+            &lower,
+            names,
         ),
         "create_analyzer" | "drop_analyzer" | "list_analyzers" | "analyze_text"
         | "fts_index_stats" | "set_table_analyzer" => super::analyzers::build_rows(
@@ -159,11 +150,11 @@ pub(super) fn build_table_function_rows_with_row(
             context.runtime,
             &lower,
             &evaluated,
-            column_aliases,
+            names,
         ),
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" | "cypher" | "rpq" => {
-            super::graphs::build_rows(context, call, &lower, &evaluated)
+            super::graphs::build_rows(context, call, &lower, &evaluated, names)
         }
         other => Err(SQLError::Unsupported(format!(
             "table function `{other}` in FROM"

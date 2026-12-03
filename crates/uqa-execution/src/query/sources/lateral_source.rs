@@ -315,7 +315,8 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
             ordinality: *ordinality,
             column_types,
         };
-        let output = hook.table_function_rows(call, self.params, Some(left_row))?;
+        let output =
+            hook.table_function_rows_with_control(call, self.params, Some(left_row), &control)?;
         self.table_rows(name, alias.as_deref().unwrap_or(output_name), output)
             .map(Some)
     }
@@ -324,7 +325,7 @@ impl<'a, S: Clone + Send + Sync + 'static> QueryLateralSource<'a, S> {
         &self,
         name: &str,
         qualifier: &str,
-        mut output: crate::query::table_functions::TableFunctionRows,
+        mut output: crate::query::table_functions::RetainedTableFunctionRows,
     ) -> crate::ExecResult<crate::LateralRows<'a>> {
         let schema = self.right_schema.clone();
         if self.runtime_columns

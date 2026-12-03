@@ -13,7 +13,7 @@ use super::{
     PhysicalOperator, QualifierFilters, RowsFromOperator, SQLError, SQLParam, SourceContext,
     SourcePlan, TableFunctionCall, TableFunctionTypeRequest,
 };
-use uqa_core::memory::{AllocationUsage, Produced, ProductionControl};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{
     ast::FunctionBinding,
     plan::TableFunctionPlan,
@@ -456,19 +456,9 @@ fn function_rows<'a>(
         )?;
         return Ok((columns, rows, Some(prepared)));
     }
-    let output = hook.table_function_rows(call, params, outer_row.as_ref())?;
-    let mut rows: FunctionRows<'a> = output.rows;
-    // The runtime owns construction when the call has no declared result. Retain its actual column buffers while SQL binds their types.
-    let columns = (|| {
-        let memory = if control.budget().is_some() {
-            control.reserve(AllocationUsage::measure(&output.columns, control)?.allocated_bytes)?
-        } else {
-            None
-        };
-        Ok(control.finish(output.columns, memory)?)
-    })()
-    .map_err(|error| rows.fail(error))?;
-    Ok((columns, rows, None))
+    let output =
+        hook.table_function_rows_with_control(call, params, outer_row.as_ref(), control)?;
+    Ok((output.columns, output.rows, None))
 }
 
 /// Initialize argument calls without evaluating them. Their retained routine identities must pass EXECUTE even when the scan is never fetched.

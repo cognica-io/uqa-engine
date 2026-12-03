@@ -165,4 +165,19 @@ impl uqa_execution::query::set_projection::SetFunctionRuntime for ScopedEngineHo
             &context, call, row,
         )
     }
+
+    fn table_function_rows_with_control(
+        &self,
+        call: TableFunctionCall<'_>,
+        params: &[SQLParam],
+        row: Option<&uqa_execution::OwnedPhysicalRow>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_execution::query::table_functions::RetainedTableFunctionRows, SQLError> {
+        let context =
+            self.engine
+                .table_function_context(params, self, self, &self.ctes.scalar_subqueries);
+        uqa_execution::query::table_functions::build_table_function_row_stream_with_control(
+            &context, call, row, control,
+        )
+    }
 }

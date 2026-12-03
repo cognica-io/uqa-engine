@@ -16,6 +16,7 @@ const ZIPPED: &str =
 const LATERAL: &str =
     "(VALUES (1)) AS t(n) CROSS JOIN LATERAL unnest(ARRAY['seed'::text || t.n::text]) AS f(v)";
 const ROUTINE: &str = "source_rows() WITH ORDINALITY AS f(v,n)";
+const RUNTIME_HOST: &str = "runtime_result() WITH ORDINALITY AS f(v,n)";
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -24,7 +25,7 @@ const ROUTINE: &str = "source_rows() WITH ORDINALITY AS f(v,n)";
 #[case::redb(Provider::Redb)]
 fn function_output_names_belong_to_the_last_schema_reader(
     #[case] provider: Provider,
-    #[values(ZIPPED, ORDINALITY, ROUTINE)] from: &str,
+    #[values(ZIPPED, ORDINALITY, ROUTINE, RUNTIME_HOST)] from: &str,
 ) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("rows-from.db"));
@@ -34,6 +35,20 @@ fn function_output_names_belong_to_the_last_schema_reader(
             &[],
         )
         .unwrap();
+    if from == RUNTIME_HOST {
+        engine
+            .register_table_function_with_options(
+                "runtime_result",
+                crate::SQLFunctionOptions::read_only(crate::SQLFunctionVolatility::Volatile),
+                |_arguments: &[Value]| {
+                    Ok(crate::SQLTableFunctionResult::new(
+                        ["runtime_column"],
+                        vec![vec![Value::Int(1)]],
+                    ))
+                },
+            )
+            .unwrap();
+    }
     let sql = format!("SELECT * FROM {from}");
     let UnifiedPlan::Query(mut query) =
         UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0))
@@ -44,10 +59,10 @@ fn function_output_names_belong_to_the_last_schema_reader(
         panic!("query block")
     };
     let source = block.from.as_mut().unwrap();
-    let column_aliases = match source {
-        uqa_sql::plan::SourcePlan::FunctionGroup { column_aliases, .. }
-        | uqa_sql::plan::SourcePlan::Function { column_aliases, .. } => column_aliases,
-        _ => panic!("expected a table-function source"),
+    let (uqa_sql::plan::SourcePlan::FunctionGroup { column_aliases, .. }
+    | uqa_sql::plan::SourcePlan::Function { column_aliases, .. }) = source
+    else {
+        panic!("expected a table-function source");
     };
     column_aliases[0] = "x".repeat(4 << 20);
     let context = engine.source_execution_context();

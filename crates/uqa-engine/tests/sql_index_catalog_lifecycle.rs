@@ -99,6 +99,16 @@ fn assert_shared_gin_is_live(engine: &Engine) {
     assert_eq!(stats.rows.len(), 1);
     assert_eq!(stats.rows[0]["field"], Value::Str("body".into()));
     assert_eq!(stats.rows[0]["analyzer"], Value::Str("standard_cjk".into()));
+    let renamed = engine
+        .sql(
+            "SELECT s.t, s.f, s.ordinality FROM fts_index_stats('docs') WITH ORDINALITY AS s(t, f)",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(renamed.rows.len(), 1);
+    assert_eq!(renamed.rows[0]["t"], Value::Str("docs".into()));
+    assert_eq!(renamed.rows[0]["f"], stats.rows[0]["field"]);
+    assert_eq!(renamed.rows[0]["ordinality"], Value::Int(1));
     assert_eq!(
         engine.table_field_analyzer("docs", "body").unwrap(),
         Some(("standard_cjk".into(), "both".into()))

@@ -8,7 +8,7 @@
 
 use crate::query::routine_invocation::SQLRoutineInvoker;
 use crate::query::table_functions::{
-    registered_table_function_rows, TableFunctionCall, TableFunctionRows,
+    registered_table_function_rows, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::query::PhysicalProjection;
 use crate::scalar::plan::PlanSubqueryArena;
@@ -35,6 +35,19 @@ pub trait SetFunctionRuntime:
         params: &[SQLParam],
         row: Option<&OwnedPhysicalRow>,
     ) -> Result<TableFunctionRows, SQLError>;
+
+    /// Retain a runtime-described result for schema binding. Native producers also admit their SQL names before allocation.
+    fn table_function_rows_with_control(
+        &self,
+        call: TableFunctionCall<'_>,
+        params: &[SQLParam],
+        row: Option<&OwnedPhysicalRow>,
+        control: &ProductionControl<'_>,
+    ) -> Result<RetainedTableFunctionRows, SQLError> {
+        control.check()?;
+        self.table_function_rows(call, params, row)?
+            .retain_columns(control)
+    }
 }
 
 pub(crate) fn bind_set_argument(
