@@ -6,59 +6,12 @@
 
 //! A relation-local address retained with a stored tuple version.
 
-use std::num::{NonZeroU16, NonZeroU64};
+use std::num::NonZeroU64;
+use uqa_core::TupleLocation;
 
 use super::identifiers::DocumentIdNamespace;
 use crate::mvcc::{IdentifierAllocator, IdentifierRequest};
 use crate::{CatalogFacade, StorageBackendError, StorageBackendResult};
-
-/// A zero-based block and a one-based item offset. The all-ones block number is reserved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TupleLocation {
-    block: u32,
-    offset: NonZeroU16,
-}
-
-impl TupleLocation {
-    /// Offsets fit the positive range of the SQL smallint used for tuple locks.
-    pub const MAX_OFFSET: u16 = i16::MAX as u16;
-
-    #[must_use]
-    pub fn new(block: u32, offset: u16) -> Option<Self> {
-        if block == u32::MAX || offset > Self::MAX_OFFSET {
-            return None;
-        }
-        Some(Self {
-            block,
-            offset: NonZeroU16::new(offset)?,
-        })
-    }
-
-    #[must_use]
-    pub const fn block(self) -> u32 {
-        self.block
-    }
-
-    #[must_use]
-    pub const fn offset(self) -> u16 {
-        self.offset.get()
-    }
-
-    #[must_use]
-    pub const fn to_le_bytes(self) -> [u8; 6] {
-        let block = self.block.to_le_bytes();
-        let offset = self.offset.get().to_le_bytes();
-        [block[0], block[1], block[2], block[3], offset[0], offset[1]]
-    }
-
-    #[must_use]
-    pub fn from_le_bytes(bytes: [u8; 6]) -> Option<Self> {
-        Self::new(
-            u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
-            u16::from_le_bytes([bytes[4], bytes[5]]),
-        )
-    }
-}
 
 /// A table generation's current tuple block. Durable sessions reserve different blocks, so allocating another slot in an owned block needs no storage transaction.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

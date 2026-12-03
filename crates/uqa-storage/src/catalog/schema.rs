@@ -42,6 +42,33 @@ impl From<BoundSchemaRow> for SchemaRow {
     }
 }
 
+/// The format marker describes the identity data actually retained by a namespace.
+fn bound_format(tuple: Option<SchemaTupleIdentity>) -> Result<u32, &'static str> {
+    match tuple {
+        None => Ok(1),
+        Some(tuple) if !tuple.is_valid() => Err("invalid schema catalog tuple identity"),
+        Some(tuple) => Ok(if tuple.location.is_some() { 3 } else { 2 }),
+    }
+}
+
+fn read_format(version: Option<u64>, has_tuple: bool) -> Result<u32, &'static str> {
+    match version {
+        Some(1) if has_tuple => Err("legacy schema security contains a tuple identity"),
+        Some(1) => Ok(1),
+        Some(2) => Ok(2),
+        Some(3) => Ok(3),
+        _ => Err("unsupported schema security format"),
+    }
+}
+
+fn validate_format(version: u32, tuple: Option<SchemaTupleIdentity>) -> Result<(), &'static str> {
+    if version == bound_format(tuple)? {
+        Ok(())
+    } else {
+        Err("invalid schema catalog tuple identity")
+    }
+}
+
 impl Serialize for SchemaRow {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
@@ -52,18 +79,12 @@ impl Serialize for SchemaRow {
         }
         match self {
             Self::Legacy(row) => row.serialize(serializer),
-            Self::Bound(row) => {
-                if row.tuple.is_some_and(|tuple| !tuple.is_valid()) {
-                    return Err(serde::ser::Error::custom(
-                        "invalid schema catalog tuple identity",
-                    ));
-                }
-                Bound {
-                    schema_security_format: if row.tuple.is_some() { 2 } else { 1 },
-                    row,
-                }
-                .serialize(serializer)
+            Self::Bound(row) => Bound {
+                schema_security_format: bound_format(row.tuple)
+                    .map_err(serde::ser::Error::custom)?,
+                row,
             }
+            .serialize(serializer),
         }
     }
 }
@@ -73,19 +94,10 @@ impl<'de> Deserialize<'de> for SchemaRow {
         use serde::de::Error;
         let value = serde_json::Value::deserialize(deserializer)?;
         if let Some(version) = value.get("schema_security_format") {
-            let version = version.as_u64();
-            if !matches!(version, Some(1 | 2)) {
-                return Err(D::Error::custom("unsupported schema security format"));
-            }
-            if version == Some(1) && value.get("tuple").is_some() {
-                return Err(D::Error::custom(
-                    "legacy schema security contains a tuple identity",
-                ));
-            }
+            let version = read_format(version.as_u64(), value.get("tuple").is_some())
+                .map_err(D::Error::custom)?;
             let row: BoundSchemaRow = serde_json::from_value(value).map_err(D::Error::custom)?;
-            if version == Some(2) && !row.tuple.is_some_and(SchemaTupleIdentity::is_valid) {
-                return Err(D::Error::custom("invalid schema catalog tuple identity"));
-            }
+            validate_format(version, row.tuple).map_err(D::Error::custom)?;
             Ok(Self::Bound(row))
         } else {
             if value.get("tuple").is_some() {

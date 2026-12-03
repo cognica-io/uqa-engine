@@ -8,6 +8,7 @@
 
 pub use uqa_storage::catalog::new_nonzero_catalog_identity;
 
+mod capture;
 mod reservation;
 pub use reservation::{reserve_catalog_oid, reserve_new_catalog_oid};
 
@@ -15,6 +16,8 @@ mod allocation;
 pub use allocation::{
     CatalogIdentityReservationContext, LabelShape, ReservedCatalogIdentityAllocator,
 };
+
+pub mod tuple_heap;
 
 mod counter;
 pub use counter::{CapturedCatalogOidPosition, CatalogOidCounter, FIRST_NORMAL_OBJECT_ID};

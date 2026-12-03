@@ -72,7 +72,7 @@ impl Engine {
                             &engine.durable.snapshot(),
                         )
                         .map_err(|error| capture_error(&error))?;
-                        let selected = sources.capture(engine.row_locks.catalog_oids(), control);
+                        let selected = sources.capture(&engine.row_locks, control);
                         retiring = Some(sources);
                         break selected;
                     };
@@ -110,7 +110,7 @@ impl Engine {
                     "memory transaction has no original capture sources".into(),
                 )
             })?
-            .capture(self.row_locks.catalog_oids(), control)
+            .capture(&self.row_locks, control)
     }
 
     /// Select the outer original generation or an idle generation without creating a transaction. Source registration holds transaction admission through the matching identifier cut. Idle source retirement happens after releasing operation admission.
@@ -140,7 +140,7 @@ impl Engine {
                     &self.storage.tables,
                     &self.durable.snapshot(),
                 )?;
-                let capture = sources.capture(self.row_locks.catalog_oids(), control);
+                let capture = sources.capture(&self.row_locks, control);
                 break (capture, sources);
             }
             if self.runtime.statement_gate.owns_current_operation() {

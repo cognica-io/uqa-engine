@@ -378,3 +378,79 @@ fn restored_relation_locks_use_the_snapshot_catalog_oids(#[case] provider: Provi
     assert_eq!(initial["unchanged"], changed["unchanged"]);
     assert!(initial.contains_key("retired") && !changed.contains_key("retired"));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn namespace_versions_and_retired_addresses_survive_full_and_incremental_restore(
+    #[case] provider: Provider,
+) {
+    fn address(db: &Engine, name: &str) -> Option<uqa_core::TupleLocation> {
+        let view = db.catalog_read_view();
+        let tuple = view.snapshot().definitions.schemas.get(name)?.tuple?;
+        view.namespace_tuple_location(u64::try_from(tuple.oid).unwrap())
+    }
+    let retire_highest = |db: &Engine| {
+        db.sql("CREATE SCHEMA highest", &[]).unwrap();
+        let location = address(db, "highest").unwrap();
+        db.sql("DROP SCHEMA highest", &[]).unwrap();
+        location
+    };
+    let first_retired = std::cell::Cell::new(None);
+    let second_retired = std::cell::Cell::new(None);
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE ROLE ns_reader; CREATE SCHEMA rewritten; CREATE SCHEMA stable; CREATE SCHEMA deleted", &[]).unwrap();
+            let old = address(db, "rewritten").unwrap();
+            db.sql("BEGIN; GRANT USAGE ON SCHEMA rewritten TO ns_reader", &[])
+                .unwrap();
+            let private = address(db, "rewritten").unwrap();
+            assert_ne!(private, old);
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(address(db, "rewritten"), Some(old));
+            first_retired.set(Some(retire_highest(db)));
+        },
+        |db| {
+            db.sql("GRANT USAGE ON SCHEMA rewritten TO ns_reader; ALTER SCHEMA rewritten RENAME TO renamed; DROP SCHEMA deleted; CREATE SCHEMA added", &[]).unwrap();
+            second_retired.set(Some(retire_highest(db)));
+        },
+        |db| {
+            let positions = [
+                "rewritten",
+                "stable",
+                "deleted",
+                "renamed",
+                "added",
+                "public",
+            ]
+            .map(|name| address(db, name));
+            let current = positions
+                .iter()
+                .flatten()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(current.len(), positions.iter().flatten().count());
+            db.sql("BEGIN; CREATE SCHEMA position_probe", &[]).unwrap();
+            let next = address(db, "position_probe").unwrap();
+            let retired = if positions[0].is_some() {
+                first_retired.get()
+            } else {
+                second_retired.get()
+            };
+            assert!(next > retired.unwrap(), "reissued a deleted namespace slot");
+            assert!(!current.contains(&next));
+            db.sql("ROLLBACK", &[]).unwrap();
+            positions
+        },
+    );
+    assert!(initial[0].is_some() && changed[0].is_none());
+    assert_eq!(initial[1], changed[1]);
+    assert!(initial[2].is_some() && changed[2].is_none());
+    assert!(initial[3].is_none() && changed[3].is_some());
+    assert_ne!(initial[0], changed[3]);
+    assert!(initial[4].is_none() && changed[4].is_some());
+    assert_eq!(initial[5], changed[5]);
+}

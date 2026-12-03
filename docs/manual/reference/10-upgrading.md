@@ -4,6 +4,8 @@ This page covers unreleased changes alongside UQA Engine 0.7.0 and earlier relea
 
 ## Unreleased
 
+Opening a predecessor database assigns physical positions to stored namespace rows. A schema change that replaces its `pg_namespace` row receives a new position. SQLite native stores the position in its namespace identity record. SQLite key/value and redb use schema security record version 3. Full and incremental memory backups preserve the position of each live version and the allocation cursor for later versions. Upgrade all processes that access the same database together.
+
 Document versions now store a relation-local block number and item offset alongside `xmin`. The first open of a predecessor database assigns missing positions in document ID order within each table. A restore of a supported predecessor full or incremental backup makes the same assignment for the same snapshot. SQLite catalog schema 52 and native mapping 20 add a nullable location column, and SQLite KV and redb use document record v3 for located versions. New memory backups retain the allocator position even after the corresponding row is deleted.
 
 SQLite catalog schema 51 and native mapping 19 widened graph path endpoints. That upgrade copies the graph path index pairs within the database file so their endpoints can use all 64 bits of an AGE graph ID. Allow disk space for a copy of the pairs. The table and format marker upgrade in one transaction, preserving the existing pairs and native record history. Retain a pre-upgrade backup if you need to reopen the database with an older binary.

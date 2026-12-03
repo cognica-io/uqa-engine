@@ -66,6 +66,7 @@ impl Engine {
             storage,
             durable,
             uqa_execution::catalog::identity::CatalogOidCounter::default(),
+            None,
             memory,
         )
     }
@@ -74,10 +75,12 @@ impl Engine {
         storage: super::StorageContext,
         durable: super::DurableCatalogState,
         catalog_oids: uqa_execution::catalog::identity::CatalogOidCounter,
+        namespace_end: Option<uqa_core::TupleLocation>,
         memory: uqa_core::memory::MemoryBudget,
     ) -> Self {
-        let row_locks = Arc::new(crate::row_locks::RowLockManager::with_catalog_oids(
+        let row_locks = Arc::new(crate::row_locks::RowLockManager::with_catalog_positions(
             catalog_oids,
+            namespace_end,
         ));
         let notification_hub = Arc::new(crate::NotificationHub::default());
         let session = Arc::new(super::SessionContext::with_retention(

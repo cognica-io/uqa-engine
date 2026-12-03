@@ -152,6 +152,22 @@ impl SchemaRegistration for Engine {
     }
 }
 impl SchemaSecurityCatalog for Engine {
+    fn allocate_namespace_location(&self) -> StorageBackendResult<uqa_core::TupleLocation> {
+        let durable = self
+            .storage
+            .backend
+            .as_ref()
+            .and_then(|backend| backend.identifier_allocator());
+        let serialized = if durable.is_none() {
+            self.storage.catalog.as_deref()
+        } else {
+            None
+        };
+        self.row_locks
+            .namespace_heap()
+            .allocate(durable, serialized)
+    }
+
     fn schema_security(&self, name: &str) -> Option<BoundSchemaSecurity> {
         self.schema_security_for_privilege(name)
     }

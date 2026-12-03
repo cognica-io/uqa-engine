@@ -54,6 +54,7 @@ fn namespace_tuple_format_preserves_full_oid_and_rejects_missing_or_invalid_iden
         oid: i64::from(u32::MAX),
         object_id: [7; 16],
         revision: [8; 16],
+        location: None,
     });
     let row = SchemaRow::Bound(row);
     let encoded = serde_json::to_value(&row).unwrap();

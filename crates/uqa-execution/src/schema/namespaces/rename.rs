@@ -190,6 +190,11 @@ pub fn rename_schema(
             .relocation
             .relocate_type(&type_name, kind, new_name)?;
     }
+    let mut current = current;
+    current.tuple = Some(super::identity::replace_tuple(
+        context.catalog,
+        locking::tuple(&current)?,
+    )?);
     {
         let mut schemas = context.registry.schemas_write();
         let mut renamed = schemas.clone();

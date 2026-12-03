@@ -27,10 +27,13 @@ impl Engine {
         mode: super::CatalogRestoreMode,
     ) -> StorageBackendResult<()> {
         let roles = self.durable.roles.read();
-        let schemas = uqa_execution::schema::namespaces::restoration::restore(
+        let schemas = uqa_execution::schema::namespaces::restoration::restore_with_locations(
             catalog,
             &roles,
             mode.allows_migration(),
+            || {
+                uqa_execution::schema::namespaces::SchemaSecurityCatalog::allocate_namespace_location(self)
+            },
         )?;
         drop(roles);
         *self.durable.schemas.write() = schemas;

@@ -14,6 +14,7 @@ use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 pub(super) struct Identities<'a> {
     oids: ProductionMap<'a, i64, ()>,
+    locations: ProductionMap<'a, uqa_core::TupleLocation, ()>,
     objects: ProductionMap<'a, [u8; 16], ()>,
 }
 
@@ -21,6 +22,7 @@ impl<'a> Identities<'a> {
     pub(super) fn new(control: ProductionControl<'a>) -> Self {
         Self {
             oids: ProductionMap::new(control),
+            locations: ProductionMap::new(control),
             objects: ProductionMap::new(control),
         }
     }
@@ -35,6 +37,24 @@ impl<'a> Identities<'a> {
         {
             return Err(StorageBackendError::Other(format!(
                 "duplicate schema catalog identity for `{name}`"
+            )));
+        }
+        if let Some(location) = tuple.location {
+            super::validate_bootstrap_slot(name, tuple, location)
+                .map_err(StorageBackendError::Other)?;
+            self.record_location(name, location)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn record_location(
+        &mut self,
+        name: &str,
+        location: uqa_core::TupleLocation,
+    ) -> StorageBackendResult<()> {
+        if self.locations.insert_copy(location, ())?.is_some() {
+            return Err(StorageBackendError::Other(format!(
+                "duplicate schema tuple location for `{name}`"
             )));
         }
         Ok(())

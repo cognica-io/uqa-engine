@@ -72,6 +72,14 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     let first = holder.new_session().unwrap();
     let second = holder.new_session().unwrap();
     let observer = holder.new_session().unwrap();
+    let namespace_location = (catalog == "pg_namespace").then(|| {
+        let snapshot = holder.catalog_read_view();
+        snapshot.snapshot().definitions.schemas["app"]
+            .tuple
+            .unwrap()
+            .location
+            .expect("placed namespace")
+    });
     let holder_pid = holder.backend_process_id();
     let first_pid = first.backend_process_id();
     let second_pid = second.backend_process_id();
@@ -119,7 +127,7 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     let blockers = |pid| observer.row_locks.blocking_pids(pid).unwrap();
     let active = (blockers(first_pid), blockers(second_pid));
     let tuple_locks = format!(
-        "SELECT pid, granted, waitstart IS NOT NULL AS waiting FROM pg_locks
+        "SELECT pid, page, tuple, granted, waitstart IS NOT NULL AS waiting FROM pg_locks
          WHERE pid IN ({first_pid}, {second_pid}) AND locktype='tuple' AND mode='ExclusiveLock'
          AND NOT fastpath AND relation='pg_catalog.{catalog}'::regclass ORDER BY granted DESC"
     );
@@ -136,6 +144,10 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
         assert_eq!(record["pid"], Value::Int(i64::from(pid)));
         assert_eq!(record["granted"], Value::Bool(granted));
         assert_eq!(record["waiting"], Value::Bool(!granted));
+        if let Some(location) = namespace_location {
+            assert_eq!(record["page"], Value::Int(i64::from(location.block())));
+            assert_eq!(record["tuple"], Value::Int(i64::from(location.offset())));
+        }
     }
     assert!(observer.sql(&tuple_locks, &[]).unwrap().rows.is_empty());
     assert!(blockers(first_pid).is_empty());

@@ -18,6 +18,7 @@ fn namespace_oid_projection_reads_the_captured_incarnation_after_name_reuse() {
         oid: 40_001,
         object_id: [1; 16],
         revision: [2; 16],
+        location: uqa_core::TupleLocation::new(1, 3),
     });
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         uqa_sql::catalog::security::schema_registry::SchemaRegistry::try_from_iter([(
@@ -31,6 +32,7 @@ fn namespace_oid_projection_reads_the_captured_incarnation_after_name_reuse() {
         oid: 40_002,
         object_id: [3; 16],
         revision: [4; 16],
+        location: uqa_core::TupleLocation::new(1, 5),
     });
     snapshot.definitions.schemas = uqa_core::memory::RetainedValue::new(
         uqa_sql::catalog::security::schema_registry::SchemaRegistry::try_from_iter([(
@@ -42,6 +44,16 @@ fn namespace_oid_projection_reads_the_captured_incarnation_after_name_reuse() {
     let replacement = CatalogReadView::new(snapshot);
     assert_eq!(super::super::schema_object_oid(&original, "s"), 40_001);
     assert_eq!(super::super::schema_object_oid(&replacement, "s"), 40_002);
+    assert_eq!(
+        original.namespace_tuple_location(40_001),
+        uqa_core::TupleLocation::new(1, 3)
+    );
+    assert_eq!(
+        replacement.namespace_tuple_location(40_002),
+        uqa_core::TupleLocation::new(1, 5)
+    );
+    assert_eq!(original.namespace_tuple_location(40_002), None);
+    assert_eq!(replacement.namespace_tuple_location(40_001), None);
     assert_eq!(
         super::super::schema_object_oid(&replacement, "pg_catalog"),
         11

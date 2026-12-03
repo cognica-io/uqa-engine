@@ -58,6 +58,7 @@ pub(super) fn from_snapshot(
         let header = MemoryImageHeader {
             source: database,
             catalog_oid_position: *source.catalog_oids.get()?,
+            namespace_tuple_end: *source.namespace_tuple_end.get()?,
         };
         let cut = BackupCut {
             source: database,
