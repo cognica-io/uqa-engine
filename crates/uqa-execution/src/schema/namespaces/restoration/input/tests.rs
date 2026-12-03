@@ -120,10 +120,10 @@ fn persistent_schema_input_preserves_name_authority_identity_and_migration_error
             "identity" => second.tuple = None,
             "location" => second.tuple.as_mut().unwrap().location = None,
             "reserved_slot" => {
-                second.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(0, 1)
+                second.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(0, 1);
             }
             "duplicate_location" => {
-                second.tuple.as_mut().unwrap().location = first.tuple.unwrap().location
+                second.tuple.as_mut().unwrap().location = first.tuple.unwrap().location;
             }
             "duplicate_oid" => second.tuple.as_mut().unwrap().oid = first.tuple.unwrap().oid,
             "duplicate_object" => {
