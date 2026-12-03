@@ -7,29 +7,16 @@
 //! Bind grouped clauses in SQL analysis order before constructing physical operators.
 
 use super::{
-    analyze_distinct_grouping_with_control, preparation::Preparation, production::GroupingKey,
+    analyze_distinct_grouping_with_control,
+    preparation::{group_slots, output_slots, target_slots, Preparation},
+    production::GroupingKey,
     resolve_grouping_expression_reference_with_control,
 };
-use crate::plan::{OwnedScalarExpr, QueryBlockPlan, QueryScalarSlot};
+use crate::plan::{OwnedScalarExpr, QueryBlockPlan};
 use crate::routines::RoutineResolution;
 use crate::semantics::aggregates::exprs_match_with_control;
 use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
-
-fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
-    (0..block.group_by.len())
-        .map(QueryScalarSlot::GroupBy)
-        .chain(
-            block
-                .grouping_sets
-                .iter()
-                .enumerate()
-                .flat_map(|(set, items)| {
-                    (0..items.len())
-                        .map(move |expression| QueryScalarSlot::GroupingSet { set, expression })
-                }),
-        )
-}
 
 /// Return a rewritten block only when grouping changes its executable syntax. The published block retains its request memory through physical assembly.
 pub fn prepare_grouping_sets_with_control(
@@ -62,12 +49,7 @@ pub fn prepare_grouping_sets_with_control(
         }
     }
 
-    let targets = || {
-        (0..statement.projections.len())
-            .map(QueryScalarSlot::Projection)
-            .chain(statement.having.as_ref().map(|_| QueryScalarSlot::Having))
-    };
-    for slot in group_slots(statement).chain(targets()) {
+    for slot in group_slots(statement).chain(target_slots(statement)) {
         prepared.rewrite(slot, |_, part| {
             control.check()?;
             let ScalarExpr::Column(name) = part else {
@@ -97,10 +79,7 @@ pub fn prepare_grouping_sets_with_control(
         let identity = GroupingKey::new(routines, expression, schema, params, control)?;
         groups.push_produced(control.finish((slot, identity), control.empty_reservation())?)?;
     }
-    for slot in targets()
-        .chain((0..statement.order_by.len()).map(QueryScalarSlot::OrderBy))
-        .chain((0..statement.distinct_on.len()).map(QueryScalarSlot::DistinctOn))
-    {
+    for slot in output_slots(statement) {
         prepared.rewrite(slot, |block, part| {
             if let Some(group) = GroupingKey::first_match(
                 routines,

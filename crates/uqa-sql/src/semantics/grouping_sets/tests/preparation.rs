@@ -238,3 +238,107 @@ fn grouping_serializes_a_probe_only_for_computed_keys() {
     assert_eq!(probe(0).unwrap(), Some(1));
     assert_eq!(probe(1).unwrap_err().sqlstate(), Some("22P02"));
 }
+
+#[test]
+fn grouped_set_inputs_borrow_each_expression_and_admit_the_rewritten_block() {
+    use crate::semantics::sets::rewrite::{
+        prepare_group_set_projection, prepare_group_set_projection_with_control,
+    };
+    let mut query = block("SELECT generate_series(1,2), count(*) AS total, 7 GROUP BY GROUPING SETS ((generate_series(1,2)), (generate_series(1,2))) HAVING count(*) > 0 ORDER BY generate_series(1,2)");
+    query.projections[0].alias = None;
+    query.projections[2].alias = None;
+    let schema = RowSchema::default();
+    let ordinary = |query: &QueryBlockPlan| {
+        let mut prepared = None;
+        let allocations = allocation_counter::measure(|| {
+            prepared =
+                prepare_group_set_projection(&Catalog, &Catalog, query, &schema, &[]).unwrap();
+        });
+        let result = prepared.unwrap();
+        assert_eq!(result.projections.len(), 1);
+        assert_eq!(
+            result.statement.projections[0].alias.as_deref(),
+            Some("generate_series")
+        );
+        assert_eq!(
+            result.statement.projections[1].alias,
+            query.projections[1].alias
+        );
+        assert_eq!(
+            result.statement.projections[2].alias.as_deref(),
+            Some("?column?")
+        );
+        allocations.bytes_total
+    };
+    query.projections[1].alias = Some("x".repeat(4));
+    let small = ordinary(&query);
+    query.projections[1].alias = Some("x".repeat(4 << 20));
+    assert_eq!(ordinary(&query) - small, (4 << 20) - 4);
+
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let budget = MemoryBudget::new(64 << 10);
+    let control = ProductionControl::new(&budget, &original, &invoking);
+    let allocations = allocation_counter::measure(|| {
+        let result = prepare_group_set_projection_with_control(
+            &Catalog,
+            &Catalog,
+            &query,
+            &schema,
+            &[],
+            &control,
+        );
+        assert_eq!(result.err().unwrap().sqlstate(), Some("53200"));
+    });
+    assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+    assert_eq!(budget.used(), 0);
+    invoking.cancel();
+    let result = prepare_group_set_projection_with_control(
+        &Catalog,
+        &Catalog,
+        &query,
+        &schema,
+        &[],
+        &control,
+    );
+    assert_eq!(result.err().unwrap().sqlstate(), Some("57014"));
+
+    let budget = MemoryBudget::new(32 << 20);
+    let control = ProductionControl::new(&budget, &original, &original);
+    let output = prepare_group_set_projection_with_control(
+        &Catalog,
+        &Catalog,
+        &query,
+        &schema,
+        &[],
+        &control,
+    )
+    .unwrap()
+    .unwrap();
+    let (column, input) = {
+        let mut projections = output.projections();
+        assert_eq!(projections.len(), 1);
+        projections.next().unwrap()
+    };
+    let first = query
+        .group_by
+        .iter()
+        .chain(query.grouping_sets.iter().flatten())
+        .next()
+        .unwrap();
+    assert!(std::ptr::eq(input, first));
+    assert!(
+        matches!(output.statement.projections[0].expr, ScalarExpr::InternalColumn(key) if key == column)
+    );
+    assert!(output
+        .statement
+        .grouping_sets
+        .iter()
+        .flatten()
+        .all(|expr| matches!(expr, ScalarExpr::InternalColumn(key) if *key == column)));
+    assert!(
+        matches!(output.statement.order_by[0].expr, ScalarExpr::InternalColumn(key) if key == column)
+    );
+    drop(output);
+    assert_eq!(budget.used(), 0);
+}

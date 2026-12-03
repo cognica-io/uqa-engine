@@ -13,6 +13,33 @@ use crate::semantics::with_projection_label;
 use crate::{SQLError, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
 
+pub(super) fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
+    (0..block.group_by.len())
+        .map(QueryScalarSlot::GroupBy)
+        .chain(
+            block
+                .grouping_sets
+                .iter()
+                .enumerate()
+                .flat_map(|(set, items)| {
+                    (0..items.len())
+                        .map(move |expression| QueryScalarSlot::GroupingSet { set, expression })
+                }),
+        )
+}
+
+pub(super) fn target_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
+    (0..block.projections.len())
+        .map(QueryScalarSlot::Projection)
+        .chain(block.having.as_ref().map(|_| QueryScalarSlot::Having))
+}
+
+pub(super) fn output_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
+    target_slots(block)
+        .chain((0..block.order_by.len()).map(QueryScalarSlot::OrderBy))
+        .chain((0..block.distinct_on.len()).map(QueryScalarSlot::DistinctOn))
+}
+
 pub(super) struct Preparation<'a, 'c> {
     input: &'a QueryBlockPlan,
     output: Option<MutableQueryPlan>,
@@ -69,6 +96,29 @@ impl<'a, 'c> Preparation<'a, 'c> {
             unreachable!("grouping preparation owns a query block")
         };
         Ok(Some(self.control.finish(block, memory)?))
+    }
+
+    /// Grouped set outputs keep their original names explicitly, including projections whose scalar is unchanged. Replacement visits the parent first so a matched set expression consumes its whole subtree.
+    pub(super) fn rewrite_set_input(
+        &mut self,
+        slot: QueryScalarSlot,
+        replace: &mut impl FnMut(&ScalarExpr) -> Result<Option<OwnedScalarExpr>, SQLError>,
+    ) -> Result<(), SQLError> {
+        let control = self.control;
+        let mut query = self.take_query()?;
+        if let QueryScalarSlot::Projection(index) = slot {
+            let original = &self.input.projections[index];
+            if original.alias.is_none() {
+                let label = with_projection_label(original, &control, |label| {
+                    Ok(control.copy_text(label)?)
+                })?;
+                query = query.replace_projection_alias(index, Some(label), &control)?;
+            }
+        }
+        self.output = Some(query.map_scalar(slot, &control, |scalar| {
+            scalar.replace_nodes(&control, replace)
+        })?);
+        Ok(())
     }
 
     pub(super) fn replace(

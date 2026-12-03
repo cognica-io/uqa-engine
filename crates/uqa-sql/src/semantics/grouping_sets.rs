@@ -19,6 +19,7 @@ mod normalization;
 mod preparation;
 mod production;
 mod serialization;
+pub(super) mod set_projection;
 pub(crate) use production::{
     analyze_distinct_grouping_from, analyze_distinct_grouping_with_control,
 };

@@ -13,7 +13,7 @@ use super::ordering::{
     attach_final_projection_order, validate_distinct_ordering_with_control,
     FinalProjectionExecution,
 };
-use super::{build_set_projection, RelationalContext, RelationalResjunk};
+use super::{RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
 use crate::query::projection::{physical_work_mem_bytes, projection_set_batch_size};
 use crate::query::row_at_a_time::RowAtATime;
@@ -23,7 +23,7 @@ use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
 use uqa_sql::semantics::sets::rewrite::{
-    prepare_aggregate_operator_projection, prepare_group_set_projection,
+    prepare_aggregate_operator_projection, prepare_group_set_projection_with_control,
 };
 use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets_with_control, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
@@ -159,33 +159,50 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         } else {
             None
         };
-        let mut group_statement = None;
-        if matches!(statement.compute, ComputePlan::Aggregate) {
-            if let Some(plan) = prepare_group_set_projection(
+        let grouped_set = if matches!(statement.compute, ComputePlan::Aggregate) {
+            prepare_group_set_projection_with_control(
                 context.catalog,
                 type_resolver.as_ref(),
                 statement,
                 operator.row_schema(),
                 params,
-            )? {
-                operator.attach(|operator| {
-                    build_set_projection(
-                        operator,
-                        context,
-                        params,
-                        ctes,
-                        Arc::clone(&evaluator),
-                        crate::query::set_projection::SetProjectionOutput {
-                            projections: plan.projections,
-                            pass_through: true,
-                            batch_size: crate::DEFAULT_BATCH_SIZE,
-                        },
-                    )
-                })?;
-                group_statement = Some(plan.statement);
-            }
-        }
-        let statement = group_statement.as_ref().unwrap_or(statement);
+                &control,
+            )?
+        } else {
+            None
+        };
+        let grouped_statement = if let Some(plan) = grouped_set {
+            let work_mem = physical_work_mem_bytes(context.runtime)?;
+            operator.attach(|input| {
+                crate::query::set_projection::build_owned_set_projection(
+                    input,
+                    context.catalog,
+                    Arc::clone(&type_resolver),
+                    params,
+                    Arc::clone(&evaluator),
+                    (work_mem, &control),
+                    crate::query::set_projection::SetProjectionOutput {
+                        projections: plan.projections().map(|(column, expression)| {
+                            let target = control.finish(
+                                crate::ProjectionTarget::Internal(column),
+                                control.empty_reservation(),
+                            )?;
+                            crate::query::projection::owned_physical_projection(
+                                target, expression, &control,
+                            )
+                        }),
+                        pass_through: true,
+                        batch_size: crate::DEFAULT_BATCH_SIZE,
+                    },
+                )
+            })?;
+            Some(plan.statement)
+        } else {
+            None
+        };
+        let statement = grouped_statement
+            .as_ref()
+            .map_or(statement, |block| block.as_ref());
 
         match statement.compute {
             ComputePlan::Project => {

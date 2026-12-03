@@ -78714,6 +78714,19 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
+      "test": "grouped_set_inputs_borrow_each_expression_and_admit_the_rewritten_block",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped set-returning projection inputs",
+      "workload": "Prepare repeated grouped generate_series inputs with an explicit output alias of four bytes and four MiB under sufficient and exhausted statement memory.",
+      "invariant": "Each distinct input is borrowed once, replacement columns preserve their original output names and order, and the owned result copies its explicit name once. Memory failure and cancellation release all scratch.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
       "test": "grouped_column_slots_preserve_aliases_correlations_and_expression_identity",
       "cases": 1,
       "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
@@ -79526,6 +79539,22 @@
       "capability": "Locking projection memory",
       "workload": "Construct ordered and unordered locking projections with a four MiB label under a 64 KiB allowance on each backend.",
       "invariant": "Return SQLSTATE 53200 before copying the label, allocate less than 256 KiB, release the allowance and execute the original query.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "set_expansion_admits_large_arguments_before_copy_and_retires_them_with_the_operator",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/tests/queries/planning_memory/ordering.rs",
+      "capability": "Native set-returning expression ownership",
+      "workload": "Build plain, ordered and grouped unnest projections with a four MiB argument on all four storage providers under a 64 KiB remaining allowance and a sufficient allowance.",
+      "invariant": "Each rejected physical plan returns SQLSTATE 53200 before allocating 256 KiB. A successful operator owns its argument until drop and releases the entire construction allowance.",
       "case_names": [
         "case_1_memory",
         "case_2_sqlite_native",
