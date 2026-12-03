@@ -24,6 +24,8 @@ pub struct CapturedTableSecurity {
     pub privileges: CapturedTablePrivileges,
     pub relation_revision: Option<[u8; 16]>,
     pub column_revisions: Vec<(String, [u8; 16])>,
+    pub relation_location: Option<uqa_core::TupleLocation>,
+    pub column_locations: Vec<(String, uqa_core::TupleLocation)>,
 }
 
 impl BoundTableSecurity {
@@ -33,14 +35,22 @@ impl BoundTableSecurity {
     ) -> Result<Produced<CapturedTableSecurity>, SQLError> {
         let output = SyntaxProduction::new(*control);
         let privileges = output.take(self.capture_privileges(control)?);
-        let mut revisions = output.vector(self.acl_revisions.columns.len())?;
-        for (column, revision) in &self.acl_revisions.columns {
-            revisions.push((output.text(column)?, *revision))?;
+        fn copy_columns<T: Copy>(
+            columns: &uqa_core::memory::OwnedMap<String, T>,
+            output: &SyntaxProduction<'_>,
+        ) -> Result<Vec<(String, T)>, SQLError> {
+            let mut result = output.vector(columns.len())?;
+            for (column, value) in columns {
+                result.push((output.text(column)?, *value))?;
+            }
+            result.finish()
         }
         let captured = CapturedTableSecurity {
             privileges,
             relation_revision: self.acl_revisions.relation,
-            column_revisions: revisions.finish()?,
+            column_revisions: copy_columns(&self.acl_revisions.columns, &output)?,
+            relation_location: self.tuple_locations.relation,
+            column_locations: copy_columns(&self.tuple_locations.columns, &output)?,
         };
         output.finish(captured)
     }

@@ -56,14 +56,32 @@ pub struct RelationAclTuple {
     pub revision: [u8; 16],
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<uqa_core::TupleLocation>,
 }
 
 impl RelationAclTuple {
     pub fn new(acl: Option<Vec<BoundAclEntry<TablePrivileges>>>) -> StorageBackendResult<Self> {
+        Self::allocate(acl, None)
+    }
+
+    /// Replace a relation or attribute version at its newly allocated heap address.
+    pub fn new_at(
+        acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+        location: uqa_core::TupleLocation,
+    ) -> StorageBackendResult<Self> {
+        Self::allocate(acl, Some(location))
+    }
+
+    fn allocate(
+        acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+        location: Option<uqa_core::TupleLocation>,
+    ) -> StorageBackendResult<Self> {
         Ok(Self {
-            format: 1,
+            format: if location.is_some() { 2 } else { 1 },
             revision: new_nonzero_catalog_identity("relation", "ACL tuple")?,
             acl,
+            location,
         })
     }
 
@@ -74,7 +92,9 @@ impl RelationAclTuple {
     }
 
     fn validate(&self) -> StorageBackendResult<()> {
-        if self.format != 1 || self.revision == [0; 16] {
+        if !matches!((self.format, self.location), (1, None) | (2, Some(_)))
+            || self.revision == [0; 16]
+        {
             return Err(StorageBackendError::Other(
                 "invalid relation ACL tuple identity or format".into(),
             ));
@@ -107,6 +127,14 @@ impl RelationAclTuple {
             } else {
                 security.column_acls.insert(column.to_owned(), acl.clone());
             }
+            if let Some(location) = self.location {
+                security
+                    .tuple_locations
+                    .columns
+                    .insert(column.to_owned(), location);
+            } else {
+                security.tuple_locations.columns.remove(column);
+            }
             security
                 .acl_revisions
                 .columns
@@ -114,6 +142,7 @@ impl RelationAclTuple {
         } else {
             security.acl.clone_from(&self.acl);
             security.acl_revisions.relation = Some(self.revision);
+            security.tuple_locations.relation = self.location;
         }
         Ok(())
     }

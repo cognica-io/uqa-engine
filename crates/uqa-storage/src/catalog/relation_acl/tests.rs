@@ -64,3 +64,39 @@ fn corrupt_tuple_versions_and_null_attribute_acls_are_rejected() {
     assert!(tuple.apply(Some("a"), &mut security).is_err());
     tuple.apply(None, &mut security).unwrap();
 }
+
+#[test]
+fn replacing_one_catalog_acl_changes_only_its_stored_row_address() {
+    let address = |offset| uqa_core::TupleLocation::new(3, offset).unwrap();
+    let mut security = BoundRelationSecurity::owner(RoleIdentity::BOOTSTRAP);
+    security.tuple_locations.relation = Some(address(1));
+    security
+        .tuple_locations
+        .columns
+        .insert("a".into(), address(2));
+    security
+        .tuple_locations
+        .columns
+        .insert("b".into(), address(3));
+    for (column, replacement) in [(Some("a"), address(4)), (None, address(5))] {
+        let entry = RelationAclTuple::new_at(Some(Vec::new()), replacement).unwrap();
+        let bytes = serde_json::to_vec(&entry).unwrap();
+        let read = crate::read_control::StorageReadControl::with_limit(65536);
+        let controlled = RelationAclTuple::decode_with_control(&bytes, &read).unwrap();
+        assert_eq!(RelationAclTuple::decode(&bytes).unwrap(), *controlled);
+        controlled.apply(column, &mut security).unwrap();
+        assert_eq!(security.tuple_locations.get(column), Some(replacement));
+        assert_eq!(security.tuple_locations.get(Some("b")), Some(address(3)));
+        drop(controlled);
+        assert_eq!(read.memory().used(), 0);
+    }
+    assert_eq!(security.tuple_locations.relation, Some(address(5)));
+    assert_eq!(security.tuple_locations.get(Some("a")), Some(address(4)));
+    let saved = super::super::relation_security::RelationSecurityRow::from(security.clone());
+    let restored: super::super::relation_security::RelationSecurityRow =
+        serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+    let super::super::relation_security::RelationSecurityRow::Bound(restored) = restored else {
+        panic!("expected bound relation authority")
+    };
+    assert_eq!(restored.tuple_locations, security.tuple_locations);
+}

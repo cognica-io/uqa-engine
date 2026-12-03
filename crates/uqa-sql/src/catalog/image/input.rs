@@ -139,6 +139,9 @@ impl<'a> Input<'a> {
     fn flag(&mut self) -> Result<bool, SQLError> {
         self.fields(async |mut input| input.flag().await)
     }
+    fn tuple_location(&mut self) -> Result<uqa_core::TupleLocation, SQLError> {
+        self.fields(async |mut input| input.tuple_location().await)
+    }
     fn oid(&mut self) -> Result<i64, SQLError> {
         self.fields(async |mut input| input.oid().await)
     }

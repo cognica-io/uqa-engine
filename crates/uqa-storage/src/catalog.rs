@@ -55,7 +55,7 @@ pub use graph_access::{
 };
 pub use identity::new_nonzero_catalog_identity;
 pub use record_revisions::{CatalogRecordRef, CatalogRecordRevision};
-pub use relation::RelationIdentity;
+pub use relation::{RelationCatalogPositions, RelationIdentity};
 pub use relation_security::{BoundRelationSecurity, LegacyRelationSecurity, RelationSecurityRow};
 pub use sequence_security::{BoundSequenceSecurity, LegacySequenceSecurity, SequenceSecurityRow};
 pub use sequence_values::{

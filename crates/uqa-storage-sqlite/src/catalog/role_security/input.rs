@@ -9,10 +9,7 @@
 mod sequence;
 pub(in crate::catalog) use sequence::read as sequence;
 
-use super::{
-    decode_identity, optional_text, BoundRelationSecurity, LegacyRelationSecurity, Result,
-    SQLiteError,
-};
+use super::{optional_text, BoundRelationSecurity, LegacyRelationSecurity, Result, SQLiteError};
 use rusqlite::types::ValueRef;
 use serde::de::Error as _;
 use uqa_core::{
@@ -159,7 +156,10 @@ pub(in crate::catalog) fn relation(
             ))
         }
         ValueRef::Blob(bytes) => {
-            let owner = decode_identity(bytes)?;
+            let (owner, locations) = super::relation_owner_fields(bytes)?;
+            let locations = locations
+                .map(|bytes| tuple_locations(bytes, control))
+                .transpose()?;
             let acl = acl
                 .map(|text| {
                     nonnull(
@@ -182,6 +182,9 @@ pub(in crate::catalog) fn relation(
                     acl: take(acl, &mut memory),
                     column_acls: take(columns, &mut memory),
                     acl_revisions: RelationAclRevisions::default(),
+                    tuple_locations: locations
+                        .map(|value| take(value, &mut memory))
+                        .unwrap_or_default(),
                 }),
                 memory,
             ))
@@ -190,6 +193,14 @@ pub(in crate::catalog) fn relation(
             "relation owner has an invalid storage class".into(),
         )),
     }
+}
+
+pub(super) fn tuple_locations(
+    bytes: &[u8],
+    control: &StorageReadControl,
+) -> Result<Budgeted<uqa_core::catalog_acl::RelationTupleLocations>> {
+    input::projected::tuple_locations(bytes, control.memory(), control.cancellation())
+        .map_err(json_error)
 }
 
 fn nonnull<T>(value: Budgeted<Option<T>>) -> Result<Budgeted<Option<T>>> {

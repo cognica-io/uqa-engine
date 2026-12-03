@@ -20,9 +20,9 @@ use crate::{
 };
 use std::{cmp::Ordering, io::Read};
 use uqa_core::{
-    catalog_acl::RelationAclRevisions,
+    catalog_acl::{RelationAclRevisions, RelationTupleKind, RelationTupleLocations},
     memory::{Budgeted, MemoryBudget, MemoryError, MemoryReservation, OwnedMap},
-    CancellationToken,
+    CancellationToken, RelationIdentity, TupleLocation,
 };
 
 struct ViewImage {
@@ -103,7 +103,21 @@ macro_rules! view_fields {
                 let column_acls = view_map!($read, self, memory, |input, memory| {
                     Ok(payload($read!(input.acl_entries())?, memory))
                 })?;
-                let relation = $read!(self.optional_incarnation())?;
+                let mut tuple_locations = RelationTupleLocations::default();
+                let relation = match $read!(self.binary.array::<1>())?[0] {
+                    0 => None,
+                    1 => Some($read!(self.object_id())?),
+                    super::super::VIEW_SECURITY_LOCATIONS => {
+                        if $read!(self.flag())? {
+                            tuple_locations.relation = Some($read!(self.tuple_location())?);
+                        }
+                        tuple_locations.columns = view_map!($read, self, memory, |input, _| {
+                            $read!(input.tuple_location())
+                        })?;
+                        $read!(self.optional_incarnation())?
+                    }
+                    _ => return Err(invalid("view security version")),
+                };
                 let columns = view_map!($read, self, memory, |input, _| {
                     $read!(input.object_id())
                 })?;
@@ -112,6 +126,7 @@ macro_rules! view_fields {
                     acl,
                     column_acls,
                     acl_revisions: RelationAclRevisions { relation, columns },
+                    tuple_locations,
                 })
             }
 
@@ -226,11 +241,11 @@ macro_rules! view_fields {
                 })
             }
 
-            $($async)? fn view_entry(
+            $($async)? fn view_item(
                 &mut self,
-                result: &mut ViewDefinitions,
+                result: &ViewDefinitions,
                 identities: &mut Identities,
-            ) -> Result<(), SQLError> {
+            ) -> Result<(Budgeted<RelationIdentity>, ViewImage), SQLError> {
                 let key = $read!(self.durable_type_identity())?;
                 if let Some(previous) = result.last_durable_key() {
                     let order = $read!(self.compare_text(&previous.schema, &key.schema))?;
@@ -243,7 +258,7 @@ macro_rules! view_fields {
                     }
                 }
                 let value = $read!(self.view_image(identities))?;
-                result.insert_owned_image(key, value)
+                Ok((key, value))
             }
         }
     };
@@ -262,7 +277,8 @@ pub(in super::super) fn views(
     let mut identities = Identities::new(memory);
     for _ in 0..count {
         cancellation.check()?;
-        input.view_entry(&mut result, &mut identities)?;
+        let (key, value) = input.view_item(&result, &mut identities)?;
+        result.insert_owned_image(key, value)?;
     }
     input.binary.end()?;
     Ok(result)
@@ -282,18 +298,78 @@ impl ViewDefinitions {
     }
 }
 
+type PlaceTuple = dyn Fn(RelationTupleKind, Option<TupleLocation>) -> Result<TupleLocation, SQLError>
+    + Send
+    + Sync;
+
+pub(super) struct ViewInputs {
+    identities: Identities,
+    place: Option<Budgeted<Box<PlaceTuple>>>,
+}
+
+impl ViewDefinitions {
+    /// Restore predecessor positions while each decoded declaration still owns its query and attributes.
+    pub fn image_input_with_tuple_locations<F>(
+        memory: &MemoryBudget,
+        mutations: &MemoryBudget,
+        cancellation: &CancellationToken,
+        place: F,
+    ) -> Result<super::CatalogImageInput<Self>, SQLError>
+    where
+        F: Fn(RelationTupleKind, Option<TupleLocation>) -> Result<TupleLocation, SQLError>
+            + Send
+            + Sync
+            + 'static,
+    {
+        cancellation.check()?;
+        let reservation = memory.reserve(size_of::<F>())?;
+        let place: Box<PlaceTuple> = Box::new(place);
+        super::continuation::registry_with::<Self>(
+            memory,
+            mutations,
+            cancellation,
+            move |scratch| {
+                scratch.place = Some(Budgeted::new(place, reservation));
+            },
+        )
+    }
+}
+
 impl super::continuation::CatalogEntries for ViewDefinitions {
-    type Scratch = Identities;
+    type Scratch = ViewInputs;
     const MAGIC: [u8; 8] = *b"UQAVIW01";
     fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
-        (Self::with_budget(memory), Identities::new(memory))
+        (
+            Self::with_budget(memory),
+            ViewInputs {
+                identities: Identities::new(memory),
+                place: None,
+            },
+        )
     }
     async fn read_entry(
         input: &mut Fields<'_>,
         result: &mut Self,
-        identities: &mut Identities,
+        scratch: &mut ViewInputs,
     ) -> Result<(), SQLError> {
-        await_field!(input.view_entry(result, identities))
+        let (key, mut value) = await_field!(input.view_item(result, &mut scratch.identities))?;
+        if let Some(place) = &scratch.place {
+            let StoredView {
+                definition,
+                security,
+            } = &mut value.value;
+            let names = definition
+                .output_columns
+                .iter()
+                .flatten()
+                .map(|name| std::borrow::Cow::Borrowed(name.as_str()));
+            await_field!(security.tuple_locations.restore_from(
+                names,
+                &***place,
+                &mut input.binary
+            ))?;
+        }
+        result.insert_owned_image(key, value)
     }
     fn finish(self, mutations: &MemoryBudget) -> Self {
         self.into_mutation_budget(mutations)

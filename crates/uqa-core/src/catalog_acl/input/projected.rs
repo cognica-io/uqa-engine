@@ -53,6 +53,44 @@ pub fn legacy_entries(
     })
 }
 
+/// Decode baseline relation and attribute addresses with the same ordered field semantics as stored authority.
+pub fn tuple_locations(
+    bytes: &[u8],
+    memory: &MemoryBudget,
+    cancellation: &CancellationToken,
+) -> Result<Budgeted<crate::catalog_acl::RelationTupleLocations>> {
+    decode(bytes, memory, cancellation, |input, first| {
+        let mut locations = crate::catalog_acl::RelationTupleLocations::default();
+        let mut lease = memory.empty_reservation();
+        input.fields_with_unknown(
+            first,
+            ["relation", "columns"],
+            [false, true],
+            true,
+            |input, index, token| {
+                if index == 0 {
+                    if token != JsonToken::Null {
+                        locations.relation = Some(input.tuple_location(token)?);
+                    }
+                } else {
+                    let bytes = input.projected_value(token)?;
+                    let values = columns(bytes, memory, cancellation, |input, first| {
+                        Ok(Budgeted::new(
+                            input.tuple_location(first)?,
+                            memory.empty_reservation(),
+                        ))
+                    })?;
+                    let (columns, column_lease) = values.into_parts();
+                    locations.columns = columns;
+                    lease.absorb(column_lease);
+                }
+                Ok(())
+            },
+        )?;
+        Ok(Budgeted::new(locations, lease))
+    })
+}
+
 /// Decode the final bound path at each column name; overwritten paths are syntax-validated without typed construction.
 pub fn column_entries(
     bytes: &[u8],
@@ -84,8 +122,8 @@ fn columns<'a, 'c, T>(
     bytes: &'a [u8],
     memory: &'c MemoryBudget,
     cancellation: &'c CancellationToken,
-    mut path: impl for<'r> FnMut(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<Budgeted<Vec<T>>>,
-) -> Result<Budgeted<OwnedMap<String, Vec<T>>>> {
+    mut path: impl for<'r> FnMut(&mut Input<'a, 'c, 'r>, JsonToken<'a>) -> Result<Budgeted<T>>,
+) -> Result<Budgeted<OwnedMap<String, T>>> {
     let projection = JsonObjectProjection::read(bytes, memory, cancellation)?;
     let mut lease = memory.empty_reservation();
     let mut columns = OwnedMap::new();
@@ -94,7 +132,7 @@ fn columns<'a, 'c, T>(
         let mut owned_name = BudgetedString::new(memory);
         owned_name.push_str(name)?;
         let entries = decode(bytes, memory, cancellation, &mut path)?;
-        lease.grow(OwnedMap::<String, Vec<T>>::entry_bytes())?;
+        lease.grow(OwnedMap::<String, T>::entry_bytes())?;
         let (name, name_lease) = owned_name.into_parts();
         let (entries, entries_lease) = entries.into_parts();
         lease.absorb(name_lease);
@@ -123,6 +161,12 @@ pub(super) fn decode<'a, 'c, T>(
 }
 
 impl<'a, 'c> Input<'a, 'c, '_> {
+    fn projected_value(&mut self, first: JsonToken<'a>) -> Result<&'a [u8]> {
+        let start = self.range.start;
+        self.skip(first)?;
+        Ok(&self.projection.expect("projected object")[start..self.range.end])
+    }
+
     pub(super) fn projected_fields<const N: usize>(
         &mut self,
         first: JsonToken<'a>,
@@ -131,9 +175,7 @@ impl<'a, 'c> Input<'a, 'c, '_> {
         deny_unknown: bool,
         mut field: impl for<'s, 'r> FnMut(&mut Input<'s, 'c, 'r>, usize, JsonToken<'s>) -> Result<()>,
     ) -> Result<()> {
-        let start = self.range.start;
-        self.skip(first)?;
-        let bytes = &self.projection.expect("projected object")[start..self.range.end];
+        let bytes = self.projected_value(first)?;
         let projection = JsonObjectProjection::read(bytes, self.memory, self.cancellation)?;
         let mut seen = [false; N];
         for (name, bytes) in projection.iter() {

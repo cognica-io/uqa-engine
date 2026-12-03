@@ -36,6 +36,7 @@ fn bound(
     fields: &OwnedMap<String, &[u8]>,
     control: &StorageReadControl,
 ) -> StorageBackendResult<Budgeted<RelationSecurityRow>> {
+    let mut locations = None;
     let mut owner = None;
     let mut acl = None;
     let mut columns = None;
@@ -52,6 +53,12 @@ fn bound(
             "acl" => {
                 acl = Some(
                     projected::entries(bytes, control.memory(), control.cancellation())
+                        .map_err(json_error)?,
+                );
+            }
+            "tuple_locations" => {
+                locations = Some(
+                    projected::tuple_locations(bytes, control.memory(), control.cancellation())
                         .map_err(json_error)?,
                 );
             }
@@ -73,6 +80,9 @@ fn bound(
         acl: take(acl, &mut memory),
         column_acls: take(columns, &mut memory),
         acl_revisions: RelationAclRevisions::default(),
+        tuple_locations: locations
+            .map(|value| take(value, &mut memory))
+            .unwrap_or_default(),
     };
     Ok(Budgeted::new(RelationSecurityRow::Bound(security), memory))
 }

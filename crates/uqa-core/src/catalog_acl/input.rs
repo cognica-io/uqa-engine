@@ -67,6 +67,17 @@ pub fn entries_from_token<'a, 'c>(
     Ok(value)
 }
 
+/// Read one address inside an independently versioned catalog row.
+pub fn tuple_location_from_token<'a, 'c>(
+    first: JsonToken<'a>,
+    reader: &mut JsonReader<'a, 'c>,
+    memory: &'c MemoryBudget,
+    cancellation: &'c CancellationToken,
+) -> Result<crate::TupleLocation> {
+    cancellation.check()?;
+    Input::new(reader, memory, cancellation).tuple_location(first)
+}
+
 /// Decode a column ACL map with the existing last-value collision rule. Original names and path buffers enter the final map once; replacement releases the superseded buffer's reservation.
 pub fn column_entries(
     bytes: &[u8],
@@ -149,6 +160,21 @@ impl<'a, 'c, 'r> Input<'a, 'c, 'r> {
             projection: None,
             range: 0..0,
         }
+    }
+
+    fn tuple_location(&mut self, token: JsonToken<'a>) -> Result<crate::TupleLocation> {
+        if token != JsonToken::StartArray {
+            return Err(invalid("invalid catalog tuple location"));
+        }
+        let block = self.next()?;
+        let block = self.number(block)?;
+        let offset = self.next()?;
+        let offset = self.number(offset)?;
+        let location = crate::TupleLocation::try_from((block, offset)).map_err(invalid)?;
+        if self.next()? != JsonToken::EndArray {
+            return Err(invalid("invalid catalog tuple location"));
+        }
+        Ok(location)
     }
 
     fn optional_acl(&mut self, token: JsonToken<'a>) -> Result<Budgeted<Option<Vec<Entry>>>> {

@@ -9,23 +9,82 @@
 use super::{TableAclEntry, TablePrivileges};
 use crate::catalog_role::{BoundAclEntry, RoleIdentity};
 use crate::memory::OwnedMap;
+use crate::TupleLocation;
 use serde::{Deserialize, Serialize};
 
-/// Replacement identities of independently writable relation and attribute ACL tuples.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// One relation row and its independently writable attribute rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RelationAclRevisions {
-    pub relation: Option<[u8; 16]>,
-    pub columns: OwnedMap<String, [u8; 16]>,
+pub struct RelationTupleValues<T> {
+    pub relation: Option<T>,
+    pub columns: OwnedMap<String, T>,
 }
 
-impl RelationAclRevisions {
+impl<T> Default for RelationTupleValues<T> {
+    fn default() -> Self {
+        Self {
+            relation: None,
+            columns: OwnedMap::new(),
+        }
+    }
+}
+
+impl<T: Copy> RelationTupleValues<T> {
     pub fn is_empty(&self) -> bool {
         self.relation.is_none() && self.columns.is_empty()
     }
 
-    pub fn get(&self, column: Option<&str>) -> Option<[u8; 16]> {
+    pub fn get(&self, column: Option<&str>) -> Option<T> {
         column.map_or(self.relation, |column| self.columns.get(column).copied())
+    }
+}
+
+/// The heap containing a relation declaration or one of its attribute rows.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RelationTupleKind {
+    Relation,
+    Attribute,
+}
+
+/// Replacement identities used to detect a concurrent ACL change.
+pub type RelationAclRevisions = RelationTupleValues<[u8; 16]>;
+
+/// Addresses of the visible row versions in the relation and attribute catalogs.
+pub type RelationTupleLocations = RelationTupleValues<TupleLocation>;
+
+impl RelationTupleLocations {
+    /// Populate a decoded authority before publication. Existing addresses and predecessor placements pass through the same heap-specific validation.
+    pub async fn restore_from<'a, E>(
+        &mut self,
+        attributes: impl Iterator<Item = std::borrow::Cow<'a, str>> + Send,
+        place: impl Fn(RelationTupleKind, Option<TupleLocation>) -> Result<TupleLocation, E>
+            + Send
+            + Sync,
+        input: &mut crate::image_io::AsyncImageInput<'_>,
+    ) -> Result<bool, E>
+    where
+        E: From<crate::image_io::ImageIoError> + From<crate::memory::MemoryError>,
+    {
+        input.checkpoint().await?;
+        let mut changed = self.relation.is_none();
+        self.relation = Some(place(RelationTupleKind::Relation, self.relation)?);
+        let mut count = 0;
+        for name in attributes {
+            input.checkpoint().await?;
+            if let Some(address) = self.columns.get(name.as_ref()) {
+                place(RelationTupleKind::Attribute, Some(*address))?;
+            } else {
+                let key = input.copy_text(&name).await?;
+                self.columns
+                    .insert_admitted_key_with(key, |_| place(RelationTupleKind::Attribute, None))?;
+                changed = true;
+            }
+            count += 1;
+        }
+        if self.columns.len() != count {
+            return Err(crate::image_io::ImageIoError::Invalid.into());
+        }
+        Ok(changed)
     }
 }
 
@@ -37,6 +96,9 @@ pub struct BoundRelationSecurity {
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
     pub column_acls: OwnedMap<String, Vec<BoundAclEntry<TablePrivileges>>>,
+    /// Definition writes retain the positions of ACL replacements they compact.
+    #[serde(default, skip_serializing_if = "RelationTupleLocations::is_empty")]
+    pub tuple_locations: RelationTupleLocations,
     /// Loaded from independent ACL records, never embedded in a relation definition.
     #[serde(skip)]
     pub acl_revisions: RelationAclRevisions,
@@ -49,6 +111,7 @@ impl BoundRelationSecurity {
             acl: None,
             column_acls: OwnedMap::new(),
             acl_revisions: RelationAclRevisions::default(),
+            tuple_locations: RelationTupleLocations::default(),
         }
     }
 }

@@ -7,6 +7,7 @@
 use super::*;
 use crate::{
     backup::*,
+    catalog::RelationCatalogPositions,
     mvcc::{CommitSequence, DatabaseId},
 };
 use std::io::Cursor;
@@ -54,6 +55,7 @@ fn catalogs() -> Vec<Unit> {
         source: DatabaseId::from_bytes([2; 16]),
         catalog_oid_position: Some(65_536),
         namespace_tuple_end: None,
+        relation_tuple_ends: RelationCatalogPositions::default(),
     });
     let mut units = vec![Unit {
         family: 1,
@@ -317,6 +319,7 @@ fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
         source: DatabaseId::from_bytes([99; 16]),
         catalog_oid_position: Some(65_536),
         namespace_tuple_end: None,
+        relation_tuple_ends: RelationCatalogPositions::default(),
     });
     variants.push(source);
     let mut header = valid.clone();

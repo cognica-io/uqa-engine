@@ -81,6 +81,15 @@ impl<'a> Fields<'a> {
         self.count(value.len());
         self.push(Field::Bytes(value));
     }
+    pub fn table_locations(&mut self, relation: Option<uqa_core::TupleLocation>, columns: usize) {
+        if relation.is_some() || columns != 0 {
+            self.flag(relation.is_some());
+            if let Some(location) = relation {
+                self.scalar(location.to_le_bytes());
+            }
+            self.count(columns);
+        }
+    }
     pub fn optional_text(&mut self, value: Option<&'a str>) {
         self.flag(value.is_some());
         if let Some(value) = value {

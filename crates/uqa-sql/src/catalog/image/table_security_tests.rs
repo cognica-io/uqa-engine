@@ -153,6 +153,8 @@ fn fixture() -> CapturedTableSecurity {
         ),
         relation_revision: Some([2; 16]),
         column_revisions: vec![("x".into(), [3; 16])],
+        relation_location: None,
+        column_locations: Vec::new(),
     }
 }
 

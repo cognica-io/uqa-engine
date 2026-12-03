@@ -80,6 +80,17 @@ const FOREIGN_SERVERS: [u8; 8] = *b"UQAFSR01";
 const GRAPH_OIDS: [u8; 8] = *b"UQAGOI01";
 const SEQUENCE_AUTHORITIES: [u8; 8] = *b"UQASQA01";
 const TABLE_SECURITY: [u8; 8] = *b"UQATSA01";
+const TABLE_SECURITY_LOCATIONS: [u8; 8] = *b"UQATSA02";
+// View security starts its revision fields with an optional-value tag. The extended form carries physical positions before those same revision fields.
+const VIEW_SECURITY_LOCATIONS: u8 = 2;
+
+fn table_security_version(positioned: bool) -> [u8; 8] {
+    if positioned {
+        TABLE_SECURITY_LOCATIONS
+    } else {
+        TABLE_SECURITY
+    }
+}
 
 impl crate::catalog::security::BoundTableSecurity {
     /// Borrow native table authority directly, preserving ACL paths and tuple revisions without a copied projection.
@@ -89,7 +100,7 @@ impl crate::catalog::security::BoundTableSecurity {
     ) -> Result<CatalogImageReader<'a>, SQLError> {
         CatalogImageReader::new(
             Entries::NativeTableSecurity(Some(self)),
-            TABLE_SECURITY,
+            table_security_version(!self.tuple_locations.is_empty()),
             1,
             cancellation,
         )
@@ -120,7 +131,9 @@ impl crate::catalog::security::table_binding::CapturedTableSecurity {
     ) -> Result<CatalogImageReader<'a>, SQLError> {
         CatalogImageReader::new(
             Entries::TableSecurity(Some(self)),
-            TABLE_SECURITY,
+            table_security_version(
+                self.relation_location.is_some() || !self.column_locations.is_empty(),
+            ),
             1,
             cancellation,
         )

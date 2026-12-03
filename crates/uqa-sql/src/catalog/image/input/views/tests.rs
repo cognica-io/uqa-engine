@@ -40,6 +40,11 @@ fn view(index: u32) -> StoredView {
     security.acl = Some(vec![acl.clone()]);
     security.column_acls.insert("value".into(), vec![acl]);
     security.acl_revisions.relation = Some([7; 16]);
+    security.tuple_locations.relation = uqa_core::TupleLocation::new(3, 2);
+    security
+        .tuple_locations
+        .columns
+        .insert("value".into(), uqa_core::TupleLocation::new(7, 1).unwrap());
     security
         .acl_revisions
         .columns

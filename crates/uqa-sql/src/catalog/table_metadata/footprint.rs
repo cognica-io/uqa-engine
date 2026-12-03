@@ -150,6 +150,7 @@ impl Payload for crate::catalog::security::BoundTableSecurity {
             acl,
             column_acls,
             acl_revisions,
+            tuple_locations,
         } = self;
         let acl_bytes =
             |entries: &Vec<crate::catalog::security::table_binding::BoundTableAclEntry>| {
@@ -166,12 +167,16 @@ impl Payload for crate::catalog::security::BoundTableSecurity {
                         .checked_add(name.capacity())?
                         .checked_add(acl_bytes(acl)?)
                 })?;
-        let revisions = acl_revisions
-            .columns
-            .keys()
-            .try_fold(acl_revisions.columns.allocated_bytes(), |bytes, name| {
+        fn named_tuple_bytes<T>(rows: &uqa_core::memory::OwnedMap<String, T>) -> Option<usize> {
+            rows.keys().try_fold(rows.allocated_bytes(), |bytes, name| {
                 bytes.checked_add(name.capacity())
-            })?;
-        sum(&[Some(relation), Some(columns), Some(revisions)])
+            })
+        }
+        sum(&[
+            Some(relation),
+            Some(columns),
+            named_tuple_bytes(&acl_revisions.columns),
+            named_tuple_bytes(&tuple_locations.columns),
+        ])
     }
 }
