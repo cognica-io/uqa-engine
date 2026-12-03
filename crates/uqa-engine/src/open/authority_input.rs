@@ -184,11 +184,7 @@ impl PersistentAuthorityInput {
         let Some(configurations) = input.advance(1)? else {
             return Ok(Self::TextSearchDefinitions { input, domains });
         };
-        engine
-            .durable
-            .text_search_definitions
-            .write()
-            .replace_durable(configurations);
+        engine.install_restored_text_search_definitions(configurations)?;
         Ok(Self::Routines {
             input: engine.routine_placeholder_input(limits, control)?,
             domains,

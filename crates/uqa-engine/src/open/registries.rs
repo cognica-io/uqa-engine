@@ -103,10 +103,7 @@ impl Engine {
             self.durable.text_search_definitions.read().budget(),
             &self.runtime.cancellation,
         )?;
-        self.durable
-            .text_search_definitions
-            .write()
-            .replace_durable(configurations);
+        self.install_restored_text_search_definitions(configurations)?;
         // Install definition-only routine placeholders before any stored expression is rebound. Final compilation waits until every row-producing relation registry is present, which also permits views and routines to bind each other without recursive catalog synchronization.
         let pending_sql_functions =
             self.install_sql_function_restore_placeholders(catalog, mode)?;
@@ -193,18 +190,36 @@ impl Engine {
                     &self.runtime.cancellation,
                 )
             })
-            .and_then(|()| {
-                uqa_execution::catalog::image_validation::validate_text_search_definitions(
-                    &restored,
-                    restored
-                        .snapshot()
-                        .definitions
-                        .text_search_definitions
-                        .budget(),
-                    &self.runtime.cancellation,
-                )
-            })
             .map_err(|error| StorageBackendError::Other(error.to_string()))
+    }
+
+    pub(super) fn install_restored_text_search_definitions(
+        &self,
+        definitions: uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
+    ) -> StorageBackendResult<()> {
+        if !definitions.is_empty() {
+            let cancellation = &self.runtime.cancellation;
+            let control = uqa_core::memory::ProductionControl::new(
+                definitions.budget(),
+                cancellation,
+                cancellation,
+            );
+            let catalog = self
+                .restored_catalog_read_view_with_control(&control)
+                .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+            uqa_execution::catalog::image_validation::validate_text_search_definitions(
+                &catalog,
+                &definitions,
+                definitions.budget(),
+                cancellation,
+            )
+            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+        }
+        self.durable
+            .text_search_definitions
+            .write()
+            .replace_durable(definitions);
+        Ok(())
     }
 
     fn restore_foreign_registries_from_catalog(

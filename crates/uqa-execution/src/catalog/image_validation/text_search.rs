@@ -15,17 +15,21 @@ use uqa_core::{
     CancellationToken,
 };
 use uqa_sql::{
-    catalog::{temporary_namespace::is_temporary_schema_name, CatalogWork},
+    catalog::{
+        temporary_namespace::is_temporary_schema_name,
+        text_search::definitions::TextSearchDefinitions, CatalogWork,
+    },
     SQLError,
 };
 
 pub fn validate(
     catalog: &CatalogReadView,
+    configs: &TextSearchDefinitions,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<(), SQLError> {
     let control = ProductionControl::new(memory, cancellation, cancellation);
-    selection_work::inline(with_work(catalog, memory, &control, &mut ()))
+    selection_work::inline(with_work(catalog, configs, memory, &control, &mut ()))
 }
 
 fn invalid(field: &str) -> SQLError {
@@ -37,12 +41,12 @@ fn invalid(field: &str) -> SQLError {
 
 pub(super) async fn with_work(
     catalog: &CatalogReadView,
+    configs: &TextSearchDefinitions,
     memory: &MemoryBudget,
     control: &ProductionControl<'_>,
     work: &mut (impl CatalogWork + NamespaceWork),
 ) -> Result<(), SQLError> {
     let definitions = &catalog.snapshot().definitions;
-    let configs = &definitions.text_search_definitions;
     if configs.is_empty() {
         return Ok(());
     }

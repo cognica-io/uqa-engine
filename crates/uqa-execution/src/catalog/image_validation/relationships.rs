@@ -397,7 +397,7 @@ impl Scheduled {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
             Self::TextSearchDefinitions => {
-                reader!(input => super::text_search::with_work(&catalog, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
+                reader!(input => super::text_search::with_work(&catalog, &catalog.snapshot().definitions.text_search_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
             }
             Self::PlanRelations => {
                 reader!(input => super::plan_dependencies::validate_with_work(
@@ -454,9 +454,12 @@ impl Scheduled {
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
             ),
-            Self::TextSearchDefinitions => {
-                super::text_search::validate(catalog, memory, cancellation)
-            }
+            Self::TextSearchDefinitions => super::text_search::validate(
+                catalog,
+                &catalog.snapshot().definitions.text_search_definitions,
+                memory,
+                cancellation,
+            ),
             Self::PlanRelations => validate_plan_relations(
                 catalog,
                 &ProductionControl::new(memory, cancellation, cancellation),
