@@ -36,6 +36,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Reduced query planning memory by removing the allocation for empty column lookup indexes.
+
 - Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions. A private sort run retains one field identity regardless of the number of values carried through a spill.
 
 - Table functions in `FROM` and correlated `ROWS FROM` calls now charge result column names, invocation metadata, and pending row streams to the request. An unfetched function releases its callback and row source when closed. Built-in, SQL and host functions reject an oversized column alias before copying it, including when a callback supplies the column names at runtime.

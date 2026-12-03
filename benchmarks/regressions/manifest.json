@@ -79482,6 +79482,19 @@
         "case_4_redb::from_3_ROUTINE",
         "case_4_redb::from_4_RUNTIME_HOST"
       ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "constructing_empty_schema_indexes_does_not_allocate",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/schema/production/tests.rs",
+      "capability": "SQL schema lookup storage",
+      "workload": "Construct, clone and drop empty hash and sorted schema indexes under a request memory limit.",
+      "invariant": "Both indexes return empty lookups, allocate zero bytes after hasher initialization and honor cancellation from either caller.",
+      "case_names": [
+        ""
+      ]
     }
   ]
 }

@@ -10,10 +10,15 @@ The dedicated ARM64 host measured the same 20,000-row workload against analytica
 | --- | ---: | ---: | ---: | ---: | --- |
 | `d24beada5` | 3.8544 | 4.1536 | 1.077785 | 1.072328–1.083271 | Pass |
 | `ef7cb526a` | 3.8599 | 4.3207 | 1.122066 | 1.116247–1.127915 | Regression |
+| `6b614b7e5` | 3.8571 | 4.3073 | 1.117755 | 1.113229–1.122299 | Regression |
+
+At `6b614b7e5`, the full Q1 interval remained above 1.10. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462/artifacts/15703089451)
 
 On macOS ARM64, the same public SQL call made 83 additional allocations totaling 16,847 bytes at `ef7cb526a`, both on an empty table and on the full fixture. All six groups, counts, sums and their order matched. The private external-sort record allocated metadata for every payload and ordering slot even though the sort accesses those fields by position. [Preceding controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47030790882)
 
 With only the private ordinal named, the sort record retained 2,080 bytes at widths of 7, 64 and 8,193 slots. Previously it retained 4,880 bytes at width 7 and 6,555,280 bytes at width 8,193. The widest record now fits a 16 KiB planning allowance. On the full fixture, the public Q1 call went from 2,985 allocations totaling 488,422 bytes to 2,960 totaling 481,502 bytes across five local executions. These are allocation measurements. The time limit is evaluated on the dedicated host.
+
+The same query constructed 69 empty schema lookup indexes. Each allocated a 112-byte shared owner on macOS ARM64. Keeping empty indexes inline reduced the public call to 2,891 allocations totaling 473,774 bytes in each of five executions. All six output groups retained their flags, counts, sums and order. [SQL allocation test](../../crates/uqa-sql/src/schema/production/tests.rs)
 
 ## Lock release and analytical queries (2026-12-02 UTC)
 
