@@ -15,6 +15,8 @@ use uqa_core::Value;
 use uqa_engine::Engine;
 
 const WORKSPACE: u64 = 16 << 20;
+const SOURCE_ARCHIVE: &str = "UQA_API_BACKUP_SOURCE_ARCHIVE";
+const CAPTURE_PUBLISHED: i32 = 79;
 
 // Ordered rows and the live, recovered and clean-reopened sequence positions were also observed on PostgreSQL 18.4.
 struct Expected {
@@ -110,14 +112,7 @@ fn recovered_ticket(source_directory: &Path, provider: Provider, mode: FileMode)
     if matches!(provider, Memory) {
         return 42;
     }
-    // All writes and capture jobs have finished and the source is still open. Reopening a copy of its files recovers the durable cut independently of the backup and restore code.
-    let cold = tempfile::tempdir().unwrap();
-    for entry in std::fs::read_dir(source_directory).unwrap() {
-        let entry = entry.unwrap();
-        assert!(entry.file_type().unwrap().is_file());
-        std::fs::copy(entry.path(), cold.path().join(entry.file_name())).unwrap();
-    }
-    let reopened = provider.open(&cold.path().join("database"), mode);
+    let reopened = provider.open(&source_directory.join("database"), mode);
     let rows = reopened
         .sql("SELECT last_value, log_cnt FROM ticket", &[])
         .unwrap()
@@ -209,6 +204,44 @@ fn standalone_copy(
     copied
 }
 
+fn capture_before_exit(
+    provider: Provider,
+    source_mode: FileMode,
+    archive: &LocalRepository,
+    archive_path: &Path,
+    control: &StorageReadControl,
+) -> ! {
+    let source_path = std::env::current_dir().unwrap().join("database");
+    let source = provider.open(&source_path, source_mode);
+    assert!(source.backup_capabilities().import);
+    source.sql("CREATE TABLE items(id integer PRIMARY KEY, body text NOT NULL); CREATE VIEW visible AS SELECT id, body FROM items; CREATE SEQUENCE ticket START 40 CACHE 1; INSERT INTO items VALUES(1,'first'),(2,'second')", &[]).unwrap();
+    source
+        .sql(
+            "CREATE FUNCTION saved_count(n bigint DEFAULT 71) RETURNS bigint LANGUAGE SQL \
+             BEGIN ATOMIC SELECT n + (SELECT count(*) FROM (VALUES (1)) AS t(x)); END",
+            &[],
+        )
+        .unwrap();
+    check_stored_routine(&source);
+    let full = capture(&source, archive, None, control);
+    source
+        .sql("INSERT INTO items VALUES(3,'third')", &[])
+        .unwrap();
+    assert_eq!(next_ticket(&source), Value::Int(40));
+    let middle = capture(&source, archive, Some(full.backup()), control);
+    source.sql("UPDATE items SET body='updated' WHERE id=2; DELETE FROM items WHERE id=1; INSERT INTO items VALUES(4,'fourth')", &[]).unwrap();
+    assert_eq!(next_ticket(&source), Value::Int(41));
+    let child = capture(&source, archive, Some(middle.backup()), control);
+    assert_eq!(next_ticket(&source), Value::Int(42));
+    std::fs::write(
+        archive_path.with_file_name("child-id"),
+        child.backup().as_bytes(),
+    )
+    .unwrap();
+    // Clean shutdown would persist the live sequence position. Leave its crash-recovery record on disk.
+    std::process::exit(CAPTURE_PUBLISHED);
+}
+
 #[rstest::rstest]
 #[case::memory(Memory, Plain, Plain, Plain, Enable)]
 #[case::redb(Redb, Plain, Plain, Plain, Rekey)]
@@ -227,41 +260,48 @@ fn public_restores_full_and_reprotected_incremental_images_after_source_and_ance
     #[case] child_mode: FileMode,
     #[case] change: ProtectionChange,
 ) {
+    let control = StorageReadControl::with_limit(32 << 20);
+    let limits = BackupLimits::new(4096, 4096).unwrap();
+    if let Some(path) = std::env::var_os(SOURCE_ARCHIVE) {
+        let archive_path = Path::new(&path);
+        let archive =
+            LocalRepository::open(archive_path, change.original(), limits, &control).unwrap();
+        capture_before_exit(provider, source_mode, &archive, archive_path, &control);
+    }
     let directory = tempfile::tempdir().unwrap();
     let source_dir = tempfile::tempdir_in(directory.path()).unwrap();
     let archive_dir = tempfile::tempdir_in(directory.path()).unwrap();
     let archive_path = archive_dir.path().join("repository");
     let copy_path = directory.path().join("portable");
-    let control = StorageReadControl::with_limit(32 << 20);
-    let limits = BackupLimits::new(4096, 4096).unwrap();
     let archive =
         LocalRepository::create(&archive_path, change.original(), limits, &control).unwrap();
-    let source = provider.open(&source_dir.path().join("database"), source_mode);
-    assert!(source.backup_capabilities().import);
-    source.sql("CREATE TABLE items(id integer PRIMARY KEY, body text NOT NULL); CREATE VIEW visible AS SELECT id, body FROM items; CREATE SEQUENCE ticket START 40 CACHE 1; INSERT INTO items VALUES(1,'first'),(2,'second')", &[]).unwrap();
-    source
-        .sql(
-            "CREATE FUNCTION saved_count(n bigint DEFAULT 71) RETURNS bigint LANGUAGE SQL \
-             BEGIN ATOMIC SELECT n + (SELECT count(*) FROM (VALUES (1)) AS t(x)); END",
-            &[],
-        )
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            std::thread::current().name().unwrap(),
+            "--nocapture",
+        ])
+        .current_dir(source_dir.path())
+        .env(SOURCE_ARCHIVE, &archive_path)
+        .output()
         .unwrap();
-    check_stored_routine(&source);
-    let full = capture(&source, &archive, None, &control);
-    source
-        .sql("INSERT INTO items VALUES(3,'third')", &[])
-        .unwrap();
-    assert_eq!(next_ticket(&source), Value::Int(40));
-    let middle = capture(&source, &archive, Some(full.backup()), &control);
-    source.sql("UPDATE items SET body='updated' WHERE id=2; DELETE FROM items WHERE id=1; INSERT INTO items VALUES(4,'fourth')", &[]).unwrap();
-    assert_eq!(next_ticket(&source), Value::Int(41));
-    let child = capture(&source, &archive, Some(middle.backup()), &control);
+    assert_eq!(
+        output.status.code(),
+        Some(CAPTURE_PUBLISHED),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let child_id = std::fs::read(archive_path.with_file_name("child-id")).unwrap();
+    let root = |id| archive.open_backup(id, &control).unwrap().root();
+    let child = root(BackupId::from_bytes(child_id.try_into().unwrap()).unwrap());
+    let middle = root(child.parent().unwrap());
+    let full = root(middle.parent().unwrap());
+    assert_eq!(full.parent(), None);
     let after_changes = Expected {
         rows: &[(2, "updated"), (3, "third"), (4, "fourth")],
         next_ticket: recovered_ticket(source_dir.path(), provider, source_mode),
     };
-    assert_eq!(next_ticket(&source), Value::Int(42));
-    drop(source);
     source_dir.close().unwrap();
 
     let full_path = directory.path().join("full");
