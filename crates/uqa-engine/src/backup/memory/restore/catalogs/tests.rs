@@ -68,6 +68,8 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
                     slot,
                     &mut reader,
                     &Destination {
+                        namespace_heap: None,
+                        namespace_end: None,
                         registry,
                         mutations: &mutations,
                         control: &control,
@@ -132,6 +134,8 @@ fn catalog_input_rejects_missing_and_out_of_order_components_before_completion()
             2,
             &mut &[][..],
             &Destination {
+                namespace_heap: None,
+                namespace_end: None,
                 registry: destination.storage.memory_capture.as_ref().unwrap(),
                 mutations: &mutations,
                 control: &control,
@@ -157,6 +161,8 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let control = StorageReadControl::with_limit(16 << 20);
     let mutations = MemoryBudget::new(16 << 20);
     let dest = Destination {
+        namespace_heap: None,
+        namespace_end: None,
         registry: destination.storage.memory_capture.as_ref().unwrap(),
         mutations: &mutations,
         control: &control,
@@ -208,6 +214,8 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let reject_control = StorageReadControl::with_limit(16 << 20);
     let reject_mutations = MemoryBudget::new(16 << 20);
     let reject_ctx = Destination {
+        namespace_heap: None,
+        namespace_end: None,
         registry: reject_dest.storage.memory_capture.as_ref().unwrap(),
         mutations: &reject_mutations,
         control: &reject_control,

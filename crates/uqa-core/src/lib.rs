@@ -26,6 +26,8 @@ pub mod predicate;
 pub mod ranked_view;
 pub mod relation;
 mod relation_identity;
+mod tuple_location;
+pub use tuple_location::TupleLocation;
 pub mod types;
 pub mod vector_execution;
 

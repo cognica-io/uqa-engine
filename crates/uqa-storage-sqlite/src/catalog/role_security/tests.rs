@@ -13,6 +13,7 @@ fn namespace_tuple_envelope_roundtrips_and_rejects_corruption_without_legacy_fal
         oid: i64::from(u32::MAX),
         object_id: [7; 16],
         revision: [8; 16],
+        location: None,
     });
     let row = SchemaRow::Bound(bound);
     let (owner, acl) = encode_schema(&row).unwrap();
@@ -223,4 +224,29 @@ fn bound_relation_cells_reject_missing_column_acls_and_mixed_generations() {
         decode_relation(ValueRef::Text(b"uqa"), None, None).unwrap(),
         RelationSecurityRow::legacy("uqa")
     );
+}
+
+#[test]
+fn namespace_owner_retains_a_version_address_and_rejects_invalid_storage_coordinates() {
+    let mut row = BoundSchemaRow::bootstrap("placed");
+    let mut tuple = SchemaTupleIdentity::initial(41_000);
+    tuple.location = uqa_core::TupleLocation::new(u32::MAX - 1, i16::MAX as u16);
+    row.tuple = Some(tuple);
+    let Value::Blob(bytes) = encode_schema_owner(&row).unwrap() else {
+        unreachable!()
+    };
+    assert_eq!(bytes[0], 3);
+    assert_eq!(bytes.len(), 63);
+    assert_eq!(
+        decode_schema_owner(&bytes).unwrap(),
+        (row.role_owner, row.tuple)
+    );
+    for end in 57..63 {
+        assert!(decode_schema_owner(&bytes[..end]).is_err());
+    }
+    for address in [[255; 6], [0; 6], [0, 0, 0, 0, 0, 128]] {
+        let mut bad = bytes.clone();
+        bad[57..].copy_from_slice(&address);
+        assert!(decode_schema_owner(&bad).is_err());
+    }
 }

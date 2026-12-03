@@ -146,6 +146,15 @@ impl Engine {
         }
         let catalog = uqa_sql::catalog::VirtualRelation::from_qualified_name(table)
             .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+        if catalog == uqa_sql::catalog::VirtualRelation::PgNamespace {
+            let snapshot = self.catalog_read_view();
+            if let Some(location) = snapshot.namespace_tuple_location(doc_id) {
+                return Ok(Some(TupleWaitTarget::Stored(TupleLockTag {
+                    relation: u32::try_from(catalog.oid()).expect("catalog relation OID"),
+                    location,
+                })));
+            }
+        }
         Ok(Some(TupleWaitTarget::Catalog {
             relation: u32::try_from(catalog.oid()).expect("catalog relation OID"),
             row: doc_id,

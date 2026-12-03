@@ -7,7 +7,6 @@
 //! Capture the absolute memory counter position with the data cut it accompanies.
 
 use super::{CatalogOidCounter, FIRST_NORMAL_OBJECT_ID};
-use uqa_core::memory::Budgeted;
 use uqa_storage::{
     memory_capture::CapturedMemoryValue, read_control::StorageReadControl, StorageBackendError,
     StorageBackendResult,
@@ -22,22 +21,12 @@ impl CatalogOidCounter {
         control: &StorageReadControl,
         capture: impl FnOnce() -> StorageBackendResult<T>,
     ) -> StorageBackendResult<(T, CapturedCatalogOidPosition)> {
-        control.check()?;
-        let memory = control.memory().reserve(size_of::<Option<u64>>())?;
-        let position = loop {
-            control.check()?;
-            if let Some(position) = self
-                .position
-                .try_lock_for(std::time::Duration::from_millis(10))
-            {
-                break position;
-            }
-        };
-        let captured = CapturedMemoryValue::new(Budgeted::new(*position, memory), control)?;
-        let selected = capture()?;
-        control.check()?;
-        drop(position);
-        Ok((selected, captured))
+        super::super::capture::capture_position(
+            &self.position,
+            control,
+            |position| *position,
+            capture,
+        )
     }
 
     /// Construct an independent fresh counter, preserving uninitialized state, complete wrap history and exhaustion without changing an existing live counter.

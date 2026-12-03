@@ -28,6 +28,8 @@ fn fixture(count: usize) -> Arc<dyn CatalogFacade> {
         security.tuple = Some(SchemaTupleIdentity::initial(
             40000 + u32::try_from(index).unwrap(),
         ));
+        security.tuple.as_mut().unwrap().location =
+            uqa_core::TupleLocation::new(u32::try_from(index + 1).unwrap(), 1);
         catalog.save_schema_row(&security.row(name).into()).unwrap();
     }
     catalog
@@ -88,14 +90,19 @@ fn persistent_schema_input_preserves_name_authority_identity_and_migration_error
         "grantee",
         "grantor",
         "identity",
+        "location",
         "duplicate_oid",
         "duplicate_object",
+        "duplicate_location",
+        "reserved_slot",
         "builtin",
     ] {
         let catalog = fixture(0);
         let mut first = BoundSchemaSecurity::bootstrap("first");
+        first.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(901, 1);
         let mut second = BoundSchemaSecurity::with_public_privileges(false);
         second.tuple = Some(SchemaTupleIdentity::initial(40000));
+        second.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(900, 1);
         let missing = uqa_core::catalog_role::RoleIdentity {
             oid: 999,
             object_id: [9; 16],
@@ -111,6 +118,13 @@ fn persistent_schema_input_preserves_name_authority_identity_and_migration_error
             }
             "grantor" => second.acl.as_mut().unwrap()[0].grantor = missing,
             "identity" => second.tuple = None,
+            "location" => second.tuple.as_mut().unwrap().location = None,
+            "reserved_slot" => {
+                second.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(0, 1)
+            }
+            "duplicate_location" => {
+                second.tuple.as_mut().unwrap().location = first.tuple.unwrap().location
+            }
             "duplicate_oid" => second.tuple.as_mut().unwrap().oid = first.tuple.unwrap().oid,
             "duplicate_object" => {
                 second.tuple.as_mut().unwrap().object_id = first.tuple.unwrap().object_id;
@@ -133,6 +147,9 @@ fn persistent_schema_input_preserves_name_authority_identity_and_migration_error
             "legacy" => "schema security requires",
             "owner" | "grantee" | "grantor" => "missing role incarnation 999",
             "identity" => "schema identity requires",
+            "location" => "schema tuple location requires",
+            "duplicate_location" => "duplicate schema tuple location",
+            "reserved_slot" => "invalid bootstrap namespace tuple location",
             "duplicate_oid" | "duplicate_object" => "duplicate schema catalog identity",
             "builtin" => "built-in schemas require",
             _ => unreachable!(),

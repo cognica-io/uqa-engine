@@ -16,6 +16,8 @@ pub struct SchemaTupleIdentity {
     pub oid: i64,
     pub object_id: [u8; 16],
     pub revision: [u8; 16],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<crate::TupleLocation>,
 }
 
 impl SchemaTupleIdentity {
@@ -34,6 +36,7 @@ impl SchemaTupleIdentity {
             oid: i64::from(oid),
             object_id,
             revision: object_id,
+            location: None,
         }
     }
 }

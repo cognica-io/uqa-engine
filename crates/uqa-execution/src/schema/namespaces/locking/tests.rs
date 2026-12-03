@@ -54,6 +54,12 @@ impl Session {
     }
 }
 impl SchemaSecurityCatalog for Session {
+    fn allocate_namespace_location(
+        &self,
+    ) -> uqa_storage::StorageBackendResult<uqa_core::TupleLocation> {
+        self.manager.namespace_heap().allocate(None, None)
+    }
+
     fn schema_security(&self, _: &str) -> Option<BoundSchemaSecurity> {
         self.current.borrow().clone()
     }
@@ -151,6 +157,7 @@ fn lifetime_rebinding_releases_the_old_lock_and_retains_the_replacement() {
         oid: 42_001,
         object_id: [8; 16],
         revision: [9; 16],
+        location: None,
     });
     let session = Session::new(before, Some(next.clone()));
     assert_eq!(

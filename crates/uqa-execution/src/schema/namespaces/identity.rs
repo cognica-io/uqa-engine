@@ -12,15 +12,15 @@ use crate::{
     row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
 };
 use uqa_core::catalog_schema::SchemaTupleIdentity;
-use uqa_sql::{
-    catalog::{oids::schema_oid, security::BoundSchemaSecurity},
-    SQLError,
-};
+use uqa_sql::{catalog::oids::schema_oid, SQLError};
 use uqa_storage::StorageBackendResult;
 
 pub const SCHEMA_CATALOG_CLASS_ID: u32 = 2615;
 
-pub fn new_tuple(oid: i64) -> StorageBackendResult<SchemaTupleIdentity> {
+pub fn new_tuple(
+    oid: i64,
+    location: uqa_core::TupleLocation,
+) -> StorageBackendResult<SchemaTupleIdentity> {
     if !u32::try_from(oid).is_ok_and(|oid| oid != 0) {
         return Err(uqa_storage::StorageBackendError::Other(
             "invalid schema OID allocation".into(),
@@ -31,18 +31,20 @@ pub fn new_tuple(oid: i64) -> StorageBackendResult<SchemaTupleIdentity> {
         oid,
         object_id,
         revision: object_id,
+        location: Some(location),
     })
 }
 
-pub fn replace_tuple(
-    current: &BoundSchemaSecurity,
-    next: &mut BoundSchemaSecurity,
-) -> Result<(), SQLError> {
-    let mut tuple = super::locking::tuple(current)?;
-    tuple.revision = new_nonzero_catalog_identity("schema", "tuple revision")
+pub(super) fn replace_tuple(
+    catalog: &dyn super::SchemaSecurityCatalog,
+    mut original: SchemaTupleIdentity,
+) -> Result<SchemaTupleIdentity, SQLError> {
+    original.revision = new_nonzero_catalog_identity("schema", "tuple revision")
         .map_err(|error| SQLError::Internal(error.to_string()))?;
-    next.tuple = Some(tuple);
-    Ok(())
+    original.location = Some(catalog.allocate_namespace_location().map_err(|error| {
+        crate::storage_errors::storage_error("allocate namespace tuple", &error)
+    })?);
+    Ok(original)
 }
 
 pub(super) fn reserve_creation(
@@ -90,7 +92,10 @@ pub(super) fn reserve_namespace_tuple(
         "schema",
         |oid| Ok(namespace_oid_in_use(schemas, oid)),
     )?;
-    new_tuple(oid).map_err(|error| SQLError::Internal(error.to_string()))
+    catalog
+        .allocate_namespace_location()
+        .and_then(|location| new_tuple(oid, location))
+        .map_err(|error| crate::storage_errors::storage_error("allocate namespace tuple", &error))
 }
 
 /// Whether a namespace already holds `oid`: a built-in, created or graph schema, or the session's temporary namespace or its TOAST namespace.

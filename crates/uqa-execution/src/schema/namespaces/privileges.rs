@@ -140,8 +140,7 @@ pub(crate) fn remove_role_grants(
     if next == resolved {
         return Ok(());
     }
-    let mut security = BoundSchemaSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
-    super::identity::replace_tuple(&current, &mut security)?;
+    let security = BoundSchemaSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
     drop(roles);
     publish(context, name.to_owned(), before, security)
 }
@@ -150,9 +149,13 @@ fn publish(
     context: &SchemaPrivilegeContext<'_>,
     name: String,
     before: uqa_core::catalog_schema::SchemaTupleIdentity,
-    security: BoundSchemaSecurity,
+    mut security: BoundSchemaSecurity,
 ) -> Result<(), SQLError> {
     context.tuples.replace(&name, before)?;
+    security.tuple = Some(super::identity::replace_tuple(
+        context.tuples.catalog,
+        before,
+    )?);
     context.persistence.persist_security(&name, &security)?;
     context.registry.schemas_write().insert(name, security)?;
     context.changes.namespace_catalog_changed();
@@ -207,8 +210,7 @@ fn prepare_privileges<'a>(
         &next.role_owner,
         &mut dependencies,
     );
-    let mut security = BoundSchemaSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
-    super::identity::replace_tuple(&current, &mut security)?;
+    let security = BoundSchemaSecurity::bind(&next, &roles).map_err(SQLError::Internal)?;
     Ok(RoleDependencyCandidate {
         value: SchemaPrivilegeCandidate {
             before,

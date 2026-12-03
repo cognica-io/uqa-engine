@@ -156,6 +156,13 @@ fn schema_acl_migration_rolls_back_on_later_catalog_restore_failure() {
         assert_eq!(stored(raw.catalog.as_ref()), predecessor);
         raw.catalog.delete_metadata("sql_functions_json").unwrap();
         let reopened = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
+        let installed = reopened.durable.schemas.read()["secured"]
+            .tuple
+            .unwrap()
+            .location
+            .unwrap();
+        assert_ne!(installed.block(), 0);
+        expected.tuple.as_mut().unwrap().location = Some(installed);
         assert_eq!(reopened.durable.schemas.read()["secured"], expected);
         assert!(can_create(&reopened, "reader"));
         let encoded = stored(raw.catalog.as_ref());

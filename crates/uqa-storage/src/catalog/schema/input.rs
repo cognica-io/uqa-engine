@@ -6,7 +6,7 @@
 
 //! Stored schema envelopes select their original authority format before typed field input.
 
-use super::{SchemaRow, SchemaTupleIdentity};
+use super::{read_format, validate_format, SchemaRow};
 use crate::{read_control::StorageReadControl, StorageBackendError, StorageBackendResult};
 use serde::de::Error as _;
 use uqa_core::{
@@ -42,18 +42,11 @@ pub fn row(
                 Some(JsonToken::Number(value)) => value.parse::<u64>().ok(),
                 _ => None,
             };
-            if !matches!(version, Some(1 | 2)) {
-                return Err(invalid("unsupported schema security format"));
-            }
-            if version == Some(1) && fields.get("tuple").is_some() {
-                return Err(invalid("legacy schema security contains a tuple identity"));
-            }
+            let version = read_format(version, fields.get("tuple").is_some()).map_err(invalid)?;
             drop(fields);
             let row = schema::projected_bound_row(bytes, control.memory(), control.cancellation())
                 .map_err(json_error)?;
-            if version == Some(2) && !row.tuple.is_some_and(SchemaTupleIdentity::is_valid) {
-                return Err(invalid("invalid schema catalog tuple identity"));
-            }
+            validate_format(version, row.tuple).map_err(invalid)?;
             control.check()?;
             return row.try_map(|row| Ok(SchemaRow::Bound(row)));
         }

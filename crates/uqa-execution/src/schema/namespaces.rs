@@ -266,6 +266,7 @@ pub fn create_schema(
 }
 
 pub trait SchemaSecurityCatalog {
+    fn allocate_namespace_location(&self) -> StorageBackendResult<uqa_core::TupleLocation>;
     fn schema_security(&self, name: &str) -> Option<BoundSchemaSecurity>;
 }
 pub trait SchemaSecurityPersistence {
@@ -332,18 +333,19 @@ pub fn alter_schema_owner(
             authority.require_owner_change(&security.role_owner, "schema", name)?;
             authority.require_database_create(&context.database.security())?;
             rewrite_schema_acl_owner(&mut security, new_owner);
-            let mut security =
+            let security =
                 BoundSchemaSecurity::bind(&security, roles).map_err(SQLError::Internal)?;
-            identity::replace_tuple(&current, &mut security)?;
             Ok(Some(security))
         },
     )?;
-    let Some(security) = value else {
+    let Some(mut security) = value else {
         return Ok(());
     };
     drop(memberships);
     drop(roles);
-    context.tuples.replace(name, locking::tuple(&current)?)?;
+    let before = locking::tuple(&current)?;
+    context.tuples.replace(name, before)?;
+    security.tuple = Some(identity::replace_tuple(context.catalog, before)?);
     context.persistence.persist_security(name, &security)?;
     context.publication.publish_security(name, security)?;
     context.changes.namespace_catalog_changed();

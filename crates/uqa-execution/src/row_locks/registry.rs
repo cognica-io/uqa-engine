@@ -30,23 +30,43 @@ impl RowLockManager {
         Self::with_catalog_state(
             cross,
             crate::catalog::identity::CatalogOidCounter::default(),
+            None,
         )
     }
 
     /// Construct an independent memory database's concurrency state around its admitted catalog counter. Sessions, transaction history, locks and change tracking all start fresh.
     pub fn with_catalog_oids(catalog_oids: crate::catalog::identity::CatalogOidCounter) -> Self {
-        Self::with_catalog_state(None, catalog_oids)
+        Self::with_catalog_state(None, catalog_oids, None)
+    }
+
+    /// Restore memory allocation floors into a fresh lock manager.
+    pub fn with_catalog_positions(
+        oids: crate::catalog::identity::CatalogOidCounter,
+        namespace_end: Option<uqa_storage::TupleLocation>,
+    ) -> Self {
+        Self::with_catalog_state(None, oids, namespace_end)
+    }
+
+    pub const fn namespace_heap(&self) -> &crate::catalog::identity::tuple_heap::CatalogTupleHeap {
+        &self.namespace_heap
     }
 
     fn with_catalog_state(
         cross: Option<CrossAttachment>,
         catalog_oids: crate::catalog::identity::CatalogOidCounter,
+        namespace_end: Option<uqa_storage::TupleLocation>,
     ) -> Self {
         Self {
             baseline_owner: Weak::new(),
             next_session: AtomicU64::new(1),
             next_transaction_xid: AtomicU64::new(3),
             catalog_oids,
+            namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap::new(
+                uqa_sql::catalog::SystemRelation::Projected(
+                    uqa_sql::catalog::VirtualRelation::PgNamespace,
+                ),
+                namespace_end,
+            ),
             identities: super::identity_registry::IdentityRegistry::default(),
             next_acquisition: AtomicU64::new(1),
             change_gate: RwLock::new(()),

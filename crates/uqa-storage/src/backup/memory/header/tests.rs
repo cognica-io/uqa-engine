@@ -31,6 +31,7 @@ fn memory_header_preserves_absent_zero_and_exhausted_allocator_positions() {
         let header = MemoryImageHeader {
             source: DatabaseId::from_bytes([17; 16]),
             catalog_oid_position: position,
+            namespace_tuple_end: None,
         };
         let encoded = bytes(header);
         assert_eq!(&encoded[..8], b"UQAMEM01");
@@ -59,6 +60,7 @@ fn memory_header_skips_unknown_non_critical_fields_and_rejects_unknown_critical_
         MemoryImageHeader {
             source: DatabaseId::from_bytes(source),
             catalog_oid_position: Some(512),
+            namespace_tuple_end: None,
         }
     );
 
@@ -79,6 +81,7 @@ fn memory_header_rejects_invalid_tags_hidden_absent_payloads_and_trailing_bytes(
     let header = MemoryImageHeader {
         source: DatabaseId::from_bytes([17; 16]),
         catalog_oid_position: None,
+        namespace_tuple_end: None,
     };
     let encoded = bytes(header);
     for length in 0..encoded.len() {
@@ -138,6 +141,7 @@ fn memory_header_read_image_enforces_max_header_bytes_without_truncating() {
         MemoryImageHeader {
             source: DatabaseId::from_bytes(source),
             catalog_oid_position: None,
+            namespace_tuple_end: None,
         }
     );
 
@@ -181,4 +185,27 @@ fn positional_header_preserves_allocator_presence_and_rejects_malformed_images()
     bytes[24] = 1;
     bytes[8..24].fill(0);
     assert!(MemoryImageHeader::read_image(&mut bytes.as_slice(), &control).is_err());
+}
+
+#[test]
+fn namespace_allocation_end_roundtrips_as_a_six_byte_critical_field() {
+    let control = StorageReadControl::with_limit(4096);
+    let mut header = MemoryImageHeader {
+        source: DatabaseId::from_bytes([7; 16]),
+        catalog_oid_position: None,
+        namespace_tuple_end: crate::TupleLocation::new(1234, 45),
+    };
+    let data = bytes(header);
+    assert_eq!(
+        MemoryImageHeader::read_image(&mut data.as_slice(), &control).unwrap(),
+        header
+    );
+    for address in [[0; 6], [255; 6], [0, 0, 0, 0, 1, 0]] {
+        let mut damaged = data.clone();
+        let end = damaged.len() - 6;
+        damaged[end..].copy_from_slice(&address);
+        assert!(MemoryImageHeader::read_image(&mut damaged.as_slice(), &control).is_err());
+    }
+    header.namespace_tuple_end = crate::TupleLocation::new(0, 1);
+    assert!(header.image_reader(&control).is_err());
 }

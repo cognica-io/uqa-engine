@@ -106,6 +106,7 @@ fn captured_catalog_authority_preserves_acl_absence_grant_paths_and_namespace_tu
                 oid: 17000,
                 object_id: [3; 16],
                 revision: [4; 16],
+                location: None,
             }),
             role_owner: RoleIdentity::BOOTSTRAP,
             acl: match mode {

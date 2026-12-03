@@ -64,11 +64,13 @@ fn all_schema_references_are_validated_before_any_legacy_conversion_is_written()
         .save_schema_row(&SchemaRow::Legacy(missing))
         .unwrap();
     let before = catalog.load_schema_rows().unwrap();
+    let metadata = catalog.metadata_with_prefix("").unwrap();
     assert!(restore(&catalog, &roles, true)
         .unwrap_err()
         .to_string()
         .contains("missing role `missing`"));
     assert_eq!(catalog.load_schema_rows().unwrap(), before);
+    assert_eq!(catalog.metadata_with_prefix("").unwrap(), metadata);
 }
 
 #[test]
@@ -103,11 +105,13 @@ fn duplicate_namespace_oid_or_incarnation_rejects_the_whole_migration_before_wri
             oid: 40_001,
             object_id: [1; 16],
             revision: [2; 16],
+            location: None,
         });
         second.tuple = Some(uqa_core::catalog_schema::SchemaTupleIdentity {
             oid: if same_oid { 40_001 } else { 40_002 },
             object_id: if same_oid { [3; 16] } else { [1; 16] },
             revision: [4; 16],
+            location: None,
         });
         catalog.save_schema_row(&first.row("first").into()).unwrap();
         catalog
@@ -134,6 +138,7 @@ fn builtin_initialization_requires_initial_restore_and_preserves_existing_author
     customized.role_owner = owner.identity();
     customized.acl = None;
     customized.tuple.as_mut().unwrap().revision = [8; 16];
+    customized.tuple.as_mut().unwrap().location = None;
     catalog
         .save_schema_row(&customized.row("information_schema").into())
         .unwrap();
@@ -146,6 +151,13 @@ fn builtin_initialization_requires_initial_restore_and_preserves_existing_author
     assert_eq!(catalog.get_metadata(BUILTIN_INITIALIZED).unwrap(), None);
 
     let restored = restore(&catalog, &roles, true).unwrap();
+    let migrated = restored["information_schema"]
+        .tuple
+        .unwrap()
+        .location
+        .unwrap();
+    assert_ne!(migrated.block(), 0);
+    customized.tuple.as_mut().unwrap().location = Some(migrated);
     assert_eq!(restored["information_schema"], customized);
     for name in ["pg_catalog", "ag_catalog"] {
         assert_eq!(
@@ -173,6 +185,7 @@ fn initialized_catalog_never_recreates_removed_builtin_names() {
     catalog.drop_schema("information_schema").unwrap();
     let mut renamed = BoundSchemaSecurity::builtin("ag_catalog").unwrap();
     renamed.tuple.as_mut().unwrap().revision = [9; 16];
+    renamed.tuple.as_mut().unwrap().location = uqa_core::TupleLocation::new(4, 1);
     catalog.drop_schema("ag_catalog").unwrap();
     catalog
         .save_schema_row(&renamed.row("renamed_catalog").into())
@@ -195,6 +208,7 @@ fn builtin_identity_conflicts_reject_all_initialization_before_writes() {
             .save_schema_row(&SchemaRow::legacy("legacy"))
             .unwrap();
         let mut conflicting = BoundSchemaSecurity::builtin("information_schema").unwrap();
+        conflicting.tuple.as_mut().unwrap().location = None;
         if same_oid {
             conflicting.tuple.as_mut().unwrap().object_id = [8; 16];
         } else {
@@ -211,4 +225,56 @@ fn builtin_identity_conflicts_reject_all_initialization_before_writes() {
         assert_eq!(catalog.load_schema_rows().unwrap(), before);
         assert_eq!(catalog.get_metadata(BUILTIN_INITIALIZED).unwrap(), None);
     }
+}
+
+#[test]
+fn image_accepts_only_original_bootstrap_slots_and_reserved_dynamic_locations() {
+    use crate::catalog::identity::tuple_heap::CatalogTupleHeap;
+    use uqa_core::TupleLocation;
+    use uqa_sql::catalog::{SystemRelation, VirtualRelation};
+
+    let floor = TupleLocation::new(2, 3).unwrap();
+    let heap = CatalogTupleHeap::new(
+        SystemRelation::Projected(VirtualRelation::PgNamespace),
+        Some(floor),
+    );
+    let initial = BoundSchemaSecurity::bootstrap("public").tuple.unwrap();
+    assert_eq!(
+        restore_image_tuple("public", Some(initial), Some(floor), &heap).unwrap(),
+        initial
+    );
+    for (name, tuple) in [
+        ("other", initial),
+        (
+            "public",
+            uqa_core::catalog_schema::SchemaTupleIdentity {
+                location: TupleLocation::new(0, 2),
+                ..initial
+            },
+        ),
+        (
+            "public",
+            uqa_core::catalog_schema::SchemaTupleIdentity {
+                revision: [99; 16],
+                ..initial
+            },
+        ),
+    ] {
+        let error = restore_image_tuple(name, Some(tuple), Some(floor), &heap).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("invalid bootstrap namespace tuple location"),
+            "{error}"
+        );
+    }
+    for (offset, accepted) in [(3, true), (4, false)] {
+        let mut tuple = BoundSchemaSecurity::bootstrap("tenant").tuple.unwrap();
+        tuple.location = TupleLocation::new(2, offset);
+        assert_eq!(
+            restore_image_tuple("tenant", Some(tuple), Some(floor), &heap).is_ok(),
+            accepted
+        );
+    }
+    assert_eq!(heap.allocation_end(), Some(floor));
 }

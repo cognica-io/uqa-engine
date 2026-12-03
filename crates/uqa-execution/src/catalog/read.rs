@@ -26,6 +26,16 @@ use super::{
 };
 
 impl CatalogReadView {
+    /// The address of the visible namespace version from the snapshot that bound the locking scan.
+    pub fn namespace_tuple_location(&self, oid: u64) -> Option<uqa_core::TupleLocation> {
+        let oid = i64::from(u32::try_from(oid).ok()?);
+        self.snapshot
+            .definitions
+            .schemas
+            .iter()
+            .find_map(|(_, row)| row.tuple.filter(|tuple| tuple.oid == oid)?.location)
+    }
+
     fn relation_names(&self) -> super::relation_names::RelationNameCatalog<'_> {
         let names = super::relation_names::RelationNameCatalog::new(
             &self.snapshot.tables,

@@ -148,16 +148,20 @@ impl<'a> Fields<'a> {
             acl,
         } = schema;
         self.text(key);
-        self.flag(tuple.is_some());
+        self.scalar([tuple.map_or(0, |tuple| if tuple.location.is_some() { 2 } else { 1 })]);
         if let Some(tuple) = tuple {
             let uqa_core::catalog_schema::SchemaTupleIdentity {
                 oid,
                 object_id,
                 revision,
+                location,
             } = tuple;
             self.scalar(oid.to_le_bytes());
             self.scalar(*object_id);
             self.scalar(*revision);
+            if let Some(location) = location {
+                self.scalar(location.to_le_bytes());
+            }
         }
         self.identity(*role_owner);
         self.flag(acl.is_some());

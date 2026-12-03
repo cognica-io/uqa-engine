@@ -53,6 +53,7 @@ fn catalogs() -> Vec<Unit> {
     let header = header_bytes(MemoryImageHeader {
         source: DatabaseId::from_bytes([2; 16]),
         catalog_oid_position: Some(65_536),
+        namespace_tuple_end: None,
     });
     let mut units = vec![Unit {
         family: 1,
@@ -315,6 +316,7 @@ fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
     source[0].data = header_bytes(MemoryImageHeader {
         source: DatabaseId::from_bytes([99; 16]),
         catalog_oid_position: Some(65_536),
+        namespace_tuple_end: None,
     });
     variants.push(source);
     let mut header = valid.clone();
