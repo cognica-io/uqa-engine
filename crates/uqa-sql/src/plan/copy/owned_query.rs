@@ -71,7 +71,7 @@ impl Copying<'_> {
         let query = super::super::mutable::construction::empty_projection_query();
         self.query_fields_using(&query, |copying| {
             Ok(RelationalPlan::QueryBlock(
-                copying.boxed(|copying| copying.block(input))?,
+                copying.boxed(|copying| input.copy_block(copying))?,
             ))
         })
     }
@@ -116,9 +116,7 @@ impl Copying<'_> {
         let query = super::super::mutable::construction::empty_projection_query();
         self.query_fields_using(&query, |copying| {
             Ok(RelationalPlan::QueryBlock(copying.boxed(|copying| {
-                copying.block(QueryBlockInput::complete(
-                    &super::super::mutable::construction::empty_projection_block(),
-                ))
+                copying.block(&super::super::mutable::construction::empty_projection_block())
             })?))
         })
     }

@@ -35,7 +35,11 @@ impl<'a> QueryBlockInput<'a> {
         }
     }
 
-    pub(super) fn copy_fields(
+    pub(super) fn copy_block(self, copying: &mut Copying<'_>) -> Result<QueryBlockPlan> {
+        copying.field("block", |copying| self.copy_fields(copying, None, None))
+    }
+
+    fn copy_fields(
         self,
         copying: &mut Copying<'_>,
         projections: Option<Produced<Vec<ProjectionPlan>>>,
@@ -212,9 +216,9 @@ impl Copying<'_> {
     pub(super) fn relational(&mut self, root: &RelationalPlan) -> Result<RelationalPlan> {
         self.check()?;
         Ok(match root {
-            RelationalPlan::QueryBlock(block) => RelationalPlan::QueryBlock(
-                self.boxed(|copying| copying.block(QueryBlockInput::complete(block)))?,
-            ),
+            RelationalPlan::QueryBlock(block) => {
+                RelationalPlan::QueryBlock(self.boxed(|copying| copying.block(block))?)
+            }
             RelationalPlan::Values { rows, subqueries } => RelationalPlan::Values {
                 rows: self.field("rows", |copying| copying.rows(rows))?,
                 subqueries: self.field("subqueries", |copying| {
@@ -271,8 +275,8 @@ impl Copying<'_> {
         })
     }
 
-    pub(super) fn block(&mut self, input: QueryBlockInput<'_>) -> Result<QueryBlockPlan> {
-        self.field("block", |copying| input.copy_fields(copying, None, None))
+    pub(super) fn block(&mut self, block: &QueryBlockPlan) -> Result<QueryBlockPlan> {
+        QueryBlockInput::complete(block).copy_block(self)
     }
 
     fn block_fields_using(
