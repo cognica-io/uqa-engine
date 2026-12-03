@@ -8,9 +8,17 @@
 
 use super::{context::TableGrantContext, targets::system_target};
 use uqa_sql::{
-    catalog::security::{table_grants::ResolvedTableGrantTarget, BoundTableSecurity},
+    catalog::{
+        relation_attributes,
+        security::{table_grants::ResolvedTableGrantTarget, BoundTableSecurity},
+    },
     SQLError,
 };
+
+pub(super) struct GrantRelation {
+    pub columns: Vec<(i16, String)>,
+    pub security: BoundTableSecurity,
+}
 
 pub(super) fn replaces_attribute(
     context: &TableGrantContext<'_>,
@@ -19,7 +27,7 @@ pub(super) fn replaces_attribute(
     column: &str,
     command_roles: &mut uqa_sql::catalog::security::acl_command::AclCommandRoles,
 ) -> Result<bool, SQLError> {
-    let (_, current) = security(context, target)?;
+    let current = security(context, target)?.security;
     let roles = context.roles.role_definitions();
     let resolved = super::prepared::resolve_roles(context, statement, command_roles, &roles)?;
     let memberships = context.roles.role_memberships();
@@ -40,29 +48,34 @@ pub(super) fn replaces_attribute(
 pub(super) fn security(
     context: &TableGrantContext<'_>,
     target: &ResolvedTableGrantTarget,
-) -> Result<(Vec<String>, BoundTableSecurity), SQLError> {
+) -> Result<GrantRelation, SQLError> {
     if let Some(system) = system_target(target) {
-        return Ok((
-            system.column_names(),
-            context.system.system_relation_security(system),
-        ));
+        return Ok(GrantRelation {
+            columns: relation_attributes::consecutive_names(system.column_names())?,
+            security: context.system.system_relation_security(system),
+        });
     }
     let missing = || SQLError::Internal(format!("GRANT target `{}` disappeared", target.name));
     match target.kind {
         "table" => {
             let tables = context.tables.tables();
             let table = tables.retained(&target.relation).ok_or_else(missing)?;
-            Ok((table.column_names(), table.security()))
+            Ok(GrantRelation {
+                columns: table.numbered_column_names()?,
+                security: table.security(),
+            })
         }
         "view" | "materialized view" => {
             let views = context.registry.views();
             let view = views.get(&target.relation).ok_or_else(missing)?;
-            Ok((
-                view.output_columns
-                    .clone()
-                    .ok_or_else(|| SQLError::Internal("GRANT view has no public columns".into()))?,
-                view.security(),
-            ))
+            let names = view
+                .output_columns
+                .clone()
+                .ok_or_else(|| SQLError::Internal("GRANT view has no public columns".into()))?;
+            Ok(GrantRelation {
+                columns: relation_attributes::consecutive_names(names)?,
+                security: view.security(),
+            })
         }
         "foreign table" => {
             let catalog = context.registry.foreign_catalog();
@@ -72,14 +85,10 @@ pub(super) fn security(
                 .get(&target.relation)
                 .cloned()
                 .ok_or_else(missing)?;
-            Ok((
-                table
-                    .columns
-                    .iter()
-                    .map(|column| column.name.clone())
-                    .collect(),
+            Ok(GrantRelation {
+                columns: relation_attributes::column_names(&table.columns)?,
                 security,
-            ))
+            })
         }
         _ => Err(SQLError::Internal(
             "non-table relation in ACL tuple locking".into(),
@@ -99,5 +108,8 @@ pub(super) fn revision(
             column,
         ));
     }
-    Ok(security(context, target)?.1.acl_revisions.get(column))
+    Ok(security(context, target)?
+        .security
+        .acl_revisions
+        .get(column))
 }

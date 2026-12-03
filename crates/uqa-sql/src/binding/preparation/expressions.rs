@@ -887,13 +887,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         self.check_schema_function(expression, selected_binding, input)?;
         self.check_set_inputs(name, selected_binding, calls)?;
         self.place_set_call(name, selected_binding, calls)?;
-        Ok(arguments.into_collated_result(
+        let mut result = arguments.into_collated_result(
             ty,
             binding,
             additional.diagnostics,
             *distinct,
             within_group.then_some(args.len()),
-        ))
+        );
+        result.bind_builtin_record_output(name, selected_binding, &self.scope.control())?;
+        Ok(result)
     }
 
     fn check_selected_scalar_modifiers(

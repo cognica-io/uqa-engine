@@ -304,6 +304,18 @@ pub(super) fn field_selection_type(
     if record && field_selection::is_column_reference(reference) {
         return Err(field_selection::unregistered_record());
     }
+    if record {
+        if let Some(output) =
+            field_selection::function_record_output(origin, schema, params, resolver, control)?
+        {
+            let position = output
+                .names
+                .iter()
+                .position(|name| *name == field)
+                .ok_or_else(|| field_selection::undefined_record_field(field))?;
+            return copy_type(Some(&output.types[position]), control);
+        }
+    }
     field_selection::value_field_type_with_control(ty.as_deref(), field, resolver, control)
 }
 

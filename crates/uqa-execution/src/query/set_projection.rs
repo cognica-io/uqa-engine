@@ -143,13 +143,36 @@ pub struct SetProjectionOutput {
 }
 
 pub fn build_set_projection<'a>(
-    mut operator: Box<dyn PhysicalOperator + 'a>,
+    operator: Box<dyn PhysicalOperator + 'a>,
     catalog: &dyn SetFunctionCatalog,
     runtime: Arc<dyn SetFunctionRuntime + 'a>,
     params: &'a [SQLParam],
     evaluator: SharedExpressionEvaluator<'a>,
     work_mem: usize,
     output: SetProjectionOutput,
+) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+    build_set_projection_with_control(
+        operator,
+        catalog,
+        runtime,
+        params,
+        evaluator,
+        output,
+        (
+            work_mem,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        ),
+    )
+}
+
+pub(crate) fn build_set_projection_with_control<'a>(
+    mut operator: Box<dyn PhysicalOperator + 'a>,
+    catalog: &dyn SetFunctionCatalog,
+    runtime: Arc<dyn SetFunctionRuntime + 'a>,
+    params: &'a [SQLParam],
+    evaluator: SharedExpressionEvaluator<'a>,
+    output: SetProjectionOutput,
+    (work_mem, control): (usize, &uqa_core::memory::ProductionControl<'_>),
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let SetProjectionOutput {
         projections,
@@ -186,15 +209,15 @@ pub fn build_set_projection<'a>(
                 )
             })
             .collect();
-        operator = Box::new(SetProjection::from_plan(
+        operator = Box::new(SetProjection::from_plan_with_control(
             operator,
             Arc::clone(&runtime),
             params,
             evaluator.clone(),
             SetProjectionPlan { projections, calls },
-            true,
-            output_batch_size,
-        ));
+            (true, output_batch_size),
+            control,
+        )?);
     }
     if pass_through {
         Ok(Box::new(

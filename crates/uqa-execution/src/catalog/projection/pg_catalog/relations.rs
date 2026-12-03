@@ -301,7 +301,38 @@ pub fn build_pg_views(
     catalog: &CatalogReadView,
     resolution: &RelationNameResolution,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    use uqa_sql::catalog::{
+        security::system_relations::SystemRelationSecurityCatalog, SystemRelation, VirtualRelation,
+    };
     let mut rows = Vec::new();
+    for &relation in VirtualRelation::ALL {
+        if let Some(view) = relation.record_function_view() {
+            let definition = super::super::view_definition::query_definition(
+                output,
+                catalog,
+                resolution,
+                &view.query(),
+                None,
+                false,
+                0,
+            )?;
+            let owner = catalog
+                .system_relation_security(SystemRelation::Projected(relation))
+                .role_owner;
+            rows.push(row([
+                ("schemaname", str_value(relation.namespace())),
+                ("viewname", str_value(relation.name())),
+                (
+                    "viewowner",
+                    str_value(uqa_sql::catalog::roles::inquiry::role_name_by_oid(
+                        &catalog.snapshot().definitions.roles,
+                        owner.oid,
+                    )),
+                ),
+                ("definition", str_value(definition)),
+            ]));
+        }
+    }
     for (name, stored) in catalog.views_of_kind(crate::catalog::view::StoredViewKind::View) {
         let (schema, view) = split_schema_name(&name)?;
         let definition = crate::catalog::projection::view_definition::view_definition(

@@ -67,6 +67,16 @@ pub trait TablePrivilegeState {
         Ok(control.check()?)
     }
     fn column_names(&self) -> Vec<String>;
+
+    fn numbered_column_names(&self) -> Result<Vec<(i16, String)>, SQLError> {
+        let columns = self.columns();
+        if columns.is_empty() {
+            drop(columns);
+            uqa_sql::catalog::relation_attributes::consecutive_names(self.column_names())
+        } else {
+            uqa_sql::catalog::relation_attributes::column_names(&columns)
+        }
+    }
 }
 /// Borrowed lookups hold the registry guard; retained lookups keep the selected table generation after releasing it.
 pub trait TablePrivilegeRead {
@@ -263,11 +273,7 @@ impl TablePrivilegeCatalog for InquiryRead<'_, '_> {
                     .tables()
                     .retained(relation)
                     .ok_or_else(|| disappeared("table", relation))?;
-                let columns = if table.columns().is_empty() {
-                    uqa_sql::catalog::relation_attributes::consecutive_names(table.column_names())?
-                } else {
-                    uqa_sql::catalog::relation_attributes::column_names(&table.columns())?
-                };
+                let columns = table.numbered_column_names()?;
                 Ok(ColumnPrivilegeRelation {
                     relation: relation.clone(),
                     security: table

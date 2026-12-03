@@ -9,6 +9,15 @@ use crate::ast::{ColumnType, FunctionBinding};
 use crate::{FunctionTypeResolver, RowSchema, SQLError, ScalarExpr};
 use uqa_core::Value;
 
+#[test]
+fn every_set_returning_builtin_is_reachable_by_both_lookups() {
+    for name in super::SET_RETURNING_BUILTINS {
+        assert!(super::builtin_returns_set(name), "{name}");
+        let qualified = format!("PG_CATALOG.{}", name.to_ascii_uppercase());
+        assert!(super::bound_builtin_returns_set(&qualified), "{qualified}");
+    }
+}
+
 struct NoRoutines;
 
 impl FunctionTypeResolver for NoRoutines {

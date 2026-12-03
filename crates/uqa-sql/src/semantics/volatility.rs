@@ -321,6 +321,7 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "pg_notification_queue_usage"
             | "pg_blocking_pids"
             | "pg_lock_status"
+            | "pg_get_wait_events"
             | "array_sample"
             | "nextval"
             | "currval"

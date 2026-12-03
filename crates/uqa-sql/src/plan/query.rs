@@ -19,6 +19,38 @@ mod computation;
 mod expressions;
 pub(in crate::plan) use expressions::ExpressionOrder;
 
+impl crate::catalog::RecordFunctionView {
+    /// The stored SELECT over the bound catalog function, for rendering with the caller's search path.
+    pub fn query(&self) -> QueryPlan {
+        use super::mutable::construction::{empty_projection_block, empty_projection_query};
+        let mut block = empty_projection_block();
+        block.projections = self
+            .columns
+            .iter()
+            .map(|&column| ProjectionPlan {
+                expr: ScalarExpr::Column(column.into()),
+                alias: None,
+            })
+            .collect();
+        let name = format!("pg_catalog.{}", self.routine.name);
+        block.from = Some(SourcePlan::Function {
+            binding: Some(crate::ast::FunctionBinding::builtin_by_name(&name, None)),
+            name,
+            output_name: self.routine.name.into(),
+            alias: Some(self.alias.into()),
+            column_aliases: self.columns.iter().map(|&name| name.into()).collect(),
+            relations: None,
+            args: Vec::new(),
+            ordinality: false,
+            column_types: Vec::new(),
+        });
+        let mut query = empty_projection_query();
+        query.root = RelationalPlan::QueryBlock(Box::new(block));
+        query.relations_bound = true;
+        query
+    }
+}
+
 impl QueryBlockPlan {
     /// One scalar SELECT with no relational clauses or subplans. The caller must also reject set-returning routines using its selected catalog.
     pub fn is_single_expression(&self) -> bool {

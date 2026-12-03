@@ -16,6 +16,27 @@ use crate::schema::{RecordDescriptor, RecordFieldMetadata};
 use crate::type_resolution::{base_type, field_selection};
 use std::sync::Arc;
 
+impl ExpressionType {
+    /// Carry the selected function's OUT descriptor through a projection so that an enclosing query can resolve fields before reading a row.
+    pub(super) fn bind_builtin_record_output(
+        &mut self,
+        name: &str,
+        binding: Option<&FunctionBinding>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.ty.as_deref() != Some(&ColumnType::Record) {
+            return Ok(());
+        }
+        let Some(output) = crate::semantics::FixedRecordOutput::for_call(name, binding) else {
+            return Ok(());
+        };
+        let metadata = output.metadata(control)?;
+        self.record_fields = metadata.types;
+        self.record_descriptor = metadata.descriptor;
+        Ok(())
+    }
+}
+
 pub(super) fn whole_row_descriptor(
     input: &RowSchema,
     qualifier: &str,

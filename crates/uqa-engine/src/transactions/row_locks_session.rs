@@ -203,16 +203,7 @@ impl Engine {
         self.row_locks.acquire_transaction_row(
             &request,
             xid,
-            || {
-                Ok(self.query_document_version(&canonical, doc_id)?.and_then(
-                    |(relation, metadata)| {
-                        Some(uqa_execution::row_locks::TupleLockTag {
-                            relation,
-                            location: metadata.tuple_location()?,
-                        })
-                    },
-                ))
-            },
+            || self.row_wait_target(&canonical, doc_id),
             || self.assign_tuple_xid_in_frame(),
         )
     }

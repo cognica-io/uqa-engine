@@ -166,7 +166,7 @@ impl RowLockManager {
     pub(super) fn acquire_tuple_queue(
         &self,
         request: &super::LockRequest<'_>,
-        tag: super::TupleLockTag,
+        tag: super::TupleWaitTarget,
     ) -> Result<
         (
             ScopedRelationLock<'_>,

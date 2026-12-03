@@ -44,11 +44,10 @@ impl TableGrantContext<'_> {
         if current_oid != Some(i64::from(oid)) {
             return Ok(());
         }
-        let (columns, _) = authority::security(self, &target)?;
-        let attributes: BTreeMap<_, _> = columns
+        let attributes: BTreeMap<_, _> = authority::security(self, &target)?
+            .columns
             .into_iter()
-            .enumerate()
-            .map(|(index, name)| (name, index as u64 + 1))
+            .map(|(number, name)| (name, number))
             .collect();
         self.writer.prepare_writer()?;
         let mut locked = BTreeSet::new();

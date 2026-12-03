@@ -78,26 +78,26 @@ pub(super) fn lock_targets(
             context.locks.refresh_after_wait()?;
             let requested =
                 uqa_sql::catalog::security::table::requested_acl_privileges(&statement.privileges)?;
-            let (columns, _) = authority::security(context, &current.value)?;
+            let columns = authority::security(context, &current.value)?.columns;
             uqa_sql::catalog::security::table_grants::validate_requested_columns(
                 &current.value.relation,
-                &columns,
+                columns.iter().map(|(_, name)| name),
                 &requested,
             )?;
             if !requested.table.is_empty() {
                 lock_tuple(context, &current.value, oid, None, 0)?;
             }
             let mut selected = std::collections::BTreeSet::new();
-            for (index, column) in columns.iter().enumerate() {
+            for (number, column) in columns {
                 if authority::replaces_attribute(
                     context,
                     statement,
                     &current.value,
-                    column,
+                    &column,
                     command_roles,
                 )? {
-                    lock_tuple(context, &current.value, oid, Some(column), index as u64 + 1)?;
-                    selected.insert(column.clone());
+                    lock_tuple(context, &current.value, oid, Some(&column), number)?;
+                    selected.insert(column);
                 }
             }
             current.value.acl_columns = Some(selected);
@@ -112,13 +112,18 @@ pub(super) fn lock_tuple(
     target: &ResolvedTableGrantTarget,
     oid: i64,
     column: Option<&str>,
-    attribute: u64,
+    attribute: i16,
 ) -> Result<(), SQLError> {
     let before = authority::revision(context, target, column)?;
+    let oid =
+        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid ACL relation OID".into()))?;
     let (catalog, doc_id) = if column.is_some() {
-        ("pg_catalog.pg_attribute", ((oid as u64) << 16) | attribute)
+        (
+            "pg_catalog.pg_attribute",
+            crate::row_locks::shared_objects::attribute_row_id(oid, attribute),
+        )
     } else {
-        ("pg_catalog.pg_class", oid as u64)
+        ("pg_catalog.pg_class", u64::from(oid))
     };
     match context.rows.lock_row(
         catalog,

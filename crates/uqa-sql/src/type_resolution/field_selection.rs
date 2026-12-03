@@ -11,6 +11,66 @@ use crate::SQLError;
 
 use super::FunctionTypeResolver;
 
+/// Read a declared OUT field from the same function identity used for the return type. A stored or prepared call already carries that identity.
+pub(super) fn function_record_output(
+    mut expression: &crate::ScalarExpr,
+    schema: &dyn crate::schema::ScalarTypeSchema,
+    params: &[crate::SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<crate::semantics::FixedRecordOutput>, SQLError> {
+    while let crate::ScalarExpr::Collated { expr, .. } = expression {
+        expression = expr;
+    }
+    let crate::ScalarExpr::Func {
+        name,
+        binding,
+        args,
+        ..
+    } = expression
+    else {
+        return Ok(None);
+    };
+    let output = crate::semantics::FixedRecordOutput::for_call(name, binding.as_ref());
+    let Some(resolver) = resolver.filter(|_| binding.is_none() && output.is_some()) else {
+        return Ok(output);
+    };
+    if resolver.has_untyped_function_with_control(name, control)? {
+        return Ok(None);
+    }
+    let arguments = crate::function_call_argument_signature_with_control(
+        args,
+        schema,
+        params,
+        Some(resolver),
+        control,
+    )?;
+    let selected = if let Some(fixed) = super::resolve_fixed_builtin_call_with_control(
+        name,
+        None,
+        &arguments.0,
+        &arguments.1,
+        arguments.2,
+        Some(resolver),
+        control,
+    )? {
+        Some(fixed.selected)
+    } else {
+        resolver.resolve_function_overload_with_control(
+            name,
+            None,
+            &arguments.0,
+            &arguments.1,
+            arguments.2,
+            control,
+        )?
+    };
+    Ok(crate::semantics::FixedRecordOutput::for_call(
+        name,
+        selected.as_ref().map(|routine| &routine.binding),
+    ))
+}
+
 /// The structural field-selection operation, independently of its rendered function name.
 pub(crate) fn field_reference(
     expression: &crate::ScalarExpr,

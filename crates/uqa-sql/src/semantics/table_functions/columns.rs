@@ -47,19 +47,6 @@ pub fn bound_table_function_empty_schema_with_control(
     let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
     let defaults: &[&str] = match lower.as_str() {
         "unnest" if super::is_tsvector_unnest(binding) => &super::TSVECTOR_UNNEST_COLUMNS,
-        "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" => &["key", "value"],
-        "pg_lock_status" => crate::catalog::lock_status::NAMES,
-        "pg_get_sequence_data" => &["last_value", "is_called"],
-        "aclexplode" => &["grantor", "grantee", "privilege_type", "is_grantable"],
-        "pg_sequence_parameters" => &[
-            "start_value",
-            "minimum_value",
-            "maximum_value",
-            "increment",
-            "cycle_option",
-            "cache_size",
-            "data_type",
-        ],
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
         | "graph_betweenness" => &["_doc_id", "_score"],
         "rpq" => &["vertex_id"],
@@ -80,7 +67,7 @@ pub fn bound_table_function_empty_schema_with_control(
         | "graph_join"
         | "hybrid_join"
         | "cross_paradigm_join" => &["left_doc_id", "right_doc_id", "_score"],
-        _ => &[],
+        name => super::fixed_record_output(name).map_or(&[], |output| output.names),
     };
     let width = if !defaults.is_empty() {
         defaults.len()

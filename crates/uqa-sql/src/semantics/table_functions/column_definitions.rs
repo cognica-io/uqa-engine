@@ -197,15 +197,10 @@ fn builtin_result_class(
 ) -> Result<ResultClass, SQLError> {
     let builtin =
         crate::semantics::builtin_function_dispatch_name_with_control(request.name, control)?;
+    if super::fixed_record_output(builtin.as_str()).is_some() {
+        return Ok(ResultClass::OutParameters);
+    }
     Ok(match builtin.as_str() {
-        "json_each"
-        | "jsonb_each"
-        | "json_each_text"
-        | "jsonb_each_text"
-        | "pg_get_sequence_data"
-        | "pg_lock_status"
-        | "pg_sequence_parameters"
-        | "aclexplode" => ResultClass::OutParameters,
         "generate_series"
         | "pg_listening_channels"
         | "regexp_matches"

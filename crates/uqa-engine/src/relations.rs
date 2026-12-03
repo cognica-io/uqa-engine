@@ -388,14 +388,20 @@ impl Engine {
             .ok_or_else(|| SQLError::UnknownTable(name.to_string()))
     }
 
+    pub(crate) fn query_table_for_read(
+        &self,
+        name: &str,
+    ) -> Result<Option<Arc<TableState>>, SQLError> {
+        self.try_query_table(name).map_err(|error| {
+            uqa_execution::storage_errors::storage_error(
+                &format!("resolve query table `{name}`"),
+                &error,
+            )
+        })
+    }
+
     pub(crate) fn require_query_table(&self, name: &str) -> Result<Arc<TableState>, SQLError> {
-        self.try_query_table(name)
-            .map_err(|error| {
-                uqa_execution::storage_errors::storage_error(
-                    &format!("resolve query table `{name}`"),
-                    &error,
-                )
-            })?
+        self.query_table_for_read(name)?
             .ok_or_else(|| SQLError::UnknownTable(name.to_string()))
     }
 

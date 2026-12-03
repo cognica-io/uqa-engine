@@ -40,6 +40,7 @@ const SET_RETURNING_BUILTINS: &[&str] = &[
     "jsonb_each",
     "jsonb_each_text",
     "jsonb_object_keys",
+    "pg_get_wait_events",
     "pg_listening_channels",
     "pg_lock_status",
     "regexp_matches",
