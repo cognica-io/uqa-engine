@@ -25,6 +25,21 @@ struct Internal {
 }
 
 impl<'a> Project<'a> {
+    pub(crate) fn into_boxed(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        let (child, memory) =
+            crate::physical::construction::OperatorBuild::run(self.child, |_| {
+                Ok(control.reserve(size_of::<Self>())?)
+            })?;
+        Ok(Box::new(Self {
+            child,
+            _memory: memory,
+            ..self
+        }))
+    }
+
     /// Consume independently owned scalar and target fields. No rewritten or discarded input remains charged after construction.
     pub fn with_owned_target_evaluator(
         child: Box<dyn PhysicalOperator + 'a>,
@@ -122,6 +137,7 @@ impl<'a> Project<'a> {
             ordering,
             work_mem: None,
             pending: None,
+            _memory: None,
         })
     }
 }

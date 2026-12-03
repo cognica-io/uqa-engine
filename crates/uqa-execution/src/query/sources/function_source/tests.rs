@@ -32,11 +32,15 @@ fn deferred_function_calls_share_immutable_inputs_and_read_current_outer_rows() 
     let observer = Arc::new(runtime::Runtime::default());
     let runtime: Arc<dyn SetFunctionRuntime> = observer.clone();
     let allocation = allocation_counter::measure(|| {
-        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let budget = uqa_core::memory::MemoryBudget::new(1024 * 1024);
+        let original = uqa_core::CancellationToken::new();
+        let invoking = uqa_core::CancellationToken::new();
+        let control = uqa_core::memory::ProductionControl::new(&budget, &original, &invoking);
         let call = PreparedFunctionCall::capture(&call, false, &control, |argument| {
             Ok(argument.clone_with_control(&control)?)
         })
         .unwrap();
+        let call_bytes = budget.used();
         for expected in 0..512 {
             let outer = OwnedPhysicalRow::new(
                 schema.clone(),
@@ -48,24 +52,46 @@ fn deferred_function_calls_share_immutable_inputs_and_read_current_outer_rows() 
                 &[],
                 Some(outer),
                 2,
+                &control,
+            )
+            .unwrap();
+            assert!(
+                budget.used() > call_bytes,
+                "the pending function stream must own its allocations"
             );
             assert_eq!(observer.calls.load(Ordering::Relaxed), expected as usize);
             let row = rows.next().unwrap().unwrap();
             assert_eq!(row.value(0), Some(&Value::Int(expected)));
             assert_eq!(row.value(1), Some(&Value::Int(64 * 1024)));
             assert!(rows.next().is_none());
+            assert_eq!(budget.used(), call_bytes);
             assert_eq!(
                 observer.calls.load(Ordering::Relaxed),
                 expected as usize + 1
             );
         }
-        drop(deferred_function_rows(
-            Arc::clone(&call),
-            runtime,
-            &[],
-            None,
-            2,
-        ));
+        for token in [&original, &invoking] {
+            let outer = OwnedPhysicalRow::new(
+                schema.clone(),
+                PhysicalRow::from_values(vec![Value::Int(512)]),
+            );
+            let mut rows = deferred_function_rows(
+                Arc::clone(&call),
+                Arc::clone(&runtime),
+                &[],
+                Some(outer),
+                2,
+                &control,
+            )
+            .unwrap();
+            token.cancel();
+            assert_eq!(rows.next().unwrap().unwrap_err().sqlstate(), Some("57014"));
+            assert_eq!(observer.calls.load(Ordering::Relaxed), 512);
+            rows.close().unwrap();
+            token.reset();
+            assert_eq!(budget.used(), call_bytes);
+        }
+        drop(deferred_function_rows(Arc::clone(&call), runtime, &[], None, 2, &control).unwrap());
         assert_eq!(observer.calls.load(Ordering::Relaxed), 512);
     });
     // Preparing one immutable 64 KiB argument must not copy it for each of 512 outer rows.

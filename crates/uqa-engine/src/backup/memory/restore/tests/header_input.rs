@@ -53,13 +53,7 @@ fn table_header_conversion_yields_after_eof_before_admitting_the_next_metadata()
     else {
         unreachable!()
     };
-    let mut input = metadata::header::input(
-        object,
-        generation,
-        uqa_core::image_io::ImageFieldLayout::Tagged,
-        &control,
-    )
-    .unwrap();
+    let mut input = metadata::header::input(object, generation, &control).unwrap();
     let mut reader = Reader {
         bytes: Cursor::new(&units[0].bytes),
         ended: false,
@@ -132,12 +126,8 @@ fn table_header_conversion_retires_private_state_on_cancel_denial_and_wrong_orde
             },
             temporary: &temporary,
         };
-        let mut table = input::TableInput::start(
-            &address(&units[0], &control).unwrap(),
-            uqa_core::image_io::ImageFieldLayout::Tagged,
-            &control,
-        )
-        .unwrap();
+        let mut table =
+            input::TableInput::start(&address(&units[0], &control).unwrap(), &control).unwrap();
         let mut reader = Reader {
             bytes: Cursor::new(&units[0].bytes),
             ended: false,

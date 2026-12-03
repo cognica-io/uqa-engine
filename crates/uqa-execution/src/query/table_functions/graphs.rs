@@ -6,7 +6,10 @@
 
 //! Graph table-function plans and their physical result rows.
 
-use super::{context::TableFunctionContext, TableFunctionCall, TableFunctionRows};
+use super::{
+    context::TableFunctionContext, ResultColumns, RetainedTableFunctionRows, TableFunctionCall,
+    TableFunctionRows,
+};
 use crate::operator_tree::runtime::{execute_tree, expect_posting_output, TreeExecutionContext};
 use uqa_core::{ScoredEntry, Value};
 use uqa_operators::OperatorTree;
@@ -20,13 +23,19 @@ pub(super) fn build_rows(
     call: TableFunctionCall<'_>,
     lower: &str,
     evaluated: &[Value],
-) -> Result<TableFunctionRows, SQLError> {
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
     let TableFunctionCall {
         args,
         column_aliases,
         column_types,
         ..
     } = call;
+    let columns = if lower == "cypher" {
+        names.resolve(column_aliases)?
+    } else {
+        names.builtin(lower)?
+    };
     let mut out = Vec::new();
     match lower {
         "pagerank" | "graph_pagerank" | "hits" | "graph_hits" | "betweenness"
@@ -46,24 +55,13 @@ pub(super) fn build_rows(
                     )));
                 }
             };
-            let id_col = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "_doc_id".into());
-            let score_col = column_aliases
-                .get(1)
-                .cloned()
-                .unwrap_or_else(|| "_score".into());
             for entry in entries {
                 out.push(vec![doc_id_value(entry.doc_id)?, Value::Float(entry.score)]);
             }
-            Ok(TableFunctionRows::materialized(
-                vec![id_col, score_col],
-                out,
-            ))
+            Ok(TableFunctionRows::materialized(columns, out))
         }
         "cypher" => Ok(TableFunctionRows::materialized(
-            column_aliases.to_vec(),
+            columns,
             crate::query::cypher::build_rows(
                 context.cypher,
                 args,
@@ -83,14 +81,10 @@ pub(super) fn build_rows(
                     graph,
                 },
             )?;
-            let id_col = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "vertex_id".into());
             for entry in entries {
                 out.push(vec![doc_id_value(entry.doc_id)?]);
             }
-            Ok(TableFunctionRows::materialized(vec![id_col], out))
+            Ok(TableFunctionRows::materialized(columns, out))
         }
         _ => unreachable!("graph table function selected by the caller"),
     }

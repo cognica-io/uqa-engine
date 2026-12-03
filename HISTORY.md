@@ -36,7 +36,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions.
+- Reduced query planning memory by removing the allocation for empty column lookup indexes.
+
+- Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions. A private sort run retains one field identity regardless of the number of values carried through a spill.
+
+- Table functions in `FROM` and correlated `ROWS FROM` calls now charge result column names, invocation metadata, and pending row streams to the request. An unfetched function releases its callback and row source when closed. Built-in, SQL and host functions reject an oversized column alias before copying it, including when a callback supplies the column names at runtime.
+
+- Native SELECT planning now charges the request for each boxed scalar projection and single-row demand operator, including projections for set-returning expressions and locking queries. The single-row operator borrows its input's ordering. Both operators release their charges when dropped, even when another reader retains the output schema.
 
 - `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. Concurrent schema and privilege changes report the page and item offset of the affected namespace, relation or column. Full and incremental backups preserve these catalog positions.
 

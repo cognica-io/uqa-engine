@@ -6,33 +6,24 @@
 
 //! Positional row construction for catalog records and operator-join tuples.
 
-use super::TableFunctionRows;
+use super::{ResultColumns, RetainedTableFunctionRows, TableFunctionRows};
 use uqa_core::Value;
 use uqa_sql::{semantics::doc_id_value, SQLError};
 
 pub(super) fn singleton_record_rows(
     value: Value,
-    default_columns: &[&str],
-    column_aliases: &[String],
-) -> Result<TableFunctionRows, SQLError> {
-    let columns = default_columns
-        .iter()
-        .enumerate()
-        .map(|(index, column)| {
-            column_aliases
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| (*column).into())
-        })
-        .collect::<Vec<_>>();
+    name: &str,
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    let columns = names.builtin(name)?;
+    let width = columns.len() - usize::from(names.ordinality);
     let values = match value {
-        Value::Null => vec![Value::Null; columns.len()],
-        Value::Record(fields) if fields.len() == columns.len() => fields.into_values(),
+        Value::Null => vec![Value::Null; width],
+        Value::Record(fields) if fields.len() == width => fields.into_values(),
         Value::Record(fields) => {
             return Err(SQLError::Internal(format!(
-                "sequence introspection returned {} fields for {} columns",
+                "sequence introspection returned {} fields for {width} columns",
                 fields.len(),
-                columns.len()
             )));
         }
         value => {
@@ -46,21 +37,8 @@ pub(super) fn singleton_record_rows(
 
 pub(super) fn operator_join_rows(
     tuples: uqa_core::GeneralizedPostingList,
-    _alias: Option<&str>,
-    column_aliases: &[String],
-) -> Result<TableFunctionRows, SQLError> {
-    let left_column = column_aliases
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "left_doc_id".into());
-    let right_column = column_aliases
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| "right_doc_id".into());
-    let score_column = column_aliases
-        .get(2)
-        .cloned()
-        .unwrap_or_else(|| "_score".into());
+    columns: uqa_core::memory::Produced<Vec<String>>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
     let mut rows = Vec::with_capacity(tuples.len());
     for tuple in tuples.entries() {
         let [left_doc_id, right_doc_id] = tuple.doc_ids.as_slice() else {
@@ -80,8 +58,5 @@ pub(super) fn operator_join_rows(
                 .unwrap_or(Value::Null),
         ]);
     }
-    Ok(TableFunctionRows::materialized(
-        vec![left_column, right_column, score_column],
-        rows,
-    ))
+    Ok(TableFunctionRows::materialized(columns, rows))
 }

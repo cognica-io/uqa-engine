@@ -33,6 +33,8 @@ mod system_shadow;
 mod tuple_changes;
 mod view_publication;
 
+const RELATION_POSITION_FORMAT: &str = "uqa.catalog.relation_tuple_locations";
+
 #[test]
 fn role_registry_and_memberships_restore_together_after_reopen() {
     let directory = tempfile::tempdir().unwrap();

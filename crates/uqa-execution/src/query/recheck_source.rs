@@ -49,13 +49,14 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
         Self::from_projection_parts(statement, ctes, ordered, (projections, None), control)
     }
 
-    pub(crate) fn with_ordered_projections(
+    pub(crate) fn with_owned_projections(
         statement: &'a QueryBlockPlan,
         ctes: &'a CteScope<S>,
+        ordered: bool,
         projections: uqa_core::memory::Produced<Vec<crate::query::PhysicalProjection>>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Self {
-        Self::from_projection_parts(statement, ctes, true, projections.into_parts(), control)
+        Self::from_projection_parts(statement, ctes, ordered, projections.into_parts(), control)
     }
 
     fn from_projection_parts(

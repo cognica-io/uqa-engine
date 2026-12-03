@@ -6,7 +6,9 @@
 
 //! Analyzer command scheduling and full-text index result materialization.
 
-use super::{context::AnalyzerTableFunctions, TableFunctionRows};
+use super::{
+    context::AnalyzerTableFunctions, ResultColumns, RetainedTableFunctionRows, TableFunctionRows,
+};
 use crate::query::{runtime::QueryRuntimeView, scalar_projection::AnalyzerRevisions};
 use uqa_analysis::AnalysisError;
 use uqa_core::memory::MemoryBudget;
@@ -27,8 +29,12 @@ pub(super) fn build_rows(
     query_runtime: QueryRuntimeView<'_>,
     lower: &str,
     evaluated: &[Value],
-    column_aliases: &[String],
-) -> Result<TableFunctionRows, SQLError> {
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    let columns = match lower {
+        "create_analyzer" | "drop_analyzer" | "set_table_analyzer" => names.resolve(&[lower])?,
+        _ => names.builtin(lower)?,
+    };
     let mut out = Vec::new();
     match lower {
         "create_analyzer" => {
@@ -36,12 +42,8 @@ pub(super) fn build_rows(
             runtime
                 .register_named_analyzer(&analyzer_name, &config_json)
                 .map_err(SQLError::Unsupported)?;
-            let column = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "create_analyzer".into());
             Ok(TableFunctionRows::materialized(
-                vec![column],
+                columns,
                 vec![vec![Value::Str(format!(
                     "analyzer '{analyzer_name}' created"
                 ))]],
@@ -57,12 +59,8 @@ pub(super) fn build_rows(
                     "analyzer `{analyzer_name}` does not exist"
                 )));
             }
-            let column = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "drop_analyzer".into());
             Ok(TableFunctionRows::materialized(
-                vec![column],
+                columns,
                 vec![vec![Value::Str(format!(
                     "analyzer '{analyzer_name}' dropped"
                 ))]],
@@ -70,37 +68,29 @@ pub(super) fn build_rows(
         }
         "list_analyzers" => {
             require_no_arguments("list_analyzers", evaluated)?;
-            let mut names: std::collections::BTreeSet<String> = runtime
+            let mut analyzers: std::collections::BTreeSet<String> = runtime
                 .list_named_analyzers()
                 .map_err(SQLError::Unsupported)?
                 .into_iter()
                 .collect();
             for builtin in uqa_analysis::builtin_analyzer_names() {
-                names.insert(builtin);
+                analyzers.insert(builtin);
             }
-            let key = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "analyzer_name".into());
-            for n in names {
-                out.push(vec![Value::Str(n)]);
+            for analyzer in analyzers {
+                out.push(vec![Value::Str(analyzer)]);
             }
-            Ok(TableFunctionRows::materialized(vec![key], out))
+            Ok(TableFunctionRows::materialized(columns, out))
         }
         "analyze_text" => {
             let (name, input) =
                 uqa_sql::semantics::table_function_arguments::analyze_text_arguments(evaluated)?;
             let diagnostic = analyze_text(query_runtime, runtime, &name, &input)?;
-            let column = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "analysis".into());
             Ok(TableFunctionRows::materialized(
-                vec![column],
+                columns,
                 vec![vec![diagnostic]],
             ))
         }
-        "fts_index_stats" => index_stat_rows(runtime, evaluated),
+        "fts_index_stats" => index_stat_rows(runtime, evaluated, columns),
         "set_table_analyzer" => {
             let (target_table, field, analyzer_name, phase) =
                 set_table_analyzer_arguments(evaluated)?;
@@ -110,12 +100,8 @@ pub(super) fn build_rows(
                 use std::fmt::Write as _;
                 let _ = write!(msg, " (phase={phase})");
             }
-            let column = column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "set_table_analyzer".into());
             Ok(TableFunctionRows::materialized(
-                vec![column],
+                columns,
                 vec![vec![Value::Str(msg)]],
             ))
         }
@@ -160,7 +146,8 @@ mod tests;
 fn index_stat_rows(
     runtime: &dyn AnalyzerTableFunctions,
     evaluated: &[Value],
-) -> Result<TableFunctionRows, SQLError> {
+    columns: uqa_core::memory::Produced<Vec<String>>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
     let mut out = Vec::new();
     let table_filter = fts_index_stats_table(evaluated)?;
     for stat in runtime.fts_index_stats(table_filter)? {
@@ -175,17 +162,5 @@ fn index_stat_rows(
             checked_integer_value(stat.total_field_length, "total field length")?,
         ]);
     }
-    Ok(TableFunctionRows::materialized(
-        vec![
-            "table_name".into(),
-            "field".into(),
-            "analyzer".into(),
-            "posting_count".into(),
-            "doc_length_count".into(),
-            "indexed_doc_count".into(),
-            "term_count".into(),
-            "total_field_length".into(),
-        ],
-        out,
-    ))
+    Ok(TableFunctionRows::materialized(columns, out))
 }

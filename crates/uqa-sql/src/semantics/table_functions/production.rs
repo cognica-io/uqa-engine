@@ -66,13 +66,13 @@ pub fn user_function_output_columns_with_control(
 }
 
 pub fn apply_table_function_aliases_with_control(
-    names: &[String],
+    names: &[impl AsRef<str>],
     aliases: &[String],
     ordinality: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<String>>, SQLError> {
     columns(
-        names.iter().map(|name| ColumnName::Written(name)),
+        names.iter().map(|name| ColumnName::Written(name.as_ref())),
         names.len(),
         aliases,
         ordinality,

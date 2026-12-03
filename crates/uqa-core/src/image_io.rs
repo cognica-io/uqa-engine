@@ -21,13 +21,6 @@ pub use decode::{
     ImageDecoder, ImageRead, ImageUtf8,
 };
 
-/// Field encoding selected by an enclosing image header. Component magics are shared across layouts.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImageFieldLayout {
-    Positional,
-    Tagged,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum ImageIoError {
     #[error("invalid owner image stream")]

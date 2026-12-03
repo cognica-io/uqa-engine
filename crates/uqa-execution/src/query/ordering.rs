@@ -447,7 +447,8 @@ pub fn append_row_at_time_projection<'a>(
     }
     Box::new(
         crate::Project::appending_target_evaluator(operator, projections, evaluator)
-            .with_row_at_a_time_input(),
+            .with_row_at_a_time_input(&ProductionControl::uncontrolled())
+            .expect("ordinary row-at-a-time projection"),
     )
 }
 

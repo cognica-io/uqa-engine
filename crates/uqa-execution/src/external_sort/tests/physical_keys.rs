@@ -7,6 +7,31 @@
 use super::*;
 
 #[test]
+fn private_run_schema_preserves_its_identity_at_constant_cost_across_payload_widths() {
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+    let budget = MemoryBudget::new(16 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let mut sizes = Vec::new();
+    for payload in [4, 8_192] {
+        let schema = construction::run_schema(payload, 2, &control).unwrap();
+        assert_eq!(schema.physical_width(), payload + 3);
+        let columns = schema.internal_columns_with_types();
+        assert_eq!(columns.len(), 1);
+        assert_eq!((columns[0].1, columns[0].2), (Some(payload + 2), None));
+        sizes.push((
+            budget.used(),
+            EncodedBatchSizer::new(&schema).unwrap().bytes(),
+        ));
+        let other = construction::run_schema(payload, 2, &control).unwrap();
+        assert_ne!(schema, other);
+        drop((schema, other));
+        assert_eq!(budget.used(), 0);
+    }
+    assert_eq!(sizes[0], sizes[1]);
+}
+
+#[test]
 fn physical_index_sort_keeps_core_order_and_opaque_values_across_merge_passes() {
     let values = [
         Value::Null,

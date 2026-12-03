@@ -97,6 +97,10 @@ impl RowSchema {
         let mut identities = ProductionVec::new(*control);
         let mut types = ProductionVec::new(*control);
         let mut slots = ProductionVec::new(*control);
+        names.reserve(columns.len())?;
+        identities.reserve(columns.len())?;
+        types.reserve(columns.len())?;
+        slots.reserve(columns.len())?;
         for column in columns.iter() {
             names.push_produced(control.copy_text(column.name)?)?;
             identities.push_produced(match column.identity {

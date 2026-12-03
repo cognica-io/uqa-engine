@@ -48,15 +48,14 @@ impl<K, V> SchemaMap<K, V> {
     pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: ahash::RandomState) -> Self {
         Self::Ordinary(HashMap::with_capacity_and_hasher(capacity, hasher))
     }
-    pub(crate) fn from_admitted(
-        index: BudgetedHashIndex<K, V, ahash::RandomState>,
+    fn from_index(
+        index: Produced<RetainedIndex<K, V>>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, crate::SQLError> {
-        Ok(Self::Admitted(
-            control
-                .finish(RetainedIndex::Hash(index), control.empty_reservation())?
-                .into_shared(control)?,
-        ))
+        if index.iter().len() == 0 {
+            return Ok(Self::default());
+        }
+        Ok(Self::Admitted(index.into_shared(control)?))
     }
     pub(crate) fn len(&self) -> usize {
         match self {
@@ -99,11 +98,10 @@ impl<K, V> SchemaMap<K, V> {
             entries.push_produced(control.finish(entry, control.empty_reservation())?)?;
         }
         let (entries, memory) = entries.finish()?.into_parts();
-        Ok(Self::Admitted(
-            control
-                .finish(RetainedIndex::Sorted(entries), memory)?
-                .into_shared(control)?,
-        ))
+        Self::from_index(
+            control.finish(RetainedIndex::Sorted(entries), memory)?,
+            control,
+        )
     }
 }
 
@@ -128,7 +126,10 @@ impl<K: Ord + Hash, V> SchemaMap<K, V> {
                 BudgetedHashIndex::build(budget, ahash::RandomState::default(), entries, || {
                     control.check().map_err(crate::SQLError::from)
                 })?;
-            Self::from_admitted(index, control)
+            Self::from_index(
+                control.finish(RetainedIndex::Hash(index), control.empty_reservation())?,
+                control,
+            )
         } else {
             let mut map = HashMap::with_hasher(ahash::RandomState::default());
             for entry in entries {

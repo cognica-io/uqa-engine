@@ -8,6 +8,78 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]
+fn constructing_empty_schema_indexes_does_not_allocate() {
+    use crate::schema::SchemaMap;
+    use uqa_core::memory::OwnedMap;
+
+    let budget = MemoryBudget::new(16 << 10);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &original, &invoking);
+    let build = |ordered| -> Result<SchemaMap<usize, usize>, SQLError> {
+        if ordered {
+            crate::catalog::work::inline(SchemaMap::from_ordered(
+                OwnedMap::new(),
+                &control,
+                &mut (),
+            ))
+        } else {
+            SchemaMap::from_produced([], &control)
+        }
+    };
+    // Exclude ahash's one-time initialization of its process-wide random seed.
+    std::hint::black_box(ahash::RandomState::default());
+    let allocations = [false, true].map(|ordered| {
+        let measured = allocation_counter::measure(|| {
+            let map = build(ordered).unwrap();
+            assert!(map.is_empty());
+            assert_eq!(map.get(&1), None);
+            assert!(map.clone().iter().next().is_none());
+        });
+        assert_eq!(budget.used(), 0);
+        for token in [&original, &invoking] {
+            token.cancel();
+            assert_eq!(build(ordered).unwrap_err().sqlstate(), Some("57014"));
+            token.reset();
+        }
+        (measured.count_total, measured.bytes_total)
+    });
+    assert_eq!(allocations, [(0, 0); 2]);
+}
+
+#[test]
+fn internal_columns_after_anonymous_slots_retain_their_types_and_collations() {
+    let budget = MemoryBudget::new(16 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let relation = crate::ast::InternalRelationId::allocate();
+    let columns = [
+        (Some(&ColumnType::Integer), None),
+        (Some(&ColumnType::Text), Some(951)),
+    ];
+    let schema =
+        RowSchema::with_trailing_internal_columns_with_control(64, relation, columns, &control)
+            .unwrap();
+    assert_eq!(schema.physical_width(), 66);
+    for (index, (ty, _)) in columns.into_iter().enumerate() {
+        let column = relation.column(index);
+        assert_eq!(schema.internal_slot(column), Some(64 + index));
+        assert_eq!(schema.internal_type(column), ty);
+    }
+    assert_eq!(schema.internal_collation(relation.column(0)), Some(0));
+    assert_eq!(schema.internal_collation(relation.column(1)), Some(951));
+    drop(schema);
+    assert!(RowSchema::with_trailing_internal_columns_with_control(
+        usize::MAX,
+        relation,
+        columns,
+        &control
+    )
+    .is_err());
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
 fn admitted_layout_matches_names_ambiguity_selected_types_and_collations() {
     let columns = [
         ("same", Some(ColumnType::Integer), None),

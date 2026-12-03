@@ -14,6 +14,66 @@ use uqa_sql::{plan::RelationalPlan, ScalarExpr};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn locking_projections_admit_their_targets_before_copying(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("lock-projection.db"));
+    engine
+        .sql("CREATE TABLE t(n integer PRIMARY KEY)", &[])
+        .unwrap();
+    engine.sql("INSERT INTO t VALUES (2), (1)", &[]).unwrap();
+    let context = engine.relational_context();
+    let scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
+    let resources = engine.query_retention_control().unwrap();
+    let memory = resources.memory();
+    for sql in [
+        "SELECT 'label' AS label FROM t LIMIT 1 FOR UPDATE",
+        "SELECT 'label' AS label FROM t ORDER BY n LIMIT 1 FOR UPDATE",
+    ] {
+        let UnifiedPlan::Query(mut query) =
+            UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
+        else {
+            panic!("expected SELECT");
+        };
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("expected query block");
+        };
+        block.projections[0].expr = ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)));
+        let input = TableScan::from_physical_rows(
+            RowSchema::with_types(vec!["n".into()], vec![Some(uqa_sql::ColumnType::Integer)]),
+            Vec::new(),
+        );
+        let baseline = memory.used();
+        let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+        let mut result = None;
+        let allocations = allocation_counter::measure(|| {
+            result = Some(uqa_execution::query::relational::build_relational_operator(
+                context,
+                Box::new(input),
+                None,
+                block,
+                &[],
+                &scope,
+                context.runtime,
+            ));
+        });
+        assert_eq!(result.unwrap().err().unwrap().sqlstate(), Some("53200"));
+        assert!(
+            allocations.bytes_total < 256 << 10,
+            "{provider:?}: {sql}: {allocations:?}"
+        );
+        drop(occupied);
+        assert_eq!(memory.used(), baseline);
+        let result = engine.sql(sql, &[]).unwrap();
+        assert_eq!(result.rows.len(), 1);
+        assert_eq!(result.value_at(0, 0), Some(&Value::Str("label".into())));
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn set_expansion_admits_large_arguments_before_copy_and_retires_them_with_the_operator(
     #[case] provider: Provider,
 ) {

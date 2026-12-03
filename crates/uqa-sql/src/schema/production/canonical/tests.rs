@@ -60,10 +60,10 @@ fn canonical_capture_preserves_hidden_alias_order_null_slots_and_internal_types(
     let (schema, slots) = output.unwrap();
     assert_eq!(schema, expected);
     assert_eq!(*slots, positions);
-    // The schema and its thirteen admitted lookup indexes exclude their shared reference counters from the payload allowance.
+    // The schema and its nine nonempty lookup indexes each own two reference counters outside the payload allowance.
     assert_eq!(
         measured.bytes_current,
-        budget.used() as i64 + (14 * 2 * size_of::<usize>()) as i64
+        budget.used() as i64 + (10 * 2 * size_of::<usize>()) as i64
     );
     let retained = budget.used();
     let shared = schema.clone();

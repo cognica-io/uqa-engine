@@ -15,7 +15,7 @@ use crate::state::{DurableCatalogState, StorageContext, TableRegistryInput};
 use std::{io::Read, sync::Arc};
 use uqa_analysis::AnalyzerResources;
 use uqa_core::{
-    image_io::{ImageDecodeWindow, ImageFieldLayout},
+    image_io::ImageDecodeWindow,
     memory::{Budgeted, MemoryBudget},
 };
 use uqa_storage::{
@@ -84,7 +84,6 @@ struct Candidate {
 #[derive(Clone, Copy)]
 struct TableDecode {
     namespace_end: Option<uqa_core::TupleLocation>,
-    layout: ImageFieldLayout,
     value_bytes: usize,
     window: ImageDecodeWindow,
 }
@@ -128,9 +127,6 @@ impl<'a> Input<'a> {
     fn table_decode(&self, image: &MemoryImageImportReader<'_>, maximum: usize) -> TableDecode {
         TableDecode {
             namespace_end: image.header().and_then(|header| header.namespace_tuple_end),
-            layout: image
-                .field_layout()
-                .expect("selected table input follows its database header"),
             value_bytes: self.maximum_value_bytes,
             window: crate::backup::restore::input_window(maximum),
         }
@@ -296,7 +292,7 @@ impl Candidate {
                             return Ok((self, false));
                         }
                     }
-                    self.table = Some(TableInput::start(address, decode.layout, control)?);
+                    self.table = Some(TableInput::start(address, control)?);
                 }
                 let (table, complete) = self.table.take().ok_or_else(invalid)?.read(
                     unit,

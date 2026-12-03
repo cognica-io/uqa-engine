@@ -9,8 +9,8 @@ use uqa_engine::backup::{
     BackupCapabilities, BackupCapturePhase, BackupError, BackupJob, BackupOptions,
 };
 use uqa_storage::backup::{
-    BackupFunctionKind, BackupReadStep, BackupSourceStep, DecodedMemoryImageAddress,
-    DecodedMemoryTableUnit, MemoryImageImportReader,
+    read_memory_image_address, BackupFunctionKind, BackupImageReader, BackupReadStep,
+    BackupSourceStep, DecodedMemoryImageAddress, DecodedMemoryTableUnit, MemoryImageImportReader,
 };
 
 fn repository(path: &Path, control: &StorageReadControl, encrypted: bool) -> LocalRepository {
@@ -151,17 +151,22 @@ fn capture_report(mut job: BackupJob<'_>) -> (BackupRoot, BackupCaptureReport) {
     (job.publish().unwrap(), report)
 }
 
-fn function_section_bytes(
-    repository: &LocalRepository,
-    root: BackupRoot,
-    control: &StorageReadControl,
-) -> u64 {
-    let lease = repository.open_backup(root.backup(), control).unwrap();
-    let mut input = lease.read_image(16 << 20, control).unwrap();
+fn function_section_bytes(input: &mut BackupImageReader<'_>) -> u64 {
     assert_eq!(input.advance(1024).unwrap(), BackupReadStep::Unit);
     let entry = input.current_unit().unwrap();
     assert_eq!(entry.kind(), UnitKind::FunctionReferences);
-    entry.decoded_bytes()
+    let expected = entry.decoded_bytes();
+    let mut buffer = [0; 256];
+    let mut bytes = 0;
+    loop {
+        let n = input.read_current(&mut buffer).unwrap();
+        if n == 0 {
+            break;
+        }
+        bytes += n as u64;
+    }
+    assert_eq!(bytes, expected);
+    bytes
 }
 
 #[rstest::rstest]
@@ -208,14 +213,34 @@ fn incremental_fingerprints_preserve_a_pinned_sparse_image_and_measure_actual_re
     assert_eq!(unchanged.summary(), parent.summary());
     assert_eq!(steady.image.written_units, 0);
     if kind.is_none() {
-        // This cut has the 54-byte tagged UQAMEM01 header (source + catalog_oid_position) and an empty declaration section.
-        let section = function_section_bytes(&repository, unchanged, &control);
-        assert_eq!(section, 9);
-        assert_eq!(steady.source.copied_payload_bytes, 54, "{steady:?}");
+        let lease = repository.open_backup(parent.backup(), &control).unwrap();
+        let mut functions = lease.function_references(&control).unwrap().unwrap();
+        loop {
+            match functions.advance(1024).unwrap() {
+                BackupSourceStep::Pending => (),
+                BackupSourceStep::Complete => break,
+                BackupSourceStep::Unit => panic!("expected an empty function declaration section"),
+            }
+        }
+        let mut input = lease.read_image(16 << 20, &control).unwrap();
+        let section = function_section_bytes(&mut input);
+        assert_eq!(input.advance(1024).unwrap(), BackupReadStep::Unit);
+        let entry = input.current_unit().unwrap();
+        assert_eq!(entry.kind(), UnitKind::Metadata);
+        assert!(matches!(
+            read_memory_image_address(entry.address(), &control).unwrap(),
+            DecodedMemoryImageAddress::Header
+        ));
+        let header = entry.decoded_bytes();
+        assert_eq!(steady.source.copied_payload_bytes, header, "{steady:?}");
         assert_eq!(
             steady.image.hashed_payload_bytes,
-            54 + section,
+            header + section,
             "{steady:?}"
+        );
+        assert_eq!(
+            steady.image.certified_reused_units + 2,
+            steady.inventory.units
         );
     }
     assert_eq!(
@@ -362,7 +387,11 @@ fn incremental_capture_reuses_provider_units_and_recomputes_the_registered_funct
     assert_eq!(read(steady), [Scalar, AbsentTable, AbsentAggregate]);
     assert_eq!(read(changed), [AbsentScalar, AbsentTable, AbsentAggregate]);
     assert_eq!(report.image.written_units, 1);
-    let bytes = function_section_bytes(&repository, changed, &control);
+    let bytes = {
+        let lease = repository.open_backup(changed.backup(), &control).unwrap();
+        let mut input = lease.read_image(16 << 20, &control).unwrap();
+        function_section_bytes(&mut input)
+    };
     assert_eq!(report.image.written_payload_bytes, bytes);
     assert!(report.image.hashed_payload_bytes >= bytes);
     assert!(report.image.certified_reused_bytes >= 65536, "{report:?}");

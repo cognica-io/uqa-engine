@@ -9,17 +9,18 @@
 use super::{
     context::TableFunctionContext,
     dispatch::build_table_function_rows_with_row,
-    registered_table_function_row_stream,
+    returned_table_function_rows, returned_table_function_stream,
     values::{
         generate_series_values, json_array_values, json_each_rows, json_object_key_values,
         string_to_table_values,
     },
-    TableFunctionCall, TableFunctionRows,
+    ResultColumns, RetainedTableFunctionRows, TableFunctionCall, TableFunctionRows,
 };
 use crate::scalar::plan::PlanSubqueryArena;
 use crate::{eval_call_arguments, ScalarEvalContext};
+use uqa_core::memory::{Produced, ProductionControl};
 use uqa_core::Value;
-use uqa_sql::{semantics::scalar_table_function_default_column, SQLError};
+use uqa_sql::SQLError;
 
 /// Build a table-function result as a fallible owned row stream. Built-in cardinality-producing functions are evaluated lazily; registered/user functions keep their existing vector-valued API and are adapted at this explicit extension boundary. A correlated lateral caller supplies its physical outer row so function arguments are evaluated in the same scope used during binding.
 #[allow(clippy::similar_names)]
@@ -28,11 +29,32 @@ pub fn build_table_function_row_stream_with_row(
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
 ) -> Result<TableFunctionRows, SQLError> {
+    build_table_function_row_stream_with_control(
+        context,
+        call,
+        row,
+        &ProductionControl::uncontrolled(),
+    )
+    .map(RetainedTableFunctionRows::into_uncontrolled)
+}
+
+pub fn build_table_function_row_stream_with_control(
+    context: &TableFunctionContext<'_>,
+    call: TableFunctionCall<'_>,
+    row: Option<&crate::OwnedPhysicalRow>,
+    control: &ProductionControl<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    control.check()?;
     if let Some(binding) = call.binding {
         context.eval_hook.require_builtin_execute(binding)?;
     }
     let ordinality = call.ordinality;
-    let mut output = build_table_function_value_row_stream_with_row(context, call, row)?;
+    let names = ResultColumns {
+        aliases: call.column_aliases,
+        ordinality,
+        control: *control,
+    };
+    let mut output = build_table_function_value_row_stream_with_row(context, call, row, names)?;
     let cancellation = context.runtime.cancellation_token();
     output.rows = crate::SQLRowStream::from_source(CancellableRows {
         rows: output.rows,
@@ -41,9 +63,6 @@ pub fn build_table_function_row_stream_with_row(
     if !ordinality {
         return Ok(output);
     }
-    output
-        .columns
-        .push(ordinality_column(&call, output.columns.len()));
     let mut next = Some(1_i64);
     output.rows = output.rows.map_rows(move |row| {
         let ordinal = next.ok_or_else(|| SQLError::Routine {
@@ -76,31 +95,38 @@ impl crate::SQLRowSource<crate::PhysicalRow> for CancellableRows {
 pub fn deferred_table_function_columns(
     call: &TableFunctionCall<'_>,
 ) -> Option<Result<Vec<String>, SQLError>> {
-    let lower = streaming_builtin(call)?;
-    Some(builtin_value_columns(&lower, call).map(|mut columns| {
-        if call.ordinality {
-            let column = ordinality_column(call, columns.len());
-            columns.push(column);
-        }
-        columns
-    }))
+    deferred_table_function_columns_with_control(call, &ProductionControl::uncontrolled())
+        .transpose()
+        .map(|result| {
+            result.map(|columns| {
+                columns
+                    .into_uncontrolled()
+                    .expect("ordinary function columns")
+            })
+        })
 }
 
-fn ordinality_column(call: &TableFunctionCall<'_>, position: usize) -> String {
-    call.column_aliases
-        .get(position)
-        .cloned()
-        .unwrap_or_else(|| "ordinality".into())
+pub(crate) fn deferred_table_function_columns_with_control(
+    call: &TableFunctionCall<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<Vec<String>>>, SQLError> {
+    streaming_builtin(call, control)?
+        .map(|name| builtin_columns(&name, call, call.ordinality, control))
+        .transpose()
 }
 
 /// The dispatch name of a built-in set-returning function that this module streams.
-fn streaming_builtin<'a>(call: &TableFunctionCall<'a>) -> Option<std::borrow::Cow<'a, str>> {
+fn streaming_builtin<'a>(
+    call: &TableFunctionCall<'a>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<uqa_sql::semantics::FunctionName<'a>>, SQLError> {
     if call.binding.is_some_and(|binding| !binding.builtin) {
-        return None;
+        return Ok(None);
     }
-    let lower = uqa_sql::semantics::builtin_function_dispatch_name(call.name);
-    matches!(
-        lower.as_ref(),
+    let lower =
+        uqa_sql::semantics::builtin_function_dispatch_name_with_control(call.name, control)?;
+    Ok(matches!(
+        lower.as_str(),
         "generate_series"
             | "pg_listening_channels"
             | "pg_lock_status"
@@ -121,62 +147,42 @@ fn streaming_builtin<'a>(call: &TableFunctionCall<'a>) -> Option<std::borrow::Co
             | "jsonb_each_text"
             | "aclexplode"
     )
-    .then_some(lower)
+    .then_some(lower))
 }
 
-/// The value columns of a streaming built-in, before any ordinality column.
-fn builtin_value_columns(
+fn builtin_columns(
     lower: &str,
     call: &TableFunctionCall<'_>,
-) -> Result<Vec<String>, SQLError> {
-    Ok(match lower {
-        "unnest" | "pg_lock_status" | "pg_get_wait_events" => {
-            let width = match lower {
-                "pg_lock_status" => uqa_sql::catalog::lock_status::NAMES.len(),
-                "pg_get_wait_events" => uqa_sql::catalog::wait_events::NAMES.len(),
-                _ if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
-                    uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len()
-                }
-                _ => call.args.len(),
-            };
-            let control = uqa_core::memory::ProductionControl::uncontrolled();
-            uqa_sql::semantics::validate_table_function_alias_count_with_control(
-                call.alias.unwrap_or(call.output_name),
-                width + usize::from(call.ordinality),
-                call.column_aliases.len(),
-                &control,
-            )?;
-            uqa_sql::semantics::bound_table_function_empty_schema_with_control(
-                lower,
-                call.binding,
-                call.output_name,
-                call.alias,
-                call.column_aliases,
-                width,
-                false,
-                &control,
-            )?
-            .into_parts()
-            .0
+    include_ordinality: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<String>>, SQLError> {
+    let width = match lower {
+        "pg_lock_status" => Some(uqa_sql::catalog::lock_status::NAMES.len()),
+        "pg_get_wait_events" => Some(uqa_sql::catalog::wait_events::NAMES.len()),
+        "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
+            Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
         }
-        "json_each" | "jsonb_each" | "json_each_text" | "jsonb_each_text" => vec![
-            call.column_aliases
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "key".into()),
-            call.column_aliases
-                .get(1)
-                .cloned()
-                .unwrap_or_else(|| "value".into()),
-        ],
-        "aclexplode" => super::acl::aclexplode_columns(call.column_aliases),
-        _ => vec![scalar_table_function_default_column(
-            lower,
-            call.output_name,
-            call.alias,
-            call.column_aliases,
-        )],
-    })
+        "unnest" => Some(call.args.len()),
+        _ => None,
+    };
+    if let Some(width) = width {
+        uqa_sql::semantics::validate_table_function_alias_count_with_control(
+            call.alias.unwrap_or(call.output_name),
+            width + usize::from(call.ordinality),
+            call.column_aliases.len(),
+            control,
+        )?;
+    }
+    uqa_sql::semantics::bound_table_function_empty_schema_with_control(
+        lower,
+        call.binding,
+        call.output_name,
+        call.alias,
+        call.column_aliases,
+        call.args.len(),
+        include_ordinality,
+        control,
+    )
 }
 
 #[allow(clippy::similar_names)]
@@ -184,17 +190,12 @@ fn build_table_function_value_row_stream_with_row(
     context: &TableFunctionContext<'_>,
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
-) -> Result<TableFunctionRows, SQLError> {
-    if let Some(name) = streaming_builtin(&call) {
-        return stream_catalog_overload(context, call, row, &name);
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
+    if let Some(name) = streaming_builtin(&call, &names.control)? {
+        return stream_catalog_overload(context, call, row, &name, names);
     }
-    let TableFunctionCall {
-        name,
-        binding,
-        alias,
-        column_aliases,
-        ..
-    } = call;
+    let TableFunctionCall { name, binding, .. } = call;
     let identity = name.to_ascii_lowercase();
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(&identity);
     if binding.is_none_or(|binding| binding.builtin)
@@ -233,10 +234,11 @@ fn build_table_function_value_row_stream_with_row(
                     "registered table function `{name}` disappeared during execution"
                 ))
             })??;
-        return registered_table_function_row_stream(name, result, alias, column_aliases);
+        return returned_table_function_stream(name, result, &names.control)?
+            .name_returned_columns(names);
     }
 
-    build_table_function_rows_with_row(context, call, row)
+    build_table_function_rows_with_row(context, call, row, names)
 }
 
 fn stream_catalog_overload(
@@ -244,7 +246,8 @@ fn stream_catalog_overload(
     call: TableFunctionCall<'_>,
     row: Option<&crate::OwnedPhysicalRow>,
     name: &str,
-) -> Result<TableFunctionRows, SQLError> {
+    names: ResultColumns<'_>,
+) -> Result<RetainedTableFunctionRows, SQLError> {
     let call_args = evaluate_arguments(context, &call, row)?;
     let empty = crate::RowSchema::default();
     let selected = if call.binding.is_none() {
@@ -271,18 +274,13 @@ fn stream_catalog_overload(
             record,
         )
         .ok_or_else(|| SQLError::Internal("selected table function disappeared".into()))??;
-        return super::registered_table_function_rows(
-            call.name,
-            result,
-            call.alias,
-            call.column_aliases,
-        );
+        return returned_table_function_rows(call.name, result)?.name_returned_columns(names);
     }
     if let Some(binding) = selected.as_ref() {
         context.eval_hook.require_builtin_execute(binding)?;
     }
     let call = TableFunctionCall { binding, ..call };
-    let columns = builtin_value_columns(name, &call)?;
+    let columns = builtin_columns(name, &call, call.ordinality, &names.control)?;
     let evaluated = if uqa_sql::semantics::is_tsvector_unnest(binding) {
         call_args.into_iter().map(|(_, value)| value).collect()
     } else {
@@ -298,7 +296,7 @@ fn stream_catalog_overload(
             evaluated,
         )?
     } else {
-        builtin_value_rows(context, name, evaluated, collation, &columns)?
+        builtin_value_rows(context, name, evaluated, collation)?
     };
     Ok(TableFunctionRows::new(columns, rows))
 }
@@ -358,13 +356,12 @@ fn builtin_arguments(
     Ok(call_args.into_iter().map(|(_, value)| value).collect())
 }
 
-/// The rows of a streaming built-in over its evaluated arguments and input collation, in the layout `columns` names.
+/// The positional rows of a streaming built-in over its evaluated arguments and input collation.
 fn builtin_value_rows(
     context: &TableFunctionContext<'_>,
     lower: &str,
     evaluated: Vec<Value>,
     collation: u32,
-    columns: &[String],
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     let values: Box<dyn Iterator<Item = Value> + Send> = match lower {
         "pg_lock_status" => {
@@ -387,20 +384,12 @@ fn builtin_value_rows(
         }
         "generate_series" => generate_series_values(evaluated)?,
         "regexp_matches" => {
-            return super::regular_expressions::regexp_matches_row_stream(
-                &evaluated,
-                collation,
-                columns[0].clone(),
-            )
-            .map(|output| output.rows);
+            return super::regular_expressions::regexp_matches_row_stream(&evaluated, collation);
         }
         "regexp_split_to_table" => {
             return super::regular_expressions::regexp_split_to_table_row_stream(
-                &evaluated,
-                collation,
-                columns[0].clone(),
-            )
-            .map(|output| output.rows);
+                &evaluated, collation,
+            );
         }
         "string_to_table" => string_to_table_values(evaluated)?,
         "json_array_elements"

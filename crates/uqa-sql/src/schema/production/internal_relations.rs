@@ -19,6 +19,16 @@ impl RowSchema {
         columns: impl IntoIterator<Item = (Option<&'a ColumnType>, Option<u32>)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_trailing_internal_columns_with_control(0, relation, columns, control)
+    }
+
+    /// Place an internal relation's columns after an anonymous physical prefix. Prefix slots need no name, type or collation entries.
+    pub fn with_trailing_internal_columns_with_control<'a>(
+        anonymous_width: usize,
+        relation: InternalRelationId,
+        columns: impl IntoIterator<Item = (Option<&'a ColumnType>, Option<u32>)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut metadata = SchemaBuildMetadata::empty_with_control(control);
         let mut selected = ProductionVec::new(*control);
         for (position, (ty, oid)) in columns.into_iter().enumerate() {
@@ -38,12 +48,14 @@ impl RowSchema {
                 control,
             )?;
         }
-        let width = selected.len();
+        let width = anonymous_width
+            .checked_add(selected.len())
+            .ok_or(uqa_core::memory::MemoryError::SizeOverflow)?;
         metadata.internal = SchemaMap::from_produced(
-            (0..width).map(|position| {
+            (0..selected.len()).map(|position| {
                 Ok((
                     control.finish(relation.column(position), control.empty_reservation())?,
-                    control.finish(position, control.empty_reservation())?,
+                    control.finish(anonymous_width + position, control.empty_reservation())?,
                 ))
             }),
             control,

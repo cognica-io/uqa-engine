@@ -8,6 +8,7 @@
 
 use crate::functions::{SQLTableFunctionResult, SQLTableFunctionStream};
 use crate::ScalarExpr;
+use uqa_core::memory::{AllocationUsage, Produced, ProductionControl};
 use uqa_core::Value;
 use uqa_sql::SQLError;
 
@@ -31,9 +32,57 @@ pub struct TableFunctionCall<'a> {
 }
 
 /// SQL-visible column metadata paired with positional table-function rows. Column names never participate in row transport, so duplicate and unnamed outputs remain distinct physical attributes.
-pub struct TableFunctionRows {
-    pub columns: Vec<String>,
+pub struct TableFunctionRows<C = Vec<String>> {
+    pub columns: C,
     pub rows: crate::PhysicalProjectRows,
+}
+
+/// Keeps the result descriptor charged to its request until schema binding releases it.
+pub type RetainedTableFunctionRows = TableFunctionRows<Produced<Vec<String>>>;
+
+#[derive(Clone, Copy)]
+struct ResultColumns<'a> {
+    aliases: &'a [String],
+    ordinality: bool,
+    control: ProductionControl<'a>,
+}
+
+impl ResultColumns<'_> {
+    fn builtin(&self, name: &str) -> Result<Produced<Vec<String>>, SQLError> {
+        uqa_sql::semantics::table_function_empty_schema_with_control(
+            name,
+            name,
+            None,
+            self.aliases,
+            1,
+            self.ordinality,
+            &self.control,
+        )
+    }
+
+    fn resolve(&self, defaults: &[impl AsRef<str>]) -> Result<Produced<Vec<String>>, SQLError> {
+        uqa_sql::semantics::apply_table_function_aliases_with_control(
+            defaults,
+            self.aliases,
+            self.ordinality,
+            &self.control,
+        )
+    }
+
+    /// The callback owns its original buffers. SQL owns the names it substitutes for them.
+    fn returned(&self, names: Vec<String>) -> Result<Produced<Vec<String>>, SQLError> {
+        let memory = if self.control.budget().is_some() {
+            self.control
+                .reserve(AllocationUsage::measure(&names, &self.control)?.allocated_bytes)?
+        } else {
+            None
+        };
+        let names = self.control.finish(names, memory)?;
+        if self.aliases.is_empty() && !self.ordinality {
+            return Ok(names);
+        }
+        self.resolve(&names)
+    }
 }
 
 fn validate_registered_columns(
@@ -49,17 +98,51 @@ fn validate_registered_columns(
     Ok(())
 }
 
-impl TableFunctionRows {
-    pub fn new(columns: Vec<String>, rows: crate::PhysicalProjectRows) -> Self {
+impl<C> TableFunctionRows<C> {
+    pub fn new(columns: C, rows: crate::PhysicalProjectRows) -> Self {
         Self { columns, rows }
     }
 
-    /// Transfer rows to an already described source, closing a mismatched scan
-    /// before rejecting its descriptor.
+    pub fn materialized(columns: C, rows: Vec<Vec<Value>>) -> Self {
+        Self::new(
+            columns,
+            crate::SQLRowStream::new(
+                rows.into_iter()
+                    .map(|values| Ok(crate::PhysicalRow::from_values(values))),
+            ),
+        )
+    }
+}
+
+impl TableFunctionRows {
+    fn name_returned_columns(
+        mut self,
+        names: ResultColumns<'_>,
+    ) -> Result<RetainedTableFunctionRows, SQLError> {
+        let columns = names
+            .returned(self.columns)
+            .map_err(|error| self.rows.fail(error))?;
+        Ok(TableFunctionRows::new(columns, self.rows))
+    }
+
+    pub(crate) fn retain_columns(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<RetainedTableFunctionRows, SQLError> {
+        self.name_returned_columns(ResultColumns {
+            aliases: &[],
+            ordinality: false,
+            control: *control,
+        })
+    }
+}
+
+impl RetainedTableFunctionRows {
+    /// Release the column descriptor after checking its width. Close a mismatched scan before returning its error.
     pub(crate) fn into_rows(
         mut self,
         width: usize,
-        source: &str,
+        source: impl std::fmt::Display,
     ) -> Result<crate::PhysicalProjectRows, SQLError> {
         if self.columns.len() != width {
             let error = SQLError::Internal(format!(
@@ -71,13 +154,12 @@ impl TableFunctionRows {
         Ok(self.rows)
     }
 
-    pub fn materialized(columns: Vec<String>, rows: Vec<Vec<Value>>) -> Self {
-        Self::new(
-            columns,
-            crate::SQLRowStream::new(
-                rows.into_iter()
-                    .map(|values| Ok(crate::PhysicalRow::from_values(values))),
-            ),
+    fn into_uncontrolled(self) -> TableFunctionRows {
+        TableFunctionRows::new(
+            self.columns
+                .into_uncontrolled()
+                .expect("ordinary table function columns"),
+            self.rows,
         )
     }
 }
@@ -88,24 +170,25 @@ pub fn registered_table_function_rows(
     _alias: Option<&str>,
     column_aliases: &[String],
 ) -> Result<TableFunctionRows, SQLError> {
+    returned_table_function_rows(name, result)?
+        .name_returned_columns(ResultColumns {
+            aliases: column_aliases,
+            ordinality: false,
+            control: ProductionControl::uncontrolled(),
+        })
+        .map(RetainedTableFunctionRows::into_uncontrolled)
+}
+
+fn returned_table_function_rows(
+    name: &str,
+    result: SQLTableFunctionResult,
+) -> Result<TableFunctionRows, SQLError> {
     if result.columns.is_empty() {
         return Err(SQLError::TypeMismatch(format!(
             "table function `{name}` returned no columns"
         )));
     }
-    let columns: Vec<String> = result
-        .columns
-        .iter()
-        .enumerate()
-        .map(|(idx, column)| {
-            column_aliases
-                .get(idx)
-                .cloned()
-                .unwrap_or_else(|| column.clone())
-        })
-        .collect();
-    let mut out = Vec::with_capacity(result.rows.len());
-    for values in result.rows {
+    for values in &result.rows {
         if values.len() != result.columns.len() {
             return Err(SQLError::TypeMismatch(format!(
                 "table function `{name}` row has {} values for {} columns",
@@ -113,42 +196,47 @@ pub fn registered_table_function_rows(
                 result.columns.len()
             )));
         }
-        out.push(values);
     }
-    Ok(TableFunctionRows::materialized(columns, out))
+    Ok(TableFunctionRows::materialized(result.columns, result.rows))
 }
 
 pub fn registered_table_function_row_stream(
     name: &str,
-    mut result: SQLTableFunctionStream,
+    result: SQLTableFunctionStream,
     _alias: Option<&str>,
     column_aliases: &[String],
+) -> Result<TableFunctionRows, SQLError> {
+    returned_table_function_stream(name, result, &ProductionControl::uncontrolled())?
+        .name_returned_columns(ResultColumns {
+            aliases: column_aliases,
+            ordinality: false,
+            control: ProductionControl::uncontrolled(),
+        })
+        .map(RetainedTableFunctionRows::into_uncontrolled)
+}
+
+fn returned_table_function_stream(
+    name: &str,
+    mut result: SQLTableFunctionStream,
+    control: &ProductionControl<'_>,
 ) -> Result<TableFunctionRows, SQLError> {
     if result.columns.is_empty() {
         let error = SQLError::TypeMismatch(format!("table function `{name}` returned no columns"));
         return Err(result.rows.fail(error));
     }
     let expected_width = result.columns.len();
-    let columns = result
-        .columns
-        .iter()
-        .enumerate()
-        .map(|(index, column)| {
-            column_aliases
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| column.clone())
-        })
-        .collect::<Vec<_>>();
-    let function_name = name.to_string();
+    let function_name = control
+        .copy_text(name)
+        .map_err(|error| result.rows.fail(error.into()))?;
     Ok(TableFunctionRows::new(
-        columns,
+        result.columns,
         result.rows.map_rows(move |values| {
             if values.len() != expected_width {
                 return Err(SQLError::TypeMismatch(format!(
-                "table function `{function_name}` row has {} values for {expected_width} columns",
-                values.len()
-            )));
+                    "table function `{}` row has {} values for {expected_width} columns",
+                    function_name.as_str(),
+                    values.len()
+                )));
             }
             Ok(crate::PhysicalRow::from_values(values))
         }),
@@ -171,4 +259,8 @@ mod records;
 mod regular_expressions;
 mod stream;
 mod unnest;
-pub use stream::{build_table_function_row_stream_with_row, deferred_table_function_columns};
+pub(crate) use stream::deferred_table_function_columns_with_control;
+pub use stream::{
+    build_table_function_row_stream_with_control, build_table_function_row_stream_with_row,
+    deferred_table_function_columns,
+};

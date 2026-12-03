@@ -6,7 +6,6 @@
 
 //! Set-returning regular-expression functions drawn one row at a time from the SQL regular-expression owner.
 
-use super::TableFunctionRows;
 use uqa_core::{
     memory::{Produced, ProductionControl},
     Value,
@@ -20,25 +19,23 @@ use uqa_sql::{
 pub(super) fn regexp_matches_row_stream(
     evaluated: &[Value],
     collation: u32,
-    column: String,
-) -> Result<TableFunctionRows, SQLError> {
+) -> Result<crate::PhysicalProjectRows, SQLError> {
     let cursor = RegexMatches::new(evaluated, collation, &ProductionControl::uncontrolled())?;
-    Ok(one_column_rows(cursor, column))
+    Ok(one_column_rows(cursor))
 }
 
 /// Stream `regexp_split_to_table(string, pattern [, flags])` as one `text` column under the call's input collation.
 pub(super) fn regexp_split_to_table_row_stream(
     evaluated: &[Value],
     collation: u32,
-    column: String,
-) -> Result<TableFunctionRows, SQLError> {
+) -> Result<crate::PhysicalProjectRows, SQLError> {
     let cursor = RegexSplit::new(
         "regexp_split_to_table",
         evaluated,
         collation,
         &ProductionControl::uncontrolled(),
     )?;
-    Ok(one_column_rows(cursor, column))
+    Ok(one_column_rows(cursor))
 }
 
 /// A SQL-owner cursor that produces one column value per row.
@@ -68,26 +65,23 @@ impl ValueCursor for RegexSplit {
 }
 
 /// Rows of one column drawn from `cursor` on demand, so one value is resident at a time; no cursor, for a NULL argument of a strict function, yields no rows. Allocation follows ordinary scalar evaluation, because `PostgreSQL`'s `work_mem` bounds sort and hash workspaces rather than function results, and the stream's caller checks cancellation before each row.
-fn one_column_rows(mut cursor: Option<impl ValueCursor>, column: String) -> TableFunctionRows {
-    TableFunctionRows::new(
-        vec![column],
-        crate::SQLRowStream::new(std::iter::from_fn(move || {
-            let current = cursor.as_mut()?;
-            match current.next_value(&ProductionControl::uncontrolled()) {
-                Ok(Some(value)) => Some(Ok(crate::PhysicalRow::from_values(vec![
-                    value.into_parts().0,
-                ]))),
-                Ok(None) => {
-                    cursor = None;
-                    None
-                }
-                Err(error) => {
-                    cursor = None;
-                    Some(Err(error))
-                }
+fn one_column_rows(mut cursor: Option<impl ValueCursor>) -> crate::PhysicalProjectRows {
+    crate::SQLRowStream::new(std::iter::from_fn(move || {
+        let current = cursor.as_mut()?;
+        match current.next_value(&ProductionControl::uncontrolled()) {
+            Ok(Some(value)) => Some(Ok(crate::PhysicalRow::from_values(vec![
+                value.into_parts().0,
+            ]))),
+            Ok(None) => {
+                cursor = None;
+                None
             }
-        })),
-    )
+            Err(error) => {
+                cursor = None;
+                Some(Err(error))
+            }
+        }
+    }))
 }
 
 #[cfg(test)]

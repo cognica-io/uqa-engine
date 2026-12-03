@@ -87,7 +87,9 @@ fn initialize<'a>(
             &[],
             Some(outer.clone()),
             2,
-        ),
+            &control,
+        )
+        .unwrap(),
         prepared: Some(call),
     }
 }

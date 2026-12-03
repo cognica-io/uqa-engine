@@ -35,12 +35,8 @@ fn table_restore_forwards_document_windows_through_native_conversion() {
     drop(source);
     let mut destination = Engine::new();
     let control = StorageReadControl::with_limit(32 << 20);
-    let mut table = input::TableInput::start(
-        &address(&units[0], &control).unwrap(),
-        uqa_core::image_io::ImageFieldLayout::Tagged,
-        &control,
-    )
-    .unwrap();
+    let mut table =
+        input::TableInput::start(&address(&units[0], &control).unwrap(), &control).unwrap();
     let temporary = DiskANNTemporaryBudget::new(8 << 20);
     let resources = uqa_analysis::AnalyzerResources::default();
     {

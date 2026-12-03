@@ -28,20 +28,6 @@ const PRIVILEGES: &[(char, &str)] = &[
     ('m', "MAINTAIN"),
 ];
 
-/// The output columns of `aclexplode`, named by any column aliases.
-pub fn aclexplode_columns(column_aliases: &[String]) -> Vec<String> {
-    ["grantor", "grantee", "privilege_type", "is_grantable"]
-        .iter()
-        .enumerate()
-        .map(|(index, name)| {
-            column_aliases
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| (*name).to_string())
-        })
-        .collect()
-}
-
 pub fn aclexplode_rows(
     role_oid: &dyn Fn(&str) -> Result<Option<i64>, SQLError>,
     evaluated: Vec<Value>,

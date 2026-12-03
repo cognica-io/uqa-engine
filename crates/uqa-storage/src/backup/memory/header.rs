@@ -17,7 +17,7 @@ use std::io::Read;
 use uqa_core::image_io::{
     decode_image,
     tagged::{read_bytes_exact, read_field_header, read_u64, skip_unknown_field, TaggedBuf},
-    AsyncImageInput, ImageFieldLayout,
+    AsyncImageInput,
 };
 
 const MAGIC: &[u8; 8] = b"UQAMEM01";
@@ -77,13 +77,6 @@ impl MemoryImageHeader {
         reader: &mut dyn Read,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
-        Self::read_layout(reader, control).map(|(header, _)| header)
-    }
-
-    pub(super) fn read_layout(
-        reader: &mut dyn Read,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<(Self, ImageFieldLayout)> {
         control.check()?;
         let mut bounded = BoundedHeaderRead {
             inner: reader,
@@ -95,32 +88,15 @@ impl MemoryImageHeader {
             control.memory(),
             control.cancellation(),
             async |mut input| {
-                let (header, layout) = match &input.array::<8>().await? {
-                    b"UQAMEM02" => {
-                        let source = DatabaseId::from_bytes(input.array().await?);
-                        let catalog_oid_position =
-                            input.padded_optional().await?.map(u64::from_le_bytes);
-                        (
-                            Self {
-                                source,
-                                catalog_oid_position,
-                                namespace_tuple_end: None,
-                                relation_tuple_ends: RelationCatalogPositions::default(),
-                            },
-                            ImageFieldLayout::Positional,
-                        )
-                    }
-                    magic if magic == MAGIC => (
-                        Self::read_tagged(&mut input).await?,
-                        ImageFieldLayout::Tagged,
-                    ),
-                    _ => return Err(invalid()),
-                };
+                if &input.array::<8>().await? != MAGIC {
+                    return Err(invalid());
+                }
+                let header = Self::read_tagged(&mut input).await?;
                 input.end().await?;
                 if header.source.as_bytes() == [0; 16] {
                     return Err(invalid());
                 }
-                Ok((header, layout))
+                Ok(header)
             },
         );
         if bounded.exceeded {
