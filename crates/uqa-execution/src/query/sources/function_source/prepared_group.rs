@@ -102,12 +102,7 @@ impl PreparedFunctionGroup {
             && functions
                 .iter()
                 .all(|function| function.binding.is_some() && function.column_types.is_empty());
-        let mut members = uqa_core::memory::ProductionVec::new(projection.control);
-        if cacheable {
-            members.reserve(functions.len())?;
-        }
-        let (mut members, memory) = members.finish()?.into_parts();
-        let operator = RowsFromOperator::from_members(
+        let operator = RowsFromOperator::from_described_members(
             functions.len(),
             *ordinality,
             retained.map(|saved| &saved.rows_schema),
@@ -118,35 +113,53 @@ impl PreparedFunctionGroup {
                     Some(saved) => saved.members[index].reopen(runtime, params, outer),
                     None => initialize(&source)?,
                 };
-                if cacheable {
-                    if let Some(call) = &initialized.prepared {
-                        members.push(PreparedMember {
-                            schema: initialized.schema.clone(),
-                            call: Arc::clone(call),
-                        });
-                    }
-                }
-                initialized.operator(&source, None, projection)
+                let member = if cacheable {
+                    initialized.prepared.as_ref().map(|call| PreparedMember {
+                        schema: initialized.schema.clone(),
+                        call: Arc::clone(call),
+                    })
+                } else {
+                    None
+                };
+                Ok((initialized.operator(&source, None, projection)?, member))
             },
         )?;
-        let rows_schema = operator.row_schema().clone();
-        let operator = projection.group(operator, qualifier, column_aliases, None)?;
-        if cacheable && members.len() == functions.len() {
-            if let Some(scope) = scope.filter(|scope| {
-                runtime
-                    .routine_description_scope()
-                    .is_some_and(|current| scope.matches(&current))
-            }) {
-                let _ = self.description.set(GroupDescription {
-                    scope,
-                    input_schema: outer.schema.clone(),
-                    members,
-                    rows_schema,
-                    _memory: memory,
+        projection.group(operator, qualifier, column_aliases, None, |group| {
+            let Some(scope) = scope.filter(|scope| {
+                cacheable
+                    && runtime
+                        .routine_description_scope()
+                        .is_some_and(|current| scope.matches(&current))
+            }) else {
+                return Ok(());
+            };
+            if !group.descriptions().all(Option::is_some) {
+                return Ok(());
+            }
+            // The member scans and their complete projected output already own their memory. The reusable descriptions can consume only the remaining capacity.
+            let mut buffer = uqa_core::memory::ProductionVec::new(projection.control);
+            match buffer.reserve(functions.len()) {
+                Ok(()) => (),
+                Err(uqa_core::ValueRetentionError::Memory(_)) => return Ok(()),
+                Err(error) => return Err(error.into()),
+            }
+            let (mut members, memory) = buffer.finish()?.into_parts();
+            for member in group.descriptions().flatten() {
+                projection.control.check()?;
+                members.push(PreparedMember {
+                    schema: member.schema.clone(),
+                    call: Arc::clone(&member.call),
                 });
             }
-        }
-        Ok(operator)
+            let _ = self.description.set(GroupDescription {
+                scope,
+                input_schema: outer.schema.clone(),
+                members,
+                rows_schema: group.row_schema().clone(),
+                _memory: memory,
+            });
+            Ok(())
+        })
     }
 }
 

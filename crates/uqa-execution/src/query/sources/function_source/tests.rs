@@ -72,3 +72,54 @@ fn deferred_function_calls_share_immutable_inputs_and_read_current_outer_rows() 
     assert!(allocation.bytes_total <= 1024 * 1024, "{allocation:?}");
     eprintln!("shared function inputs: {allocation:?}");
 }
+
+#[test]
+fn unbound_calls_admit_captured_arguments_without_a_bound_column_index() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let arguments: Vec<_> = (0..64)
+        .map(|n| ScalarExpr::Column(format!("input_{n}").into()))
+        .collect();
+    let call = TableFunctionCall {
+        name: "payload",
+        binding: None,
+        output_name: "payload",
+        relations: None,
+        args: &arguments,
+        function_states: None,
+        routine_descriptions: None,
+        alias: None,
+        column_aliases: &[],
+        ordinality: false,
+        column_types: &[],
+    };
+    let cancel = CancellationToken::new();
+    let capture = |budget: &MemoryBudget, bound| {
+        let control = ProductionControl::new(budget, &cancel, &cancel);
+        PreparedFunctionCall::capture(&call, bound, &control, |argument| {
+            Ok(argument.clone_with_control(&control)?)
+        })
+    };
+    let reference = MemoryBudget::new(1 << 20);
+    drop(capture(&reference, false).unwrap());
+    assert_eq!(reference.used(), 0);
+    let limit = MemoryBudget::new(reference.peak());
+    let call = capture(&limit, false).unwrap();
+    assert!(limit.used() > 0);
+    drop(call);
+    assert_eq!(
+        capture(&limit, true).err().unwrap().sqlstate(),
+        Some("53200")
+    );
+    assert_eq!(limit.used(), 0);
+    drop(capture(&reference, true).unwrap());
+    assert!(reference.peak() > limit.limit());
+    cancel.cancel();
+    assert_eq!(
+        capture(&limit, false).err().unwrap().sqlstate(),
+        Some("57014")
+    );
+    assert_eq!(limit.used(), 0);
+}

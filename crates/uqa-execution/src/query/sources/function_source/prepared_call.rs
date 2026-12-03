@@ -20,25 +20,37 @@ pub(in crate::query::sources) type FunctionArguments =
     PreparedExpressions<Produced<Vec<ScalarExpr>>>;
 pub(super) type SharedFunctionCall = Arc<Produced<PreparedFunctionCall>>;
 
-pub(in crate::query::sources) fn prepare_function_arguments(
+fn capture_arguments(
     arguments: &[ScalarExpr],
     control: &ProductionControl<'_>,
     mut prepare: impl FnMut(&ScalarExpr) -> Result<Produced<ScalarExpr>, SQLError>,
-) -> Result<FunctionArguments, SQLError> {
+) -> Result<Produced<Vec<ScalarExpr>>, SQLError> {
     let mut output = ProductionVec::new(*control);
     output.reserve(arguments.len())?;
     for argument in arguments {
         output.push_produced(prepare(argument)?)?;
     }
-    PreparedExpressions::produced_scalars(output.finish()?, control)
+    Ok(output.finish()?)
+}
+
+pub(in crate::query::sources) fn prepare_function_arguments(
+    arguments: &[ScalarExpr],
+    control: &ProductionControl<'_>,
+    prepare: impl FnMut(&ScalarExpr) -> Result<Produced<ScalarExpr>, SQLError>,
+) -> Result<FunctionArguments, SQLError> {
+    PreparedExpressions::produced_scalars(capture_arguments(arguments, control, prepare)?, control)
+}
+
+enum CallArguments {
+    Unbound(Produced<Vec<ScalarExpr>>),
+    Bound(FunctionArguments),
 }
 
 pub(super) struct PreparedFunctionCall {
     name: Produced<String>,
     binding: Option<Produced<FunctionBinding>>,
     output_name: Produced<String>,
-    arguments: FunctionArguments,
-    arguments_bound: bool,
+    arguments: CallArguments,
     descriptions: RoutineCallDescriptions,
     alias: Option<Produced<String>>,
     column_aliases: Produced<Vec<String>>,
@@ -60,8 +72,11 @@ impl PreparedFunctionCall {
                 .map(|binding| binding.clone_with_control(control))
                 .transpose()?,
             output_name: control.copy_text(call.output_name)?,
-            arguments: prepare_function_arguments(call.args, control, prepare)?,
-            arguments_bound,
+            arguments: if arguments_bound {
+                CallArguments::Bound(prepare_function_arguments(call.args, control, prepare)?)
+            } else {
+                CallArguments::Unbound(capture_arguments(call.args, control, prepare)?)
+            },
             descriptions: RoutineCallDescriptions::default(),
             alias: call.alias.map(|name| control.copy_text(name)).transpose()?,
             column_aliases: crate::query::copy_names(call.column_aliases, control)?,
@@ -74,13 +89,17 @@ impl PreparedFunctionCall {
     }
 
     fn call(&self) -> TableFunctionCall<'_> {
+        let (args, function_states) = match &self.arguments {
+            CallArguments::Unbound(args) => (args.as_slice(), None),
+            CallArguments::Bound(args) => (args.as_slice(), Some(args.calls())),
+        };
         TableFunctionCall {
             name: &self.name,
             binding: self.binding.as_deref(),
             output_name: &self.output_name,
             relations: None,
-            args: &self.arguments,
-            function_states: self.arguments_bound.then(|| self.arguments.calls()),
+            args,
+            function_states,
             routine_descriptions: Some(&self.descriptions),
             alias: self.alias.as_deref().map(String::as_str),
             column_aliases: &self.column_aliases,

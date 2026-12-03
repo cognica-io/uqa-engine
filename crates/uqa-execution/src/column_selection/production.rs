@@ -180,71 +180,104 @@ impl<'a> ColumnSelection<'a> {
         control: &ProductionControl<'_>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
         crate::physical::construction::OperatorBuild::build(child, |owner| {
-            let mut selected = ProductionVec::new(*control);
-            let declared = match columns {
-                ProjectionColumns::Source(Some(names)) => names,
-                _ => owner.row_schema().columns(),
-            };
-            for (position, fallback) in declared.iter().enumerate() {
-                control.check()?;
-                let name = aliases.get(position).map_or_else(
-                    || owner.row_schema().public_name(position).unwrap_or(fallback),
-                    String::as_str,
-                );
-                if wanted.is_none_or(|wanted| wanted.contains(name)) {
-                    selected.push_copy((name, position))?;
-                }
-            }
-            let schema = match columns {
-                ProjectionColumns::Scan => crate::RowSchema::with_scan_projection_with_control(
-                    owner.row_schema(),
-                    qualifier,
-                    selected.iter().copied(),
-                    control,
-                ),
-                ProjectionColumns::Source(_) => {
-                    crate::RowSchema::with_qualified_source_with_control(
-                        owner.row_schema(),
-                        qualifier,
-                        selected.iter().copied(),
-                        control,
-                    )
-                }
-            }?;
-            let mut ordering = ProductionVec::new(*control);
-            for order in owner.output_ordering() {
-                let Some(position) = selected
-                    .iter()
-                    .position(|(_, input)| *input == order.position)
-                else {
-                    break;
-                };
-                ordering.push_produced(control.finish(
-                    crate::PhysicalOrder {
-                        position,
-                        ..order.clone()
-                    },
-                    control.empty_reservation(),
-                )?)?;
-            }
-            let rebind_lock_qualifier = (rebind_locks && !qualifier.is_empty())
-                .then(|| crate::RowLockName::copy_with_control(qualifier, control))
-                .transpose()?;
-            let (ordering, memory) = ordering.finish()?.into_parts();
-            let memory = control.combine(memory, control.reserve(size_of::<Self>())?);
-            owner.wrap(|child| {
-                Box::new(Self {
-                    child,
-                    schema,
-                    ordering,
-                    rebind_lock_qualifier,
-                    discard_lock_origins: matches!(columns, ProjectionColumns::Source(_))
-                        && !rebind_locks,
-                    compact_slots: None,
-                    _memory: memory,
-                })
-            });
+            let layout = Self::prepare_columns(
+                &**owner,
+                columns,
+                qualifier,
+                aliases,
+                wanted,
+                rebind_locks,
+                control,
+            )?;
+            owner.wrap(|child| layout.attach(child));
             Ok(())
+        })
+    }
+
+    pub(crate) fn prepare_source_projection(
+        child: &dyn PhysicalOperator,
+        qualifier: &str,
+        aliases: &[String],
+        wanted: Option<&uqa_sql::plan::source_projection::SourceProjection>,
+        rebind_locks: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<PreparedProjection, SQLError> {
+        Self::prepare_columns(
+            child,
+            ProjectionColumns::Source(None),
+            qualifier,
+            aliases,
+            wanted,
+            rebind_locks,
+            control,
+        )
+    }
+
+    fn prepare_columns(
+        child: &dyn PhysicalOperator,
+        columns: ProjectionColumns<'_>,
+        qualifier: &str,
+        aliases: &[String],
+        wanted: Option<&uqa_sql::plan::source_projection::SourceProjection>,
+        rebind_locks: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<PreparedProjection, SQLError> {
+        let mut selected = ProductionVec::new(*control);
+        let declared = match columns {
+            ProjectionColumns::Source(Some(names)) => names,
+            _ => child.row_schema().columns(),
+        };
+        for (position, fallback) in declared.iter().enumerate() {
+            control.check()?;
+            let name = aliases.get(position).map_or_else(
+                || child.row_schema().public_name(position).unwrap_or(fallback),
+                String::as_str,
+            );
+            if wanted.is_none_or(|wanted| wanted.contains(name)) {
+                selected.push_copy((name, position))?;
+            }
+        }
+        let schema = match columns {
+            ProjectionColumns::Scan => crate::RowSchema::with_scan_projection_with_control(
+                child.row_schema(),
+                qualifier,
+                selected.iter().copied(),
+                control,
+            ),
+            ProjectionColumns::Source(_) => crate::RowSchema::with_qualified_source_with_control(
+                child.row_schema(),
+                qualifier,
+                selected.iter().copied(),
+                control,
+            ),
+        }?;
+        let mut ordering = ProductionVec::new(*control);
+        for order in child.output_ordering() {
+            let Some(position) = selected
+                .iter()
+                .position(|(_, input)| *input == order.position)
+            else {
+                break;
+            };
+            ordering.push_produced(control.finish(
+                crate::PhysicalOrder {
+                    position,
+                    ..order.clone()
+                },
+                control.empty_reservation(),
+            )?)?;
+        }
+        let rebind_lock_qualifier = (rebind_locks && !qualifier.is_empty())
+            .then(|| crate::RowLockName::copy_with_control(qualifier, control))
+            .transpose()?;
+        let (ordering, memory) = ordering.finish()?.into_parts();
+        let memory = control.combine(memory, control.reserve(size_of::<Self>())?);
+        Ok(PreparedProjection {
+            schema,
+            ordering,
+            rebind_lock_qualifier,
+            discard_lock_origins: matches!(columns, ProjectionColumns::Source(_)) && !rebind_locks,
+            memory,
         })
     }
 
@@ -381,5 +414,30 @@ mod tests {
         assert!(memory.used() >= aliases[0].len());
         drop(retained);
         assert_eq!(memory.used(), 0);
+    }
+}
+
+pub(crate) struct PreparedProjection {
+    schema: crate::RowSchema,
+    ordering: Vec<crate::PhysicalOrder>,
+    rebind_lock_qualifier: Option<crate::RowLockName>,
+    discard_lock_origins: bool,
+    memory: Option<uqa_core::memory::MemoryReservation>,
+}
+
+impl PreparedProjection {
+    pub(crate) fn attach<'a>(
+        self,
+        child: Box<dyn PhysicalOperator + 'a>,
+    ) -> Box<dyn PhysicalOperator + 'a> {
+        Box::new(ColumnSelection {
+            child,
+            schema: self.schema,
+            ordering: self.ordering,
+            rebind_lock_qualifier: self.rebind_lock_qualifier,
+            discard_lock_origins: self.discard_lock_origins,
+            compact_slots: None,
+            _memory: self.memory,
+        })
     }
 }

@@ -16,17 +16,36 @@ use uqa_core::Value;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::SQLError;
 
-struct RowsFromChild<'a> {
+// Unopened members can carry their prepared description in the slot later used for pending rows.
+enum MemberRows<M> {
+    Unopened(M),
+    Pending(VecDeque<PhysicalRow>),
+}
+
+impl<M> MemberRows<M> {
+    fn pending(&mut self) -> &mut VecDeque<PhysicalRow> {
+        if let Self::Pending(rows) = self {
+            return rows;
+        }
+        *self = Self::Pending(VecDeque::new());
+        let Self::Pending(rows) = self else {
+            unreachable!()
+        };
+        rows
+    }
+}
+
+struct RowsFromChild<'a, M> {
     operator: Box<dyn PhysicalOperator + 'a>,
-    pending: VecDeque<PhysicalRow>,
+    rows: MemberRows<M>,
     exhausted: bool,
 }
 
 /// Pull one row from every member for each output position. Shorter members
 /// contribute NULLs after exhaustion, matching `PostgreSQL`'s `ROWS FROM`
 /// zip-and-pad contract without materialising any complete member result.
-pub struct RowsFromOperator<'a> {
-    children: Vec<RowsFromChild<'a>>,
+pub struct RowsFromOperator<'a, M: Send = ()> {
+    children: Vec<RowsFromChild<'a, M>>,
     schema: RowSchema,
     ordinality: bool,
     next_ordinality: i64,
@@ -56,6 +75,21 @@ impl<'a> RowsFromOperator<'a> {
         control: &ProductionControl<'_>,
         mut initialize: impl FnMut(usize) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>,
     ) -> Result<Self, SQLError> {
+        Self::from_described_members(count, ordinality, saved_schema, control, |index| {
+            Ok((initialize(index)?, ()))
+        })
+    }
+}
+
+impl<'a, M: Send> RowsFromOperator<'a, M> {
+    /// Each unopened child owns its description until the output layout has been admitted.
+    pub(crate) fn from_described_members(
+        count: usize,
+        ordinality: bool,
+        saved_schema: Option<&RowSchema>,
+        control: &ProductionControl<'_>,
+        mut initialize: impl FnMut(usize) -> Result<(Box<dyn PhysicalOperator + 'a>, M), SQLError>,
+    ) -> Result<Self, SQLError> {
         debug_assert!(count != 0);
         let mut children = ProductionVec::new(*control);
         children.reserve(count)?;
@@ -64,7 +98,7 @@ impl<'a> RowsFromOperator<'a> {
         let first = (count != 0).then(|| initialize(0)).transpose()?;
         let schema = match (saved_schema, &first) {
             (Some(saved), _) => saved.clone(),
-            (None, Some(first)) => first.row_schema().clone(),
+            (None, Some((first, _))) => first.row_schema().clone(),
             (None, None) => RowSchema::empty_with_control(control)?,
         };
         let mut group = Self {
@@ -117,30 +151,59 @@ impl<'a> RowsFromOperator<'a> {
         })();
         match prepared {
             Ok(()) => Ok(group),
-            Err(error) => Err(match group.close() {
-                Ok(()) => error,
-                Err(cleanup) => error.with_cleanup(
-                    crate::physical::physical_exec_error(cleanup),
-                    "close ROWS FROM members after construction failure",
-                ),
-            }),
+            Err(error) => Err(group.construction_error(error)),
         }
     }
 
-    fn push_member(&mut self, operator: Box<dyn PhysicalOperator + 'a>) {
+    pub(crate) fn descriptions(&self) -> impl ExactSizeIterator<Item = &M> {
+        self.children.iter().map(|child| match &child.rows {
+            MemberRows::Unopened(description) => description,
+            MemberRows::Pending(_) => {
+                unreachable!("descriptions are available during construction")
+            }
+        })
+    }
+
+    pub(crate) fn finish_construction<T>(
+        mut self,
+        prepare: impl FnOnce(&Self) -> Result<T, SQLError>,
+    ) -> Result<(Self, T), SQLError> {
+        match prepare(&self) {
+            Ok(value) => {
+                for child in &mut self.children {
+                    child.rows.pending();
+                }
+                Ok((self, value))
+            }
+            Err(error) => Err(self.construction_error(error)),
+        }
+    }
+
+    fn construction_error(&mut self, error: SQLError) -> SQLError {
+        match self.close() {
+            Ok(()) => error,
+            Err(cleanup) => error.with_cleanup(
+                crate::physical::physical_exec_error(cleanup),
+                "close ROWS FROM members after construction failure",
+            ),
+        }
+    }
+
+    fn push_member(&mut self, (operator, description): (Box<dyn PhysicalOperator + 'a>, M)) {
         self.children.push(RowsFromChild {
             operator,
-            pending: VecDeque::new(),
+            rows: MemberRows::Unopened(description),
             exhausted: false,
         });
     }
 
     fn next_child_row(
-        child: &mut RowsFromChild<'a>,
+        child: &mut RowsFromChild<'a, M>,
         demanded: bool,
     ) -> ExecResult<Option<PhysicalRow>> {
+        let pending = child.rows.pending();
         loop {
-            if let Some(row) = child.pending.pop_front() {
+            if let Some(row) = pending.pop_front() {
                 return Ok(Some(row));
             }
             if child.exhausted {
@@ -153,7 +216,7 @@ impl<'a> RowsFromOperator<'a> {
             } else {
                 child.operator.next()?
             } {
-                Some(batch) => child.pending.extend(batch.rows),
+                Some(batch) => pending.extend(batch.rows),
                 None => child.exhausted = true,
             }
         }
@@ -162,7 +225,7 @@ impl<'a> RowsFromOperator<'a> {
     fn close_children(&mut self) -> ExecResult<()> {
         let mut result = Ok(());
         for child in &mut self.children {
-            child.pending.clear();
+            child.rows.pending().clear();
             child.exhausted = true;
             result = crate::physical::with_cleanup(
                 result,
@@ -174,13 +237,13 @@ impl<'a> RowsFromOperator<'a> {
     }
 }
 
-impl Drop for RowsFromOperator<'_> {
+impl<M: Send> Drop for RowsFromOperator<'_, M> {
     fn drop(&mut self) {
         let _ = self.close();
     }
 }
 
-impl PhysicalOperator for RowsFromOperator<'_> {
+impl<M: Send> PhysicalOperator for RowsFromOperator<'_, M> {
     fn row_schema(&self) -> &RowSchema {
         &self.schema
     }
@@ -201,7 +264,7 @@ impl PhysicalOperator for RowsFromOperator<'_> {
         self.exhausted = false;
         self.closed = false;
         for position in 0..self.children.len() {
-            self.children[position].pending.clear();
+            self.children[position].rows.pending().clear();
             self.children[position].exhausted = false;
             if let Err(open_error) = self.children[position].operator.open() {
                 return crate::physical::with_cleanup(
@@ -231,7 +294,7 @@ impl PhysicalOperator for RowsFromOperator<'_> {
     }
 }
 
-impl RowsFromOperator<'_> {
+impl<M: Send> RowsFromOperator<'_, M> {
     fn pull(&mut self, rows: usize, demanded: bool) -> ExecResult<Option<Batch>> {
         if self.exhausted {
             return Ok(None);

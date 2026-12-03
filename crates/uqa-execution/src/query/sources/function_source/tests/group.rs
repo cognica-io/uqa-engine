@@ -280,3 +280,54 @@ fn correlated_group_construction_closes_owned_scans_and_keeps_cleanup_errors() {
         assert!(group.description.get().is_none());
     }
 }
+
+#[test]
+fn optional_descriptions_preserve_the_required_group_construction_allowance() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let source = source();
+    let row = outer(9);
+    let cancel = CancellationToken::new();
+    let run = |memory: &MemoryBudget, scoped: bool| -> Result<(), SQLError> {
+        let observer = Arc::new(Runtime::default());
+        if scoped {
+            *observer.scope.lock().unwrap() = Some(RoutineDescriptionScope::default());
+        }
+        let runtime: Arc<dyn SetFunctionRuntime> = observer.clone();
+        let group = PreparedFunctionGroup::default();
+        let projection = FunctionProjection {
+            emit_lock_origins: false,
+            control: ProductionControl::new(memory, &cancel, &cancel),
+        };
+        let operator = group.build(&source, &[], projection, &runtime, &row, |member| {
+            Ok(initialize(member, &runtime, &row))
+        })?;
+        assert_eq!(observer.calls.load(Ordering::Relaxed), 0);
+        let mut rows = crate::SQLRowStream::from_source(
+            crate::physical::demand::OperatorRows::open(operator).unwrap(),
+        );
+        assert_eq!(
+            rows.next().unwrap()?.physical_value_at(4),
+            Some(&Value::Int(1))
+        );
+        let second = rows.next().unwrap()?;
+        assert_eq!(second.physical_value_at(2), Some(&Value::Null));
+        assert_eq!(second.physical_value_at(4), Some(&Value::Int(2)));
+        assert!(rows.next().is_none());
+        Ok(())
+    };
+    let reference = MemoryBudget::new(1 << 20);
+    run(&reference, false).unwrap();
+    assert_eq!(reference.used(), 0);
+    let minimum = MemoryBudget::new(reference.peak());
+    run(&minimum, true).unwrap();
+    assert_eq!(minimum.used(), 0);
+    let short = MemoryBudget::new(reference.peak() - 1);
+    assert_eq!(run(&short, true).unwrap_err().sqlstate(), Some("53200"));
+    assert_eq!(short.used(), 0);
+    cancel.cancel();
+    assert_eq!(run(&minimum, true).unwrap_err().sqlstate(), Some("57014"));
+    assert_eq!(minimum.used(), 0);
+}

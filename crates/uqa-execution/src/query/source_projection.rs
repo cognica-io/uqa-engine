@@ -112,9 +112,7 @@ pub(crate) fn qualify_source_with_control<'a>(
     rebind_lock_origins: bool,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, SQLError> {
-    let wanted = prune
-        .filter(|_| !qualifier.is_empty())
-        .and_then(|prune| prune.get(qualifier));
+    let wanted = wanted_source_columns(prune, qualifier);
     ColumnSelection::with_source_projection_with_control(
         operator,
         source_columns,
@@ -124,6 +122,15 @@ pub(crate) fn qualify_source_with_control<'a>(
         rebind_lock_origins,
         control,
     )
+}
+
+pub(super) fn wanted_source_columns<'a>(
+    prune: Option<&'a ColumnPrune>,
+    qualifier: &str,
+) -> Option<&'a uqa_sql::plan::source_projection::SourceProjection> {
+    prune
+        .filter(|_| !qualifier.is_empty())
+        .and_then(|prune| prune.get(qualifier))
 }
 
 pub use uqa_sql::semantics::join_alias_columns;

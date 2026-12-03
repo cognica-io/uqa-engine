@@ -33,31 +33,33 @@ struct FunctionProjection<'a> {
 }
 
 impl FunctionProjection<'_> {
-    fn group<'a>(
+    fn group<'a, M: Send + 'a>(
         self,
-        operator: RowsFromOperator<'a>,
+        operator: RowsFromOperator<'a, M>,
         qualifier: &str,
         column_aliases: &[String],
         prune: Option<&ColumnPrune>,
+        retain: impl FnOnce(&RowsFromOperator<'a, M>) -> Result<(), SQLError>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
-        crate::physical::construction::OperatorBuild::build(Box::new(operator), |input| {
+        let (operator, layout) = operator.finish_construction(|input| {
             validate_table_function_alias_count(
                 qualifier,
                 input.row_schema().len(),
                 column_aliases.len(),
             )?;
-            input.attach(|input| {
-                crate::query::source_projection::qualify_source_with_control(
-                    input,
-                    None,
-                    qualifier,
-                    prune,
-                    column_aliases,
-                    self.emit_lock_origins,
-                    &self.control,
-                )
-            })
-        })
+            let wanted = crate::query::source_projection::wanted_source_columns(prune, qualifier);
+            let layout = crate::ColumnSelection::prepare_source_projection(
+                input,
+                qualifier,
+                column_aliases,
+                wanted,
+                self.emit_lock_origins,
+                &self.control,
+            )?;
+            retain(input)?;
+            Ok(layout)
+        })?;
+        Ok(layout.attach(Box::new(operator)))
     }
 }
 
@@ -176,7 +178,7 @@ pub(super) fn build_function_group_source_operator<'a, S: Clone + Send + Sync + 
             )
         },
     )?;
-    let operator = projection.group(group, qualifier, column_aliases, prune)?;
+    let operator = projection.group(group, qualifier, column_aliases, prune, |_| Ok(()))?;
     attach_closed_qualifier_filter(operator, qualifier, filters, context, params, ctes)
 }
 
