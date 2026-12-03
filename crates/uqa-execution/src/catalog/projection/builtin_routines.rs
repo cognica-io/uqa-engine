@@ -58,7 +58,10 @@ pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEn
 
 impl BuiltinRoutineCatalogEntry {
     pub const fn library(self) -> Option<&'static str> {
-        conversions::library(self.oid)
+        match self.oid {
+            13_232 | 13_233 => Some("$libdir/dict_snowball"),
+            oid => conversions::library(oid),
+        }
     }
 
     pub const fn language(self) -> i64 {
@@ -282,6 +285,7 @@ mod substrings;
 mod support;
 mod temporal;
 mod text;
+mod text_search;
 mod type_io;
 
 const fn strict_scalar(
@@ -391,6 +395,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     &ACCESS_METHOD_HANDLERS,
     operator_support::ROUTINES,
     conversions::ROUTINES,
+    text_search::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
     aggregate_windows::ROUTINES,

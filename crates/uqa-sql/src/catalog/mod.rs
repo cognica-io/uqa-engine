@@ -24,6 +24,7 @@ pub mod image;
 pub mod languages;
 mod metadata_relations;
 pub mod tablespaces;
+pub mod text_search;
 pub use metadata_relations::{
     is_histogram_comparable_value, pg_fixed_type_width, pg_type_supports_scalar_histogram,
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
@@ -543,6 +544,44 @@ impl VirtualRelation {
                 "castfunc" => Inline(ColumnType::Oid),
                 "castcontext" => Inline(ColumnType::InternalChar),
                 "castmethod" => Inline(ColumnType::InternalChar),
+            ],
+            Self::PgTsConfig => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "cfgname" => Inline(ColumnType::Name),
+                "cfgnamespace" => Inline(ColumnType::Oid),
+                "cfgowner" => Inline(ColumnType::Oid),
+                "cfgparser" => Inline(ColumnType::Oid),
+            ],
+            Self::PgTsConfigMap => columns![
+                "mapcfg" => Inline(ColumnType::Oid),
+                "maptokentype" => Inline(ColumnType::Integer),
+                "mapseqno" => Inline(ColumnType::Integer),
+                "mapdict" => Inline(ColumnType::Oid),
+            ],
+            Self::PgTsDict => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "dictname" => Inline(ColumnType::Name),
+                "dictnamespace" => Inline(ColumnType::Oid),
+                "dictowner" => Inline(ColumnType::Oid),
+                "dicttemplate" => Inline(ColumnType::Oid),
+                "dictinitoption" => Inline(ColumnType::Text),
+            ],
+            Self::PgTsParser => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "prsname" => Inline(ColumnType::Name),
+                "prsnamespace" => Inline(ColumnType::Oid),
+                "prsstart" => Inline(ColumnType::Regproc),
+                "prstoken" => Inline(ColumnType::Regproc),
+                "prsend" => Inline(ColumnType::Regproc),
+                "prsheadline" => Inline(ColumnType::Regproc),
+                "prslextype" => Inline(ColumnType::Regproc),
+            ],
+            Self::PgTsTemplate => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "tmplname" => Inline(ColumnType::Name),
+                "tmplnamespace" => Inline(ColumnType::Oid),
+                "tmplinit" => Inline(ColumnType::Regproc),
+                "tmpllexize" => Inline(ColumnType::Regproc),
             ],
             Self::PgConversion => columns![
                 "oid" => Inline(ColumnType::Oid),

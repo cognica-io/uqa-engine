@@ -124,6 +124,11 @@ virtual_relations! {
     PgSequences => ("pg_catalog", "pg_sequences", 12048, 83, 1809),
     AgGraph => ("ag_catalog", "ag_graph", super::oids::relation_oid("relation", "ag_catalog", "ag_graph"), 84, 1833),
     AgLabel => ("ag_catalog", "ag_label", super::oids::relation_oid("relation", "ag_catalog", "ag_label"), 85, 1857),
+    PgTsConfig => ("pg_catalog", "pg_ts_config", 3602, 102, 2161),
+    PgTsConfigMap => ("pg_catalog", "pg_ts_config_map", 3603, 103, 2177),
+    PgTsDict => ("pg_catalog", "pg_ts_dict", 3600, 104, 2193),
+    PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209),
+    PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225),
 }
 
 pub struct SystemCatalogDescriptor {
@@ -135,6 +140,36 @@ pub struct SystemCatalogDescriptor {
 
 impl SystemCatalogDescriptor {
     const SYSTEM_CATALOGS: &'static [Self] = &[
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTsConfig,
+            row_type: 10_064,
+            array_type: 10_063,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTsConfigMap,
+            row_type: 10_066,
+            array_type: 10_065,
+            required_columns: 4,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTsDict,
+            row_type: 10_068,
+            array_type: 10_067,
+            required_columns: 5,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTsParser,
+            row_type: 10_070,
+            array_type: 10_069,
+            required_columns: 8,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgTsTemplate,
+            row_type: 10_072,
+            array_type: 10_071,
+            required_columns: 5,
+        },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgNamespace,
             row_type: 10_047,
@@ -418,6 +453,10 @@ impl VirtualRelation {
             | Self::PgType
             | Self::PgCast
             | Self::PgConversion
+            | Self::PgTsConfig
+            | Self::PgTsDict
+            | Self::PgTsParser
+            | Self::PgTsTemplate
             | Self::PgTransform
             | Self::PgOperator
             | Self::PgAmop
@@ -439,6 +478,7 @@ impl VirtualRelation {
             | Self::PgDefaultAcl
             | Self::PgCollation => Some(&["oid"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
+            Self::PgTsConfigMap => Some(&["mapcfg", "maptokentype", "mapseqno"]),
             Self::PgPartitionedTable => Some(&["partrelid"]),
             Self::PgAttribute => Some(&["attrelid", "attnum"]),
             Self::PgIndex => Some(&["indexrelid"]),
