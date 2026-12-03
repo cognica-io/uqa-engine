@@ -263,7 +263,11 @@ impl AdaptiveAggregateSet {
                 .with_function_hook(hook)
                 .with_subquery_runner(&subquery_arena)
                 .with_physical_outer_row(&batch.schema, row);
-            let Some(index) = self.group_for_row(&view, &context)? else {
+            let Some(index) =
+                self.group_for_row(&view, uqa_sql::expr::EngineHook::enum_labels(hook), |set| {
+                    set.evaluated_group_index(&context)
+                })?
+            else {
                 break;
             };
             if self
@@ -722,12 +726,15 @@ mod tests {
         let hash = set.group_hash(&key, None).unwrap();
         assert_eq!(set.insert_group(key, hash).unwrap(), Some(0));
         assert_eq!(set.groups[0].key.as_ptr(), pointer);
-        assert_eq!(set.group_for_row(&row, &context).unwrap(), Some(0));
+        let select = |set: &mut AdaptiveAggregateSet| {
+            set.group_for_row(&row, None, |set| set.evaluated_group_index(&context))
+        };
+        assert_eq!(select(&mut set).unwrap(), Some(0));
         let slots = set.key_scratch.as_ptr();
         assert!(set.key_scratch.capacity() >= 1);
         let allocations = allocation_counter::measure(|| {
             for _ in 0..10_000 {
-                assert_eq!(set.group_for_row(&row, &context).unwrap(), Some(0));
+                assert_eq!(select(&mut set).unwrap(), Some(0));
             }
         });
         assert_eq!(set.key_scratch.as_ptr(), slots);

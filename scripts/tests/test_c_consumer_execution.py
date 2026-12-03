@@ -30,16 +30,29 @@ class ConsumerExecutionTests(unittest.TestCase):
         child = """
 import os
 from pathlib import Path
+import sqlite3
 import time
 directory = Path(os.environ['TMPDIR'])
-assert os.environ['UQA_TEST_DATABASE_DIR'] == str(directory)
+assert all(os.environ[key] == str(directory) for key in ('TMP', 'TEMP', 'SQLITE_TMPDIR'))
+databases = Path(os.environ['UQA_TEST_DATABASE_DIR'])
+assert directory.is_dir() and databases.is_dir()
+assert directory != databases and directory.parent == databases.parent
 provider = os.environ['UQA_TEST_STORAGE']
+connection = sqlite3.connect(databases / 'live.sqlite')
+connection.execute('PRAGMA journal_mode=DELETE')
+connection.execute('CREATE TABLE changes(value)')
+connection.execute('INSERT INTO changes VALUES (1)')
+assert (databases / 'live.sqlite-journal').is_file()
 (directory / 'started').write_text(provider)
 deadline = time.monotonic() + 15
-while not (directory.parent / 'release').exists():
+while not (directory.parent.parent / 'release').exists():
     if time.monotonic() >= deadline:
         raise RuntimeError('parent did not release consumers')
     time.sleep(0.01)
+connection.rollback()
+connection.close()
+assert not (databases / 'live.sqlite-journal').exists()
+assert list(directory.iterdir()) == [directory / 'started']
 (directory / 'finished').write_text(provider)
 """
         with tempfile.TemporaryDirectory() as temporary:
@@ -47,24 +60,22 @@ while not (directory.parent / 'release').exists():
             cases = []
             for provider in ("memory", "sqlite_native", "sqlite_kv", "redb"):
                 directory = root / provider
-                directory.mkdir()
-                environment = dict(os.environ, TMPDIR=str(directory),
-                                   UQA_TEST_DATABASE_DIR=str(directory), UQA_TEST_STORAGE=provider)
+                environment = CONSUMERS.consumer_environment(directory, provider)
                 cases.append((provider, [sys.executable, "-c", child], environment))
             output = io.StringIO()
             with redirect_stdout(output), ThreadPoolExecutor(max_workers=1) as executor:
                 future = executor.submit(CONSUMERS.run_cases, cases, 2)
                 try:
                     deadline = time.monotonic() + 10
-                    while len(list(root.glob("*/started"))) < 2 and time.monotonic() < deadline:
+                    while len(list(root.glob("*/temporary/started"))) < 2 and time.monotonic() < deadline:
                         time.sleep(0.01)
-                    self.assertEqual(len(list(root.glob("*/started"))), 2)
-                    self.assertFalse(list(root.glob("*/finished")))
+                    self.assertEqual(len(list(root.glob("*/temporary/started"))), 2)
+                    self.assertFalse(list(root.glob("*/temporary/finished")))
                 finally:
                     (root / "release").touch()
                 self.assertEqual(future.result(timeout=10), 4)
             for provider, _, _ in cases:
-                self.assertEqual((root / provider / "finished").read_text(), provider)
+                self.assertEqual((root / provider / "temporary" / "finished").read_text(), provider)
                 self.assertIn(f"Passed {provider}", output.getvalue())
 
     def test_exit_and_spawn_failures_remain_failures_after_other_consumers_finish(self):

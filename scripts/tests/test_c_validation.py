@@ -55,7 +55,7 @@ class OwnershipTests(unittest.TestCase):
                          "Cargo.toml", "Cargo.lock", "build.rs", "rust-toolchain", "rust-toolchain.toml",
                          "crates/uqa-pg-query/build.rs", "crates/uqa-sql/build.rs",
                          "crates/uqa-storage/Cargo.toml", ".cargo/config.toml",
-                         ".github/actions/setup-python/action.yml"):
+                         ".github/actions/setup-python/action.yml", "scripts/c_consumer_execution.py"):
                 with self.subTest(kind=kind, path=path):
                     self.assertTrue(SCOPE.affected(kind, path))
 
@@ -65,7 +65,7 @@ class OwnershipTests(unittest.TestCase):
                      "crates/uqa-storage/src/test_support/tests.rs",
                      "crates/uqa-storage/src/test_support/tests/fixtures.rs",
                      "scripts/verify-c-clients.py", "scripts/verify-c-configurations.py",
-                     "scripts/c_consumer_execution.py", "scripts/tests/test_c_consumer_execution.py",
+                     "scripts/tests/test_c_consumer_execution.py",
                      "scripts/tests/test_c_configurations.py", ".github/scripts/c-sanitizer-cc.sh"):
             with self.subTest(path=path):
                 self.assertTrue(SCOPE.affected("bindings", path))

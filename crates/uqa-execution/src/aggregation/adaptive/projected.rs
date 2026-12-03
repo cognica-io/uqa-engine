@@ -7,6 +7,8 @@
 //! Borrowed positional-row aggregation paths.
 
 use crate::ProjectedRow;
+use std::cell::LazyCell;
+use uqa_sql::expr::enums::EnumLabelCatalog;
 use uqa_sql::expr::RowLookup;
 
 use super::{
@@ -21,10 +23,15 @@ impl AdaptiveAggregateSet {
         params: &[SQLParam],
     ) -> Result<(), SQLError> {
         debug_assert!(self.subqueries.is_empty());
-        let scalar = ScalarEvalContext::from_row_lookup(row, params)
-            .with_row_schema(row.row_schema())
-            .with_function_hook(context);
-        let Some(index) = self.group_for_row(row, &scalar)? else {
+        let scalar = LazyCell::new(|| {
+            ScalarEvalContext::from_row_lookup(row, params)
+                .with_row_schema(row.row_schema())
+                .with_function_hook(context)
+        });
+        let enums = uqa_sql::expr::EngineHook::enum_labels(context);
+        let Some(index) =
+            self.group_for_row(row, enums, |set| set.evaluated_group_index(&scalar))?
+        else {
             return Ok(());
         };
         if self.projected_aggregate_plans.all_direct() && self.projected_group_columns.is_some() {
@@ -32,7 +39,7 @@ impl AdaptiveAggregateSet {
                 &mut self.groups[index].state.accumulators,
                 row,
                 params,
-                uqa_sql::expr::EngineHook::enum_labels(context),
+                enums,
             )?;
         } else {
             self.observe_projected(index, row, &scalar)?;
@@ -43,17 +50,15 @@ impl AdaptiveAggregateSet {
     pub(super) fn group_for_row<Row: RowLookup>(
         &mut self,
         row: &Row,
-        context: &ScalarEvalContext<'_>,
+        enums: Option<&dyn EnumLabelCatalog>,
+        evaluate: impl FnOnce(&mut Self) -> Result<Option<usize>, SQLError>,
     ) -> Result<Option<usize>, SQLError> {
         if self.group_by.is_empty() {
             return self.ungrouped_index();
         }
         let Some(columns) = self.projected_group_columns.as_deref() else {
-            return self.evaluated_group_index(context);
+            return evaluate(self);
         };
-        let enums = context
-            .function_hook()
-            .and_then(uqa_sql::expr::EngineHook::enum_labels);
         let (hash, index) = if let Some(key) =
             super::super::projected::compact_text_pair(columns, row)
         {
