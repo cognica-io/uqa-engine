@@ -58,6 +58,7 @@ enum Scheduled {
     Foreign,
     Types,
     Transforms,
+    TextSearchDefinitions,
     PlanRelations,
     Hierarchies,
     Sequences,
@@ -74,6 +75,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
+    Predicate::Scheduled(Scheduled::TextSearchDefinitions),
     Predicate::Scheduled(Scheduled::PlanRelations),
     Predicate::Binding(Binding::Expressions),
     Predicate::Declarations,
@@ -319,6 +321,7 @@ impl Scheduled {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
+            Self::TextSearchDefinitions => !snapshot.definitions.text_search_definitions.is_empty(),
             Self::PlanRelations => {
                 let definitions = &snapshot.definitions;
                 !definitions.views.is_empty()
@@ -393,6 +396,9 @@ impl Scheduled {
             Self::Transforms => {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
+            Self::TextSearchDefinitions => {
+                reader!(input => super::text_search::with_work(&catalog, &catalog.snapshot().definitions.text_search_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
+            }
             Self::PlanRelations => {
                 reader!(input => super::plan_dependencies::validate_with_work(
                     &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
@@ -447,6 +453,12 @@ impl Scheduled {
             Self::Types => validate_types(catalog.snapshot(), memory, cancellation),
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
+            ),
+            Self::TextSearchDefinitions => super::text_search::validate(
+                catalog,
+                &catalog.snapshot().definitions.text_search_definitions,
+                memory,
+                cancellation,
             ),
             Self::PlanRelations => validate_plan_relations(
                 catalog,

@@ -147,6 +147,7 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         CommandPlan::CreateSequence(_) => "CREATE SEQUENCE",
         CommandPlan::CreateTransform(_) => "CREATE TRANSFORM",
         CommandPlan::DropTransform(_) => "DROP TRANSFORM",
+        CommandPlan::TextSearch(stmt) => stmt.command_tag(),
         CommandPlan::SecurityLabel(_) => "SECURITY LABEL",
         CommandPlan::CreateDomain(_) => "CREATE DOMAIN",
         CommandPlan::AlterDomain(_) => "ALTER DOMAIN",

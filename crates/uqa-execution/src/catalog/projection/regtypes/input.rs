@@ -13,6 +13,7 @@ use uqa_sql::{ColumnType, SQLError};
 
 pub(in crate::catalog::projection) mod relations;
 pub use relations::resolved_relation_dependency_with_control;
+pub(in crate::catalog::projection) mod namespaced;
 mod routines;
 mod types;
 

@@ -19,17 +19,13 @@ use super::types::{
     validate_foreign_key_set_columns,
 };
 use super::{
-    compile_expr, extract_string, range_var_name, render_relation_component, AlterTableAction,
+    compile_expr, extract_strings, range_var_name, render_relation_component, AlterTableAction,
     AlterTableStmt, AlterViewAction, AlterViewKind, AlterViewStmt, DropKind, DropStmt, Node,
     NodeEnum, Result, SQLError, Statement, TableKeyConstraint, TableKeyConstraintKind,
 };
 use crate::ast::{
     AlterSequence, EventEnableMode, ForeignKey, RelationPersistence, SequenceLifecycle, TableCheck,
 };
-
-fn extract_strings(nodes: &[pg_query::protobuf::Node]) -> Result<Vec<String>> {
-    nodes.iter().map(extract_string).collect()
-}
 
 fn trigger_enable_action(command: &pg_query::protobuf::AlterTableCmd) -> Option<AlterTableAction> {
     use pg_query::protobuf::AlterTableType;
@@ -72,14 +68,17 @@ fn trigger_enable_action(command: &pg_query::protobuf::AlterTableCmd) -> Option<
 }
 
 pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statement> {
+    use crate::ast::TextSearchObjectKind::{Configuration, Dictionary};
     use pg_query::protobuf::{DropBehavior, ObjectType};
-    if stmt.remove_type() == ObjectType::ObjectTrigger {
-        return super::events::compile_drop_trigger(stmt).map(Statement::DropTrigger);
-    }
-    if stmt.remove_type() == ObjectType::ObjectRule {
-        return super::events::compile_drop_rule(stmt).map(Statement::DropRule);
-    }
+    let text_search =
+        |kind| super::text_search::drop_objects(kind, stmt).map(Statement::TextSearch);
     let kind = match stmt.remove_type() {
+        ObjectType::ObjectTrigger => {
+            return super::events::compile_drop_trigger(stmt).map(Statement::DropTrigger)
+        }
+        ObjectType::ObjectRule => {
+            return super::events::compile_drop_rule(stmt).map(Statement::DropRule)
+        }
         ObjectType::ObjectTable => DropKind::Table,
         ObjectType::ObjectForeignTable => DropKind::ForeignTable,
         ObjectType::ObjectForeignServer => DropKind::ForeignServer,
@@ -91,6 +90,8 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
+        ObjectType::ObjectTsconfiguration => return text_search(Configuration),
+        ObjectType::ObjectTsdictionary => return text_search(Dictionary),
         ObjectType::ObjectTransform => {
             return super::transforms::drop_target(stmt).map(Statement::DropTransform)
         }
@@ -113,11 +114,7 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
                 names.push(domains::compile_drop_domain_name(ty)?);
             }
             NodeEnum::List(list) => {
-                let parts = list
-                    .items
-                    .iter()
-                    .map(extract_string)
-                    .collect::<Result<Vec<_>>>()?;
+                let parts = extract_strings(&list.items)?;
                 if parts.is_empty() {
                     return Err(SQLError::Internal("DROP target has no name".into()));
                 }

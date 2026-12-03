@@ -11,8 +11,6 @@
 //! produces the same row set the in-memory engine produces. This locks
 //! down the SQLite-backed query path against accidental divergence.
 
-use std::path::PathBuf;
-
 use serde::Deserialize;
 use serde_json::Value as JSONValue;
 use tempfile::tempdir;
@@ -35,21 +33,11 @@ struct GoldenCase {
     expected: Vec<JSONValue>,
 }
 
-fn fixture_path() -> PathBuf {
-    let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
-        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join("sql_golden_fixture.json")
-}
-
 fn load_fixture() -> Fixture {
-    let bytes = std::fs::read(fixture_path()).expect("fixture present");
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/sql_golden_fixture.json",
+    ))
+    .expect("fixture present");
     serde_json::from_slice(&bytes).expect("fixture parses")
 }
 

@@ -126,6 +126,7 @@ impl DeletionTargets {
         if stack_present_add_flags(object, flags, stack) || self.present_add_flags(object, flags) {
             return Ok(());
         }
+        reject_pinned_object(object, describe)?;
         let mut owner = None;
         let mut partition = None;
         let references = graph.references_of(object).copied().collect::<Vec<_>>();
@@ -368,6 +369,24 @@ fn stack_present_add_flags(
         }
     }
     present
+}
+
+fn reject_pinned_object(
+    object: ObjectAddress,
+    describe: super::Describe<'_>,
+) -> Result<(), SQLError> {
+    if crate::ast::TextSearchObjectKind::from_address(object)
+        .is_some_and(|kind| object.object_id == kind.pinned_oid())
+    {
+        let description = describe_or_address(describe, object)?;
+        return Err(SQLError::Routine {
+            sqlstate: "2BP01".into(),
+            message: format!(
+                "cannot drop {description} because it is required by the database system"
+            ),
+        });
+    }
+    Ok(())
 }
 
 fn describe_or_address(

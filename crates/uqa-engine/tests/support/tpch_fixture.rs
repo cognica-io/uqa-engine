@@ -138,7 +138,7 @@ const TABLES: &[TableSpec] = &[
 ];
 
 pub fn fixture_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../benchmarks/tpch")
+    crate::workspace::path("benchmarks/tpch")
 }
 
 pub fn load_engine() -> Engine {

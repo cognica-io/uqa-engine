@@ -377,6 +377,7 @@ impl UnifiedPlan {
             Statement::CreateRange(value) => {
                 Self::Command(Box::new(CommandPlan::CreateRange(value)))
             }
+            Statement::TextSearch(value) => Self::Command(Box::new(CommandPlan::TextSearch(value))),
             Statement::CreateTransform(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTransform(value)))
             }
@@ -633,6 +634,7 @@ impl CommandPlan {
             Self::CreateEnum(_) => "CreateEnum",
             Self::CreateRange(_) => "CreateRange",
             Self::CreateTransform(_) => "CreateTransform",
+            Self::TextSearch(_) => "TextSearch",
             Self::DropTransform(_) => "DropTransform",
             Self::SecurityLabel(_) => "SecurityLabel",
             Self::CommentObject(_) => "CommentObject",

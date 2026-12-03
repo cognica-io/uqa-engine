@@ -11,8 +11,6 @@
 //! Refresh the fixtures with
 //! `cargo run -p uqa-engine --example build_parity_fixtures`.
 
-use std::path::PathBuf;
-
 use serde::Deserialize;
 use uqa_core::Value;
 use uqa_engine::{Engine, ScoringMode};
@@ -51,20 +49,11 @@ struct ExpectedHit {
     score: f64,
 }
 
-fn fixture_path() -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join("text_search_fixture.json")
-}
-
 fn load_fixture() -> Fixture {
-    let bytes = std::fs::read(fixture_path()).expect("fixture present");
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/text_search_fixture.json",
+    ))
+    .expect("fixture present");
     serde_json::from_slice(&bytes).expect("fixture parses")
 }
 

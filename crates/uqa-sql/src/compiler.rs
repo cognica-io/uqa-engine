@@ -45,6 +45,7 @@ mod schema_moves;
 mod security_labels;
 mod sequences;
 mod source_positions;
+mod text_search;
 mod transforms;
 mod tree;
 mod type_lifecycle;
@@ -100,6 +101,7 @@ pub(in crate::compiler) use returning::compile_returning_clause;
 use tree::{
     compile_create_index, compile_create_table, compile_expr, compile_from_node, compile_insert,
     compile_projections, compile_select, compile_values_lists, compile_with_clause, extract_string,
+    extract_strings,
 };
 
 #[cfg(test)]

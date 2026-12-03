@@ -44,6 +44,8 @@ mod relation_creation_namespaces;
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]
 mod schema_rename;
+#[path = "catalog/text_search.rs"]
+mod text_search;
 #[path = "catalog/wait_events.rs"]
 mod wait_events;
 
@@ -131,6 +133,9 @@ mod sql_schema_authorization;
 fn verify_catalog_copy(engine: &uqa_engine::Engine, transcript: &str) {
     use sha2::{Digest, Sha256};
     let reference: serde_json::Value = serde_json::from_str(transcript).unwrap();
+    if let Some(setup) = reference.get("setup") {
+        engine.sql(setup.as_str().unwrap(), &[]).unwrap();
+    }
     for catalog in reference["catalogs"].as_array().unwrap() {
         let query = catalog["sql"].as_str().unwrap();
         let mut output = Vec::new();

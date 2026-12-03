@@ -7,17 +7,9 @@
 //! Collation namespace selection and the OID-input and soft-error boundaries of `regcollation`.
 
 use super::{parse_dash_or_oid, CatalogContext, OutputVisibility, SQLError};
-use crate::catalog::security::schema::SchemaAclPrivilege;
-use uqa_sql::catalog::collations::{builtin_collation_name, builtin_collation_oid};
+use uqa_sql::catalog::collations::builtin_collation_name;
 mod production;
 pub use production::resolve_expression_collation_oid_with_control;
-
-fn input_error(sqlstate: &str, message: String) -> SQLError {
-    SQLError::Routine {
-        sqlstate: sqlstate.into(),
-        message,
-    }
-}
 
 /// `regcollationin`: numeric OIDs pass through; names identify a collation available for UTF8.
 pub fn resolve_regcollation_oid(

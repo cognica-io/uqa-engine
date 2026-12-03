@@ -1,0 +1,160 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "token_types",
+      "sql": "SELECT * FROM pg_catalog.ts_token_type('default') WITH ORDINALITY ORDER BY ordinality"
+    },
+    {
+      "id": "by_oid",
+      "sql": "SELECT alias,tokid FROM ts_token_type(parser_oid=>3722::oid) WHERE tokid IN (1,12,23) ORDER BY tokid"
+    },
+    {
+      "id": "by_name",
+      "sql": "SELECT alias,tokid FROM ts_token_type(parser_name=>'\"pg_catalog\".DEFAULT') WHERE tokid IN (1,12,23) ORDER BY tokid"
+    },
+    {
+      "id": "same_database",
+      "sql": "SELECT count(*) FROM ts_token_type(current_database() || '.pg_catalog.default')"
+    },
+    {
+      "id": "strict_name",
+      "sql": "SELECT count(*) FROM ts_token_type(NULL::text)"
+    },
+    {
+      "id": "strict_oid",
+      "sql": "SELECT count(*) FROM ts_token_type(NULL::oid)"
+    },
+    {
+      "id": "record_field",
+      "sql": "SELECT (pg_catalog.ts_token_type(3722::oid)).alias AS alias LIMIT 3"
+    },
+    {
+      "id": "mapping_names",
+      "sql": "SELECT a.alias, d.dictname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict CROSS JOIN LATERAL ts_token_type(c.cfgparser) AS a WHERE c.cfgname='russian' AND a.tokid=m.maptokentype AND a.alias IN ('asciiword','word','email') ORDER BY a.tokid,m.mapseqno"
+    },
+    {
+      "id": "oid_missing",
+      "sql": "SELECT * FROM ts_token_type(0::oid)"
+    },
+    {
+      "id": "name_missing",
+      "sql": "SELECT * FROM ts_token_type('absent')"
+    },
+    {
+      "id": "explicit_schema",
+      "sql": "SELECT * FROM ts_token_type('public.default')"
+    },
+    {
+      "id": "schema_missing",
+      "sql": "SELECT * FROM ts_token_type('absent.default')"
+    },
+    {
+      "id": "invalid_syntax",
+      "sql": "SELECT * FROM ts_token_type('pg_catalog.')"
+    },
+    {
+      "id": "overqualified",
+      "sql": "SELECT * FROM ts_token_type('a.b.c.d')"
+    },
+    {
+      "id": "foreign_database",
+      "sql": "SELECT * FROM ts_token_type('else.pg_catalog.default')"
+    },
+    {
+      "id": "empty_path",
+      "sql": "SET search_path TO ''"
+    },
+    {
+      "id": "implicit_parser",
+      "sql": "SELECT count(*) FROM ts_token_type('default')"
+    },
+    {
+      "id": "reset_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "begin_reader",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "create_reader",
+      "sql": "CREATE ROLE ts_parser_reader"
+    },
+    {
+      "id": "namespace",
+      "sql": "CREATE SCHEMA ts_parser_private"
+    },
+    {
+      "id": "revoke_by_name",
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.ts_token_type(text) FROM PUBLIC"
+    },
+    {
+      "id": "as_reader",
+      "sql": "SET ROLE ts_parser_reader"
+    },
+    {
+      "id": "save_by_name_denied",
+      "sql": "SAVEPOINT access_check"
+    },
+    {
+      "id": "by_name_denied",
+      "sql": "SELECT * FROM pg_catalog.ts_token_type('default')"
+    },
+    {
+      "id": "recover_by_name_denied",
+      "sql": "ROLLBACK TO access_check"
+    },
+    {
+      "id": "release_by_name_denied",
+      "sql": "RELEASE access_check"
+    },
+    {
+      "id": "by_oid_granted",
+      "sql": "SELECT count(*) FROM pg_catalog.ts_token_type(3722::oid)"
+    },
+    {
+      "id": "grantor",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "grant_by_name",
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.ts_token_type(text) TO ts_parser_reader"
+    },
+    {
+      "id": "as_grantee",
+      "sql": "SET ROLE ts_parser_reader"
+    },
+    {
+      "id": "restored_access",
+      "sql": "SELECT count(*) FROM ts_token_type('pg_catalog.default')"
+    },
+    {
+      "id": "save_schema_usage",
+      "sql": "SAVEPOINT access_check"
+    },
+    {
+      "id": "schema_usage",
+      "sql": "SELECT * FROM ts_token_type('ts_parser_private.default')"
+    },
+    {
+      "id": "recover_schema_usage",
+      "sql": "ROLLBACK TO access_check"
+    },
+    {
+      "id": "release_schema_usage",
+      "sql": "RELEASE access_check"
+    },
+    {
+      "id": "reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "rollback_reader",
+      "sql": "ROLLBACK"
+    }
+  ]
+}

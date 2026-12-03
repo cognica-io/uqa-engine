@@ -14,10 +14,8 @@
 //! dataset is an out-of-band concern; the loader makes plugging one
 //! in a matter of replacing the fixture file.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use uqa_core::Value;
 use uqa_engine::{Engine, ScoringMode};
 use uqa_scoring::{average_precision_at_k, ndcg_at_k, BM25Params, BayesianBM25Params};
@@ -57,20 +55,9 @@ struct QueryCase {
     judgments: BTreeMap<String, f64>,
 }
 
-fn fixture_path() -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join("beir_fixture.json")
-}
-
 fn load_fixture() -> Fixture {
-    let bytes = std::fs::read(fixture_path()).expect("fixture present");
+    let bytes = std::fs::read(crate::workspace::path("tests/parity/beir_fixture.json"))
+        .expect("fixture present");
     let fx: Fixture = serde_json::from_slice(&bytes).expect("fixture parses");
     assert_eq!(
         fx.version, SCHEMA_VERSION,

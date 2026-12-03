@@ -115,7 +115,9 @@ impl Fields<'_> {
         &mut self,
         key: &str,
     ) -> Result<Budgeted<RelationIdentity>, SQLError> {
-        let identity = self.durable_type_identity().await?;
+        let identity = self
+            .durable_object_identity("durable type identity")
+            .await?;
         let control = ProductionControl::new(
             self.binary.memory,
             self.binary.cancellation,
@@ -127,8 +129,9 @@ impl Fields<'_> {
         }
         Ok(identity)
     }
-    pub(super) async fn durable_type_identity(
+    pub(super) async fn durable_object_identity(
         &mut self,
+        diagnostic: &'static str,
     ) -> Result<Budgeted<RelationIdentity>, SQLError> {
         let schema = self.binary.text().await?;
         let name = self.binary.text().await?;
@@ -136,7 +139,7 @@ impl Fields<'_> {
             || !valid_type_name(&name)
             || crate::catalog::temporary_namespace::is_temporary_schema_name(&schema)
         {
-            return Err(invalid("durable type identity"));
+            return Err(invalid(diagnostic));
         }
         let (schema, mut reservation) = schema.into_parts();
         let (name, name_memory) = name.into_parts();
@@ -164,7 +167,10 @@ impl Input<'_> {
     pub(super) fn optional_text(&mut self) -> Result<Budgeted<Option<String>>, SQLError> {
         self.fields(async |mut input| input.optional_text().await)
     }
-    pub(super) fn durable_type_identity(&mut self) -> Result<Budgeted<RelationIdentity>, SQLError> {
-        self.fields(async |mut input| input.durable_type_identity().await)
+    pub(super) fn durable_object_identity(
+        &mut self,
+        diagnostic: &'static str,
+    ) -> Result<Budgeted<RelationIdentity>, SQLError> {
+        self.fields(async |mut input| input.durable_object_identity(diagnostic).await)
     }
 }

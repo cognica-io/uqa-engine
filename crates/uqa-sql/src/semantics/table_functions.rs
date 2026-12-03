@@ -429,6 +429,7 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
             | "pg_get_sequence_data"
             | "pg_lock_status"
             | "pg_get_wait_events"
+            | "ts_token_type"
             | "pg_sequence_parameters"
             | "aclexplode"
     )
@@ -471,6 +472,7 @@ pub fn is_builtin_table_function(name: &str) -> bool {
             | "pg_get_sequence_data"
             | "pg_lock_status"
             | "pg_get_wait_events"
+            | "ts_token_type"
             | "pg_sequence_parameters"
             | "aclexplode"
             | "create_analyzer"

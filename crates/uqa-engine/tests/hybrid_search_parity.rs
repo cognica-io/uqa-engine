@@ -8,10 +8,8 @@
 //! Refresh the fixtures with
 //! `cargo run -p uqa-engine --example build_parity_fixtures`.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use uqa_core::{FieldName, Value};
 use uqa_engine::{Engine, RobustHybridSearchParams};
 use uqa_sql::SQLError;
@@ -54,21 +52,12 @@ struct ExpectedHit {
     score: f64,
 }
 
-fn fixture_path() -> PathBuf {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    manifest
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("tests")
-        .join("parity")
-        .join("hybrid_search_fixture.json")
-}
-
 #[test]
 fn robust_hybrid_search_matches_fixture() {
-    let bytes = std::fs::read(fixture_path()).expect("fixture present");
+    let bytes = std::fs::read(crate::workspace::path(
+        "tests/parity/hybrid_search_fixture.json",
+    ))
+    .expect("fixture present");
     let fx: Fixture = serde_json::from_slice(&bytes).expect("fixture parses");
 
     let eng = Engine::new();

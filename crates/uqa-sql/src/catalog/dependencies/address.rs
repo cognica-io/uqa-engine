@@ -31,6 +31,10 @@ pub const ATTRIBUTE_DEFAULT_CLASS: u32 = 2604;
 pub const REWRITE_CLASS: u32 = 2618;
 /// `pg_transform`.
 pub const TRANSFORM_CLASS: u32 = 3576;
+pub const TEXT_SEARCH_CONFIG_CLASS: u32 = 3602;
+pub const TEXT_SEARCH_DICTIONARY_CLASS: u32 = 3600;
+pub const TEXT_SEARCH_PARSER_CLASS: u32 = 3601;
+pub const TEXT_SEARCH_TEMPLATE_CLASS: u32 = 3764;
 /// `pg_trigger`.
 pub const TRIGGER_CLASS: u32 = 2620;
 /// `pg_namespace`.
@@ -72,6 +76,15 @@ pub struct ObjectAddress {
     pub class_id: u32,
     pub object_id: u32,
     pub sub_id: i32,
+}
+
+impl crate::catalog::named_definitions::sealed::Key for ObjectAddress {}
+impl crate::catalog::named_definitions::DefinitionKey for ObjectAddress {
+    type View = Self;
+
+    fn payload_bytes(&self) -> usize {
+        0
+    }
 }
 
 impl ObjectAddress {

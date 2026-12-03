@@ -32,6 +32,7 @@ mod metadata;
 mod native;
 mod retention;
 mod sequences;
+mod text_search;
 mod validation;
 
 fn role(name: &str, oid: i64) -> RoleDefinition {

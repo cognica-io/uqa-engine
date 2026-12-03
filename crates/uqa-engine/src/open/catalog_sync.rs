@@ -331,6 +331,13 @@ impl Engine {
                 &snapshot.transforms,
             )?,
         );
+        snapshot.text_search_definitions = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::text_search::persistence::merge_private(
+                self.storage.catalog.as_deref(),
+                &current.text_search_definitions,
+                &snapshot.text_search_definitions,
+            )?,
+        );
         self.merge_private_builtin_acls(current, &mut snapshot)?;
         snapshot.views = uqa_execution::catalog::security::relation_authority::merge_private_views(
             self.storage.catalog.as_deref(),

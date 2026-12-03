@@ -14,6 +14,8 @@ use uqa_core::Value;
 #[path = "../tests/support/tpch_fixture.rs"]
 #[allow(dead_code)]
 mod tpch_fixture;
+#[path = "../tests/support/workspace.rs"]
+mod workspace;
 
 #[derive(Serialize)]
 struct QueryRun {

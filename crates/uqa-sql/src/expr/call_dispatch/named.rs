@@ -31,6 +31,11 @@ pub fn builtin_named_args(
         return json_strip::reorder_named_values_with_control(function, call_args, control);
     }
     let names: &[&str] = match function {
+        "ts_token_type" => match call_args {
+            [(Some(name), _)] if name == "parser_oid" => &["parser_oid"],
+            [(Some(name), _)] if name == "parser_name" => &["parser_name"],
+            _ => return Ok(None),
+        },
         "regexp_count" => match call_args.len() {
             2 => &["string", "pattern"],
             3 => &["string", "pattern", "start"],

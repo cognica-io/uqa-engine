@@ -25,6 +25,11 @@ pub trait TableFunctionSession {
     fn sequence_parameters(&self, args: &[Value]) -> Result<Value, SQLError>;
     /// The OID of the role with this name in the statement's catalog.
     fn role_oid(&self, name: &str) -> Result<Option<i64>, SQLError>;
+    fn text_search_parser_oid(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<i64, SQLError>;
 }
 
 pub trait AnalyzerTableFunctions: crate::query::scalar_projection::AnalyzerRevisions {

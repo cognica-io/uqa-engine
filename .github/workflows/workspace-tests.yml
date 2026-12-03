@@ -67,7 +67,8 @@ jobs:
       - name: Build workspace tests once
         timeout-minutes: ${{ runner.os == 'Linux' && 90 || 60 }}
         env:
-          CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '2' || env.CARGO_BUILD_JOBS }}
+          # Compiling the optimized SQL library and its test harness together exceeds the Linux worker's memory.
+          CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '1' || env.CARGO_BUILD_JOBS }}
         shell: bash
         run: |
           args=(--workspace --locked)

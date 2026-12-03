@@ -6,14 +6,10 @@
 
 //! Preserve DROP DOMAIN and DROP TYPE names for catalog resolution and diagnostics.
 
-use super::{extract_string, render_relation_component, Result, SQLError};
+use super::{extract_strings, render_relation_component, Result, SQLError};
 
 pub(super) fn compile_drop_domain_name(ty: &pg_query::protobuf::TypeName) -> Result<String> {
-    let parts = ty
-        .names
-        .iter()
-        .map(extract_string)
-        .collect::<Result<Vec<_>>>()?;
+    let parts = extract_strings(&ty.names)?;
     if parts.is_empty() {
         return Err(SQLError::Internal("DROP type target has no name".into()));
     }

@@ -53,6 +53,7 @@ mod sequence;
 mod sequence_declaration;
 pub(crate) mod stored_input;
 mod table_alteration;
+mod text_search;
 mod transforms;
 mod type_lifecycle;
 mod type_privileges;
@@ -101,6 +102,7 @@ pub use security_labels::{
 pub use sequence::*;
 pub use sequence_declaration::{SequenceDeclaration, SequenceOptionValue};
 pub use table_alteration::*;
+pub use text_search::*;
 pub use transforms::*;
 pub use type_lifecycle::*;
 pub use type_privileges::*;
@@ -751,6 +753,7 @@ pub enum Statement {
     DropTransform(DropTransform),
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),
+    TextSearch(TextSearchStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

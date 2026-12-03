@@ -75,6 +75,11 @@ impl DurableCatalogState {
             Some(registry),
             uqa_sql::catalog::transforms::Transforms::capture,
         )?;
+        self.text_search_definitions = CatalogCell::capture_source(
+            self.text_search_definitions.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::text_search::definitions::TextSearchDefinitions::capture,
+        )?;
         self.shells = CatalogCell::capture_source(
             self.shells.snapshot(),
             Some(registry),

@@ -1,0 +1,85 @@
+{
+  "postgresql_version": "18.4",
+  "image": "postgres@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636",
+  "format": "SHA-256 of COPY (query) TO STDOUT in text format",
+  "catalogs": [
+    {
+      "relation": "pg_ts_config",
+      "sql": "SELECT oid,cfgname,cfgnamespace,cfgowner,cfgparser FROM pg_catalog.pg_ts_config ORDER BY oid",
+      "rows": 30,
+      "sha256": "a010a1b179c7205990f833b1767b97bed40efda3ce75dedb6c431c359065eb38"
+    },
+    {
+      "relation": "pg_ts_config_map",
+      "sql": "SELECT mapcfg,maptokentype,mapseqno,mapdict FROM pg_catalog.pg_ts_config_map ORDER BY mapcfg,maptokentype,mapseqno",
+      "rows": 570,
+      "sha256": "94307124b766afc4f6a6a95c056b940140baf2e6d536e673898d899c35ef7f61"
+    },
+    {
+      "relation": "pg_ts_dict",
+      "sql": "SELECT oid,dictname,dictnamespace,dictowner,dicttemplate,dictinitoption FROM pg_catalog.pg_ts_dict ORDER BY oid",
+      "rows": 30,
+      "sha256": "c50cd058e0aabcfa1081c55befa627ff87de1bde28623e2207bfe6e5532a1272"
+    },
+    {
+      "relation": "pg_ts_parser",
+      "sql": "SELECT oid,prsname,prsnamespace,prsstart,prstoken,prsend,prsheadline,prslextype FROM pg_catalog.pg_ts_parser ORDER BY oid",
+      "rows": 1,
+      "sha256": "a49c93b469ade6a7610251b68bcd4304e99ab6260f23af6b5b684925a81d1f41"
+    },
+    {
+      "relation": "pg_ts_template",
+      "sql": "SELECT oid,tmplname,tmplnamespace,tmplinit,tmpllexize FROM pg_catalog.pg_ts_template ORDER BY oid",
+      "rows": 5,
+      "sha256": "82dde4894445310f897ac25480849631b0d44a2aca84ddaceb2a762036257419"
+    },
+    {
+      "relation": "dictionary chain",
+      "sql": "SELECT c.cfgname,m.maptokentype,m.mapseqno,d.dictname,t.tmplname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict JOIN pg_ts_template t ON t.oid=d.dicttemplate ORDER BY c.oid,m.maptokentype,m.mapseqno",
+      "rows": 570,
+      "sha256": "9561ddc884cd40459a227b4dce1df9d7408d79f4e1b050002a5aa313624a4d99"
+    },
+    {
+      "relation": "support routines",
+      "sql": "SELECT * FROM pg_catalog.pg_proc WHERE oid IN (3717,3718,3719,3720,3721,3725,3726,3728,3729,3731,3732,3740,3741,13232,13233) ORDER BY oid",
+      "rows": 15,
+      "sha256": "329290053a40d3771aaa1ce4257939dd9b8d2dcd60d6da199dea83a99e3947ac"
+    },
+    {
+      "relation": "relation descriptors",
+      "sql": "SELECT oid,relname,relnamespace,reltype,relowner,relam,relkind,relnatts,relhasindex,relisshared FROM pg_catalog.pg_class WHERE oid IN (3600,3601,3602,3603,3764) ORDER BY oid",
+      "rows": 5,
+      "sha256": "02bb1a43aa17383fcfaba5c9856a67f107274bff517f6f3f6572d499c669e59c"
+    },
+    {
+      "relation": "attribute descriptors",
+      "sql": "SELECT attrelid,attnum,attname,atttypid,attcollation,attnotnull FROM pg_catalog.pg_attribute WHERE attrelid IN (3600,3601,3602,3603,3764) AND attnum>0 ORDER BY attrelid,attnum",
+      "rows": 28,
+      "sha256": "379285bd83c464b3f5f3a15ae3d3c5a1ce2dd1f44ee74e2a3a634de977b85edf"
+    },
+    {
+      "relation": "system indexes",
+      "sql": "SELECT c.relname,i.indexrelid,i.indrelid,i.indisunique,i.indisprimary,i.indkey::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON i.indexrelid=c.oid WHERE i.indrelid IN (3600,3601,3602,3603,3764) ORDER BY i.indexrelid",
+      "rows": 9,
+      "sha256": "5e96866e09248f31994a0f8c883608f81acc1dce988de7cdec4538b716ab459e"
+    },
+    {
+      "relation": "system constraints",
+      "sql": "SELECT conrelid,oid,conname,contype,conindid,conkey::text FROM pg_catalog.pg_constraint WHERE conrelid IN (3600,3601,3602,3603,3764) ORDER BY conrelid,oid",
+      "rows": 16,
+      "sha256": "b2ee69dad7536d697692897c3e3410d2e092ee06e95bcdc170b0a1b19a4457e8"
+    },
+    {
+      "relation": "row types",
+      "sql": "SELECT c.oid,t.oid,t.typname,t.typarray,a.typelem FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype JOIN pg_catalog.pg_type a ON a.oid=t.typarray WHERE c.oid IN (3600,3601,3602,3603,3764) ORDER BY c.oid",
+      "rows": 5,
+      "sha256": "21d9ffdb469dcce43b6c59b05f164e1edb23afc12feb5c8d2155bb31dacbb444"
+    },
+    {
+      "relation": "token type functions",
+      "sql": "SELECT * FROM pg_catalog.pg_proc WHERE oid IN (3713,3714) ORDER BY oid",
+      "rows": 2,
+      "sha256": "24047805fb64fbae5f52e667e8efcbb35a48661fab08d485b9c941c80a30ff52"
+    }
+  ]
+}

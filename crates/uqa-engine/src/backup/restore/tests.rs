@@ -421,6 +421,7 @@ mod security_labels;
 mod sequence_catalog;
 mod shared_descriptions;
 mod statistics_and_catalogs;
+mod text_search_catalogs;
 mod timezones;
 mod transforms;
 mod tuple_locations;

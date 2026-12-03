@@ -1,0 +1,12 @@
+{
+  "postgresql_version": "18.4",
+  "setup": "CREATE SCHEMA ts_behavior; CREATE TEXT SEARCH CONFIGURATION ts_behavior.simple_first (COPY=pg_catalog.english); ALTER TEXT SEARCH CONFIGURATION ts_behavior.simple_first ALTER MAPPING FOR asciiword WITH pg_catalog.simple, pg_catalog.english_stem; CREATE TEXT SEARCH CONFIGURATION ts_behavior.stem_first (COPY=pg_catalog.simple); ALTER TEXT SEARCH CONFIGURATION ts_behavior.stem_first ALTER MAPPING FOR asciiword WITH pg_catalog.english_stem, pg_catalog.simple; ALTER TEXT SEARCH CONFIGURATION ts_behavior.stem_first DROP MAPPING FOR email;",
+  "catalogs": [
+    {
+      "relation": "Configured dictionaries by parser token",
+      "sql": "SELECT c.cfgname, p.prsname, tok.tokid, tok.alias, m.mapseqno, d.dictname FROM pg_catalog.pg_ts_config c JOIN pg_catalog.pg_ts_parser p ON p.oid=c.cfgparser JOIN pg_catalog.pg_namespace n ON n.oid=c.cfgnamespace CROSS JOIN LATERAL pg_catalog.ts_token_type(c.cfgparser) AS tok LEFT JOIN pg_catalog.pg_ts_config_map m ON m.mapcfg=c.oid AND m.maptokentype=tok.tokid LEFT JOIN pg_catalog.pg_ts_dict d ON d.oid=m.mapdict WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','simple')) OR n.nspname='ts_behavior' ORDER BY c.cfgname, tok.tokid, m.mapseqno",
+      "rows": 94,
+      "sha256": "d3f0cfec7d2503c9787719b3d0c191a0f36094fdec35340e7efb166088b66af1"
+    }
+  ]
+}

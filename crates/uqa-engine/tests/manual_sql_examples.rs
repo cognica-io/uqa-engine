@@ -32,7 +32,7 @@ struct OpenFence {
 
 #[test]
 fn manual_sql_examples_compile_or_execute() {
-    let manual_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual");
+    let manual_root = crate::workspace::path("docs/manual");
     let mut markdown_files = Vec::new();
     collect_markdown_files(&manual_root, &mut markdown_files);
     markdown_files.sort();

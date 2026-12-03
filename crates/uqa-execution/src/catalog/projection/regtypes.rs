@@ -9,7 +9,7 @@
 mod alias_constants;
 mod collations;
 mod format_type;
-mod input;
+pub(super) mod input;
 pub(crate) use alias_constants::AliasConstantOutput;
 pub(crate) use collations::format_expression_collation;
 pub use collations::{

@@ -7,6 +7,53 @@
 use super::super::super::authority_input::PersistentAuthorityInput;
 use super::*;
 
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn rejected_text_search_owner_preserves_the_live_registry(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let source = provider.open(&directory.path().join("reload"));
+    source
+        .sql(
+            "CREATE TEXT SEARCH CONFIGURATION saved (COPY=pg_catalog.simple)",
+            &[],
+        )
+        .unwrap();
+    let catalog = source.storage.catalog.as_ref().unwrap();
+    let stored = catalog.metadata_with_prefix("uqa.text_search.v1:").unwrap();
+    let [(key, original)] = stored.as_slice() else {
+        panic!("expected one stored configuration")
+    };
+    let previous = source.durable.text_search_definitions.read().clone();
+    let mut invalid: serde_json::Value = serde_json::from_str(original).unwrap();
+    invalid["owner"]["oid"] = serde_json::json!(99_999);
+    catalog.set_metadata(key, &invalid.to_string()).unwrap();
+    let epoch = source.catalog_epochs().catalog_registry;
+    let failure = source.reload_catalog_registries(epoch).unwrap_err();
+    assert!(
+        failure
+            .to_string()
+            .contains("invalid restored text search configuration owner"),
+        "{failure}"
+    );
+    assert!(source
+        .durable
+        .text_search_definitions
+        .read()
+        .shares_roots(&previous));
+    catalog.set_metadata(key, original).unwrap();
+    source.reload_catalog_registries(epoch).unwrap();
+    let rows = source
+        .sql(
+            "SELECT cfgname FROM pg_ts_config WHERE cfgname='saved'",
+            &[],
+        )
+        .unwrap()
+        .rows;
+    assert_eq!(rows[0]["cfgname"], Value::Str("saved".into()));
+}
+
 fn reach_builtins(input: &mut PersistentEngineInput) {
     for _ in 0..65536 {
         if matches!(

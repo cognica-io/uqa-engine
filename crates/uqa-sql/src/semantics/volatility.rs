@@ -288,6 +288,8 @@ fn builtin_overload_is_stable(
     argument_count: usize,
 ) -> bool {
     (matches!(name, "age" | "timezone") && argument_count == 1)
+        || (name == "ts_token_type"
+            && binding.is_none_or(|binding| binding.argument_types.as_slice() != ["oid"]))
         || (name == "to_timestamp" && argument_count == 2)
         || (name == "overlaps"
             && binding.is_none_or(|binding| {

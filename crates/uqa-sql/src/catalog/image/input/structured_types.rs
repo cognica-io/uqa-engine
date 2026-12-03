@@ -144,7 +144,10 @@ impl Fields<'_> {
         identities.oid(array_oid)?;
         let mut memory = self.binary.memory.empty_reservation();
         let array_name = self.array_name(&mut memory).await?;
-        let (identity, reservation) = self.durable_type_identity().await?.into_parts();
+        let (identity, reservation) = self
+            .durable_object_identity("durable type identity")
+            .await?
+            .into_parts();
         memory.absorb(reservation);
         Ok(Budgeted::new(
             StoredMultirange {

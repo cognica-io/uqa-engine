@@ -37,8 +37,8 @@ jobs:
       - name: Build the selected existing test targets
         timeout-minutes: 90
         env:
-          # The largest optimized test binaries can exceed the Linux runner's 16 GB when built together.
-          CARGO_BUILD_JOBS: "2"
+          # Compile the optimized SQL library and its test harness separately to fit the Linux worker.
+          CARGO_BUILD_JOBS: "1"
         run: python3 scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"
       - name: Build the independent-process claim fixture
         run: |

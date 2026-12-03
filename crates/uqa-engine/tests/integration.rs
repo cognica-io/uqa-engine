@@ -23,6 +23,8 @@ mod pg18_oracle;
 mod pg18_peer;
 #[path = "support/waits.rs"]
 mod waits;
+#[path = "support/workspace.rs"]
+mod workspace;
 
 #[path = "catalog.rs"]
 mod catalog;

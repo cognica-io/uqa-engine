@@ -238,7 +238,7 @@ macro_rules! view_fields {
                 result: &mut ViewDefinitions,
                 identities: &mut Identities,
             ) -> Result<(), SQLError> {
-                let key = $read!(self.durable_type_identity())?;
+                let key = $read!(self.durable_object_identity("durable type identity"))?;
                 if let Some(previous) = result.last_durable_key() {
                     let order = $read!(self.compare_text(&previous.schema, &key.schema))?;
                     if order == Ordering::Greater

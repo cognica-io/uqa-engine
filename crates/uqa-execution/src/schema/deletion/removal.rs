@@ -9,6 +9,7 @@
 use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
 use crate::catalog::projection::{CatalogObject, RelationKind};
+use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 use uqa_sql::ast::{DropRule, DropTrigger, FunctionBinding};
@@ -41,10 +42,7 @@ impl DeletionPlan {
                     name,
                 } => remove_column(context, relation, *kind, name)?,
                 CatalogObject::Type(oid) => {
-                    crate::schema::domains::dependencies::remove_types(
-                        &context.domains,
-                        &BTreeSet::from([*oid]),
-                    )?;
+                    remove_types(&context.domains, &BTreeSet::from([*oid]))?;
                 }
                 CatalogObject::RelationConstraint {
                     relation,
@@ -53,11 +51,7 @@ impl DeletionPlan {
                     ..
                 } => remove_relation_constraint(context, relation, *kind, name)?,
                 CatalogObject::DomainConstraint { domain, name, .. } => {
-                    crate::schema::domains::dependencies::remove_domain_constraint(
-                        &context.domains,
-                        *domain,
-                        name,
-                    )?;
+                    remove_domain_constraint(&context.domains, *domain, name)?;
                 }
                 CatalogObject::ColumnDefault {
                     relation,
@@ -88,6 +82,9 @@ impl DeletionPlan {
                         if_exists: false,
                         cascade: false,
                     })?;
+                }
+                CatalogObject::TextSearch(address) => {
+                    crate::catalog::text_search::remove(context.text_search, *address)?;
                 }
                 CatalogObject::Transform(key) => {
                     crate::catalog::transforms::remove(context.transforms, *key)?;

@@ -1,0 +1,192 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Search-path resolution for collations and text search objects.
+
+use super::{object_name, routine, CatalogContext, QualifiedNames};
+use crate::catalog::{
+    namespaces, security::schema::SchemaAclPrivilege, CatalogReadView, RelationNameResolution,
+};
+use uqa_core::memory::ProductionControl;
+use uqa_sql::{
+    catalog::{collations::builtin_collation_oid, text_search::DEFAULT_PARSER_OID},
+    SQLError,
+};
+
+#[derive(Clone, Copy)]
+pub(crate) enum NamespacedObject {
+    Collation,
+    Parser,
+    Dictionary,
+    Configuration,
+}
+
+impl From<uqa_sql::ast::TextSearchObjectKind> for NamespacedObject {
+    fn from(kind: uqa_sql::ast::TextSearchObjectKind) -> Self {
+        match kind {
+            uqa_sql::ast::TextSearchObjectKind::Configuration => Self::Configuration,
+            uqa_sql::ast::TextSearchObjectKind::Dictionary => Self::Dictionary,
+        }
+    }
+}
+
+impl NamespacedObject {
+    pub(crate) fn missing(self, names: &[String], control: &ProductionControl<'_>) -> SQLError {
+        let name = QualifiedNames(names);
+        let kind = match self {
+            Self::Collation => {
+                return routine(
+                    "42704",
+                    format_args!("collation \"{name}\" for encoding \"UTF8\" does not exist"),
+                    control,
+                )
+            }
+            Self::Parser => "text search parser",
+            Self::Dictionary => "text search dictionary",
+            Self::Configuration => "text search configuration",
+        };
+        routine(
+            "42704",
+            format_args!("{kind} \"{name}\" does not exist"),
+            control,
+        )
+    }
+
+    fn in_schema(
+        self,
+        catalog: &CatalogReadView,
+        schema: &str,
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<i64>, SQLError> {
+        let oid = match self {
+            Self::Configuration => {
+                let configs = &catalog.snapshot().definitions.text_search_definitions;
+                for config in configs.configurations() {
+                    control.check()?;
+                    if config.schema == schema && config.name == name {
+                        return Ok(Some(i64::from(config.oid)));
+                    }
+                }
+                None
+            }
+            _ if schema != "pg_catalog" => None,
+            Self::Collation => builtin_collation_oid(name),
+            Self::Parser => (name == "default").then_some(i64::from(DEFAULT_PARSER_OID)),
+            Self::Dictionary => catalog
+                .snapshot()
+                .definitions
+                .text_search_definitions
+                .dictionaries()
+                .find(|dict| dict.name == name)
+                .map(|dict| i64::from(dict.oid)),
+        };
+        Ok(oid)
+    }
+
+    pub(crate) fn lookup(
+        self,
+        context: &CatalogContext<'_>,
+        names: &[String],
+        missing_schema_ok: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<i64>, SQLError> {
+        let (qualified, local) = split_name(names, control)?;
+        let resolution = context
+            .session
+            .relation_name_resolution_with_control(control)?;
+        let catalog = context.catalog.refreshed_catalog_snapshot()?;
+        if let Some(requested) = qualified {
+            let temporary = &resolution.temporary_schema;
+            let schema = if requested == "pg_temp" && resolution.temporary_namespace_allocated {
+                temporary.as_str()
+            } else {
+                requested
+            };
+            let allocated = schema != temporary || resolution.temporary_namespace_allocated;
+            if allocated && namespaces::namespace_schema_exists(&catalog, temporary, schema) {
+                namespaces::require_schema_privilege_with_control(
+                    &catalog,
+                    temporary,
+                    schema,
+                    &resolution.current_user,
+                    SchemaAclPrivilege::Usage,
+                    control,
+                )?;
+                return self.in_schema(&catalog, schema, local, control);
+            }
+            if missing_schema_ok {
+                return Ok(None);
+            }
+            return Err(routine(
+                "3F000",
+                format_args!("schema \"{requested}\" does not exist"),
+                control,
+            ));
+        }
+        first_visible_oid(&catalog, &resolution, control, |schema| {
+            self.in_schema(&catalog, schema, local, control)
+        })
+    }
+
+    pub(crate) fn require(
+        self,
+        context: &CatalogContext<'_>,
+        names: &[String],
+        missing_schema_ok: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<i64, SQLError> {
+        self.lookup(context, names, missing_schema_ok, control)?
+            .ok_or_else(|| self.missing(names, control))
+    }
+}
+
+pub(in crate::catalog::projection) fn first_visible_oid<T>(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    control: &ProductionControl<'_>,
+    mut lookup: impl FnMut(&str) -> Result<Option<T>, SQLError>,
+) -> Result<Option<T>, SQLError> {
+    let path = namespaces::current_schema_names_with_control(
+        catalog,
+        resolution,
+        &resolution.current_user,
+        true,
+        control,
+    )?;
+    for schema in path
+        .iter()
+        .filter(|schema| *schema != &resolution.temporary_schema)
+    {
+        if let Some(oid) = lookup(schema)? {
+            return Ok(Some(oid));
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn split_name<'a>(
+    names: &'a [String],
+    control: &ProductionControl<'_>,
+) -> Result<(Option<&'a str>, &'a str), SQLError> {
+    let names = match names {
+        [database, _, _] if database == "uqa" => &names[1..],
+        _ => names,
+    };
+    object_name(names, control)
+}
+
+pub(in crate::catalog::projection) fn resolve(
+    context: &CatalogContext<'_>,
+    object: NamespacedObject,
+    input: &str,
+    missing_schema_ok: bool,
+    control: &ProductionControl<'_>,
+) -> Result<i64, SQLError> {
+    let names = uqa_sql::parse_regobject_name_with_control(input, control)?
+        .ok_or_else(|| routine("42602", format_args!("invalid name syntax"), control))?;
+    object.require(context, &names, missing_schema_ok, control)
+}

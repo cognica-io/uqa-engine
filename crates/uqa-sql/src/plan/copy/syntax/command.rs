@@ -92,6 +92,7 @@ syntax_enum!(crate::plan::CommandPlan {
     DoBlock { language, body },
     Call { name, args },
     Empty,
+    TextSearch(value0),
     CreateTransform(value0),
     DropTransform(value0),
     SecurityLabel(value0),

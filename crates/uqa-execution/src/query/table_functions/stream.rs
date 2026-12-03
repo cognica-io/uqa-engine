@@ -131,6 +131,7 @@ fn streaming_builtin<'a>(
             | "pg_listening_channels"
             | "pg_lock_status"
             | "pg_get_wait_events"
+            | "ts_token_type"
             | "unnest"
             | "regexp_matches"
             | "regexp_split_to_table"
@@ -159,6 +160,7 @@ fn builtin_columns(
     let width = match lower {
         "pg_lock_status" => Some(uqa_sql::catalog::lock_status::NAMES.len()),
         "pg_get_wait_events" => Some(uqa_sql::catalog::wait_events::NAMES.len()),
+        "ts_token_type" => Some(uqa_sql::catalog::text_search::TOKEN_COLUMNS.len()),
         "unnest" if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
             Some(uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len())
         }
@@ -295,10 +297,46 @@ fn stream_catalog_overload(
             row.map_or(&empty, |row| &row.schema),
             evaluated,
         )?
+    } else if name == "ts_token_type" {
+        parser_token_types(context, &evaluated, &names.control)?
     } else {
         builtin_value_rows(context, name, evaluated, collation)?
     };
     Ok(TableFunctionRows::new(columns, rows))
+}
+
+fn parser_token_types(
+    context: &TableFunctionContext<'_>,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<crate::PhysicalProjectRows, SQLError> {
+    use uqa_sql::catalog::text_search::{default_token_types, DEFAULT_PARSER_OID};
+
+    let oid = match args {
+        [Value::Null] => return Ok(crate::SQLRowStream::new(std::iter::empty())),
+        [Value::Int(oid)] => *oid,
+        [Value::Str(name)] => context.session.text_search_parser_oid(name, control)?,
+        _ => {
+            return Err(SQLError::TypeMismatch(
+                "ts_token_type requires a parser name or OID".into(),
+            ))
+        }
+    };
+    if oid != i64::from(DEFAULT_PARSER_OID) {
+        return Err(SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: format!("cache lookup failed for text search parser {oid}"),
+        });
+    }
+    Ok(crate::SQLRowStream::new(default_token_types().map(
+        |(id, alias, description)| {
+            Ok(crate::PhysicalRow::from_values(vec![
+                Value::Int(i64::from(id)),
+                Value::Str(alias.into()),
+                Value::Str(description.into()),
+            ]))
+        },
+    )))
 }
 
 /// Evaluate arguments once in their calling scope before choosing a dynamically typed overload.

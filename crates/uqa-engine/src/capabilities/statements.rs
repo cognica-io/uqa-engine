@@ -41,6 +41,7 @@ impl Engine {
                 owners: self,
                 renames: self,
                 transforms: self,
+                text_search: self,
                 inputs: self,
             },
             routines: context::routines::RoutineStatements {

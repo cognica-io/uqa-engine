@@ -65,6 +65,13 @@ pub(super) enum Entries<'a> {
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
     DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
+    TextSearchDefinitions(
+        CapturedDefinitionIter<
+            'a,
+            crate::catalog::dependencies::ObjectAddress,
+            crate::catalog::text_search::definitions::TextSearchChange,
+        >,
+    ),
     SystemRelations(CapturedDefinitionIter<'a, RelationIdentity, SystemRelationSecurity>),
     Composites(CapturedDefinitionIter<'a, String, StoredComposite>),
     Ranges(CapturedDefinitionIter<'a, String, StoredRange>),
@@ -417,6 +424,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
             | Entries::Transforms(_)
+            | Entries::TextSearchDefinitions(_)
             | Entries::Composites(_)
             | Entries::Ranges(_)
             | Entries::Enums(_)

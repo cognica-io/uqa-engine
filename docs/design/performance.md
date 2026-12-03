@@ -14,6 +14,7 @@ The dedicated ARM64 host measured the same 20,000-row workload against analytica
 | `01e6e15c5` | 3.8513 | 4.2928 | 1.114106 | 1.109843–1.118385 | Regression |
 | `f44c2206b` | 3.8569 | 4.3187 | 1.120493 | 1.114432–1.126588 | Regression |
 | `f97959fe4` | 3.8546 | 4.3245 | 1.122367 | 1.116917–1.127845 | Regression |
+| `1c9e434f8` | 3.8524 | 4.0555 | 1.052568 | 1.048066–1.057090 | Pass |
 
 At `6b614b7e5`, the full Q1 interval remained above 1.10. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462/artifacts/15703089451)
 
@@ -30,6 +31,8 @@ The same query constructed 69 empty schema lookup indexes. Each allocated a 112-
 At `0102ec2e0`, each of five public Q1 calls on macOS ARM64 returned the same six ordered groups from 20,000 rows. Borrowing the query block during physical grouping reduced allocations per call from 2,887 (475,757 bytes) at `091671716` to 2,867 (473,394 bytes). On an empty table the same change reduced allocations from 2,584 (438,293 bytes) to 2,564 (435,930 bytes). [Physical grouping regression](../../crates/uqa-engine/src/tests/queries/planning_memory/ordering.rs)
 
 The dedicated host measured this change at `f97959fe4`. Q1 exceeded its 1.10 limit. Q6 (0.798174), the materialized result scan (1.066659), the cursor scan (1.015477) and all 16 lock comparisons passed. The signed results include 160 resource observations and 640 independent-process correctness cases. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47168822920) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47168822920/artifacts/15763883326)
+
+At `1c9e434f8`, grouped aggregates construct a scalar evaluation context only when an input expression needs one. Q1 passed its 1.10 limit across the calibrated interval. Q6 (0.786165), the materialized result scan (1.063805), the cursor scan (1.027387) and all 16 lock comparisons also passed. The signed results include 160 resource observations and 640 independent-process correctness cases. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47199022544) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47199022544/artifacts/15778597161)
 
 ## Lock release and analytical queries (2026-12-02 UTC)
 

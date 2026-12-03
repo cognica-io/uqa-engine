@@ -29,6 +29,13 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
+        for config in definitions.text_search_definitions.configurations() {
+            let address = ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS,
+                config.oid,
+            );
+            self.record_owned((database, address), config.owner, std::iter::empty());
+        }
         for (&key, row) in definitions.default_acls.iter() {
             let address =
                 ObjectAddress::whole(uqa_sql::catalog::dependencies::DEFAULT_ACL_CLASS, row.oid);

@@ -1,0 +1,878 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.ts_token_type('default') WITH ORDINALITY ORDER BY ordinality",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "tokid",
+            "alias",
+            "description",
+            "ordinality"
+          ],
+          "type_oids": [
+            23,
+            25,
+            25,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "asciiword",
+              "Word, all ASCII",
+              "1"
+            ],
+            [
+              "2",
+              "word",
+              "Word, all letters",
+              "2"
+            ],
+            [
+              "3",
+              "numword",
+              "Word, letters and digits",
+              "3"
+            ],
+            [
+              "4",
+              "email",
+              "Email address",
+              "4"
+            ],
+            [
+              "5",
+              "url",
+              "URL",
+              "5"
+            ],
+            [
+              "6",
+              "host",
+              "Host",
+              "6"
+            ],
+            [
+              "7",
+              "sfloat",
+              "Scientific notation",
+              "7"
+            ],
+            [
+              "8",
+              "version",
+              "Version number",
+              "8"
+            ],
+            [
+              "9",
+              "hword_numpart",
+              "Hyphenated word part, letters and digits",
+              "9"
+            ],
+            [
+              "10",
+              "hword_part",
+              "Hyphenated word part, all letters",
+              "10"
+            ],
+            [
+              "11",
+              "hword_asciipart",
+              "Hyphenated word part, all ASCII",
+              "11"
+            ],
+            [
+              "12",
+              "blank",
+              "Space symbols",
+              "12"
+            ],
+            [
+              "13",
+              "tag",
+              "XML tag",
+              "13"
+            ],
+            [
+              "14",
+              "protocol",
+              "Protocol head",
+              "14"
+            ],
+            [
+              "15",
+              "numhword",
+              "Hyphenated word, letters and digits",
+              "15"
+            ],
+            [
+              "16",
+              "asciihword",
+              "Hyphenated word, all ASCII",
+              "16"
+            ],
+            [
+              "17",
+              "hword",
+              "Hyphenated word, all letters",
+              "17"
+            ],
+            [
+              "18",
+              "url_path",
+              "URL path",
+              "18"
+            ],
+            [
+              "19",
+              "file",
+              "File or path name",
+              "19"
+            ],
+            [
+              "20",
+              "float",
+              "Decimal notation",
+              "20"
+            ],
+            [
+              "21",
+              "int",
+              "Signed integer",
+              "21"
+            ],
+            [
+              "22",
+              "uint",
+              "Unsigned integer",
+              "22"
+            ],
+            [
+              "23",
+              "entity",
+              "XML entity",
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "token_types"
+    },
+    {
+      "sql": "SELECT alias,tokid FROM ts_token_type(parser_oid=>3722::oid) WHERE tokid IN (1,12,23) ORDER BY tokid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias",
+            "tokid"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "asciiword",
+              "1"
+            ],
+            [
+              "blank",
+              "12"
+            ],
+            [
+              "entity",
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "by_oid"
+    },
+    {
+      "sql": "SELECT alias,tokid FROM ts_token_type(parser_name=>'\"pg_catalog\".DEFAULT') WHERE tokid IN (1,12,23) ORDER BY tokid",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias",
+            "tokid"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "asciiword",
+              "1"
+            ],
+            [
+              "blank",
+              "12"
+            ],
+            [
+              "entity",
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "by_name"
+    },
+    {
+      "sql": "SELECT count(*) FROM ts_token_type(current_database() || '.pg_catalog.default')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "same_database"
+    },
+    {
+      "sql": "SELECT count(*) FROM ts_token_type(NULL::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "strict_name"
+    },
+    {
+      "sql": "SELECT count(*) FROM ts_token_type(NULL::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "strict_oid"
+    },
+    {
+      "sql": "SELECT (pg_catalog.ts_token_type(3722::oid)).alias AS alias LIMIT 3",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "asciiword"
+            ],
+            [
+              "word"
+            ],
+            [
+              "numword"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_field"
+    },
+    {
+      "sql": "SELECT a.alias, d.dictname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict CROSS JOIN LATERAL ts_token_type(c.cfgparser) AS a WHERE c.cfgname='russian' AND a.tokid=m.maptokentype AND a.alias IN ('asciiword','word','email') ORDER BY a.tokid,m.mapseqno",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "alias",
+            "dictname"
+          ],
+          "type_oids": [
+            25,
+            19
+          ],
+          "rows": [
+            [
+              "asciiword",
+              "english_stem"
+            ],
+            [
+              "word",
+              "russian_stem"
+            ],
+            [
+              "email",
+              "simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mapping_names"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type(0::oid)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "XX000",
+        "message": "cache lookup failed for text search parser 0",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "oid_missing"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('absent')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search parser \"absent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "name_missing"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('public.default')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search parser \"public.default\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit_schema"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('absent.default')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"absent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "schema_missing"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('pg_catalog.')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42602",
+        "message": "invalid name syntax",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_syntax"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('a.b.c.d')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "improper qualified name (too many dotted names): a.b.c.d",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "overqualified"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('else.pg_catalog.default')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cross-database references are not implemented: else.pg_catalog.default",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "foreign_database"
+    },
+    {
+      "sql": "SET search_path TO ''",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty_path"
+    },
+    {
+      "sql": "SELECT count(*) FROM ts_token_type('default')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "implicit_parser"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_path"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_reader"
+    },
+    {
+      "sql": "CREATE ROLE ts_parser_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_reader"
+    },
+    {
+      "sql": "CREATE SCHEMA ts_parser_private",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "namespace"
+    },
+    {
+      "sql": "REVOKE EXECUTE ON FUNCTION pg_catalog.ts_token_type(text) FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_by_name"
+    },
+    {
+      "sql": "SET ROLE ts_parser_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_reader"
+    },
+    {
+      "sql": "SAVEPOINT access_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_by_name_denied"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.ts_token_type('default')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for function ts_token_type",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "by_name_denied"
+    },
+    {
+      "sql": "ROLLBACK TO access_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_by_name_denied"
+    },
+    {
+      "sql": "RELEASE access_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_by_name_denied"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_catalog.ts_token_type(3722::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "by_oid_granted"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor"
+    },
+    {
+      "sql": "GRANT EXECUTE ON FUNCTION pg_catalog.ts_token_type(text) TO ts_parser_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_by_name"
+    },
+    {
+      "sql": "SET ROLE ts_parser_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_grantee"
+    },
+    {
+      "sql": "SELECT count(*) FROM ts_token_type('pg_catalog.default')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "23"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restored_access"
+    },
+    {
+      "sql": "SAVEPOINT access_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_schema_usage"
+    },
+    {
+      "sql": "SELECT * FROM ts_token_type('ts_parser_private.default')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for schema ts_parser_private",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "schema_usage"
+    },
+    {
+      "sql": "ROLLBACK TO access_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_schema_usage"
+    },
+    {
+      "sql": "RELEASE access_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_schema_usage"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_role"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_reader"
+    }
+  ]
+}

@@ -10,10 +10,12 @@ use super::Fields;
 use crate::catalog::{
     enum_type::{StoredEnum, StoredEnumLabel},
     foreign_server::{ForeignServerDefinition, ForeignServerMetadata},
+    foreign_user_mapping::{UserMapping, UserMappingKey},
     foreign_wrapper::ForeignWrapperReference,
     graph_oids::{EndpointIndexOids, GraphCatalogOids, IndexConstraintOids, LabelCatalogOids},
     relation_oids::RelationCatalogOids,
     shell_type::StoredShellType,
+    text_search::definitions::TextSearchChange,
 };
 use uqa_core::RelationIdentity;
 
@@ -22,6 +24,34 @@ impl<'a> Fields<'a> {
         let RelationIdentity { schema, name } = identity;
         self.text(schema);
         self.text(name);
+    }
+
+    pub fn text_search_definition(
+        &mut self,
+        key: crate::catalog::dependencies::ObjectAddress,
+        change: &'a TextSearchChange,
+    ) -> &'a [(i32, u32)] {
+        self.scalar(key.class_id.to_le_bytes());
+        self.scalar(key.object_id.to_le_bytes());
+        self.flag(matches!(change, TextSearchChange::Configuration(_)));
+        let TextSearchChange::Configuration(config) = change else {
+            return &[];
+        };
+        self.relation_identity(&config.identity);
+        self.identity(config.owner);
+        self.scalar(config.parser.to_le_bytes());
+        self.count(config.mappings.len());
+        &config.mappings
+    }
+
+    pub fn user_mapping(&mut self, key: &UserMappingKey, row: &UserMapping) {
+        self.scalar(key.server.oid.to_le_bytes());
+        self.scalar(key.server.object_id);
+        self.optional_role(key.role);
+        self.scalar(row.oid.to_le_bytes());
+        self.scalar(row.object_id);
+        self.scalar(row.revision.to_le_bytes());
+        self.count(row.options.len());
     }
 
     pub fn enum_type(&mut self, key: &'a str, value: &'a StoredEnum) {

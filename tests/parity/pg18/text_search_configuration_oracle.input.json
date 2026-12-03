@@ -1,0 +1,588 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "namespace",
+      "sql": "CREATE SCHEMA ts_lifecycle"
+    },
+    {
+      "id": "empty",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.source (PARSER=pg_catalog.default)"
+    },
+    {
+      "id": "initial",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='source' ORDER BY 1,2"
+    },
+    {
+      "id": "drop_unmapped_in_written_order",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.source DROP MAPPING IF EXISTS FOR word, asciiword, word"
+    },
+    {
+      "id": "add",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.source ADD MAPPING FOR word,asciiword,word WITH english_stem, simple, english_stem"
+    },
+    {
+      "id": "ordered",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='source' ORDER BY 1,2"
+    },
+    {
+      "id": "copy",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.copy (COPY=ts_lifecycle.source)"
+    },
+    {
+      "id": "replace",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.source ALTER MAPPING FOR word REPLACE english_stem WITH simple"
+    },
+    {
+      "id": "copied_independently",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='copy' ORDER BY 1,2"
+    },
+    {
+      "id": "replacement_order",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='source' ORDER BY 1,2"
+    },
+    {
+      "id": "set",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.copy ALTER MAPPING FOR word,blank WITH simple"
+    },
+    {
+      "id": "replace_all",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.copy ALTER MAPPING REPLACE simple WITH russian_stem"
+    },
+    {
+      "id": "all",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='copy' ORDER BY 1,2"
+    },
+    {
+      "id": "drop_one",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.source DROP MAPPING FOR word"
+    },
+    {
+      "id": "drop_missing",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.source DROP MAPPING IF EXISTS FOR word"
+    },
+    {
+      "id": "set_path",
+      "sql": "SET LOCAL search_path TO ts_lifecycle,pg_catalog"
+    },
+    {
+      "id": "unqualified",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION source ALTER MAPPING FOR blank WITH simple"
+    },
+    {
+      "id": "resolved",
+      "sql": "SELECT m.maptokentype, m.mapseqno, d.dictname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_lifecycle' AND c.cfgname='source' ORDER BY 1,2"
+    },
+    {
+      "id": "copy_dependencies",
+      "sql": "SELECT n.nspname, d.dictname, dep.deptype FROM pg_ts_config c JOIN pg_namespace n ON c.cfgnamespace=n.oid JOIN pg_depend dep ON dep.classid='pg_ts_config'::regclass AND dep.objid=c.oid JOIN pg_ts_dict d ON d.oid=dep.refobjid WHERE c.cfgname='copy' AND dep.refclassid='pg_ts_dict'::regclass ORDER BY 1,2,3"
+    },
+    {
+      "id": "save_unknown_token",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "unknown_token",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION source ALTER MAPPING FOR absent_token WITH absent_dict"
+    },
+    {
+      "id": "undo_unknown_token",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_unknown_token",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_missing_dict",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "missing_dict",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION source ALTER MAPPING FOR word WITH absent_dict"
+    },
+    {
+      "id": "undo_missing_dict",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_missing_dict",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_missing_mapping",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "missing_mapping",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION source DROP MAPPING FOR word"
+    },
+    {
+      "id": "undo_missing_mapping",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_missing_mapping",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_invalid_parser",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "invalid_parser",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION invalid_config (PARSER=123)"
+    },
+    {
+      "id": "undo_invalid_parser",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_invalid_parser",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_literal_dotted",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "literal_dotted",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION invalid_config (COPY='pg_catalog.simple')"
+    },
+    {
+      "id": "undo_literal_dotted",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_literal_dotted",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_duplicate_config",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "duplicate_config",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION pg_catalog.english (COPY=simple)"
+    },
+    {
+      "id": "undo_duplicate_config",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_duplicate_config",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_first_duplicate_in_written_order",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "first_duplicate_in_written_order",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ADD MAPPING FOR word, asciiword WITH simple"
+    },
+    {
+      "id": "undo_first_duplicate_in_written_order",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_first_duplicate_in_written_order",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_invalid_token_before_dictionary",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "invalid_token_before_dictionary",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION source ADD MAPPING FOR word, bad_token WITH absent_dict"
+    },
+    {
+      "id": "undo_invalid_token_before_dictionary",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_invalid_token_before_dictionary",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_duplicate_mapping",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "duplicate_mapping",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ADD MAPPING FOR word WITH simple"
+    },
+    {
+      "id": "undo_duplicate_mapping",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_duplicate_mapping",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_missing_source_before_last",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "missing_source_before_last",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION invalid_config (COPY=absent_conf,COPY=simple)"
+    },
+    {
+      "id": "undo_missing_source_before_last",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_missing_source_before_last",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_unknown_option",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "unknown_option",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION invalid_config (no_such=foo)"
+    },
+    {
+      "id": "undo_unknown_option",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_unknown_option",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_both_choices",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "both_choices",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION invalid_config (COPY=simple,PARSER=default)"
+    },
+    {
+      "id": "undo_both_choices",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_both_choices",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "save_required_config",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "required_config",
+      "sql": "DROP TEXT SEARCH CONFIGURATION pg_catalog.simple"
+    },
+    {
+      "id": "undo_required_config",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_required_config",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "missing_schema",
+      "sql": "DROP TEXT SEARCH CONFIGURATION IF EXISTS ts_no_such_schema.x"
+    },
+    {
+      "id": "missing_name",
+      "sql": "DROP TEXT SEARCH CONFIGURATION IF EXISTS ts_no_such_configuration"
+    },
+    {
+      "id": "drop_multiple",
+      "sql": "DROP TEXT SEARCH CONFIGURATION source, copy, copy"
+    },
+    {
+      "id": "removed",
+      "sql": "SELECT count(*) FROM pg_ts_config WHERE cfgname IN ('source','copy') AND cfgnamespace=(SELECT oid FROM pg_namespace WHERE nspname='ts_lifecycle')"
+    },
+    {
+      "id": "schema_role",
+      "sql": "CREATE ROLE ts_life_schema_owner"
+    },
+    {
+      "id": "object_role",
+      "sql": "CREATE ROLE ts_life_config_owner"
+    },
+    {
+      "id": "owned_schema",
+      "sql": "CREATE SCHEMA ts_owned AUTHORIZATION ts_life_schema_owner"
+    },
+    {
+      "id": "grant_creation",
+      "sql": "GRANT USAGE, CREATE ON SCHEMA ts_owned TO ts_life_config_owner"
+    },
+    {
+      "id": "set_config_owner",
+      "sql": "SET LOCAL ROLE ts_life_config_owner"
+    },
+    {
+      "id": "create_owned",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_owned.cfg (COPY=simple)"
+    },
+    {
+      "id": "alter_owned",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_owned.cfg DROP MAPPING FOR word"
+    },
+    {
+      "id": "set_schema_owner",
+      "sql": "SET LOCAL ROLE ts_life_schema_owner"
+    },
+    {
+      "id": "save_schema_owner_alter_denied",
+      "sql": "SAVEPOINT prev"
+    },
+    {
+      "id": "schema_owner_alter_denied",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_owned.cfg ADD MAPPING FOR word WITH simple"
+    },
+    {
+      "id": "undo_schema_owner_alter_denied",
+      "sql": "ROLLBACK TO prev"
+    },
+    {
+      "id": "release_schema_owner_alter_denied",
+      "sql": "RELEASE prev"
+    },
+    {
+      "id": "schema_owner_drop",
+      "sql": "DROP TEXT SEARCH CONFIGURATION ts_owned.cfg"
+    },
+    {
+      "id": "reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "dictionary_dependent",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.dict_dependent (COPY=pg_catalog.english)"
+    },
+    {
+      "id": "dictionary_repeat",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.dict_dependent ADD MAPPING FOR blank WITH pg_catalog.english_stem,pg_catalog.english_stem"
+    },
+    {
+      "id": "dictionary_independent",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.dict_independent (COPY=pg_catalog.simple)"
+    },
+    {
+      "id": "save_dictionary_required",
+      "sql": "SAVEPOINT dict_error"
+    },
+    {
+      "id": "dictionary_required",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.simple CASCADE"
+    },
+    {
+      "id": "undo_dictionary_required",
+      "sql": "ROLLBACK TO dict_error"
+    },
+    {
+      "id": "release_dictionary_required",
+      "sql": "RELEASE dict_error"
+    },
+    {
+      "id": "save_dictionary_restrict",
+      "sql": "SAVEPOINT dict_error"
+    },
+    {
+      "id": "dictionary_restrict",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem RESTRICT"
+    },
+    {
+      "id": "undo_dictionary_restrict",
+      "sql": "ROLLBACK TO dict_error"
+    },
+    {
+      "id": "release_dictionary_restrict",
+      "sql": "RELEASE dict_error"
+    },
+    {
+      "id": "dictionary_missing_namespace",
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS ts_no_such_schema.missing"
+    },
+    {
+      "id": "dictionary_missing_name",
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS pg_catalog.ts_no_dict"
+    },
+    {
+      "id": "dictionary_subject",
+      "sql": "SET LOCAL ROLE ts_life_config_owner"
+    },
+    {
+      "id": "save_dictionary_owner",
+      "sql": "SAVEPOINT dict_error"
+    },
+    {
+      "id": "dictionary_owner",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE"
+    },
+    {
+      "id": "undo_dictionary_owner",
+      "sql": "ROLLBACK TO dict_error"
+    },
+    {
+      "id": "release_dictionary_owner",
+      "sql": "RELEASE dict_error"
+    },
+    {
+      "id": "dictionary_reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "dictionary_before_cascade",
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname"
+    },
+    {
+      "id": "dictionary_cascade_save",
+      "sql": "SAVEPOINT dict_cascade"
+    },
+    {
+      "id": "dictionary_cascade",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE"
+    },
+    {
+      "id": "dictionary_after_cascade",
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname"
+    },
+    {
+      "id": "dictionary_objects_after",
+      "sql": "SELECT dictname FROM pg_catalog.pg_ts_dict WHERE dictname IN ('english_stem','simple') ORDER BY dictname"
+    },
+    {
+      "id": "dictionary_absence_notice",
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS pg_catalog.english_stem"
+    },
+    {
+      "id": "save_dictionary_dropped_mapping",
+      "sql": "SAVEPOINT dict_error"
+    },
+    {
+      "id": "dictionary_dropped_mapping",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.dict_independent ADD MAPPING FOR blank WITH pg_catalog.english_stem"
+    },
+    {
+      "id": "undo_dictionary_dropped_mapping",
+      "sql": "ROLLBACK TO dict_error"
+    },
+    {
+      "id": "release_dictionary_dropped_mapping",
+      "sql": "RELEASE dict_error"
+    },
+    {
+      "id": "dictionary_after_savepoint",
+      "sql": "ROLLBACK TO dict_cascade"
+    },
+    {
+      "id": "dictionary_configurations_restored",
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname"
+    },
+    {
+      "id": "dictionary_objects_restored",
+      "sql": "SELECT dictname FROM pg_catalog.pg_ts_dict WHERE dictname IN ('english_stem','simple') ORDER BY dictname"
+    },
+    {
+      "id": "dictionary_finish_savepoint",
+      "sql": "RELEASE dict_cascade"
+    },
+    {
+      "id": "remove_estonian_configuration",
+      "sql": "DROP TEXT SEARCH CONFIGURATION pg_catalog.estonian"
+    },
+    {
+      "id": "remove_unreferenced_dictionary",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.estonian_stem"
+    },
+    {
+      "id": "unreferenced_dictionary_removed",
+      "sql": "SELECT count(*) FROM pg_catalog.pg_ts_dict WHERE dictname='estonian_stem'"
+    },
+    {
+      "id": "pin_mapping",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR asciiword WITH pg_catalog.english_stem"
+    },
+    {
+      "id": "save_pin",
+      "sql": "SAVEPOINT pinned_dependency"
+    },
+    {
+      "id": "cascading_pin",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE"
+    },
+    {
+      "id": "restore_pin",
+      "sql": "ROLLBACK TO pinned_dependency"
+    },
+    {
+      "id": "pin_survives",
+      "sql": "SELECT c.cfgname, d.dictname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE c.cfgname='simple' AND m.maptokentype=1 ORDER BY m.mapseqno"
+    },
+    {
+      "id": "namespace_before_rename",
+      "sql": "CREATE SCHEMA ts_origin"
+    },
+    {
+      "id": "repeated_config",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_origin.simple (PARSER=pg_catalog.default)"
+    },
+    {
+      "id": "repeated_add",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ADD MAPPING FOR asciiword, asciiword WITH pg_catalog.simple"
+    },
+    {
+      "id": "repeated_set",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ALTER MAPPING FOR asciiword, asciiword WITH pg_catalog.english_stem"
+    },
+    {
+      "id": "rename_namespace",
+      "sql": "ALTER SCHEMA ts_origin RENAME TO ts_relocated"
+    },
+    {
+      "id": "visible_path",
+      "sql": "SET LOCAL search_path TO ts_relocated, pg_catalog"
+    },
+    {
+      "id": "descriptions_before_drop",
+      "sql": "SELECT n.nspname, pg_describe_object(3602::oid,c.oid,0) AS description FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE c.cfgname='simple' ORDER BY n.nspname"
+    },
+    {
+      "id": "relocated_mappings",
+      "sql": "SELECT n.nspname, d.dictname, m.mapseqno FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_relocated' AND c.cfgname='simple' ORDER BY m.maptokentype,m.mapseqno"
+    },
+    {
+      "id": "drop_repeated",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING FOR asciiword, asciiword"
+    },
+    {
+      "id": "restore_chain",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple ADD MAPPING FOR asciiword WITH pg_catalog.simple"
+    },
+    {
+      "id": "drop_repeated_if_exists",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword"
+    },
+    {
+      "id": "empty_repeated_if_exists",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword"
+    },
+    {
+      "id": "mapping_count",
+      "sql": "SELECT count(*) AS remaining FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid WHERE n.nspname='ts_relocated' AND c.cfgname='simple'"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    }
+  ]
+}
