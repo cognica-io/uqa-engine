@@ -275,7 +275,7 @@ fn catalog_positions_are_unique_within_each_heap_and_exclude_bootstrap_slots() {
         (
             bootstrap,
             second,
-            Some("user catalog tuple in the bootstrap block"),
+            Some("mutable catalog tuple in the bootstrap block"),
         ),
     ] {
         let mut snapshot = snapshot();
@@ -303,7 +303,37 @@ fn catalog_positions_are_unique_within_each_heap_and_exclude_bootstrap_slots() {
         let result = validate_authority(&snapshot, &memory, &cancellation);
         match error {
             Some(message) => assert!(result.unwrap_err().to_string().contains(message)),
-            None => result.unwrap(),
+            None => {
+                use uqa_storage::catalog::RelationCatalogPositions;
+                result.unwrap();
+                for (relation, attribute, valid) in [
+                    (Some(second), Some(second), true),
+                    (Some(first), Some(second), false),
+                    (Some(second), Some(first), false),
+                    (None, None, false),
+                ] {
+                    let ends = RelationCatalogPositions {
+                        relation,
+                        attribute,
+                    };
+                    let result =
+                        crate::catalog::selection_work::inline(super::authority::validate(
+                            &snapshot,
+                            &memory,
+                            &cancellation,
+                            Some(ends),
+                            &mut (),
+                        ));
+                    if valid {
+                        result.unwrap();
+                    } else {
+                        assert!(result
+                            .unwrap_err()
+                            .to_string()
+                            .contains("outside the captured catalog heap"));
+                    }
+                }
+            }
         }
         assert_eq!(memory.used(), 0);
     }

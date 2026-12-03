@@ -58,7 +58,9 @@ pub use virtual_relations::{
     VirtualRelation,
 };
 mod system_relations;
-pub use system_relations::{system_relation_oid, SystemRelation};
+pub use system_relations::{
+    bootstrap::BootstrapRelationTuple, system_relation_oid, SystemRelation,
+};
 
 impl VirtualRelation {
     pub fn schema(self) -> Vec<(String, ColumnType)> {

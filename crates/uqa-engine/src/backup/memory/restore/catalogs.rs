@@ -33,9 +33,6 @@ pub(super) struct CatalogInput {
 }
 
 pub(super) struct Destination<'a> {
-    pub relation_positions: &'a uqa_core::memory::RetainedValue<
-        uqa_execution::catalog::identity::tuple_heap::restoration::ImageRelationPositions,
-    >,
     pub namespace_heap: Option<
         &'a uqa_core::memory::RetainedValue<
             uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap,

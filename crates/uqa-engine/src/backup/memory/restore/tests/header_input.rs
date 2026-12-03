@@ -122,7 +122,6 @@ fn table_header_conversion_retires_private_state_on_cancel_denial_and_wrong_orde
         let fields = destination.durable.table_field_analyzers.read();
         let temporary = DiskANNTemporaryBudget::new(8 << 20);
         let mut context = input::TableDestination {
-            positions: &units[0].positions(),
             state: &destination.storage,
             fields: &fields,
             resources: &resources,

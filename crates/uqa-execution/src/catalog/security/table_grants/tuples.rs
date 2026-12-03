@@ -71,11 +71,7 @@ pub(super) fn prepare(
                 || row.acl.clone(),
                 |column| Some(row.column_acls.get(column).cloned().unwrap_or_default()),
             );
-            let kind = if column.is_some() {
-                RelationTupleKind::Attribute
-            } else {
-                RelationTupleKind::Relation
-            };
+            let kind = RelationTupleKind::for_column(column.as_deref());
             let location = context
                 .acls
                 .allocate_relation_tuple(kind)

@@ -19,24 +19,36 @@ use uqa_sql::{
     SQLError,
 };
 
+use std::borrow::Cow;
+use uqa_storage::catalog::RelationCatalogPositions;
+
+struct CatalogPositions<'a> {
+    seen: ProductionMap<'a, (RelationTupleKind, TupleLocation), ()>,
+    ends: Option<RelationCatalogPositions>,
+}
+
 /// Authority closure for the supplied immutable catalog: every owner, ACL endpoint and membership grantor names the original live role incarnation, deleted membership targets retain their old identities, every ACL grant is rooted at its owner, and column authority names an existing public attribute. Structural native codecs remain responsible for their own tuple formats. Other catalog dependencies are validated separately before activation.
 pub fn validate_authority(
     snapshot: &CatalogReadSnapshot,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<(), SQLError> {
-    crate::catalog::selection_work::inline(validate(snapshot, memory, cancellation, &mut ()))
+    crate::catalog::selection_work::inline(validate(snapshot, memory, cancellation, None, &mut ()))
 }
 
 pub(super) async fn validate(
     snapshot: &CatalogReadSnapshot,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
+    ends: Option<RelationCatalogPositions>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let definitions = &snapshot.definitions;
     let control = ProductionControl::new(memory, cancellation, cancellation);
-    let mut positions = ProductionMap::new(control);
+    let mut positions = CatalogPositions {
+        seen: ProductionMap::new(control),
+        ends,
+    };
     let authority =
         AuthorityCatalog::new_with_work(&definitions.roles, memory, cancellation, work).await?;
     authority
@@ -60,6 +72,7 @@ pub(super) async fn validate(
         check_positions(
             &mut positions,
             &table.security.tuple_locations,
+            stored_names(&table.columns, &table.dropped_attributes),
             &authority,
             work,
         )
@@ -85,12 +98,28 @@ pub(super) async fn validate(
         authority.checkpoint(work).await?;
         let relation = uqa_sql::catalog::SystemRelation::at(&name.schema, &name.name)
             .ok_or_else(|| invalid("system relation authority"))?;
+        let table = security
+            .table
+            .as_ref()
+            .and_then(|acl| acl.location)
+            .map(|address| (RelationTupleKind::Relation, address));
+        let columns = security.columns.values().filter_map(|acl| {
+            acl.location
+                .map(|address| (RelationTupleKind::Attribute, address))
+        });
+        check_heap_addresses(
+            &mut positions,
+            table.into_iter().chain(columns),
+            &authority,
+            work,
+        )
+        .await?;
         authority
             .system_relation_with_work(relation, security, work)
             .await?;
     }
     foreign_objects(definitions, &authority, work).await?;
-    for _ in positions {
+    for _ in positions.seen {
         authority.checkpoint(work).await?;
     }
     cancellation.check()?;
@@ -100,7 +129,7 @@ pub(super) async fn validate(
 async fn relations(
     definitions: &CatalogDefinitionSnapshot,
     authority: &AuthorityCatalog<'_>,
-    positions: &mut ProductionMap<'_, (RelationTupleKind, TupleLocation), ()>,
+    positions: &mut CatalogPositions<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     for (_, security) in definitions.sequences.security().iter() {
@@ -109,7 +138,17 @@ async fn relations(
     }
     for view in definitions.views.values() {
         authority.checkpoint(work).await?;
-        check_positions(positions, &view.security.tuple_locations, authority, work).await?;
+        check_positions(
+            positions,
+            &view.security.tuple_locations,
+            view.output_columns
+                .iter()
+                .flatten()
+                .map(|name| Cow::Borrowed(name.as_str())),
+            authority,
+            work,
+        )
+        .await?;
         authority
             .table_with_work(
                 &view.security,
@@ -127,7 +166,14 @@ async fn relations(
             .foreign_table_security
             .get(name)
             .ok_or_else(|| invalid("foreign relation authority"))?;
-        check_positions(positions, &security.tuple_locations, authority, work).await?;
+        check_positions(
+            positions,
+            &security.tuple_locations,
+            stored_names(&table.columns, &table.dropped_attributes),
+            authority,
+            work,
+        )
+        .await?;
         authority
             .table_with_work(security, table.columns.iter().map(column_name), work)
             .await?;
@@ -135,12 +181,42 @@ async fn relations(
     Ok(())
 }
 
-async fn check_positions(
-    positions: &mut ProductionMap<'_, (RelationTupleKind, TupleLocation), ()>,
+fn stored_names<'a>(
+    columns: &'a [uqa_sql::ast::ColumnDef],
+    dropped: &'a [uqa_sql::catalog::relation_attributes::DroppedAttribute],
+) -> impl Iterator<Item = Cow<'a, str>> {
+    columns
+        .iter()
+        .map(|column| Cow::Borrowed(column.name.as_str()))
+        .chain(dropped.iter().map(|column| Cow::Owned(column.name())))
+}
+
+async fn check_positions<'a>(
+    positions: &mut CatalogPositions<'_>,
     locations: &uqa_core::catalog_acl::RelationTupleLocations,
+    names: impl Iterator<Item = Cow<'a, str>> + Send,
     authority: &AuthorityCatalog<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
+    if positions
+        .ends
+        .is_some_and(|ends| ends.relation.is_some() || ends.attribute.is_some())
+    {
+        if locations.relation.is_none() {
+            return Err(invalid("missing captured relation tuple location"));
+        }
+        let mut count = 0;
+        for name in names {
+            authority.checkpoint(work).await?;
+            if !locations.columns.contains_key(name.as_ref()) {
+                return Err(invalid("missing captured attribute tuple location"));
+            }
+            count += 1;
+        }
+        if locations.columns.len() != count {
+            return Err(invalid("unknown captured attribute tuple location"));
+        }
+    }
     let relation = locations
         .relation
         .into_iter()
@@ -149,12 +225,30 @@ async fn check_positions(
         .columns
         .values()
         .map(|address| (RelationTupleKind::Attribute, *address));
-    for key in relation.chain(attributes) {
+    check_heap_addresses(positions, relation.chain(attributes), authority, work).await
+}
+
+async fn check_heap_addresses(
+    positions: &mut CatalogPositions<'_>,
+    addresses: impl Iterator<Item = (RelationTupleKind, TupleLocation)> + Send,
+    authority: &AuthorityCatalog<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    for key in addresses {
         authority.checkpoint(work).await?;
         if key.1.block() == 0 {
-            return Err(invalid("user catalog tuple in the bootstrap block"));
+            return Err(invalid("mutable catalog tuple in the bootstrap block"));
         }
-        if positions.insert_copy(key, ())?.is_some() {
+        if let Some(ends) = positions.ends {
+            let end = match key.0 {
+                RelationTupleKind::Relation => ends.relation,
+                RelationTupleKind::Attribute => ends.attribute,
+            };
+            if Some(key.1) > end {
+                return Err(invalid("tuple location outside the captured catalog heap"));
+            }
+        }
+        if positions.seen.insert_copy(key, ())?.is_some() {
             return Err(invalid("duplicate projected catalog tuple location"));
         }
     }

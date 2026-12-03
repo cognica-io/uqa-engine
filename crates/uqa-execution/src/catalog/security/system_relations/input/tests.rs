@@ -40,6 +40,7 @@ fn fixture(count: usize) -> (Arc<dyn CatalogFacade>, RoleDefinitions, String) {
         roles.insert(role.name.clone(), role).unwrap();
     }
     let text = persistence::encode(&SystemAcl {
+        location: None,
         revision: [1; 16],
         acl,
     })
@@ -155,11 +156,12 @@ fn persistent_system_authority_matches_generic_fields_and_whole_family_error_ord
     let alias = format!("{METADATA_PREFIX}\"pg_catalog\".\"pg_shadow\":usename");
     catalog.set_metadata(&alias, &text).unwrap();
     compare_text(&catalog, &roles, &text);
-    let empty = persistence::encode(&SystemAcl {
+    let entry: SystemAcl = SystemAcl {
+        location: None,
         revision: [2; 16],
         acl: vec![],
-    })
-    .unwrap();
+    };
+    let empty = persistence::encode(&entry).unwrap();
     compare_text(&catalog, &roles, &empty);
 }
 

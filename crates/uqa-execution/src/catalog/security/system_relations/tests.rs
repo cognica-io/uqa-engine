@@ -18,6 +18,9 @@ use uqa_storage::{KeyValueCatalog, MemoryKeyValueStore};
 
 #[test]
 fn system_acl_restoration_round_trips_independent_table_and_attribute_tuples() {
+    let heaps = crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
+        uqa_storage::catalog::RelationCatalogPositions::default(),
+    );
     let catalog = KeyValueCatalog::new(Arc::new(MemoryKeyValueStore::new()));
     let relation = SystemRelation::Projected(uqa_sql::catalog::VirtualRelation::PgAuthid);
     let roles =
@@ -39,8 +42,10 @@ fn system_acl_restoration_round_trips_independent_table_and_attribute_tuples() {
         false,
     );
     let expected = BoundTableSecurity::bind(&expected, &roles).unwrap();
-    let table = SystemPrivilegeUpdate::new(relation, None, expected.acl.clone().unwrap()).unwrap();
+    let table =
+        SystemPrivilegeUpdate::new(&heaps, relation, None, expected.acl.clone().unwrap()).unwrap();
     let column = SystemPrivilegeUpdate::new(
+        &heaps,
         relation,
         Some("rolname".into()),
         expected.column_acls["rolname"].clone(),
@@ -56,7 +61,7 @@ fn system_acl_restoration_round_trips_independent_table_and_attribute_tuples() {
     let restored = restore(&catalog, &roles, false).unwrap();
     assert_eq!(security(&restored, relation), expected);
     assert_eq!(security(&live, relation), expected);
-    SystemPrivilegeUpdate::new(relation, Some("rolname".into()), Vec::new())
+    SystemPrivilegeUpdate::new(&heaps, relation, Some("rolname".into()), Vec::new())
         .unwrap()
         .persist(Some(&catalog))
         .unwrap();
@@ -69,19 +74,23 @@ fn system_acl_restoration_round_trips_independent_table_and_attribute_tuples() {
 
 #[test]
 fn denied_system_acl_successor_preserves_independent_tuples_and_releases_reservations() {
+    let heaps = crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
+        uqa_storage::catalog::RelationCatalogPositions::default(),
+    );
     let budget = uqa_core::memory::MemoryBudget::new(65536);
     let relation = SystemRelation::Projected(uqa_sql::catalog::VirtualRelation::PgAuthid);
     let identity = RelationIdentity::new(relation.namespace(), relation.name());
     let mut live = SystemRelationSecurities::with_budget(&budget);
     let acl = relation.bootstrap_security().acl.unwrap();
     for column in [None, Some("rolname"), Some("rolsuper")] {
-        SystemPrivilegeUpdate::new(relation, column.map(str::to_string), acl.clone())
+        SystemPrivilegeUpdate::new(&heaps, relation, column.map(str::to_string), acl.clone())
             .unwrap()
             .publish(&mut live)
             .unwrap();
     }
     let before = live.clone();
-    let update = SystemPrivilegeUpdate::new(relation, Some("rolname".into()), Vec::new()).unwrap();
+    let update =
+        SystemPrivilegeUpdate::new(&heaps, relation, Some("rolname".into()), Vec::new()).unwrap();
     let used = budget.used();
     let blocked = budget.reserve(budget.available()).unwrap();
     assert_eq!(
@@ -105,12 +114,19 @@ fn denied_system_acl_successor_preserves_independent_tuples_and_releases_reserva
 
 #[test]
 fn system_acl_restoration_rejects_malformed_identity_role_and_attribute_records() {
+    let heaps = crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
+        uqa_storage::catalog::RelationCatalogPositions::default(),
+    );
     let relation = SystemRelation::Projected(uqa_sql::catalog::VirtualRelation::PgAuthid);
     let roles =
         RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())]).unwrap();
-    let valid =
-        SystemPrivilegeUpdate::new(relation, None, relation.bootstrap_security().acl.unwrap())
-            .unwrap();
+    let valid = SystemPrivilegeUpdate::new(
+        &heaps,
+        relation,
+        None,
+        relation.bootstrap_security().acl.unwrap(),
+    )
+    .unwrap();
     let encoded = persistence::encode(&valid.entry).unwrap();
     for (key, json) in [
         (metadata_key(relation, None), "{".to_string()),
@@ -119,6 +135,7 @@ fn system_acl_restoration_rejects_malformed_identity_role_and_attribute_records(
         (
             metadata_key(relation, None),
             persistence::encode(&SystemAcl {
+                location: None,
                 revision: [0; 16],
                 acl: valid.entry.acl.clone(),
             })
@@ -196,13 +213,20 @@ fn legacy_system_acl_conversion_validates_every_tuple_before_writing_and_retains
 
 #[test]
 fn current_system_acl_format_never_falls_back_to_legacy_or_implicit_public() {
+    let heaps = crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
+        uqa_storage::catalog::RelationCatalogPositions::default(),
+    );
     let relation = SystemRelation::Projected(uqa_sql::catalog::VirtualRelation::PgAuthid);
     let roles =
         RoleDefinitions::try_from_iter([("uqa".into(), RoleDefinition::bootstrap())]).unwrap();
-    let entry =
-        SystemPrivilegeUpdate::new(relation, None, relation.bootstrap_security().acl.unwrap())
-            .unwrap()
-            .entry;
+    let entry = SystemPrivilegeUpdate::new(
+        &heaps,
+        relation,
+        None,
+        relation.bootstrap_security().acl.unwrap(),
+    )
+    .unwrap()
+    .entry;
     let baseline: serde_json::Value =
         serde_json::from_str(&persistence::encode(&entry).unwrap()).unwrap();
     for corruption in [

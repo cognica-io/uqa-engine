@@ -7,7 +7,6 @@
 //! Relation-local allocation of projected catalog row versions.
 
 use parking_lot::Mutex;
-pub mod restoration;
 use uqa_sql::catalog::{SystemRelation, VirtualRelation};
 use uqa_storage::{
     catalog::RelationCatalogPositions,

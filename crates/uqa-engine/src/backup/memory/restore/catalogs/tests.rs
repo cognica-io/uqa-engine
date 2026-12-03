@@ -7,9 +7,6 @@
 use super::*;
 use crate::{state::SnapshotCut, Engine};
 use std::sync::Arc;
-use uqa_core::memory::RetainedValue;
-use uqa_execution::catalog::identity::tuple_heap::restoration::ImageRelationPositions;
-use uqa_storage::catalog::RelationCatalogPositions;
 
 fn encoded(source: &SnapshotCut, slot: u16, control: &StorageReadControl) -> Vec<u8> {
     let mut reader = crate::backup::memory::catalogs::image(source, slot, control)
@@ -53,9 +50,6 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
     }
     let source_control = StorageReadControl::with_limit(16 << 20);
     let selected = source.capture_committed_memory(&source_control).unwrap();
-    let positions = RetainedValue::new(ImageRelationPositions::new(
-        *selected.relation_tuple_ends.get().unwrap(),
-    ));
     drop(source);
     let mut destination = Engine::new();
     let registry = destination.storage.memory_capture.as_ref().unwrap();
@@ -74,7 +68,6 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
                     slot,
                     &mut reader,
                     &Destination {
-                        relation_positions: &positions,
                         namespace_heap: None,
                         namespace_end: None,
                         registry,
@@ -132,9 +125,6 @@ fn ordered_catalog_input_preserves_all_native_images_without_sql_replay() {
 #[test]
 fn catalog_input_rejects_missing_and_out_of_order_components_before_completion() {
     assert!(CatalogInput::new().finish().is_err());
-    let positions = RetainedValue::new(ImageRelationPositions::new(
-        RelationCatalogPositions::default(),
-    ));
     let mut destination = Engine::new();
     let control = StorageReadControl::with_limit(65536);
     let mutations = MemoryBudget::new(65536);
@@ -144,7 +134,6 @@ fn catalog_input_rejects_missing_and_out_of_order_components_before_completion()
             2,
             &mut &[][..],
             &Destination {
-                relation_positions: &positions,
                 namespace_heap: None,
                 namespace_end: None,
                 registry: destination.storage.memory_capture.as_ref().unwrap(),
@@ -187,9 +176,6 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let source = Engine::new();
     let source_control = StorageReadControl::with_limit(16 << 20);
     let selected = source.capture_committed_memory(&source_control).unwrap();
-    let positions = RetainedValue::new(ImageRelationPositions::new(
-        *selected.relation_tuple_ends.get().unwrap(),
-    ));
     drop(source);
 
     // An older image can omit the default ACLs and transforms and contain an advisory slot.
@@ -197,7 +183,6 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let control = StorageReadControl::with_limit(16 << 20);
     let mutations = MemoryBudget::new(16 << 20);
     let dest = Destination {
-        relation_positions: &positions,
         namespace_heap: None,
         namespace_end: None,
         registry: destination.storage.memory_capture.as_ref().unwrap(),
@@ -239,7 +224,6 @@ fn catalog_input_skips_unknown_optional_slots_and_rejects_unknown_critical_slots
     let reject_control = StorageReadControl::with_limit(16 << 20);
     let reject_mutations = MemoryBudget::new(16 << 20);
     let reject_ctx = Destination {
-        relation_positions: &positions,
         namespace_heap: None,
         namespace_end: None,
         registry: reject_dest.storage.memory_capture.as_ref().unwrap(),

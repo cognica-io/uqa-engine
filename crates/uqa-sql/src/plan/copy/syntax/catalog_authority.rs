@@ -16,7 +16,11 @@ syntax_struct!(
         grant_options
     }
 );
-syntax_struct!(crate::catalog::security::system_relations::SystemAcl { revision, acl });
+syntax_struct!(crate::catalog::security::system_relations::SystemAcl {
+    revision,
+    location,
+    acl
+});
 syntax_struct!(
     crate::catalog::security::system_relations::SystemRelationSecurity { table, columns }
 );

@@ -32,6 +32,15 @@ pub struct StoredSystemAcl<T> {
 }
 
 impl StoredSystemAcl<SystemAcl> {
+    pub fn validate_format(&self) -> Result<(), String> {
+        match (self.system_acl_format, self.entry.location) {
+            (1, None) => Ok(()),
+            (2, Some(location)) if location.block() != 0 => Ok(()),
+            (1 | 2, _) => Err("invalid system ACL tuple location".into()),
+            (format, _) => Err(format!("unsupported system ACL format {format}")),
+        }
+    }
+
     /// The enclosing owner first validates the complete generic JSON value, including discarded fields and public scalar representations.
     pub fn from_stored_value_json(
         text: &str,
@@ -72,14 +81,19 @@ impl Input<'_> {
         let mut parts = Parts::new(self.control);
         let mut revision = [0; 16];
         let mut acl = None;
+        let mut location = None;
         self.fields(
             bytes,
-            &["revision", "acl"],
+            &["revision", "acl", "location"],
             [3, 3],
             false,
             |field, bytes| {
                 if field == 0 {
                     revision = self.identity(bytes)?;
+                } else if field == 2 {
+                    if !self.null(bytes)? {
+                        location = Some(self.stored_tuple_location(bytes)?);
+                    }
                 } else {
                     acl = parts.take(self.acl(bytes, Self::table_privileges)?);
                     if acl.is_none() {
@@ -90,10 +104,28 @@ impl Input<'_> {
             },
         )?;
         parts.finish(SystemAcl {
+            location,
             revision,
             acl: acl.expect("required system ACL entries"),
         })
     }
+    fn stored_tuple_location(&self, bytes: &[u8]) -> Result<uqa_core::TupleLocation, InputError> {
+        let mut values = [0_u64; 2];
+        let mut fields = values.iter_mut();
+        self.array(bytes, |value| {
+            *fields.next().ok_or_else(invalid)? = self.unsigned(value)?;
+            Ok(())
+        })?;
+        if fields.next().is_some() {
+            return Err(invalid());
+        }
+        uqa_core::TupleLocation::new(
+            u32::try_from(values[0]).map_err(|_| invalid())?,
+            u16::try_from(values[1]).map_err(|_| invalid())?,
+        )
+        .ok_or_else(invalid)
+    }
+
     fn table_privileges(&self, bytes: &[u8]) -> Result<TablePrivileges, InputError> {
         let mut value = TablePrivileges::default();
         self.fields(

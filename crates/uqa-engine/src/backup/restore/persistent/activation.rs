@@ -19,7 +19,7 @@ use uqa_storage::{
     catalog::input::CatalogInputLimits,
     mvcc::DatabaseRestore,
     read_control::StorageReadControl,
-    PersistentStorageBackend, PersistentStorageProvider,
+    PersistentStorageBackend,
 };
 
 pub(in crate::backup::restore) struct PublishedInput {
@@ -28,8 +28,7 @@ pub(in crate::backup::restore) struct PublishedInput {
     limits: CatalogInputLimits,
     control: StorageReadControl,
     // Keep the validated registrations stable until the writable session is returned.
-    bindings: RestoreBindings,
-    retention: MemoryBudget,
+    _bindings: RestoreBindings,
 }
 
 impl PublishedInput {
@@ -48,7 +47,7 @@ impl PublishedInput {
         let provider = target.open(directory, request, &completion)?;
         let input = PersistentEngineInput::new(
             provider,
-            retained.clone(),
+            retained,
             catalog_limits(options.limits),
             &options.bindings,
             &completion,
@@ -58,8 +57,7 @@ impl PublishedInput {
             upgrade: None,
             limits: catalog_limits(options.limits),
             control: completion,
-            bindings: options.bindings.clone(),
-            retention: retained,
+            _bindings: options.bindings.clone(),
         })
     }
 
@@ -68,17 +66,7 @@ impl PublishedInput {
         maximum_steps: usize,
     ) -> BackupResult<Option<RestoredEngine>> {
         if let Some(upgrade) = &mut self.upgrade {
-            if let Some(provider) = upgrade.advance(maximum_steps, &self.control)? {
-                self.upgrade = None;
-                *self.input.as_mut() = PersistentEngineInput::new(
-                    provider,
-                    self.retention.clone(),
-                    self.limits,
-                    &self.bindings,
-                    &self.control,
-                )?;
-            }
-            return Ok(None);
+            return upgrade.advance(maximum_steps, &self.control);
         }
         let Some(session) = self.input.as_mut().advance(maximum_steps)? else {
             return Ok(None);
@@ -144,7 +132,7 @@ impl TupleUpgrade {
         &mut self,
         steps: usize,
         control: &StorageReadControl,
-    ) -> BackupResult<Option<Arc<dyn PersistentStorageProvider>>> {
+    ) -> BackupResult<Option<RestoredEngine>> {
         let engine = self.engine.as_ref().expect("active tuple upgrade");
         for _ in 0..steps {
             if let Some(locations) = &mut self.locations {
@@ -153,15 +141,18 @@ impl TupleUpgrade {
                 }
             }
             self.backend.commit_transaction()?;
-            let engine = self.engine.take().expect("completed private upgrade");
-            let provider = Arc::clone(
-                engine
-                    .storage
-                    .provider
-                    .as_ref()
-                    .expect("persistent provider"),
-            );
-            return Ok(Some(provider));
+            let (engine, memory) = self
+                .engine
+                .take()
+                .expect("active tuple upgrade")
+                .into_parts();
+            let mut engine = *engine;
+            engine.activate_persistent_provider()?;
+            drop(memory);
+            return Ok(Some(RestoredEngine(RetainedValue::with_budget(
+                engine,
+                control.memory(),
+            )?)));
         }
         Ok(None)
     }

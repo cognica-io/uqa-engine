@@ -34,8 +34,20 @@ impl Fields<'_> {
 
     async fn system_acl(&mut self) -> Result<Budgeted<SystemAcl>, SQLError> {
         let revision = self.revision().await?;
+        let location = if self.flag().await? {
+            Some(self.tuple_location().await?)
+        } else {
+            None
+        };
         let (acl, reservation) = self.acl_entries().await?.into_parts();
-        Ok(Budgeted::new(SystemAcl { revision, acl }, reservation))
+        Ok(Budgeted::new(
+            SystemAcl {
+                revision,
+                location,
+                acl,
+            },
+            reservation,
+        ))
     }
 
     async fn relation_key(

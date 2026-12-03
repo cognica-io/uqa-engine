@@ -20,6 +20,7 @@ fn fixture() -> String {
     serde_json::to_string(&StoredSystemAcl {
         system_acl_format: 1,
         entry: SystemAcl {
+            location: None,
             revision: [7; 16],
             acl: vec![BoundAclEntry {
                 role: None,

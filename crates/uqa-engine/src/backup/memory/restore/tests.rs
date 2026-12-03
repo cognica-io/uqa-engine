@@ -6,31 +6,21 @@
 
 use super::*;
 use crate::{backup::memory::table_cursor::TableCursor, Engine};
-use uqa_core::memory::{Budgeted, RetainedValue};
+use uqa_core::memory::Budgeted;
 use uqa_core::RelationIdentity;
-use uqa_execution::catalog::identity::tuple_heap::restoration::ImageRelationPositions;
-use uqa_storage::catalog::RelationCatalogPositions;
 use uqa_storage::{
     backup::{read_memory_image_address, DecodedMemoryImageAddress, NativeImageStep, UnitAddress},
     diskann_index::build::DiskANNTemporaryBudget,
 };
 
 struct Unit {
-    source_positions: RelationCatalogPositions,
     address: Vec<u8>,
     bytes: Vec<u8>,
-}
-
-impl Unit {
-    fn positions(&self) -> RetainedValue<ImageRelationPositions> {
-        RetainedValue::new(ImageRelationPositions::new(self.source_positions))
-    }
 }
 
 fn encoded_table(engine: &Engine) -> Vec<Unit> {
     let control = StorageReadControl::with_limit(32 << 20);
     let cut = engine.capture_committed_memory(&control).unwrap();
-    let source_positions = *cut.relation_tuple_ends.get().unwrap();
     let (name, table) = cut.next_table(None).unwrap().unwrap();
     let mut cursor = TableCursor::new(name, table, &control).unwrap();
     let mut units = Vec::new();
@@ -51,7 +41,6 @@ fn encoded_table(engine: &Engine) -> Vec<Unit> {
             bytes.extend_from_slice(&buffer[..n]);
         }
         units.push(Unit {
-            source_positions,
             address: unit.key.to_vec(),
             bytes,
         });
@@ -109,7 +98,6 @@ fn reconstruct(
     let resources = uqa_analysis::AnalyzerResources::default();
     let fields = destination.durable.table_field_analyzers.read();
     let context = input::TableDestination {
-        positions: &units[0].positions(),
         state: &destination.storage,
         fields: &fields,
         resources: &resources,

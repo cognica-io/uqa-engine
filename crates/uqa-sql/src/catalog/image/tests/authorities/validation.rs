@@ -99,6 +99,7 @@ fn reject_column_order(token: &CancellationToken) {
                         (
                             name.into(),
                             SystemAcl {
+                                location: None,
                                 revision: [1; 16],
                                 acl: vec![],
                             },

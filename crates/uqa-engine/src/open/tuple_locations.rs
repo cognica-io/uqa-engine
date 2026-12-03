@@ -34,15 +34,15 @@ pub(crate) struct CatalogTupleLocations {
 
 impl CatalogTupleLocations {
     pub(crate) fn for_catalog(catalog: &dyn CatalogFacade) -> StorageBackendResult<Option<Self>> {
-        Self::for_format(
-            catalog.get_metadata(FORMAT_KEY)?.as_deref(),
-            catalog.get_metadata(RELATION_FORMAT)?.as_deref(),
+        Ok(Self::for_format(
+            needs_upgrade(catalog.get_metadata(FORMAT_KEY)?.as_deref())?,
+            needs_upgrade(catalog.get_metadata(RELATION_FORMAT)?.as_deref())?,
             if catalog.transaction_model().is_versioned() {
                 TupleMigrationRead::Controlled
             } else {
                 TupleMigrationRead::Serialized
             },
-        )
+        ))
     }
 
     #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
@@ -52,35 +52,22 @@ impl CatalogTupleLocations {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Option<Self>> {
         let format = catalog.get_metadata_with_control(FORMAT_KEY, limits, control)?;
-        let relations = catalog.get_metadata_with_control(RELATION_FORMAT, limits, control)?;
-        Self::for_format(
-            format.as_ref().map(|value| value.as_str()),
-            relations.as_ref().map(|value| value.as_str()),
+        Ok(Self::for_format(
+            needs_upgrade(format.as_ref().map(|value| value.as_str()))?,
+            false,
             TupleMigrationRead::Controlled,
-        )
+        ))
     }
 
-    fn for_format(
-        format: Option<&str>,
-        relations: Option<&str>,
-        read: TupleMigrationRead,
-    ) -> StorageBackendResult<Option<Self>> {
-        let needs_upgrade = |format| match format {
-            Some("1") => Ok(false),
-            None => Ok(true),
-            Some(_) => Err(StorageBackendError::Other(
-                "unsupported tuple location format".into(),
-            )),
-        };
-        let documents = needs_upgrade(format)?;
-        let relations = needs_upgrade(relations)?.then(RelationCatalogUpgrade::new);
-        Ok((documents || relations.is_some()).then_some(Self {
+    fn for_format(documents: bool, relations: bool, read: TupleMigrationRead) -> Option<Self> {
+        let relations = relations.then(RelationCatalogUpgrade::new);
+        (documents || relations.is_some()).then_some(Self {
             read,
             documents,
             relations,
             after: None,
             current: None,
-        }))
+        })
     }
 
     pub(crate) fn changed_catalog(&self) -> bool {
@@ -147,6 +134,16 @@ impl CatalogTupleLocations {
             TupleLocationMigration::new(table.storage_generation(), self.read, control),
         ));
         Ok(false)
+    }
+}
+
+fn needs_upgrade(format: Option<&str>) -> StorageBackendResult<bool> {
+    match format {
+        Some("1") => Ok(false),
+        None => Ok(true),
+        Some(_) => Err(StorageBackendError::Other(
+            "unsupported tuple location format".into(),
+        )),
     }
 }
 

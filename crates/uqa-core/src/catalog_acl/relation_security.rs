@@ -46,47 +46,21 @@ pub enum RelationTupleKind {
     Attribute,
 }
 
+impl RelationTupleKind {
+    pub fn for_column(column: Option<&str>) -> Self {
+        if column.is_some() {
+            Self::Attribute
+        } else {
+            Self::Relation
+        }
+    }
+}
+
 /// Replacement identities used to detect a concurrent ACL change.
 pub type RelationAclRevisions = RelationTupleValues<[u8; 16]>;
 
 /// Addresses of the visible row versions in the relation and attribute catalogs.
 pub type RelationTupleLocations = RelationTupleValues<TupleLocation>;
-
-impl RelationTupleLocations {
-    /// Populate a decoded authority before publication. Existing addresses and predecessor placements pass through the same heap-specific validation.
-    pub async fn restore_from<'a, E>(
-        &mut self,
-        attributes: impl Iterator<Item = std::borrow::Cow<'a, str>> + Send,
-        place: impl Fn(RelationTupleKind, Option<TupleLocation>) -> Result<TupleLocation, E>
-            + Send
-            + Sync,
-        input: &mut crate::image_io::AsyncImageInput<'_>,
-    ) -> Result<bool, E>
-    where
-        E: From<crate::image_io::ImageIoError> + From<crate::memory::MemoryError>,
-    {
-        input.checkpoint().await?;
-        let mut changed = self.relation.is_none();
-        self.relation = Some(place(RelationTupleKind::Relation, self.relation)?);
-        let mut count = 0;
-        for name in attributes {
-            input.checkpoint().await?;
-            if let Some(address) = self.columns.get(name.as_ref()) {
-                place(RelationTupleKind::Attribute, Some(*address))?;
-            } else {
-                let key = input.copy_text(&name).await?;
-                self.columns
-                    .insert_admitted_key_with(key, |_| place(RelationTupleKind::Attribute, None))?;
-                changed = true;
-            }
-            count += 1;
-        }
-        if self.columns.len() != count {
-            return Err(crate::image_io::ImageIoError::Invalid.into());
-        }
-        Ok(changed)
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

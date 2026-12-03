@@ -191,8 +191,16 @@ impl<'a> CatalogImageReader<'a> {
         false
     }
     fn system_acl(&mut self, value: &'a SystemAcl) {
-        let SystemAcl { revision, acl } = value;
+        let SystemAcl {
+            revision,
+            acl,
+            location,
+        } = value;
         self.fields.scalar(*revision);
+        self.fields.flag(location.is_some());
+        if let Some(location) = location {
+            self.fields.scalar(location.to_le_bytes());
+        }
         self.fields.count(acl.len());
         self.acl = Acl::Table(acl.iter());
     }

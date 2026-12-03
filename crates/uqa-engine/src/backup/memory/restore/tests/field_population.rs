@@ -77,7 +77,6 @@ fn table_field_preparation_resumes_after_metadata_eof_and_retires_failed_candida
         let destination = Engine::new();
         let control = StorageReadControl::with_limit(32 << 20);
         let mut context = input::TableDestination {
-            positions: &units[0].positions(),
             state: &destination.storage,
             fields: &fields,
             resources: &resources,

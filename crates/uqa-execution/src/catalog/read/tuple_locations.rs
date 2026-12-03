@@ -39,12 +39,17 @@ impl CatalogReadView {
             }
             _ => return Ok(None),
         };
+        let snapshot = self.snapshot();
+        if let Some(bootstrap) = uqa_sql::catalog::BootstrapRelationTuple::for_oid(i64::from(oid)) {
+            return Ok(
+                bootstrap.visible_location(number, &snapshot.definitions.system_relation_security)
+            );
+        }
         let Some(identity) =
             crate::catalog::projection::relation_identity_for_oid(self, i64::from(oid))?
         else {
             return Ok(None);
         };
-        let snapshot = self.snapshot();
         if let Some(table) = snapshot.tables.get(&identity) {
             return Ok(attribute_location(
                 &table.security.tuple_locations,

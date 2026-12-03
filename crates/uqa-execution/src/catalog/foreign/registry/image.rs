@@ -241,10 +241,6 @@ impl Decoder<'_> {
     }
 }
 
-use crate::catalog::identity::tuple_heap::restoration::{
-    stored_attribute_names, ImageRelationPositions,
-};
-
 impl ForeignCatalog {
     /// Reconstruct both private native roots from one ordered stream. Original server bindings and declarations remain unevaluated; complete restore owns cross-catalog validation and activation.
     pub fn read_image(
@@ -264,7 +260,7 @@ impl ForeignCatalog {
             reader,
             control.memory(),
             control.cancellation(),
-            async |input| read_catalog(input, mutations, None).await,
+            async |input| read_catalog(input, mutations).await,
         )
     }
 
@@ -274,22 +270,11 @@ impl ForeignCatalog {
         mutations: &MemoryBudget,
         cancellation: &CancellationToken,
     ) -> Result<ImageDecoder<Self, SQLError>, SQLError> {
-        Self::image_input_with_positions(memory, mutations, cancellation, None)
-    }
-
-    pub fn image_input_with_positions(
-        memory: &MemoryBudget,
-        mutations: &MemoryBudget,
-        cancellation: &CancellationToken,
-        positions: Option<uqa_core::memory::RetainedValue<ImageRelationPositions>>,
-    ) -> Result<ImageDecoder<Self, SQLError>, SQLError> {
         let mutations = mutations.clone();
         Ok(ImageDecoder::new(
             memory,
             cancellation,
-            |mut reader| async move {
-                read_catalog(reader.input(), &mutations, positions.as_deref()).await
-            },
+            |mut reader| async move { read_catalog(reader.input(), &mutations).await },
         )?)
     }
 }
@@ -297,7 +282,6 @@ impl ForeignCatalog {
 async fn read_catalog(
     binary: AsyncImageInput<'_>,
     mutations: &MemoryBudget,
-    positions: Option<&ImageRelationPositions>,
 ) -> Result<ForeignCatalog, SQLError> {
     let memory = binary.memory;
     let mut input = Decoder(binary);
@@ -328,18 +312,6 @@ async fn read_catalog(
             BoundTableSecurity::read_image_from(input).await
         })
         .await?;
-        let (mut security, original_memory) = security.into_parts();
-        if let Some(positions) = positions {
-            security
-                .tuple_locations
-                .restore_from(
-                    stored_attribute_names(&table.columns, &table.dropped_attributes),
-                    |kind, address| positions.place(kind, address),
-                    &mut input.0,
-                )
-                .await?;
-        }
-        let security = Budgeted::new(security, original_memory);
         let (schema, mut security_memory) = input.0.copy_text(&key.schema).await?.into_parts();
         let (name, name_memory) = input.0.copy_text(&key.name).await?.into_parts();
         security_memory.absorb(name_memory);

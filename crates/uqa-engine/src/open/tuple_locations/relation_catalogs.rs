@@ -10,14 +10,14 @@ use super::retain_relation;
 use crate::Engine;
 use std::{borrow::Cow, ops::Bound};
 use uqa_core::{catalog_acl::RelationTupleKind, memory::Budgeted, RelationIdentity};
-use uqa_execution::catalog::identity::tuple_heap::restoration::restore_address;
+use uqa_execution::catalog::identity::tuple_heap::RelationTupleAllocator;
 use uqa_sql::{
     ast::ColumnDef,
     catalog::{relation_attributes::DroppedAttribute, security::BoundTableSecurity},
 };
 use uqa_storage::{
-    catalog::relation_acl::StoredRelationTuple, read_control::StorageReadControl, StorageBackendError,
-    StorageBackendResult,
+    catalog::relation_acl::StoredRelationTuple, read_control::StorageReadControl,
+    StorageBackendError, StorageBackendResult,
 };
 
 pub(super) struct RelationCatalogUpgrade {
@@ -32,6 +32,7 @@ enum Relations {
     Tables,
     Views,
     ForeignTables,
+    SystemRelations,
 }
 
 impl RelationCatalogUpgrade {
@@ -88,6 +89,13 @@ impl RelationCatalogUpgrade {
                 .first_durable_key_from(bound)
                 .map(retain)
                 .transpose()?,
+            Relations::SystemRelations => engine
+                .durable
+                .system_relation_security
+                .read()
+                .first_durable_key_from(bound)
+                .map(retain)
+                .transpose()?,
         };
         self.after = next;
         if self.after.is_some() {
@@ -96,7 +104,8 @@ impl RelationCatalogUpgrade {
             self.source = match self.source {
                 Relations::Tables => Relations::Views,
                 Relations::Views => Relations::ForeignTables,
-                Relations::ForeignTables => return Ok(true),
+                Relations::ForeignTables => Relations::SystemRelations,
+                Relations::SystemRelations => return Ok(true),
             };
         }
         Ok(false)
@@ -119,16 +128,11 @@ impl Relations {
                 return Ok(None);
             }
             let column = attribute.as_deref();
-            let kind = if column.is_some() {
-                RelationTupleKind::Attribute
-            } else {
-                RelationTupleKind::Relation
-            };
-            let existing = security.tuple_locations.get(column);
-            let location = restore_address(kind, existing, engine, None)?;
-            if existing.is_some() {
+            let Some(location) =
+                missing_location(engine, column, security.tuple_locations.get(column))?
+            else {
                 return Ok(Some(false));
-            }
+            };
             let acl = column.map_or_else(
                 || security.acl.as_deref(),
                 |column| {
@@ -146,11 +150,16 @@ impl Relations {
                 location,
                 control,
             )?;
-            let catalog = engine.storage.catalog.as_deref().expect("private persistent catalog");
+            let catalog = engine
+                .storage
+                .catalog
+                .as_deref()
+                .expect("private persistent catalog");
             entry.persist(catalog, name, column)?;
             Ok(Some(true))
         };
         match self {
+            Self::SystemRelations => place_system_entry(engine, name, index),
             Self::Tables => {
                 let tables = engine.storage.tables.read();
                 let table = tables.get(name).ok_or_else(missing)?;
@@ -179,6 +188,62 @@ impl Relations {
             }
         }
     }
+}
+
+fn missing_location(
+    engine: &Engine,
+    column: Option<&str>,
+    existing: Option<uqa_core::TupleLocation>,
+) -> StorageBackendResult<Option<uqa_core::TupleLocation>> {
+    match existing {
+        Some(address) if address.block() == 0 => Err(StorageBackendError::Other(
+            "stored declaration in the bootstrap block".into(),
+        )),
+        Some(_) => Ok(None),
+        None => engine
+            .allocate_relation_tuple(RelationTupleKind::for_column(column))
+            .map(Some),
+    }
+}
+
+fn place_system_entry(
+    engine: &Engine,
+    name: &RelationIdentity,
+    index: usize,
+) -> StorageBackendResult<Option<bool>> {
+    use uqa_sql::catalog::{BootstrapRelationTuple, SystemRelation};
+    let relation = SystemRelation::at(&name.schema, &name.name).ok_or_else(|| {
+        StorageBackendError::Other("unrecognized system relation authority".into())
+    })?;
+    let column = if index == 0 {
+        None
+    } else {
+        let bootstrap =
+            BootstrapRelationTuple::for_oid(relation.oid()).expect("built-in definition");
+        let Some(name) = bootstrap.attribute_name(index - 1) else {
+            return Ok(None);
+        };
+        Some(name)
+    };
+    let registry = engine.durable.system_relation_security.read();
+    let Some(entry) = registry
+        .get(name)
+        .and_then(|security| security.entry(column))
+    else {
+        return Ok(Some(false));
+    };
+    let Some(location) = missing_location(engine, column, entry.location)? else {
+        return Ok(Some(false));
+    };
+    let catalog = engine
+        .storage
+        .catalog
+        .as_deref()
+        .expect("persistent catalog");
+    uqa_execution::catalog::security::system_relations::persist_predecessor_location(
+        catalog, relation, column, entry, location,
+    )?;
+    Ok(Some(true))
 }
 
 fn attribute_name<'a>(

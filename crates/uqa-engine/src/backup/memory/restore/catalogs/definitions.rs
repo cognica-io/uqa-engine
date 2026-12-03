@@ -102,18 +102,7 @@ impl DefinitionInput {
                 }
                 None => input!(Schemas, SchemaRegistry),
             },
-            7 => {
-                let positions = destination.relation_positions.clone();
-                Self::Views(
-                    ViewDefinitions::image_input_with_tuple_locations(
-                        control.memory(),
-                        mutations,
-                        control.cancellation(),
-                        move |kind, address| positions.place(kind, address),
-                    )
-                    .map_err(super::super::metadata::sql_error)?,
-                )
-            }
+            7 => input!(Views, ViewDefinitions),
             8 => input!(Routines, RoutineRegistry),
             9 => input!(Roles, RoleDefinitions),
             10 => input!(Memberships, RoleMemberships),
@@ -125,15 +114,7 @@ impl DefinitionInput {
             16 => input!(Triggers, TriggerCatalog),
             17 => input!(Rules, RuleCatalog),
             18 => input!(GraphOids, GraphOidRegistry),
-            21 => Self::ForeignTables(
-                ForeignCatalog::image_input_with_positions(
-                    control.memory(),
-                    mutations,
-                    control.cancellation(),
-                    Some(destination.relation_positions.clone()),
-                )
-                .map_err(super::super::metadata::sql_error)?,
-            ),
+            21 => input!(ForeignTables, ForeignCatalog),
             22 => input!(Indexes, CatalogIndexes),
             23 => input!(Comments, CommentRegistry),
             24 => Self::Scoring(ScoringParameters::image_input(control, mutations)?),

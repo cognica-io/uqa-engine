@@ -21,9 +21,9 @@ struct LegacySystemAcl {
     acl: Vec<TableAclEntry>,
 }
 
-pub(super) fn encode(entry: &SystemAcl) -> StorageBackendResult<String> {
+pub(super) fn encode(entry: &SystemAcl<impl serde::Serialize>) -> StorageBackendResult<String> {
     Ok(serde_json::to_string(&StoredSystemAcl {
-        system_acl_format: 1,
+        system_acl_format: if entry.location.is_some() { 2 } else { 1 },
         entry,
     })?)
 }
@@ -36,12 +36,9 @@ pub(super) fn decode(
     let value: serde_json::Value = serde_json::from_str(json)?;
     if value.get("system_acl_format").is_some() {
         let stored: StoredSystemAcl<SystemAcl> = serde_json::from_value(value)?;
-        if stored.system_acl_format != 1 {
-            return Err(StorageBackendError::Other(format!(
-                "unsupported system ACL format {}",
-                stored.system_acl_format
-            )));
-        }
+        stored
+            .validate_format()
+            .map_err(StorageBackendError::Other)?;
         return Ok((stored.entry, false));
     }
     if !allow_migration {
@@ -57,6 +54,7 @@ pub(super) fn decode(
     let bound = BoundTableSecurity::bind(&security, roles).map_err(StorageBackendError::Other)?;
     Ok((
         SystemAcl {
+            location: None,
             revision: legacy.revision,
             acl: bound.acl.expect("legacy system ACL is explicit"),
         },
