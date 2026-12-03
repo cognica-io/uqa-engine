@@ -43,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Relation locks now retain the OID of a renamed or private relation and expose PostgreSQL's per-backend fast-path slot and strong-lock partition behavior through `pg_locks`. The WebAssembly build uses process-local locks for its memory and SQLite databases.
 
 - Casts and assignments to `name` preserve complete UTF-8 characters up to the PostgreSQL limit of 63 bytes.
+
+- Fixed spurious stack-depth errors in shallow nested routine calls when AddressSanitizer checks stack use after return.
 - Registered the PostgreSQL relation, column, composite type and array type identities for `pg_cast`, including catalog privilege lookups.
 - AGE graph and label management functions return PostgreSQL `void`. A successful call displays an empty value and `IS NULL` returns false, including when the call is nested in a SQL expression.
 
