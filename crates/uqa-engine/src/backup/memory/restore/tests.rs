@@ -75,13 +75,7 @@ fn decoded_header(
     else {
         unreachable!()
     };
-    metadata::header::input(
-        object,
-        generation,
-        uqa_core::image_io::ImageFieldLayout::Tagged,
-        input,
-    )?
-    .read(&mut unit.bytes.as_slice())
+    metadata::header::input(object, generation, input)?.read(&mut unit.bytes.as_slice())
 }
 
 fn reconstruct(
@@ -89,11 +83,7 @@ fn reconstruct(
     units: &[Unit],
     input: &StorageReadControl,
 ) -> StorageBackendResult<(Budgeted<RelationIdentity>, Arc<TableState>)> {
-    let mut table = input::TableInput::start(
-        &address(&units[0], input)?,
-        uqa_core::image_io::ImageFieldLayout::Tagged,
-        input,
-    )?;
+    let mut table = input::TableInput::start(&address(&units[0], input)?, input)?;
     let temporary = DiskANNTemporaryBudget::new(8 << 20);
     let resources = uqa_analysis::AnalyzerResources::default();
     let fields = destination.durable.table_field_analyzers.read();
@@ -261,15 +251,10 @@ fn table_registration_failure_retires_complete_input_and_keeps_the_destination_p
     };
     object[0] ^= 1;
     let names = input.memory().used();
-    assert!(metadata::header::input(
-        *object,
-        *generation,
-        uqa_core::image_io::ImageFieldLayout::Tagged,
-        &input
-    )
-    .unwrap()
-    .read(&mut units[0].bytes.as_slice())
-    .is_err());
+    assert!(metadata::header::input(*object, *generation, &input)
+        .unwrap()
+        .read(&mut units[0].bytes.as_slice())
+        .is_err());
     assert_eq!(input.memory().used(), names);
     drop(address);
     assert_eq!(input.memory().used(), 0);

@@ -9,7 +9,7 @@
 use super::{ColumnStatistics, ColumnStats, SQLError};
 use std::io::Write;
 use uqa_core::{
-    image_io::{tagged::TaggedBuf, ImageDecoder, ImageFieldLayout, ImageOutput},
+    image_io::{tagged::TaggedBuf, ImageDecoder, ImageOutput},
     memory::{MemoryBudget, MemoryReservation},
     value_image::{ValueImageError, ValueImageReader},
     CancellationToken, Value,
@@ -177,19 +177,10 @@ impl ColumnStatistics {
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
     ) -> Result<ImageDecoder<Self, SQLError>, SQLError> {
-        Self::image_input_with_layout(memory, cancellation, ImageFieldLayout::Tagged)
-    }
-
-    /// Restore a column population using the field layout declared by its database image.
-    pub fn image_input_with_layout(
-        memory: &MemoryBudget,
-        cancellation: &CancellationToken,
-        layout: ImageFieldLayout,
-    ) -> Result<ImageDecoder<Self, SQLError>, SQLError> {
         Ok(ImageDecoder::new(
             memory,
             cancellation,
-            move |mut reader| async move { input::read_from(reader.input(), layout).await },
+            |mut reader| async move { input::read_from(reader.input()).await },
         )?)
     }
 }

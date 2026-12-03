@@ -20,12 +20,10 @@ use uqa_core::{
             read_text_list, read_u128, read_u32, read_u8, skip_unknown_field, FieldHeader,
             TaggedBuf, WireType,
         },
-        AsyncImageInput, ImageDecoder, ImageFieldLayout,
+        AsyncImageInput, ImageDecoder,
     },
     memory::Budgeted,
 };
-
-mod positional;
 
 const MAGIC: &[u8; 8] = b"UQAMTM01";
 
@@ -410,17 +408,9 @@ impl PartialTableMetadata {
     }
 }
 
-/// Decode current table metadata on an enclosing image continuation.
+/// Decode the tagged table metadata grammar on an enclosing image continuation.
 pub async fn read_memory_table_metadata_from(
-    input: AsyncImageInput<'_>,
-) -> StorageBackendResult<Budgeted<DecodedMemoryTableMetadata>> {
-    read_memory_table_metadata_with_layout(input, ImageFieldLayout::Tagged).await
-}
-
-/// Decode table metadata using the encoding declared by the database image header.
-pub async fn read_memory_table_metadata_with_layout(
     mut input: AsyncImageInput<'_>,
-    layout: ImageFieldLayout,
 ) -> StorageBackendResult<Budgeted<DecodedMemoryTableMetadata>> {
     input.cancellation.check()?;
     let memory = input
@@ -428,9 +418,6 @@ pub async fn read_memory_table_metadata_with_layout(
         .reserve(size_of::<DecodedMemoryTableMetadata>())?;
     if &input.array::<8>().await? != MAGIC {
         return Err(invalid());
-    }
-    if layout == ImageFieldLayout::Positional {
-        return positional::read(input, memory).await;
     }
     let field_count = input.count().await?;
     let mut previous_tag = None;

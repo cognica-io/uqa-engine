@@ -19,7 +19,7 @@ use uqa_core::{
             expect_wire, read_bool, read_f32, read_field_header, read_i32, read_u64,
             skip_unknown_field, FieldHeader, WireType,
         },
-        AsyncImageInput, ImageFieldLayout,
+        AsyncImageInput,
     },
     memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryReservation, Produced, ProductionControl},
     value_image::ValueImageInput,
@@ -50,9 +50,11 @@ async fn read_singleton_value(
 
 async fn read_values(
     input: &mut AsyncImageInput<'_>,
-    count: usize,
+    header: FieldHeader,
     memory: &mut MemoryReservation,
 ) -> Result<Vec<Value>, SQLError> {
+    expect_wire(header, WireType::Values)?;
+    let count = input.count().await?;
     let mut values = BudgetedVec::new(input.memory);
     values.reserve(count)?;
     for _ in 0..count {
@@ -65,9 +67,11 @@ async fn read_values(
 
 async fn read_frequencies(
     input: &mut AsyncImageInput<'_>,
-    count: usize,
+    header: FieldHeader,
     memory: &mut MemoryReservation,
 ) -> Result<Vec<f64>, SQLError> {
+    expect_wire(header, WireType::F64s)?;
+    let count = input.count().await?;
     let mut frequencies = BudgetedVec::new(input.memory);
     frequencies.reserve(count)?;
     for _ in 0..count {
@@ -156,20 +160,10 @@ async fn apply_common_field(
         TAG_MAX_VALUE => {
             partial.max_value = Some(read_singleton_value(input, header, memory).await?);
         }
-        TAG_HISTOGRAM | TAG_MCV_VALUES => {
-            expect_wire(header, WireType::Values)?;
-            let count = input.count().await?;
-            let values = read_values(input, count, memory).await?;
-            if header.tag == TAG_HISTOGRAM {
-                partial.histogram = values;
-            } else {
-                partial.mcv_values = values;
-            }
-        }
+        TAG_HISTOGRAM => partial.histogram = read_values(input, header, memory).await?,
+        TAG_MCV_VALUES => partial.mcv_values = read_values(input, header, memory).await?,
         TAG_MCV_FREQUENCIES => {
-            expect_wire(header, WireType::F64s)?;
-            let count = input.count().await?;
-            partial.mcv_frequencies = read_frequencies(input, count, memory).await?;
+            partial.mcv_frequencies = read_frequencies(input, header, memory).await?;
         }
         TAG_AVG_WIDTH => partial.avg_width = Some(read_i32(input, header).await?),
         TAG_INHERITED => partial.inherited = Some(read_bool(input, header).await?),
@@ -230,31 +224,6 @@ async fn distribution(input: &mut AsyncImageInput<'_>) -> Result<Budgeted<Column
     partial.finish(memory)
 }
 
-async fn positional_distribution(
-    input: &mut AsyncImageInput<'_>,
-) -> Result<Budgeted<ColumnStats>, SQLError> {
-    let mut partial = PartialDistribution::new();
-    partial.distinct_count = Some(u64::from_le_bytes(input.array().await?));
-    partial.null_count = Some(u64::from_le_bytes(input.array().await?));
-    partial.row_count = Some(u64::from_le_bytes(input.array().await?));
-    let has_min = input.flag().await?;
-    let has_max = input.flag().await?;
-    let histogram = input.count().await?;
-    let common = input.count().await?;
-    let frequencies = input.count().await?;
-    let mut memory = input.memory.empty_reservation();
-    if has_min {
-        partial.min_value = Some(take(value(input).await?, &mut memory));
-    }
-    if has_max {
-        partial.max_value = Some(take(value(input).await?, &mut memory));
-    }
-    partial.histogram = read_values(input, histogram, &mut memory).await?;
-    partial.mcv_values = read_values(input, common, &mut memory).await?;
-    partial.mcv_frequencies = read_frequencies(input, frequencies, &mut memory).await?;
-    partial.finish(memory)
-}
-
 async fn increasing(
     left: &str,
     right: &str,
@@ -282,13 +251,12 @@ pub(super) fn read(
     cancellation: &CancellationToken,
 ) -> Result<ColumnStatistics, SQLError> {
     decode_image(reader, memory, cancellation, async |input| {
-        read_from(input, ImageFieldLayout::Tagged).await
+        read_from(input).await
     })
 }
 
 pub(super) async fn read_from(
     mut input: AsyncImageInput<'_>,
-    layout: ImageFieldLayout,
 ) -> Result<ColumnStatistics, SQLError> {
     let memory = input.memory;
     let cancellation = input.cancellation;
@@ -314,11 +282,7 @@ pub(super) async fn read_from(
         }
         let (name, reservation) = name.into_parts();
         let name = control.finish(name, Some(reservation))?;
-        let (stats, reservation) = match layout {
-            ImageFieldLayout::Positional => positional_distribution(&mut input).await?,
-            ImageFieldLayout::Tagged => distribution(&mut input).await?,
-        }
-        .into_parts();
+        let (stats, reservation) = distribution(&mut input).await?.into_parts();
         pending = Some((name, control.finish(stats, Some(reservation))?));
     }
     input.end().await?;
