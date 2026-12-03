@@ -357,6 +357,31 @@ pub(super) fn relation_namespace(
     Ok((schema, Some(slots.finish()?)))
 }
 
+pub(crate) struct PreparedProjection {
+    schema: crate::RowSchema,
+    ordering: Vec<crate::PhysicalOrder>,
+    rebind_lock_qualifier: Option<crate::RowLockName>,
+    discard_lock_origins: bool,
+    memory: Option<uqa_core::memory::MemoryReservation>,
+}
+
+impl PreparedProjection {
+    pub(crate) fn attach<'a>(
+        self,
+        child: Box<dyn PhysicalOperator + 'a>,
+    ) -> Box<dyn PhysicalOperator + 'a> {
+        Box::new(ColumnSelection {
+            child,
+            schema: self.schema,
+            ordering: self.ordering,
+            rebind_lock_qualifier: self.rebind_lock_qualifier,
+            discard_lock_origins: self.discard_lock_origins,
+            compact_slots: None,
+            _memory: self.memory,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,30 +439,5 @@ mod tests {
         assert!(memory.used() >= aliases[0].len());
         drop(retained);
         assert_eq!(memory.used(), 0);
-    }
-}
-
-pub(crate) struct PreparedProjection {
-    schema: crate::RowSchema,
-    ordering: Vec<crate::PhysicalOrder>,
-    rebind_lock_qualifier: Option<crate::RowLockName>,
-    discard_lock_origins: bool,
-    memory: Option<uqa_core::memory::MemoryReservation>,
-}
-
-impl PreparedProjection {
-    pub(crate) fn attach<'a>(
-        self,
-        child: Box<dyn PhysicalOperator + 'a>,
-    ) -> Box<dyn PhysicalOperator + 'a> {
-        Box::new(ColumnSelection {
-            child,
-            schema: self.schema,
-            ordering: self.ordering,
-            rebind_lock_qualifier: self.rebind_lock_qualifier,
-            discard_lock_origins: self.discard_lock_origins,
-            compact_slots: None,
-            _memory: self.memory,
-        })
     }
 }
