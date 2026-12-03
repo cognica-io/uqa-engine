@@ -191,8 +191,13 @@ impl<'a> CatalogImageReader<'a> {
         false
     }
     fn system_acl(&mut self, value: &'a SystemAcl) {
-        let SystemAcl { revision, acl } = value;
+        let SystemAcl {
+            revision,
+            acl,
+            location,
+        } = value;
         self.fields.scalar(*revision);
+        self.fields.optional_tuple_location(*location);
         self.fields.count(acl.len());
         self.acl = Acl::Table(acl.iter());
     }
@@ -201,7 +206,11 @@ impl<'a> CatalogImageReader<'a> {
             privileges,
             relation_revision,
             column_revisions,
+            relation_location,
+            column_locations,
         } = value;
+        self.fields.optional_tuple_location(*relation_location);
+        self.fields.count(column_locations.len());
         self.fields.identity(privileges.role_owner);
         self.fields.optional_incarnation(*relation_revision);
         self.fields.count(privileges.column_acls().len());
@@ -212,9 +221,12 @@ impl<'a> CatalogImageReader<'a> {
             self.acl = Acl::Table(acl.iter());
         }
         self.columns = Columns::Table(privileges.column_acls().iter());
-        self.tail = Tail::TableRevisions(column_revisions.iter());
+        self.tail = Tail::TableRevisions(column_revisions.iter(), column_locations.iter());
     }
     fn native_table_security(&mut self, value: &'a BoundTableSecurity) {
+        self.fields
+            .optional_tuple_location(value.tuple_locations.relation);
+        self.fields.count(value.tuple_locations.columns.len());
         self.fields.identity(value.role_owner);
         self.fields
             .optional_incarnation(value.acl_revisions.relation);
@@ -226,7 +238,10 @@ impl<'a> CatalogImageReader<'a> {
             self.acl = Acl::Table(acl.iter());
         }
         self.columns = Columns::NativeTable(value.column_acls.iter());
-        self.tail = Tail::NativeTableRevisions(value.acl_revisions.columns.iter());
+        self.tail = Tail::NativeTableRevisions(
+            value.acl_revisions.columns.iter(),
+            &value.tuple_locations.columns,
+        );
     }
     fn next_column(&mut self) -> bool {
         match &mut self.columns {

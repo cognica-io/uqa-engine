@@ -25,9 +25,29 @@ pub struct BoundTableSecurity {
     pub acl: Option<Vec<BoundTableAclEntry>>,
     pub column_acls: OwnedMap<String, Vec<BoundTableAclEntry>>,
     pub acl_revisions: uqa_core::catalog_acl::RelationAclRevisions,
+    pub tuple_locations: uqa_core::catalog_acl::RelationTupleLocations,
 }
 
 impl BoundTableSecurity {
+    pub fn drop_attribute(
+        &mut self,
+        column: &str,
+        dropped: &crate::catalog::relation_attributes::DroppedAttribute,
+        location: uqa_core::TupleLocation,
+    ) {
+        self.remove_column_acl(column);
+        self.tuple_locations.columns.remove(column);
+        self.tuple_locations
+            .columns
+            .insert(dropped.name(), location);
+    }
+
+    pub fn rename_attribute(&mut self, from: &str, to: &str, location: uqa_core::TupleLocation) {
+        self.rename_column_acl(from, to);
+        self.tuple_locations.columns.remove(from);
+        self.tuple_locations.columns.insert(to.to_owned(), location);
+    }
+
     pub fn remove_column_acl(&mut self, column: &str) {
         self.column_acls.remove(column);
         self.acl_revisions.columns.remove(column);
@@ -49,6 +69,7 @@ impl BoundTableSecurity {
             acl: row.acl,
             column_acls: row.column_acls,
             acl_revisions: row.acl_revisions,
+            tuple_locations: row.tuple_locations,
         }
     }
 
@@ -58,6 +79,7 @@ impl BoundTableSecurity {
             acl: self.acl.clone(),
             column_acls: self.column_acls.clone(),
             acl_revisions: self.acl_revisions.clone(),
+            tuple_locations: self.tuple_locations.clone(),
         }
     }
 
@@ -67,6 +89,7 @@ impl BoundTableSecurity {
             acl: None,
             column_acls: OwnedMap::new(),
             acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+            tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
         }
     }
 
@@ -99,6 +122,7 @@ impl BoundTableSecurity {
         Ok(Self {
             role_owner: bind(&security.role_owner)?,
             acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+            tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
             acl: security.acl.as_deref().map(entries).transpose()?,
             column_acls: security
                 .column_acls

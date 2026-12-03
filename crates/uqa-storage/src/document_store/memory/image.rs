@@ -40,7 +40,7 @@ impl MemoryDocumentStoreBuilder {
         }
     }
 
-    /// Start a table restore with the allocation state retained by the table header. Older headers have no watermark and their rows acquire addresses in image order.
+    /// Bind incoming document addresses to the allocation end captured in the table header.
     pub fn with_tuple_locations(
         mut self,
         generation: [u8; 16],
@@ -109,10 +109,16 @@ impl MemoryDocumentStoreBuilder {
         }
         let (values, names, metadata, value_bytes) =
             convert(document, &self.control, input).await?;
-        let metadata = match &mut self.restored_locations {
-            Some(locations) => locations.restore_metadata(metadata)?,
-            None => metadata,
-        };
+        if let Some(locations) = self.restored_locations {
+            let location = metadata
+                .tuple_location()
+                .ok_or_else(|| invalid("missing document tuple location in memory backup"))?;
+            if Some(location) > locations.last() {
+                return Err(invalid(
+                    "document tuple location outside the captured table allocation",
+                ));
+            }
+        }
         let layout_id = self
             .layouts
             .store_image_fields(names, &self.control, input)

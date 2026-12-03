@@ -10,7 +10,7 @@ use super::{
     input::{
         CatalogInput, CatalogInputLimits, CatalogInputStep, CatalogKeyFilter, CatalogRowDecoder,
     },
-    relation_acl::{decode_key_with_control, RelationAclTuple},
+    relation_acl::{decode_key_with_control, StoredRelationTuple},
     RelationIdentity, TableSchema,
 };
 use crate::{
@@ -25,7 +25,7 @@ use uqa_core::memory::Budgeted;
 pub struct CatalogTableAcl {
     pub relation: RelationIdentity,
     pub column: Option<String>,
-    pub tuple: RelationAclTuple,
+    pub tuple: StoredRelationTuple,
 }
 
 impl CatalogTableAcl {
@@ -36,7 +36,7 @@ impl CatalogTableAcl {
         control: &StorageReadControl,
     ) -> StorageBackendResult<Budgeted<Self>> {
         let key = decode_key_with_control(key, control)?;
-        let tuple = RelationAclTuple::decode_with_control(value, control)?;
+        let tuple = StoredRelationTuple::decode_with_control(value, control)?;
         control.check()?;
         let ((relation, column), mut memory) = key.into_parts();
         let (tuple, tuple_memory) = tuple.into_parts();

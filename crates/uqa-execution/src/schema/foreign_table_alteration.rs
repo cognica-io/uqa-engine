@@ -243,13 +243,19 @@ fn alter_foreign_table_role_owner(
             Ok(Some((
                 relation,
                 table.object_id,
+                bound,
                 BoundTableSecurity::bind(&security, roles).map_err(SQLError::Internal)?,
             )))
         },
     )?;
-    let Some((relation, object_id, security)) = value else {
+    let Some((relation, object_id, previous, mut security)) = value else {
         return Ok(());
     };
+    crate::catalog::security::table_ownership::place_owner_replacement(
+        context.creation.tuples,
+        &previous,
+        &mut security,
+    )?;
     let sequence_updates = table_owned_sequence_owner_updates(
         context.owned_sequences,
         object_id,
@@ -354,7 +360,7 @@ fn rename_foreign_table_to(
             target.qualified_name()
         )));
     }
-    let security = next
+    let mut security = next
         .security()
         .get(relation)
         .cloned()
@@ -365,6 +371,17 @@ fn rename_foreign_table_to(
         .cloned()
         .ok_or_else(|| SQLError::Internal("renamed foreign table disappeared".into()))?;
     table.name = target.qualified_name();
+    security.tuple_locations.relation = Some(
+        context
+            .creation
+            .tuples
+            .allocate_relation_tuple(
+                crate::catalog::identity::tuple_heap::RelationTupleKind::Relation,
+            )
+            .map_err(|error| {
+                crate::storage_errors::storage_error("rename foreign table", &error)
+            })?,
+    );
     table.row_type_array_name = array_name;
     next.remove(relation)?;
     next.insert(target.clone(), table.clone(), security.clone())?;

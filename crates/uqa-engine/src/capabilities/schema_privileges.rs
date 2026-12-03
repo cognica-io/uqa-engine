@@ -297,6 +297,7 @@ impl Engine {
     pub(crate) fn relation_creation_context(&self) -> RelationCreationContext<'_> {
         RelationCreationContext {
             defaults: self,
+            tuples: self,
             names: self,
             roles: self,
             locks: self,

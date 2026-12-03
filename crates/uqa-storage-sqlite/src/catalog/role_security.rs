@@ -162,10 +162,7 @@ fn decode_schema_owner(bytes: &[u8]) -> Result<(RoleIdentity, Option<SchemaTuple
             "invalid schema catalog identity encoding".into(),
         ));
     }
-    let mut owner = [0; 21];
-    owner.copy_from_slice(&bytes[..21]);
-    owner[0] = 1;
-    let owner = decode_identity(&owner)?;
+    let owner = decode_versioned_owner(bytes)?;
     let tuple = SchemaTupleIdentity {
         oid: i64::from(u32::from_be_bytes(
             bytes[21..25].try_into().expect("OID width checked"),
@@ -193,12 +190,42 @@ fn decode_schema_owner(bytes: &[u8]) -> Result<(RoleIdentity, Option<SchemaTuple
     Ok((owner, Some(tuple)))
 }
 
+fn decode_versioned_owner(bytes: &[u8]) -> Result<RoleIdentity> {
+    let mut owner: [u8; 21] = bytes
+        .get(..21)
+        .and_then(|prefix| prefix.try_into().ok())
+        .ok_or_else(|| {
+            SQLiteError::StorageBackend("invalid catalog role identity encoding".into())
+        })?;
+    owner[0] = 1;
+    decode_identity(&owner)
+}
+
+fn encode_relation_owner(row: &BoundRelationSecurity) -> Result<Value> {
+    let Value::Blob(mut bytes) = encode_identity(row.role_owner)? else {
+        unreachable!()
+    };
+    if !row.tuple_locations.is_empty() {
+        bytes[0] = 2;
+        serde_json::to_writer(&mut bytes, &row.tuple_locations)?;
+    }
+    Ok(Value::Blob(bytes))
+}
+
+fn relation_owner_fields(bytes: &[u8]) -> Result<(RoleIdentity, Option<&[u8]>)> {
+    if bytes.first() == Some(&2) {
+        let owner = decode_versioned_owner(bytes)?;
+        return Ok((owner, Some(&bytes[21..])));
+    }
+    Ok((decode_identity(bytes)?, None))
+}
+
 pub(super) fn encode_relation(
     row: &RelationSecurityRow,
 ) -> Result<(Value, Option<String>, String)> {
     match row {
         RelationSecurityRow::Bound(row) => Ok((
-            encode_identity(row.role_owner)?,
+            encode_relation_owner(row)?,
             row.acl.as_ref().map(serde_json::to_string).transpose()?,
             serde_json::to_string(&row.column_acls)?,
         )),
@@ -224,14 +251,27 @@ pub(super) fn decode_relation(
                 .transpose()?
                 .unwrap_or_default(),
         })),
-        ValueRef::Blob(bytes) => Ok(RelationSecurityRow::Bound(BoundRelationSecurity {
-            role_owner: decode_identity(bytes)?,
-            acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
-            acl: acl.map(serde_json::from_str).transpose()?,
-            column_acls: serde_json::from_str(columns.ok_or_else(|| {
-                SQLiteError::StorageBackend("bound relation security has no column ACL map".into())
-            })?)?,
-        })),
+        ValueRef::Blob(bytes) => {
+            let (role_owner, locations) = relation_owner_fields(bytes)?;
+            Ok(RelationSecurityRow::Bound(BoundRelationSecurity {
+                role_owner,
+                tuple_locations: locations
+                    .map(|bytes| {
+                        let control =
+                            uqa_storage::read_control::StorageReadControl::with_limit(usize::MAX);
+                        input::tuple_locations(bytes, &control).map(|value| value.into_parts().0)
+                    })
+                    .transpose()?
+                    .unwrap_or_default(),
+                acl_revisions: uqa_core::catalog_acl::RelationAclRevisions::default(),
+                acl: acl.map(serde_json::from_str).transpose()?,
+                column_acls: serde_json::from_str(columns.ok_or_else(|| {
+                    SQLiteError::StorageBackend(
+                        "bound relation security has no column ACL map".into(),
+                    )
+                })?)?,
+            }))
+        }
         _ => Err(SQLiteError::StorageBackend(
             "relation owner has an invalid storage class".into(),
         )),

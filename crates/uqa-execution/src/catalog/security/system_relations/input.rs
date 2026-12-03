@@ -146,12 +146,9 @@ async fn decode(
     .map_err(decode_error)?
     .into_budgeted()
     .unwrap_or_else(|_| unreachable!("admitted system ACL"));
-    if stored.system_acl_format != 1 {
-        return Err(StorageBackendError::Other(format!(
-            "unsupported system ACL format {}",
-            stored.system_acl_format
-        )));
-    }
+    stored
+        .validate_format()
+        .map_err(StorageBackendError::Other)?;
     if stored.entry.revision == [0; 16] {
         return Err(StorageBackendError::Other(
             "invalid system ACL tuple identity".into(),

@@ -11,6 +11,7 @@ use crate::catalog::VirtualRelation;
 pub struct SystemKey {
     pub relation: VirtualRelation,
     pub name: &'static str,
+    pub(crate) bootstrap_heap_offsets: (u16, u16),
     pub index_oid: i64,
     pub constraint_oid: i64,
     pub primary: bool,
@@ -43,6 +44,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgTablespace,
             name: "pg_tablespace_oid_index",
+            bootstrap_heap_offsets: (91, 1985),
             index_oid: 2697,
             constraint_oid: 10_212,
             primary: true,
@@ -55,6 +57,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgTablespace,
             name: "pg_tablespace_spcname_index",
+            bootstrap_heap_offsets: (92, 2001),
             index_oid: 2698,
             constraint_oid: 10_213,
             primary: false,
@@ -63,6 +66,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgShDescription,
             name: "pg_shdescription_o_c_index",
+            bootstrap_heap_offsets: (93, 2017),
             index_oid: 2397,
             constraint_oid: 10_223,
             primary: true,
@@ -74,6 +78,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgSecLabel,
             name: "pg_seclabel_object_index",
+            bootstrap_heap_offsets: (94, 2033),
             index_oid: 3597,
             constraint_oid: 10_271,
             primary: true,
@@ -87,6 +92,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgShSecLabel,
             name: "pg_shseclabel_object_index",
+            bootstrap_heap_offsets: (95, 2049),
             index_oid: 3593,
             constraint_oid: 10_275,
             primary: true,
@@ -99,6 +105,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgDbRoleSetting,
             name: "pg_db_role_setting_databaseid_rol_index",
+            bootstrap_heap_offsets: (96, 2065),
             index_oid: 2965,
             constraint_oid: 10_210,
             primary: true,
@@ -116,6 +123,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgCollation,
             name: "pg_collation_name_enc_nsp_index",
+            bootstrap_heap_offsets: (97, 2081),
             index_oid: 3164,
             constraint_oid: 10_276,
             primary: false,
@@ -128,6 +136,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgCollation,
             name: "pg_collation_oid_index",
+            bootstrap_heap_offsets: (98, 2097),
             index_oid: 3085,
             constraint_oid: 10_278,
             primary: true,
@@ -139,6 +148,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgSequence,
             name: "pg_sequence_seqrelid_index",
+            bootstrap_heap_offsets: (99, 2113),
             index_oid: 5002,
             constraint_oid: 10_291,
             primary: true,
@@ -150,6 +160,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgUserMapping,
             name: "pg_user_mapping_oid_index",
+            bootstrap_heap_offsets: (100, 2129),
             index_oid: 174,
             constraint_oid: 10_250,
             primary: true,
@@ -161,6 +172,7 @@ impl SystemKey {
         Self {
             relation: VirtualRelation::PgUserMapping,
             name: "pg_user_mapping_user_server_index",
+            bootstrap_heap_offsets: (101, 2145),
             index_oid: 175,
             constraint_oid: 10_251,
             primary: false,

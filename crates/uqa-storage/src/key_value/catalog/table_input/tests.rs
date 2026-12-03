@@ -85,7 +85,11 @@ fn key_value_acl_selection_preserves_original_string_prefix_and_suffix_handling(
         let actual = acl(&key, value.as_bytes(), &control).unwrap().unwrap();
         assert_eq!(actual.relation, RelationIdentity::new("public", "items"));
         assert_eq!(actual.column.as_deref(), Some("field"));
-        assert_eq!(actual.tuple, tuple);
+        let crate::catalog::relation_acl::StoredRelationTuple::Acl(replacement) = &actual.tuple
+        else {
+            panic!("expected an ACL replacement");
+        };
+        assert_eq!(replacement, &tuple);
         drop(actual);
         assert_eq!(control.memory().used(), 0);
         let mut ignored = single_str_key(TAG_METADATA, "unrelated").unwrap();

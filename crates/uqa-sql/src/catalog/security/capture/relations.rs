@@ -72,8 +72,13 @@ impl BuiltinRoutineSecurity {
 }
 
 fn system_acl(value: &SystemAcl, output: &SyntaxProduction<'_>) -> Result<SystemAcl, SQLError> {
-    let SystemAcl { revision, acl } = value;
+    let SystemAcl {
+        revision,
+        acl,
+        location,
+    } = value;
     Ok(SystemAcl {
+        location: *location,
         revision: *revision,
         acl: super::acl_entries(acl, output)?,
     })

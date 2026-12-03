@@ -79,6 +79,7 @@ fn system_fixture() -> SystemRelationSecurities {
             RelationIdentity::new("pg_catalog", "pg_class"),
             SystemRelationSecurity {
                 table: Some(SystemAcl {
+                    location: None,
                     revision: [1; 16],
                     acl: vec![public.clone(), bound.clone(), public],
                 }),
@@ -86,6 +87,7 @@ fn system_fixture() -> SystemRelationSecurities {
                     (
                         "relname".into(),
                         SystemAcl {
+                            location: None,
                             revision: [2; 16],
                             acl: vec![bound.clone(), bound],
                         },
@@ -93,6 +95,7 @@ fn system_fixture() -> SystemRelationSecurities {
                     (
                         "relnamespace".into(),
                         SystemAcl {
+                            location: None,
                             revision: [3; 16],
                             acl: vec![],
                         },
@@ -108,6 +111,7 @@ fn system_fixture() -> SystemRelationSecurities {
         (
             "pg_type",
             Some(SystemAcl {
+                location: None,
                 revision: [4; 16],
                 acl: vec![],
             }),
@@ -259,7 +263,7 @@ fn system_authority_image_matches_literal_frame_and_retains_column_revisions() {
         )
         .unwrap();
     // Schema and local-name framing, zero columns and the absent table ACL are explicit.
-    let expected = b"UQASRA01\x01\0\0\0\0\0\0\0\x0a\0\0\0\0\0\0\0pg_catalog\x08\0\0\0\0\0\0\0pg_class\0\0\0\0\0\0\0\0\0";
+    let expected = b"UQASRA02\x01\0\0\0\0\0\0\0\x0a\0\0\0\0\0\0\0pg_catalog\x08\0\0\0\0\0\0\0pg_class\0\0\0\0\0\0\0\0\0";
     let captured = systems.capture(&control).unwrap();
     assert_eq!(
         streamed(captured.image_reader(&token).unwrap(), 1),
@@ -275,6 +279,7 @@ fn system_authority_image_matches_literal_frame_and_retains_column_revisions() {
                 RelationIdentity::new("pg_catalog", "pg_class"),
                 SystemRelationSecurity {
                     table: Some(SystemAcl {
+                        location: None,
                         revision: [7; 16],
                         acl: vec![BoundAclEntry {
                             role: None,
@@ -290,6 +295,7 @@ fn system_authority_image_matches_literal_frame_and_retains_column_revisions() {
         let mut wire = expected.to_vec();
         *wire.last_mut().unwrap() = 1;
         wire.extend_from_slice(&[7; 16]);
+        wire.push(0);
         wire.extend_from_slice(b"\x01\0\0\0\0\0\0\0\0\x0a\0\0\0\0\0\0\0UQA:role00000010");
         wire.extend_from_slice(&[1 << bit, 1 << ((bit + 1) % 8)]);
         let literal = systems.capture(&control).unwrap();

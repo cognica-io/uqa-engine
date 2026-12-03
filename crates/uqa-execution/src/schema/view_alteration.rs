@@ -223,7 +223,7 @@ fn alter_view_role_owner(
         &owner,
         || context.locks.prepare_definition_write(),
         |roles, memberships, new_owner| {
-            let mut view = context.catalog.view(relation).ok_or_else(|| {
+            let view = context.catalog.view(relation).ok_or_else(|| {
                 SQLError::Internal(format!(
                     "{kind} `{canonical_name}` disappeared during owner change"
                 ))
@@ -248,16 +248,20 @@ fn alter_view_role_owner(
             })?;
             validate_table_security_invariants(&security, Some(output_columns), roles)
                 .map_err(|error| SQLError::Internal(format!("view `{canonical_name}` produced invalid privilege metadata after owner transfer: {error}")))?;
-            view.set_security(
-                uqa_sql::catalog::security::BoundTableSecurity::bind(&security, roles)
-                    .map_err(SQLError::Internal)?,
-            );
-            Ok(Some(view))
+            let next = uqa_sql::catalog::security::BoundTableSecurity::bind(&security, roles)
+                .map_err(SQLError::Internal)?;
+            Ok(Some((view, next)))
         },
     )?;
-    let Some(view) = value else {
+    let Some((mut view, mut security)) = value else {
         return Ok(());
     };
+    crate::catalog::security::table_ownership::place_owner_replacement(
+        context.creation.tuples,
+        &view.security,
+        &mut security,
+    )?;
+    view.set_security(security);
     publish_altered_view(context, relation, canonical_name, kind, view)?;
     drop(memberships);
     drop(roles);
@@ -336,6 +340,11 @@ fn rename_view_to(
         .catalog
         .persistence(relation)
         .is_some_and(|persistence| persistence != RelationPersistence::Temporary);
+    let location = context
+        .creation
+        .tuples
+        .allocate_relation_tuple(crate::catalog::identity::tuple_heap::RelationTupleKind::Relation)
+        .map_err(|error| crate::storage_errors::storage_error("rename view", &error))?;
     let mut views = context.publication.views_write();
     if views.contains_key(&target) {
         return Err(SQLError::Internal(format!(
@@ -350,6 +359,7 @@ fn rename_view_to(
         ))
     })?;
     view.row_type_array_name = array_name;
+    view.security.tuple_locations.relation = Some(location);
     let change = crate::statement::prepared::invalidation::PreparedCatalogChange::Relation(
         view.relation_oids().relation,
     );

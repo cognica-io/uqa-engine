@@ -10,10 +10,9 @@ use super::routine_declarations::{
     BorrowedTypes, Cursor as DeclarationCursor, DeclarationTypeLookup,
 };
 use super::{
-    validate_authority, validate_constraints, validate_hierarchies, validate_indexes,
-    validate_name_uniqueness, validate_namespaces, validate_plan_relations,
-    validate_routine_declarations, validate_routines, validate_sequence_functions,
-    validate_sequences, validate_types,
+    validate_constraints, validate_hierarchies, validate_indexes, validate_name_uniqueness,
+    validate_namespaces, validate_plan_relations, validate_routine_declarations, validate_routines,
+    validate_sequence_functions, validate_sequences, validate_types,
 };
 use crate::catalog::{foreign::relationships as foreign, CatalogReadSnapshot, CatalogReadView};
 use uqa_core::{
@@ -29,6 +28,8 @@ use uqa_sql::{
 
 mod bindings;
 use bindings::Binding;
+
+use uqa_storage::catalog::RelationCatalogPositions;
 
 type CatalogReader = Budgeted<Box<ImageDecoder<(), SQLError>>>;
 type OpenBinding<'a> =
@@ -94,6 +95,7 @@ pub struct RelationshipValidation {
     catalog: CatalogReadView,
     memory: MemoryBudget,
     cancellation: CancellationToken,
+    relation_ends: Option<RelationCatalogPositions>,
     remaining: &'static [Predicate],
     reading: Option<Reading>,
 }
@@ -114,9 +116,16 @@ impl RelationshipValidation {
             catalog,
             memory: memory.clone(),
             cancellation: cancellation.clone(),
+            relation_ends: None,
             remaining: ORDERED,
             reading: None,
         }
+    }
+
+    /// Require complete declaration positions and bound every writable relation and attribute address by its captured allocation.
+    pub fn with_relation_ends(mut self, ends: RelationCatalogPositions) -> Self {
+        self.relation_ends = Some(ends);
+        self
     }
 
     pub fn advance(
@@ -277,13 +286,23 @@ impl RelationshipValidation {
                 if let Some(steps) = steps {
                     if !self.advance_catalog(steps, |state| {
                         check
-                            .begin(&state.catalog, &state.memory, &state.cancellation)
+                            .begin(
+                                &state.catalog,
+                                &state.memory,
+                                &state.cancellation,
+                                state.relation_ends,
+                            )
                             .map(Reading::Catalog)
                     })? {
                         return Ok(Some(self));
                     }
                 } else {
-                    check.inline(&self.catalog, &self.memory, &self.cancellation)?;
+                    check.inline(
+                        &self.catalog,
+                        &self.memory,
+                        &self.cancellation,
+                        self.relation_ends,
+                    )?;
                 }
             }
             Predicate::Scheduled(_) | Predicate::Declarations => (),
@@ -341,6 +360,7 @@ impl Scheduled {
         catalog: &CatalogReadView,
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
+        relation_ends: Option<RelationCatalogPositions>,
     ) -> Result<Budgeted<Box<ImageDecoder<(), SQLError>>>, SQLError> {
         let header = memory.reserve(size_of::<ImageDecoder<(), SQLError>>())?;
         let catalog = catalog.clone();
@@ -362,7 +382,7 @@ impl Scheduled {
                 reader!(input => super::name_claims::from_input(&catalog, &original, input))
             }
             Self::Authority => {
-                reader!(input => super::authority::validate(catalog.snapshot(), input.memory, &original, input))
+                reader!(input => super::authority::validate(catalog.snapshot(), input.memory, &original, relation_ends, input))
             }
             Self::Foreign => {
                 reader!(input => foreign::validate(catalog.snapshot(), &original, input))
@@ -409,6 +429,7 @@ impl Scheduled {
         catalog: &CatalogReadView,
         memory: &MemoryBudget,
         cancellation: &CancellationToken,
+        relation_ends: Option<RelationCatalogPositions>,
     ) -> Result<(), SQLError> {
         match self {
             Self::Namespaces => validate_namespaces(
@@ -416,7 +437,13 @@ impl Scheduled {
                 &ProductionControl::new(memory, cancellation, cancellation),
             ),
             Self::Names => validate_name_uniqueness(catalog.snapshot(), memory, cancellation),
-            Self::Authority => validate_authority(catalog.snapshot(), memory, cancellation),
+            Self::Authority => crate::catalog::selection_work::inline(super::authority::validate(
+                catalog.snapshot(),
+                memory,
+                cancellation,
+                relation_ends,
+                &mut (),
+            )),
             Self::Types => validate_types(catalog.snapshot(), memory, cancellation),
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),

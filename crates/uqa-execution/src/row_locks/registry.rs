@@ -12,6 +12,8 @@ use super::{
     RwLock, SQLError, Weak,
 };
 
+use uqa_storage::catalog::RelationCatalogPositions;
+
 static DATABASE_MANAGERS: OnceLock<Mutex<HashMap<ManagerIdentity, Weak<RowLockManager>>>> =
     OnceLock::new();
 
@@ -31,12 +33,18 @@ impl RowLockManager {
             cross,
             crate::catalog::identity::CatalogOidCounter::default(),
             None,
+            RelationCatalogPositions::default(),
         )
     }
 
     /// Construct an independent memory database's concurrency state around its admitted catalog counter. Sessions, transaction history, locks and change tracking all start fresh.
     pub fn with_catalog_oids(catalog_oids: crate::catalog::identity::CatalogOidCounter) -> Self {
-        Self::with_catalog_state(None, catalog_oids, None)
+        Self::with_catalog_state(
+            None,
+            catalog_oids,
+            None,
+            RelationCatalogPositions::default(),
+        )
     }
 
     /// Restore memory allocation floors into a fresh lock manager.
@@ -44,7 +52,26 @@ impl RowLockManager {
         oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
     ) -> Self {
-        Self::with_catalog_state(None, oids, namespace_end)
+        Self::with_catalog_state(
+            None,
+            oids,
+            namespace_end,
+            RelationCatalogPositions::default(),
+        )
+    }
+
+    pub fn with_relation_positions(
+        oids: crate::catalog::identity::CatalogOidCounter,
+        namespace_end: Option<uqa_storage::TupleLocation>,
+        relation_ends: RelationCatalogPositions,
+    ) -> Self {
+        Self::with_catalog_state(None, oids, namespace_end, relation_ends)
+    }
+
+    pub const fn relation_heaps(
+        &self,
+    ) -> &crate::catalog::identity::tuple_heap::RelationCatalogHeaps {
+        &self.relation_heaps
     }
 
     pub const fn namespace_heap(&self) -> &crate::catalog::identity::tuple_heap::CatalogTupleHeap {
@@ -55,12 +82,16 @@ impl RowLockManager {
         cross: Option<CrossAttachment>,
         catalog_oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
+        relation_ends: RelationCatalogPositions,
     ) -> Self {
         Self {
             baseline_owner: Weak::new(),
             next_session: AtomicU64::new(1),
             next_transaction_xid: AtomicU64::new(3),
             catalog_oids,
+            relation_heaps: crate::catalog::identity::tuple_heap::RelationCatalogHeaps::new(
+                relation_ends,
+            ),
             namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap::new(
                 uqa_sql::catalog::SystemRelation::Projected(
                     uqa_sql::catalog::VirtualRelation::PgNamespace,

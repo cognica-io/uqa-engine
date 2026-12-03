@@ -251,6 +251,11 @@ impl<K: Ord, T> DefinitionRegistry<K, T> {
         Ok(self.get_from(name, input).await?.is_some())
     }
 
+    /// Seek the next durable declaration without retaining temporary definitions or scanning its predecessors.
+    pub fn first_durable_key_from(&self, bound: std::ops::Bound<&K>) -> Option<&K> {
+        self.durable.first_from(bound).map(|(key, _)| key)
+    }
+
     pub fn contains_key<Q: Ord + ?Sized>(&self, name: &Q) -> bool
     where
         K: Borrow<Q>,

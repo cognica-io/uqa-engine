@@ -34,10 +34,12 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
     for table in [
         None,
         Some(SystemAcl {
+            location: None,
             revision: [2; 16],
             acl: vec![],
         }),
         Some(SystemAcl {
+            location: None,
             revision: [3; 16],
             acl: vec![entry()],
         }),
@@ -50,6 +52,7 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
                     (
                         "empty".into(),
                         SystemAcl {
+                            location: None,
                             revision: [4; 16],
                             acl: vec![],
                         },
@@ -57,6 +60,7 @@ fn captured_system_authority_keeps_absent_empty_and_tombstone_acl_identities() {
                     (
                         "Mixed.Column".into(),
                         SystemAcl {
+                            location: None,
                             revision: [5; 16],
                             acl: vec![entry()],
                         },
@@ -190,6 +194,7 @@ fn relation_authority_capture_rejects_denied_payload_and_original_cancellation()
             (
                 "small".into(),
                 SystemAcl {
+                    location: None,
                     revision: [2; 16],
                     acl: vec![entry()],
                 },
@@ -197,6 +202,7 @@ fn relation_authority_capture_rejects_denied_payload_and_original_cancellation()
             (
                 "z".repeat(32_768),
                 SystemAcl {
+                    location: None,
                     revision: [3; 16],
                     acl: vec![],
                 },

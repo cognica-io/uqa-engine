@@ -135,6 +135,7 @@ impl Engine {
         doc_id: DocId,
     ) -> Result<Option<uqa_execution::row_locks::TupleWaitTarget>, SQLError> {
         use uqa_execution::row_locks::{TupleLockTag, TupleWaitTarget};
+        use uqa_sql::catalog::VirtualRelation::{PgAttribute, PgClass, PgNamespace};
         if let Some(state) = self.query_table_for_read(table)? {
             let document = self.raw_command_visible_document(table, &state, doc_id)?;
             return Ok(document.and_then(|document| {
@@ -146,9 +147,9 @@ impl Engine {
         }
         let catalog = uqa_sql::catalog::VirtualRelation::from_qualified_name(table)
             .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
-        if catalog == uqa_sql::catalog::VirtualRelation::PgNamespace {
+        if matches!(catalog, PgNamespace | PgClass | PgAttribute) {
             let snapshot = self.catalog_read_view();
-            if let Some(location) = snapshot.namespace_tuple_location(doc_id) {
+            if let Some(location) = snapshot.projected_tuple_location(catalog, doc_id)? {
                 return Ok(Some(TupleWaitTarget::Stored(TupleLockTag {
                     relation: u32::try_from(catalog.oid()).expect("catalog relation OID"),
                     location,

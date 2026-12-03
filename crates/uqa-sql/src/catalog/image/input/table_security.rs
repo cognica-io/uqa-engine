@@ -53,43 +53,33 @@ impl Fields<'_> {
         Ok(values)
     }
 
-    async fn table_column_acls(
+    async fn authority_entries<T: ImageValue>(
         &mut self,
         count: usize,
         memory: &mut MemoryReservation,
-    ) -> Result<Vec<(String, Vec<BoundTableAclEntry>)>, SQLError> {
-        let mut values: BudgetedVec<(String, Vec<BoundTableAclEntry>)> =
-            BudgetedVec::new(self.binary.memory);
+    ) -> Result<Vec<(String, T)>, SQLError> {
+        let mut values: BudgetedVec<(String, T)> = BudgetedVec::new(self.binary.memory);
         values.reserve(count)?;
         for _ in 0..count {
             let name = self
                 .ordered_name(values.last().map(|(name, _)| name))
                 .await?;
-            let acl = self.acl_entries().await?;
-            values.push((payload(name, memory), payload(acl, memory)))?;
+            let value = T::read(self).await?;
+            values.push((payload(name, memory), payload(value, memory)))?;
         }
         let (values, reservation) = values.into_parts();
         memory.absorb(reservation);
         Ok(values)
     }
 
-    async fn table_column_revisions(
+    async fn table_authority_header(
         &mut self,
-        count: usize,
-        memory: &mut MemoryReservation,
-    ) -> Result<Vec<(String, [u8; 16])>, SQLError> {
-        let mut values: BudgetedVec<(String, [u8; 16])> = BudgetedVec::new(self.binary.memory);
-        values.reserve(count)?;
-        for _ in 0..count {
-            let name = self
-                .ordered_name(values.last().map(|(name, _)| name))
-                .await?;
-            let revision = self.object_id().await?;
-            values.push((payload(name, memory), revision))?;
+    ) -> Result<(Option<uqa_core::TupleLocation>, usize), SQLError> {
+        if self.header(super::super::TABLE_SECURITY).await? != 1 {
+            return Err(invalid("table authority count"));
         }
-        let (values, reservation) = values.into_parts();
-        memory.absorb(reservation);
-        Ok(values)
+        let relation = self.optional_tuple_location().await?;
+        Ok((relation, self.binary.count().await?))
     }
 }
 
@@ -111,9 +101,7 @@ pub(in super::super) async fn bound_table_security_from(
         binary,
         retained_children: &mut 0,
     };
-    if input.header(super::super::TABLE_SECURITY).await? != 1 {
-        return Err(invalid("table authority count"));
-    }
+    let (relation_location, location_count) = input.table_authority_header().await?;
     let role_owner = input.identity().await?;
     let relation = input.optional_incarnation().await?;
     let acl_count = input.binary.count().await?;
@@ -126,6 +114,9 @@ pub(in super::super) async fn bound_table_security_from(
     let columns = input
         .native_authority_map(revision_count, &mut reservation)
         .await?;
+    let locations = input
+        .native_authority_map(location_count, &mut reservation)
+        .await?;
     input.binary.end().await?;
     Ok(Budgeted::new(
         BoundTableSecurity {
@@ -133,6 +124,10 @@ pub(in super::super) async fn bound_table_security_from(
             acl,
             column_acls,
             acl_revisions: RelationAclRevisions { relation, columns },
+            tuple_locations: uqa_core::catalog_acl::RelationTupleLocations {
+                relation: relation_location,
+                columns: locations,
+            },
         },
         reservation,
     ))
@@ -156,18 +151,19 @@ pub(in super::super) async fn table_security_from(
         binary,
         retained_children: &mut 0,
     };
-    if input.header(super::super::TABLE_SECURITY).await? != 1 {
-        return Err(invalid("table authority count"));
-    }
+    let (relation_location, location_count) = input.table_authority_header().await?;
     let role_owner = input.identity().await?;
     let relation_revision = input.optional_incarnation().await?;
     let acl_count = input.binary.count().await?;
     let revision_count = input.binary.count().await?;
     let mut reservation = memory.empty_reservation();
     let acl = payload(input.acl().await?, &mut reservation);
-    let column_acls = input.table_column_acls(acl_count, &mut reservation).await?;
+    let column_acls = input.authority_entries(acl_count, &mut reservation).await?;
     let column_revisions = input
-        .table_column_revisions(revision_count, &mut reservation)
+        .authority_entries(revision_count, &mut reservation)
+        .await?;
+    let column_locations = input
+        .authority_entries(location_count, &mut reservation)
         .await?;
     input.binary.end().await?;
     Ok(Budgeted::new(
@@ -175,6 +171,8 @@ pub(in super::super) async fn table_security_from(
             privileges: CapturedTablePrivileges::from_image_fields(role_owner, acl, column_acls),
             relation_revision,
             column_revisions,
+            relation_location,
+            column_locations,
         },
         reservation,
     ))
@@ -190,6 +188,15 @@ impl ImageValue for [u8; 16] {
     async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
         Ok(Budgeted::new(
             input.object_id().await?,
+            input.binary.memory.empty_reservation(),
+        ))
+    }
+}
+
+impl ImageValue for uqa_core::TupleLocation {
+    async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
+        Ok(Budgeted::new(
+            input.tuple_location().await?,
             input.binary.memory.empty_reservation(),
         ))
     }

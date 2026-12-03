@@ -60,6 +60,13 @@ impl ForeignTables {
             .or_else(|| self.temporary.get(relation))
             .map(|value| &**value)
     }
+    pub fn first_durable_key_from(
+        &self,
+        bound: std::ops::Bound<&RelationIdentity>,
+    ) -> Option<&RelationIdentity> {
+        self.durable.first_from(bound).map(|(name, _)| name)
+    }
+
     pub fn contains_key(&self, relation: &RelationIdentity) -> bool {
         self.get(relation).is_some()
     }

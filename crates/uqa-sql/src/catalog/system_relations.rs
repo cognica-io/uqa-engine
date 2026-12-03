@@ -10,6 +10,7 @@ use super::{
     security::{table_binding::BoundTableAclEntry, BoundTableSecurity, TablePrivileges},
     VirtualRelation,
 };
+pub mod bootstrap;
 mod columns;
 
 /// The `pg_class` OID of a built-in relation or its catalog index.
@@ -23,7 +24,7 @@ pub fn system_relation_oid(schema: &str, name: &str) -> Option<u32> {
 }
 
 macro_rules! system_relations {
-    ($($variant:ident => ($schema:literal, $name:literal, $oid:literal, $kind:literal)),* $(,)?) => {
+    ($($variant:ident => ($schema:literal, $name:literal, $oid:literal, $kind:literal, $row:literal, $attributes:literal)),* $(,)?) => {
         /// Catalog identity is independent of whether a virtual row projector is available.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum SystemRelation {
@@ -35,6 +36,10 @@ macro_rules! system_relations {
             pub fn all() -> impl Iterator<Item = Self> {
                 VirtualRelation::ALL.iter().copied().map(Self::Projected)
                     .chain([$(Self::$variant),*])
+            }
+
+            pub(crate) const fn bootstrap_heap_offsets(self) -> (u16, u16) {
+                match self { Self::Projected(relation) => relation.bootstrap_heap_offsets(), $(Self::$variant => ($row, $attributes)),* }
             }
 
             pub const fn namespace(self) -> &'static str {
@@ -78,11 +83,11 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgEventTrigger => ("pg_catalog", "pg_event_trigger", 3466, "table"),
-    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, "table"),
-    PgPublication => ("pg_catalog", "pg_publication", 6104, "table"),
-    PgSubscription => ("pg_catalog", "pg_subscription", 6100, "table"),
-    InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view"),
+    PgEventTrigger => ("pg_catalog", "pg_event_trigger", 3466, "table", 86, 1881),
+    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, "table", 87, 1897),
+    PgPublication => ("pg_catalog", "pg_publication", 6104, "table", 88, 1913),
+    PgSubscription => ("pg_catalog", "pg_subscription", 6100, "table", 89, 1937),
+    InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view", 90, 1969),
 }
 
 impl SystemRelation {

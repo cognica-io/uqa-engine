@@ -99,6 +99,7 @@ impl TableOwnerState for OwnedTable<'_> {
 impl Engine {
     pub(crate) fn table_ownership_context(&self) -> TableOwnershipContext<'_> {
         TableOwnershipContext {
+            tuples: self,
             writer: self,
             tables: self,
             roles: self.role_transfer_context(),

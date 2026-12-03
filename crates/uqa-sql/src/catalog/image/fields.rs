@@ -81,6 +81,12 @@ impl<'a> Fields<'a> {
         self.count(value.len());
         self.push(Field::Bytes(value));
     }
+    pub fn optional_tuple_location(&mut self, value: Option<uqa_core::TupleLocation>) {
+        self.flag(value.is_some());
+        if let Some(location) = value {
+            self.scalar(location.to_le_bytes());
+        }
+    }
     pub fn optional_text(&mut self, value: Option<&'a str>) {
         self.flag(value.is_some());
         if let Some(value) = value {

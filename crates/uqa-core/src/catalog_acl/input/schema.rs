@@ -231,19 +231,7 @@ impl<'a> Input<'a, '_, '_> {
                     2 => revision = input.identity(value)?,
                     3 => {
                         if value != JsonToken::Null {
-                            if value != JsonToken::StartArray {
-                                return Err(invalid("invalid schema tuple location"));
-                            }
-                            let block = input.next()?;
-                            let block = input.number(block)?;
-                            let offset = input.next()?;
-                            let offset = input.number(offset)?;
-                            let address =
-                                crate::TupleLocation::try_from((block, offset)).map_err(invalid)?;
-                            if input.next()? != JsonToken::EndArray {
-                                return Err(invalid("invalid schema tuple location"));
-                            }
-                            location = Some(address);
+                            location = Some(input.tuple_location(value)?);
                         }
                     }
                     _ => unreachable!(),

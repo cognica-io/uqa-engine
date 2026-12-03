@@ -35,6 +35,7 @@ fn routine(index: u32) -> BuiltinRoutineSecurity {
 
 fn system(index: u32) -> SystemRelationSecurity {
     let acl = SystemAcl {
+        location: None,
         revision: u128::from(index + 1).to_be_bytes(),
         acl: vec![BoundTableAclEntry {
             role: Some(RoleIdentity {
@@ -60,6 +61,7 @@ fn system(index: u32) -> SystemRelationSecurity {
             (
                 "empty".into(),
                 SystemAcl {
+                    location: None,
                     revision: [9; 16],
                     acl: Vec::new(),
                 },
@@ -163,6 +165,7 @@ fn selected_authority_publication_shares_unrelated_large_acl_payloads() {
         large.columns.insert(
             "large".repeat(32768),
             SystemAcl {
+                location: None,
                 revision: [8; 16],
                 acl: vec![large.columns["Exact.Column"].acl[0].clone(); 4096],
             },

@@ -12,7 +12,10 @@ mod grantee;
 pub use grantee::AclGrantee;
 pub mod input;
 mod relation_security;
-pub use relation_security::{BoundRelationSecurity, LegacyRelationSecurity, RelationAclRevisions};
+pub use relation_security::{
+    BoundRelationSecurity, LegacyRelationSecurity, RelationAclRevisions, RelationTupleKind,
+    RelationTupleLocations, RelationTupleValues,
+};
 
 /// Grantable privileges carried by one table-shaped relation ACL path.
 #[expect(

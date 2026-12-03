@@ -151,8 +151,13 @@ impl SchemaRegistration for Engine {
             .register_schema(name, if_not_exists, role_owner, tuple)
     }
 }
-impl SchemaSecurityCatalog for Engine {
-    fn allocate_namespace_location(&self) -> StorageBackendResult<uqa_core::TupleLocation> {
+impl Engine {
+    pub(crate) fn catalog_tuple_storage(
+        &self,
+    ) -> (
+        Option<&dyn uqa_storage::mvcc::IdentifierAllocator>,
+        Option<&dyn uqa_storage::CatalogFacade>,
+    ) {
         let durable = self
             .storage
             .backend
@@ -163,6 +168,13 @@ impl SchemaSecurityCatalog for Engine {
         } else {
             None
         };
+        (durable, serialized)
+    }
+}
+
+impl SchemaSecurityCatalog for Engine {
+    fn allocate_namespace_location(&self) -> StorageBackendResult<uqa_core::TupleLocation> {
+        let (durable, serialized) = self.catalog_tuple_storage();
         self.row_locks
             .namespace_heap()
             .allocate(durable, serialized)

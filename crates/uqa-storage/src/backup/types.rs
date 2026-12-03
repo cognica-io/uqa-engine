@@ -131,6 +131,12 @@ pub struct ImageFormat {
 }
 
 impl ImageFormat {
+    /// Memory snapshots that retain the physical positions of relation and attribute declarations.
+    pub const MEMORY: Self = Self {
+        provider: ImageProvider::Memory,
+        version: 2,
+    };
+
     /// The provider owns image-version compatibility. The envelope never interprets its units.
     pub fn new(provider: ImageProvider, version: u32) -> BackupResult<Self> {
         if version == 0 {

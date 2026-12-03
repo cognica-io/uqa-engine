@@ -60,6 +60,37 @@ impl<'a> DocumentIdAllocator<'a> {
         cursor.allocate(owner.generation, self.durable, &tuple_namespace(owner))
     }
 
+    /// Greatest address covered by this allocator. A durable reservation covers an entire block, while serialized and memory writers record the last individual slot.
+    pub fn tuple_location_end(
+        &self,
+        cursor: super::TupleLocationCursor,
+        serialized_catalog: Option<&dyn CatalogFacade>,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<super::TupleLocation>> {
+        control.check()?;
+        if let Some(catalog) = serialized_catalog {
+            return self.namespace.serialized_tuple_end(catalog, control);
+        }
+        let Some(durable) = self.durable else {
+            return Ok((cursor.generation() == self.namespace.generation)
+                .then_some(cursor.last())
+                .flatten());
+        };
+        durable
+            .identifier_watermark(&tuple_namespace(self.namespace))?
+            .map(|block| {
+                u32::try_from(block)
+                    .ok()
+                    .and_then(|block| {
+                        super::TupleLocation::new(block, super::TupleLocation::MAX_OFFSET)
+                    })
+                    .ok_or_else(|| {
+                        StorageBackendError::Other("invalid reserved tuple block".into())
+                    })
+            })
+            .transpose()
+    }
+
     pub fn is_durable(&self) -> bool {
         self.durable.is_some()
     }

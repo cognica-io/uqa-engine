@@ -55,7 +55,7 @@ pub use graph_access::{
 };
 pub use identity::new_nonzero_catalog_identity;
 pub use record_revisions::{CatalogRecordRef, CatalogRecordRevision};
-pub use relation::RelationIdentity;
+pub use relation::{RelationCatalogPositions, RelationIdentity};
 pub use relation_security::{BoundRelationSecurity, LegacyRelationSecurity, RelationSecurityRow};
 pub use sequence_security::{BoundSequenceSecurity, LegacySequenceSecurity, SequenceSecurityRow};
 pub use sequence_values::{
@@ -426,7 +426,9 @@ pub trait CatalogFacade: Send + Sync {
         entry: &relation_acl::RelationAclTuple,
     ) -> StorageBackendResult<()> {
         if !self.transaction_model().is_versioned() {
-            return relation_acl::save_serialized(self, relation, column, entry);
+            return relation_acl::save_serialized(self, relation, |security| {
+                entry.apply(column, security)
+            });
         }
         self.set_metadata(&relation_acl::key(relation, column), &entry.encode(column)?)
     }

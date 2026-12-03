@@ -99,6 +99,32 @@ impl DocumentIdNamespace {
         )
     }
 
+    pub(super) fn serialized_tuple_end(
+        self,
+        catalog: &dyn CatalogFacade,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<Option<TupleLocation>> {
+        // The key contains two hex-encoded 16-byte identifiers. The value is a decimal block and offset.
+        let limits = crate::catalog::input::CatalogInputLimits {
+            maximum_key_bytes: 128,
+            maximum_value_bytes: 32,
+        };
+        catalog
+            .get_metadata_with_control(&self.serialized_tuple_key(), limits, control)?
+            .map(|text| Self::parse_tuple_end(&text))
+            .transpose()
+    }
+
+    fn parse_tuple_end(text: &str) -> StorageBackendResult<TupleLocation> {
+        text.split_once(',')
+            .and_then(|(block, offset)| {
+                TupleLocation::new(block.parse().ok()?, offset.parse().ok()?)
+            })
+            .ok_or_else(|| {
+                StorageBackendError::Other("invalid serialized tuple location watermark".into())
+            })
+    }
+
     pub(super) fn allocate_serialized_tuple(
         self,
         cursor: &mut TupleLocationCursor,
@@ -107,14 +133,7 @@ impl DocumentIdNamespace {
         let key = self.serialized_tuple_key();
         let persisted = catalog
             .get_metadata(&key)?
-            .map(|text| {
-                let location = text.split_once(',').and_then(|(block, offset)| {
-                    TupleLocation::new(block.parse().ok()?, offset.parse().ok()?)
-                });
-                location.ok_or_else(|| {
-                    StorageBackendError::Other("invalid serialized tuple location watermark".into())
-                })
-            })
+            .map(|text| Self::parse_tuple_end(&text))
             .transpose()?;
         let local = (cursor.generation == self.generation)
             .then_some(cursor.last)

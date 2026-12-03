@@ -64,6 +64,34 @@ struct SchemaTableBinding<'a> {
     name: String,
     state: Arc<TableState>,
 }
+
+impl SchemaTableBinding<'_> {
+    fn persist_definition(
+        &self,
+        columns: &[ColumnDef],
+        constraints: &TableConstraintSet,
+        kind: uqa_execution::catalog::definition_revision::TablePublicationKind,
+    ) -> StorageBackendResult<()> {
+        let mut security = self.state.security();
+        let placed = uqa_execution::catalog::identity::tuple_heap::place_declared_attributes(
+            &mut security.tuple_locations,
+            columns.iter().map(|column| column.name.as_str()),
+            self.engine,
+        )?;
+        self.engine.try_save_table_schema_candidate(
+            &self.name,
+            &self.state,
+            columns,
+            constraints,
+            &security,
+            kind,
+        )?;
+        if placed {
+            self.state.security.write().tuple_locations = security.tuple_locations;
+        }
+        Ok(())
+    }
+}
 impl TableSchemaCatalog for Engine {
     fn resolve_table_name(&self, name: &str) -> StorageBackendResult<Option<String>> {
         self.try_resolve_table_name(name)
@@ -210,11 +238,10 @@ impl TableSchemaState for SchemaTableBinding<'_> {
         columns: &[ColumnDef],
         constraints: &TableConstraintSet,
     ) -> StorageBackendResult<()> {
-        self.engine.try_save_table_schema_with_components(
-            &self.name,
-            &self.state,
+        self.persist_definition(
             columns,
             constraints,
+            uqa_execution::catalog::definition_revision::TablePublicationKind::Definition,
         )
     }
     fn persist_expression_names(
@@ -236,12 +263,9 @@ impl TableSchemaState for SchemaTableBinding<'_> {
         columns: &[ColumnDef],
         constraints: &TableConstraintSet,
     ) -> StorageBackendResult<()> {
-        self.engine.try_save_table_schema_candidate(
-            &self.name,
-            &self.state,
+        self.persist_definition(
             columns,
             constraints,
-            &self.state.security(),
             uqa_execution::catalog::definition_revision::TablePublicationKind::Declaration,
         )
     }

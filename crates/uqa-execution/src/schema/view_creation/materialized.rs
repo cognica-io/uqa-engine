@@ -200,10 +200,13 @@ pub fn register_materialized_view_plan(
         context.namespace.ensure_create(&name)?;
         let catalog_oids = super::registration::allocate_view_oids(context, &relation)?;
         let view = StoredView {
-            security: context
-                .namespace
-                .defaults
-                .table_security(owner.identity(), &relation.schema),
+            security: super::registration::declare_view_security(
+                context,
+                owner.identity(),
+                &relation,
+                &output_columns,
+                None,
+            )?,
             definition: uqa_sql::catalog::stored_view::StoredViewDefinition {
                 object_id: context.catalog.allocate_identity().map_err(|error| {
                     SQLError::Internal(format!(

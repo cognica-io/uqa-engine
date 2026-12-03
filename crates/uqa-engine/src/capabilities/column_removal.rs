@@ -98,10 +98,23 @@ impl ColumnDropTable for ColumnDropBinding<'_> {
     fn clear_value_indexes(&self) -> StorageBackendResult<()> {
         self.state.value_indexes.write().clear()
     }
-    fn write_dropped_attributes(
+    fn publish_dropped_attribute(
         &self,
-    ) -> SchemaWrite<'_, uqa_sql::catalog::relation_attributes::DroppedAttribute> {
-        Box::new(self.state.dropped_attributes.write())
+        column: &str,
+        dropped: uqa_sql::catalog::relation_attributes::DroppedAttribute,
+    ) -> StorageBackendResult<()> {
+        use uqa_execution::catalog::identity::tuple_heap::{
+            RelationTupleAllocator, RelationTupleKind,
+        };
+        let location = self
+            .engine
+            .allocate_relation_tuple(RelationTupleKind::Attribute)?;
+        self.state
+            .security
+            .write()
+            .drop_attribute(column, &dropped, location);
+        self.state.dropped_attributes.write().push(dropped);
+        Ok(())
     }
     fn hierarchy(&self) -> uqa_sql::ast::TableHierarchy {
         self.state.hierarchy.read().clone()
@@ -129,9 +142,6 @@ impl ColumnDropTable for ColumnDropBinding<'_> {
     }
     fn write_foreign_keys(&self) -> SchemaWrite<'_, ForeignKey> {
         Box::new(self.state.foreign_keys.write())
-    }
-    fn remove_column_acl(&self, column: &str) {
-        self.state.security.write().remove_column_acl(column);
     }
     fn remove_text_field(&self, column: &str) {
         self.state
