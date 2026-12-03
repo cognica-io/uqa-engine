@@ -329,11 +329,15 @@ impl<'a> Project<'a> {
     }
 
     /// Retain a scalar evaluation boundary without splitting batches for a slot-only projection.
-    pub(crate) fn with_row_at_a_time_input(mut self) -> Self {
+    pub(crate) fn with_row_at_a_time_input(
+        mut self,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Self, uqa_sql::SQLError> {
         if !self.computed.is_empty() {
-            self.child = Box::new(crate::query::row_at_a_time::RowAtATime::new(self.child));
+            self.child =
+                crate::query::row_at_a_time::RowAtATime::with_control(self.child, control)?;
         }
-        self
+        Ok(self)
     }
 
     /// Bound evaluated output while retaining the original input-batch evaluation boundary.

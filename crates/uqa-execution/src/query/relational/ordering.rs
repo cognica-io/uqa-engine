@@ -84,7 +84,7 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
             })?;
         } else {
             if batch_size == 1 {
-                operator.wrap(|input| Box::new(RowAtATime::new(input)));
+                operator.attach(|input| RowAtATime::with_control(input, &control))?;
             }
             let work_mem = runtime.work_mem_bytes()?;
             operator.attach(|input| {
@@ -146,7 +146,7 @@ fn attach_deferred_order_projection<'a, S: Clone + 'static>(
                 false,
             )
         })?;
-        operator.wrap(|input| Box::new(RowAtATime::new(input)));
+        operator.attach(|input| RowAtATime::with_control(input, &control))?;
         let work_mem = runtime.work_mem_bytes()?;
         operator.attach(|input| {
             let projections = prepared

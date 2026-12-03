@@ -212,7 +212,7 @@ pub(super) fn try_build_streaming_subquery_with_sources<'a, S: Clone + Send + Sy
     };
     // A volatile projection or filter observes only rows demanded by its parent, even when the underlying scan returns a larger batch.
     let operator: Box<dyn crate::PhysicalOperator + 'a> = if scalar_demand {
-        Box::new(RowAtATime::new(operator))
+        RowAtATime::with_control(operator, &resources.control())?
     } else {
         operator
     };

@@ -10,8 +10,8 @@ use super::aggregation::native_aggregate_keys;
 use super::filter::attach_relational_filter;
 use super::limit::attach_order_limit;
 use super::ordering::{
-    append_row_at_time_projection, attach_final_projection_order, order_projection,
-    output_selection_positions, validate_distinct_ordering_with_control, FinalProjectionExecution,
+    attach_final_projection_order, validate_distinct_ordering_with_control,
+    FinalProjectionExecution,
 };
 use super::{build_set_projection, RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
@@ -19,7 +19,7 @@ use crate::query::projection::{physical_work_mem_bytes, projection_set_batch_siz
 use crate::query::row_at_a_time::RowAtATime;
 use crate::query::runtime::QueryRuntimeView;
 use crate::query::CteScope;
-use crate::{ColumnSelection, HashAggregate, PhysicalOperator, Project};
+use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
 use uqa_sql::semantics::sets::rewrite::{
@@ -83,7 +83,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         }
         validate_distinct_ordering_with_control(statement, &control)?;
         if ctes.streams_command_progress() {
-            operator.wrap(|operator| Box::new(RowAtATime::new(operator)));
+            operator.attach(|input| RowAtATime::with_control(input, &control))?;
         }
         if ctes.scans_backwards() && has_source {
             operator.wrap(|operator| crate::prepare_backward_scan(operator));
@@ -181,7 +181,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
 
         match statement.compute {
             ComputePlan::Project => {
-                if statement.order_by.is_empty() {
+                if statement.order_by.is_empty() && statement.locking.is_empty() {
                     let labels = uqa_sql::semantics::projection_labels_with_control(
                         &statement.projections,
                         &[],
@@ -231,58 +231,12 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                                 )
                             }))
                     };
-                    if !statement.locking.is_empty() {
-                        let (physical, output) =
-                            order_projection(&statement.projections, operator.row_schema())?;
-                        let recheck_projections = physical.clone();
-                        operator.wrap(|input| {
-                            append_row_at_time_projection(input, physical, Arc::clone(&evaluator))
-                        });
-                        operator.attach(|operator| {
-                            attach_order_limit(
-                        operator,
-                        statement,
-                        &[],
-                        context,
-                        params,
-                        ctes,
-                        runtime,
-                        Arc::clone(&evaluator),
-                        Some(
-                            crate::query::recheck_source::LockRowsRecheckInput::with_projections(
-                                statement,
-                                ctes,
-                                false,
-                                recheck_projections,
-                                &control,
-                            ),
-                        ),
-                    )
-                        })?;
-                        let output = output_selection_positions(operator.row_schema(), output)?;
-                        operator.wrap(|operator| {
-                            Box::new(ColumnSelection::with_physical_positions(operator, output))
-                        });
-                    } else if uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control(
+                    if uqa_sql::semantics::sets::validation::expressions_may_return_set_with_control(
                         context.catalog, type_resolver.as_ref(),
                         statement.projections.iter().map(|projection| &projection.expr).chain(distinct_inputs.iter().map(|(_, _, expression)| *expression)),
                         operator.row_schema(), params, &control,
                     )? {
                         let work_mem = physical_work_mem_bytes(runtime)?;
-                        // PostgreSQL evaluates set-returning target expressions above LockRows, so a rechecked tuple re-expands its rows from the substituted base tuple. Locks therefore attach below the set projection, and LIMIT is applied to the expanded output above.
-                        operator.attach(|operator| {
-                            super::attach_lock_rows(
-                                context,
-                                operator,
-                                statement,
-                                params,
-                                ctes,
-                                None,
-                                Some(crate::query::recheck_source::LockRowsRecheckInput::new(
-                                    statement, ctes, false, &control,
-                                )),
-                            )
-                        })?;
                         operator.attach(|operator| {
                             crate::query::set_projection::build_owned_set_projection(
                                 operator, context.catalog, Arc::clone(&type_resolver), params, Arc::clone(&evaluator),
@@ -294,15 +248,10 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                                 },
                             )
                         })?;
-                        let unlocked_statement = (!statement.locking.is_empty()).then(|| {
-                            let mut unlocked = statement.clone();
-                            unlocked.locking.clear();
-                            unlocked
-                        });
                         operator.attach(|operator| {
                             attach_order_limit(
                                 operator,
-                                unlocked_statement.as_ref().unwrap_or(statement),
+                                statement,
                                 &[],
                                 context,
                                 params,
@@ -315,7 +264,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     } else {
                         // PostgreSQL evaluates the target list before OFFSET discards rows, while LIMIT must still stop before the next unused target row is evaluated. A one-row pull boundary preserves both requirements.
                         if statement.limit.is_some() || statement.offset.is_some() {
-                            operator.wrap(|operator| Box::new(RowAtATime::new(operator)));
+                            operator.attach(|input| RowAtATime::with_control(input, &control))?;
                         }
                         let work_mem = runtime.work_mem_bytes()?;
                         operator.attach(|operator| {
@@ -333,9 +282,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                                 ctes,
                                 runtime,
                                 Arc::clone(&evaluator),
-                                Some(crate::query::recheck_source::LockRowsRecheckInput::new(
-                                    statement, ctes, false, &control,
-                                )),
+                                None,
                             )
                         })?;
                     }

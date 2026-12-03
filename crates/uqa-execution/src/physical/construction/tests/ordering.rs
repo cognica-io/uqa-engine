@@ -449,3 +449,69 @@ fn projection_box_admission_preserves_the_input_close_error_and_exact_limit() {
     drop(occupied);
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn row_at_a_time_borrows_the_input_ordering_without_allocating() {
+    use crate::query::row_at_a_time::RowAtATime;
+
+    let (child, counts) = input(1, "ordered input close failed");
+    let sorted = Slice::Sort
+        .build(child, &ProductionControl::uncontrolled())
+        .unwrap();
+    let ordering = sorted.output_ordering();
+    assert_eq!(ordering.len(), 1);
+    let position = ordering[0].position;
+    let address = ordering.as_ptr();
+    let mut wrapper = None;
+    let allocations = allocation_counter::measure(|| wrapper = Some(RowAtATime::new(sorted)));
+    let mut wrapper = wrapper.unwrap();
+    let borrowed = std::ptr::eq(wrapper.output_ordering().as_ptr(), address);
+    assert_eq!(wrapper.output_ordering()[0].position, position);
+    assert!(wrapper.close().is_err());
+    drop(wrapper);
+    closed(&counts);
+    assert_eq!(allocations.bytes_total, 0);
+    assert!(borrowed);
+}
+
+#[test]
+fn row_at_a_time_admits_its_box_and_closes_a_rejected_input() {
+    use crate::query::row_at_a_time::RowAtATime;
+
+    let bytes = size_of::<RowAtATime<'_>>();
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    for token in [None, Some(&original), Some(&invoking)] {
+        let memory = MemoryBudget::new(if token.is_some() { bytes } else { bytes - 1 });
+        if let Some(token) = token {
+            token.cancel();
+        }
+        let (child, counts) = input(1, "row demand close failed");
+        let control = ProductionControl::new(&memory, &original, &invoking);
+        let error = RowAtATime::with_control(child, &control).err().unwrap();
+        let state = if token.is_some() { "57014" } else { "53200" };
+        assert_eq!(error.sqlstate(), Some(state));
+        assert_eq!(
+            error
+                .detail()
+                .unwrap()
+                .matches("row demand close failed")
+                .count(),
+            1
+        );
+        closed(&counts);
+        assert_eq!(memory.used(), 0);
+        if let Some(token) = token {
+            token.reset();
+        }
+    }
+    let memory = MemoryBudget::new(bytes);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let (child, counts) = input(1, "row demand close failed");
+    let mut operator = RowAtATime::with_control(child, &control).unwrap();
+    assert_eq!(memory.used(), size_of_val(operator.as_ref()));
+    assert!(operator.close().is_err());
+    drop(operator);
+    closed(&counts);
+    assert_eq!(memory.used(), 0);
+}

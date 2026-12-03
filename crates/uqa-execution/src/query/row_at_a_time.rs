@@ -4,24 +4,38 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
+use uqa_core::memory::{MemoryReservation, ProductionControl};
+
 /// Preserve row-at-a-time demand across the scalar projection immediately below `LockRows`. `PostgreSQL` evaluates that projection for the candidate it is about to lock, but it does not evaluate a whole vectorized batch after an enclosing LIMIT has already obtained enough locked rows.
 pub struct RowAtATime<'a> {
     input: Box<dyn crate::PhysicalOperator + 'a>,
     schema: crate::RowSchema,
-    ordering: Vec<crate::PhysicalOrder>,
     pending: std::vec::IntoIter<crate::PhysicalRow>,
+    _memory: Option<MemoryReservation>,
 }
 
 impl<'a> RowAtATime<'a> {
     pub fn new(input: Box<dyn crate::PhysicalOperator + 'a>) -> Self {
         let schema = input.row_schema().clone();
-        let ordering = input.output_ordering().to_vec();
         Self {
             input,
             schema,
-            ordering,
             pending: Vec::new().into_iter(),
+            _memory: None,
         }
+    }
+
+    pub(crate) fn with_control(
+        input: Box<dyn crate::PhysicalOperator + 'a>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<dyn crate::PhysicalOperator + 'a>, uqa_sql::SQLError> {
+        let (input, memory) = crate::physical::construction::OperatorBuild::run(input, |_| {
+            Ok(control.reserve(size_of::<Self>())?)
+        })?;
+        Ok(Box::new(Self {
+            _memory: memory,
+            ..Self::new(input)
+        }))
     }
 }
 
@@ -35,7 +49,7 @@ impl crate::PhysicalOperator for RowAtATime<'_> {
     }
 
     fn output_ordering(&self) -> &[crate::PhysicalOrder] {
-        &self.ordering
+        self.input.output_ordering()
     }
 
     fn backward_scan_support(&self) -> crate::BackwardScanSupport {
