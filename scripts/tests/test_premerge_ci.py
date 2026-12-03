@@ -169,6 +169,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("cargo test", shard)
         self.assertIn("--workspace --locked --doc --exclude uqa-node --exclude uqa-ffi", workspace)
         archive = workspace.split("      - name: Build workspace tests once\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '1' || env.CARGO_BUILD_JOBS }}", archive)
         self.assertIn("args=(--workspace --locked)", archive)
         self.assertIn('if [[ "$RUNNER_OS" == Linux ]]; then args+=(--exclude uqa-fdw); fi', archive)
         self.assertIn('cargo nextest archive "${args[@]}"', archive)
@@ -202,6 +203,8 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("actions/download-artifact", build)
         performance = (ROOT / ".github/workflows/performance-platform.yml").read_text(encoding="utf-8")
         linux, downstream = performance.split("  deterministic-work:\n", 1)
+        archive = linux.split("      - name: Build the selected existing test targets\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn('CARGO_BUILD_JOBS: "1"', archive)
         self.assertIn("runs-on: ubuntu-24.04", downstream)
         self.assertIn("--build-archive", linux)
         self.assertIn('scripts/run-performance-checks.py --archive-file "$RUNNER_TEMP/uqa-performance-tests.tar.zst"', downstream)
