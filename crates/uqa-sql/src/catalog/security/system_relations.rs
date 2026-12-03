@@ -27,9 +27,9 @@ pub use validation::validate_security;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SystemAcl<A = Vec<super::table_binding::BoundTableAclEntry>> {
     pub revision: [u8; 16],
+    pub acl: A,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<uqa_core::TupleLocation>,
-    pub acl: A,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SystemRelationSecurity {

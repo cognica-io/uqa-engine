@@ -109,6 +109,15 @@ fn stored_system_authority_preserves_projected_defaults_duplicates_and_positiona
     let mut changed = original.clone();
     changed["entry"] = serde_json::json!([original["entry"]["revision"], original["entry"]["acl"]]);
     equivalent(&changed.to_string());
+    for location in [
+        serde_json::json!([17, 9]),
+        serde_json::Value::Null,
+        serde_json::json!([17, 0]),
+    ] {
+        let mut located = changed.clone();
+        located["entry"].as_array_mut().unwrap().push(location);
+        equivalent(&located.to_string());
+    }
     changed["entry"].as_array_mut().unwrap().pop();
     equivalent(&changed.to_string());
     equivalent(&serde_json::json!([1, original["entry"]]).to_string());
