@@ -77,6 +77,10 @@
       "sql": "RESET search_path"
     },
     {
+      "id": "begin_reader",
+      "sql": "BEGIN"
+    },
+    {
       "id": "create_reader",
       "sql": "CREATE ROLE ts_parser_reader"
     },
@@ -93,8 +97,20 @@
       "sql": "SET ROLE ts_parser_reader"
     },
     {
+      "id": "save_by_name_denied",
+      "sql": "SAVEPOINT access_check"
+    },
+    {
       "id": "by_name_denied",
       "sql": "SELECT * FROM pg_catalog.ts_token_type('default')"
+    },
+    {
+      "id": "recover_by_name_denied",
+      "sql": "ROLLBACK TO access_check"
+    },
+    {
+      "id": "release_by_name_denied",
+      "sql": "RELEASE access_check"
     },
     {
       "id": "by_oid_granted",
@@ -117,12 +133,28 @@
       "sql": "SELECT count(*) FROM ts_token_type('pg_catalog.default')"
     },
     {
+      "id": "save_schema_usage",
+      "sql": "SAVEPOINT access_check"
+    },
+    {
       "id": "schema_usage",
       "sql": "SELECT * FROM ts_token_type('ts_parser_private.default')"
     },
     {
+      "id": "recover_schema_usage",
+      "sql": "ROLLBACK TO access_check"
+    },
+    {
+      "id": "release_schema_usage",
+      "sql": "RELEASE access_check"
+    },
+    {
       "id": "reset_role",
       "sql": "RESET ROLE"
+    },
+    {
+      "id": "rollback_reader",
+      "sql": "ROLLBACK"
     }
   ]
 }

@@ -32,18 +32,35 @@ CREATE TEXT SEARCH CONFIGURATION ts_behavior.stem_first (COPY = pg_catalog.simpl
 ALTER TEXT SEARCH CONFIGURATION ts_behavior.stem_first ALTER MAPPING FOR asciiword WITH pg_catalog.english_stem, pg_catalog.simple;
 ALTER TEXT SEARCH CONFIGURATION ts_behavior.stem_first DROP MAPPING FOR email;
 
-CREATE TEMP TABLE normalization AS
-SELECT c.config, d.doc, f.replayed, to_tsvector(f.id, d.doc) AS vector,
-       (SELECT jsonb_agg(jsonb_build_array(t.alias, t.token, t.dictionaries::oid[], t.dictionary::oid, t.lexemes) ORDER BY t.ordinality)
-        FROM ts_debug(f.id, d.doc) WITH ORDINALITY AS t) AS tokens
+CREATE TEMP TABLE configurations AS
+SELECT c.config, f.replayed, f.id
 FROM (VALUES ('pg_catalog', 'simple'), ('pg_catalog', 'english'),
              ('ts_behavior', 'simple_first'), ('ts_behavior', 'stem_first')) AS c(original_schema, config)
+CROSS JOIN LATERAL (VALUES (false, format('%I.%I', c.original_schema, c.config)::regconfig),
+                           (true, format('ts_replay.%I', c.config)::regconfig)) AS f(replayed, id);
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT c.config, m.maptokentype, m.mapseqno, m.mapdict
+        FROM configurations c JOIN pg_catalog.pg_ts_config_map m ON m.mapcfg = c.id
+        GROUP BY c.config, m.maptokentype, m.mapseqno, m.mapdict
+        HAVING count(*) <> 2
+    ) THEN
+        RAISE EXCEPTION 'Replayed dictionary mappings differ from the reference';
+    END IF;
+END
+$$;
+
+CREATE TEMP TABLE normalization AS
+SELECT c.config, d.doc, c.replayed, to_tsvector(c.id, d.doc) AS vector,
+       (SELECT jsonb_agg(jsonb_build_array(t.alias, t.token, t.dictionaries::oid[], t.dictionary::oid, t.lexemes) ORDER BY t.ordinality)
+        FROM ts_debug(c.id, d.doc) WITH ORDINALITY AS t) AS tokens
+FROM configurations c
 CROSS JOIN (VALUES ('The rats were running and co-operating.'),
                    ('Plans@example.org links to https://example.org/a-b.'),
                    ('café Über Москва Ελληνικά naïve beta7.'),
-                   ('<b>Faster</b> 7.1.2 -0.25e4 &amp;')) AS d(doc)
-CROSS JOIN LATERAL (VALUES (false, format('%I.%I', c.original_schema, c.config)::regconfig),
-                           (true, format('ts_replay.%I', c.config)::regconfig)) AS f(replayed, id);
+                   ('<b>Faster</b> 7.1.2 -0.25e4 &amp;')) AS d(doc);
 
 DO $$
 DECLARE

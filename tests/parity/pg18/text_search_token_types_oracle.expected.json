@@ -545,6 +545,22 @@
       "id": "reset_path"
     },
     {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin_reader"
+    },
+    {
       "sql": "CREATE ROLE ts_parser_reader",
       "command_tags": [
         "CREATE ROLE"
@@ -609,6 +625,22 @@
       "id": "as_reader"
     },
     {
+      "sql": "SAVEPOINT access_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_by_name_denied"
+    },
+    {
       "sql": "SELECT * FROM pg_catalog.ts_token_type('default')",
       "command_tags": [],
       "error": {
@@ -620,6 +652,38 @@
       "results": [],
       "notices": [],
       "id": "by_name_denied"
+    },
+    {
+      "sql": "ROLLBACK TO access_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_by_name_denied"
+    },
+    {
+      "sql": "RELEASE access_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_by_name_denied"
     },
     {
       "sql": "SELECT count(*) FROM pg_catalog.ts_token_type(3722::oid)",
@@ -718,6 +782,22 @@
       "id": "restored_access"
     },
     {
+      "sql": "SAVEPOINT access_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_schema_usage"
+    },
+    {
       "sql": "SELECT * FROM ts_token_type('ts_parser_private.default')",
       "command_tags": [],
       "error": {
@@ -729,6 +809,38 @@
       "results": [],
       "notices": [],
       "id": "schema_usage"
+    },
+    {
+      "sql": "ROLLBACK TO access_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recover_schema_usage"
+    },
+    {
+      "sql": "RELEASE access_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_schema_usage"
     },
     {
       "sql": "RESET ROLE",
@@ -745,6 +857,22 @@
       ],
       "notices": [],
       "id": "reset_role"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback_reader"
     }
   ]
 }
