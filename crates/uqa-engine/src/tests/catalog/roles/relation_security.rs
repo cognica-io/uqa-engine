@@ -6,12 +6,12 @@
 
 //! Relation owner and ACL identities survive private catalog refresh and restoration.
 
-use super::{identity::reopen, snapshots::refresh_catalog};
+use super::{identity::reopen, snapshots::refresh_catalog, RELATION_POSITION_FORMAT};
 use crate::{
     tests::relation_lock_support::{error, sessions, sql},
     Engine,
 };
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 use uqa_core::{catalog_acl::LegacyRelationSecurity, RelationIdentity, Value};
 use uqa_sql::catalog::security::BoundTableSecurity;
 use uqa_storage::{CatalogFacade, RelationSecurityRow};
@@ -267,6 +267,9 @@ fn relation_acl_conversion_rolls_back_when_later_catalog_restoration_fails() {
         for (name, row) in RELATIONS.into_iter().zip(&legacy) {
             replace(raw.catalog.as_ref(), name, row.clone());
         }
+        raw.catalog
+            .delete_metadata(RELATION_POSITION_FORMAT)
+            .unwrap();
         let Err(error) = first.new_session() else {
             panic!("secondary session converted legacy relation names")
         };
@@ -285,15 +288,46 @@ fn relation_acl_conversion_rolls_back_when_later_catalog_restoration_fails() {
             RELATIONS.map(|name| stored(raw.catalog.as_ref(), name)),
             legacy
         );
-        raw.catalog.delete_metadata("sql_triggers_json").unwrap();
-        let restored = Engine::from_persistent_provider(factory).unwrap();
         assert_eq!(
-            RELATIONS.map(|name| stored(raw.catalog.as_ref(), name)),
-            expected
+            raw.catalog.get_metadata(RELATION_POSITION_FORMAT).unwrap(),
+            None
+        );
+        raw.catalog.delete_metadata("sql_triggers_json").unwrap();
+        let restored = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
+        let placed = RELATIONS.map(|name| stored(raw.catalog.as_ref(), name));
+        let mut relations = BTreeSet::new();
+        let mut attributes = BTreeSet::new();
+        for (before, after) in expected.iter_mut().zip(&placed) {
+            let (RelationSecurityRow::Bound(before), RelationSecurityRow::Bound(after)) =
+                (before, after)
+            else {
+                panic!("expected bound relation ACLs");
+            };
+            let positions = &after.tuple_locations;
+            let relation = positions.relation.unwrap();
+            let column = positions.columns["id"];
+            assert_eq!(positions.columns.len(), 1);
+            assert!(relation > before.tuple_locations.relation.unwrap());
+            assert!(column > before.tuple_locations.columns["id"]);
+            assert!(relations.insert(relation));
+            assert!(attributes.insert(column));
+            before.tuple_locations = positions.clone();
+        }
+        assert_eq!(placed, expected);
+        assert_eq!(
+            raw.catalog
+                .get_metadata(RELATION_POSITION_FORMAT)
+                .unwrap()
+                .as_deref(),
+            Some("1")
         );
         for name in RELATIONS {
             assert!(can_select(&restored, "reader", name));
         }
+        drop(restored);
+        let reopened = Engine::from_persistent_provider(factory).unwrap();
+        let catalog = reopened.storage.catalog.as_deref().unwrap();
+        assert_eq!(RELATIONS.map(|name| stored(catalog, name)), placed);
     }
 }
 

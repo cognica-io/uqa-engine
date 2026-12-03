@@ -6,7 +6,7 @@
 
 //! System ACL identities survive private catalog refresh and atomic initial conversion.
 
-use super::{identity::reopen, snapshots::refresh_catalog};
+use super::{identity::reopen, snapshots::refresh_catalog, RELATION_POSITION_FORMAT};
 use crate::{
     tests::relation_lock_support::{error, sessions, sql},
     Engine,
@@ -14,7 +14,9 @@ use crate::{
 use std::sync::Arc;
 use uqa_core::Value;
 use uqa_sql::catalog::{
-    security::system_relations::{metadata_key, METADATA_PREFIX},
+    security::system_relations::{
+        metadata_key, stored::StoredSystemAcl, SystemAcl, METADATA_PREFIX,
+    },
     SystemRelation,
 };
 use uqa_storage::CatalogFacade;
@@ -135,13 +137,14 @@ fn system_acl_identities_preserve_private_table_and_column_tuples_refresh_undo_a
                 assert_eq!(encoded.len(), 2);
                 let reader = first.durable.roles.read()["reader"].identity();
                 for (_, json) in &encoded {
-                    let value: serde_json::Value = serde_json::from_str(json).unwrap();
-                    assert_eq!(value["system_acl_format"], 1);
-                    assert!(value["entry"]["acl"]
-                        .as_array()
-                        .unwrap()
+                    let value: StoredSystemAcl<SystemAcl> = serde_json::from_str(json).unwrap();
+                    assert_eq!(value.system_acl_format, 2);
+                    assert!(value.entry.location.unwrap().block() > 0);
+                    assert!(value
+                        .entry
+                        .acl
                         .iter()
-                        .any(|entry| entry["role"] == serde_json::to_value(reader).unwrap()));
+                        .any(|entry| entry.role == Some(reader)));
                 }
                 sql(&second, "ALTER ROLE other LOGIN; CREATE SCHEMA unrelated");
                 refresh_catalog(&first, isolation);
@@ -187,11 +190,10 @@ fn system_acl_migration_rolls_back_with_later_catalog_restore_failure() {
         );
         let expected = first.durable.system_relation_security.snapshot();
         let relation = SystemRelation::Projected(uqa_sql::catalog::VirtualRelation::PgAuthid);
-        let entry = expected.values().next().unwrap().table.as_ref().unwrap();
-        let named = expected
-            .values()
-            .next()
-            .unwrap()
+        assert_eq!(expected.len(), 1);
+        let (name, original) = expected.iter().next().unwrap();
+        let entry = original.table.as_ref().unwrap();
+        let named = original
             .security(relation)
             .resolve(&first.durable.roles.read())
             .unwrap();
@@ -201,6 +203,9 @@ fn system_acl_migration_rolls_back_with_later_catalog_restore_failure() {
         let factory = Arc::clone(first.storage.provider.as_ref().unwrap());
         let raw = factory.open_session().unwrap();
         raw.catalog.set_metadata(&key, &legacy).unwrap();
+        raw.catalog
+            .delete_metadata(RELATION_POSITION_FORMAT)
+            .unwrap();
         let Err(failure) = first.new_session() else {
             panic!("secondary session bound legacy ACL names");
         };
@@ -219,14 +224,32 @@ fn system_acl_migration_rolls_back_with_later_catalog_restore_failure() {
             raw.catalog.get_metadata(&key).unwrap().as_deref(),
             Some(legacy.as_str())
         );
+        assert_eq!(
+            raw.catalog.get_metadata(RELATION_POSITION_FORMAT).unwrap(),
+            None
+        );
         raw.catalog.delete_metadata("sql_functions_json").unwrap();
         let reopened = Engine::from_persistent_provider(Arc::clone(&factory)).unwrap();
-        assert_eq!(*reopened.durable.system_relation_security.read(), *expected);
+        let placed = reopened.durable.system_relation_security.snapshot();
+        assert_eq!(placed.len(), 1);
+        let actual = placed.get(name).unwrap();
+        let location = actual.table.as_ref().unwrap().location.unwrap();
+        assert!(location > entry.location.unwrap());
+        let mut expected_security = original.clone();
+        expected_security.table.as_mut().unwrap().location = Some(location);
+        assert_eq!(actual, &expected_security);
+        assert_eq!(
+            raw.catalog
+                .get_metadata(RELATION_POSITION_FORMAT)
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
         assert!(has_privilege(&reopened, "reader", false));
         let encoded = stored(raw.catalog.as_ref());
         drop(reopened);
         let reopened = Engine::from_persistent_provider(factory).unwrap();
-        assert_eq!(*reopened.durable.system_relation_security.read(), *expected);
+        assert_eq!(*reopened.durable.system_relation_security.read(), *placed);
         assert_eq!(stored(raw.catalog.as_ref()), encoded);
     }
 }
