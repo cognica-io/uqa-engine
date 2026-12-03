@@ -152,3 +152,67 @@ fn view_and_foreign_table_grants_restore_the_same_row_versions(#[case] provider:
     assert_ne!(before.1.relation, after.1.relation);
     assert_eq!(before.1.columns["v"], after.1.columns["v"]);
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn persistent_restore_rejects_incomplete_catalog_positions(
+    #[case] provider: Provider,
+    #[values(false, true)] outside_heap: bool,
+) {
+    use super::{
+        capture, providers::destination, repository, Engine, RestoreOptions, StorageReadControl,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let repository = repository(&directory.path().join("archive"));
+    let source = provider.open(&directory.path().join("source"));
+    source
+        .sql(
+            "CREATE TABLE saved(id integer, removed text); ALTER TABLE saved DROP COLUMN removed",
+            &[],
+        )
+        .unwrap();
+    let parent = capture(&source, &repository, None);
+    source.sql("BEGIN", &[]).unwrap();
+    source.prepare_explicit_transaction_writer().unwrap();
+    let catalog = source.storage.catalog.as_ref().unwrap();
+    let mut table = catalog
+        .load_tables()
+        .unwrap()
+        .into_iter()
+        .find(|table| table.relation == RelationIdentity::new("public", "saved"))
+        .unwrap();
+    let uqa_storage::RelationSecurityRow::Bound(security) = &mut table.security else {
+        panic!("expected a bound declaration");
+    };
+    let dropped = uqa_sql::catalog::composite_type::StoredCompositeAttribute::dropped_name(2);
+    let diagnostic = if outside_heap {
+        *security.tuple_locations.columns.get_mut(&dropped).unwrap() =
+            uqa_core::TupleLocation::new(u32::MAX - 1, 1).unwrap();
+        "tuple location outside the captured catalog heap"
+    } else {
+        assert!(security.tuple_locations.columns.remove(&dropped).is_some());
+        "missing captured attribute tuple location"
+    };
+    catalog.save_table(&table).unwrap();
+    source.sql("COMMIT", &[]).unwrap();
+    let child = capture(&source, &repository, Some(parent.backup()));
+    let full = capture(&source, &repository, None);
+    let control = StorageReadControl::with_limit(32 << 20);
+    for (name, root) in [("child", child), ("full", full)] {
+        let path = directory.path().join(name);
+        let authority = Engine::new();
+        let job = authority
+            .begin_restore(
+                &repository,
+                root.backup(),
+                destination(provider, &path),
+                RestoreOptions::new(32 << 20, 8 << 20),
+                &control,
+            )
+            .unwrap();
+        super::assert_unusable(job, diagnostic);
+        assert!(!path.join("database").exists());
+    }
+}

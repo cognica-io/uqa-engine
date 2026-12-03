@@ -340,6 +340,85 @@ fn catalog_positions_are_unique_within_each_heap_and_exclude_bootstrap_slots() {
 }
 
 #[test]
+fn empty_captured_heaps_only_allow_declarations_within_their_allocated_positions() {
+    use uqa_core::TupleLocation;
+    use uqa_storage::catalog::RelationCatalogPositions;
+    let memory = MemoryBudget::new(64 << 10);
+    let cancellation = CancellationToken::new();
+    let check = |snapshot: &CatalogReadSnapshot, ends| {
+        crate::catalog::selection_work::inline(super::authority::validate(
+            snapshot,
+            &memory,
+            &cancellation,
+            Some(ends),
+            &mut (),
+        ))
+    };
+    let mut snapshot = snapshot();
+    let empty = RelationCatalogPositions::default();
+    check(&snapshot, empty).unwrap();
+    let name = RelationIdentity::new("public", "no_columns");
+    let mut table = table_snapshot([1; 16], vec![], TableConstraintSet::default());
+    snapshot.tables.insert(name.clone(), table.clone());
+    assert!(check(&snapshot, empty)
+        .unwrap_err()
+        .to_string()
+        .contains("missing captured relation tuple location"));
+    let mut security = BoundTableSecurity::owner(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP);
+    let relation = TupleLocation::new(1, 1);
+    security.tuple_locations.relation = relation;
+    table.security = std::sync::Arc::new(security).into();
+    snapshot.tables.insert(name, table);
+    check(
+        &snapshot,
+        RelationCatalogPositions {
+            relation,
+            attribute: None,
+        },
+    )
+    .unwrap();
+    assert!(check(&snapshot, empty)
+        .unwrap_err()
+        .to_string()
+        .contains("outside the captured catalog heap"));
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn a_stored_system_acl_requires_a_location_even_when_both_heaps_are_empty() {
+    use uqa_sql::catalog::security::system_relations::{SystemAcl, SystemRelationSecurity};
+    let mut snapshot = snapshot();
+    let security = SystemRelationSecurity {
+        table: Some(SystemAcl {
+            revision: [1; 16],
+            acl: Vec::new(),
+            location: None,
+        }),
+        ..SystemRelationSecurity::default()
+    };
+    RetainedValue::make_mut(&mut snapshot.definitions.system_relation_security)
+        .insert(
+            RelationIdentity::new("pg_catalog", "pg_namespace"),
+            security,
+        )
+        .unwrap();
+    let memory = MemoryBudget::new(64 << 10);
+    let cancellation = CancellationToken::new();
+    let result = crate::catalog::selection_work::inline(super::authority::validate(
+        &snapshot,
+        &memory,
+        &cancellation,
+        Some(uqa_storage::catalog::RelationCatalogPositions::default()),
+        &mut (),
+    ));
+    assert!(result
+        .unwrap_err()
+        .to_string()
+        .contains("missing captured catalog tuple location"));
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn native_catalog_authority_rejects_missing_and_recreated_table_owners() {
     let mut snapshot = snapshot();
     let memory = MemoryBudget::new(64 << 10);

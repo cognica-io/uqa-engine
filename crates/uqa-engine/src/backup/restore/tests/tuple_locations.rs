@@ -285,92 +285,49 @@ fn serialized_provider_reopens_the_tuple_floor_after_deletion() {
     assert_eq!(location(&reopened, 9), first);
 }
 
-fn previous_rows(db: &Engine, remove: Option<DocId>, rows: &[(DocId, i64)]) {
-    db.sql("BEGIN", &[]).unwrap();
-    db.prepare_explicit_transaction_writer().unwrap();
-    if let Some(catalog) = &db.storage.catalog {
-        catalog
-            .delete_metadata("uqa.storage.tuple_locations")
-            .unwrap();
-    }
-    let table = db.require_table("located").unwrap();
-    {
-        let mut store = table.document_store.write();
-        if let Some(id) = remove {
-            store.delete(id).unwrap();
-        }
-        for &(id, value) in rows {
-            let row = StoredDocument::with_metadata(
-                document(value),
-                DocumentMetadata::with_tuple_xmin(42),
-            );
-            store.put_stored(id, row).unwrap();
-        }
-    }
-    db.sql("COMMIT", &[]).unwrap();
-}
-
 #[rstest::rstest]
-#[case::memory(Provider::Memory)]
-#[case::sqlite_native(Provider::SQLiteNative)]
-#[case::sqlite_kv(Provider::SQLiteKeyValue)]
-#[case::redb(Provider::Redb)]
-fn predecessor_tuple_rows_restore_from_full_and_incremental_images(#[case] provider: Provider) {
-    let temporary = tempfile::tempdir().unwrap();
-    let repo = repository(&temporary.path().join("repository"));
-    let db = provider.open(&temporary.path().join("legacy"));
-    let maximum = greatest_id(provider);
-    db.sql("CREATE TABLE located(value integer)", &[]).unwrap();
-    previous_rows(&db, None, &[(maximum, 11), (0, 12), (42, 13)]);
-    assert_eq!(metadata(&db, maximum).unwrap().tuple_location(), None);
-    let parent = capture(&db, &repo, None);
-    let unchanged = capture(&db, &repo, Some(parent.backup()));
-    previous_rows(&db, Some(42), &[(maximum, 14), (7, 15)]);
-    let child = capture(&db, &repo, Some(unchanged.backup()));
-    let full = capture(&db, &repo, None);
-    drop(db);
+#[case::missing(None, "missing document tuple location")]
+#[case::unallocated(TupleLocation::new(1, 1), "outside the captured table allocation")]
+fn memory_restore_rejects_a_document_without_an_allocated_location(
+    #[case] location: Option<TupleLocation>,
+    #[case] diagnostic: &str,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = repository(&directory.path().join("archive"));
+    let source = Engine::new();
+    source
+        .sql(
+            "CREATE TABLE located(value integer); INSERT INTO located VALUES (1)",
+            &[],
+        )
+        .unwrap();
+    let parent = capture(&source, &repository, None);
+    let table = source.require_table("located").unwrap();
+    source.sql("BEGIN", &[]).unwrap();
+    source.prepare_explicit_transaction_writer().unwrap();
+    let metadata = DocumentMetadata::with_tuple_xmin(42);
+    let metadata = location.map_or(metadata, |location| metadata.with_tuple_location(location));
+    table
+        .document_store
+        .write()
+        .put_stored(7, StoredDocument::with_metadata(document(2), metadata))
+        .unwrap();
+    source.sql("COMMIT", &[]).unwrap();
+    let child = capture(&source, &repository, Some(parent.backup()));
+    let full = capture(&source, &repository, None);
     let control = StorageReadControl::with_limit(32 << 20);
-    for (name, root, middle, high_value) in [
-        ("parent", parent, 42, 11),
-        ("unchanged", unchanged, 42, 11),
-        ("changed", child, 7, 14),
-        ("full", full, 7, 14),
-    ] {
-        let path = temporary.path().join(name);
-        let mut restore = Engine::new()
+    for root in [child, full] {
+        let owner = Engine::new();
+        let job = owner
             .begin_restore(
-                &repo,
+                &repository,
                 root.backup(),
-                destination(provider, &path),
+                super::RestoreDestination::Memory,
                 RestoreOptions::new(32 << 20, 8 << 20),
                 &control,
             )
             .unwrap();
-        prepare(&mut restore);
-        let db = restore.publish().unwrap();
-        db.sql("BEGIN READ ONLY", &[]).unwrap();
-        for (offset, id) in [(1, 0), (2, middle), (3, maximum)] {
-            let stored = metadata(&db, id).unwrap();
-            assert_eq!(stored.tuple_xmin(), Some(42), "{name}");
-            assert_eq!(
-                stored.tuple_location(),
-                TupleLocation::new(0, offset),
-                "{name}, id {id}"
-            );
-        }
-        let table = db.require_table("located").unwrap();
-        assert_eq!(
-            table.document_store.read().get(maximum).unwrap().unwrap(),
-            document(high_value)
-        );
-        db.sql("COMMIT", &[]).unwrap();
-        db.add_document("located", 9, document(16)).unwrap();
-        assert!(
-            ![0, middle, maximum]
-                .iter()
-                .any(|&id| location(&db, id) == location(&db, 9)),
-            "{name}"
-        );
+        super::assert_unusable(job, diagnostic);
     }
 }
 
@@ -378,21 +335,24 @@ fn predecessor_tuple_rows_restore_from_full_and_incremental_images(#[case] provi
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
-fn unknown_tuple_storage_format_rejects_the_private_backup_candidate(
+fn missing_or_unknown_tuple_storage_format_rejects_the_private_backup_candidate(
     #[case] provider: Provider,
     #[values("uqa.storage.tuple_locations", "uqa.catalog.relation_tuple_locations")] format: &str,
+    #[values(None, Some("2"))] value: Option<&str>,
 ) {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(&root.path().join("archive"));
     let db = provider.open(&root.path().join("source"));
     db.sql("BEGIN", &[]).unwrap();
     db.prepare_explicit_transaction_writer().unwrap();
-    db.storage
-        .catalog
-        .as_ref()
-        .unwrap()
-        .set_metadata(format, "2")
-        .unwrap();
+    let catalog = db.storage.catalog.as_ref().unwrap();
+    let diagnostic = if let Some(value) = value {
+        catalog.set_metadata(format, value).unwrap();
+        "unsupported tuple location format"
+    } else {
+        catalog.delete_metadata(format).unwrap();
+        "missing tuple location format"
+    };
     db.sql("COMMIT", &[]).unwrap();
     let saved = capture(&db, &repo, None);
     let control = StorageReadControl::with_limit(32 << 20);
@@ -407,6 +367,6 @@ fn unknown_tuple_storage_format_rejects_the_private_backup_candidate(
             &control,
         )
         .unwrap();
-    super::assert_unusable(job, "unsupported tuple location format");
+    super::assert_unusable(job, diagnostic);
     assert!(!dest.join("database").exists());
 }

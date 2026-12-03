@@ -34,49 +34,37 @@ pub(crate) struct CatalogTupleLocations {
 
 impl CatalogTupleLocations {
     pub(crate) fn for_catalog(catalog: &dyn CatalogFacade) -> StorageBackendResult<Option<Self>> {
-        Self::for_format(
-            |key| needs_upgrade(catalog.get_metadata(key)?.as_deref()),
-            if catalog.transaction_model().is_versioned() {
+        let documents = needs_upgrade(catalog.get_metadata(FORMAT_KEY)?.as_deref())?;
+        let relations = needs_upgrade(catalog.get_metadata(RELATION_FORMAT)?.as_deref())?
+            .then(RelationCatalogUpgrade::new);
+        Ok((documents || relations.is_some()).then_some(Self {
+            read: if catalog.transaction_model().is_versioned() {
                 TupleMigrationRead::Controlled
             } else {
                 TupleMigrationRead::Serialized
             },
-            true,
-        )
-    }
-
-    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
-    pub(crate) fn for_restore(
-        catalog: &dyn CatalogFacade,
-        limits: uqa_storage::catalog::input::CatalogInputLimits,
-        control: &StorageReadControl,
-    ) -> StorageBackendResult<Option<Self>> {
-        Self::for_format(
-            |key| {
-                let format = catalog.get_metadata_with_control(key, limits, control)?;
-                needs_upgrade(format.as_ref().map(|value| value.as_str()))
-            },
-            TupleMigrationRead::Controlled,
-            false,
-        )
-    }
-
-    fn for_format(
-        missing_format: impl Fn(&str) -> StorageBackendResult<bool>,
-        read: TupleMigrationRead,
-        assign_relation_positions: bool,
-    ) -> StorageBackendResult<Option<Self>> {
-        let documents = missing_format(FORMAT_KEY)?;
-        let missing_relations = missing_format(RELATION_FORMAT)?;
-        let relations =
-            (missing_relations && assign_relation_positions).then(RelationCatalogUpgrade::new);
-        Ok((documents || relations.is_some()).then_some(Self {
-            read,
             documents,
             relations,
             after: None,
             current: None,
         }))
+    }
+
+    #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
+    pub(crate) fn validate_backup_format(
+        catalog: &dyn CatalogFacade,
+        limits: uqa_storage::catalog::input::CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        for key in [FORMAT_KEY, RELATION_FORMAT] {
+            let format = catalog.get_metadata_with_control(key, limits, control)?;
+            if needs_upgrade(format.as_ref().map(|value| value.as_str()))? {
+                return Err(StorageBackendError::Other(format!(
+                    "missing tuple location format {key}"
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn changed_catalog(&self) -> bool {

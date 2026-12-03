@@ -142,8 +142,24 @@ impl RelationCatalogHeaps {
         super::capture::capture_position(&self.cursors, control, Self::ends, capture)
     }
 
-    pub fn allocation_ends(&self) -> RelationCatalogPositions {
-        Self::ends(&self.cursors.lock())
+    /// Read the bounds of a staged image from the same allocation namespaces used by its writers.
+    pub fn allocation_ends(
+        &self,
+        durable: Option<&dyn IdentifierAllocator>,
+        serialized: Option<&dyn CatalogFacade>,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<RelationCatalogPositions> {
+        let cursors = *self.cursors.lock();
+        let end = |cursor: TupleLocationCursor| -> StorageBackendResult<Option<TupleLocation>> {
+            let object = cursor.generation();
+            Ok(DocumentIdAllocator::new(durable, object, object)?
+                .tuple_location_end(cursor, serialized, control)?
+                .filter(|location| location.block() != 0))
+        };
+        Ok(RelationCatalogPositions {
+            relation: end(cursors.relation)?,
+            attribute: end(cursors.attribute)?,
+        })
     }
 
     fn ends(cursors: &RelationCatalogPositions<TupleLocationCursor>) -> RelationCatalogPositions {

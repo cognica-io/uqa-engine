@@ -100,20 +100,13 @@ pub(super) async fn validate(
             .ok_or_else(|| invalid("system relation authority"))?;
         let table = security
             .table
-            .as_ref()
-            .and_then(|acl| acl.location)
-            .map(|address| (RelationTupleKind::Relation, address));
-        let columns = security.columns.values().filter_map(|acl| {
-            acl.location
-                .map(|address| (RelationTupleKind::Attribute, address))
-        });
-        check_heap_addresses(
-            &mut positions,
-            table.into_iter().chain(columns),
-            &authority,
-            work,
-        )
-        .await?;
+            .iter()
+            .map(|acl| (RelationTupleKind::Relation, acl.location));
+        let columns = security
+            .columns
+            .values()
+            .map(|acl| (RelationTupleKind::Attribute, acl.location));
+        check_heap_addresses(&mut positions, table.chain(columns), &authority, work).await?;
         authority
             .system_relation_with_work(relation, security, work)
             .await?;
@@ -198,10 +191,7 @@ async fn check_positions<'a>(
     authority: &AuthorityCatalog<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    if positions
-        .ends
-        .is_some_and(|ends| ends.relation.is_some() || ends.attribute.is_some())
-    {
+    if positions.ends.is_some() {
         if locations.relation.is_none() {
             return Err(invalid("missing captured relation tuple location"));
         }
@@ -217,38 +207,41 @@ async fn check_positions<'a>(
             return Err(invalid("unknown captured attribute tuple location"));
         }
     }
-    let relation = locations
-        .relation
-        .into_iter()
-        .map(|address| (RelationTupleKind::Relation, address));
+    let relation = std::iter::once((RelationTupleKind::Relation, locations.relation));
     let attributes = locations
         .columns
         .values()
-        .map(|address| (RelationTupleKind::Attribute, *address));
+        .map(|address| (RelationTupleKind::Attribute, Some(*address)));
     check_heap_addresses(positions, relation.chain(attributes), authority, work).await
 }
 
 async fn check_heap_addresses(
     positions: &mut CatalogPositions<'_>,
-    addresses: impl Iterator<Item = (RelationTupleKind, TupleLocation)> + Send,
+    addresses: impl Iterator<Item = (RelationTupleKind, Option<TupleLocation>)> + Send,
     authority: &AuthorityCatalog<'_>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
-    for key in addresses {
+    for (kind, address) in addresses {
         authority.checkpoint(work).await?;
-        if key.1.block() == 0 {
+        let Some(address) = address else {
+            if positions.ends.is_some() {
+                return Err(invalid("missing captured catalog tuple location"));
+            }
+            continue;
+        };
+        if address.block() == 0 {
             return Err(invalid("mutable catalog tuple in the bootstrap block"));
         }
         if let Some(ends) = positions.ends {
-            let end = match key.0 {
+            let end = match kind {
                 RelationTupleKind::Relation => ends.relation,
                 RelationTupleKind::Attribute => ends.attribute,
             };
-            if Some(key.1) > end {
+            if Some(address) > end {
                 return Err(invalid("tuple location outside the captured catalog heap"));
             }
         }
-        if positions.seen.insert_copy(key, ())?.is_some() {
+        if positions.seen.insert_copy((kind, address), ())?.is_some() {
             return Err(invalid("duplicate projected catalog tuple location"));
         }
     }

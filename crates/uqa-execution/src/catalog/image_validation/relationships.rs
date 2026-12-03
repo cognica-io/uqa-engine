@@ -122,7 +122,7 @@ impl RelationshipValidation {
         }
     }
 
-    /// Captured allocation ends bound every writable relation and attribute address in this memory snapshot.
+    /// Require complete declaration positions and bound every writable relation and attribute address by its captured allocation.
     pub fn with_relation_ends(mut self, ends: RelationCatalogPositions) -> Self {
         self.relation_ends = Some(ends);
         self
