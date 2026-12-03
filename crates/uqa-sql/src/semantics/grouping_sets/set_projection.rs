@@ -8,7 +8,7 @@
 
 use super::preparation::{group_slots, output_slots, Preparation};
 use crate::ast::{InternalColumnRef, InternalRelationId};
-use crate::plan::{ProjectionTarget, QueryBlockPlan};
+use crate::plan::{ProjectionTarget, QueryBlockInput, QueryBlockPlan};
 use crate::semantics::aggregates::exprs_match_with_control;
 use crate::semantics::sets::{
     validation::expression_may_return_set_with_control, GroupSetProjectionPlan, SetFunctionCatalog,
@@ -54,43 +54,59 @@ pub fn prepare_group_set_projection_with_control<'a>(
     params: &[SQLParam],
     control: &ProductionControl<'_>,
 ) -> Result<Option<GroupedSetProjection<'a>>, SQLError> {
-    control.check()?;
-    let mut inputs = ProductionVec::new(*control);
-    for slot in group_slots(statement) {
-        let expression = slot.in_block(statement).expect("grouping input slot");
-        if expression_may_return_set_with_control(
-            catalog, resolver, expression, schema, params, control,
-        )? && position(&inputs, |stored| {
-            exprs_match_with_control(stored, expression, control)
-        })?
-        .is_none()
-        {
-            inputs.push_copy(expression)?;
-        }
-    }
-    if inputs.is_empty() {
-        return Ok(None);
-    }
-    let relation = InternalRelationId::allocate();
-    let mut preparation = Preparation::new(statement, *control);
-    for slot in group_slots(statement).chain(output_slots(statement)) {
-        preparation.rewrite_set_input(slot, &mut |node| {
-            Ok(position(&inputs, |stored| {
-                exprs_match_with_control(node, stored, control)
+    QueryBlockInput::complete(statement)
+        .prepare_group_set_projection(catalog, resolver, schema, params, control)
+}
+
+impl<'a> QueryBlockInput<'a> {
+    /// Bind grouped set expressions to a physical projection, borrowing the original arguments.
+    pub fn prepare_group_set_projection(
+        self,
+        catalog: &dyn SetFunctionCatalog,
+        resolver: &dyn FunctionTypeResolver,
+        schema: &RowSchema,
+        params: &[SQLParam],
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<GroupedSetProjection<'a>>, SQLError> {
+        control.check()?;
+        let statement = self.block;
+        let mut inputs = ProductionVec::new(*control);
+        for slot in group_slots(statement) {
+            let expression = slot.in_block(statement).expect("grouping input slot");
+            if expression_may_return_set_with_control(
+                catalog, resolver, expression, schema, params, control,
+            )? && position(&inputs, |stored| {
+                exprs_match_with_control(stored, expression, control)
             })?
-            .map(|index| {
-                ScalarExpr::InternalColumn(relation.column(index)).copy_for_rewrite(control)
-            })
-            .transpose()?)
-        })?;
+            .is_none()
+            {
+                inputs.push_copy(expression)?;
+            }
+        }
+        if inputs.is_empty() {
+            return Ok(None);
+        }
+        let relation = InternalRelationId::allocate();
+        let mut preparation = Preparation::new(self, *control);
+        for slot in group_slots(statement).chain(output_slots(statement)) {
+            preparation.rewrite_set_input(slot, &mut |node| {
+                Ok(position(&inputs, |stored| {
+                    exprs_match_with_control(node, stored, control)
+                })?
+                .map(|index| {
+                    ScalarExpr::InternalColumn(relation.column(index)).copy_for_rewrite(control)
+                })
+                .transpose()?)
+            })?;
+        }
+        Ok(Some(GroupedSetProjection {
+            statement: preparation
+                .finish()?
+                .expect("selected grouped set expression"),
+            inputs: inputs.finish()?,
+            relation,
+        }))
     }
-    Ok(Some(GroupedSetProjection {
-        statement: preparation
-            .finish()?
-            .expect("selected grouped set expression"),
-        inputs: inputs.finish()?,
-        relation,
-    }))
 }
 
 /// Produce an independent projection list for callers using ordinary SQL plans.

@@ -168,6 +168,43 @@ fn absent_group_keys_become_null_without_changing_aggregate_arguments() {
 }
 
 #[test]
+fn selecting_a_grouping_set_borrows_the_other_keys() {
+    let measured = |size| {
+        let sql = "SELECT count(n) AS total FROM t WHERE n > 0 GROUP BY GROUPING SETS ((1+2), ()) ORDER BY total";
+        let crate::plan::UnifiedPlan::Query(query) =
+            crate::plan::UnifiedPlan::lower(crate::compile(sql).unwrap().remove(0))
+        else {
+            panic!("expected SELECT");
+        };
+        let crate::plan::RelationalPlan::QueryBlock(mut block) = query.root else {
+            panic!("expected a query block");
+        };
+        block.grouping_sets[0][0] = ScalarExpr::Literal(Value::Str("x".repeat(size)));
+        let mut selected = None;
+        let allocation = allocation_counter::measure(|| {
+            selected = Some(
+                select_grouping_set(&|_: &str| false, &block, &block.grouping_sets[1]).unwrap(),
+            );
+        });
+        let selected = selected.unwrap();
+        assert!(selected.group_by.is_empty());
+        assert_eq!(selected.grouping_sets.capacity(), 0);
+        assert!(selected.from.is_some());
+        assert_eq!(selected.r#where, block.r#where);
+        assert_eq!(selected.projections[0].expr, block.projections[0].expr);
+        assert_eq!(selected.projections[0].alias.as_deref(), Some("total"));
+        assert_eq!(selected.order_by[0].expr, block.order_by[0].expr);
+
+        let nonempty =
+            select_grouping_set(&|_: &str| false, &block, &block.grouping_sets[0]).unwrap();
+        assert_eq!(nonempty.group_by, block.grouping_sets[0]);
+        assert!(nonempty.grouping_sets.is_empty());
+        allocation.bytes_total
+    };
+    assert_eq!(measured(4), measured(4 << 20));
+}
+
+#[test]
 fn decimal_literal_identity_matches_its_clone_without_erasing_scale() {
     for text in ["1.0", "1.00", "1e0", "1.00e1", "-0.00", "NaN", "Infinity"] {
         let expression = ScalarExpr::Literal(decimal(text));

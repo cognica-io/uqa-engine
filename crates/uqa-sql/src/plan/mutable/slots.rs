@@ -27,31 +27,31 @@ pub enum QueryScalarSlot {
     Value { row: usize, column: usize },
 }
 
-impl QueryScalarSlot {
-    /// Read the selected block expression before deciding whether its constructor needs to be taken for a rewrite.
-    pub(crate) fn in_block(self, block: &crate::plan::QueryBlockPlan) -> Option<&ScalarExpr> {
-        match self {
-            Self::Projection(index) => Some(&block.projections[index].expr),
-            Self::Where => block.r#where.as_ref(),
-            Self::GroupBy(index) => Some(&block.group_by[index]),
-            Self::GroupingSet { set, expression } => Some(&block.grouping_sets[set][expression]),
-            Self::Having => block.having.as_ref(),
-            Self::OrderBy(index) => Some(&block.order_by[index].expr),
-            Self::Limit => block.limit.as_ref(),
-            Self::Offset => block.offset.as_ref(),
-            Self::DistinctOn(index) => Some(&block.distinct_on[index]),
+// Reading a block slot and taking its scalar owner must address the same expression.
+macro_rules! block_expression {
+    ($slot:ident, $block:ident, $borrow:ident, $values:expr $(, $mutability:tt)?) => {
+        match $slot {
+            Self::Projection(index) => Some(& $($mutability)? $block.projections[index].expr),
+            Self::Where => $block.r#where.$borrow(),
+            Self::GroupBy(index) => Some(& $($mutability)? $block.group_by[index]),
+            Self::GroupingSet { set, expression } => Some(& $($mutability)? $block.grouping_sets[set][expression]),
+            Self::Having => $block.having.$borrow(),
+            Self::OrderBy(index) => Some(& $($mutability)? $block.order_by[index].expr),
+            Self::Limit => $block.limit.$borrow(),
+            Self::Offset => $block.offset.$borrow(),
+            Self::DistinctOn(index) => Some(& $($mutability)? $block.distinct_on[index]),
             Self::WindowPartition { window, expression } => {
-                Some(&block.windows[window].spec.partition_by[expression])
+                Some(& $($mutability)? $block.windows[window].spec.partition_by[expression])
             }
             Self::WindowOrder { window, expression } => {
-                Some(&block.windows[window].spec.order_by[expression].expr)
+                Some(& $($mutability)? $block.windows[window].spec.order_by[expression].expr)
             }
             Self::WindowFrameStart(window) | Self::WindowFrameEnd(window) => {
-                let frame = block.windows[window].spec.frame.as_ref()?;
-                let bound = if matches!(self, Self::WindowFrameStart(_)) {
-                    &frame.start
+                let frame = $block.windows[window].spec.frame.$borrow()?;
+                let bound = if matches!($slot, Self::WindowFrameStart(_)) {
+                    & $($mutability)? frame.start
                 } else {
-                    &frame.end
+                    & $($mutability)? frame.end
                 };
                 match bound {
                     crate::ScalarFrameBound::Preceding(expression)
@@ -59,44 +59,26 @@ impl QueryScalarSlot {
                     _ => None,
                 }
             }
-            Self::Value { .. } => None,
+            Self::Value { .. } => $values,
         }
+    };
+}
+
+impl QueryScalarSlot {
+    /// Read the selected block expression before deciding whether its constructor needs to be taken for a rewrite.
+    pub(crate) fn in_block(self, block: &crate::plan::QueryBlockPlan) -> Option<&ScalarExpr> {
+        block_expression!(self, block, as_ref, None)
     }
 
     pub(super) fn expression_mut(self, query: &mut QueryPlan) -> Option<&mut ScalarExpr> {
         match &mut query.root {
-            RelationalPlan::QueryBlock(block) => match self {
-                Self::Projection(index) => Some(&mut block.projections[index].expr),
-                Self::Where => block.r#where.as_mut(),
-                Self::GroupBy(index) => Some(&mut block.group_by[index]),
-                Self::GroupingSet { set, expression } => {
-                    Some(&mut block.grouping_sets[set][expression])
-                }
-                Self::Having => block.having.as_mut(),
-                Self::OrderBy(index) => Some(&mut block.order_by[index].expr),
-                Self::Limit => block.limit.as_mut(),
-                Self::Offset => block.offset.as_mut(),
-                Self::DistinctOn(index) => Some(&mut block.distinct_on[index]),
-                Self::WindowPartition { window, expression } => {
-                    Some(&mut block.windows[window].spec.partition_by[expression])
-                }
-                Self::WindowOrder { window, expression } => {
-                    Some(&mut block.windows[window].spec.order_by[expression].expr)
-                }
-                Self::WindowFrameStart(window) | Self::WindowFrameEnd(window) => {
-                    let frame = block.windows[window].spec.frame.as_mut()?;
-                    match if matches!(self, Self::WindowFrameStart(_)) {
-                        &mut frame.start
-                    } else {
-                        &mut frame.end
-                    } {
-                        crate::ScalarFrameBound::Preceding(expression)
-                        | crate::ScalarFrameBound::Following(expression) => Some(expression),
-                        _ => None,
-                    }
-                }
-                Self::Value { .. } => panic!("VALUES scalar belongs to a VALUES root"),
-            },
+            RelationalPlan::QueryBlock(block) => block_expression!(
+                self,
+                block,
+                as_mut,
+                panic!("VALUES scalar belongs to a VALUES root"),
+                mut
+            ),
             RelationalPlan::Values { rows, .. } => match self {
                 Self::Value { row, column } => Some(&mut rows[row][column]),
                 _ => panic!("query-block scalar belongs to a query block"),

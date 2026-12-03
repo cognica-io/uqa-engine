@@ -78,17 +78,14 @@ pub fn select_grouping_set(
     let groups = statement
         .group_by
         .iter()
-        .chain(statement.grouping_sets.iter().flatten())
-        .collect::<Vec<_>>();
-    let mut active = statement.clone();
-    active.group_by = selected.to_vec();
-    active.grouping_sets.clear();
+        .chain(statement.grouping_sets.iter().flatten());
+    let mut active = statement.copy_grouping_set(selected)?;
     let mut rewrite = |expression: &ScalarExpr| {
         if is_aggregate(context, expression) {
             return Ok(Some(expression.clone()));
         }
         Ok(groups
-            .iter()
+            .clone()
             .any(|group| exprs_match(group, expression))
             .then(|| {
                 if selected.iter().any(|group| exprs_match(group, expression)) {

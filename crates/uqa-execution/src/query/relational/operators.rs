@@ -21,11 +21,8 @@ use crate::query::runtime::QueryRuntimeView;
 use crate::query::CteScope;
 use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
-use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
-use uqa_sql::semantics::grouping_sets::prepare_grouping_sets_with_control;
-use uqa_sql::semantics::sets::rewrite::{
-    prepare_aggregate_operator_projection, prepare_group_set_projection_with_control,
-};
+use uqa_sql::plan::{ComputePlan, QueryBlockInput, QueryBlockPlan};
+use uqa_sql::semantics::sets::rewrite::prepare_aggregate_operator_projection;
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
 #[expect(
@@ -53,20 +50,14 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                 ScalarExpr::Star | ScalarExpr::QualifiedStar(_)
             )
         });
-        let has_groups = matches!(statement.compute, ComputePlan::Aggregate)
-            && !(statement.group_by.is_empty() && statement.grouping_sets.is_empty());
-        let computation = if has_wildcard || has_groups {
-            let expanded = has_wildcard
-                .then(|| {
-                    uqa_sql::semantics::expand_bound_projection_stars_with_control(
-                        &statement.projections,
-                        operator.row_schema(),
-                        operator.row_schema(),
-                        &control,
-                    )
-                })
-                .transpose()?;
-            Some(statement.copy_computation_with_control(expanded, None, &control)?)
+        let computation = if has_wildcard {
+            let expanded = uqa_sql::semantics::expand_bound_projection_stars_with_control(
+                &statement.projections,
+                operator.row_schema(),
+                operator.row_schema(),
+                &control,
+            )?;
+            Some(statement.copy_computation_with_control(Some(expanded), None, &control)?)
         } else {
             None
         };
@@ -134,9 +125,8 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             attach_relational_filter(context, operator, predicate, params, ctes, &evaluator)
         })?;
         let bound_group_statement = if matches!(statement.compute, ComputePlan::Aggregate) {
-            prepare_grouping_sets_with_control(
+            QueryBlockInput::after_filter(statement).prepare_grouping_sets(
                 context.catalog,
-                statement,
                 operator.row_schema(),
                 params,
                 &control,
@@ -160,10 +150,9 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             None
         };
         let grouped_set = if matches!(statement.compute, ComputePlan::Aggregate) {
-            prepare_group_set_projection_with_control(
+            QueryBlockInput::after_filter(statement).prepare_group_set_projection(
                 context.catalog,
                 type_resolver.as_ref(),
-                statement,
                 operator.row_schema(),
                 params,
                 &control,

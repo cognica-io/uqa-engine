@@ -205,6 +205,57 @@ fn grouped_and_wildcard_order_borrow_the_applied_predicate(#[case] provider: Pro
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn unchanged_grouping_borrows_unused_window_definitions(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = provider.open(&directory.path().join("grouped-window.db"));
+    let scope = crate::capabilities::query_scope::new_for_current_routine(&engine).unwrap();
+    let context = engine.relational_context();
+    let storage = engine.query_retention_control().unwrap();
+    let memory = storage.memory();
+    let UnifiedPlan::Query(mut query) = UnifiedPlan::lower(
+        uqa_sql::compile("SELECT n, count(*) FROM t GROUP BY n WINDOW unused AS ()")
+            .unwrap()
+            .remove(0),
+    ) else {
+        panic!("query")
+    };
+    let RelationalPlan::QueryBlock(block) = &mut query.root else {
+        panic!("query block")
+    };
+    block.windows[0].name = Some("w".repeat(4 << 20));
+    let input = TableScan::from_physical_rows(
+        RowSchema::with_types(vec!["n".into()], vec![Some(uqa_sql::ColumnType::Integer)]),
+        Vec::new(),
+    );
+    let baseline = memory.used();
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut result = None;
+    let allocations = allocation_counter::measure(|| {
+        result = Some(uqa_execution::query::relational::build_relational_operator(
+            context,
+            Box::new(input),
+            None,
+            block,
+            &[],
+            &scope,
+            context.runtime,
+        ));
+    });
+    let (operator, _) = result.unwrap().unwrap();
+    assert!(
+        allocations.bytes_total < 256 << 10,
+        "{provider:?}: {allocations:?}"
+    );
+    drop(operator);
+    drop(occupied);
+    assert_eq!(memory.used(), baseline);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn cursor_order_analysis_borrows_unselected_outputs(#[case] provider: Provider) {
     use uqa_execution::query::statement::directional_support::query_plan_backward_scan_support;
     let directory = tempfile::tempdir().unwrap();

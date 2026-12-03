@@ -78727,6 +78727,61 @@
     {
       "package": "uqa-sql",
       "kind": "lib",
+      "test": "grouped_rewrites_retain_only_their_required_input",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped query rewrite inputs",
+      "workload": "Qualify a grouping column before and after filtering, then construct a row-lock recheck with metered and ordinary query owners.",
+      "invariant": "The SQL rewrite preserves the source and predicate. Physical grouping preserves the same grouping and output clauses, and row locking retains the input needed to recheck the row.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "grouped_set_rewrites_borrow_the_applied_predicate",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped set projection after filtering",
+      "workload": "Bind a grouped set-returning function with a four MiB predicate under a 64 KiB planning limit.",
+      "invariant": "The full rewrite rejects the oversized input. The physical rewrite admits only the grouped clauses and borrows its set argument. Both paths release their reservations.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "selecting_a_grouping_set_borrows_the_other_keys",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/aggregates/tests.rs",
+      "capability": "Active grouping set construction",
+      "workload": "Select the empty and nonempty grouping sets of a filtered aggregate while a sibling key grows from four bytes to four MiB.",
+      "invariant": "An empty grouping set takes the same number of bytes to construct for either sibling and retains no grouping-set slots. Selecting the nonempty set preserves its key. The filter, aggregate and output ordering survive selection.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "unchanged_grouping_borrows_unused_window_definitions",
+      "cases": 4,
+      "source": "crates/uqa-engine/src/tests/queries/planning_memory/ordering.rs",
+      "capability": "Physical grouping of an unchanged query",
+      "workload": "Build a grouped aggregate with an unused four MiB named window and 64 KiB of planning memory on each embedded backend.",
+      "invariant": "The constructor succeeds within the allowance, allocates under 256 KiB and releases the reservation with the operator.",
+      "case_names": [
+        "case_1_memory",
+        "case_2_sqlite_native",
+        "case_3_sqlite_kv",
+        "case_4_redb"
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
       "test": "grouped_column_slots_preserve_aliases_correlations_and_expression_identity",
       "cases": 1,
       "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
