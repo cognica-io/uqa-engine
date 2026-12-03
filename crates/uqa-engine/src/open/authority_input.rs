@@ -174,6 +174,27 @@ impl PersistentAuthorityInput {
         Ok(Self::TextSearchConfigurations { input, domains })
     }
 
+    fn read_text_search_configurations(
+        mut input: ConfigurationCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(configurations) = input.advance(1)? else {
+            return Ok(Self::TextSearchConfigurations { input, domains });
+        };
+        engine
+            .durable
+            .text_search_configurations
+            .write()
+            .replace_durable(configurations);
+        Ok(Self::Routines {
+            input: engine.routine_placeholder_input(limits, control)?,
+            domains,
+        })
+    }
+
     /// The owning Engine candidate retires its complete private session on any failure or unwind. Later registry compilation retains domain completion and pending routine definitions.
     pub(super) fn advance(
         self,
@@ -255,19 +276,9 @@ impl PersistentAuthorityInput {
             Self::Transforms { input, domains } => {
                 Self::read_transforms(input, domains, engine, limits, control)?
             }
-            Self::TextSearchConfigurations { mut input, domains } => match input.advance(1)? {
-                None => Self::TextSearchConfigurations { input, domains },
-                Some(configurations) => {
-                    durable
-                        .text_search_configurations
-                        .write()
-                        .replace_durable(configurations);
-                    Self::Routines {
-                        input: engine.routine_placeholder_input(limits, control)?,
-                        domains,
-                    }
-                }
-            },
+            Self::TextSearchConfigurations { input, domains } => {
+                Self::read_text_search_configurations(input, domains, engine, limits, control)?
+            }
             Self::Routines { mut input, domains } => match input.advance(1)? {
                 None => Self::Routines { input, domains },
                 Some(prepared) => {

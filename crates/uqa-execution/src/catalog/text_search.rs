@@ -198,7 +198,7 @@ impl ConfigurationContext<'_> {
                         name,
                         RelationLockMode::AccessShare,
                         control,
-                    )?)
+                    )?);
                 }
                 _ => {
                     kind.require(&self.catalog, name, false, control)?;

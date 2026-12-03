@@ -149,6 +149,19 @@ impl DefinitionInput {
                     capture_source_with_control
                 )
             };
+            (native $input:ident, $field:ident, $ty:ty) => {
+                publish!(native $input, $field, $ty, capture_source_with_control)
+            };
+            (native $input:ident, $field:ident, $ty:ty, $capture:ident) => {
+                publish!(
+                    $input
+                        .advance(reader, destination.window)
+                        .map_err(super::super::metadata::sql_error),
+                    $field,
+                    $ty,
+                    $capture
+                )
+            };
             ($decoded:expr, $field:ident, $ty:ty, $capture:ident) => {{
                 let Some(value) = $decoded? else {
                     return Ok(false);
@@ -178,7 +191,7 @@ impl DefinitionInput {
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::TextSearchConfigurations(input) => {
-                publish!(input, text_search_configurations, Configurations)
+                publish!(input, text_search_configurations, Configurations);
             }
             Self::BuiltinRoutines(input) => {
                 publish!(input, builtin_routine_security, BuiltinRoutineSecurities);
@@ -191,45 +204,15 @@ impl DefinitionInput {
             Self::UserMappings(input) => publish!(input, user_mappings, UserMappings),
             Self::GraphOids(input) => publish!(input, graph_catalog_oids, GraphOidRegistry),
             Self::Indexes(input) => publish!(
-                input
-                    .advance(reader, destination.window)
-                    .map_err(super::super::metadata::sql_error),
+                native input,
                 catalog_indexes,
                 CatalogIndexes,
                 capture_resource_with_control
             ),
-            Self::Triggers(input) => publish!(
-                input
-                    .advance(reader, destination.window)
-                    .map_err(super::super::metadata::sql_error),
-                triggers,
-                TriggerCatalog,
-                capture_source_with_control
-            ),
-            Self::ForeignTables(input) => publish!(
-                input
-                    .advance(reader, destination.window)
-                    .map_err(super::super::metadata::sql_error),
-                foreign_catalog,
-                ForeignCatalog,
-                capture_source_with_control
-            ),
-            Self::Rules(input) => publish!(
-                input
-                    .advance(reader, destination.window)
-                    .map_err(super::super::metadata::sql_error),
-                rules,
-                RuleCatalog,
-                capture_source_with_control
-            ),
-            Self::Comments(input) => publish!(
-                input
-                    .advance(reader, destination.window)
-                    .map_err(super::super::metadata::sql_error),
-                comments,
-                CommentRegistry,
-                capture_source_with_control
-            ),
+            Self::Triggers(input) => publish!(native input, triggers, TriggerCatalog),
+            Self::ForeignTables(input) => publish!(native input, foreign_catalog, ForeignCatalog),
+            Self::Rules(input) => publish!(native input, rules, RuleCatalog),
+            Self::Comments(input) => publish!(native input, comments, CommentRegistry),
             Self::Scoring(input) => publish!(
                 input.advance(reader, destination.window),
                 scoring_params,

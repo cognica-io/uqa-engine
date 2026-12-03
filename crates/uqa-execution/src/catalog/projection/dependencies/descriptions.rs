@@ -79,21 +79,7 @@ pub(super) fn describe(
                 .zip(language_name(key.language_oid.get()))
                 .map(|(ty, language)| format!("transform for {ty} language {language}"))
         }
-        uqa_sql::catalog::dependencies::CAST_CLASS => {
-            let types = match objects.member(object.class_id, object.object_id) {
-                Some(MemberObject::RangeCast { source, target }) => Some((*source, *target)),
-                _ => uqa_sql::type_resolution::builtin_casts()
-                    .find(|cast| cast.oid == object.object_id)
-                    .map(|cast| (cast.source, cast.target)),
-            };
-            if let Some((source, target)) = types {
-                type_name(context, objects, source)?
-                    .zip(type_name(context, objects, target)?)
-                    .map(|(source, target)| format!("cast from {source} to {target}"))
-            } else {
-                None
-            }
-        }
+        uqa_sql::catalog::dependencies::CAST_CLASS => cast_description(context, objects, object)?,
         CONSTRAINT_CLASS
         | ATTRIBUTE_DEFAULT_CLASS
         | REWRITE_CLASS
@@ -134,6 +120,25 @@ pub(super) fn describe(
             })
         }
     })
+}
+
+fn cast_description(
+    context: &CatalogContext<'_>,
+    objects: &CatalogObjects,
+    object: ObjectAddress,
+) -> Result<Option<String>, SQLError> {
+    let types = match objects.member(object.class_id, object.object_id) {
+        Some(MemberObject::RangeCast { source, target }) => Some((*source, *target)),
+        _ => uqa_sql::type_resolution::builtin_casts()
+            .find(|cast| cast.oid == object.object_id)
+            .map(|cast| (cast.source, cast.target)),
+    };
+    let Some((source, target)) = types else {
+        return Ok(None);
+    };
+    Ok(type_name(context, objects, source)?
+        .zip(type_name(context, objects, target)?)
+        .map(|(source, target)| format!("cast from {source} to {target}")))
 }
 
 fn user_mapping_description(

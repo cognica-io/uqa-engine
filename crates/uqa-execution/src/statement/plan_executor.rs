@@ -379,6 +379,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         self.validate_command_target(command)?;
         match command {
             CommandPlan::Empty => Ok(SQLResult::empty()),
+            CommandPlan::TextSearchConfiguration(statement) => {
+                self.context
+                    .schemas
+                    .text_search
+                    .execute_configuration(statement)?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::CreateTable(statement) => {
                 crate::schema::table_creation::entry::run_create_table(
                     self.context.schemas.creation,
@@ -823,7 +830,6 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             | CommandPlan::CreateEnum(_)
             | CommandPlan::CreateRange(_)
             | CommandPlan::CreateTransform(_)
-            | CommandPlan::TextSearchConfiguration(_)
             | CommandPlan::DropTransform(_)
             | CommandPlan::CommentType(_)
             | CommandPlan::CreateShellType(_)
