@@ -6,19 +6,15 @@
 
 //! Lower configuration and mapping syntax without resolving any catalog reference.
 
-use super::{extract_string, NodeEnum, Result, SQLError};
+use super::{extract_strings, NodeEnum, Result, SQLError};
 use crate::ast::{TextSearchMappingChange, TextSearchObjectKind, TextSearchOption, TextSearchStmt};
 use pg_query::protobuf::{
     AlterTsConfigType, AlterTsConfigurationStmt, DefineStmt, DropBehavior, DropStmt, Node,
 };
 
-fn components(nodes: &[Node]) -> Result<Vec<String>> {
-    nodes.iter().map(extract_string).collect()
-}
-
 fn object(node: &Node) -> Result<Vec<String>> {
     match node.node.as_ref() {
-        Some(NodeEnum::List(list)) => components(&list.items),
+        Some(NodeEnum::List(list)) => extract_strings(&list.items),
         _ => Err(SQLError::Internal("text search object has no name".into())),
     }
 }
@@ -34,9 +30,9 @@ pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
                 ));
             };
             let value = match option.arg.as_deref().and_then(|n| n.node.as_ref()) {
-                Some(NodeEnum::TypeName(name)) => Some(components(&name.names)?),
+                Some(NodeEnum::TypeName(name)) => Some(extract_strings(&name.names)?),
                 Some(NodeEnum::String(name)) => Some(vec![name.sval.clone()]),
-                Some(NodeEnum::List(list)) => Some(components(&list.items)?),
+                Some(NodeEnum::List(list)) => Some(extract_strings(&list.items)?),
                 _ => None,
             };
             Ok(TextSearchOption {
@@ -46,7 +42,7 @@ pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
         })
         .collect::<Result<_>>()?;
     Ok(TextSearchStmt::Create {
-        name: components(&stmt.defnames)?,
+        name: extract_strings(&stmt.defnames)?,
         options,
     })
 }
@@ -73,8 +69,8 @@ pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchStmt>
         }
     };
     Ok(TextSearchStmt::Map {
-        name: components(&stmt.cfgname)?,
-        tokens: components(&stmt.tokentype)?,
+        name: extract_strings(&stmt.cfgname)?,
+        tokens: extract_strings(&stmt.tokentype)?,
         change,
     })
 }

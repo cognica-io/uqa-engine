@@ -6,7 +6,7 @@
 
 //! Qualified-name rendering and durable relation-envelope validation.
 
-use super::{extract_string, Node, RangeVar, Result, SQLError};
+use super::{extract_strings, Node, RangeVar, Result, SQLError};
 use crate::ast::{OnCommitAction, RelationPersistence};
 
 /// The alias written for a relation, if any.
@@ -149,10 +149,7 @@ pub(crate) fn write_relation_component(
 }
 
 pub(crate) fn compile_qualified_name(parts: &[Node], statement: &str) -> Result<String> {
-    let parts = parts
-        .iter()
-        .map(extract_string)
-        .collect::<Result<Vec<_>>>()?;
+    let parts = extract_strings(parts)?;
     if parts.is_empty() {
         return Err(SQLError::Internal(format!(
             "{statement} without a routine name"
