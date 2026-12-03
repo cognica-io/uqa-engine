@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::schema::SchemaTupleIdentity;
 
 fn current() -> String {
     let mut value = super::super::BoundSchemaRow::bootstrap("public");
@@ -113,5 +114,43 @@ fn schema_envelope_input_accounts_for_native_fields_and_retires_denied_prefixes(
             assert!(row(text.as_bytes(), &denied).is_err());
             assert_eq!(denied.memory().used(), 0);
         }
+    }
+}
+
+#[test]
+fn stored_namespace_coordinates_match_both_readers_and_require_their_format() {
+    let mut value = super::super::BoundSchemaRow::bootstrap("placed");
+    let mut tuple = SchemaTupleIdentity::initial(41_000);
+    tuple.location = uqa_core::TupleLocation::new(u32::MAX - 1, i16::MAX as u16);
+    value.tuple = Some(tuple);
+    let row = SchemaRow::Bound(value);
+    let encoded = serde_json::to_value(&row).unwrap();
+    assert_eq!(encoded["schema_security_format"], 3);
+    assert_eq!(
+        encoded["tuple"]["location"],
+        serde_json::json!([u32::MAX - 1, 32767])
+    );
+    let bytes = serde_json::to_vec(&encoded).unwrap();
+    equivalent(&bytes);
+    assert_eq!(serde_json::from_slice::<SchemaRow>(&bytes).unwrap(), row);
+    for coords in [
+        serde_json::json!([0, 0]),
+        serde_json::json!([0, 32768]),
+        serde_json::json!([u32::MAX, 1]),
+        serde_json::json!([0, 1, 2]),
+        serde_json::Value::Null,
+    ] {
+        let mut bad = encoded.clone();
+        bad["tuple"]["location"] = coords;
+        let bytes = serde_json::to_vec(&bad).unwrap();
+        equivalent(&bytes);
+        assert!(serde_json::from_slice::<SchemaRow>(&bytes).is_err());
+    }
+    for version in [1, 2, 4] {
+        let mut bad = encoded.clone();
+        bad["schema_security_format"] = serde_json::json!(version);
+        let bytes = serde_json::to_vec(&bad).unwrap();
+        equivalent(&bytes);
+        assert!(serde_json::from_slice::<SchemaRow>(&bytes).is_err());
     }
 }

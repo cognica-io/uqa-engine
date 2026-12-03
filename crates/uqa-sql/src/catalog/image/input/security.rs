@@ -42,6 +42,41 @@ impl SchemaRegistry {
     }
 }
 
+type PlaceTuple = dyn Fn(&str, Option<SchemaTupleIdentity>) -> Result<SchemaTupleIdentity, SQLError>
+    + Send
+    + Sync;
+
+pub(super) struct SchemaIdentities {
+    oids: BudgetedMap<i64, ()>,
+    objects: BudgetedMap<[u8; 16], ()>,
+    locations: BudgetedMap<uqa_core::TupleLocation, ()>,
+    place: Option<Budgeted<Box<PlaceTuple>>>,
+}
+
+impl SchemaRegistry {
+    /// Place predecessor tuple versions as each native entry is decoded. Both image inputs use the same field, duplicate and admission checks.
+    pub fn image_input_with_tuple_locations<F>(
+        input: &MemoryBudget,
+        mutations: &MemoryBudget,
+        cancellation: &CancellationToken,
+        place: F,
+    ) -> Result<super::CatalogImageInput<Self>, SQLError>
+    where
+        F: Fn(&str, Option<SchemaTupleIdentity>) -> Result<SchemaTupleIdentity, SQLError>
+            + Send
+            + Sync
+            + 'static,
+    {
+        cancellation.check()?;
+        let memory = input.reserve(size_of::<F>())?;
+        let place: Box<PlaceTuple> = Box::new(place);
+        let place = Budgeted::new(place, memory);
+        super::continuation::registry_with::<Self>(input, mutations, cancellation, move |scratch| {
+            scratch.place = Some(place);
+        })
+    }
+}
+
 pub(in super::super) fn database(
     reader: &mut dyn Read,
     memory: &MemoryBudget,
@@ -90,12 +125,17 @@ impl Fields<'_> {
 }
 
 impl super::continuation::CatalogEntries for SchemaRegistry {
-    type Scratch = (BudgetedMap<i64, ()>, BudgetedMap<[u8; 16], ()>);
+    type Scratch = SchemaIdentities;
     const MAGIC: [u8; 8] = super::super::SCHEMAS;
     fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
         (
             Self::with_budget(memory),
-            (BudgetedMap::new(memory), BudgetedMap::new(memory)),
+            SchemaIdentities {
+                oids: BudgetedMap::new(memory),
+                objects: BudgetedMap::new(memory),
+                locations: BudgetedMap::new(memory),
+                place: None,
+            },
         )
     }
     async fn read_entry(
@@ -103,29 +143,51 @@ impl super::continuation::CatalogEntries for SchemaRegistry {
         result: &mut Self,
         scratch: &mut Self::Scratch,
     ) -> Result<(), SQLError> {
-        let (oids, identities) = scratch;
         let name = input.ordered_name(result.last_durable_key()).await?;
         if crate::catalog::temporary_namespace::is_temporary_schema_name(&name) {
             return Err(invalid("temporary schema"));
         }
-        let tuple = if input.flag().await? {
+        let tag = input.binary.array::<1>().await?[0];
+        let tuple = if tag == 0 {
+            None
+        } else {
+            if tag > 2 {
+                return Err(invalid("schema tuple tag"));
+            }
             let tuple = SchemaTupleIdentity {
                 oid: input.oid().await?,
                 object_id: input.binary.array().await?,
                 revision: input.binary.array().await?,
+                location: if tag == 2 {
+                    Some(
+                        uqa_core::TupleLocation::from_le_bytes(input.binary.array().await?)
+                            .ok_or_else(|| invalid("schema tuple location"))?,
+                    )
+                } else {
+                    None
+                },
             };
+            Some(tuple)
+        };
+        let tuple = match &scratch.place {
+            Some(place) => Some(place(&name, tuple)?),
+            None => tuple,
+        };
+        if let Some(tuple) = tuple {
             if !tuple.is_valid() {
                 return Err(invalid("schema tuple"));
             }
-            if oids.insert(tuple.oid, ())?.is_some()
-                || identities.insert(tuple.object_id, ())?.is_some()
+            if scratch.oids.insert(tuple.oid, ())?.is_some()
+                || scratch.objects.insert(tuple.object_id, ())?.is_some()
             {
                 return Err(invalid("duplicate schema identity"));
             }
-            Some(tuple)
-        } else {
-            None
-        };
+            if let Some(location) = tuple.location {
+                if scratch.locations.insert(location, ())?.is_some() {
+                    return Err(invalid("duplicate schema tuple location"));
+                }
+            }
+        }
         let role_owner = input.identity().await?;
         let (acl, reservation) = input.acl::<SchemaPrivileges>().await?.into_parts();
         result.insert_image_entry(

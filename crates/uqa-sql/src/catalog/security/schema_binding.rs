@@ -38,6 +38,14 @@ impl BoundSchemaSecurity {
             .expect("fixed bootstrap schema definitions fit native admission")
     }
 
+    /// The initial physical rows of `pg_namespace` occupy the four slots installed with the database.
+    pub fn bootstrap_location(name: &str) -> Option<uqa_core::TupleLocation> {
+        let offset = std::iter::once("public")
+            .chain(Self::BUILTIN_NAMES)
+            .position(|builtin| builtin == name)?;
+        uqa_core::TupleLocation::new(0, u16::try_from(offset + 1).expect("four bootstrap slots"))
+    }
+
     pub fn builtin(name: &str) -> Option<Self> {
         let mut security = match name {
             "pg_catalog" | "information_schema" => Self::with_public_privileges(false),
@@ -70,7 +78,10 @@ impl BoundSchemaSecurity {
     /// A bootstrap schema whose namespace took `oid`, as a graph's schema takes the OID its creation allocated.
     pub fn bootstrap_with_oid(name: &str, oid: u32) -> Self {
         let mut security = Self::from_row(BoundSchemaRow::bootstrap(name)).1;
-        security.tuple = Some(SchemaTupleIdentity::initial(oid));
+        let mut tuple = SchemaTupleIdentity::initial(oid);
+        tuple.location = Self::bootstrap_location(name)
+            .filter(|_| i64::from(oid) == crate::catalog::oids::schema_oid(name));
+        security.tuple = Some(tuple);
         security
     }
 

@@ -138,6 +138,8 @@ type CommentKey = uqa_storage::memory_capture::MemoryCaptureKey<
 pub(crate) struct SnapshotCut {
     pub(crate) tables: super::SnapshotTableCut,
     pub(crate) catalog_oids: uqa_execution::catalog::identity::CapturedCatalogOidPosition,
+    pub(crate) namespace_tuple_end:
+        uqa_execution::catalog::identity::tuple_heap::CapturedTuplePosition,
     pub(crate) sequences: uqa_core::memory::Budgeted<SequenceKey>,
     pub(crate) foreign: uqa_core::memory::Budgeted<ForeignKey>,
     pub(crate) metadata: uqa_core::memory::Budgeted<MetadataKey>,
@@ -159,7 +161,7 @@ impl std::ops::Deref for SnapshotCut {
 impl SnapshotSources {
     pub(crate) fn capture(
         &self,
-        catalog_oids: &uqa_execution::catalog::identity::CatalogOidCounter,
+        locks: &crate::row_locks::RowLockManager,
         control: &uqa_storage::read_control::StorageReadControl,
     ) -> StorageBackendResult<SnapshotCut> {
         let key = self.sequences.key()?;
@@ -180,11 +182,16 @@ impl SnapshotSources {
         let comment_memory = control
             .memory()
             .reserve(size_of::<CommentKey>() + comments.retained_source_bytes())?;
-        let (tables, catalog_oids) =
-            catalog_oids.capture_with(control, || self.tables.capture(control))?;
+        let ((tables, catalog_oids), namespace_tuple_end) =
+            locks.namespace_heap().capture_with(control, || {
+                locks
+                    .catalog_oids()
+                    .capture_with(control, || self.tables.capture(control))
+            })?;
         Ok(SnapshotCut {
             tables,
             catalog_oids,
+            namespace_tuple_end,
             sequences: uqa_core::memory::Budgeted::new(key, memory),
             foreign: uqa_core::memory::Budgeted::new(foreign, foreign_memory),
             metadata: uqa_core::memory::Budgeted::new(metadata, metadata_memory),

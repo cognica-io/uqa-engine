@@ -33,6 +33,12 @@ pub(super) struct CatalogInput {
 }
 
 pub(super) struct Destination<'a> {
+    pub namespace_heap: Option<
+        &'a uqa_core::memory::RetainedValue<
+            uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap,
+        >,
+    >,
+    pub namespace_end: Option<uqa_core::TupleLocation>,
     pub registry: &'a MemoryCaptureRegistry,
     pub mutations: &'a MemoryBudget,
     pub control: &'a StorageReadControl,

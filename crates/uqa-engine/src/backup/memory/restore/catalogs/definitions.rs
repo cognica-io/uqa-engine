@@ -86,7 +86,22 @@ impl DefinitionInput {
             3 => input!(Composites, CompositeRegistry),
             4 => input!(Ranges, RangeRegistry),
             5 => input!(Shells, ShellRegistry),
-            6 => input!(Schemas, SchemaRegistry),
+            6 => match destination.namespace_heap {
+                Some(heap) => {
+                    use uqa_execution::schema::namespaces::restoration::restore_image_tuple;
+                    let heap = heap.clone();
+                    let end = destination.namespace_end;
+                    let input = SchemaRegistry::image_input_with_tuple_locations(
+                        control.memory(),
+                        mutations,
+                        control.cancellation(),
+                        move |name, tuple| restore_image_tuple(name, tuple, end, &heap),
+                    )
+                    .map_err(super::super::metadata::sql_error)?;
+                    Self::Schemas(input)
+                }
+                None => input!(Schemas, SchemaRegistry),
+            },
             7 => input!(Views, ViewDefinitions),
             8 => input!(Routines, RoutineRegistry),
             9 => input!(Roles, RoleDefinitions),

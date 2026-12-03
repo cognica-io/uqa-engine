@@ -50,6 +50,7 @@ impl MemoryState {
             self.storage,
             self.durable,
             counter,
+            self.header.namespace_tuple_end,
             retention,
         ))
     }
@@ -68,6 +69,11 @@ struct Candidate {
     storage: StorageContext,
     durable: DurableCatalogState,
     catalogs: Option<CatalogInput>,
+    namespace_heap: Option<
+        uqa_core::memory::RetainedValue<
+            uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap,
+        >,
+    >,
     resources: ResourcesInput,
     tables: TableRegistryInput,
     table: Option<TableInput>,
@@ -76,6 +82,7 @@ struct Candidate {
 
 #[derive(Clone, Copy)]
 struct TableDecode {
+    namespace_end: Option<uqa_core::TupleLocation>,
     layout: ImageFieldLayout,
     value_bytes: usize,
     window: ImageDecodeWindow,
@@ -100,6 +107,7 @@ impl<'a> Input<'a> {
             storage,
             durable: DurableCatalogState::new(),
             catalogs: Some(CatalogInput::new()),
+            namespace_heap: None,
             resources: ResourcesInput::new(control.memory())?,
             tables,
             table: None,
@@ -118,6 +126,7 @@ impl<'a> Input<'a> {
 
     fn table_decode(&self, image: &MemoryImageImportReader<'_>, maximum: usize) -> TableDecode {
         TableDecode {
+            namespace_end: image.header().and_then(|header| header.namespace_tuple_end),
             layout: image
                 .field_layout()
                 .expect("selected table input follows its database header"),
@@ -217,11 +226,25 @@ impl Candidate {
             .as_ref()
             .expect("private memory destination");
         if let DecodedMemoryImageAddress::Catalog(slot) = address {
+            if *slot == 6 && self.namespace_heap.is_none() {
+                let heap = uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap::new(
+                    uqa_sql::catalog::SystemRelation::Projected(
+                        uqa_sql::catalog::VirtualRelation::PgNamespace,
+                    ),
+                    decode.namespace_end,
+                );
+                self.namespace_heap = Some(uqa_core::memory::RetainedValue::with_budget(
+                    heap,
+                    control.memory(),
+                )?);
+            }
             let (catalogs, complete) = self.catalogs.take().ok_or_else(invalid)?.read_step(
                 &mut self.durable,
                 *slot,
                 reader,
                 &Destination {
+                    namespace_heap: self.namespace_heap.as_ref(),
+                    namespace_end: decode.namespace_end,
                     registry,
                     mutations: &self.mutations,
                     control,
@@ -320,7 +343,7 @@ impl Candidate {
 
     fn finish(
         mut self,
-        header: MemoryImageHeader,
+        mut header: MemoryImageHeader,
         control: &StorageReadControl,
     ) -> StorageBackendResult<MemoryState> {
         if let Some(catalogs) = self.catalogs {
@@ -341,6 +364,10 @@ impl Candidate {
         )?;
         self.storage.tables = Arc::new(self.tables.finish()?);
         control.check()?;
+        header.namespace_tuple_end = self
+            .namespace_heap
+            .as_ref()
+            .and_then(|heap| heap.allocation_end());
         Ok(MemoryState {
             storage: self.storage,
             durable: self.durable,

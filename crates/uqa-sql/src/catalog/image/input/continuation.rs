@@ -124,12 +124,27 @@ pub(super) fn registry<T: CatalogEntries>(
     mutations: &MemoryBudget,
     cancellation: &CancellationToken,
 ) -> Result<CatalogImageInput<T>, SQLError> {
+    registry_with::<T>(memory, mutations, cancellation, |_| {})
+}
+
+/// Let an image owner add restore state to the same typed entry decoder.
+pub(super) fn registry_with<T: CatalogEntries>(
+    memory: &MemoryBudget,
+    mutations: &MemoryBudget,
+    cancellation: &CancellationToken,
+    initialize: impl FnOnce(&mut T::Scratch) + Send + 'static,
+) -> Result<CatalogImageInput<T>, SQLError> {
     cancellation.check()?;
     let completed = RetainedValue::with_budget(AtomicUsize::new(0), memory)?;
     let progress = completed.clone();
     let mutations = mutations.clone();
     let decoder = ImageDecoder::new(memory, cancellation, |mut reader| async move {
-        await_field!(decode::<T>(reader.input(), &mutations, Some(&progress)))
+        await_field!(decode::<T>(
+            reader.input(),
+            &mutations,
+            Some(&progress),
+            initialize
+        ))
     })?;
     Ok(CatalogImageInput {
         state: Some(State { decoder, completed }),
@@ -142,7 +157,7 @@ pub(super) fn read_registry<T: CatalogEntries>(
     cancellation: &CancellationToken,
 ) -> Result<T, SQLError> {
     decode_image(reader, memory, cancellation, async |binary| {
-        await_field!(decode::<T>(binary, memory, None))
+        await_field!(decode::<T>(binary, memory, None, |_| {}))
     })
 }
 
@@ -150,6 +165,7 @@ async fn decode<T: CatalogEntries>(
     binary: AsyncImageInput<'_>,
     mutations: &MemoryBudget,
     progress: Option<&AtomicUsize>,
+    initialize: impl FnOnce(&mut T::Scratch) + Send,
 ) -> Result<T, SQLError> {
     let mut retained_children = 0;
     let mut input = Fields {
@@ -157,6 +173,7 @@ async fn decode<T: CatalogEntries>(
         retained_children: &mut retained_children,
     };
     let (mut value, mut scratch) = T::create(input.binary.memory);
+    initialize(&mut scratch);
     let count = input.header(T::MAGIC).await?;
     for index in 0..count {
         await_field!(T::read_entry(&mut input, &mut value, &mut scratch))?;

@@ -145,6 +145,10 @@ fn encode_schema_owner(row: &BoundSchemaRow) -> Result<Value> {
         );
         bytes.extend_from_slice(&tuple.object_id);
         bytes.extend_from_slice(&tuple.revision);
+        if let Some(location) = tuple.location {
+            bytes[0] = 3;
+            bytes.extend_from_slice(&location.to_le_bytes());
+        }
     }
     Ok(Value::Blob(bytes))
 }
@@ -153,7 +157,7 @@ fn decode_schema_owner(bytes: &[u8]) -> Result<(RoleIdentity, Option<SchemaTuple
     if bytes.len() == 21 {
         return Ok((decode_identity(bytes)?, None));
     }
-    if bytes.len() != 57 || bytes[0] != 2 {
+    if !matches!((bytes.first(), bytes.len()), (Some(2), 57) | (Some(3), 63)) {
         return Err(SQLiteError::StorageBackend(
             "invalid schema catalog identity encoding".into(),
         ));
@@ -168,6 +172,18 @@ fn decode_schema_owner(bytes: &[u8]) -> Result<(RoleIdentity, Option<SchemaTuple
         )),
         object_id: bytes[25..41].try_into().expect("incarnation width checked"),
         revision: bytes[41..57].try_into().expect("revision width checked"),
+        location: if bytes[0] == 3 {
+            Some(
+                uqa_core::TupleLocation::from_le_bytes(
+                    bytes[57..].try_into().expect("tuple address width checked"),
+                )
+                .ok_or_else(|| {
+                    SQLiteError::StorageBackend("invalid schema tuple location".into())
+                })?,
+            )
+        } else {
+            None
+        },
     };
     if !tuple.is_valid() {
         return Err(SQLiteError::StorageBackend(

@@ -22,6 +22,7 @@ use uqa_core::image_io::{
 const MAGIC: &[u8; 8] = b"UQAMEM01";
 const TAG_SOURCE: u16 = 1;
 const TAG_CATALOG_OID_POSITION: u16 = 2;
+const TAG_NAMESPACE_TUPLE_END: u16 = 3;
 /// Maximum encoded header byte length admitted before parsing.
 pub(super) const MAX_HEADER_BYTES: u64 = 64 * 1024;
 
@@ -29,6 +30,7 @@ pub(super) const MAX_HEADER_BYTES: u64 = 64 * 1024;
 pub struct MemoryImageHeader {
     pub source: DatabaseId,
     pub catalog_oid_position: Option<u64>,
+    pub namespace_tuple_end: Option<crate::TupleLocation>,
 }
 
 impl MemoryImageHeader {
@@ -37,16 +39,23 @@ impl MemoryImageHeader {
         control: &StorageReadControl,
     ) -> StorageBackendResult<ImageReader<'static>> {
         control.check()?;
-        if self.source.as_bytes() == [0; 16] {
+        if self.source.as_bytes() == [0; 16]
+            || self.namespace_tuple_end.is_some_and(|end| end.block() == 0)
+        {
             return Err(invalid());
         }
         let mut buf = TaggedBuf::<96>::new();
         buf.put_raw(MAGIC);
-        let field_count = 1 + u64::from(self.catalog_oid_position.is_some());
+        let field_count = 1
+            + u64::from(self.catalog_oid_position.is_some())
+            + u64::from(self.namespace_tuple_end.is_some());
         buf.put_count(field_count);
         buf.put_bytes(TAG_SOURCE, true, &self.source.as_bytes());
         if let Some(position) = self.catalog_oid_position {
             buf.put_u64(TAG_CATALOG_OID_POSITION, true, position);
+        }
+        if let Some(end) = self.namespace_tuple_end {
+            buf.put_bytes(TAG_NAMESPACE_TUPLE_END, true, &end.to_le_bytes());
         }
         ImageReader::new(Output { buf, offset: 0 }, control)
     }
@@ -73,29 +82,31 @@ impl MemoryImageHeader {
             control.memory(),
             control.cancellation(),
             async |mut input| {
-                let (source, catalog_oid_position, layout) = match &input.array::<8>().await? {
+                let (header, layout) = match &input.array::<8>().await? {
                     b"UQAMEM02" => {
-                        let source = input.array().await?;
-                        let position = input.padded_optional().await?.map(u64::from_le_bytes);
-                        (source, position, ImageFieldLayout::Positional)
+                        let source = DatabaseId::from_bytes(input.array().await?);
+                        let catalog_oid_position =
+                            input.padded_optional().await?.map(u64::from_le_bytes);
+                        (
+                            Self {
+                                source,
+                                catalog_oid_position,
+                                namespace_tuple_end: None,
+                            },
+                            ImageFieldLayout::Positional,
+                        )
                     }
-                    magic if magic == MAGIC => {
-                        let (source, position) = Self::read_tagged(&mut input).await?;
-                        (source, position, ImageFieldLayout::Tagged)
-                    }
+                    magic if magic == MAGIC => (
+                        Self::read_tagged(&mut input).await?,
+                        ImageFieldLayout::Tagged,
+                    ),
                     _ => return Err(invalid()),
                 };
                 input.end().await?;
-                if source == [0; 16] {
+                if header.source.as_bytes() == [0; 16] {
                     return Err(invalid());
                 }
-                Ok((
-                    Self {
-                        source: DatabaseId::from_bytes(source),
-                        catalog_oid_position,
-                    },
-                    layout,
-                ))
+                Ok((header, layout))
             },
         );
         if bounded.exceeded {
@@ -104,13 +115,12 @@ impl MemoryImageHeader {
         result
     }
 
-    async fn read_tagged(
-        input: &mut AsyncImageInput<'_>,
-    ) -> StorageBackendResult<([u8; 16], Option<u64>)> {
+    async fn read_tagged(input: &mut AsyncImageInput<'_>) -> StorageBackendResult<Self> {
         let count = input.count().await?;
         let mut previous = None;
         let mut source: Option<[u8; 16]> = None;
         let mut catalog_oid_position = None;
+        let mut namespace_tuple_end = None;
         for _ in 0..count {
             let header = read_field_header(input, previous).await?;
             previous = Some(header.tag);
@@ -121,10 +131,22 @@ impl MemoryImageHeader {
                 TAG_CATALOG_OID_POSITION => {
                     catalog_oid_position = Some(read_u64(input, header).await?);
                 }
+                TAG_NAMESPACE_TUPLE_END => {
+                    let bytes = read_bytes_exact::<6>(input, header).await?;
+                    namespace_tuple_end = Some(
+                        crate::TupleLocation::from_le_bytes(bytes)
+                            .filter(|location| location.block() != 0)
+                            .ok_or_else(invalid)?,
+                    );
+                }
                 _ => skip_unknown_field(input, header, 0).await?,
             }
         }
-        Ok((source.ok_or_else(invalid)?, catalog_oid_position))
+        Ok(Self {
+            source: DatabaseId::from_bytes(source.ok_or_else(invalid)?),
+            catalog_oid_position,
+            namespace_tuple_end,
+        })
     }
 }
 

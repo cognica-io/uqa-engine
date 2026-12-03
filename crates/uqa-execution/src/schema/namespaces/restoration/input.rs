@@ -7,7 +7,8 @@
 //! Current schema catalogs retain physical input and ordered authority checks until native publication completes.
 
 use super::{
-    Identities, BUILTIN_INITIALIZED, BUILTIN_MIGRATION, IDENTITY_MIGRATION, SECURITY_MIGRATION,
+    Identities, BUILTIN_INITIALIZED, BUILTIN_MIGRATION, IDENTITY_MIGRATION, LOCATION_MIGRATION,
+    SECURITY_MIGRATION,
 };
 use std::sync::Arc;
 use uqa_core::{
@@ -93,6 +94,9 @@ impl SchemaCatalogInput {
                     let tuple = security
                         .tuple
                         .ok_or_else(|| StorageBackendError::Other(IDENTITY_MIGRATION.into()))?;
+                    if tuple.location.is_none() {
+                        return Err(StorageBackendError::Other(LOCATION_MIGRATION.into()));
+                    }
                     identities.check(&name, tuple)?;
                     if values.contains_key(name.as_str()) {
                         return Err(StorageBackendError::Other(format!(
