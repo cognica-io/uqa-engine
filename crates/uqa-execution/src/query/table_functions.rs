@@ -103,28 +103,6 @@ impl<C> TableFunctionRows<C> {
         Self { columns, rows }
     }
 
-    /// Transfer rows to an already described source, closing a mismatched scan
-    /// before rejecting its descriptor.
-    pub(crate) fn into_rows(
-        mut self,
-        width: usize,
-        source: &str,
-    ) -> Result<crate::PhysicalProjectRows, SQLError>
-    where
-        C: std::ops::Deref,
-        C::Target: AsRef<[String]>,
-    {
-        let columns: &[String] = self.columns.as_ref();
-        if columns.len() != width {
-            let error = SQLError::Internal(format!(
-                "{source} produced {} columns for a {width}-column source",
-                columns.len(),
-            ));
-            return Err(self.rows.fail(error));
-        }
-        Ok(self.rows)
-    }
-
     pub fn materialized(columns: C, rows: Vec<Vec<Value>>) -> Self {
         Self::new(
             columns,
@@ -160,6 +138,22 @@ impl TableFunctionRows {
 }
 
 impl RetainedTableFunctionRows {
+    /// Release the column descriptor after checking its width. Close a mismatched scan before returning its error.
+    pub(crate) fn into_rows(
+        mut self,
+        width: usize,
+        source: impl std::fmt::Display,
+    ) -> Result<crate::PhysicalProjectRows, SQLError> {
+        if self.columns.len() != width {
+            let error = SQLError::Internal(format!(
+                "{source} produced {} columns for a {width}-column source",
+                self.columns.len(),
+            ));
+            return Err(self.rows.fail(error));
+        }
+        Ok(self.rows)
+    }
+
     fn into_uncontrolled(self) -> TableFunctionRows {
         TableFunctionRows::new(
             self.columns

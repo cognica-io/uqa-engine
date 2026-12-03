@@ -118,11 +118,20 @@ pub(super) fn deferred_function_rows<'a>(
     width: usize,
     control: &ProductionControl<'_>,
 ) -> Result<FunctionRows<'a>, SQLError> {
+    let resources = control.capture();
     crate::query::table_functions::DeferredTableFunctionRows::stream_with_control(
         move || {
             runtime
-                .table_function_rows(call.call(), params, outer_row.as_ref())?
-                .into_rows(width, &format!("table function `{}`", call.name.as_str()))
+                .table_function_rows_with_control(
+                    call.call(),
+                    params,
+                    outer_row.as_ref(),
+                    &resources.control(),
+                )?
+                .into_rows(
+                    width,
+                    format_args!("table function `{}`", call.name.as_str()),
+                )
         },
         control,
     )

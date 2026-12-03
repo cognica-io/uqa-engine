@@ -79484,6 +79484,26 @@
       ]
     },
     {
+      "package": "uqa-engine",
+      "kind": "lib",
+      "test": "deferred_function_first_pull_admits_result_names",
+      "cases": 8,
+      "source": "crates/uqa-engine/src/tests/queries/planning_memory/sources.rs",
+      "capability": "Deferred table function result names",
+      "workload": "Open a built-in and a SQL table function with a four MiB column alias on each backend, then consume the request allowance or cancel before requesting the first row.",
+      "invariant": "With 64 KiB available, reject the descriptor with SQLSTATE 53200 before allocating 256 KiB. Either cancellation must yield 57014. With sufficient memory, return the value and ordinality and release every reservation on close.",
+      "case_names": [
+        "case_1_memory::from_1_ORDINALITY",
+        "case_1_memory::from_2_ROUTINE",
+        "case_2_sqlite_native::from_1_ORDINALITY",
+        "case_2_sqlite_native::from_2_ROUTINE",
+        "case_3_sqlite_kv::from_1_ORDINALITY",
+        "case_3_sqlite_kv::from_2_ROUTINE",
+        "case_4_redb::from_1_ORDINALITY",
+        "case_4_redb::from_2_ROUTINE"
+      ]
+    },
+    {
       "package": "uqa-sql",
       "kind": "lib",
       "test": "constructing_empty_schema_indexes_does_not_allocate",
