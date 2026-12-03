@@ -85,6 +85,43 @@ impl RelationAclTuple {
         })
     }
 
+    /// Install the first recorded address of a predecessor tuple while preserving its ACL and any existing write revision.
+    pub fn place_existing(
+        acl: Option<&[BoundAclEntry<TablePrivileges>]>,
+        revision: Option<[u8; 16]>,
+        location: uqa_core::TupleLocation,
+        control: &crate::read_control::StorageReadControl,
+    ) -> StorageBackendResult<uqa_core::memory::Budgeted<Self>> {
+        use uqa_core::memory::{Budgeted, MemoryError};
+        control.check()?;
+        let bytes = acl
+            .map_or(0, <[_]>::len)
+            .checked_mul(size_of::<BoundAclEntry<TablePrivileges>>())
+            .ok_or(MemoryError::SizeOverflow)?;
+        let memory = control.memory().reserve(bytes)?;
+        let acl = acl
+            .map(|entries| {
+                let mut copied = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    control.check()?;
+                    copied.push(entry.clone());
+                }
+                Ok::<_, StorageBackendError>(copied)
+            })
+            .transpose()?;
+        let record = match revision {
+            Some(revision) => Self {
+                format: 2,
+                revision,
+                location: Some(location),
+                acl,
+            },
+            None => Self::new_at(acl, location)?,
+        };
+        record.validate()?;
+        Ok(Budgeted::new(record, memory))
+    }
+
     pub fn decode(json: &[u8]) -> StorageBackendResult<Self> {
         let entry: Self = serde_json::from_slice(json)?;
         entry.validate()?;
