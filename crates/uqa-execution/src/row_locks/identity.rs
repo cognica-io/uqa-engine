@@ -15,6 +15,49 @@ pub struct TupleLockTag {
     pub location: uqa_storage::TupleLocation,
 }
 
+/// The queue used by waiters for a single stored version or projected catalog row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TupleWaitTarget {
+    Stored(TupleLockTag),
+    Catalog { relation: u32, row: u64 },
+}
+
+impl From<TupleLockTag> for TupleWaitTarget {
+    fn from(tag: TupleLockTag) -> Self {
+        Self::Stored(tag)
+    }
+}
+
+impl TupleWaitTarget {
+    const CATALOG_PREFIX: &'static [u8] = b"\xffcatalog-row";
+
+    fn stable_bytes(self) -> Vec<u8> {
+        match self {
+            Self::Stored(tag) => tag.stable_bytes(),
+            Self::Catalog { relation, row } => {
+                let mut bytes = Vec::with_capacity(Self::CATALOG_PREFIX.len() + 12);
+                bytes.extend_from_slice(Self::CATALOG_PREFIX);
+                bytes.extend_from_slice(&relation.to_be_bytes());
+                bytes.extend_from_slice(&row.to_be_bytes());
+                bytes
+            }
+        }
+    }
+
+    pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
+        if let Some(tag) = TupleLockTag::decode(bytes) {
+            return Some(Self::Stored(tag));
+        }
+        let (relation, row) = bytes
+            .strip_prefix(Self::CATALOG_PREFIX)?
+            .split_at_checked(4)?;
+        Some(Self::Catalog {
+            relation: u32::from_be_bytes(relation.try_into().ok()?),
+            row: u64::from_be_bytes(row.try_into().ok()?),
+        })
+    }
+}
+
 impl TupleLockTag {
     const PREFIX: &'static [u8] = b"\xfftuple";
 
@@ -45,7 +88,7 @@ pub(super) enum ManagerIdentity {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum LockRelationIdentity {
     Table(Arc<str>),
-    Tuple(TupleLockTag),
+    Tuple(TupleWaitTarget),
     Index([u8; 16]),
     DocumentIdentityReservations(Arc<str>),
     BackendWriter,
@@ -75,7 +118,7 @@ impl LockRelationIdentity {
     pub(super) fn stable_bytes(&self) -> Vec<u8> {
         match self {
             Self::Table(name) => name.as_bytes().to_vec(),
-            Self::Tuple(tag) => tag.stable_bytes(),
+            Self::Tuple(target) => target.stable_bytes(),
             Self::Index(identity) => {
                 let mut bytes = b"\xffindex".to_vec();
                 bytes.extend_from_slice(identity);

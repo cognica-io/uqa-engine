@@ -19,6 +19,8 @@ pub use columns::{
     bound_table_function_empty_schema_with_control, table_function_empty_schema_with_control,
 };
 mod production;
+mod record;
+pub(crate) use record::{fixed_record_output, FixedRecordOutput};
 mod selection;
 mod types;
 pub use production::{
@@ -426,6 +428,7 @@ fn has_builtin_table_function_overloads(name: &str) -> bool {
             | "jsonb_each_text"
             | "pg_get_sequence_data"
             | "pg_lock_status"
+            | "pg_get_wait_events"
             | "pg_sequence_parameters"
             | "aclexplode"
     )
@@ -467,6 +470,7 @@ pub fn is_builtin_table_function(name: &str) -> bool {
             | "jsonb_each_text"
             | "pg_get_sequence_data"
             | "pg_lock_status"
+            | "pg_get_wait_events"
             | "pg_sequence_parameters"
             | "aclexplode"
             | "create_analyzer"

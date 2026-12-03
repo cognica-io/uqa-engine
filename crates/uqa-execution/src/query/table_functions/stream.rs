@@ -104,6 +104,7 @@ fn streaming_builtin<'a>(call: &TableFunctionCall<'a>) -> Option<std::borrow::Co
         "generate_series"
             | "pg_listening_channels"
             | "pg_lock_status"
+            | "pg_get_wait_events"
             | "unnest"
             | "regexp_matches"
             | "regexp_split_to_table"
@@ -129,13 +130,14 @@ fn builtin_value_columns(
     call: &TableFunctionCall<'_>,
 ) -> Result<Vec<String>, SQLError> {
     Ok(match lower {
-        "unnest" | "pg_lock_status" => {
-            let width = if lower == "pg_lock_status" {
-                uqa_sql::catalog::lock_status::NAMES.len()
-            } else if uqa_sql::semantics::is_tsvector_unnest(call.binding) {
-                uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len()
-            } else {
-                call.args.len()
+        "unnest" | "pg_lock_status" | "pg_get_wait_events" => {
+            let width = match lower {
+                "pg_lock_status" => uqa_sql::catalog::lock_status::NAMES.len(),
+                "pg_get_wait_events" => uqa_sql::catalog::wait_events::NAMES.len(),
+                _ if uqa_sql::semantics::is_tsvector_unnest(call.binding) => {
+                    uqa_sql::semantics::TSVECTOR_UNNEST_COLUMNS.len()
+                }
+                _ => call.args.len(),
             };
             let control = uqa_core::memory::ProductionControl::uncontrolled();
             uqa_sql::semantics::validate_table_function_alias_count_with_control(
@@ -368,6 +370,10 @@ fn builtin_value_rows(
         "pg_lock_status" => {
             uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
             return context.session.lock_status_rows();
+        }
+        "pg_get_wait_events" => {
+            uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;
+            return Ok(crate::catalog::projection::wait_events::stream());
         }
         "pg_listening_channels" => {
             uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;

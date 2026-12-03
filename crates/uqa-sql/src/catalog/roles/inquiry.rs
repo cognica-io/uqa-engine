@@ -39,12 +39,17 @@ pub fn pg_get_userbyid_value(
             ))
         }
     };
-    let roles = catalog.role_definitions();
-    let name = roles
+    Ok(Value::Str(role_name_by_oid(
+        &catalog.role_definitions(),
+        oid,
+    )))
+}
+
+pub fn role_name_by_oid(roles: &super::RoleDefinitions, oid: i64) -> String {
+    roles
         .values()
         .find(|role| role.oid == oid)
-        .map_or_else(|| format!("unknown (OID={oid})"), |role| role.name.clone());
-    Ok(Value::Str(name))
+        .map_or_else(|| format!("unknown (OID={oid})"), |role| role.name.clone())
 }
 
 pub fn pg_has_role_value(

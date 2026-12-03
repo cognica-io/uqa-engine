@@ -122,6 +122,7 @@ impl BuiltinRoutineCatalogEntry {
         }
         match self.oid {
             1371 => Some(uqa_sql::catalog::lock_status::OIDS),
+            6318 => Some(&[25; uqa_sql::catalog::wait_events::NAMES.len()]),
             3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
             3058 => Some(&[2276]),
@@ -139,6 +140,7 @@ impl BuiltinRoutineCatalogEntry {
         }
         match self.oid {
             1371 => Some(&["o"; uqa_sql::catalog::lock_status::NAMES.len()]),
+            6318 => Some(&["o"; uqa_sql::catalog::wait_events::NAMES.len()]),
             3322 => Some(&["i", "o", "o", "o"]),
             3058 => Some(&["v"]),
             3059 | 3343 => Some(&["i", "v"]),
@@ -150,7 +152,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
-        matches!(self.oid, 1066..=1069 | 1293 | 1371 | 2331 | 3322 | 3035 | 1689 | 2763..=2766)
+        matches!(self.oid, 1066..=1069 | 1293 | 1371 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 6318)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -180,16 +182,18 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn cost(self) -> f64 {
-        if matches!(self.oid, 3448 | 3760 | 3761) {
-            100.0
-        } else {
-            1.0
+        match self.oid {
+            3448 | 3760 | 3761 => 100.0,
+            6318 => 10.0,
+            _ => 1.0,
         }
     }
 
     pub const fn estimated_rows(self) -> f64 {
         if matches!(self.oid, 1066..=1069 | 1371 | 2765 | 2766) {
             1000.0
+        } else if self.oid == 6318 {
+            250.0
         } else if matches!(self.oid, 1293 | 2331) {
             100.0
         } else if self.oid == 2763 {

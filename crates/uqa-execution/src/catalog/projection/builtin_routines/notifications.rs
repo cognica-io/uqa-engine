@@ -10,6 +10,21 @@ use super::BuiltinRoutineCatalogEntry;
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     BuiltinRoutineCatalogEntry {
+        oid: uqa_sql::catalog::wait_events::ROUTINE.oid as i64,
+        name: uqa_sql::catalog::wait_events::ROUTINE.name,
+        kind: "f",
+        strict: true,
+        volatility: "v",
+        parallel: "s",
+        leakproof: false,
+        return_type: 2249,
+        argument_types: &[],
+        argument_names: &uqa_sql::catalog::wait_events::NAMES,
+        default_arguments: 0,
+        argument_defaults: None,
+        source: "pg_get_wait_events",
+    },
+    BuiltinRoutineCatalogEntry {
         oid: uqa_sql::catalog::lock_status::ROUTINE.oid as i64,
         name: uqa_sql::catalog::lock_status::ROUTINE.name,
         kind: "f",

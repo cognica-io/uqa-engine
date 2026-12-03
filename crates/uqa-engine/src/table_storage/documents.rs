@@ -123,21 +123,33 @@ impl Engine {
         table: &str,
         doc_id: DocId,
     ) -> Result<Option<DocumentMetadata>, SQLError> {
+        let table_state = self.require_query_table(table)?;
         Ok(self
-            .query_document_version(table, doc_id)?
-            .map(|(_, metadata)| metadata))
+            .raw_command_visible_document(table, &table_state, doc_id)?
+            .map(|document| document.metadata()))
     }
 
-    pub(crate) fn query_document_version(
+    pub(crate) fn row_wait_target(
         &self,
         table: &str,
         doc_id: DocId,
-    ) -> Result<Option<(u32, DocumentMetadata)>, SQLError> {
-        let table_state = self.require_query_table(table)?;
-        self.raw_command_visible_document(table, &table_state, doc_id)
-            .map(|document| {
-                document.map(|document| (table_state.relation_oids().relation, document.metadata()))
-            })
+    ) -> Result<Option<uqa_execution::row_locks::TupleWaitTarget>, SQLError> {
+        use uqa_execution::row_locks::{TupleLockTag, TupleWaitTarget};
+        if let Some(state) = self.query_table_for_read(table)? {
+            let document = self.raw_command_visible_document(table, &state, doc_id)?;
+            return Ok(document.and_then(|document| {
+                Some(TupleWaitTarget::Stored(TupleLockTag {
+                    relation: state.relation_oids().relation,
+                    location: document.metadata().tuple_location()?,
+                }))
+            }));
+        }
+        let catalog = uqa_sql::catalog::VirtualRelation::from_qualified_name(table)
+            .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+        Ok(Some(TupleWaitTarget::Catalog {
+            relation: u32::try_from(catalog.oid()).expect("catalog relation OID"),
+            row: doc_id,
+        }))
     }
 
     /// Read the latest committed tuple through an independent persistent session while this session keeps its statement snapshot pinned.

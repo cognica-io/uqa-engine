@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use uqa_core::Value;
+use uqa_sql::catalog::VirtualRelation;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::QueryPlan;
 use uqa_sql::{expr::quote_ident, SQLError};
@@ -60,15 +61,37 @@ pub fn pg_get_viewdef_value(
     };
     let catalog = context.catalog_read_view();
     let resolution = context.session_execution_view().relation_name_resolution();
+    let output = super::CatalogOutput(*context);
+    let system_definition = |relation: VirtualRelation| {
+        relation
+            .record_function_view()
+            .map_or(Ok(Value::Null), |view| {
+                query_definition(
+                    Some(&output),
+                    &catalog,
+                    &resolution,
+                    &view.query(),
+                    None,
+                    pretty,
+                    wrap,
+                )
+                .map(Value::Str)
+            })
+    };
     let view = match &arguments[0] {
-        Value::Int(oid) => super::events::view_by_oid(&catalog, *oid),
+        Value::Int(oid) => {
+            if let Some(&relation) = VirtualRelation::ALL
+                .iter()
+                .find(|relation| relation.oid() == *oid)
+            {
+                return system_definition(relation);
+            }
+            super::events::view_by_oid(&catalog, *oid)
+        }
         Value::Str(name) | Value::FixedChar(name) => {
             let reference = view_name_reference(name)?;
-            if catalog
-                .virtual_relation_resolved(&resolution, &reference)?
-                .is_some()
-            {
-                return Ok(Value::Null);
+            if let Some(relation) = catalog.virtual_relation_resolved(&resolution, &reference)? {
+                return system_definition(relation);
             }
             let canonical = match catalog.relation_kind_resolution(&resolution, &reference)? {
                 RelationResolution::Found(canonical, _) => canonical,
@@ -93,15 +116,7 @@ pub fn pg_get_viewdef_value(
         }
     };
     view.map_or(Ok(Value::Null), |view| {
-        view_definition(
-            Some(&crate::catalog::projection::CatalogOutput(*context)),
-            &catalog,
-            &resolution,
-            view,
-            pretty,
-            wrap,
-        )
-        .map(Value::Str)
+        view_definition(Some(&output), &catalog, &resolution, view, pretty, wrap).map(Value::Str)
     })
 }
 
@@ -143,6 +158,26 @@ pub fn view_definition(
     pretty: bool,
     wrap: i64,
 ) -> Result<String, SQLError> {
+    query_definition(
+        output,
+        catalog,
+        resolution,
+        &view.query,
+        view.output_columns.as_deref(),
+        pretty,
+        wrap,
+    )
+}
+
+pub(super) fn query_definition(
+    output: Option<&dyn uqa_sql::expr::EngineHook>,
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    query: &QueryPlan,
+    columns: Option<&[String]>,
+    pretty: bool,
+    wrap: i64,
+) -> Result<String, SQLError> {
     let mut dynamic = resolution.clone();
     dynamic.set_lookup_mode(RelationLookupMode::Dynamic);
     let mut bound = resolution.clone();
@@ -160,12 +195,12 @@ pub fn view_definition(
         aliases: std::cell::OnceCell::new(),
     };
     let mut rendered = deparser.query(
-        &view.query,
+        query,
         &Scope {
             column_names_visible: true,
             ..Scope::default()
         },
-        view.output_columns.as_deref(),
+        columns,
     )?;
     rendered.push(';');
     Ok(rendered)

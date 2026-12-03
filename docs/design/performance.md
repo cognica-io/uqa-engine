@@ -2,6 +2,20 @@
 
 This document records dated UQA Engine measurements, including controlled CI qualification and historical developer-machine comparisons. Each section identifies its source and measurement boundary; absolute times remain specific to the measured host. Controlled qualification uses independently authenticated host control and reference-only noise calibration. Unless a section explicitly compares another engine, its ratios compare UQA revisions. Measurements use the `bench` profile (release + debug symbols, thin LTO, `codegen-units = 1`) unless a section explicitly records a package-scoped `release` runner or a published package.
 
+## Lock release and analytical queries (2026-12-02 UTC)
+
+The dedicated EC2 host measured main `01246a619` against `eb3523590` for lock claims and `0e8be6892` for analytical queries. Each workload used 32 independent reference pairs for calibration and eight comparison pairs. All 16 lock comparisons and all four analytical comparisons met their existing limits. The signed artifact contains all 160 resource captures. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/46946227866) · [Signed reports](https://github.com/cognica-io/uqa-engine/actions/runs/46946227866/artifacts/15650281548)
+
+| Workload | Median time ratio | Calibrated interval | Maximum |
+| --- | ---: | ---: | ---: |
+| Release 512 lock claims, one process | 0.824703 | 0.768118–0.885456 | 1.15 |
+| Q1 grouped aggregate | 1.078473 | 1.072501–1.084478 | 1.10 |
+| Q6 filtered aggregate | 0.783995 | 0.777948–0.790088 | 1.10 |
+| Materialized result scan | 1.029807 | 1.022993–1.036665 | 1.15 |
+| Cursor result scan | 1.018520 | 1.008007–1.029142 | 1.15 |
+
+The preceding 512-claim release interval reached 1.16993 and crossed the 1.15 limit. The corrected release path removes claims using their retained identities and clears trailing tombstones in bounded windows. The largest upper bound across the 16 lock comparisons on the corrected source was 1.091625. [Earlier measurement](https://github.com/cognica-io/uqa-engine/actions/runs/46874090588) · [Lock implementation and verification](https://github.com/cognica-io/uqa-engine/issues/283)
+
 ## Graph posting results (2026-11-27 UTC)
 
 Ordinary traversal of a 512-vertex star with 511 edges retained 4,316,128 bytes on `a492473eb` and 80,272 bytes with shared vertex IDs, edge IDs and graph names on macOS ARM64. The same build retained 80,272 bytes for temporal traversal and 76,168 bytes for two PageRank rounds. These counts measure live heap allocations immediately after the operation returns, with the input graph constructed before measurement. Every posting retained its own score and referred to the complete sorted subgraph.

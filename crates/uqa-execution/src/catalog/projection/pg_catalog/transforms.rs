@@ -7,10 +7,14 @@
 //! Expose the registered type, language and optional support routines at the statement snapshot.
 
 use super::super::helpers::rows::{int_value, row};
-use uqa_sql::{catalog::transforms::Transforms, ResultRow};
+use crate::catalog::CatalogReadView;
+use uqa_sql::ResultRow;
 
-pub(in crate::catalog::projection) fn rows(transforms: &Transforms) -> Vec<ResultRow> {
-    transforms
+pub(in crate::catalog::projection) fn rows(catalog: &CatalogReadView) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .transforms
         .iter()
         .map(|(&key, transform)| {
             let [oid, ty, language, from, to] = transform.catalog_oids(key).map(i64::from);

@@ -177,11 +177,11 @@ impl<'a> SetProjection<'a> {
                 };
                 let calls = calls.finish()?;
                 let columns = calls.iter().zip(types.iter());
-                let evaluation_schema = RowSchema::append_internal_typed_with_control(
+                let evaluation_schema = RowSchema::append_internal_set_results_with_control(
                     input,
                     columns
                         .clone()
-                        .map(|(call, ty)| (call.placeholder, ty.as_deref())),
+                        .map(|(call, ty)| (call.placeholder, call, ty.as_deref())),
                     control,
                 )?;
                 let slots = projections.iter().map(expansion_target);
@@ -191,11 +191,11 @@ impl<'a> SetProjection<'a> {
                 {
                     evaluation_schema.clone()
                 } else {
-                    RowSchema::append_internal_typed_with_control(
+                    RowSchema::append_internal_set_results_with_control(
                         input,
                         slots
                             .zip(columns)
-                            .filter_map(|(slot, (_, ty))| Some((slot?, ty.as_deref()))),
+                            .filter_map(|(slot, (call, ty))| Some((slot?, call, ty.as_deref()))),
                         control,
                     )?
                 };

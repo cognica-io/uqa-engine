@@ -44,6 +44,8 @@ mod relation_creation_namespaces;
 mod role_settings;
 #[path = "catalog/schema_rename.rs"]
 mod schema_rename;
+#[path = "catalog/wait_events.rs"]
+mod wait_events;
 
 #[path = "catalog/security_labels.rs"]
 mod security_labels;

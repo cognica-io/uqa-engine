@@ -45,6 +45,7 @@ pub mod type_definitions;
 pub mod type_metadata;
 mod type_production;
 pub mod type_references;
+pub mod wait_events;
 pub(crate) use type_production::is_system_catalog_type_oid;
 pub use type_production::system_catalog_domain_with_control;
 
@@ -53,7 +54,8 @@ pub const AG_CATALOG_SCHEMA: &str = "ag_catalog";
 
 mod virtual_relations;
 pub use virtual_relations::{
-    catalog_descriptors, resolve_virtual_relation, SystemCatalogDescriptor, VirtualRelation,
+    catalog_descriptors, resolve_virtual_relation, RecordFunctionView, SystemCatalogDescriptor,
+    VirtualRelation,
 };
 mod system_relations;
 pub use system_relations::{system_relation_oid, SystemRelation};
@@ -765,6 +767,11 @@ impl VirtualRelation {
             Self::PgLocks => {
                 for (&name, ty) in lock_status::NAMES.iter().zip(lock_status::TYPES) {
                     visit(name, Inline(ty.clone()));
+                }
+            }
+            Self::PgWaitEvents => {
+                for (name, ty) in wait_events::NAMES.into_iter().zip(wait_events::TYPES) {
+                    visit(name, Inline(ty));
                 }
             }
             Self::PgCursors => columns![

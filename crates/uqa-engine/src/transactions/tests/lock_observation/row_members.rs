@@ -37,6 +37,111 @@ pub(super) fn observed_xid_wait<T>(
     }
 }
 
+#[rstest::rstest]
+#[case::namespace(
+    "pg_namespace",
+    "GRANT USAGE ON SCHEMA app TO reader",
+    "SELECT oid FROM pg_namespace WHERE nspname='app'"
+)]
+#[case::relation(
+    "pg_class",
+    "GRANT SELECT ON app.items TO reader",
+    "SELECT oid FROM pg_class WHERE oid='app.items'::regclass"
+)]
+#[case::attribute(
+    "pg_attribute",
+    "GRANT SELECT(v) ON app.items TO reader",
+    "SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attname='v'"
+)]
+fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
+    #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
+    #[case] catalog: &str,
+    #[case] grant: &'static str,
+    #[case] scan: &str,
+    #[values(false, true)] scan_holds_row: bool,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let holder = provider.open(&directory.path().join("catalog_writers.db"));
+    holder
+        .sql(
+            "CREATE ROLE reader; CREATE SCHEMA app; CREATE TABLE app.items(retired int, v int);
+             ALTER TABLE app.items DROP COLUMN retired",
+            &[],
+        )
+        .unwrap();
+    let first = holder.new_session().unwrap();
+    let second = holder.new_session().unwrap();
+    let observer = holder.new_session().unwrap();
+    let holder_pid = holder.backend_process_id();
+    let first_pid = first.backend_process_id();
+    let second_pid = second.backend_process_id();
+    if scan_holds_row {
+        let result = holder
+            .sql(&format!("BEGIN; {scan} FOR NO KEY UPDATE"), &[])
+            .unwrap();
+        assert_eq!(result.rows.len(), 1);
+    } else {
+        holder.sql(&format!("BEGIN; {grant}"), &[]).unwrap();
+    }
+    let denied = observer
+        .sql(&format!("{scan} FOR UPDATE NOWAIT"), &[])
+        .unwrap_err();
+    assert_eq!(denied.sqlstate(), Some("55P03"));
+    let dropped = observer.sql("SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attisdropped FOR UPDATE NOWAIT", &[]).unwrap();
+    assert_eq!(dropped.rows[0]["attnum"], Value::Int(1));
+    assert!(observer
+        .sql(&format!("{scan} FOR UPDATE SKIP LOCKED"), &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    assert_eq!(
+        observer
+            .sql(&format!("{scan} FOR KEY SHARE NOWAIT"), &[])
+            .unwrap()
+            .rows
+            .len(),
+        1
+    );
+    let xid = owned(&holder).1[0];
+    let write = |session: Engine| {
+        std::thread::spawn(move || {
+            session.sql(
+                &format!("SET lock_timeout='60s'; BEGIN; {grant}; ROLLBACK"),
+                &[],
+            )
+        })
+    };
+    let first = write(first);
+    let waiting_on_xid = observed_xid_wait(&observer, first_pid, xid, &first).is_some();
+    let second = write(second);
+    let queued =
+        crate::tests::waits::blocked_by(&observer, second_pid, first_pid, || second.is_finished());
+    let blockers = |pid| observer.row_locks.blocking_pids(pid).unwrap();
+    let active = (blockers(first_pid), blockers(second_pid));
+    let tuple_locks = format!(
+        "SELECT pid, granted, waitstart IS NOT NULL AS waiting FROM pg_locks
+         WHERE pid IN ({first_pid}, {second_pid}) AND locktype='tuple' AND mode='ExclusiveLock'
+         AND NOT fastpath AND relation='pg_catalog.{catalog}'::regclass ORDER BY granted DESC"
+    );
+    let observed = observer.sql(&tuple_locks, &[]);
+    holder.sql("ROLLBACK", &[]).unwrap();
+    first.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
+    assert!(waiting_on_xid);
+    assert!(queued);
+    assert_eq!(active, (vec![holder_pid], vec![first_pid]));
+    let records = observed.unwrap().rows;
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, (pid, granted)) in records.iter().zip([(first_pid, true), (second_pid, false)]) {
+        assert_eq!(record["pid"], Value::Int(i64::from(pid)));
+        assert_eq!(record["granted"], Value::Bool(granted));
+        assert_eq!(record["waiting"], Value::Bool(!granted));
+    }
+    assert!(observer.sql(&tuple_locks, &[]).unwrap().rows.is_empty());
+    assert!(blockers(first_pid).is_empty());
+    assert!(blockers(second_pid).is_empty());
+}
+
 // Entries follow PostgreSQL 18.4 for KEY SHARE, SHARE, NO KEY UPDATE and UPDATE requests.
 #[rstest::rstest]
 #[case::key_share_to_share("KEY SHARE", "SHARE", [None, None, Some(1), Some(0)])]

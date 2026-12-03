@@ -109,6 +109,14 @@ impl QueryRowLockSession for Engine {
     ) -> Result<bool, SQLError> {
         use uqa_sql::ast::LockWait;
         self.prepare_transaction_lock_wait()?;
+        if let Some((catalog, row)) = key.writable_row()? {
+            let outcome =
+                self.lock_row(&catalog.qualified_name(), row, strength, wait, display_name)?;
+            return Ok(matches!(
+                outcome,
+                crate::row_locks::LockAcquire::Granted { .. }
+            ));
+        }
         match self.row_locks.acquire_catalog_tuple_mark(
             self.session_id,
             key,

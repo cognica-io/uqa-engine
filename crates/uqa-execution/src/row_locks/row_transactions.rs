@@ -8,7 +8,7 @@
 
 use super::{
     lock_strengths_conflict, LockAcquire, LockRequest, LockStrength, LockTable, RowLockAcquisition,
-    RowLockManager, SQLError, TupleLockTag,
+    RowLockManager, SQLError, TupleWaitTarget,
 };
 
 pub(super) fn first_conflicting_xid(
@@ -24,14 +24,15 @@ pub(super) fn first_conflicting_xid(
 
 impl RowLockManager {
     /// Allocate an XID only after a new row mark succeeds. Most marks can publish the frame's existing XID with their first native claim.
-    pub fn acquire_transaction_row(
+    pub fn acquire_transaction_row<T: Into<TupleWaitTarget>>(
         &self,
         request: &LockRequest<'_>,
         xid: Option<u32>,
-        mut version: impl FnMut() -> Result<Option<TupleLockTag>, SQLError>,
+        mut version: impl FnMut() -> Result<Option<T>, SQLError>,
         assign_xid: impl FnOnce() -> Result<Option<u32>, SQLError>,
     ) -> Result<LockAcquire, SQLError> {
-        let outcome = self.acquire_row(request, Some(&mut version), xid)?;
+        let mut target = || Ok(version()?.map(Into::into));
+        let outcome = self.acquire_row(request, Some(&mut target), xid)?;
         if let (
             None,
             LockAcquire::Granted {

@@ -215,6 +215,16 @@ At the default capacity, each backend has four groups of 16 fast-path slots. Mul
 
 For one group, the cached count bounds the number of occupied slots from above. Granting a new slot increments both quantities. Adding a mode to an existing slot changes neither. Transfer can reduce occupancy while leaving the owner's cached count unchanged. Releasing a mode originally granted through a slot recounts the surviving slots. These transitions preserve the bound and match the PostgreSQL full-group fallback even after a transfer. The in-process and native coordinators share the backend accounting. The native claim-table lock serializes publication of a strong partition and the exact-tag transfer with inspection of weak claims. Native process leases exclude exited owners from partition counts. Restores retain committed catalog OIDs and start with fresh lock tables and slot counts.
 
+### Joining a lock observation to a wait event
+
+Let $L$ be the multiset of rows visible through `pg_locks` during one observation. Let $E$ be the enumeration of built-in wait events. Each entry in $E$ has one type, name and description, and each pair of type and name occurs exactly once. Both `pg_get_wait_events()` and `pg_wait_events` read this enumeration. For an authorized reader, projecting the three OUT fields therefore gives the same multiset through either interface. Adding `WITH ORDINALITY` to the function numbers the enumeration starting at one. An SQL query that needs a particular ordering of view rows supplies its own `ORDER BY`.
+
+For a relation wait in $L$, the join condition `w.type = 'Lock' AND w.name = l.locktype` selects exactly one entry in $E$. Each copy of that lock row contributes one joined row with the event description. If no session is waiting, selecting ungranted rows gives the empty multiset before and after the join. Both observations leave lock ownership and queue order intact.
+
+SQL derives named record fields from the selected routine declaration. A set expansion associates each record value and its descriptor with the same physical slot. A projection of that slot, including through an alias, keeps that association. By induction over successive projections, selecting a field by name reads the same position and type as direct access to the declared OUT column. An anonymous record returned by a different routine keeps its own descriptor.
+
+Restoring a snapshot reconstructs the committed view and routine privileges and stored view definitions. The event enumeration depends only on the engine version, and each restored database starts with its own lock manager. Consequently a full backup and an incremental chain ending at the same snapshot give the same catalog and privilege observations. A source wait contributes no restored lock row in either case.
+
 ## Mutations that share physical records
 
 Logical conflict keys and physical replacement keys are different. The write set records final logical changes and enough original-version information to validate them. Shared physical representations consume typed deltas against the latest committed representation inside the atomic commit boundary, preserving other transactions' disjoint contributions. Arbitrary serialized values are never merged heuristically.
