@@ -1678,6 +1678,706 @@
       "id": "reset_role"
     },
     {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.dict_dependent (COPY=pg_catalog.english)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_dependent"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.dict_dependent ADD MAPPING FOR blank WITH pg_catalog.english_stem,pg_catalog.english_stem",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_repeat"
+    },
+    {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_lifecycle.dict_independent (COPY=pg_catalog.simple)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_independent"
+    },
+    {
+      "sql": "SAVEPOINT dict_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_dictionary_required"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.simple CASCADE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop text search dictionary simple because it is required by the database system",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dictionary_required"
+    },
+    {
+      "sql": "ROLLBACK TO dict_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_dictionary_required"
+    },
+    {
+      "sql": "RELEASE dict_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_dictionary_required"
+    },
+    {
+      "sql": "SAVEPOINT dict_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_dictionary_restrict"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop text search dictionary english_stem because other objects depend on it",
+        "detail": "text search configuration english depends on text search dictionary english_stem\ntext search configuration hindi depends on text search dictionary english_stem\ntext search configuration russian depends on text search dictionary english_stem\ntext search configuration dict_dependent depends on text search dictionary english_stem",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "dictionary_restrict"
+    },
+    {
+      "sql": "ROLLBACK TO dict_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_dictionary_restrict"
+    },
+    {
+      "sql": "RELEASE dict_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_dictionary_restrict"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS ts_no_such_schema.missing",
+      "command_tags": [
+        "DROP TEXT SEARCH DICTIONARY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "schema \"ts_no_such_schema\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "dictionary_missing_namespace"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS pg_catalog.ts_no_dict",
+      "command_tags": [
+        "DROP TEXT SEARCH DICTIONARY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text search dictionary \"pg_catalog.ts_no_dict\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "dictionary_missing_name"
+    },
+    {
+      "sql": "SET LOCAL ROLE ts_life_config_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_subject"
+    },
+    {
+      "sql": "SAVEPOINT dict_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_dictionary_owner"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of text search dictionary pg_catalog.english_stem",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dictionary_owner"
+    },
+    {
+      "sql": "ROLLBACK TO dict_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_dictionary_owner"
+    },
+    {
+      "sql": "RELEASE dict_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_dictionary_owner"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_reset_role"
+    },
+    {
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nspname",
+            "cfgname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "english"
+            ],
+            [
+              "pg_catalog",
+              "hindi"
+            ],
+            [
+              "pg_catalog",
+              "russian"
+            ],
+            [
+              "pg_catalog",
+              "simple"
+            ],
+            [
+              "ts_lifecycle",
+              "dict_dependent"
+            ],
+            [
+              "ts_lifecycle",
+              "dict_independent"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_before_cascade"
+    },
+    {
+      "sql": "SAVEPOINT dict_cascade",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_cascade_save"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE",
+      "command_tags": [
+        "DROP TEXT SEARCH DICTIONARY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "drop cascades to 4 other objects",
+          "detail": "drop cascades to text search configuration english\ndrop cascades to text search configuration hindi\ndrop cascades to text search configuration russian\ndrop cascades to text search configuration dict_dependent",
+          "hint": null
+        }
+      ],
+      "id": "dictionary_cascade"
+    },
+    {
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nspname",
+            "cfgname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "simple"
+            ],
+            [
+              "ts_lifecycle",
+              "dict_independent"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_after_cascade"
+    },
+    {
+      "sql": "SELECT dictname FROM pg_catalog.pg_ts_dict WHERE dictname IN ('english_stem','simple') ORDER BY dictname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dictname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_objects_after"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY IF EXISTS pg_catalog.english_stem",
+      "command_tags": [
+        "DROP TEXT SEARCH DICTIONARY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "text search dictionary \"pg_catalog.english_stem\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "dictionary_absence_notice"
+    },
+    {
+      "sql": "SAVEPOINT dict_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_dictionary_dropped_mapping"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_lifecycle.dict_independent ADD MAPPING FOR blank WITH pg_catalog.english_stem",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "text search dictionary \"pg_catalog.english_stem\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "dictionary_dropped_mapping"
+    },
+    {
+      "sql": "ROLLBACK TO dict_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_dictionary_dropped_mapping"
+    },
+    {
+      "sql": "RELEASE dict_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_dictionary_dropped_mapping"
+    },
+    {
+      "sql": "ROLLBACK TO dict_cascade",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_after_savepoint"
+    },
+    {
+      "sql": "SELECT n.nspname,c.cfgname FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE (n.nspname='pg_catalog' AND c.cfgname IN ('english','hindi','russian','simple')) OR (n.nspname='ts_lifecycle' AND c.cfgname IN ('dict_dependent','dict_independent')) ORDER BY n.nspname,c.cfgname",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nspname",
+            "cfgname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "english"
+            ],
+            [
+              "pg_catalog",
+              "hindi"
+            ],
+            [
+              "pg_catalog",
+              "russian"
+            ],
+            [
+              "pg_catalog",
+              "simple"
+            ],
+            [
+              "ts_lifecycle",
+              "dict_dependent"
+            ],
+            [
+              "ts_lifecycle",
+              "dict_independent"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_configurations_restored"
+    },
+    {
+      "sql": "SELECT dictname FROM pg_catalog.pg_ts_dict WHERE dictname IN ('english_stem','simple') ORDER BY dictname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dictname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "english_stem"
+            ],
+            [
+              "simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_objects_restored"
+    },
+    {
+      "sql": "RELEASE dict_cascade",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dictionary_finish_savepoint"
+    },
+    {
+      "sql": "DROP TEXT SEARCH CONFIGURATION pg_catalog.estonian",
+      "command_tags": [
+        "DROP TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_estonian_configuration"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.estonian_stem",
+      "command_tags": [
+        "DROP TEXT SEARCH DICTIONARY"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_unreferenced_dictionary"
+    },
+    {
+      "sql": "SELECT count(*) FROM pg_catalog.pg_ts_dict WHERE dictname='estonian_stem'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unreferenced_dictionary_removed"
+    },
+    {
       "sql": "ROLLBACK",
       "command_tags": [
         "ROLLBACK"

@@ -15,7 +15,7 @@ use crate::catalog::{
     graph_oids::{EndpointIndexOids, GraphCatalogOids, IndexConstraintOids, LabelCatalogOids},
     relation_oids::RelationCatalogOids,
     shell_type::StoredShellType,
-    text_search::configurations::ConfigurationChange,
+    text_search::definitions::TextSearchChange,
 };
 use uqa_core::RelationIdentity;
 
@@ -26,14 +26,15 @@ impl<'a> Fields<'a> {
         self.text(name);
     }
 
-    pub fn text_search_configuration(
+    pub fn text_search_definition(
         &mut self,
-        oid: u32,
-        change: &'a ConfigurationChange,
+        key: crate::catalog::dependencies::ObjectAddress,
+        change: &'a TextSearchChange,
     ) -> &'a [(i32, u32)] {
-        self.scalar(oid.to_le_bytes());
-        self.flag(matches!(change, ConfigurationChange::Defined(_)));
-        let ConfigurationChange::Defined(config) = change else {
+        self.scalar(key.class_id.to_le_bytes());
+        self.scalar(key.object_id.to_le_bytes());
+        self.flag(matches!(change, TextSearchChange::Configuration(_)));
+        let TextSearchChange::Configuration(config) = change else {
             return &[];
         };
         self.relation_identity(&config.identity);

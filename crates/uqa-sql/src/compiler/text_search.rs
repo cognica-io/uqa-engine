@@ -7,9 +7,7 @@
 //! Lower configuration and mapping syntax without resolving any catalog reference.
 
 use super::{extract_string, NodeEnum, Result, SQLError};
-use crate::ast::{
-    TextSearchConfigurationOption, TextSearchConfigurationStmt, TextSearchMappingChange,
-};
+use crate::ast::{TextSearchMappingChange, TextSearchObjectKind, TextSearchOption, TextSearchStmt};
 use pg_query::protobuf::{
     AlterTsConfigType, AlterTsConfigurationStmt, DefineStmt, DropBehavior, DropStmt, Node,
 };
@@ -25,7 +23,7 @@ fn object(node: &Node) -> Result<Vec<String>> {
     }
 }
 
-pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchConfigurationStmt> {
+pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
     let options = stmt
         .definition
         .iter()
@@ -41,19 +39,19 @@ pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchConfigurationStmt> {
                 Some(NodeEnum::List(list)) => Some(components(&list.items)?),
                 _ => None,
             };
-            Ok(TextSearchConfigurationOption {
+            Ok(TextSearchOption {
                 name: option.defname.clone(),
                 value,
             })
         })
         .collect::<Result<_>>()?;
-    Ok(TextSearchConfigurationStmt::Create {
+    Ok(TextSearchStmt::Create {
         name: components(&stmt.defnames)?,
         options,
     })
 }
 
-pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchConfigurationStmt> {
+pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchStmt> {
     use AlterTsConfigType as Kind;
     let dictionaries = stmt.dicts.iter().map(object).collect::<Result<Vec<_>>>()?;
     let change = match stmt.kind() {
@@ -74,15 +72,16 @@ pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchConfi
             ))
         }
     };
-    Ok(TextSearchConfigurationStmt::Map {
+    Ok(TextSearchStmt::Map {
         name: components(&stmt.cfgname)?,
         tokens: components(&stmt.tokentype)?,
         change,
     })
 }
 
-pub(super) fn drop_configurations(stmt: &DropStmt) -> Result<TextSearchConfigurationStmt> {
-    Ok(TextSearchConfigurationStmt::Drop {
+pub(super) fn drop_objects(kind: TextSearchObjectKind, stmt: &DropStmt) -> Result<TextSearchStmt> {
+    Ok(TextSearchStmt::Drop {
+        kind,
         names: stmt.objects.iter().map(object).collect::<Result<_>>()?,
         if_exists: stmt.missing_ok,
         cascade: stmt.behavior() == DropBehavior::DropCascade,

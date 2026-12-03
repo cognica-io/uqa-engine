@@ -1,6 +1,6 @@
 # Analyzer SQL
 
-UQA Engine exposes analyzer catalog operations as row-producing SQL functions and binds analyzers to physical GIN fields. PostgreSQL `CREATE TEXT SEARCH CONFIGURATION`, dictionary, and parser DDL are not implemented; the supported contract is the JSON pipeline described here and in the [text analyzer reference](../reference/06-text-analyzers.md).
+UQA Engine exposes analyzer catalog operations as row-producing SQL functions and binds analyzers to physical GIN fields. Define those pipelines with the JSON options in the [text analyzer reference](../reference/06-text-analyzers.md). SQL text search configurations store their parser and ordered dictionaries in the [PostgreSQL text search catalogs](09-compatibility.md).
 
 ## Function summary
 
@@ -303,7 +303,6 @@ Cancelling an analyzer reassignment or GIN rebuild interrupts source analysis an
 
 ## Limits and deliberate differences
 
-- UQA Engine does not implement PostgreSQL text-search parser, dictionary, configuration, or template DDL.
 - `analyze_text` returns a read-only JSONB token diagnostic; Rust callers can use `uqa_analysis::CompiledAnalyzer::analyze_tokens` when they need typed token objects.
 - SQL does not return the raw JSON definition for every named analyzer. Rust `Engine::get_table_analyzer` returns the exact bound configuration for the selected phase. Its `both` result requires the same named revision on both sides; an unnamed default or asymmetric binding returns `None`.
 - SQL `uqa_highlight` uses the built-in English `standard` analyzer rather than inheriting the field assignment.

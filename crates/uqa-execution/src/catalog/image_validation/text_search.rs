@@ -15,9 +15,7 @@ use uqa_core::{
     CancellationToken,
 };
 use uqa_sql::{
-    catalog::{
-        temporary_namespace::is_temporary_schema_name, text_search::CONFIGURATIONS, CatalogWork,
-    },
+    catalog::{temporary_namespace::is_temporary_schema_name, CatalogWork},
     SQLError,
 };
 
@@ -44,7 +42,7 @@ pub(super) async fn with_work(
     work: &mut (impl CatalogWork + NamespaceWork),
 ) -> Result<(), SQLError> {
     let definitions = &catalog.snapshot().definitions;
-    let configs = &definitions.text_search_configurations;
+    let configs = &definitions.text_search_definitions;
     if configs.is_empty() {
         return Ok(());
     }
@@ -62,7 +60,9 @@ pub(super) async fn with_work(
         if names.insert((cfg.schema, cfg.name), ())?.is_some() {
             return Err(invalid("name"));
         }
-        if !configs.contains_key(&cfg.oid) {
+        if !configs
+            .contains_key(&uqa_sql::ast::TextSearchObjectKind::Configuration.address(cfg.oid))
+        {
             continue;
         }
         if !namespace_schema_exists_with_work(catalog, "", cfg.schema, control, work).await? {
@@ -73,10 +73,8 @@ pub(super) async fn with_work(
         }
         for (_, _, dict) in cfg.mappings() {
             selection_work::checkpoint(control, work).await?;
-            if !CONFIGURATIONS
-                .iter()
-                .any(|seed| seed.dictionary.oid == dict)
-            {
+            // A mapping and a concurrent dictionary deletion can both commit. The mapping retains the dictionary OID.
+            if !uqa_sql::ast::TextSearchObjectKind::Dictionary.is_installed(dict) {
                 return Err(invalid("dictionary"));
             }
         }

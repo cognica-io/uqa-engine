@@ -6,7 +6,54 @@
 
 //! Installed `PostgreSQL` text search objects and the default parser's dictionary mappings.
 
-pub mod configurations;
+pub mod definitions;
+
+use crate::ast::TextSearchObjectKind;
+use crate::catalog::dependencies::{
+    ObjectAddress, TEXT_SEARCH_CONFIG_CLASS, TEXT_SEARCH_DICTIONARY_CLASS,
+};
+
+impl TextSearchObjectKind {
+    pub const fn class_id(self) -> u32 {
+        match self {
+            Self::Configuration => TEXT_SEARCH_CONFIG_CLASS,
+            Self::Dictionary => TEXT_SEARCH_DICTIONARY_CLASS,
+        }
+    }
+
+    pub const fn address(self, oid: u32) -> ObjectAddress {
+        ObjectAddress::whole(self.class_id(), oid)
+    }
+
+    pub const fn from_address(address: ObjectAddress) -> Option<Self> {
+        match (address.class_id, address.sub_id) {
+            (TEXT_SEARCH_CONFIG_CLASS, 0) => Some(Self::Configuration),
+            (TEXT_SEARCH_DICTIONARY_CLASS, 0) => Some(Self::Dictionary),
+            _ => None,
+        }
+    }
+
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Configuration => "text search configuration",
+            Self::Dictionary => "text search dictionary",
+        }
+    }
+
+    pub const fn pinned_oid(self) -> u32 {
+        match self {
+            Self::Configuration => SIMPLE_CONFIGURATION_OID,
+            Self::Dictionary => SIMPLE_DICTIONARY_OID,
+        }
+    }
+
+    pub fn is_installed(self, oid: u32) -> bool {
+        match self {
+            Self::Configuration => CONFIGURATIONS.iter().any(|cfg| cfg.oid == oid),
+            Self::Dictionary => CONFIGURATIONS.iter().any(|cfg| cfg.dictionary.oid == oid),
+        }
+    }
+}
 
 pub const DEFAULT_PARSER_OID: u32 = 3722;
 pub const SIMPLE_TEMPLATE_OID: u32 = 3727;

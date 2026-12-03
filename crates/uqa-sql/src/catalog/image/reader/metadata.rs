@@ -185,9 +185,9 @@ impl<'a> CatalogImageReader<'a> {
                 self.fields.count(settings.0.len());
                 self.tail = Tail::TextPairs(settings.0.iter());
             }
-            Entries::TextSearchConfigurations(entries) => {
-                let (&oid, change) = entries.next()?;
-                let mappings = self.fields.text_search_configuration(oid, change);
+            Entries::TextSearchDefinitions(entries) => {
+                let (&key, change) = entries.next()?;
+                let mappings = self.fields.text_search_definition(key, change);
                 self.tail = Tail::TextSearchMappings(mappings.iter());
             }
             Entries::Transforms(entries) => {

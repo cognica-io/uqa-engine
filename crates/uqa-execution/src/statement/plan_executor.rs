@@ -379,11 +379,11 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         self.validate_command_target(command)?;
         match command {
             CommandPlan::Empty => Ok(SQLResult::empty()),
-            CommandPlan::TextSearchConfiguration(statement) => {
+            CommandPlan::TextSearch(statement) => {
                 self.context
                     .schemas
                     .text_search
-                    .execute_configuration(statement)?;
+                    .execute_text_search(statement)?;
                 Ok(SQLResult::empty())
             }
             CommandPlan::CreateTable(statement) => {

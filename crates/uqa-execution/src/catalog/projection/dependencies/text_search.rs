@@ -10,13 +10,14 @@ use super::{CatalogObjects, DependencyBuilder, References};
 use crate::catalog::{context::CatalogContext, projection::NamespacedObject, CatalogReadView};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
+    ast::TextSearchObjectKind,
     catalog::{
         dependencies::{
             DependencyKind, ObjectAddress, TEXT_SEARCH_CONFIG_CLASS, TEXT_SEARCH_DICTIONARY_CLASS,
             TEXT_SEARCH_PARSER_CLASS, TEXT_SEARCH_TEMPLATE_CLASS,
         },
         text_search::{
-            CONFIGURATIONS, DEFAULT_PARSER_OID, SIMPLE_CONFIGURATION_OID, SIMPLE_DICTIONARY_OID,
+            DEFAULT_PARSER_OID, SIMPLE_CONFIGURATION_OID, SIMPLE_DICTIONARY_OID,
             SNOWBALL_TEMPLATE_OID, TEMPLATES,
         },
     },
@@ -25,15 +26,16 @@ use uqa_sql::{
 
 impl CatalogObjects {
     pub(super) fn collect_text_search(&mut self, catalog: &CatalogReadView) {
-        let configurations = &catalog.snapshot().definitions.text_search_configurations;
-        for cfg in configurations
+        let definitions = &catalog.snapshot().definitions.text_search_definitions;
+        for cfg in definitions
             .configurations()
             .filter(|cfg| cfg.oid != SIMPLE_CONFIGURATION_OID)
         {
             self.unpin(ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, cfg.oid));
         }
-        self.text_search_configurations = configurations.as_ref().clone();
-        for dict in CONFIGURATIONS
+        self.text_search_definitions = definitions.as_ref().clone();
+        // Committed mappings may still reference a concurrently removed dictionary at its original OID.
+        for dict in uqa_sql::catalog::text_search::CONFIGURATIONS
             .iter()
             .map(|cfg| &cfg.dictionary)
             .filter(|dict| dict.oid != SIMPLE_DICTIONARY_OID)
@@ -53,7 +55,7 @@ impl DependencyBuilder<'_> {
             .catalog
             .snapshot()
             .definitions
-            .text_search_configurations
+            .text_search_definitions
             .configurations()
         {
             let address = ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, cfg.oid);
@@ -66,7 +68,13 @@ impl DependencyBuilder<'_> {
             self.recorder
                 .record_references(address, references, DependencyKind::Normal);
         }
-        for dict in CONFIGURATIONS.iter().map(|cfg| &cfg.dictionary) {
+        for dict in self
+            .catalog
+            .snapshot()
+            .definitions
+            .text_search_definitions
+            .dictionaries()
+        {
             self.recorder.record(
                 ObjectAddress::whole(TEXT_SEARCH_DICTIONARY_CLASS, dict.oid),
                 ObjectAddress::whole(TEXT_SEARCH_TEMPLATE_CLASS, dict.template_oid),
@@ -82,28 +90,22 @@ pub(super) fn describe(
     address: ObjectAddress,
 ) -> Result<Option<String>, SQLError> {
     let oid = address.object_id;
+    if let Some(kind) = TextSearchObjectKind::from_address(address) {
+        let Some(object) = objects.text_search_definitions.object(address) else {
+            return Ok(None);
+        };
+        let control = ProductionControl::uncontrolled();
+        let local = [object.name.to_string()];
+        let visible = NamespacedObject::from(kind).lookup(context, &local, true, &control)?
+            == Some(i64::from(oid));
+        let name = if visible {
+            uqa_sql::expr::quote_ident(object.name)
+        } else {
+            uqa_core::RelationIdentity::new(object.schema, object.name).qualified_name()
+        };
+        return Ok(Some(format!("{} {name}", kind.description())));
+    }
     let Some((kind, name)) = (match address.class_id {
-        TEXT_SEARCH_CONFIG_CLASS => {
-            if let Some(cfg) = objects.text_search_configurations.configuration(oid) {
-                let control = ProductionControl::uncontrolled();
-                let local = [cfg.name.to_string()];
-                let visible = NamespacedObject::Configuration
-                    .lookup(context, &local, true, &control)?
-                    == Some(i64::from(oid));
-                let name = if visible {
-                    uqa_sql::expr::quote_ident(cfg.name)
-                } else {
-                    cfg.identity().qualified_name()
-                };
-                return Ok(Some(format!("text search configuration {name}")));
-            }
-            None
-        }
-        TEXT_SEARCH_DICTIONARY_CLASS => CONFIGURATIONS
-            .iter()
-            .map(|cfg| &cfg.dictionary)
-            .find(|dict| dict.oid == oid)
-            .map(|dict| ("dictionary", dict.name)),
         TEXT_SEARCH_PARSER_CLASS => (oid == DEFAULT_PARSER_OID).then_some(("parser", "default")),
         TEXT_SEARCH_TEMPLATE_CLASS => TEMPLATES
             .iter()

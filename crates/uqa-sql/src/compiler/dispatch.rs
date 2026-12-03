@@ -260,10 +260,10 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::DefineStmt(stmt)
             if stmt.kind() == pg_query::protobuf::ObjectType::ObjectTsconfiguration =>
         {
-            super::text_search::create(stmt).map(Statement::TextSearchConfiguration)
+            super::text_search::create(stmt).map(Statement::TextSearch)
         }
         NodeEnum::AlterTsconfigurationStmt(stmt) => {
-            super::text_search::mapping(stmt).map(Statement::TextSearchConfiguration)
+            super::text_search::mapping(stmt).map(Statement::TextSearch)
         }
         NodeEnum::CreateDomainStmt(_)
         | NodeEnum::AlterDomainStmt(_)

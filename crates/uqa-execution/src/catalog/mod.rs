@@ -188,8 +188,8 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
-    pub text_search_configurations:
-        RetainedValue<uqa_sql::catalog::text_search::configurations::Configurations>,
+    pub text_search_definitions:
+        RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,
     pub schemas: RetainedValue<SchemaRegistry>,
     pub sequences: RetainedValue<sequence::registry::SequenceCatalog>,
     /// The OIDs graphs and their labels recorded when they were created, by graph name.

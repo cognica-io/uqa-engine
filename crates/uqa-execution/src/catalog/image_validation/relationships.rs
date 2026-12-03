@@ -58,7 +58,7 @@ enum Scheduled {
     Foreign,
     Types,
     Transforms,
-    TextSearchConfigurations,
+    TextSearchDefinitions,
     PlanRelations,
     Hierarchies,
     Sequences,
@@ -75,7 +75,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Foreign),
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
-    Predicate::Scheduled(Scheduled::TextSearchConfigurations),
+    Predicate::Scheduled(Scheduled::TextSearchDefinitions),
     Predicate::Scheduled(Scheduled::PlanRelations),
     Predicate::Binding(Binding::Expressions),
     Predicate::Declarations,
@@ -321,9 +321,7 @@ impl Scheduled {
             Self::Namespaces | Self::Names | Self::Authority | Self::Types => true,
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
-            Self::TextSearchConfigurations => {
-                !snapshot.definitions.text_search_configurations.is_empty()
-            }
+            Self::TextSearchDefinitions => !snapshot.definitions.text_search_definitions.is_empty(),
             Self::PlanRelations => {
                 let definitions = &snapshot.definitions;
                 !definitions.views.is_empty()
@@ -398,7 +396,7 @@ impl Scheduled {
             Self::Transforms => {
                 reader!(input => super::transform_links::validate_support(&catalog, input.memory, &original, input))
             }
-            Self::TextSearchConfigurations => {
+            Self::TextSearchDefinitions => {
                 reader!(input => super::text_search::with_work(&catalog, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
             }
             Self::PlanRelations => {
@@ -456,7 +454,7 @@ impl Scheduled {
             Self::Transforms => crate::catalog::selection_work::inline(
                 super::transform_links::validate_support(catalog, memory, cancellation, &mut ()),
             ),
-            Self::TextSearchConfigurations => {
+            Self::TextSearchDefinitions => {
                 super::text_search::validate(catalog, memory, cancellation)
             }
             Self::PlanRelations => validate_plan_relations(

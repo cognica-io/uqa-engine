@@ -28,39 +28,39 @@ use uqa_core::{
     CancellationToken, RelationIdentity,
 };
 use uqa_sql::{
-    ast::{RelationPersistence, TextSearchConfigurationOption, TextSearchConfigurationStmt},
+    ast::{RelationPersistence, TextSearchObjectKind, TextSearchOption, TextSearchStmt},
     catalog::{
         dependencies::{ObjectAddress, TEXT_SEARCH_CONFIG_CLASS},
         roles::memberships::role_inherits_with_control,
         text_search::{
-            configurations::{
-                Configuration, ConfigurationChange, ConfigurationRef, Configurations,
+            definitions::{
+                Configuration, TextSearchChange, TextSearchDefinitions, TextSearchObjectRef,
             },
-            CONFIGURATIONS, DEFAULT_PARSER_OID,
+            DEFAULT_PARSER_OID,
         },
     },
     SQLError, SQLNotice,
 };
 use uqa_storage::CatalogFacade;
 
-pub trait ConfigurationPublication {
-    fn configurations(&self) -> Configurations;
-    fn configuration_catalog(&self) -> Option<&dyn CatalogFacade>;
-    fn publish_configurations(&self, next: Configurations);
+pub trait TextSearchPublication {
+    fn text_search_definitions(&self) -> TextSearchDefinitions;
+    fn text_search_catalog(&self) -> Option<&dyn CatalogFacade>;
+    fn publish_text_search_definitions(&self, next: TextSearchDefinitions);
 }
 
-pub struct ConfigurationContext<'a> {
+pub struct TextSearchContext<'a> {
     pub catalog: CatalogContext<'a>,
     pub creation: RelationCreationContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
-    pub publication: &'a dyn ConfigurationPublication,
+    pub publication: &'a dyn TextSearchPublication,
     pub deletion: &'a dyn CatalogRemovalInputs,
     pub notices: &'a dyn CatalogNotices,
     pub cancellation: &'a CancellationToken,
 }
 
-pub trait ConfigurationTransactions {
-    fn execute_configuration(&self, stmt: &TextSearchConfigurationStmt) -> Result<(), SQLError>;
+pub trait TextSearchTransactions {
+    fn execute_text_search(&self, stmt: &TextSearchStmt) -> Result<(), SQLError>;
 }
 
 fn error(code: &str, message: impl Into<String>) -> SQLError {
@@ -79,45 +79,50 @@ fn duplicate(index: &str, detail: String) -> SQLError {
     }
 }
 
-impl ConfigurationContext<'_> {
-    pub fn execute(&self, stmt: &TextSearchConfigurationStmt) -> Result<(), SQLError> {
-        let budget = self.publication.configurations().budget().clone();
+impl TextSearchContext<'_> {
+    pub fn execute(&self, stmt: &TextSearchStmt) -> Result<(), SQLError> {
+        let budget = self.publication.text_search_definitions().budget().clone();
         let control = ProductionControl::new(&budget, self.cancellation, self.cancellation);
         self.writer.prepare_writer()?;
         match stmt {
-            TextSearchConfigurationStmt::Create { name, options } => {
-                self.create(name, options, &control)
-            }
-            TextSearchConfigurationStmt::Map {
+            TextSearchStmt::Create { name, options } => self.create(name, options, &control),
+            TextSearchStmt::Map {
                 name,
                 tokens,
                 change,
             } => self.change_mappings(name, tokens, change, &control),
-            TextSearchConfigurationStmt::Drop {
+            TextSearchStmt::Drop {
+                kind,
                 names,
                 if_exists,
                 cascade,
-            } => self.drop_configurations(names, *if_exists, *cascade, &control),
+            } => self.drop_objects(*kind, names, *if_exists, *cascade, &control),
         }
     }
 
-    fn lock_configuration(
+    fn resolve_object(
         &self,
+        kind: TextSearchObjectKind,
+        name: &[String],
+        control: &ProductionControl<'_>,
+    ) -> Result<u32, SQLError> {
+        let oid = NamespacedObject::from(kind).require(&self.catalog, name, false, control)?;
+        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid text search object OID".into()))
+    }
+
+    fn lock_object(
+        &self,
+        kind: TextSearchObjectKind,
         name: &[String],
         mode: RelationLockMode,
         control: &ProductionControl<'_>,
     ) -> Result<u32, SQLError> {
-        let resolve = || {
-            let oid =
-                NamespacedObject::Configuration.require(&self.catalog, name, false, control)?;
-            u32::try_from(oid)
-                .map_err(|_| SQLError::Internal("invalid text search configuration OID".into()))
-        };
+        let resolve = || self.resolve_object(kind, name, control);
         loop {
             let oid = resolve()?;
             let guard = self.creation.locks.acquire_shared_catalog(
                 SharedCatalogLock::Object {
-                    class_id: TEXT_SEARCH_CONFIG_CLASS,
+                    class_id: kind.class_id(),
                     oid,
                 },
                 mode,
@@ -132,7 +137,8 @@ impl ConfigurationContext<'_> {
 
     fn require_owner(
         &self,
-        config: ConfigurationRef<'_>,
+        kind: TextSearchObjectKind,
+        object: TextSearchObjectRef<'_>,
         name: &[String],
         schema_owner_may_drop: bool,
         control: &ProductionControl<'_>,
@@ -149,11 +155,11 @@ impl ConfigurationContext<'_> {
                 control,
             )
         };
-        if owns(config.owner)? {
+        if owns(object.owner)? {
             return Ok(());
         }
         if schema_owner_may_drop {
-            if let Some(schema) = self.catalog.schema_security_for_privilege(config.schema) {
+            if let Some(schema) = self.catalog.schema_security_for_privilege(object.schema) {
                 if owns(schema.role_owner)? {
                     return Ok(());
                 }
@@ -161,16 +167,13 @@ impl ConfigurationContext<'_> {
         }
         Err(error(
             "42501",
-            format!(
-                "must be owner of text search configuration {}",
-                name.join(".")
-            ),
+            format!("must be owner of {} {}", kind.description(), name.join(".")),
         ))
     }
 
     fn sources(
         &self,
-        options: &[TextSearchConfigurationOption],
+        options: &[TextSearchOption],
         control: &ProductionControl<'_>,
     ) -> Result<Option<u32>, SQLError> {
         let mut copy = None;
@@ -194,9 +197,9 @@ impl ConfigurationContext<'_> {
             })?;
             match kind {
                 NamespacedObject::Configuration => {
-                    copy = Some(self.lock_configuration(
+                    copy = Some(self.resolve_object(
+                        TextSearchObjectKind::Configuration,
                         name,
-                        RelationLockMode::AccessShare,
                         control,
                     )?);
                 }
@@ -219,7 +222,7 @@ impl ConfigurationContext<'_> {
     fn create(
         &self,
         name: &[String],
-        options: &[TextSearchConfigurationOption],
+        options: &[TextSearchOption],
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         let (schema, local) = projection::split_object_name(name, control)?;
@@ -246,7 +249,7 @@ impl ConfigurationContext<'_> {
             RelationLockMode::AccessExclusive,
         )?;
         self.creation.locks.refresh_shared_catalog()?;
-        let existing = self.publication.configurations();
+        let existing = self.publication.text_search_definitions();
         if existing
             .configurations()
             .any(|cfg| cfg.name == identity.name && cfg.schema == identity.schema)
@@ -280,7 +283,7 @@ impl ConfigurationContext<'_> {
             |oid| {
                 Ok(u32::try_from(oid).is_ok_and(|id| {
                     self.publication
-                        .configurations()
+                        .text_search_definitions()
                         .configuration(id)
                         .is_some()
                 }))
@@ -314,21 +317,23 @@ impl ConfigurationContext<'_> {
         };
         let temporary =
             uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(&cfg.identity.schema);
-        let mut next = self.publication.configurations();
-        next.insert(oid, ConfigurationChange::Defined(cfg))?;
+        let mut next = self.publication.text_search_definitions();
+        let key = TextSearchObjectKind::Configuration.address(oid);
+        next.insert(key, TextSearchChange::Configuration(cfg))?;
         if let Some(catalog) = self
             .publication
-            .configuration_catalog()
+            .text_search_catalog()
             .filter(|_| !temporary)
         {
-            persistence::write(catalog, oid, next.get(&oid))?;
+            persistence::write(catalog, key, next.get(&key))?;
         }
-        self.publication.publish_configurations(next);
+        self.publication.publish_text_search_definitions(next);
         Ok(())
     }
 
-    fn drop_configurations(
+    fn drop_objects(
         &self,
+        kind: TextSearchObjectKind,
         names: &[Vec<String>],
         if_exists: bool,
         cascade: bool,
@@ -336,29 +341,33 @@ impl ConfigurationContext<'_> {
     ) -> Result<(), SQLError> {
         let mut originals = Vec::with_capacity(names.len());
         for name in names {
-            let oid =
-                match self.lock_configuration(name, RelationLockMode::AccessExclusive, control) {
-                    Ok(oid) => oid,
-                    Err(err) if if_exists && matches!(err.sqlstate(), Some("42704" | "3F000")) => {
-                        self.notices
-                            .notice(SQLNotice::notice(format!("{err}, skipping")));
-                        continue;
-                    }
-                    Err(err) => return Err(err),
-                };
-            let registry = self.publication.configurations();
-            let config = registry
-                .configuration(oid)
-                .ok_or_else(|| NamespacedObject::Configuration.missing(name, control))?;
-            self.require_owner(config, name, true, control)?;
-            if oid == uqa_sql::catalog::text_search::SIMPLE_CONFIGURATION_OID {
-                let name = uqa_sql::expr::quote_ident(config.name);
+            let oid = match self.lock_object(kind, name, RelationLockMode::AccessExclusive, control)
+            {
+                Ok(oid) => oid,
+                Err(err) if if_exists && matches!(err.sqlstate(), Some("42704" | "3F000")) => {
+                    self.notices
+                        .notice(SQLNotice::notice(format!("{err}, skipping")));
+                    continue;
+                }
+                Err(err) => return Err(err),
+            };
+            let key = kind.address(oid);
+            let registry = self.publication.text_search_definitions();
+            let object = registry
+                .object(key)
+                .ok_or_else(|| NamespacedObject::from(kind).missing(name, control))?;
+            self.require_owner(kind, object, name, true, control)?;
+            if oid == kind.pinned_oid() {
+                let name = uqa_sql::expr::quote_ident(object.name);
                 return Err(error(
                     "2BP01",
-                    format!("cannot drop text search configuration {name} because it is required by the database system"),
+                    format!(
+                        "cannot drop {} {name} because it is required by the database system",
+                        kind.description()
+                    ),
                 ));
             }
-            originals.push(ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, oid));
+            originals.push(key);
         }
         perform_deletion(
             &self.deletion.catalog_removal_context(),
@@ -368,20 +377,25 @@ impl ConfigurationContext<'_> {
     }
 }
 
-pub(crate) fn remove(publication: &dyn ConfigurationPublication, oid: u32) -> Result<(), SQLError> {
-    let mut next = publication.configurations();
-    let Some(config) = next.configuration(oid) else {
+pub(crate) fn remove(
+    publication: &dyn TextSearchPublication,
+    key: ObjectAddress,
+) -> Result<(), SQLError> {
+    let kind = TextSearchObjectKind::from_address(key)
+        .ok_or_else(|| SQLError::Internal("invalid text search deletion address".into()))?;
+    let mut next = publication.text_search_definitions();
+    let Some(object) = next.object(key) else {
         return Ok(());
     };
-    let temporary = uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(config.schema);
-    if CONFIGURATIONS.iter().any(|installed| installed.oid == oid) {
-        next.insert(oid, ConfigurationChange::Removed)?;
+    let temporary = uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(object.schema);
+    if kind.is_installed(key.object_id) {
+        next.insert(key, TextSearchChange::Removed)?;
     } else {
-        next.remove(&oid)?;
+        next.remove(&key)?;
     }
-    if let Some(catalog) = publication.configuration_catalog().filter(|_| !temporary) {
-        persistence::write(catalog, oid, next.get(&oid))?;
+    if let Some(catalog) = publication.text_search_catalog().filter(|_| !temporary) {
+        persistence::write(catalog, key, next.get(&key))?;
     }
-    publication.publish_configurations(next);
+    publication.publish_text_search_definitions(next);
     Ok(())
 }

@@ -8,7 +8,12 @@
 
 mod stored;
 
-use super::{default_token_types, InstalledConfiguration, CONFIGURATIONS, DEFAULT_PARSER_OID};
+use super::{
+    default_token_types, InstalledConfiguration, InstalledDictionary, CONFIGURATIONS,
+    DEFAULT_PARSER_OID,
+};
+use crate::ast::TextSearchObjectKind;
+use crate::catalog::dependencies::ObjectAddress;
 use crate::{
     catalog::named_definitions::{
         sealed, CapturedDefinitions, DefinitionRegistry, StoredDefinition,
@@ -23,13 +28,13 @@ use uqa_core::{
     RelationIdentity,
 };
 
-pub type Configurations = DefinitionRegistry<u32, ConfigurationChange>;
-pub type CapturedConfigurations = CapturedDefinitions<u32, ConfigurationChange>;
+pub type TextSearchDefinitions = DefinitionRegistry<ObjectAddress, TextSearchChange>;
+pub type CapturedTextSearchDefinitions = CapturedDefinitions<ObjectAddress, TextSearchChange>;
 
-/// A removed installed configuration stays hidden when the system catalog is reopened.
+/// Removing an installed object records its absence in subsequent catalog snapshots.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConfigurationChange {
-    Defined(Configuration),
+pub enum TextSearchChange {
+    Configuration(Configuration),
     Removed,
 }
 
@@ -50,6 +55,13 @@ enum Mappings<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub struct TextSearchObjectRef<'a> {
+    pub schema: &'a str,
+    pub name: &'a str,
+    pub owner: RoleIdentity,
+}
+
+#[derive(Clone, Copy)]
 pub struct ConfigurationRef<'a> {
     pub oid: u32,
     pub schema: &'a str,
@@ -60,6 +72,14 @@ pub struct ConfigurationRef<'a> {
 }
 
 impl<'a> ConfigurationRef<'a> {
+    pub fn object(self) -> TextSearchObjectRef<'a> {
+        TextSearchObjectRef {
+            schema: self.schema,
+            name: self.name,
+            owner: self.owner,
+        }
+    }
+
     pub fn identity(self) -> RelationIdentity {
         RelationIdentity::new(self.schema, self.name)
     }
@@ -108,26 +128,55 @@ impl<'a> ConfigurationRef<'a> {
     }
 }
 
-impl Configurations {
+impl TextSearchDefinitions {
     /// Installed rows and committed or session-private replacements share one SQL identity.
     pub fn configurations(&self) -> impl Iterator<Item = ConfigurationRef<'_>> {
         let installed = CONFIGURATIONS
             .iter()
-            .filter(|cfg| !self.contains_key(&cfg.oid))
+            .filter(|cfg| !self.contains_key(&TextSearchObjectKind::Configuration.address(cfg.oid)))
             .map(ConfigurationRef::installed);
-        let stored = self.iter().filter_map(|(&oid, change)| match change {
-            ConfigurationChange::Defined(cfg) => Some(ConfigurationRef::stored(oid, cfg)),
-            ConfigurationChange::Removed => None,
+        let stored = self.iter().filter_map(|(key, change)| match change {
+            TextSearchChange::Configuration(cfg) => {
+                Some(ConfigurationRef::stored(key.object_id, cfg))
+            }
+            TextSearchChange::Removed => None,
         });
         installed.chain(stored)
     }
 
+    pub fn dictionaries(&self) -> impl Iterator<Item = &'static InstalledDictionary> + '_ {
+        CONFIGURATIONS
+            .iter()
+            .map(|cfg| &cfg.dictionary)
+            .filter(|dict| !self.contains_key(&TextSearchObjectKind::Dictionary.address(dict.oid)))
+    }
+
+    pub fn dictionary(&self, oid: u32) -> Option<&'static InstalledDictionary> {
+        self.dictionaries().find(|dict| dict.oid == oid)
+    }
+
+    pub fn object(&self, address: ObjectAddress) -> Option<TextSearchObjectRef<'_>> {
+        match TextSearchObjectKind::from_address(address)? {
+            TextSearchObjectKind::Configuration => self
+                .configuration(address.object_id)
+                .map(ConfigurationRef::object),
+            TextSearchObjectKind::Dictionary => {
+                self.dictionary(address.object_id)
+                    .map(|dict| TextSearchObjectRef {
+                        schema: "pg_catalog",
+                        name: dict.name,
+                        owner: RoleIdentity::BOOTSTRAP,
+                    })
+            }
+        }
+    }
+
     pub fn configuration(&self, oid: u32) -> Option<ConfigurationRef<'_>> {
-        match self.get(&oid) {
-            Some(ConfigurationChange::Defined(config)) => {
+        match self.get(&TextSearchObjectKind::Configuration.address(oid)) {
+            Some(TextSearchChange::Configuration(config)) => {
                 Some(ConfigurationRef::stored(oid, config))
             }
-            Some(ConfigurationChange::Removed) => None,
+            Some(TextSearchChange::Removed) => None,
             None => CONFIGURATIONS
                 .iter()
                 .find(|cfg| cfg.oid == oid)
@@ -136,16 +185,16 @@ impl Configurations {
     }
 }
 
-impl sealed::Definition for ConfigurationChange {}
-impl StoredDefinition<u32> for ConfigurationChange {
-    fn is_temporary(&self, _: &u32) -> bool {
-        matches!(self, Self::Defined(config) if crate::catalog::temporary_namespace::is_temporary_schema_name(&config.identity.schema))
+impl sealed::Definition for TextSearchChange {}
+impl StoredDefinition<ObjectAddress> for TextSearchChange {
+    fn is_temporary(&self, _: &ObjectAddress) -> bool {
+        matches!(self, Self::Configuration(config) if crate::catalog::temporary_namespace::is_temporary_schema_name(&config.identity.schema))
     }
 
     fn copy_definition(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>, SQLError> {
         let output = SyntaxProduction::new(*control);
         let change = match self {
-            Self::Defined(config) => Self::Defined(Configuration {
+            Self::Configuration(config) => Self::Configuration(Configuration {
                 identity: output.copy(&config.identity)?,
                 owner: config.owner,
                 parser: config.parser,
@@ -173,18 +222,22 @@ impl Configuration {
     }
 }
 
-impl ConfigurationChange {
-    pub(crate) fn validate_header(&self, oid: u32) -> Result<(), SQLError> {
-        let installed = CONFIGURATIONS.iter().any(|cfg| cfg.oid == oid);
+impl TextSearchChange {
+    pub(crate) fn validate_header(&self, key: ObjectAddress) -> Result<(), SQLError> {
+        let kind = TextSearchObjectKind::from_address(key)
+            .ok_or_else(|| invalid_definition("text search object address"))?;
+        let oid = key.object_id;
+        let installed = kind.is_installed(oid);
         if oid < crate::catalog::oids::FIRST_NORMAL_OBJECT_ID && !installed {
-            return Err(invalid_definition("text search configuration OID"));
+            return Err(invalid_definition("text search object OID"));
         }
         match self {
-            Self::Removed if !installed || oid == super::SIMPLE_CONFIGURATION_OID => {
-                Err(invalid_definition("removed text search configuration"))
+            Self::Removed if !installed || oid == kind.pinned_oid() => {
+                Err(invalid_definition("removed text search object"))
             }
-            Self::Defined(config)
-                if !config.owner.is_valid()
+            Self::Configuration(config)
+                if kind != TextSearchObjectKind::Configuration
+                    || !config.owner.is_valid()
                     || config.parser != DEFAULT_PARSER_OID
                     || !crate::catalog::array_type_names::valid_type_name(
                         &config.identity.schema,

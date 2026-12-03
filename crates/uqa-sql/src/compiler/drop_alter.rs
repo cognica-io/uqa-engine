@@ -91,9 +91,14 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
-        ObjectType::ObjectTsconfiguration => {
-            return super::text_search::drop_configurations(stmt)
-                .map(Statement::TextSearchConfiguration)
+        ObjectType::ObjectTsconfiguration | ObjectType::ObjectTsdictionary => {
+            use crate::ast::TextSearchObjectKind;
+            let kind = if stmt.remove_type() == ObjectType::ObjectTsdictionary {
+                TextSearchObjectKind::Dictionary
+            } else {
+                TextSearchObjectKind::Configuration
+            };
+            return super::text_search::drop_objects(kind, stmt).map(Statement::TextSearch);
         }
         ObjectType::ObjectTransform => {
             return super::transforms::drop_target(stmt).map(Statement::DropTransform)

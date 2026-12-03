@@ -104,7 +104,7 @@ impl DeletionPlan {
                 | CatalogObject::Routine { .. }
                 | CatalogObject::Schema(_)
                 | CatalogObject::Transform(_)
-                | CatalogObject::TextSearchConfiguration(_)
+                | CatalogObject::TextSearch(_)
                 | CatalogObject::DefaultAcl(_)
                 | CatalogObject::ForeignWrapper { .. }
                 | CatalogObject::ForeignServer { .. }
@@ -285,7 +285,7 @@ fn removed_with_another_target(
         | CatalogObject::Routine { .. }
         | CatalogObject::Schema(_)
         | CatalogObject::Transform(_)
-        | CatalogObject::TextSearchConfiguration(_)
+        | CatalogObject::TextSearch(_)
         | CatalogObject::DefaultAcl(_)
         | CatalogObject::ForeignWrapper { .. }
         | CatalogObject::ForeignServer { .. }

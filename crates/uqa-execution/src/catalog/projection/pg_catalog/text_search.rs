@@ -11,7 +11,7 @@ use uqa_core::{catalog_role::RoleIdentity, Value};
 use uqa_sql::{
     catalog::{
         oids::schema_oid,
-        text_search::{CONFIGURATIONS, DEFAULT_PARSER_OID, TEMPLATES},
+        text_search::{DEFAULT_PARSER_OID, TEMPLATES},
     },
     ResultRow,
 };
@@ -22,7 +22,7 @@ pub(in crate::catalog::projection) fn configurations(
     catalog
         .snapshot()
         .definitions
-        .text_search_configurations
+        .text_search_definitions
         .configurations()
         .map(|config| {
             row([
@@ -48,7 +48,7 @@ pub(in crate::catalog::projection) fn mappings(
     catalog
         .snapshot()
         .definitions
-        .text_search_configurations
+        .text_search_definitions
         .configurations()
         .flat_map(|config| {
             config.mappings().map(move |(token, position, dict)| {
@@ -63,12 +63,16 @@ pub(in crate::catalog::projection) fn mappings(
         .collect()
 }
 
-pub(in crate::catalog::projection) fn dictionaries() -> Vec<ResultRow> {
+pub(in crate::catalog::projection) fn dictionaries(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
     let namespace = schema_oid("pg_catalog");
-    CONFIGURATIONS
-        .iter()
-        .map(|config| {
-            let dict = &config.dictionary;
+    catalog
+        .snapshot()
+        .definitions
+        .text_search_definitions
+        .dictionaries()
+        .map(|dict| {
             row([
                 ("oid", int_value(i64::from(dict.oid))),
                 ("dictname", str_value(dict.name)),

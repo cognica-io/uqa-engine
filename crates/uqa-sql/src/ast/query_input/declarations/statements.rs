@@ -370,7 +370,7 @@ stored_enum!(Statement {
     },
     Empty,
     CreateTransform (value),
-    TextSearchConfiguration (value),
+    TextSearch (value),
     DropTransform (value),
     SecurityLabel (value),
     CommentObject (value),

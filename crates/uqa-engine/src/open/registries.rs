@@ -100,11 +100,11 @@ impl Engine {
         self.durable.transforms.write().replace_durable(transforms);
         let configurations = uqa_execution::catalog::text_search::persistence::restore(
             catalog,
-            self.durable.text_search_configurations.read().budget(),
+            self.durable.text_search_definitions.read().budget(),
             &self.runtime.cancellation,
         )?;
         self.durable
-            .text_search_configurations
+            .text_search_definitions
             .write()
             .replace_durable(configurations);
         // Install definition-only routine placeholders before any stored expression is rebound. Final compilation waits until every row-producing relation registry is present, which also permits views and routines to bind each other without recursive catalog synchronization.
@@ -194,12 +194,12 @@ impl Engine {
                 )
             })
             .and_then(|()| {
-                uqa_execution::catalog::image_validation::validate_text_search_configurations(
+                uqa_execution::catalog::image_validation::validate_text_search_definitions(
                     &restored,
                     restored
                         .snapshot()
                         .definitions
-                        .text_search_configurations
+                        .text_search_definitions
                         .budget(),
                     &self.runtime.cancellation,
                 )

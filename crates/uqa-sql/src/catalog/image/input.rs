@@ -43,7 +43,7 @@ mod sequences;
 mod structured_types;
 mod table_security;
 mod tables;
-mod text_search_configurations;
+mod text_search_definitions;
 mod transforms;
 mod triggers;
 mod types;
@@ -82,7 +82,7 @@ pub use tables::{
     read_table_hierarchy_image_from, read_table_hierarchy_image_with_footprint,
     read_table_keys_image, read_table_keys_image_from,
 };
-pub(super) use text_search_configurations::text_search_configurations;
+pub(super) use text_search_definitions::text_search_definitions;
 pub(super) use transforms::transforms;
 pub(super) use triggers::triggers;
 pub(super) use types::{enums, shells};

@@ -7,8 +7,9 @@
 //! Decode ordered configurations and their dictionary references before catalog publication.
 
 use super::{continuation, invalid, Fields};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::{
-    catalog::text_search::configurations::{Configuration, ConfigurationChange, Configurations},
+    catalog::text_search::definitions::{Configuration, TextSearchChange, TextSearchDefinitions},
     SQLError,
 };
 use std::io::Read;
@@ -17,15 +18,15 @@ use uqa_core::{
     CancellationToken,
 };
 
-pub(in super::super) fn text_search_configurations(
+pub(in super::super) fn text_search_definitions(
     reader: &mut dyn Read,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Configurations, SQLError> {
+) -> Result<TextSearchDefinitions, SQLError> {
     continuation::read_registry(reader, memory, cancellation)
 }
 
-impl Configurations {
+impl TextSearchDefinitions {
     pub fn image_input(
         memory: &MemoryBudget,
         mutations: &MemoryBudget,
@@ -35,9 +36,9 @@ impl Configurations {
     }
 }
 
-impl continuation::CatalogEntries for Configurations {
+impl continuation::CatalogEntries for TextSearchDefinitions {
     type Scratch = ();
-    const MAGIC: [u8; 8] = super::super::TEXT_SEARCH_CONFIGURATIONS;
+    const MAGIC: [u8; 8] = super::super::TEXT_SEARCH_DEFINITIONS;
 
     fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
         (Self::with_budget(memory), ())
@@ -48,9 +49,9 @@ impl continuation::CatalogEntries for Configurations {
         registry: &mut Self,
         (): &mut Self::Scratch,
     ) -> Result<(), SQLError> {
-        let oid = input.catalog_oid().await?;
-        if registry.last_durable_key().is_some_and(|&last| last >= oid) {
-            return Err(invalid("text search configuration key order"));
+        let key = ObjectAddress::whole(input.catalog_oid().await?, input.catalog_oid().await?);
+        if registry.last_durable_key().is_some_and(|&last| last >= key) {
+            return Err(invalid("text search object address order"));
         }
         let mut memory = input.binary.memory.empty_reservation();
         let change = if input.flag().await? {
@@ -73,18 +74,18 @@ impl continuation::CatalogEntries for Configurations {
             }
             let (mappings, entries) = mappings.into_parts();
             memory.absorb(entries);
-            ConfigurationChange::Defined(Configuration {
+            TextSearchChange::Configuration(Configuration {
                 identity,
                 owner,
                 parser,
                 mappings,
             })
         } else {
-            ConfigurationChange::Removed
+            TextSearchChange::Removed
         };
-        change.validate_header(oid)?;
+        change.validate_header(key)?;
         registry.insert_image_entry(
-            Budgeted::new(oid, input.binary.memory.empty_reservation()),
+            Budgeted::new(key, input.binary.memory.empty_reservation()),
             Budgeted::new(change, memory),
         )
     }

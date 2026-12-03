@@ -20,7 +20,7 @@ pub use type_dependencies::validate as validate_types;
 mod transform_links;
 pub use transform_links::validate_catalog as validate_transforms;
 mod text_search;
-pub use text_search::validate as validate_text_search_configurations;
+pub use text_search::validate as validate_text_search_definitions;
 mod plan_dependencies;
 pub use plan_dependencies::validate as validate_plan_relations;
 mod event_bindings;

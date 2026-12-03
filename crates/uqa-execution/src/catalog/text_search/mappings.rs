@@ -6,12 +6,12 @@
 
 //! Alter token chains in parser order while retaining the written sequence of dictionaries.
 
-use super::{duplicate, error, ConfigurationContext};
+use super::{duplicate, error, TextSearchContext};
 use crate::{catalog::projection::NamespacedObject, row_locks::RelationLockMode};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_sql::{
-    ast::TextSearchMappingChange,
-    catalog::text_search::{configurations::ConfigurationRef, default_token_types},
+    ast::{TextSearchMappingChange, TextSearchObjectKind},
+    catalog::text_search::{default_token_types, definitions::ConfigurationRef},
     SQLError, SQLNotice,
 };
 
@@ -40,17 +40,14 @@ fn selected_tokens(
     Ok(ordered.finish()?)
 }
 
-impl ConfigurationContext<'_> {
+impl TextSearchContext<'_> {
     fn dictionary_change(
         &self,
         change: &TextSearchMappingChange,
         control: &ProductionControl<'_>,
     ) -> Result<DictionaryChange, SQLError> {
-        let resolve = |name: &[String]| {
-            let oid = NamespacedObject::Dictionary.require(&self.catalog, name, false, control)?;
-            u32::try_from(oid)
-                .map_err(|_| SQLError::Internal("invalid text search dictionary OID".into()))
-        };
+        let resolve =
+            |name: &[String]| self.resolve_object(TextSearchObjectKind::Dictionary, name, control);
         Ok(match change {
             TextSearchMappingChange::Add(names) | TextSearchMappingChange::Set(names) => {
                 let mut chain = ProductionVec::new(*control);
@@ -104,12 +101,23 @@ impl ConfigurationContext<'_> {
         change: &TextSearchMappingChange,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        let oid = self.lock_configuration(name, RelationLockMode::AccessExclusive, control)?;
-        let registry = self.publication.configurations();
+        let oid = self.lock_object(
+            TextSearchObjectKind::Configuration,
+            name,
+            RelationLockMode::AccessExclusive,
+            control,
+        )?;
+        let registry = self.publication.text_search_definitions();
         let config = registry
             .configuration(oid)
             .ok_or_else(|| NamespacedObject::Configuration.missing(name, control))?;
-        self.require_owner(config, name, false, control)?;
+        self.require_owner(
+            TextSearchObjectKind::Configuration,
+            config.object(),
+            name,
+            false,
+            control,
+        )?;
         let selected = selected_tokens(tokens, control)?;
         let dictionaries = self.dictionary_change(change, control)?;
         for &(token, alias) in selected.iter() {

@@ -17,7 +17,7 @@ use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
     events::{RuleCatalog, StoredTrigger, TriggerCatalog},
-    text_search::configurations::{CapturedConfigurations, Configurations},
+    text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
 };
@@ -209,7 +209,8 @@ pub(super) struct DurableCatalogState {
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
-    pub(super) text_search_configurations: CatalogCell<Configurations, CapturedConfigurations>,
+    pub(super) text_search_definitions:
+        CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
     pub(super) default_acls: CatalogCell<
         uqa_sql::catalog::security::default_acl::DefaultAcls,
         uqa_sql::catalog::security::default_acl::CapturedDefaultAcls,
@@ -297,7 +298,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
-    pub(super) text_search_configurations: CatalogGeneration<Configurations>,
+    pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
     pub(super) schemas: CatalogGeneration<SchemaRegistry>,
@@ -348,7 +349,7 @@ impl DurableCatalogState {
             role_settings: CatalogCell::new(RoleSettings::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
-            text_search_configurations: CatalogCell::new(Configurations::new()),
+            text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
             ),
@@ -420,7 +421,7 @@ impl DurableCatalogState {
         self.security_labels
             .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
-        self.text_search_configurations
+        self.text_search_definitions
             .track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
         self.sequences.track_view_revision(&self.view_revision);
@@ -455,7 +456,7 @@ impl DurableCatalogState {
             role_settings: self.role_settings.snapshot(),
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
-            text_search_configurations: self.text_search_configurations.snapshot(),
+            text_search_definitions: self.text_search_definitions.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
             sequences: self.sequences.snapshot(),
@@ -496,8 +497,8 @@ impl DurableCatalogState {
         self.role_settings.restore(&snapshot.role_settings);
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
-        self.text_search_configurations
-            .restore(&snapshot.text_search_configurations);
+        self.text_search_definitions
+            .restore(&snapshot.text_search_definitions);
         self.schemas.restore(&snapshot.schemas);
         self.path_indexes.restore(&snapshot.path_indexes);
         self.sequences.restore(&snapshot.sequences);

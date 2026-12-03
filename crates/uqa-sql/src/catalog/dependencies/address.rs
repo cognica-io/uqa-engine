@@ -78,6 +78,15 @@ pub struct ObjectAddress {
     pub sub_id: i32,
 }
 
+impl crate::catalog::named_definitions::sealed::Key for ObjectAddress {}
+impl crate::catalog::named_definitions::DefinitionKey for ObjectAddress {
+    type View = Self;
+
+    fn payload_bytes(&self) -> usize {
+        0
+    }
+}
+
 impl ObjectAddress {
     #[must_use]
     pub const fn whole(class_id: u32, object_id: u32) -> Self {

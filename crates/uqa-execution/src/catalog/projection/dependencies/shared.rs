@@ -29,7 +29,7 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
-        for config in definitions.text_search_configurations.configurations() {
+        for config in definitions.text_search_definitions.configurations() {
             let address = ObjectAddress::whole(
                 uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS,
                 config.oid,

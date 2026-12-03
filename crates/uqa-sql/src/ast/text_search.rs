@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TextSearchConfigurationOption {
+pub struct TextSearchOption {
     pub name: String,
     pub value: Option<Vec<String>>,
 }
@@ -22,11 +22,17 @@ pub enum TextSearchMappingChange {
     Drop { if_exists: bool },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextSearchObjectKind {
+    Configuration,
+    Dictionary,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TextSearchConfigurationStmt {
+pub enum TextSearchStmt {
     Create {
         name: Vec<String>,
-        options: Vec<TextSearchConfigurationOption>,
+        options: Vec<TextSearchOption>,
     },
     Map {
         name: Vec<String>,
@@ -34,18 +40,22 @@ pub enum TextSearchConfigurationStmt {
         change: TextSearchMappingChange,
     },
     Drop {
+        kind: TextSearchObjectKind,
         names: Vec<Vec<String>>,
         if_exists: bool,
         cascade: bool,
     },
 }
 
-impl TextSearchConfigurationStmt {
+impl TextSearchStmt {
     pub const fn command_tag(&self) -> &'static str {
         match self {
             Self::Create { .. } => "CREATE TEXT SEARCH CONFIGURATION",
             Self::Map { .. } => "ALTER TEXT SEARCH CONFIGURATION",
-            Self::Drop { .. } => "DROP TEXT SEARCH CONFIGURATION",
+            Self::Drop { kind, .. } => match kind {
+                TextSearchObjectKind::Configuration => "DROP TEXT SEARCH CONFIGURATION",
+                TextSearchObjectKind::Dictionary => "DROP TEXT SEARCH DICTIONARY",
+            },
         }
     }
 }

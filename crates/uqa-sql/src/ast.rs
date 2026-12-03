@@ -753,7 +753,7 @@ pub enum Statement {
     DropTransform(DropTransform),
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),
-    TextSearchConfiguration(TextSearchConfigurationStmt),
+    TextSearch(TextSearchStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

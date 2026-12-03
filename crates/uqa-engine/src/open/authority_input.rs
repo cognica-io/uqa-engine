@@ -15,7 +15,7 @@ use uqa_execution::{
         security::default_acl::persistence::DefaultAclInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
-        security_labels::SecurityLabelInput, text_search::persistence::ConfigurationCatalogInput,
+        security_labels::SecurityLabelInput, text_search::persistence::TextSearchCatalogInput,
         transforms::persistence::TransformCatalogInput,
     },
     routines::{
@@ -57,8 +57,8 @@ pub(super) enum PersistentAuthorityInput {
         input: TransformCatalogInput,
         domains: DomainRestoreState,
     },
-    TextSearchConfigurations {
-        input: ConfigurationCatalogInput,
+    TextSearchDefinitions {
+        input: TextSearchCatalogInput,
         domains: DomainRestoreState,
     },
     Routines {
@@ -165,28 +165,28 @@ impl PersistentAuthorityInput {
             .write()
             .replace_durable(transforms);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
-        let input = ConfigurationCatalogInput::new(
+        let input = TextSearchCatalogInput::new(
             Arc::clone(catalog),
             limits,
-            engine.durable.text_search_configurations.read().budget(),
+            engine.durable.text_search_definitions.read().budget(),
             control,
         )?;
-        Ok(Self::TextSearchConfigurations { input, domains })
+        Ok(Self::TextSearchDefinitions { input, domains })
     }
 
-    fn read_text_search_configurations(
-        mut input: ConfigurationCatalogInput,
+    fn read_text_search_definitions(
+        mut input: TextSearchCatalogInput,
         domains: DomainRestoreState,
         engine: &Engine,
         limits: CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
         let Some(configurations) = input.advance(1)? else {
-            return Ok(Self::TextSearchConfigurations { input, domains });
+            return Ok(Self::TextSearchDefinitions { input, domains });
         };
         engine
             .durable
-            .text_search_configurations
+            .text_search_definitions
             .write()
             .replace_durable(configurations);
         Ok(Self::Routines {
@@ -276,8 +276,8 @@ impl PersistentAuthorityInput {
             Self::Transforms { input, domains } => {
                 Self::read_transforms(input, domains, engine, limits, control)?
             }
-            Self::TextSearchConfigurations { input, domains } => {
-                Self::read_text_search_configurations(input, domains, engine, limits, control)?
+            Self::TextSearchDefinitions { input, domains } => {
+                Self::read_text_search_definitions(input, domains, engine, limits, control)?
             }
             Self::Routines { mut input, domains } => match input.advance(1)? {
                 None => Self::Routines { input, domains },

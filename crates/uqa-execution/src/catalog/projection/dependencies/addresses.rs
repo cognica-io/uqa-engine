@@ -72,7 +72,7 @@ pub enum CatalogObject {
     },
     Schema(String),
     Transform(uqa_sql::catalog::transforms::TransformKey),
-    TextSearchConfiguration(u32),
+    TextSearch(ObjectAddress),
     DefaultAcl(uqa_sql::catalog::security::default_acl::DefaultAclKey),
     UserMapping {
         key: uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
@@ -153,10 +153,11 @@ impl CatalogObjects {
             PROCEDURE_CLASS => self
                 .routine_object_id(address.object_id)
                 .map(|object_id| CatalogObject::Routine { object_id }),
-            uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS => self
-                .text_search_configurations
-                .configuration(address.object_id)
-                .map(|cfg| CatalogObject::TextSearchConfiguration(cfg.oid)),
+            uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS
+            | uqa_sql::catalog::dependencies::TEXT_SEARCH_DICTIONARY_CLASS => self
+                .text_search_definitions
+                .object(address)
+                .map(|_| CatalogObject::TextSearch(address)),
             uqa_sql::catalog::dependencies::TRANSFORM_CLASS => self
                 .transforms
                 .get(&address.object_id)

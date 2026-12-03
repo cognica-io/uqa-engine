@@ -10,10 +10,7 @@ use super::{object_name, routine, CatalogContext, QualifiedNames};
 use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege, CatalogReadView};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
-    catalog::{
-        collations::builtin_collation_oid,
-        text_search::{CONFIGURATIONS, DEFAULT_PARSER_OID},
-    },
+    catalog::{collations::builtin_collation_oid, text_search::DEFAULT_PARSER_OID},
     SQLError,
 };
 
@@ -23,6 +20,15 @@ pub(crate) enum NamespacedObject {
     Parser,
     Dictionary,
     Configuration,
+}
+
+impl From<uqa_sql::ast::TextSearchObjectKind> for NamespacedObject {
+    fn from(kind: uqa_sql::ast::TextSearchObjectKind) -> Self {
+        match kind {
+            uqa_sql::ast::TextSearchObjectKind::Configuration => Self::Configuration,
+            uqa_sql::ast::TextSearchObjectKind::Dictionary => Self::Dictionary,
+        }
+    }
 }
 
 impl NamespacedObject {
@@ -56,7 +62,7 @@ impl NamespacedObject {
     ) -> Result<Option<i64>, SQLError> {
         let oid = match self {
             Self::Configuration => {
-                let configs = &catalog.snapshot().definitions.text_search_configurations;
+                let configs = &catalog.snapshot().definitions.text_search_definitions;
                 for config in configs.configurations() {
                     control.check()?;
                     if config.schema == schema && config.name == name {
@@ -68,9 +74,11 @@ impl NamespacedObject {
             _ if schema != "pg_catalog" => None,
             Self::Collation => builtin_collation_oid(name),
             Self::Parser => (name == "default").then_some(i64::from(DEFAULT_PARSER_OID)),
-            Self::Dictionary => CONFIGURATIONS
-                .iter()
-                .map(|cfg| &cfg.dictionary)
+            Self::Dictionary => catalog
+                .snapshot()
+                .definitions
+                .text_search_definitions
+                .dictionaries()
                 .find(|dict| dict.name == name)
                 .map(|dict| i64::from(dict.oid)),
         };

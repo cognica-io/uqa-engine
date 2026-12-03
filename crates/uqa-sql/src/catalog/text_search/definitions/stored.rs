@@ -6,7 +6,8 @@
 
 //! Decode one persistent configuration under the input's allocation budget.
 
-use super::{Configuration, ConfigurationChange, Configurations};
+use super::{Configuration, TextSearchChange, TextSearchDefinitions};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::{
     ast::stored_input::{invalid, number, Input, Parts},
     SQLError,
@@ -18,10 +19,10 @@ use uqa_core::{
     RelationIdentity,
 };
 
-impl Configurations {
+impl TextSearchDefinitions {
     pub fn read_stored(
         &mut self,
-        oid: u32,
+        key: ObjectAddress,
         text: &str,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
@@ -29,7 +30,7 @@ impl Configurations {
         let mut parts = Parts::new(*control);
         let first = input.next()?;
         let change = if first == JsonToken::Null {
-            ConfigurationChange::Removed
+            TextSearchChange::Removed
         } else {
             let mut config = Configuration {
                 identity: RelationIdentity::new("", ""),
@@ -69,18 +70,18 @@ impl Configurations {
                     Ok(())
                 },
             )?;
-            ConfigurationChange::Defined(config)
+            TextSearchChange::Configuration(config)
         };
         input.end()?;
-        change.validate_header(oid)?;
-        if self.contains_key(&oid) {
+        change.validate_header(key)?;
+        if self.contains_key(&key) {
             return Err(super::invalid_definition(
-                "duplicate text search configuration OID",
+                "duplicate text search object address",
             ));
         }
         let value = parts.finish(change)?.into_budgeted().map_err(|_| {
             SQLError::Internal("stored text search input requires a memory budget".into())
         })?;
-        self.insert_image_entry(Budgeted::new(oid, self.budget().empty_reservation()), value)
+        self.insert_image_entry(Budgeted::new(key, self.budget().empty_reservation()), value)
     }
 }

@@ -127,8 +127,8 @@ pub(super) struct CatalogObjects {
     members: BTreeMap<(u32, u32), MemberObject>,
     roles: BTreeMap<u32, String>,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
-    pub(super) text_search_configurations:
-        uqa_sql::catalog::text_search::configurations::Configurations,
+    pub(super) text_search_definitions:
+        uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
     pub(super) default_acls: BTreeMap<u32, uqa_sql::catalog::security::default_acl::DefaultAclKey>,
     foreign_servers: BTreeMap<u32, (String, [u8; 16])>,
     foreign_wrappers: BTreeMap<u32, (String, [u8; 16])>,

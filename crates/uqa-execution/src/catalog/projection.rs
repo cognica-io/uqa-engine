@@ -124,7 +124,7 @@ fn project_catalog_rows(
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
         VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
-        VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(),
+        VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(catalog),
         VirtualRelation::PgTsParser => pg_catalog::text_search::parsers(),
         VirtualRelation::PgTsTemplate => pg_catalog::text_search::templates(),
         VirtualRelation::PgTransform => pg_catalog::transforms::rows(catalog),
