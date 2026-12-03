@@ -20,6 +20,8 @@ import subprocess
 import sys
 import tempfile
 
+from c_consumer_execution import consumer_environment
+
 ROOT = Path(__file__).resolve().parents[1]
 PROVIDERS = ("memory", "sqlite_native", "sqlite_kv", "redb")
 CAPABILITIES = {"nori": 1, "kuromoji": 2, "arrow": 4, "duckdb": 8, "arrow-export": 16}
@@ -189,17 +191,11 @@ def execute(executable: Path, category: str, scenario: str, work: Path, prefix: 
         if category == "example" and scenario == "storage_transactions" and provider == "memory":
             continue
         directory = work / f"{executable.stem}-{provider}"
-        directory.mkdir()
-        databases = directory / "databases"
-        scratch = directory / "temporary"
-        databases.mkdir()
-        scratch.mkdir()
+        env = consumer_environment(directory, provider)
+        env["PATH"] = str(prefix / "bin") + os.pathsep + env.get("PATH", "")
         command = [str(executable)]
         if category == "example" and provider != "memory":
-            command += [provider.replace("_", "-"), str(databases / "database.uqa")]
-        env = dict(os.environ, UQA_TEST_STORAGE=provider, UQA_TEST_DATABASE_DIR=str(databases),
-                   TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch), SQLITE_TMPDIR=str(scratch),
-                   PATH=str(prefix / "bin") + os.pathsep + os.environ.get("PATH", ""))
+            command += [provider.replace("_", "-"), str(Path(env["UQA_TEST_DATABASE_DIR"]) / "database.uqa")]
         subprocess.run(command, env=env, check=True)
         executions += 1
         print(f"Installed consumer passed: {executable.stem}, {provider}", flush=True)

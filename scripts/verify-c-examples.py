@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import tempfile
 
-from c_consumer_execution import run_cases
+from c_consumer_execution import consumer_environment, run_cases
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,12 +61,10 @@ def main() -> None:
                     if backend == "memory" and scenario == "storage_transactions":
                         continue  # This scenario requires close/reopen and independent sessions.
                     directory = output / f"{scenario}-{standard}-{backend}"
-                    directory.mkdir()
+                    env = consumer_environment(directory, backend.replace("-", "_"))
                     command = [str(executable)]
                     if backend != "memory":
-                        command += [backend, str(directory / "database.uqa")]
-                    env = dict(os.environ, TMPDIR=str(directory), TMP=str(directory),
-                               TEMP=str(directory), SQLITE_TMPDIR=str(directory))
+                        command += [backend, str(Path(env["UQA_TEST_DATABASE_DIR"]) / "database.uqa")]
                     cases.append((f"{scenario}: {standard}, {backend}", command, env))
         executions = run_cases(cases, args.jobs)
     with library.open("rb") as stream:
