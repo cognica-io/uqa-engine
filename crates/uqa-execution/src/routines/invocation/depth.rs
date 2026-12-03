@@ -20,7 +20,7 @@ thread_local! {
 /// default) is exhausted, even in debug builds.
 const STACK_BYTE_BUDGET: usize = 1_000_000;
 
-/// Measure the current native frame. AddressSanitizer can place addressable local variables on its fake stack.
+/// Measure the current native frame. `AddressSanitizer` can place addressable local variables on its fake stack.
 #[inline(never)]
 fn stack_marker() -> usize {
     psm::psm_stack_information!(
