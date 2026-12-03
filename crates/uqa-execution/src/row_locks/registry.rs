@@ -12,6 +12,8 @@ use super::{
     RwLock, SQLError, Weak,
 };
 
+use uqa_storage::catalog::RelationCatalogPositions;
+
 static DATABASE_MANAGERS: OnceLock<Mutex<HashMap<ManagerIdentity, Weak<RowLockManager>>>> =
     OnceLock::new();
 
@@ -31,13 +33,18 @@ impl RowLockManager {
             cross,
             crate::catalog::identity::CatalogOidCounter::default(),
             None,
-            Default::default(),
+            RelationCatalogPositions::default(),
         )
     }
 
     /// Construct an independent memory database's concurrency state around its admitted catalog counter. Sessions, transaction history, locks and change tracking all start fresh.
     pub fn with_catalog_oids(catalog_oids: crate::catalog::identity::CatalogOidCounter) -> Self {
-        Self::with_catalog_state(None, catalog_oids, None, Default::default())
+        Self::with_catalog_state(
+            None,
+            catalog_oids,
+            None,
+            RelationCatalogPositions::default(),
+        )
     }
 
     /// Restore memory allocation floors into a fresh lock manager.
@@ -45,13 +52,18 @@ impl RowLockManager {
         oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
     ) -> Self {
-        Self::with_catalog_state(None, oids, namespace_end, Default::default())
+        Self::with_catalog_state(
+            None,
+            oids,
+            namespace_end,
+            RelationCatalogPositions::default(),
+        )
     }
 
     pub fn with_relation_positions(
         oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
-        relation_ends: uqa_storage::catalog::RelationCatalogPositions,
+        relation_ends: RelationCatalogPositions,
     ) -> Self {
         Self::with_catalog_state(None, oids, namespace_end, relation_ends)
     }
@@ -70,7 +82,7 @@ impl RowLockManager {
         cross: Option<CrossAttachment>,
         catalog_oids: crate::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_storage::TupleLocation>,
-        relation_ends: uqa_storage::catalog::RelationCatalogPositions,
+        relation_ends: RelationCatalogPositions,
     ) -> Self {
         Self {
             baseline_owner: Weak::new(),

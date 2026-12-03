@@ -7,7 +7,7 @@
 //! Prepare relation and attribute tuple replacements without rewriting relation definitions.
 
 use super::{context::TableGrantContext, updates::TablePrivilegeUpdate};
-use uqa_core::RelationIdentity;
+use uqa_core::{catalog_acl::RelationTupleKind, RelationIdentity};
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::security::{
@@ -71,7 +71,6 @@ pub(super) fn prepare(
                 || row.acl.clone(),
                 |column| Some(row.column_acls.get(column).cloned().unwrap_or_default()),
             );
-            use crate::catalog::identity::tuple_heap::RelationTupleKind;
             let kind = if column.is_some() {
                 RelationTupleKind::Attribute
             } else {
