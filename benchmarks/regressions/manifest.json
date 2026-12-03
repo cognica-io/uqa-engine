@@ -78751,6 +78751,19 @@
       ]
     },
     {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "selecting_a_grouping_set_borrows_the_other_keys",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/aggregates/tests.rs",
+      "capability": "Active grouping set construction",
+      "workload": "Select the empty and nonempty grouping sets of a filtered aggregate while a sibling key grows from four bytes to four MiB.",
+      "invariant": "An empty grouping set takes the same number of bytes to construct for either sibling and retains no grouping-set slots. Selecting the nonempty set preserves its key. The filter, aggregate and output ordering survive selection.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
       "package": "uqa-engine",
       "kind": "lib",
       "test": "unchanged_grouping_borrows_unused_window_definitions",

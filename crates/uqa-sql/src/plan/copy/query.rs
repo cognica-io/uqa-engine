@@ -9,7 +9,7 @@ use crate::plan::{
     CteCyclePlan, CtePlan, CtePlanBody, CteSearchPlan, OrderPlan, ProjectionPlan, QueryBlockPlan,
     QueryPlan, RelationalPlan,
 };
-use crate::{ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
+use crate::{ScalarExpr, ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
 use uqa_core::memory::{Produced, ProductionControl};
 
 /// A borrowed block and the input clauses needed by its next owner. Grouping can inspect either view without allocating a replacement.
@@ -52,7 +52,7 @@ impl<'a> QueryBlockInput<'a> {
             consumed = crate::plan::mutable::construction::empty_projection_block();
             &consumed
         };
-        copying.block_fields_using(self.block, input, self.block, projections, order_by)
+        copying.block_fields_using(self.block, input, self.block, projections, order_by, None)
     }
 }
 
@@ -71,6 +71,13 @@ impl QueryBlockPlan {
         copying.finish(block)
     }
 
+    /// Copy the active grouping keys directly into the independent query block for one grouping set.
+    pub(crate) fn copy_grouping_set(&self, keys: &[ScalarExpr]) -> Result<Self> {
+        let mut copying =
+            Copying::capture(ProductionControl::uncontrolled(), CopyPurpose::Executable);
+        copying.block_fields_using(self, self, self, None, None, Some(keys))
+    }
+
     /// Build the aggregate evaluator's input from grouped expressions, HAVING and the scalar subquery arena. Sorting and row limits run above this operator.
     pub(crate) fn aggregate_evaluation_with_projections(
         &self,
@@ -80,7 +87,8 @@ impl QueryBlockPlan {
         control.check()?;
         let empty = crate::plan::mutable::construction::empty_projection_block();
         let mut copying = Copying::capture(*control, CopyPurpose::Executable);
-        let block = copying.block_fields_using(self, &empty, &empty, Some(projections), None)?;
+        let block =
+            copying.block_fields_using(self, &empty, &empty, Some(projections), None, None)?;
         copying.finish(block)
     }
 }
@@ -286,7 +294,12 @@ impl Copying<'_> {
         output: &QueryBlockPlan,
         projections: Option<Produced<Vec<ProjectionPlan>>>,
         order_by: Option<Produced<Vec<OrderPlan>>>,
+        active_group: Option<&[ScalarExpr]>,
     ) -> Result<QueryBlockPlan> {
+        let (group_by, grouping_sets) = match active_group {
+            Some(keys) => (keys, &[][..]),
+            None => (block.group_by.as_slice(), block.grouping_sets.as_slice()),
+        };
         let deferred_outer_rewrites = self.field("deferred_outer_rewrites", |copying| {
             if copying.purpose == CopyPurpose::Stored {
                 return Ok(Vec::new());
@@ -333,11 +346,9 @@ impl Copying<'_> {
             })?,
             compute: block.compute.clone(),
             group_by: self.field("group_by", |copying| {
-                copying.map(block.group_by.iter(), Self::scalar)
+                copying.map(group_by.iter(), Self::scalar)
             })?,
-            grouping_sets: self.field("grouping_sets", |copying| {
-                copying.rows(&block.grouping_sets)
-            })?,
+            grouping_sets: self.field("grouping_sets", |copying| copying.rows(grouping_sets))?,
             group_distinct: block.group_distinct,
             having: self.field("having", |copying| {
                 copying.optional_scalar(block.having.as_ref())
