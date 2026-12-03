@@ -136,6 +136,24 @@ pub struct SystemCatalogDescriptor {
 impl SystemCatalogDescriptor {
     const SYSTEM_CATALOGS: &'static [Self] = &[
         SystemCatalogDescriptor {
+            relation: VirtualRelation::PgNamespace,
+            row_type: 10_047,
+            array_type: 10_046,
+            required_columns: 3,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgClass,
+            row_type: 83,
+            array_type: 273,
+            required_columns: 31,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgAttribute,
+            row_type: 75,
+            array_type: 270,
+            required_columns: 20,
+        },
+        SystemCatalogDescriptor {
             relation: VirtualRelation::PgCast,
             row_type: 10_043,
             array_type: 10_042,

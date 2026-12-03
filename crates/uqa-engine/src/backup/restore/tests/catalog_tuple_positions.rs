@@ -51,7 +51,8 @@ fn builtin_catalog_grants_restore_the_visible_relation_and_attribute_versions(
         },
         |engine| {
             let snapshot = engine.catalog_read_view();
-            let authority = &snapshot.snapshot().definitions.system_relation_security;
+            let catalog = &snapshot.snapshot().definitions;
+            let authority = &catalog.system_relation_security;
             let positions = [
                 None,
                 Some(number("nspname")),
@@ -64,11 +65,36 @@ fn builtin_catalog_grants_restore_the_visible_relation_and_attribute_versions(
                 has_column_privilege('column_writer','pg_catalog.pg_namespace','nspowner','UPDATE') AS o", &[]).unwrap();
             let privileges =
                 ["t", "n", "o"].map(|field| result.rows[0][field] == uqa_core::Value::Bool(true));
-            (positions, privileges)
+            let relation_acl = engine
+                .sql(
+                    "SELECT relacl::text LIKE '%table_writer=w/%' AS recorded FROM pg_class
+                 WHERE oid = 'pg_catalog.pg_namespace'::regclass",
+                    &[],
+                )
+                .unwrap();
+            let column_acls = engine
+                .sql(
+                    "SELECT coalesce(attacl::text LIKE '%column_writer=w/%', false) AS recorded
+                 FROM pg_attribute WHERE attrelid = 'pg_catalog.pg_namespace'::regclass
+                 AND attname IN ('nspname','nspowner') ORDER BY attnum",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(relation_acl.rows.len(), 1);
+            assert_eq!(column_acls.rows.len(), 2);
+            let recorded = [
+                &relation_acl.rows[0],
+                &column_acls.rows[0],
+                &column_acls.rows[1],
+            ]
+            .map(|row| row["recorded"] == uqa_core::Value::Bool(true));
+            (positions, privileges, recorded)
         },
     );
     assert_eq!(initial.1, [false, false, true]);
-    assert_eq!(changed.1, [true, true, false]);
+    assert_eq!(changed.1, [false, true, false]);
+    assert_eq!(initial.2, [false, false, true]);
+    assert_eq!(changed.2, [true, true, false]);
     assert_eq!(initial.0[0].block(), 0);
     assert_eq!(initial.0[1].block(), 0);
     assert_ne!(initial.0[2].block(), 0);

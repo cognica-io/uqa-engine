@@ -41,23 +41,39 @@ pub(super) fn observed_xid_wait<T>(
 #[case::namespace(
     "pg_namespace",
     "GRANT USAGE ON SCHEMA app TO reader",
-    "SELECT oid FROM pg_namespace WHERE nspname='app'"
+    "SELECT oid FROM pg_namespace WHERE nspname='app'",
+    None
 )]
 #[case::relation(
     "pg_class",
     "GRANT SELECT ON app.items TO reader",
-    "SELECT oid FROM pg_class WHERE oid='app.items'::regclass"
+    "SELECT oid FROM pg_class WHERE oid='app.items'::regclass",
+    None
 )]
 #[case::attribute(
     "pg_attribute",
     "GRANT SELECT(v) ON app.items TO reader",
-    "SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attname='v'"
+    "SELECT attnum FROM pg_attribute WHERE attrelid='app.items'::regclass AND attname='v'",
+    None
+)]
+#[case::builtin_relation(
+    "pg_class",
+    "GRANT UPDATE ON pg_catalog.pg_namespace TO reader",
+    "SELECT oid FROM pg_class WHERE oid='pg_catalog.pg_namespace'::regclass",
+    Some(16)
+)]
+#[case::builtin_attribute(
+    "pg_attribute",
+    "GRANT UPDATE(nspname) ON pg_catalog.pg_namespace TO reader",
+    "SELECT attnum FROM pg_attribute WHERE attrelid='pg_catalog.pg_namespace'::regclass AND attname='nspname'",
+    Some(402)
 )]
 fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     #[values(Provider::SQLiteNative, Provider::SQLiteKeyValue, Provider::Redb)] provider: Provider,
     #[case] catalog: &str,
     #[case] grant: &'static str,
     #[case] scan: &str,
+    #[case] bootstrap_offset: Option<u16>,
     #[values(false, true)] scan_holds_row: bool,
 ) {
     let directory = tempfile::tempdir().unwrap();
@@ -72,7 +88,9 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     let first = holder.new_session().unwrap();
     let second = holder.new_session().unwrap();
     let observer = holder.new_session().unwrap();
-    let expected_location = {
+    let expected_location = if let Some(offset) = bootstrap_offset {
+        uqa_core::TupleLocation::new(0, offset).unwrap()
+    } else {
         let snapshot = holder.catalog_read_view();
         let state = snapshot.snapshot();
         let table = &state.tables[&uqa_core::RelationIdentity::new("app", "items")];
