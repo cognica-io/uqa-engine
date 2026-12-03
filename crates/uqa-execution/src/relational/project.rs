@@ -30,7 +30,7 @@ pub struct Project<'a> {
     computed: crate::scalar::PreparedExpressions<uqa_core::memory::Produced<Vec<ScalarExpr>>>,
     evaluator: SharedExpressionEvaluator<'a>,
     schema: RowSchema,
-    ordering: Vec<crate::PhysicalOrder>,
+    ordering: uqa_core::memory::Produced<Vec<crate::PhysicalOrder>>,
     work_mem: Option<usize>,
     pending: Option<SpillDrain>,
 }
@@ -146,6 +146,20 @@ fn projection_layout(
     )
 }
 
+fn preserves_order(
+    schema: &RowSchema,
+    order: &crate::PhysicalOrder,
+    target: &ProjectionTarget,
+    expression: &ScalarExpr,
+) -> bool {
+    let ProjectionTarget::Column(name) = target else {
+        return true;
+    };
+    schema.columns().iter().position(|column| column == name) != Some(order.position)
+        || matches!(expression, ScalarExpr::Star | ScalarExpr::QualifiedStar(_))
+        || crate::order_expression_position(schema, expression) == Some(order.position)
+}
+
 impl Project<'static> {
     pub fn new(
         child: Box<dyn PhysicalOperator>,
@@ -242,7 +256,9 @@ impl<'a> Project<'a> {
             .expect("ordinary projection call state"),
             evaluator,
             schema,
-            ordering: Vec::new(),
+            ordering: uqa_core::memory::ProductionControl::uncontrolled()
+                .finish(Vec::new(), None)
+                .expect("ordinary projection ordering"),
             work_mem: None,
             pending: None,
         }
@@ -282,18 +298,7 @@ impl<'a> Project<'a> {
             .iter()
             .take_while(|order| {
                 projections.iter().all(|(target, expression)| {
-                    let ProjectionTarget::Column(name) = target else {
-                        return true;
-                    };
-                    child
-                        .row_schema()
-                        .columns()
-                        .iter()
-                        .position(|column| column == name)
-                        != Some(order.position)
-                        || matches!(expression, ScalarExpr::Star | ScalarExpr::QualifiedStar(_))
-                        || crate::order_expression_position(child.row_schema(), expression)
-                            == Some(order.position)
+                    preserves_order(child.row_schema(), order, target, expression)
                 })
             })
             .cloned()
@@ -312,7 +317,9 @@ impl<'a> Project<'a> {
             .expect("ordinary projection call state"),
             evaluator,
             schema,
-            ordering,
+            ordering: uqa_core::memory::ProductionControl::uncontrolled()
+                .finish(ordering, None)
+                .expect("ordinary projection ordering"),
             work_mem: None,
             pending: None,
         }

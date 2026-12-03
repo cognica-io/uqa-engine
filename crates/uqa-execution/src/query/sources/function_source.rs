@@ -7,11 +7,10 @@
 //! Physical assembly for table-function sources and `ROWS FROM` groups.
 
 use super::{
-    attach_closed_qualifier_filter, qualify_source_operator_with_columns,
-    resolve_user_table_function, validate_table_function_alias_count,
-    validate_table_function_column_definition, ColumnPrune, CteScope, PhysicalOperator,
-    QualifierFilters, RowsFromOperator, SQLError, SQLParam, SourceContext, SourcePlan,
-    TableFunctionCall, TableFunctionTypeRequest,
+    attach_closed_qualifier_filter, resolve_user_table_function,
+    validate_table_function_alias_count, validate_table_function_column_definition, ColumnPrune,
+    CteScope, PhysicalOperator, QualifierFilters, RowsFromOperator, SQLError, SQLParam,
+    SourceContext, SourcePlan, TableFunctionCall, TableFunctionTypeRequest,
 };
 use uqa_sql::{ast::FunctionBinding, plan::TableFunctionPlan};
 
@@ -23,8 +22,46 @@ mod tests;
 
 mod prepared_call;
 mod prepared_group;
-use prepared_call::{deferred_function_rows, PreparedFunctionCall};
+use prepared_call::{deferred_function_rows, PreparedFunctionCall, SharedFunctionCall};
+pub(super) use prepared_call::{prepare_function_arguments, FunctionArguments};
 pub(super) use prepared_group::PreparedFunctionGroup;
+
+#[derive(Clone, Copy)]
+struct FunctionProjection<'a> {
+    emit_lock_origins: bool,
+    control: uqa_core::memory::ProductionControl<'a>,
+}
+
+impl FunctionProjection<'_> {
+    fn group<'a, M: Send + 'a>(
+        self,
+        operator: RowsFromOperator<'a, M>,
+        qualifier: &str,
+        column_aliases: &[String],
+        prune: Option<&ColumnPrune>,
+        retain: impl FnOnce(&RowsFromOperator<'a, M>) -> Result<(), SQLError>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        let (operator, layout) = operator.finish_construction(|input| {
+            validate_table_function_alias_count(
+                qualifier,
+                input.row_schema().len(),
+                column_aliases.len(),
+            )?;
+            let wanted = crate::query::source_projection::wanted_source_columns(prune, qualifier);
+            let layout = crate::ColumnSelection::prepare_source_projection(
+                input,
+                qualifier,
+                column_aliases,
+                wanted,
+                self.emit_lock_origins,
+                &self.control,
+            )?;
+            retain(input)?;
+            Ok(layout)
+        })?;
+        Ok(layout.attach(Box::new(operator)))
+    }
+}
 
 struct FunctionSource<'a> {
     name: &'a str,
@@ -119,65 +156,29 @@ pub(super) fn build_function_group_source_operator<'a, S: Clone + Send + Sync + 
     let first = functions
         .first()
         .ok_or_else(|| SQLError::Internal("ROWS FROM group has no functions".into()))?;
-    let mut members: Vec<Box<dyn PhysicalOperator + 'a>> = Vec::with_capacity(functions.len());
-    for function in functions {
-        let member = build_table_function_operator(
-            context,
-            FunctionSource::group_member(function),
-            params,
-            ctes,
-            None,
-            None,
-        );
-        match member {
-            Ok(member) => members.push(member),
-            Err(mut error) => {
-                for member in &mut members {
-                    if let Err(cleanup) = member.close() {
-                        error = error.with_cleanup(
-                            crate::physical::physical_exec_error(cleanup),
-                            "close earlier ROWS FROM member after initialization failure",
-                        );
-                    }
-                }
-                return Err(error);
-            }
-        }
-    }
-    let mut operator: Box<dyn PhysicalOperator + 'a> =
-        Box::new(RowsFromOperator::new(members, *ordinality));
-    let source_columns = operator
-        .row_schema()
-        .iter()
-        .enumerate()
-        .map(|(position, column)| {
-            operator
-                .row_schema()
-                .public_name(position)
-                .unwrap_or(column)
-                .to_string()
-        })
-        .collect::<Vec<_>>();
+    let resources = context.ctes.production_resources()?;
     let qualifier = alias.as_deref().unwrap_or(&first.output_name);
-    if let Err(error) =
-        validate_table_function_alias_count(qualifier, source_columns.len(), column_aliases.len())
-    {
-        return Err(match operator.close() {
-            Ok(()) => error,
-            Err(cleanup) => error.with_cleanup(
-                crate::physical::physical_exec_error(cleanup),
-                "close ROWS FROM after alias validation failure",
-            ),
-        });
-    }
-    let operator = qualify_source_operator_with_columns(
-        operator,
-        &source_columns,
-        qualifier,
-        prune,
-        column_aliases,
-        ctes.lock_identities.emit,
-    );
+    let projection = FunctionProjection {
+        emit_lock_origins: ctes.lock_identities.emit,
+        control: resources.control(),
+    };
+    let group = RowsFromOperator::from_members(
+        functions.len(),
+        *ordinality,
+        None,
+        &projection.control,
+        |index| {
+            build_table_function_operator(
+                context,
+                FunctionSource::group_member(&functions[index]),
+                params,
+                ctes,
+                None,
+                None,
+            )
+        },
+    )?;
+    let operator = projection.group(group, qualifier, column_aliases, prune, |_| Ok(()))?;
     attach_closed_qualifier_filter(operator, qualifier, filters, context, params, ctes)
 }
 
@@ -191,8 +192,13 @@ fn build_table_function_operator<'a, S: Clone + Send + Sync + 'static>(
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let outer_row = ctes.row_lock_outer_row().cloned();
     let hook = context.relational.expression_scope(ctes)?;
+    let resources = context.ctes.production_resources()?;
+    let projection = FunctionProjection {
+        emit_lock_origins: ctes.lock_identities.emit,
+        control: resources.control(),
+    };
     let initialized = initialize_function_source(context, &source, params, ctes, &hook, outer_row)?;
-    let operator = initialized.operator(&source, prune, ctes.lock_identities.emit);
+    let operator = initialized.operator(&source, prune, projection)?;
     attach_closed_qualifier_filter(
         operator,
         source.alias.unwrap_or(source.output_name),
@@ -204,10 +210,9 @@ fn build_table_function_operator<'a, S: Clone + Send + Sync + 'static>(
 }
 
 struct InitializedFunctionSource<'a> {
-    columns: Vec<String>,
     schema: crate::RowSchema,
     rows: FunctionRows<'a>,
-    prepared: Option<std::sync::Arc<PreparedFunctionCall>>,
+    prepared: Option<SharedFunctionCall>,
 }
 
 impl<'a> InitializedFunctionSource<'a> {
@@ -215,19 +220,21 @@ impl<'a> InitializedFunctionSource<'a> {
         self,
         source: &FunctionSource<'_>,
         prune: Option<&ColumnPrune>,
-        emit_lock_origins: bool,
-    ) -> Box<dyn PhysicalOperator + 'a> {
-        let operator = Box::new(crate::PhysicalRowIteratorScan::from_stream(
+        projection: FunctionProjection<'_>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
+        let operator = crate::PhysicalRowIteratorScan::from_stream_with_control(
             self.schema,
             self.rows,
-        ));
-        qualify_source_operator_with_columns(
+            &projection.control,
+        )?;
+        crate::query::source_projection::qualify_source_with_control(
             operator,
-            &self.columns,
+            None,
             source.alias.unwrap_or(source.output_name),
             prune,
             &[],
-            emit_lock_origins,
+            projection.emit_lock_origins,
+            &projection.control,
         )
     }
 }
@@ -329,18 +336,13 @@ fn initialize_function_source<'a, S: Clone + Send + Sync + 'static>(
     })()
     .map_err(|error| rows.fail(error))?;
     Ok(InitializedFunctionSource {
-        columns,
         schema,
         rows,
         prepared,
     })
 }
 
-type InitializedRows<'a> = (
-    Vec<String>,
-    FunctionRows<'a>,
-    Option<std::sync::Arc<PreparedFunctionCall>>,
-);
+type InitializedRows<'a> = (Vec<String>, FunctionRows<'a>, Option<SharedFunctionCall>);
 
 type FunctionRows<'a> = crate::SQLRowStream<'a, crate::PhysicalRow>;
 
@@ -396,20 +398,22 @@ fn function_rows<'a, S: Clone + Send + Sync + 'static>(
         params,
     )?;
     if let Some(columns) = deferred_columns {
-        let bound = hook.routine_description_scope().is_some().then(|| {
-            call.args
-                .iter()
-                .map(|argument| {
-                    uqa_sql::bind_type_introspection_with_resolver(
-                        argument.clone(),
-                        &input_schema,
-                        params,
-                        hook.as_ref(),
-                    )
-                })
-                .collect()
-        });
-        let prepared = std::sync::Arc::new(PreparedFunctionCall::new(&call, bound));
+        let resources = context.ctes.production_resources()?;
+        let control = resources.control();
+        let bind = hook.routine_description_scope().is_some();
+        let prepared = PreparedFunctionCall::capture(&call, bind, &control, |argument| {
+            if !bind {
+                return Ok(argument.clone_with_control(&control)?);
+            }
+            let expression = uqa_sql::bind_type_introspection_owned(
+                argument.copy_for_rewrite(&control)?,
+                &input_schema,
+                params,
+                Some(hook.as_ref()),
+                &control,
+            )?;
+            Ok(expression.finish(&control)?)
+        })?;
         let rows = deferred_function_rows(
             std::sync::Arc::clone(&prepared),
             std::sync::Arc::clone(hook),

@@ -29,47 +29,25 @@ impl RowSchema {
         input: &Self,
         columns: &[crate::ast::InternalColumnRef],
     ) -> Self {
-        let mut internal = input.index.executor_attributes.clone();
-        let mut internal_types = input.index.cold.executor_attribute_types.clone();
-        for column in columns {
-            internal.remove(column);
-            internal_types.remove(column);
-        }
-        let score_sources = input
-            .index
-            .cold
-            .score_sources
-            .iter()
-            .filter(|source| internal.contains_key(&source.column))
-            .cloned()
-            .collect();
-        let row_presence = input
-            .index
-            .cold
-            .row_presence
-            .retaining(|marker| internal.contains_key(&marker));
-        Self::from_typed_parts_with_aliases_and_exact_precedence(
-            input.columns().to_vec(),
-            input.identities().to_vec(),
-            input.column_types().to_vec(),
-            input.index.slots.to_vec(),
-            input.physical_width(),
-            SchemaBuildMetadata {
-                collations: input.index.cold.collations.clone(),
-                record_fields: input.index.cold.record_fields.clone(),
-                aliases: input.index.aliases.clone(),
-                alias_types: input.index.cold.aliases.clone(),
-                internal,
-                internal_types,
-                score_sources,
-                wildcard_hidden: input.index.cold.wildcard_hidden.clone(),
-                binding_only: input.index.cold.binding_only.clone(),
-                row_types: input.index.cold.row_types.clone(),
-                row_presence,
-                open_qualifiers: input.index.cold.open_qualifiers.clone(),
-                ..SchemaBuildMetadata::default()
-            },
+        Self::without_internal_attributes_with_control(
+            input,
+            columns,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
         )
+        .expect("ordinary internal column selection")
+    }
+
+    /// Retire consumed executor columns while retaining the remaining physical slots and row-presence markers.
+    pub fn without_internal_attributes_with_control(
+        input: &Self,
+        columns: &[crate::ast::InternalColumnRef],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Self, crate::SQLError> {
+        let mut removed = uqa_core::memory::ProductionVec::new(*control);
+        removed.extend_from_slice(columns)?;
+        removed.as_mut_slice().sort_unstable();
+        let metadata = super::production::copy::metadata_excluding(input, Some(&removed), control)?;
+        super::production::copy::with_metadata(input, metadata, control)
     }
 
     /// Select and optionally rename logical columns while retaining the

@@ -24,6 +24,17 @@ pub mod row_at_a_time;
 pub type PhysicalProjection = (crate::ProjectionTarget, crate::ScalarExpr);
 pub type OutputColumnMapping = (String, crate::ScalarExpr);
 
+fn copy_names(
+    names: &[String],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<String>>, uqa_sql::SQLError> {
+    let mut output = uqa_core::memory::ProductionVec::new(*control);
+    for name in names {
+        output.push_produced(control.copy_text(name)?)?;
+    }
+    Ok(output.finish()?)
+}
+
 pub mod routine_invocation;
 pub mod set_projection;
 pub mod table_functions;

@@ -15,6 +15,7 @@ pub struct LockRowsRecheckSource<S: Clone> {
     pub ctes: CteScope<S>,
     pub ordered: bool,
     pub projections: Vec<crate::query::PhysicalProjection>,
+    _projection_memory: Option<uqa_core::memory::MemoryReservation>,
     pub(super) resources: uqa_core::memory::OwnedProductionControl,
 }
 
@@ -24,6 +25,7 @@ pub struct LockRowsRecheckInput<'a, S: Clone> {
     ctes: &'a CteScope<S>,
     ordered: bool,
     projections: Vec<crate::query::PhysicalProjection>,
+    projection_memory: Option<uqa_core::memory::MemoryReservation>,
     resources: uqa_core::memory::OwnedProductionControl,
 }
 
@@ -44,11 +46,34 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
         projections: Vec<crate::query::PhysicalProjection>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Self {
+        Self::from_projection_parts(statement, ctes, ordered, (projections, None), control)
+    }
+
+    pub(crate) fn with_ordered_projections(
+        statement: &'a QueryBlockPlan,
+        ctes: &'a CteScope<S>,
+        projections: uqa_core::memory::Produced<Vec<crate::query::PhysicalProjection>>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Self {
+        Self::from_projection_parts(statement, ctes, true, projections.into_parts(), control)
+    }
+
+    fn from_projection_parts(
+        statement: &'a QueryBlockPlan,
+        ctes: &'a CteScope<S>,
+        ordered: bool,
+        (projections, projection_memory): (
+            Vec<crate::query::PhysicalProjection>,
+            Option<uqa_core::memory::MemoryReservation>,
+        ),
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Self {
         Self {
             statement,
             ctes,
             ordered,
             projections,
+            projection_memory,
             resources: control.capture(),
         }
     }
@@ -62,6 +87,7 @@ impl<'a, S: Clone> LockRowsRecheckInput<'a, S> {
             ctes: self.ctes.copy_with_control(&self.resources.control())?,
             ordered: self.ordered,
             projections: self.projections,
+            _projection_memory: self.projection_memory,
             resources: self.resources,
         })
     }

@@ -7,6 +7,7 @@
 use super::*;
 use crate::catalog::test_support::NoRoutines;
 use crate::physical::run_to_rows;
+use crate::query::ordering::identity_order_columns;
 use crate::query::relational::limit::resolved_sort_keys;
 use crate::query::relational::ordering::prepare_deferred_order_projection;
 use crate::relational::WindowSpec;
@@ -34,6 +35,76 @@ impl uqa_sql::routines::RoutineResolution for NoSetFunctions {}
 impl uqa_sql::plan::AggregateClassifier for NoSetFunctions {
     fn is_registered_aggregate(&self, _: &str) -> bool {
         false
+    }
+}
+
+#[test]
+fn hidden_aggregate_key_is_admitted_once_for_repeated_order_terms() {
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::CancellationToken;
+
+    let sql = "SELECT count(*) AS n FROM t ORDER BY max('x'), max('x') DESC";
+    let uqa_sql::Statement::Select(select) = uqa_sql::compile(sql).unwrap().remove(0) else {
+        panic!("expected SELECT");
+    };
+    let RelationalPlan::QueryBlock(mut statement) = QueryPlan::lower(*select).root else {
+        panic!("expected query block");
+    };
+    let bytes = 4 << 20;
+    for term in &mut statement.order_by {
+        let ScalarExpr::Func { args, .. } = &mut term.expr else {
+            panic!("expected aggregate");
+        };
+        args[0] = ScalarExpr::Literal(Value::Str("s".repeat(bytes)));
+    }
+    let labels = identity_order_columns(&["n".into()]);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let memory = MemoryBudget::new(32 << 20);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let build = || native_aggregate_keys(&statement, &labels, &control);
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut rejected = None;
+    let allocation = allocation_counter::measure(|| rejected = Some(build()));
+    assert_eq!(rejected.unwrap().err().unwrap().sqlstate(), Some("53200"));
+    assert!(allocation.bytes_total < 256 << 10, "{allocation:?}");
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+
+    let keys = build().unwrap().unwrap();
+    assert_eq!(keys.statement.projections.len(), 2);
+    assert_eq!(keys.targets.len(), 1);
+    assert_eq!(keys.order_by[0].1, keys.order_by[1].1);
+    assert_eq!(
+        keys.statement.order_by[0].expr,
+        keys.statement.order_by[1].expr
+    );
+    assert!(keys.statement.order_by[1].descending);
+    assert!(
+        (bytes..bytes * 2).contains(&memory.used()),
+        "{}",
+        memory.used()
+    );
+    drop(keys);
+    assert_eq!(memory.used(), 0);
+
+    for cancel_original in [false, true] {
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        if cancel_original {
+            original.cancel();
+        } else {
+            invoking.cancel();
+        }
+        let control = ProductionControl::new(&memory, &original, &invoking);
+        assert_eq!(
+            native_aggregate_keys(&statement, &labels, &control)
+                .err()
+                .unwrap()
+                .sqlstate(),
+            Some("57014")
+        );
+        assert_eq!(memory.used(), 0);
     }
 }
 
@@ -134,21 +205,42 @@ fn ordered_window_rows(
     let statement = prepared.as_ref().unwrap_or(statement);
     let evaluator = crate::relational::DefaultExpressionEvaluator::shared(Vec::new());
     let ordered: Box<dyn PhysicalOperator> = if deferred {
-        let (sort_statement, sort_projections, projections) =
-            prepare_deferred_order_projection(statement, &output, projections).unwrap();
-        let projection = Project::appending_targets(Box::new(window), sort_projections, Vec::new());
-        let keys = resolved_sort_keys(
-            &sort_statement,
+        let control = uqa_core::memory::ProductionControl::uncontrolled();
+        let prepared =
+            prepare_deferred_order_projection(statement, &output, projections, &control).unwrap();
+        let projection = Project::appending_owned_targets(
+            Box::new(window),
+            prepared.sort_projections,
+            evaluator.clone(),
+            &control,
+        )
+        .unwrap();
+        let ordering = crate::query::relational::limit::OrderedSlice {
+            replacements: &prepared.replacements,
+            ..statement.into()
+        };
+        let keys = crate::query::relational::limit::resolved_order_keys(
+            ordering.keys(),
             &[],
             Some(projection.row_schema()),
             evaluator.as_ref(),
+            &control,
         )
         .unwrap();
-        let sorted = Sort::with_work_mem(Box::new(projection), keys, Vec::new(), 1);
-        let limited = Limit::new(Box::new(sorted), 0, Some(limit));
+        let sorted = crate::ExternalSort::new_with_control(
+            Box::new(projection),
+            keys.iter().copied(),
+            evaluator.clone(),
+            None,
+            1,
+            crate::relational::SortComparisonDomain::SqlOrdering,
+            &control,
+        )
+        .unwrap();
+        let limited = Limit::new(sorted, 0, Some(limit));
         Box::new(Project::with_targets(
             Box::new(limited),
-            projections,
+            prepared.projections,
             Vec::new(),
         ))
     } else {

@@ -172,7 +172,7 @@ fn build_set_operator<'a, S: Clone + Send + Sync + 'static>(
             .map_err(crate::physical::physical_exec_error)?;
         return Ok(None);
     };
-    let (left_op, right_op, (work_mem, evaluator)) =
+    let (left_op, right_op, (work_mem, evaluator, resources)) =
         OperatorBuild::pair(left_op, right_op, |left_op, right_op| {
             left_op.attach(|input| project_retained_output(context, input, left, params, scope))?;
             right_op
@@ -180,17 +180,18 @@ fn build_set_operator<'a, S: Clone + Send + Sync + 'static>(
             Ok((
                 context.source.relational.runtime.work_mem_bytes()?,
                 context.source.relational.evaluator(params, scope)?,
+                context.source.ctes.production_resources()?,
             ))
         })?;
     let operator: Box<dyn PhysicalOperator + 'a> = Box::new(
-        crate::ExternalSetOperation::new_with_types_and_evaluator(
+        crate::ExternalSetOperation::new_with_sort_control(
             left_op,
             right_op,
-            *kind,
-            *all,
-            schema.column_types().to_vec(),
+            (*kind, *all),
+            Some(schema.column_types().to_vec()),
             work_mem,
             evaluator,
+            &resources.control(),
         )
         .map_err(crate::physical::physical_exec_error)?,
     );
@@ -198,11 +199,13 @@ fn build_set_operator<'a, S: Clone + Send + Sync + 'static>(
         return Ok(Some(operator));
     }
     OperatorBuild::build(operator, |operator| {
-        let resources = context.source.ctes.production_resources()?;
         let statement = plan.set_ordering_with_control(&resources.control())?;
         let mut scope = scope.copy_with_control(&resources.control())?;
         let scope = scope.enter_scalar_subqueries_with_control(subqueries, &resources.control())?;
-        let output = crate::query::ordering::identity_order_columns(schema.columns());
+        let output = crate::query::ordering::identity_order_columns_with_control(
+            schema.columns(),
+            &resources.control(),
+        )?;
         let evaluator = context.source.relational.evaluator(params, &scope)?;
         operator.attach(|input| {
             crate::query::relational::limit::attach_order_limit(

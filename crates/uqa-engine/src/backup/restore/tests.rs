@@ -407,6 +407,7 @@ mod legacy_graph_path_indexes;
 mod lock_status;
 mod memory_rows;
 mod models;
+mod ordering;
 mod partition_bindings;
 mod persistent;
 mod providers;

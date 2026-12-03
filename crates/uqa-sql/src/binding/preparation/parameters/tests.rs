@@ -11,6 +11,47 @@ use std::sync::Arc;
 use uqa_core::EnumLabelKey;
 
 #[test]
+fn text_input_keeps_its_original_allocation_during_schema_and_plan_binding() {
+    use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    let payload = "x".repeat(2 << 20);
+    let expression = ScalarExpr::Literal(Value::Str(payload.clone()));
+    for capture in [false, true] {
+        let budget = MemoryBudget::new(payload.len() + (64 << 10));
+        let token = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &token, &token);
+        let mut parameters = if capture {
+            ParameterTypes::with_input_constants_with_control(&[], None, None, None, &control)
+        } else {
+            ParameterTypes::new_with_control(&[], &control)
+        }
+        .unwrap();
+        let text = control.copy_text(&payload).unwrap();
+        let pointer = text.as_ptr();
+        let mut inferred = ExpressionType::unknown_literal_produced(&expression, text);
+        parameters
+            .coerce_unknown(&mut inferred, &ColumnType::Text)
+            .unwrap();
+        assert_eq!(inferred.ty.as_deref(), Some(&ColumnType::Text));
+        if capture {
+            let constant = parameters.take_literal(&expression).unwrap().unwrap();
+            let ScalarExpr::TypedLiteral {
+                value: Value::Str(text),
+                ..
+            } = &*constant.expression
+            else {
+                panic!("expected a typed text literal");
+            };
+            assert_eq!(text, &payload);
+            assert_eq!(text.as_ptr(), pointer);
+            assert!(!constant.session_dependent);
+        }
+        drop((inferred, parameters));
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
 fn interval_input_applies_fields_before_parameter_type_modifiers_are_removed() {
     let expression = ScalarExpr::Literal(Value::Str("1-2".into()));
     let target = ColumnType::from_sql_name("interval year").unwrap();

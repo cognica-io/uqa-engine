@@ -117,39 +117,54 @@ pub fn expand_bound_projection_stars_in_scope(
     schema: &RowSchema,
     expression_schema: &RowSchema,
 ) -> Result<Vec<ProjectionPlan>, SQLError> {
-    let mut expanded = Vec::new();
+    Ok(expand_bound_projection_stars_with_control(
+        projections,
+        schema,
+        expression_schema,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .into_uncontrolled()
+    .expect("ordinary wildcard projection"))
+}
+
+/// Expand wildcards into independently admitted bound fields and keep the other target declarations in their original order.
+pub fn expand_bound_projection_stars_with_control(
+    projections: &[ProjectionPlan],
+    schema: &RowSchema,
+    expression_schema: &RowSchema,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<uqa_core::memory::Produced<Vec<ProjectionPlan>>, SQLError> {
+    let mut expanded = uqa_core::memory::ProductionVec::new(*control);
     for projection in projections {
+        control.check()?;
         let star = visit_bound_projection_star_fields(
             &projection.expr,
             schema,
             expression_schema,
-            &uqa_core::memory::ProductionControl::uncontrolled(),
+            control,
             &mut |column, position, qualifier| {
                 let selected = if qualifier.is_some() {
                     expression_schema
                 } else {
                     schema
                 };
-                expanded.push(ProjectionPlan {
-                    expr: position.map_or_else(
-                        || {
-                            ScalarExpr::qualified_column(
-                                qualifier.expect("hidden qualified field"),
-                                column,
-                            )
-                        },
-                        |position| bound_projection_expression(selected, position),
-                    ),
-                    alias: Some(column.to_string()),
-                });
+                expanded.reserve(1)?;
+                let field = crate::plan::OwnedProjection {
+                    expression: stars::star_field_expression(
+                        selected, column, position, qualifier, control,
+                    )?,
+                    alias: Some(control.copy_text(column)?),
+                };
+                expanded.push_produced(field.finish(control)?)?;
                 Ok(())
             },
         )?;
         if !star {
-            expanded.push(projection.clone());
+            expanded.reserve(1)?;
+            expanded.push_produced(projection.clone_with_control(control)?)?;
         }
     }
-    Ok(expanded)
+    Ok(expanded.finish()?)
 }
 
 pub fn visible_projection_source_position(schema: &RowSchema, position: usize) -> bool {

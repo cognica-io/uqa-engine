@@ -21,6 +21,63 @@ fn one(sql: &str) -> UnifiedPlan {
 }
 
 #[test]
+fn computation_keeps_the_row_source_only_for_a_lock_recheck() {
+    let memory = MemoryBudget::new(64 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for locking in [false, true] {
+        let sql = if locking {
+            "SELECT t.* FROM t WHERE t.n > 0 ORDER BY t.n LIMIT 2 FOR UPDATE OF t"
+        } else {
+            "SELECT t.* FROM t WHERE t.n > 0 ORDER BY t.n LIMIT 2"
+        };
+        let UnifiedPlan::Query(mut query) = one(sql) else {
+            panic!("query")
+        };
+        let RelationalPlan::QueryBlock(block) = &mut query.root else {
+            panic!("query block")
+        };
+        block.r#where = Some(ScalarExpr::IsNull {
+            expr: Box::new(ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)))),
+            negated: true,
+        });
+        let make = || block.copy_computation_with_control(None, None, &control);
+        let mut result = None;
+        let allocation = allocation_counter::measure(|| result = Some(make()));
+        assert!(allocation.bytes_total < 256 << 10, "{allocation:?}");
+        let result = result.unwrap();
+        if locking {
+            assert_eq!(
+                result
+                    .expect_err("row qualification must be admitted")
+                    .sqlstate(),
+                Some("53200")
+            );
+            let high = MemoryBudget::new(16 << 20);
+            let control = ProductionControl::new(&high, &token, &token);
+            let recheck = block
+                .copy_computation_with_control(None, None, &control)
+                .unwrap();
+            assert!(recheck.from.is_some());
+            assert!(recheck.r#where.is_some());
+            assert_eq!(recheck.locking.len(), 1);
+            assert!(high.used() >= 4 << 20);
+            drop(recheck);
+            assert_eq!(high.used(), 0);
+        } else {
+            let computed = result.unwrap();
+            assert!(computed.from.is_none() && computed.r#where.is_none());
+            assert_eq!(computed.projections.len(), 1);
+            assert_eq!(computed.order_by.len(), 1);
+            assert_eq!(computed.limit, Some(ScalarExpr::Literal(Value::Int(2))));
+            assert!(memory.used() > 0);
+            drop(computed);
+        }
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn executable_copies_preserve_query_mutation_and_cte_storage_shapes() {
     for sql in [
         "SELECT t.a AS named, (SELECT 1) FROM t LEFT JOIN u USING (a) WHERE t.a > 0 ORDER BY named LIMIT 3 OFFSET 1 FOR UPDATE OF t",

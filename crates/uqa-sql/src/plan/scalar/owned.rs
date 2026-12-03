@@ -287,6 +287,34 @@ impl OwnedScalarExpr {
         Ok(self)
     }
 
+    /// Visit window FILTER before its specification, as in a complete SQL expression traversal. Child leases remain indexed in constructor order.
+    pub(crate) fn map_query_children<E>(
+        mut self,
+        control: &ProductionControl<'_>,
+        mut map: impl FnMut(Self) -> std::result::Result<Self, E>,
+    ) -> std::result::Result<Self, E>
+    where
+        E: From<CatalogRetentionError>,
+    {
+        let ScalarExpr::WindowCall {
+            args,
+            filter: Some(_),
+            ..
+        } = &self.expression
+        else {
+            return self.map_children(control, |_, child| map(child));
+        };
+        let arguments = args.len();
+        let filter = self.child_count() - 1;
+        for position in (0..arguments)
+            .chain(std::iter::once(filter))
+            .chain(arguments..filter)
+        {
+            self = self.map_child(position, control, &mut map)?;
+        }
+        Ok(self)
+    }
+
     /// Rewrite one immediate child while retaining all parent containers and sibling owners.
     pub fn map_child<E>(
         self,

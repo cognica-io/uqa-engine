@@ -13,6 +13,99 @@ use uqa_sql::ast::{Expr, FunctionBody};
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_lateral_function_group_preserves_rows_null_padding_and_ordinality(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE function_input(id integer PRIMARY KEY, n integer);
+                 INSERT INTO function_input VALUES (1,2),(2,0),(3,NULL),(4,1);
+                 CREATE VIEW function_rows AS
+                 SELECT t.id,r.a,r.b,r.i FROM function_input t CROSS JOIN LATERAL
+                 ROWS FROM (generate_series(1,t.n),unnest(ARRAY[t.id,NULL::integer]))
+                 WITH ORDINALITY AS r(a,b,i)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DELETE FROM function_input WHERE id=1;
+                 UPDATE function_input SET n=3 WHERE id=4;
+                 INSERT INTO function_input VALUES (5,1)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let sql = "SELECT ROW(id,a,b,i)::text AS entry FROM function_rows ORDER BY id,i";
+            let direct = db.sql(sql, &[]).unwrap();
+            let statement = db.prepare_statement(sql, &[]).unwrap();
+            let prepared = db.execute_prepared_statement(&statement, &[]).unwrap();
+            db.finalize_prepared_statement(&statement);
+            assert_eq!(direct.rows, prepared.rows);
+            let explain = db
+                .sql(
+                    &format!("EXPLAIN (ANALYZE, MEMORY, FORMAT JSON) {sql}"),
+                    &[],
+                )
+                .unwrap();
+            let Some(Value::Json(document) | Value::Str(document)) = explain.value_at(0, 0) else {
+                panic!("missing JSON plan")
+            };
+            let document: serde_json::Value = serde_json::from_str(document).unwrap();
+            let memory = &document[0]["Planning"];
+            assert!(
+                memory["Memory Allocated"].as_u64().unwrap()
+                    >= memory["Memory Used"].as_u64().unwrap()
+            );
+            direct
+                .rows
+                .into_iter()
+                .map(|mut row| match row.remove("entry") {
+                    Some(Value::Str(entry)) => entry,
+                    other => panic!("unexpected row {other:?}"),
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    // PostgreSQL 18.4 results before and after changing the input table.
+    assert_eq!(
+        initial,
+        [
+            "(1,1,1,1)",
+            "(1,2,,2)",
+            "(2,,2,1)",
+            "(2,,,2)",
+            "(3,,3,1)",
+            "(3,,,2)",
+            "(4,1,4,1)",
+            "(4,,,2)"
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            "(2,,2,1)",
+            "(2,,,2)",
+            "(3,,3,1)",
+            "(3,,,2)",
+            "(4,1,4,1)",
+            "(4,2,,2)",
+            "(4,3,,3)",
+            "(5,1,5,1)",
+            "(5,,,2)"
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_routine_bindings_reject_invalid_defaults_columns_and_results(
     #[case] provider: Provider,
 ) {

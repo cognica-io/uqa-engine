@@ -9,7 +9,7 @@
 use super::{limit::attach_order_limit, RelationalContext};
 use crate::query::{
     consumer::QueryOutputMode,
-    ordering::identity_order_columns,
+    ordering::identity_order_columns_with_control,
     output::QueryOutput,
     projection::{physical_exec_error, physical_work_mem_bytes},
     CteScope,
@@ -56,54 +56,60 @@ pub fn combine_set_spills_with_order_output<'a, S: Clone + 'static>(
 ) -> Result<QueryOutput, SQLError> {
     use crate::{ExternalSetOperation, PhysicalOperator};
 
-    let public_positions = || {
-        execution
-            .columns
-            .iter()
-            .cloned()
-            .enumerate()
-            .map(|(position, column)| (column, position))
-            .collect::<Vec<_>>()
-    };
-    let left: Box<dyn PhysicalOperator> = Box::new(crate::ColumnSelection::with_positions(
-        Box::new(crate::SharedSpillScan::new(execution.lhs)),
-        public_positions(),
-    ));
-    let right: Box<dyn PhysicalOperator> = Box::new(crate::ColumnSelection::with_positions(
-        Box::new(crate::SharedSpillScan::new(execution.rhs)),
-        public_positions(),
-    ));
-    let (left, right, (work_mem, evaluator)) =
-        crate::physical::construction::OperatorBuild::pair(left, right, |_, _| {
+    let left: Box<dyn PhysicalOperator> = Box::new(crate::SharedSpillScan::new(execution.lhs));
+    let right: Box<dyn PhysicalOperator> = Box::new(crate::SharedSpillScan::new(execution.rhs));
+    let (left, right, (work_mem, evaluator, resources)) =
+        crate::physical::construction::OperatorBuild::pair(left, right, |left, right| {
+            let resources = context.expressions.production_resources()?;
+            let control = resources.control();
+            for input in [left, right] {
+                let columns = execution
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| (name.as_str(), i));
+                input.attach(|child| {
+                    Ok(Box::new(crate::ColumnSelection::with_logical_output(
+                        child, columns, &control,
+                    )?))
+                })?;
+            }
             Ok((
                 physical_work_mem_bytes(context.runtime)?,
                 context.evaluator(params, ctes)?,
+                resources,
             ))
         })?;
     let mut operation: Box<dyn PhysicalOperator + '_> = Box::new(
-        ExternalSetOperation::new_with_evaluator(
+        ExternalSetOperation::new_with_sort_control(
             left,
             right,
-            execution.kind,
-            execution.all,
+            (execution.kind, execution.all),
+            None,
             work_mem,
             evaluator.clone(),
+            &resources.control(),
         )
         .map_err(physical_exec_error)?,
     );
     if let Some(order_plan) = execution.order_plan {
-        let output = identity_order_columns(&execution.columns);
-        operation = attach_order_limit(
-            operation,
-            order_plan,
-            &output,
-            context,
-            params,
-            ctes,
-            context.runtime,
-            evaluator,
-            None,
-        )?;
+        operation = crate::physical::construction::OperatorBuild::build(operation, |operation| {
+            let output =
+                identity_order_columns_with_control(&execution.columns, &resources.control())?;
+            operation.attach(|input| {
+                attach_order_limit(
+                    input,
+                    order_plan,
+                    &output,
+                    context,
+                    params,
+                    ctes,
+                    context.runtime,
+                    evaluator,
+                    None,
+                )
+            })
+        })?;
     }
     crate::query::collection::collect_query_operator(
         context.runtime,

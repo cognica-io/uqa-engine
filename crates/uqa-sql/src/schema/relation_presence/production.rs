@@ -38,6 +38,42 @@ impl RelationPresence {
                 }),
             control,
         )?;
+        Self::from_bindings(bindings, control)
+    }
+
+    pub(in crate::schema) fn retaining_with_control(
+        &self,
+        keep: impl Fn(crate::ast::InternalColumnRef) -> bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let Some(existing) = self.0.as_ref() else {
+            return Ok(Self::default());
+        };
+        for marker in existing.values() {
+            control.check()?;
+            if !keep(*marker) {
+                let bindings = SchemaMap::from_produced(
+                    existing
+                        .iter()
+                        .filter(|(_, marker)| keep(**marker))
+                        .map(|(name, marker)| {
+                            Ok((
+                                boxed_text(name, control)?,
+                                control.finish(*marker, control.empty_reservation())?,
+                            ))
+                        }),
+                    control,
+                )?;
+                return Self::from_bindings(bindings, control);
+            }
+        }
+        Ok(self.clone())
+    }
+
+    fn from_bindings(
+        bindings: SchemaMap<Box<str>, crate::ast::InternalColumnRef>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         if bindings.is_empty() {
             return Ok(Self::default());
         }

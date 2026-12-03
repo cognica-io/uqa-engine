@@ -54,6 +54,36 @@ impl<'a, 'c> Layout<'a, 'c> {
         })
     }
 
+    fn push_physical(
+        &mut self,
+        label: &str,
+        identity: (Option<&str>, &str),
+        physical: usize,
+        ty: Option<&ColumnType>,
+        collation: Option<u32>,
+        width: usize,
+    ) -> Result<(), SQLError> {
+        let hidden = self
+            .input
+            .index
+            .cold
+            .wildcard_hidden
+            .iter()
+            .any(|logical| self.input.slot(*logical) == Some(physical));
+        self.push(
+            label,
+            identity,
+            if physical < width {
+                physical
+            } else {
+                NULL_SLOT
+            },
+            ty,
+            collation,
+            hidden,
+        )
+    }
+
     fn push(
         &mut self,
         label: &str,
@@ -132,23 +162,13 @@ pub(in crate::schema) fn physical<'a>(
     let mut layout = Layout::new(input, control)?;
     for (label, identity, physical, ty, collation) in columns {
         control.check()?;
-        let hidden = input
-            .index
-            .cold
-            .wildcard_hidden
-            .iter()
-            .any(|logical| input.slot(*logical) == Some(physical));
-        layout.push(
+        layout.push_physical(
             label,
             (identity.qualifier(), identity.column()),
-            if physical < physical_width {
-                physical
-            } else {
-                NULL_SLOT
-            },
+            physical,
             ty,
             collation,
-            hidden,
+            physical_width,
         )?;
     }
     let mut selected = ProductionVec::new(*control);
@@ -171,6 +191,27 @@ pub(in crate::schema) fn physical<'a>(
 }
 
 impl RowSchema {
+    /// Select named physical output slots while preserving inherited types, collations and hidden attributes.
+    pub fn with_physical_output_with_control<'a>(
+        input: &Self,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut layout = Layout::new(input, control)?;
+        for (name, physical) in columns {
+            control.check()?;
+            layout.push_physical(
+                name,
+                (None, name),
+                physical,
+                input.physical_type(physical),
+                input.inherited_physical_collation(physical),
+                input.physical_width(),
+            )?;
+        }
+        layout.finish(input.physical_width(), &[], true, None, control)
+    }
+
     /// A scan alias selects logical fields while retaining hidden physical attributes and lock lineage.
     pub fn with_scan_projection_with_control<'a>(
         input: &Self,
@@ -178,18 +219,54 @@ impl RowSchema {
         columns: impl IntoIterator<Item = (&'a str, usize)>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_logical_output_with_control(input, Some(qualifier), columns, control)
+    }
+
+    /// Select logical positions, including separate public identities that share a physical slot.
+    pub fn with_logical_output_with_control<'a>(
+        input: &Self,
+        qualifier: Option<&str>,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::logical_output(input, qualifier, columns, None, control)
+    }
+
+    /// Apply a FROM item’s public names and score qualifier, including a source with no visible columns.
+    pub fn with_qualified_source_with_control<'a>(
+        input: &Self,
+        qualifier: &str,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let public = (!qualifier.is_empty()).then_some(qualifier);
+        let schema = Self::logical_output(input, public, columns, Some(qualifier), control)?;
+        if schema.is_empty() && public.is_some() && !schema.has_qualifier(qualifier) {
+            Self::with_relation_qualifier_with_control(&schema, qualifier, control)
+        } else {
+            Ok(schema)
+        }
+    }
+
+    fn logical_output<'a>(
+        input: &Self,
+        qualifier: Option<&str>,
+        columns: impl IntoIterator<Item = (&'a str, usize)>,
+        score_qualifier: Option<&str>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
         let mut layout = Layout::new(input, control)?;
         for (name, logical) in columns {
             layout.push(
                 name,
-                (Some(qualifier), name),
+                (qualifier, name),
                 input.slot(logical).unwrap_or(NULL_SLOT),
                 input.column_type(logical),
                 input.inherited_column_collation(logical),
                 input.index.cold.wildcard_hidden.contains(&logical),
             )?;
         }
-        layout.finish(input.physical_width(), &[], true, None, control)
+        layout.finish(input.physical_width(), &[], true, score_qualifier, control)
     }
 }
 

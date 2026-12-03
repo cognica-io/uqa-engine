@@ -339,3 +339,69 @@ fn nested_set_rewrite_keeps_owned_subtrees_and_assigns_levels_by_parentage() {
     assert!(matches!(result, ScalarExpr::Binary { lhs, rhs, .. }
         if *lhs == ScalarExpr::InternalColumn(relation.column(1)) && *rhs == ScalarExpr::InternalColumn(relation.column(2))));
 }
+
+#[test]
+fn extracted_set_calls_retain_independent_arguments_after_their_parent_is_dropped() {
+    use super::rewrite::OwnedSetProjectionPlan;
+    use crate::{plan::ProjectionTarget, ScalarExpr};
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken, Value,
+    };
+
+    let memory = MemoryBudget::new(32 << 20);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let mut expression = block("SELECT unnest(ARRAY['seed'::text])")
+        .projections
+        .remove(0)
+        .expr;
+    expression.visit_mut(&mut |node| {
+        if matches!(node, ScalarExpr::Literal(Value::Str(value)) if value == "seed") {
+            *node = ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)));
+        }
+    });
+    let build = || {
+        let input = std::iter::once_with(|| {
+            let target = control.finish(
+                ProjectionTarget::Internal(crate::ast::InternalRelationId::allocate().column(0)),
+                control.empty_reservation(),
+            )?;
+            Ok((target, expression.copy_for_rewrite(&control)?))
+        });
+        OwnedSetProjectionPlan::new(
+            &NoRoutines,
+            &NoRoutines,
+            input,
+            &RowSchema::default(),
+            &[],
+            &control,
+        )
+    };
+    let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
+    let mut rejected = None;
+    let allocations = allocation_counter::measure(|| rejected = Some(build()));
+    assert_eq!(rejected.unwrap().err().unwrap().sqlstate(), Some("53200"));
+    assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+    let plan = build().unwrap();
+    drop(plan.projections);
+    let (mut calls, slots) = plan.calls.into_parts();
+    assert_eq!(calls.len(), 1);
+    let call = calls.pop().unwrap().finish(&control).unwrap();
+    drop(calls);
+    drop(slots);
+    assert_eq!(call.level, 0);
+    assert!(call.reserved_bytes() >= 4 << 20);
+    assert_eq!(memory.used(), call.reserved_bytes());
+    drop(call);
+    assert_eq!(memory.used(), 0);
+    for token in [&original, &invoking] {
+        token.cancel();
+        assert_eq!(build().err().unwrap().sqlstate(), Some("57014"));
+        assert_eq!(memory.used(), 0);
+        token.reset();
+    }
+}

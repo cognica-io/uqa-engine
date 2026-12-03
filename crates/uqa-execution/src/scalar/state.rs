@@ -541,14 +541,27 @@ impl PreparedExpressions<Produced<Vec<ScalarExpr>>> {
     }
 }
 
-impl PreparedExpressions<Vec<crate::SortKey>> {
+impl PreparedExpressions<Produced<Vec<crate::SortKey>>> {
     pub(crate) fn sort_keys(keys: Vec<crate::SortKey>) -> Self {
-        Self::new(keys, |keys, visit| {
-            for key in keys {
-                visit(&key.expr)?;
-            }
-            Ok(())
-        })
+        let control = ProductionControl::uncontrolled();
+        let keys = control.finish(keys, None).expect("ordinary sort keys");
+        Self::produced_sort_keys(keys, &control).expect("ordinary sort key preparation")
+    }
+
+    pub(crate) fn produced_sort_keys(
+        keys: Produced<Vec<crate::SortKey>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::new_with_control(
+            keys,
+            |keys, visit| {
+                for key in keys.iter() {
+                    visit(&key.expr)?;
+                }
+                Ok(())
+            },
+            control,
+        )
     }
 }
 

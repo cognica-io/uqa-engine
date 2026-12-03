@@ -24,6 +24,16 @@ pub struct PhysicalOrder {
     pub nullable: bool,
 }
 
+impl PhysicalOrder {
+    pub(crate) fn satisfies(&self, required: &Self) -> bool {
+        self.position == required.position
+            && self.descending == required.descending
+            && (!self.nullable
+                || self.nulls_first == required.nulls_first
+                || required.nulls_first.is_none())
+    }
+}
+
 /// Operator-pipeline error type. Wraps SQL evaluation errors so call
 /// sites do not need to juggle two error enums.
 #[derive(Debug, Error)]
@@ -184,13 +194,10 @@ pub trait PhysicalOperator: Send {
 /// Return whether `actual` has `required` as an ordering prefix.
 pub fn ordering_satisfies(actual: &[PhysicalOrder], required: &[PhysicalOrder]) -> bool {
     actual.len() >= required.len()
-        && actual.iter().zip(required).all(|(actual, required)| {
-            actual.position == required.position
-                && actual.descending == required.descending
-                && (!actual.nullable
-                    || actual.nulls_first == required.nulls_first
-                    || required.nulls_first.is_none())
-        })
+        && actual
+            .iter()
+            .zip(required)
+            .all(|(actual, required)| actual.satisfies(required))
 }
 
 /// Resolve a simple ordering expression to one logical position without collapsing duplicate or qualified SQL identities into a display label.
