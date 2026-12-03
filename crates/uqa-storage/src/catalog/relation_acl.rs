@@ -9,7 +9,9 @@
 
 mod input;
 mod key_input;
+mod placement;
 pub use key_input::decode_key_with_control;
+pub use placement::StoredRelationTuple;
 
 use super::{new_nonzero_catalog_identity, RelationIdentity, RelationSecurityRow};
 use crate::{StorageBackendError, StorageBackendResult};
@@ -85,43 +87,6 @@ impl RelationAclTuple {
         })
     }
 
-    /// Install the first recorded address of a predecessor tuple while preserving its ACL and any existing write revision.
-    pub fn place_existing(
-        acl: Option<&[BoundAclEntry<TablePrivileges>]>,
-        revision: Option<[u8; 16]>,
-        location: uqa_core::TupleLocation,
-        control: &crate::read_control::StorageReadControl,
-    ) -> StorageBackendResult<uqa_core::memory::Budgeted<Self>> {
-        use uqa_core::memory::{Budgeted, MemoryError};
-        control.check()?;
-        let bytes = acl
-            .map_or(0, <[_]>::len)
-            .checked_mul(size_of::<BoundAclEntry<TablePrivileges>>())
-            .ok_or(MemoryError::SizeOverflow)?;
-        let memory = control.memory().reserve(bytes)?;
-        let acl = acl
-            .map(|entries| {
-                let mut copied = Vec::with_capacity(entries.len());
-                for entry in entries {
-                    control.check()?;
-                    copied.push(entry.clone());
-                }
-                Ok::<_, StorageBackendError>(copied)
-            })
-            .transpose()?;
-        let record = match revision {
-            Some(revision) => Self {
-                format: 2,
-                revision,
-                location: Some(location),
-                acl,
-            },
-            None => Self::new_at(acl, location)?,
-        };
-        record.validate()?;
-        Ok(Budgeted::new(record, memory))
-    }
-
     pub fn decode(json: &[u8]) -> StorageBackendResult<Self> {
         let entry: Self = serde_json::from_slice(json)?;
         entry.validate()?;
@@ -164,31 +129,23 @@ impl RelationAclTuple {
             } else {
                 security.column_acls.insert(column.to_owned(), acl.clone());
             }
-            if let Some(location) = self.location {
-                security
-                    .tuple_locations
-                    .columns
-                    .insert(column.to_owned(), location);
-            } else {
-                security.tuple_locations.columns.remove(column);
-            }
-            security
-                .acl_revisions
-                .columns
-                .insert(column.to_owned(), self.revision);
         } else {
             security.acl.clone_from(&self.acl);
-            security.acl_revisions.relation = Some(self.revision);
-            security.tuple_locations.relation = self.location;
         }
-        Ok(())
+        placement::stamp(
+            column,
+            self.location,
+            Some(self.revision),
+            security,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
     }
 }
 
 /// One metadata scan serves every restored relation, avoiding a scan per table or column.
 #[derive(Default)]
 pub struct RelationAclRecords(
-    std::collections::BTreeMap<RelationIdentity, Vec<(Option<String>, RelationAclTuple)>>,
+    std::collections::BTreeMap<RelationIdentity, Vec<(Option<String>, StoredRelationTuple)>>,
 );
 
 impl RelationAclRecords {
@@ -205,7 +162,7 @@ impl RelationAclRecords {
         self.0
             .entry(relation)
             .or_default()
-            .push((column, RelationAclTuple::decode(value)?));
+            .push((column, StoredRelationTuple::decode(value)?));
         Ok(())
     }
 
@@ -232,8 +189,7 @@ impl RelationAclRecords {
 pub(super) fn save_serialized<C: super::CatalogFacade + ?Sized>(
     catalog: &C,
     relation: &RelationIdentity,
-    column: Option<&str>,
-    entry: &RelationAclTuple,
+    change: impl Fn(&mut BoundRelationSecurity) -> StorageBackendResult<()>,
 ) -> StorageBackendResult<()> {
     let apply = |security: &mut RelationSecurityRow| {
         let RelationSecurityRow::Bound(security) = security else {
@@ -241,7 +197,7 @@ pub(super) fn save_serialized<C: super::CatalogFacade + ?Sized>(
                 "ACL replacement requires bound relation ownership".into(),
             ));
         };
-        entry.apply(column, security)
+        change(security)
     };
     if let Some(mut table) = catalog
         .load_tables()?

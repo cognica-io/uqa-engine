@@ -426,7 +426,9 @@ pub trait CatalogFacade: Send + Sync {
         entry: &relation_acl::RelationAclTuple,
     ) -> StorageBackendResult<()> {
         if !self.transaction_model().is_versioned() {
-            return relation_acl::save_serialized(self, relation, column, entry);
+            return relation_acl::save_serialized(self, relation, |security| {
+                entry.apply(column, security)
+            });
         }
         self.set_metadata(&relation_acl::key(relation, column), &entry.encode(column)?)
     }

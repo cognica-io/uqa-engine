@@ -49,6 +49,41 @@ fn names_and_tuple_kinds_have_unambiguous_keys() {
 }
 
 #[test]
+fn placing_a_dropped_attribute_records_only_its_address() {
+    let read = crate::read_control::StorageReadControl::with_limit(32 << 10);
+    let name = "........pg.dropped.3........";
+    let address = uqa_core::TupleLocation::new(4, 9).unwrap();
+    let mut security = BoundRelationSecurity::owner(RoleIdentity::BOOTSTRAP);
+    let bytes = b"UQARP01:[4,9]";
+    for record in [
+        StoredRelationTuple::decode(bytes).unwrap(),
+        StoredRelationTuple::decode_with_control(bytes, &read)
+            .unwrap()
+            .into_parts()
+            .0,
+        StoredRelationTuple::place_existing(None, None, address, &read)
+            .unwrap()
+            .into_parts()
+            .0,
+    ] {
+        record.apply(Some(name), &mut security).unwrap();
+        assert_eq!(security.tuple_locations.get(Some(name)), Some(address));
+        assert!(security.acl_revisions.is_empty());
+        assert!(security.column_acls.is_empty());
+    }
+    for invalid in [
+        b"UQARP01:[0,1]".as_slice(),
+        b"UQARP01:[1,0]",
+        b"UQARP01:[4294967295,1]",
+        b"UQARP01:[              1,1]",
+    ] {
+        assert!(StoredRelationTuple::decode(invalid).is_err());
+        assert!(StoredRelationTuple::decode_with_control(invalid, &read).is_err());
+    }
+    assert_eq!(read.memory().used(), 0);
+}
+
+#[test]
 fn corrupt_tuple_versions_and_null_attribute_acls_are_rejected() {
     let tuple = RelationAclTuple::new(None).unwrap();
     let encoded = serde_json::to_value(&tuple).unwrap();

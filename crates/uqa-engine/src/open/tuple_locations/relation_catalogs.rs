@@ -16,7 +16,7 @@ use uqa_sql::{
     catalog::{relation_attributes::DroppedAttribute, security::BoundTableSecurity},
 };
 use uqa_storage::{
-    catalog::relation_acl::RelationAclTuple, read_control::StorageReadControl, StorageBackendError,
+    catalog::relation_acl::StoredRelationTuple, read_control::StorageReadControl, StorageBackendError,
     StorageBackendResult,
 };
 
@@ -140,18 +140,14 @@ impl Relations {
                     )
                 },
             );
-            let entry = RelationAclTuple::place_existing(
+            let entry = StoredRelationTuple::place_existing(
                 acl,
                 security.acl_revisions.get(column),
                 location,
                 control,
             )?;
-            engine
-                .storage
-                .catalog
-                .as_ref()
-                .expect("private persistent catalog")
-                .save_relation_acl(name, column, &entry)?;
+            let catalog = engine.storage.catalog.as_deref().expect("private persistent catalog");
+            entry.persist(catalog, name, column)?;
             Ok(Some(true))
         };
         match self {
