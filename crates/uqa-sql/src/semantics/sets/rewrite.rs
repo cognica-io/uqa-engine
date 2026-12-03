@@ -13,15 +13,11 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 use uqa_core::Value;
 
 use super::validation::{
-    expression_may_return_set, function_may_return_set_with_control,
-    resolve_set_function_binding_with_control, SetFunctionAnalysis,
+    function_may_return_set_with_control, resolve_set_function_binding_with_control,
+    SetFunctionAnalysis,
 };
-use super::{
-    AggregateOutputProjectionPlan, GroupSetProjectionPlan, ProjectionTarget, SetFunctionCall,
-    SetFunctionCatalog,
-};
+use super::{AggregateOutputProjectionPlan, ProjectionTarget, SetFunctionCall, SetFunctionCatalog};
 use crate::semantics::aggregates::{exprs_match, is_aggregate};
-use crate::semantics::projection_columns;
 
 pub fn rewrite_set_calls(
     engine: &dyn SetFunctionCatalog,
@@ -210,82 +206,9 @@ impl OwnedSetProjectionPlan {
     }
 }
 
-fn replace_group_set_expression(
-    expression: &mut ScalarExpr,
-    mappings: &[(ScalarExpr, crate::ast::InternalColumnRef)],
-) {
-    expression.visit_mut(&mut |node| {
-        if let Some((_, column)) = mappings.iter().find(|(group, _)| exprs_match(node, group)) {
-            *node = ScalarExpr::InternalColumn(*column);
-        }
-    });
-}
-
-pub fn prepare_group_set_projection(
-    engine: &dyn SetFunctionCatalog,
-    resolver: &dyn FunctionTypeResolver,
-    statement: &QueryBlockPlan,
-    schema: &RowSchema,
-    params: &[SQLParam],
-) -> Result<Option<GroupSetProjectionPlan>, SQLError> {
-    let mut groups = Vec::new();
-    for expression in statement
-        .group_by
-        .iter()
-        .chain(statement.grouping_sets.iter().flatten())
-    {
-        if expression_may_return_set(engine, resolver, expression, schema, params)?
-            && !groups
-                .iter()
-                .any(|existing| exprs_match(existing, expression))
-        {
-            groups.push(expression.clone());
-        }
-    }
-    if groups.is_empty() {
-        return Ok(None);
-    }
-
-    let relation = crate::ast::InternalRelationId::allocate();
-    let mappings = groups
-        .iter()
-        .enumerate()
-        .map(|(index, expression)| (expression.clone(), relation.column(index)))
-        .collect::<Vec<_>>();
-    let projections = mappings
-        .iter()
-        .map(|(expression, column)| (ProjectionTarget::Internal(*column), expression.clone()))
-        .collect();
-    let mut rewritten = statement.clone();
-    let projection_labels = projection_columns(&rewritten.projections);
-    for expression in &mut rewritten.group_by {
-        replace_group_set_expression(expression, &mappings);
-    }
-    for set in &mut rewritten.grouping_sets {
-        for expression in set {
-            replace_group_set_expression(expression, &mappings);
-        }
-    }
-    for (projection, label) in rewritten.projections.iter_mut().zip(projection_labels) {
-        if projection.alias.is_none() {
-            projection.alias = Some(label);
-        }
-        replace_group_set_expression(&mut projection.expr, &mappings);
-    }
-    if let Some(having) = &mut rewritten.having {
-        replace_group_set_expression(having, &mappings);
-    }
-    for order in &mut rewritten.order_by {
-        replace_group_set_expression(&mut order.expr, &mappings);
-    }
-    for expression in &mut rewritten.distinct_on {
-        replace_group_set_expression(expression, &mappings);
-    }
-    Ok(Some(GroupSetProjectionPlan {
-        statement: rewritten,
-        projections,
-    }))
-}
+pub use crate::semantics::grouping_sets::set_projection::{
+    prepare_group_set_projection, prepare_group_set_projection_with_control, GroupedSetProjection,
+};
 
 struct AggregateTargets {
     dependencies: Produced<Vec<ProjectionPlan>>,

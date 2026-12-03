@@ -39,6 +39,46 @@ impl uqa_sql::plan::AggregateClassifier for NoSetFunctions {
 }
 
 #[test]
+fn aggregate_output_schema_admits_names_and_keeps_positional_types() {
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::CancellationToken;
+    use uqa_sql::ColumnType;
+
+    let evaluator = crate::relational::DefaultExpressionEvaluator::shared(Vec::new());
+    let input = RowSchema::with_types(vec!["key".into()], vec![Some(ColumnType::Integer)]);
+    let mut projections: Vec<_> = ["key", "absent"]
+        .into_iter()
+        .map(|name| ProjectionPlan {
+            expr: ScalarExpr::Column(name.into()),
+            alias: Some("same".into()),
+        })
+        .collect();
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let memory = MemoryBudget::new(64 << 10);
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let build = |targets: &[ProjectionPlan]| {
+        aggregate_output_schema(targets, &input, evaluator.as_ref(), &control)
+    };
+    let schema = build(&projections).unwrap();
+    assert!(schema.column_is_ambiguous("same"));
+    assert_eq!(schema.column_type(0), Some(&ColumnType::Integer));
+    assert_eq!(schema.column_type(1), None);
+    drop(schema);
+    assert_eq!(memory.used(), 0);
+
+    projections[0].alias = Some("x".repeat(4 << 20));
+    let allocations = allocation_counter::measure(|| {
+        assert_eq!(build(&projections).unwrap_err().sqlstate(), Some("53200"));
+    });
+    assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+    assert_eq!(memory.used(), 0);
+    invoking.cancel();
+    assert_eq!(build(&projections).unwrap_err().sqlstate(), Some("57014"));
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn hidden_aggregate_key_is_admitted_once_for_repeated_order_terms() {
     use uqa_core::memory::{MemoryBudget, ProductionControl};
     use uqa_core::CancellationToken;

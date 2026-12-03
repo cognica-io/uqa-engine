@@ -4,110 +4,110 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Use one executable tree for expressions with the same analyzed grouping identity.
+//! Bind grouped clauses in SQL analysis order before constructing physical operators.
 
-use super::expression_identity;
-use crate::plan::QueryBlockPlan;
-use crate::semantics::{aggregates::exprs_match, projection_label_at};
-use crate::{FunctionTypeResolver, RowSchema, SQLError, SQLParam, ScalarExpr};
+use super::{
+    analyze_distinct_grouping_with_control,
+    preparation::{group_slots, output_slots, target_slots, Preparation},
+    production::GroupingKey,
+    resolve_grouping_expression_reference_with_control,
+};
+use crate::plan::{OwnedScalarExpr, QueryBlockPlan};
+use crate::routines::RoutineResolution;
+use crate::semantics::aggregates::exprs_match_with_control;
+use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
-pub(super) fn bind_grouping_expressions(
-    resolver: &dyn FunctionTypeResolver,
-    statement: &mut QueryBlockPlan,
+/// Return a rewritten block only when grouping changes its executable syntax. The published block retains its request memory through physical assembly.
+pub fn prepare_grouping_sets_with_control(
+    routines: &dyn RoutineResolution,
+    statement: &QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
-) -> Result<bool, SQLError> {
-    // Resolve local bare names before structural aggregate matching: an enclosing qualified column with the same spelling is a different input.
-    let mut changed = false;
-    for expression in statement
-        .group_by
-        .iter_mut()
-        .chain(statement.grouping_sets.iter_mut().flatten())
-    {
-        changed |= qualify_columns(expression, schema);
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<Box<QueryBlockPlan>>>, SQLError> {
+    control.check()?;
+    if statement.group_by.is_empty() && statement.grouping_sets.is_empty() {
+        return Ok(None);
     }
-    for projection in &mut statement.projections {
-        let label = projection_label_at(projection);
-        if qualify_columns(&mut projection.expr, schema) {
-            if projection.alias.is_none() && projection_label_at(projection) != label {
-                projection.alias = Some(label);
-            }
-            changed = true;
+    let mut prepared = Preparation::new(statement, *control);
+    for slot in group_slots(statement) {
+        let current = prepared.block();
+        let original = slot.in_block(current).expect("grouping slot");
+        let selected = resolve_grouping_expression_reference_with_control(
+            routines,
+            original,
+            &current.projections,
+            schema,
+            None,
+            params,
+            control,
+        )?;
+        if !std::ptr::eq(original, selected) {
+            let replacement = selected.copy_for_rewrite(control)?;
+            prepared.replace(slot, replacement)?;
         }
     }
-    if let Some(having) = &mut statement.having {
-        changed |= qualify_columns(having, schema);
-    }
-    let groups = statement
-        .group_by
-        .iter()
-        .chain(statement.grouping_sets.iter().flatten())
-        .map(|expression| {
-            Ok((
-                expression_identity(resolver, expression, schema, params)?,
-                expression,
-            ))
-        })
-        .collect::<Result<Vec<_>, SQLError>>()?;
-    let rewrite = |expression: &mut ScalarExpr| {
-        let mut result = Ok(false);
-        crate::plan::rewrite_scalar_expression(expression, &mut |part| {
-            let Ok(changed) = &mut result else {
-                return;
-            };
-            match expression_identity(resolver, part, schema, params) {
-                Ok(identity) => {
-                    if let Some((_, group)) = groups.iter().find(|(key, _)| *key == identity) {
-                        if !exprs_match(part, group) {
-                            *part = (*group).clone();
-                            *changed = true;
-                        }
-                    }
-                }
-                Err(error) => result = Err(error),
-            }
-        });
-        result
-    };
-    for projection in &mut statement.projections {
-        let label = projection_label_at(projection);
-        if rewrite(&mut projection.expr)? {
-            if projection.alias.is_none() && projection_label_at(projection) != label {
-                projection.alias = Some(label);
-            }
-            changed = true;
-        }
-    }
-    for expression in statement
-        .having
-        .iter_mut()
-        .chain(statement.order_by.iter_mut().map(|order| &mut order.expr))
-        .chain(statement.distinct_on.iter_mut())
-    {
-        changed |= rewrite(expression)?;
-    }
-    Ok(changed)
-}
 
-fn qualify_columns(expression: &mut ScalarExpr, schema: &RowSchema) -> bool {
-    let mut changed = false;
-    expression.visit_mut(&mut |part| {
-        let ScalarExpr::Column(name) = part else {
-            return;
-        };
-        let Some(identity) = schema
-            .unqualified_position(name)
-            .and_then(|position| schema.identity(position))
-        else {
-            return;
-        };
-        if let Some(qualifier) = identity.qualifier() {
-            *part = ScalarExpr::QualifiedColumn {
-                qualifier: qualifier.to_owned(),
-                column: identity.column().into(),
+    for slot in group_slots(statement).chain(target_slots(statement)) {
+        prepared.rewrite(slot, |_, part| {
+            control.check()?;
+            let ScalarExpr::Column(name) = part else {
+                return Ok(None);
             };
-            changed = true;
-        }
-    });
-    changed
+            let Some(identity) = schema
+                .unqualified_position(name)
+                .and_then(|p| schema.identity(p))
+            else {
+                return Ok(None);
+            };
+            let Some(qualifier) = identity.qualifier() else {
+                return Ok(None);
+            };
+            Ok(Some(OwnedScalarExpr::column(
+                control.copy_text(identity.column())?,
+                Some(control.copy_text(qualifier)?),
+                control,
+            )?))
+        })?;
+    }
+
+    let mut groups = ProductionVec::new(*control);
+    for slot in group_slots(statement) {
+        groups.reserve(1)?;
+        let expression = slot.in_block(prepared.block()).expect("grouping slot");
+        let identity = GroupingKey::new(routines, expression, schema, params, control)?;
+        groups.push_produced(control.finish((slot, identity), control.empty_reservation())?)?;
+    }
+    for slot in output_slots(statement) {
+        prepared.rewrite(slot, |block, part| {
+            if let Some(group) = GroupingKey::first_match(
+                routines,
+                part,
+                schema,
+                params,
+                control,
+                groups.iter().map(|(slot, key)| (slot, key)),
+            )? {
+                let expression = group.in_block(block).expect("grouping slot");
+                if !exprs_match_with_control(part, expression, control)? {
+                    return Ok(Some(expression.copy_for_rewrite(control)?));
+                }
+            }
+            Ok(None)
+        })?;
+    }
+    drop(groups);
+    if statement.group_distinct {
+        let selection = analyze_distinct_grouping_with_control(
+            routines,
+            prepared.block(),
+            schema,
+            None,
+            params,
+            control,
+        )?;
+        prepared.apply_grouping(selection)?;
+    }
+    prepared.finish()
 }

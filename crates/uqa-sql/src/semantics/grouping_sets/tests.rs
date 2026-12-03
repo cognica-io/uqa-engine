@@ -9,6 +9,7 @@ use crate::plan::{RelationalPlan, UnifiedPlan};
 use crate::routines::RoutineResolution;
 
 mod ownership;
+mod preparation;
 
 struct Catalog;
 

@@ -9,6 +9,73 @@ use crate::{AggregateExecutor, Batch, ProjectedRow, ProjectedValueSlot};
 use uqa_sql::plan::RelationalPlan;
 
 #[test]
+fn native_aggregate_shares_the_output_schema_and_admits_both_boxes() {
+    use crate::aggregation::PhysicalAggregateExecutor;
+    use crate::{HashAggregate, TableScan};
+    use std::cell::Cell;
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+    use uqa_core::CancellationToken;
+
+    let uqa_sql::Statement::Select(select) =
+        uqa_sql::compile("SELECT count(*) AS n").unwrap().remove(0)
+    else {
+        panic!("expected SELECT")
+    };
+    let RelationalPlan::QueryBlock(statement) = QueryPlan::lower(*select).root else {
+        panic!("expected query block")
+    };
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let output = RowSchema::with_column_metadata_with_control(
+        None,
+        [("n", Some(&ColumnType::BigInteger), None)],
+        &control,
+    )
+    .unwrap();
+    let retained = memory.used();
+    let wrappers = size_of::<HashAggregate<'_>>() + size_of::<PhysicalAggregateExecutor<'_>>();
+    let calls = Cell::new(0);
+    let build = || {
+        let input = RowSchema::default();
+        let source = TableScan::from_physical_rows(input.clone(), Vec::new());
+        HashAggregate::with_native_executor(Box::new(source), output.clone(), &control, |schema| {
+            calls.set(calls.get() + 1);
+            assert!(schema.shares_index(&output));
+            PhysicalAggregateExecutor::new(
+                Arc::new(Context::default()),
+                &statement,
+                &[],
+                input,
+                schema,
+                1 << 20,
+            )
+        })
+    };
+    let short = memory.reserve(memory.available() - (wrappers - 1)).unwrap();
+    assert_eq!(build().err().unwrap().sqlstate(), Some("53200"));
+    assert_eq!(calls.get(), 0);
+    drop(short);
+    let occupied = memory.reserve(memory.available() - wrappers).unwrap();
+    let mut operator = build().unwrap();
+    assert_eq!(calls.get(), 1);
+    assert_eq!(memory.available(), 0);
+    assert!(operator.row_schema().shares_index(&output));
+    operator.open().unwrap();
+    let batch = operator.next().unwrap().unwrap();
+    assert!(batch.schema.shares_index(&output));
+    assert!(operator.next().unwrap().is_none());
+    operator.close().unwrap();
+    drop(operator);
+    drop(occupied);
+    assert_eq!(memory.used(), retained);
+    drop(output);
+    assert_eq!(memory.used(), retained);
+    assert_eq!(batch.into_result_rows()[0].get("n"), Some(&Value::Int(0)));
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
 fn aggregate_cast_boundaries_keep_postgresql_integer_overflow_in_borrowed_and_owned_rows() {
     let schema = RowSchema::with_types(
         vec!["price".into(), "quantity".into()],

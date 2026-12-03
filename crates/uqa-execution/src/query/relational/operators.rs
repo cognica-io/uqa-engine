@@ -13,7 +13,7 @@ use super::ordering::{
     attach_final_projection_order, validate_distinct_ordering_with_control,
     FinalProjectionExecution,
 };
-use super::{build_set_projection, RelationalContext, RelationalResjunk};
+use super::{RelationalContext, RelationalResjunk};
 use crate::aggregation::PhysicalAggregateExecutor;
 use crate::query::projection::{physical_work_mem_bytes, projection_set_batch_size};
 use crate::query::row_at_a_time::RowAtATime;
@@ -22,10 +22,10 @@ use crate::query::CteScope;
 use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
+use uqa_sql::semantics::grouping_sets::prepare_grouping_sets_with_control;
 use uqa_sql::semantics::sets::rewrite::{
-    prepare_aggregate_operator_projection, prepare_group_set_projection,
+    prepare_aggregate_operator_projection, prepare_group_set_projection_with_control,
 };
-use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
 #[expect(
@@ -134,11 +134,19 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             attach_relational_filter(context, operator, predicate, params, ctes, &evaluator)
         })?;
         let bound_group_statement = if matches!(statement.compute, ComputePlan::Aggregate) {
-            prepare_grouping_sets(context.catalog, statement, operator.row_schema(), params)?
+            prepare_grouping_sets_with_control(
+                context.catalog,
+                statement,
+                operator.row_schema(),
+                params,
+                &control,
+            )?
         } else {
             None
         };
-        let statement = bound_group_statement.as_ref().unwrap_or(statement);
+        let statement = bound_group_statement
+            .as_ref()
+            .map_or(statement, |block| block.as_ref());
         let aggregate_outer = if matches!(statement.compute, ComputePlan::Aggregate) {
             ctes.row_lock_outer_row()
                 .map(|outer| {
@@ -151,33 +159,50 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
         } else {
             None
         };
-        let mut group_statement = None;
-        if matches!(statement.compute, ComputePlan::Aggregate) {
-            if let Some(plan) = prepare_group_set_projection(
+        let grouped_set = if matches!(statement.compute, ComputePlan::Aggregate) {
+            prepare_group_set_projection_with_control(
                 context.catalog,
                 type_resolver.as_ref(),
                 statement,
                 operator.row_schema(),
                 params,
-            )? {
-                operator.attach(|operator| {
-                    build_set_projection(
-                        operator,
-                        context,
-                        params,
-                        ctes,
-                        Arc::clone(&evaluator),
-                        crate::query::set_projection::SetProjectionOutput {
-                            projections: plan.projections,
-                            pass_through: true,
-                            batch_size: crate::DEFAULT_BATCH_SIZE,
-                        },
-                    )
-                })?;
-                group_statement = Some(plan.statement);
-            }
-        }
-        let statement = group_statement.as_ref().unwrap_or(statement);
+                &control,
+            )?
+        } else {
+            None
+        };
+        let grouped_statement = if let Some(plan) = grouped_set {
+            let work_mem = physical_work_mem_bytes(context.runtime)?;
+            operator.attach(|input| {
+                crate::query::set_projection::build_owned_set_projection(
+                    input,
+                    context.catalog,
+                    Arc::clone(&type_resolver),
+                    params,
+                    Arc::clone(&evaluator),
+                    (work_mem, &control),
+                    crate::query::set_projection::SetProjectionOutput {
+                        projections: plan.projections().map(|(column, expression)| {
+                            let target = control.finish(
+                                crate::ProjectionTarget::Internal(column),
+                                control.empty_reservation(),
+                            )?;
+                            crate::query::projection::owned_physical_projection(
+                                target, expression, &control,
+                            )
+                        }),
+                        pass_through: true,
+                        batch_size: crate::DEFAULT_BATCH_SIZE,
+                    },
+                )
+            })?;
+            Some(plan.statement)
+        } else {
+            None
+        };
+        let statement = grouped_statement
+            .as_ref()
+            .map_or(statement, |block| block.as_ref());
 
         match statement.compute {
             ComputePlan::Project => {
@@ -341,7 +366,11 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     .iter()
                     .chain(statement.grouping_sets.iter().flatten())
                 {
-                    if let Some(ty) = evaluator.expression_type(expression, &input_schema)? {
+                    if let Some(ty) = evaluator.expression_type_with_control(
+                        expression,
+                        &input_schema,
+                        &control,
+                    )? {
                         crate::require_equality_operator(&ty)?;
                     }
                 }
@@ -353,37 +382,30 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                     &control,
                 )?
                 .into_parts();
-                let aggregate_schema = projection_columns(&output_plan.statement.projections);
-                let aggregate_types = output_plan
-                    .statement
-                    .projections
-                    .iter()
-                    .map(|projection| {
-                        evaluator
-                            .expression_type(&projection.expr, &input_schema)
-                            .ok()
-                            .flatten()
-                    })
-                    .collect::<Vec<_>>();
-                let aggregate_row_schema =
-                    crate::RowSchema::with_types(aggregate_schema.clone(), aggregate_types.clone());
-                let aggregate_executor = PhysicalAggregateExecutor::with_outer_scope(
-                    context.expression_scope(ctes)?,
-                    &output_plan.statement,
-                    params,
-                    input_schema,
-                    aggregate_row_schema,
-                    work_mem_bytes,
-                    aggregate_outer,
+                let aggregate_schema = super::aggregation::aggregate_output_schema(
+                    &output_plan.statement.projections,
+                    &input_schema,
+                    evaluator.as_ref(),
+                    &control,
                 )?;
-                operator.wrap(|operator| {
-                    Box::new(HashAggregate::with_typed_executor(
-                        operator,
+                operator.attach(|input| {
+                    HashAggregate::with_native_executor(
+                        input,
                         aggregate_schema,
-                        aggregate_types,
-                        Box::new(aggregate_executor),
-                    ))
-                });
+                        &control,
+                        |schema| {
+                            PhysicalAggregateExecutor::with_outer_scope(
+                                type_resolver,
+                                &output_plan.statement,
+                                params,
+                                input_schema,
+                                schema,
+                                work_mem_bytes,
+                                aggregate_outer,
+                            )
+                        },
+                    )
+                })?;
                 operator.attach(|operator| {
                     attach_final_projection_order(
                         operator,

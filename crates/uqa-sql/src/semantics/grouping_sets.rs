@@ -14,9 +14,12 @@ use uqa_core::Value;
 use crate::{plan::QueryBlockPlan, FunctionTypeResolver, SQLError, SQLParam};
 
 mod expressions;
+pub use expressions::prepare_grouping_sets_with_control;
 mod normalization;
+mod preparation;
 mod production;
 mod serialization;
+pub(super) mod set_projection;
 pub(crate) use production::{
     analyze_distinct_grouping_from, analyze_distinct_grouping_with_control,
 };
@@ -41,30 +44,18 @@ pub fn prepare_grouping_sets(
     schema: &RowSchema,
     params: &[SQLParam],
 ) -> Result<Option<QueryBlockPlan>, SQLError> {
-    if statement.group_by.is_empty() && statement.grouping_sets.is_empty() {
-        return Ok(None);
-    }
-
-    let mut prepared = statement.clone();
-    let changed = prepare_grouping_sets_in_place(engine, &mut prepared, schema, None, params)?;
-    Ok(changed.then_some(prepared))
-}
-
-/// Finalize analyzed grouping identity before scalar optimization can erase it.
-pub(crate) fn prepare_grouping_sets_in_place(
-    engine: &dyn crate::routines::RoutineResolution,
-    prepared: &mut QueryBlockPlan,
-    schema: &RowSchema,
-    outer: Option<&RowSchema>,
-    params: &[SQLParam],
-) -> Result<bool, SQLError> {
-    let mut changed = bind_grouping_names(engine, prepared, schema, outer, params)?;
-    changed |= expressions::bind_grouping_expressions(engine, prepared, schema, params)?;
-    if !prepared.group_distinct {
-        return Ok(changed);
-    }
-    analyze_distinct_grouping(engine, prepared, schema, outer, params)?.apply(prepared)?;
-    Ok(true)
+    let prepared = prepare_grouping_sets_with_control(
+        engine,
+        statement,
+        schema,
+        params,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    Ok(prepared.map(|block| {
+        *block
+            .into_uncontrolled()
+            .expect("ordinary grouped query block")
+    }))
 }
 
 /// Pre-optimization grouping identities. The stored SQL keeps its original DISTINCT clause and sets; this selection belongs only to its analyzed executable copy.

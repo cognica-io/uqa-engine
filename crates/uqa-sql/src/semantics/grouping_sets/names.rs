@@ -68,50 +68,56 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
     control.check()?;
     let mut resolved = expression;
     if let Some(name) = grouping_output_name(expression, schema, outer) {
-        let mut matches = projections
-            .iter()
-            .filter(|projection| crate::semantics::projection_label_at(projection) == name);
-        if let Some(first) = matches.next() {
-            resolved = &first.expr;
-            let mut identity = None;
-            for candidate in matches {
-                control.check()?;
-                let first_identity = match &identity {
-                    Some(identity) => identity,
-                    None => identity.insert(super::production::GroupingKey::new(
-                        routines, resolved, schema, params, control,
-                    )?),
-                };
-                if *first_identity
-                    != super::production::GroupingKey::new(
-                        routines,
-                        &candidate.expr,
-                        schema,
-                        params,
-                        control,
-                    )?
-                {
-                    return Err(SQLError::Routine {
-                        sqlstate: "42702".into(),
-                        message: control
-                            .format(format_args!("GROUP BY \"{name}\" is ambiguous"))?
-                            .into_parts()
-                            .0,
-                    });
-                }
+        let mut first = None;
+        let mut identity = None;
+        for projection in projections {
+            if !crate::semantics::with_projection_label(projection, control, |label| {
+                Ok(label == name)
+            })? {
+                continue;
+            }
+            let Some(selected) = first else {
+                first = Some(&projection.expr);
+                continue;
+            };
+            let first_identity = match &identity {
+                Some(identity) => identity,
+                None => identity.insert(super::production::GroupingKey::new(
+                    routines, selected, schema, params, control,
+                )?),
+            };
+            if super::production::GroupingKey::first_match(
+                routines,
+                &projection.expr,
+                schema,
+                params,
+                control,
+                std::iter::once(((), first_identity)),
+            )?
+            .is_none()
+            {
+                return Err(SQLError::Routine {
+                    sqlstate: "42702".into(),
+                    message: control
+                        .format(format_args!("GROUP BY \"{name}\" is ambiguous"))?
+                        .into_parts()
+                        .0,
+                });
             }
         }
+        resolved = first.unwrap_or(expression);
     }
-    if crate::semantics::aggregates::contains_aggregate(
-        &|name: &str| routines.has_registered_aggregate_function(name),
+    if crate::semantics::aggregates::contains_aggregate_with_control(
+        &crate::routines::AggregateLookup(routines),
         resolved,
-    ) {
+        control,
+    )? {
         return Err(SQLError::Routine {
             sqlstate: "42803".into(),
             message: "aggregate functions are not allowed in GROUP BY".into(),
         });
     }
-    if resolved.contains_window() {
+    if crate::catalog::work::inline(resolved.contains_window_with_work(control, &mut ()))? {
         return Err(SQLError::Routine {
             sqlstate: "42P20".into(),
             message: "window functions are not allowed in GROUP BY".into(),

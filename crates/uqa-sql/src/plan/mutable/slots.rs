@@ -28,6 +28,41 @@ pub enum QueryScalarSlot {
 }
 
 impl QueryScalarSlot {
+    /// Read the selected block expression before deciding whether its constructor needs to be taken for a rewrite.
+    pub(crate) fn in_block(self, block: &crate::plan::QueryBlockPlan) -> Option<&ScalarExpr> {
+        match self {
+            Self::Projection(index) => Some(&block.projections[index].expr),
+            Self::Where => block.r#where.as_ref(),
+            Self::GroupBy(index) => Some(&block.group_by[index]),
+            Self::GroupingSet { set, expression } => Some(&block.grouping_sets[set][expression]),
+            Self::Having => block.having.as_ref(),
+            Self::OrderBy(index) => Some(&block.order_by[index].expr),
+            Self::Limit => block.limit.as_ref(),
+            Self::Offset => block.offset.as_ref(),
+            Self::DistinctOn(index) => Some(&block.distinct_on[index]),
+            Self::WindowPartition { window, expression } => {
+                Some(&block.windows[window].spec.partition_by[expression])
+            }
+            Self::WindowOrder { window, expression } => {
+                Some(&block.windows[window].spec.order_by[expression].expr)
+            }
+            Self::WindowFrameStart(window) | Self::WindowFrameEnd(window) => {
+                let frame = block.windows[window].spec.frame.as_ref()?;
+                let bound = if matches!(self, Self::WindowFrameStart(_)) {
+                    &frame.start
+                } else {
+                    &frame.end
+                };
+                match bound {
+                    crate::ScalarFrameBound::Preceding(expression)
+                    | crate::ScalarFrameBound::Following(expression) => Some(expression),
+                    _ => None,
+                }
+            }
+            Self::Value { .. } => None,
+        }
+    }
+
     pub(super) fn expression_mut(self, query: &mut QueryPlan) -> Option<&mut ScalarExpr> {
         match &mut query.root {
             RelationalPlan::QueryBlock(block) => match self {

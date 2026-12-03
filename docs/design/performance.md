@@ -11,8 +11,11 @@ The dedicated ARM64 host measured the same 20,000-row workload against analytica
 | `d24beada5` | 3.8544 | 4.1536 | 1.077785 | 1.072328–1.083271 | Pass |
 | `ef7cb526a` | 3.8599 | 4.3207 | 1.122066 | 1.116247–1.127915 | Regression |
 | `6b614b7e5` | 3.8571 | 4.3073 | 1.117755 | 1.113229–1.122299 | Regression |
+| `01e6e15c5` | 3.8513 | 4.2928 | 1.114106 | 1.109843–1.118385 | Regression |
 
 At `6b614b7e5`, the full Q1 interval remained above 1.10. Q6, both result scans and all 16 lock comparisons passed. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47063786462/artifacts/15703089451)
+
+At `01e6e15c5`, Q1 still exceeded the 1.10 limit across the calibrated interval. Q6 (0.794664), the materialized result scan (1.066406), the cursor scan (1.024527) and all 16 lock comparisons passed. The lock workload also passed 640 independent-process correctness cases. [Controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47109289794) · [Signed measurements](https://github.com/cognica-io/uqa-engine/actions/runs/47109289794/artifacts/15732185837)
 
 On macOS ARM64, the same public SQL call made 83 additional allocations totaling 16,847 bytes at `ef7cb526a`, both on an empty table and on the full fixture. All six groups, counts, sums and their order matched. The private external-sort record allocated metadata for every payload and ordering slot even though the sort accesses those fields by position. [Preceding controlled run](https://github.com/cognica-io/uqa-engine/actions/runs/47030790882)
 

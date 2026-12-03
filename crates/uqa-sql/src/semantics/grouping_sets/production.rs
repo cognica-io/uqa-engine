@@ -31,9 +31,65 @@ impl GroupingKey<Produced<Vec<u8>>> {
         params: &[SQLParam],
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
+        Self::with_normalized(
+            engine,
+            expression,
+            schema,
+            params,
+            control,
+            |key| match key {
+                GroupingKey::Position(slot) => Ok(Self::Position(slot)),
+                GroupingKey::Expression(expr) => {
+                    super::serialization::identity(expr, control).map(Self::Expression)
+                }
+            },
+        )
+    }
+
+    /// Normalize each probe to preserve type resolution and SQL errors. Only a stored expression key needs its probe's serialized bytes.
+    pub(super) fn first_match<'a, T>(
+        engine: &dyn FunctionTypeResolver,
+        expression: &ScalarExpr,
+        schema: &RowSchema,
+        params: &[SQLParam],
+        control: &ProductionControl<'_>,
+        candidates: impl Iterator<Item = (T, &'a Self)>,
+    ) -> Result<Option<T>, SQLError> {
+        Self::with_normalized(engine, expression, schema, params, control, |probe| {
+            let mut encoded = None;
+            for (value, key) in candidates {
+                control.check()?;
+                let matches = match (key, &probe) {
+                    (Self::Position(left), GroupingKey::Position(right)) => left == right,
+                    (Self::Expression(left), GroupingKey::Expression(expr)) => {
+                        let right = match &encoded {
+                            Some(bytes) => bytes,
+                            None => encoded.insert(super::serialization::identity(expr, control)?),
+                        };
+                        left.len() == right.len()
+                            && inline(compare_bytes(&mut (), left, right, control))?.is_eq()
+                    }
+                    _ => false,
+                };
+                if matches {
+                    return Ok(Some(value));
+                }
+            }
+            Ok(None)
+        })
+    }
+
+    fn with_normalized<T>(
+        engine: &dyn FunctionTypeResolver,
+        expression: &ScalarExpr,
+        schema: &RowSchema,
+        params: &[SQLParam],
+        control: &ProductionControl<'_>,
+        visit: impl FnOnce(GroupingKey<&ScalarExpr>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         control.check()?;
         if let Some(slot) = super::normalization::column_slot(schema, expression) {
-            return Ok(Self::Position(slot));
+            return visit(GroupingKey::Position(slot));
         }
         let expression = crate::type_resolution::bind_type_introspection_owned(
             expression.copy_for_rewrite(control)?,
@@ -50,8 +106,8 @@ impl GroupingKey<Produced<Vec<u8>>> {
         }
         .normalize(expression)?;
         match &*expression {
-            ScalarExpr::Position(slot) => Ok(Self::Position(*slot)),
-            _ => super::serialization::identity(&expression, control).map(Self::Expression),
+            ScalarExpr::Position(slot) => visit(GroupingKey::Position(*slot)),
+            _ => visit(GroupingKey::Expression(&expression)),
         }
     }
 }

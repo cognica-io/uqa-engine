@@ -6,9 +6,10 @@
 
 //! Aggregate, DISTINCT, and ordering-key preparation.
 
-use crate::{FunctionTypeResolver, ProjectionTarget, RowSchema, ScalarExpr};
+use crate::{ExpressionEvaluator, FunctionTypeResolver, ProjectionTarget, RowSchema, ScalarExpr};
+use uqa_core::memory::{ProductionControl, ProductionVec};
 use uqa_sql::ast::InternalColumnRef;
-use uqa_sql::plan::QueryBlockPlan;
+use uqa_sql::plan::{ProjectionPlan, QueryBlockPlan};
 use uqa_sql::{SQLError, SQLParam};
 
 use crate::query::{OutputColumnMapping, PhysicalProjection};
@@ -18,6 +19,30 @@ use uqa_sql::semantics::sets::SetFunctionCatalog;
 mod tests;
 
 type PreparedOrderSetProjections = (Option<QueryBlockPlan>, Vec<(usize, InternalColumnRef)>);
+
+/// The aggregate executor and its output operator read the same immutable positional layout.
+pub(super) fn aggregate_output_schema(
+    projections: &[ProjectionPlan],
+    input: &RowSchema,
+    evaluator: &dyn ExpressionEvaluator,
+    control: &ProductionControl<'_>,
+) -> Result<RowSchema, SQLError> {
+    let labels = uqa_sql::semantics::projection_labels_with_control(projections, &[], control)?;
+    let mut types = ProductionVec::new(*control);
+    types.reserve(projections.len())?;
+    for projection in projections {
+        let ty = evaluator.projection_type_with_control(&projection.expr, input, control)?;
+        types.push_produced(control.finish(ty, control.empty_reservation())?)?;
+    }
+    RowSchema::with_column_metadata_with_control(
+        None,
+        labels
+            .iter()
+            .zip(types.iter())
+            .map(|(name, ty)| (name, ty.as_deref(), None)),
+        control,
+    )
+}
 
 pub fn prepare_order_set_projections(
     engine: &dyn SetFunctionCatalog,

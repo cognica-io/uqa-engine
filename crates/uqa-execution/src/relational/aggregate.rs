@@ -95,6 +95,7 @@ pub struct HashAggregate<'a> {
     work_mem_bytes: usize,
     output: Option<crate::spill::SpillDrain>,
     output_spilled: bool,
+    _wrapper_memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl HashAggregate<'static> {
@@ -137,6 +138,7 @@ impl HashAggregate<'static> {
             work_mem_bytes,
             output: None,
             output_spilled: false,
+            _wrapper_memory: None,
         }
     }
 }
@@ -160,16 +162,51 @@ impl<'a> HashAggregate<'a> {
         output_types: Vec<Option<uqa_sql::ast::ColumnType>>,
         executor: Box<dyn AggregateExecutor + 'a>,
     ) -> Self {
+        Self::with_row_schema_executor(
+            child,
+            RowSchema::with_types(output_schema, output_types),
+            executor,
+            None,
+        )
+    }
+
+    /// The executor and the operator publish the same row layout. Admit both boxes before invoking the executor constructor.
+    pub(crate) fn with_native_executor<E: AggregateExecutor + 'a>(
+        child: Box<dyn PhysicalOperator + 'a>,
+        schema: RowSchema,
+        control: &uqa_core::memory::ProductionControl<'_>,
+        make_executor: impl FnOnce(RowSchema) -> Result<E, uqa_sql::SQLError>,
+    ) -> Result<Box<dyn PhysicalOperator + 'a>, uqa_sql::SQLError> {
+        let (child, (executor, memory)) =
+            crate::physical::construction::OperatorBuild::run(child, |_| {
+                let memory = control.reserve(size_of::<Self>() + size_of::<E>())?;
+                Ok((make_executor(schema.clone())?, memory))
+            })?;
+        Ok(Box::new(Self::with_row_schema_executor(
+            child,
+            schema,
+            Box::new(executor),
+            memory,
+        )))
+    }
+
+    fn with_row_schema_executor(
+        child: Box<dyn PhysicalOperator + 'a>,
+        schema: RowSchema,
+        executor: Box<dyn AggregateExecutor + 'a>,
+        memory: Option<uqa_core::memory::MemoryReservation>,
+    ) -> Self {
         Self {
             child,
             group_keys: Vec::new(),
             aggregates: Vec::new(),
             params: Vec::new(),
-            schema: RowSchema::with_types(output_schema, output_types),
+            schema,
             executor: Some(executor),
             work_mem_bytes: 0,
             output: None,
             output_spilled: false,
+            _wrapper_memory: memory,
         }
     }
 

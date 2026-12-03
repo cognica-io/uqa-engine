@@ -87,6 +87,7 @@ fn set_expansion_admits_large_arguments_before_copy_and_retires_them_with_the_op
     for sql in [
         "SELECT unnest(ARRAY['seed'::text]) AS label",
         "SELECT unnest(ARRAY['seed'::text]) AS label ORDER BY label",
+        "SELECT unnest(ARRAY['seed'::text]) AS label, count(*) AS tally GROUP BY label ORDER BY label",
     ] {
         let UnifiedPlan::Query(mut query) =
             UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
