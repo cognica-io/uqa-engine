@@ -113,27 +113,12 @@ fn project_catalog_rows(
         | VirtualRelation::InformationConstraintTableUsage => project_information_schema_rows(
             context, catalog, resolution, session, relation, request,
         )?,
-        VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,
-        VirtualRelation::PgClass => build_pg_class(context, catalog, resolution)?,
-        VirtualRelation::PgInherits => build_pg_inherits(catalog, resolution)?,
-        VirtualRelation::PgPartitionedTable => {
-            build_pg_partitioned_table(context, catalog, resolution)?
-        }
-        VirtualRelation::PgAttribute => build_pg_attribute(context, catalog, resolution)?,
-        VirtualRelation::PgAttrdef => build_pg_attrdef(context, catalog, resolution, request)?,
-        VirtualRelation::PgConstraint => {
-            pg_catalog::build_requested_pg_constraint(context, catalog, resolution, request)?
-        }
-        VirtualRelation::PgIndex => build_pg_index(context, catalog, resolution, request)?,
         VirtualRelation::PgTrigger => build_pg_trigger(context, catalog, resolution)?,
         VirtualRelation::PgRewrite => build_pg_rewrite(output, catalog, resolution)?,
         VirtualRelation::PgRules => build_pg_rules(output, catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,
         VirtualRelation::PgViews => build_pg_views(output, catalog, resolution)?,
         VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
-        VirtualRelation::PgType => {
-            pg_catalog::build_requested_pg_type(context, catalog, resolution, request)?
-        }
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(),
@@ -151,7 +136,16 @@ fn project_catalog_rows(
         VirtualRelation::PgRange => pg_catalog::build_pg_range_with_catalog(catalog),
         VirtualRelation::PgEnum => build_pg_enum(catalog),
         VirtualRelation::PgProc => pg_proc::build_requested_pg_proc(context, catalog, request)?,
-        VirtualRelation::PgAggregate
+        VirtualRelation::PgNamespace
+        | VirtualRelation::PgClass
+        | VirtualRelation::PgInherits
+        | VirtualRelation::PgPartitionedTable
+        | VirtualRelation::PgAttribute
+        | VirtualRelation::PgAttrdef
+        | VirtualRelation::PgConstraint
+        | VirtualRelation::PgIndex
+        | VirtualRelation::PgType
+        | VirtualRelation::PgAggregate
         | VirtualRelation::PgLanguage
         | VirtualRelation::PgExtension
         | VirtualRelation::PgAvailableExtensions
@@ -181,7 +175,7 @@ fn project_catalog_rows(
         | VirtualRelation::PgGroup
         | VirtualRelation::PgStatistic
         | VirtualRelation::PgStats => {
-            project_pg_metadata_rows(context, catalog, resolution, session, relation)?
+            project_pg_metadata_rows(context, catalog, resolution, session, relation, request)?
         }
         VirtualRelation::PgSettings => build_pg_settings(session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
@@ -251,8 +245,24 @@ fn project_pg_metadata_rows(
     resolution: &RelationNameResolution,
     session: &dyn CatalogSession,
     relation: VirtualRelation,
+    request: &CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
     Ok(match relation {
+        VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,
+        VirtualRelation::PgClass => build_pg_class(context, catalog, resolution)?,
+        VirtualRelation::PgInherits => build_pg_inherits(catalog, resolution)?,
+        VirtualRelation::PgPartitionedTable => {
+            build_pg_partitioned_table(context, catalog, resolution)?
+        }
+        VirtualRelation::PgAttribute => build_pg_attribute(context, catalog, resolution)?,
+        VirtualRelation::PgAttrdef => build_pg_attrdef(context, catalog, resolution, request)?,
+        VirtualRelation::PgConstraint => {
+            pg_catalog::build_requested_pg_constraint(context, catalog, resolution, request)?
+        }
+        VirtualRelation::PgIndex => build_pg_index(context, catalog, resolution, request)?,
+        VirtualRelation::PgType => {
+            pg_catalog::build_requested_pg_type(context, catalog, resolution, request)?
+        }
         VirtualRelation::PgAggregate => pg_catalog::aggregates::rows(),
         VirtualRelation::PgLanguage => build_pg_language(),
         VirtualRelation::PgExtension => pg_catalog::build_pg_extension(catalog),

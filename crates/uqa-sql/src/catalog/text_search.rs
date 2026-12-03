@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Installed PostgreSQL text search objects and the default parser's dictionary mappings.
+//! Installed `PostgreSQL` text search objects and the default parser's dictionary mappings.
 
 pub const DEFAULT_PARSER_OID: i64 = 3722;
 pub const SIMPLE_TEMPLATE_OID: i64 = 3727;

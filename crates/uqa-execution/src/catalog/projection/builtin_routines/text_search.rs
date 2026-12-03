@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL text search parser and dictionary support functions.
+//! `PostgreSQL` text search parser and dictionary support functions.
 
 use super::{strict_scalar, BuiltinRoutineCatalogEntry};
 
