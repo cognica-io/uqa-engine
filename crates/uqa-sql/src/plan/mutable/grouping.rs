@@ -11,6 +11,22 @@ use crate::SQLError;
 use uqa_core::memory::ProductionControl;
 
 impl MutableQueryPlan {
+    pub(crate) fn apply_grouping_selection(
+        mut self,
+        selection: uqa_core::memory::Produced<
+            crate::semantics::grouping_sets::AnalyzedGroupingSets,
+        >,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        self.assert_owner(control);
+        super::analysis::QueryMetadataUpdate {
+            grouping: Some(selection),
+            ..Default::default()
+        }
+        .install(&mut self.query, self.memory.as_mut(), control)?;
+        self.apply_grouping(control)
+    }
+
     pub fn apply_grouping(mut self, control: &ProductionControl<'_>) -> Result<Self, SQLError> {
         self.assert_owner(control);
         control.check()?;

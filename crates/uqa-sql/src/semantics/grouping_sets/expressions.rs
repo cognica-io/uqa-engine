@@ -4,117 +4,130 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Use one executable tree for expressions with the same analyzed grouping identity.
+//! Bind grouped clauses in SQL analysis order before constructing physical operators.
 
-use super::expression_identity;
-use crate::plan::{ProjectionPlan, QueryBlockPlan};
-use crate::semantics::{aggregates::exprs_match, projection_label_at, with_projection_label};
-use crate::{FunctionTypeResolver, RowSchema, SQLError, SQLParam, ScalarExpr};
+use super::{
+    analyze_distinct_grouping_with_control, preparation::Preparation, production::GroupingKey,
+    resolve_grouping_expression_reference_with_control,
+};
+use crate::binding::ExecutionQueryBlock;
+use crate::plan::{OwnedScalarExpr, QueryBlockPlan, QueryScalarSlot};
+use crate::routines::RoutineResolution;
+use crate::semantics::aggregates::exprs_match_with_control;
+use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
+use uqa_core::memory::{ProductionControl, ProductionVec};
 
-pub(super) fn bind_grouping_expressions(
-    resolver: &dyn FunctionTypeResolver,
-    statement: &mut QueryBlockPlan,
+fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
+    (0..block.group_by.len())
+        .map(QueryScalarSlot::GroupBy)
+        .chain(
+            block
+                .grouping_sets
+                .iter()
+                .enumerate()
+                .flat_map(|(set, items)| {
+                    (0..items.len())
+                        .map(move |expression| QueryScalarSlot::GroupingSet { set, expression })
+                }),
+        )
+}
+
+/// Return the original block until grouping changes its executable syntax. A changed block retains its request memory through physical assembly.
+pub fn prepare_grouping_sets_with_control<'a>(
+    routines: &dyn RoutineResolution,
+    statement: &'a QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
-) -> Result<bool, SQLError> {
-    // Resolve local bare names before structural aggregate matching: an enclosing qualified column with the same spelling is a different input.
-    let mut changed = false;
-    for expression in statement
-        .group_by
-        .iter_mut()
-        .chain(statement.grouping_sets.iter_mut().flatten())
-    {
-        changed |= qualify_columns(expression, schema);
+    control: &ProductionControl<'_>,
+) -> Result<ExecutionQueryBlock<'a>, SQLError> {
+    control.check()?;
+    if statement.group_by.is_empty() && statement.grouping_sets.is_empty() {
+        return Ok(ExecutionQueryBlock::borrowed(statement));
     }
-    for projection in &mut statement.projections {
-        changed |= rewrite_projection(projection, |expr| Ok(qualify_columns(expr, schema)))?;
+    let mut prepared = Preparation::new(statement, *control);
+    for slot in group_slots(statement) {
+        let current = prepared.block();
+        let original = slot.in_block(current).expect("grouping slot");
+        let selected = resolve_grouping_expression_reference_with_control(
+            routines,
+            original,
+            &current.projections,
+            schema,
+            None,
+            params,
+            control,
+        )?;
+        if !std::ptr::eq(original, selected) {
+            let replacement = selected.copy_for_rewrite(control)?;
+            prepared.replace(slot, replacement)?;
+        }
     }
-    if let Some(having) = &mut statement.having {
-        changed |= qualify_columns(having, schema);
-    }
-    let groups = statement
-        .group_by
-        .iter()
-        .chain(statement.grouping_sets.iter().flatten())
-        .map(|expression| {
-            Ok((
-                expression_identity(resolver, expression, schema, params)?,
-                expression,
-            ))
-        })
-        .collect::<Result<Vec<_>, SQLError>>()?;
-    let rewrite = |expression: &mut ScalarExpr| {
-        let mut result = Ok(false);
-        crate::plan::rewrite_scalar_expression(expression, &mut |part| {
-            let Ok(changed) = &mut result else {
-                return;
-            };
-            match expression_identity(resolver, part, schema, params) {
-                Ok(identity) => {
-                    if let Some((_, group)) = groups.iter().find(|(key, _)| *key == identity) {
-                        if !exprs_match(part, group) {
-                            *part = (*group).clone();
-                            *changed = true;
-                        }
-                    }
-                }
-                Err(error) => result = Err(error),
-            }
-        });
-        result
+
+    let targets = || {
+        (0..statement.projections.len())
+            .map(QueryScalarSlot::Projection)
+            .chain(statement.having.as_ref().map(|_| QueryScalarSlot::Having))
     };
-    for projection in &mut statement.projections {
-        changed |= rewrite_projection(projection, rewrite)?;
-    }
-    for expression in statement
-        .having
-        .iter_mut()
-        .chain(statement.order_by.iter_mut().map(|order| &mut order.expr))
-        .chain(statement.distinct_on.iter_mut())
-    {
-        changed |= rewrite(expression)?;
-    }
-    Ok(changed)
-}
-
-/// An explicit alias survives any expression rewrite. An implicit name needs an alias only when the rewritten expression would expose a different name.
-fn rewrite_projection(
-    projection: &mut ProjectionPlan,
-    rewrite: impl FnOnce(&mut ScalarExpr) -> Result<bool, SQLError>,
-) -> Result<bool, SQLError> {
-    let original_name = projection
-        .alias
-        .is_none()
-        .then(|| projection_label_at(projection));
-    let changed = rewrite(&mut projection.expr)?;
-    if let Some(name) = original_name.filter(|_| changed) {
-        let control = uqa_core::memory::ProductionControl::uncontrolled();
-        if with_projection_label(projection, &control, |current| Ok(current != name))? {
-            projection.alias = Some(name);
-        }
-    }
-    Ok(changed)
-}
-
-fn qualify_columns(expression: &mut ScalarExpr, schema: &RowSchema) -> bool {
-    let mut changed = false;
-    expression.visit_mut(&mut |part| {
-        let ScalarExpr::Column(name) = part else {
-            return;
-        };
-        let Some(identity) = schema
-            .unqualified_position(name)
-            .and_then(|position| schema.identity(position))
-        else {
-            return;
-        };
-        if let Some(qualifier) = identity.qualifier() {
-            *part = ScalarExpr::QualifiedColumn {
-                qualifier: qualifier.to_owned(),
-                column: identity.column().into(),
+    for slot in group_slots(statement).chain(targets()) {
+        prepared.rewrite(slot, |_, part| {
+            control.check()?;
+            let ScalarExpr::Column(name) = part else {
+                return Ok(None);
             };
-            changed = true;
-        }
-    });
-    changed
+            let Some(identity) = schema
+                .unqualified_position(name)
+                .and_then(|p| schema.identity(p))
+            else {
+                return Ok(None);
+            };
+            let Some(qualifier) = identity.qualifier() else {
+                return Ok(None);
+            };
+            Ok(Some(OwnedScalarExpr::column(
+                control.copy_text(identity.column())?,
+                Some(control.copy_text(qualifier)?),
+                control,
+            )?))
+        })?;
+    }
+
+    let mut groups = ProductionVec::new(*control);
+    for slot in group_slots(statement) {
+        groups.reserve(1)?;
+        let expression = slot.in_block(prepared.block()).expect("grouping slot");
+        let identity = GroupingKey::new(routines, expression, schema, params, control)?;
+        groups.push_produced(control.finish((slot, identity), control.empty_reservation())?)?;
+    }
+    for slot in targets()
+        .chain((0..statement.order_by.len()).map(QueryScalarSlot::OrderBy))
+        .chain((0..statement.distinct_on.len()).map(QueryScalarSlot::DistinctOn))
+    {
+        prepared.rewrite(slot, |block, part| {
+            let identity = GroupingKey::new(routines, part, schema, params, control)?;
+            for (group, key) in groups.iter() {
+                if !key.matches(&identity, control)? {
+                    continue;
+                }
+                let expression = group.in_block(block).expect("grouping slot");
+                if !exprs_match_with_control(part, expression, control)? {
+                    return Ok(Some(expression.copy_for_rewrite(control)?));
+                }
+                break;
+            }
+            Ok(None)
+        })?;
+    }
+    drop(groups);
+    if statement.group_distinct {
+        let selection = analyze_distinct_grouping_with_control(
+            routines,
+            prepared.block(),
+            schema,
+            None,
+            params,
+            control,
+        )?;
+        prepared.apply_grouping(selection)?;
+    }
+    prepared.finish()
 }

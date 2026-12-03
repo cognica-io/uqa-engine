@@ -26,7 +26,7 @@ impl<'a> ExecutionQueryBlock<'a> {
         Self(Storage::Borrowed(block))
     }
 
-    pub(super) fn owned(
+    pub(crate) fn owned(
         query: MutableQueryPlan,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
@@ -84,7 +84,7 @@ impl<'a> ExecutionQueryBlock<'a> {
         Self::owned(query, control)
     }
 
-    pub(super) fn into_uncontrolled(self) -> Cow<'a, QueryBlockPlan> {
+    pub(crate) fn into_uncontrolled(self) -> Cow<'a, QueryBlockPlan> {
         match self.0 {
             Storage::Borrowed(block) => Cow::Borrowed(block),
             Storage::Owned(query) => {

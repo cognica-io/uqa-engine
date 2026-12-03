@@ -78638,7 +78638,7 @@
       "kind": "lib",
       "test": "grouping_name_lookup_borrows_projection_labels_and_the_selected_expression",
       "cases": 1,
-      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
       "capability": "Grouping output-name lookup",
       "workload": "Resolve an output name with two equivalent matches after a four MiB nonmatching alias.",
       "invariant": "Return the first matching expression by reference without a heap allocation. Cancellation releases all request memory.",
@@ -78651,10 +78651,49 @@
       "kind": "lib",
       "test": "grouping_expression_rewrites_retain_explicit_output_names",
       "cases": 1,
-      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/ownership.rs",
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
       "capability": "Grouping expression output names",
       "workload": "Qualify projection expressions, then bind them again with four-byte and four MiB aliases.",
-      "invariant": "Both alias sizes allocate the same bytes during each pass. The explicit alias keeps its buffer, and the implicit name remains unchanged.",
+      "invariant": "The independently owned query copies its explicit name once, its implicit name stays unchanged, and preparing the result again uses the same bytes at both widths.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "unchanged_grouping_preparation_borrows_the_original_query",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Unchanged grouped query preparation",
+      "workload": "Prepare a grouped query while independently varying an explicit projection name and the consumed predicate from four bytes to four MiB.",
+      "invariant": "Both large inputs produce the same allocation total as the four-byte query and return the original query.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "grouping_rewrite_observes_each_parent_after_its_changed_children",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped expression rewrite order",
+      "workload": "Rewrite column references across the arguments, FILTER, partition, ordering and frame of a window expression.",
+      "invariant": "The rewrite visits every node once in SQL post-order, observes completed child replacements before their parents, preserves the output name and releases its memory.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "grouping_preparation_admits_changed_blocks_and_observes_both_cancellations",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped query rewrite memory ownership",
+      "workload": "Prepare a grouped projection with a four MiB explicit alias in unqualified and qualified schemas, with small and sufficient budgets and both request cancellation tokens.",
+      "invariant": "The unchanged block stays borrowed. A selected rewrite rejects insufficient memory before copying the alias, observes either cancellation and releases its complete reservation on drop.",
       "case_names": [
         ""
       ]

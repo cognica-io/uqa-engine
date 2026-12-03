@@ -24,6 +24,21 @@ pub(crate) enum GroupingKey<Bytes> {
 }
 
 impl GroupingKey<Produced<Vec<u8>>> {
+    pub(super) fn matches(
+        &self,
+        other: &Self,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        control.check()?;
+        match (self, other) {
+            (Self::Position(left), Self::Position(right)) => Ok(left == right),
+            (Self::Expression(left), Self::Expression(right)) if left.len() == right.len() => {
+                Ok(inline(compare_bytes(&mut (), left, right, control))?.is_eq())
+            }
+            _ => Ok(false),
+        }
+    }
+
     pub(super) fn new(
         engine: &dyn FunctionTypeResolver,
         expression: &ScalarExpr,

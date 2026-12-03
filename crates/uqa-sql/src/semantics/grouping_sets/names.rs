@@ -86,15 +86,14 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
                     routines, selected, schema, params, control,
                 )?),
             };
-            if *first_identity
-                != super::production::GroupingKey::new(
-                    routines,
-                    &projection.expr,
-                    schema,
-                    params,
-                    control,
-                )?
-            {
+            let candidate = super::production::GroupingKey::new(
+                routines,
+                &projection.expr,
+                schema,
+                params,
+                control,
+            )?;
+            if !first_identity.matches(&candidate, control)? {
                 return Err(SQLError::Routine {
                     sqlstate: "42702".into(),
                     message: control
@@ -106,16 +105,17 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
         }
         resolved = first.unwrap_or(expression);
     }
-    if crate::semantics::aggregates::contains_aggregate(
-        &|name: &str| routines.has_registered_aggregate_function(name),
+    if crate::semantics::aggregates::contains_aggregate_with_control(
+        &crate::routines::AggregateLookup(routines),
         resolved,
-    ) {
+        control,
+    )? {
         return Err(SQLError::Routine {
             sqlstate: "42803".into(),
             message: "aggregate functions are not allowed in GROUP BY".into(),
         });
     }
-    if resolved.contains_window() {
+    if crate::catalog::work::inline(resolved.contains_window_with_work(control, &mut ()))? {
         return Err(SQLError::Routine {
             sqlstate: "42P20".into(),
             message: "window functions are not allowed in GROUP BY".into(),

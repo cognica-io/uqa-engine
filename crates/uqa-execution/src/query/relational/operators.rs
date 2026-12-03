@@ -25,7 +25,7 @@ use uqa_sql::plan::{ComputePlan, QueryBlockPlan};
 use uqa_sql::semantics::sets::rewrite::{
     prepare_aggregate_operator_projection, prepare_group_set_projection,
 };
-use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets, projection_columns};
+use uqa_sql::semantics::{grouping_sets::prepare_grouping_sets_with_control, projection_columns};
 use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 
 #[expect(
@@ -134,11 +134,17 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             attach_relational_filter(context, operator, predicate, params, ctes, &evaluator)
         })?;
         let bound_group_statement = if matches!(statement.compute, ComputePlan::Aggregate) {
-            prepare_grouping_sets(context.catalog, statement, operator.row_schema(), params)?
+            Some(prepare_grouping_sets_with_control(
+                context.catalog,
+                statement,
+                operator.row_schema(),
+                params,
+                &control,
+            )?)
         } else {
             None
         };
-        let statement = bound_group_statement.as_ref().unwrap_or(statement);
+        let statement = bound_group_statement.as_deref().unwrap_or(statement);
         let aggregate_outer = if matches!(statement.compute, ComputePlan::Aggregate) {
             ctes.row_lock_outer_row()
                 .map(|outer| {
