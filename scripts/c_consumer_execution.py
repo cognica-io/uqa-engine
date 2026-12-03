@@ -9,7 +9,21 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+from pathlib import Path
 import subprocess
+
+
+def consumer_environment(directory: Path, provider: str) -> dict[str, str]:
+    """Give the client separate locations for database files and temporary work."""
+    directory.mkdir()
+    databases = directory / "databases"
+    temporary = directory / "temporary"
+    databases.mkdir()
+    temporary.mkdir()
+    return dict(os.environ, UQA_TEST_STORAGE=provider, UQA_TEST_DATABASE_DIR=str(databases),
+                TMPDIR=str(temporary), TMP=str(temporary), TEMP=str(temporary),
+                SQLITE_TMPDIR=str(temporary))
 
 
 def run_cases(cases: list[tuple[str, list[str], dict[str, str]]], jobs: int) -> int:

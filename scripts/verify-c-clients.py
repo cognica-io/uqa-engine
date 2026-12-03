@@ -17,7 +17,7 @@ import shlex
 import subprocess
 import tempfile
 
-from c_consumer_execution import run_cases
+from c_consumer_execution import consumer_environment, run_cases
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,10 +70,7 @@ def main() -> None:
                 subprocess.run(command, check=True)
                 for backend in BACKENDS:
                     directory = output / f"{fixture.stem}-{standard}-{backend}"
-                    directory.mkdir()
-                    env = dict(os.environ, UQA_TEST_STORAGE=backend,
-                               UQA_TEST_DATABASE_DIR=str(directory), TMPDIR=str(directory),
-                               TMP=str(directory), TEMP=str(directory), SQLITE_TMPDIR=str(directory))
+                    env = consumer_environment(directory, backend)
                     cases.append((f"{fixture.name}: {standard}, {backend}", [str(executable)], env))
         executions = run_cases(cases, args.jobs)
     with library.open("rb") as stream:
