@@ -20,11 +20,17 @@ thread_local! {
 /// default) is exhausted, even in debug builds.
 const STACK_BYTE_BUDGET: usize = 1_000_000;
 
-/// Approximate current stack position.
+/// Measure the current native frame. AddressSanitizer can place addressable local variables on its fake stack.
 #[inline(never)]
 fn stack_marker() -> usize {
-    let marker = 0u8;
-    std::ptr::from_ref(&marker) as usize
+    psm::psm_stack_information!(
+        yes { psm::stack_pointer().addr() }
+        no {
+            // Keep the frame estimate on targets without a stack-pointer implementation.
+            let mut marker = 0u8;
+            std::ptr::from_mut(std::hint::black_box(&mut marker)).addr()
+        }
+    )
 }
 
 fn stack_depth_error() -> SQLError {
@@ -57,5 +63,19 @@ impl DepthGuard {
 impl Drop for DepthGuard {
     fn drop(&mut self) {
         CALL_DEPTH.set(CALL_DEPTH.get().saturating_sub(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{stack_marker, STACK_BYTE_BUDGET};
+
+    #[test]
+    fn repeated_calls_at_the_same_depth_remain_within_the_stack_budget() {
+        let outer = stack_marker();
+        for _ in 0..65_536 {
+            let inner = std::hint::black_box(stack_marker());
+            assert!(outer.abs_diff(inner) <= STACK_BYTE_BUDGET);
+        }
     }
 }
