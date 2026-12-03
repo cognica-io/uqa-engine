@@ -21,14 +21,14 @@ use uqa_storage::{
 };
 
 pub(super) struct RelationCatalogUpgrade {
-    source: Relations,
+    source: CatalogSource,
     after: Option<Budgeted<RelationIdentity>>,
     slot: Option<usize>,
     pub(super) changed: bool,
 }
 
 #[derive(Clone, Copy)]
-enum Relations {
+enum CatalogSource {
     Tables,
     Views,
     ForeignTables,
@@ -38,7 +38,7 @@ enum Relations {
 impl RelationCatalogUpgrade {
     pub(super) fn new() -> Self {
         Self {
-            source: Relations::Tables,
+            source: CatalogSource::Tables,
             after: None,
             slot: None,
             changed: false,
@@ -67,21 +67,21 @@ impl RelationCatalogUpgrade {
             .map_or(Bound::Unbounded, Bound::Excluded);
         let retain = |name: &RelationIdentity| retain_relation(name, control);
         let next = match self.source {
-            Relations::Tables => engine
+            CatalogSource::Tables => engine
                 .storage
                 .tables
                 .read()
                 .first_from(bound)
                 .map(|(name, _)| retain(name))
                 .transpose()?,
-            Relations::Views => engine
+            CatalogSource::Views => engine
                 .durable
                 .views
                 .read()
                 .first_durable_key_from(bound)
                 .map(retain)
                 .transpose()?,
-            Relations::ForeignTables => engine
+            CatalogSource::ForeignTables => engine
                 .durable
                 .foreign_catalog
                 .read()
@@ -89,7 +89,7 @@ impl RelationCatalogUpgrade {
                 .first_durable_key_from(bound)
                 .map(retain)
                 .transpose()?,
-            Relations::SystemRelations => engine
+            CatalogSource::SystemRelations => engine
                 .durable
                 .system_relation_security
                 .read()
@@ -102,17 +102,17 @@ impl RelationCatalogUpgrade {
             self.slot = Some(0);
         } else {
             self.source = match self.source {
-                Relations::Tables => Relations::Views,
-                Relations::Views => Relations::ForeignTables,
-                Relations::ForeignTables => Relations::SystemRelations,
-                Relations::SystemRelations => return Ok(true),
+                CatalogSource::Tables => CatalogSource::Views,
+                CatalogSource::Views => CatalogSource::ForeignTables,
+                CatalogSource::ForeignTables => CatalogSource::SystemRelations,
+                CatalogSource::SystemRelations => return Ok(true),
             };
         }
         Ok(false)
     }
 }
 
-impl Relations {
+impl CatalogSource {
     fn place(
         self,
         engine: &Engine,

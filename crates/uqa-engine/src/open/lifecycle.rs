@@ -11,6 +11,7 @@ use super::{
     PersistentStorageSession, SQLiteCompressedContainerAnchor, SQLiteCompressionOptions,
     SQLiteError, SQLiteStorageProvider, StorageBackendError, StorageBackendResult,
 };
+use uqa_storage::catalog::RelationCatalogPositions;
 
 struct BackendSessionProvider {
     backend: Arc<dyn PersistentStorageBackend>,
@@ -67,7 +68,7 @@ impl Engine {
             durable,
             uqa_execution::catalog::identity::CatalogOidCounter::default(),
             None,
-            Default::default(),
+            RelationCatalogPositions::default(),
             memory,
         )
     }
@@ -77,7 +78,7 @@ impl Engine {
         durable: super::DurableCatalogState,
         catalog_oids: uqa_execution::catalog::identity::CatalogOidCounter,
         namespace_end: Option<uqa_core::TupleLocation>,
-        relation_ends: uqa_storage::catalog::RelationCatalogPositions,
+        relation_ends: RelationCatalogPositions,
         memory: uqa_core::memory::MemoryBudget,
     ) -> Self {
         let row_locks = Arc::new(crate::row_locks::RowLockManager::with_relation_positions(

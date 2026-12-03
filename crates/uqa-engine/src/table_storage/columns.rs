@@ -11,6 +11,7 @@ use super::{
     StorageBackendResult,
 };
 use crate::VectorIndexSpec;
+use uqa_execution::catalog::identity::tuple_heap::{RelationTupleAllocator, RelationTupleKind};
 
 impl Engine {
     /// Append a column to the schema. No data migration is needed because
@@ -316,9 +317,6 @@ impl Engine {
         columns.publish(next)?;
         drop(columns);
         if from != to {
-            use uqa_execution::catalog::identity::tuple_heap::{
-                RelationTupleAllocator, RelationTupleKind,
-            };
             let location = self.allocate_relation_tuple(RelationTupleKind::Attribute)?;
             t.security.write().rename_attribute(from, to, location);
         }
@@ -505,9 +503,6 @@ impl Engine {
                 Self::rename_table_stats_extensions(catalog.as_ref(), &from, &to)?;
             }
         }
-        use uqa_execution::catalog::identity::tuple_heap::{
-            RelationTupleAllocator, RelationTupleKind,
-        };
         let location = self.allocate_relation_tuple(RelationTupleKind::Relation)?;
         let mut tables = self.storage.tables.write();
         let Some(state) = tables.rename(from_relation, to_relation.clone())? else {
