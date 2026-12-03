@@ -36,7 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes.
+- `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. For concurrent schema changes, the granted and waiting tuple locks report the page and item offset of the same stored namespace version.
 
 - Relation locks now retain the OID of a renamed or private relation and expose PostgreSQL's per-backend fast-path slot and strong-lock partition behavior through `pg_locks`. The WebAssembly build uses process-local locks for its memory and SQLite databases.
 

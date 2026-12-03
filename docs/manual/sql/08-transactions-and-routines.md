@@ -65,7 +65,7 @@ WHERE type = 'Lock' AND name = 'transactionid';
 
 For a relation lock, `relation` contains the OID the owner locked. Another session can see this OID even while the owner's table creation or rename is uncommitted. Reusing a table name gives the replacement its own OID. The `fastpath` column tells whether a weak lock occupies a backend's fast-path slot. When its group of 16 slots is full, new modes use the shared lock table. A strong request transfers existing fast-path grants on the requested relation. New fast-path grants in the same hash partition resume when the last strong request is cancelled or its lock is released.
 
-When sessions contend for a stored row, the first waiter can hold a `tuple` lock while waiting for a `ShareLock` on the transaction ID that locked the row. Later incompatible waiters queue on that tuple's relation, page and item offset. A row locked under a savepoint can show the subtransaction's ID. Releasing the savepoint moves the wait to its parent. Rolling it back releases the row marks acquired within it.
+When sessions contend for a stored row, the first waiter can hold a `tuple` lock while waiting for a `ShareLock` on the transaction ID that locked the row. Later incompatible waiters queue on that tuple's relation, page and item offset. Concurrent changes to a stored schema also show these coordinates for its current `pg_namespace` row. A row locked under a savepoint can show the subtransaction's ID. Releasing the savepoint moves the wait to its parent. Rolling it back releases the row marks acquired within it.
 
 ## Savepoints
 
