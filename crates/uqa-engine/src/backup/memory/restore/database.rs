@@ -16,13 +16,15 @@ use std::{io::Read, sync::Arc};
 use uqa_analysis::AnalyzerResources;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageFieldLayout},
-    memory::{Budgeted, MemoryBudget},
+    memory::{Budgeted, MemoryBudget, RetainedValue},
 };
+use uqa_execution::catalog::identity::tuple_heap::restoration::ImageRelationPositions;
 use uqa_storage::{
     backup::{
         BackupError, BackupResult, BackupSourceStep, DecodedMemoryImageAddress,
         DecodedMemoryTableUnit, MemoryImageHeader, MemoryImageImportReader,
     },
+    catalog::RelationCatalogPositions,
     diskann_index::build::DiskANNTemporaryBudget,
     read_control::StorageReadControl,
     StorageBackendError, StorageBackendResult,
@@ -51,6 +53,7 @@ impl MemoryState {
             self.durable,
             counter,
             self.header.namespace_tuple_end,
+            self.header.relation_tuple_ends,
             retention,
         ))
     }
@@ -74,6 +77,7 @@ struct Candidate {
             uqa_execution::catalog::identity::tuple_heap::CatalogTupleHeap,
         >,
     >,
+    relation_positions: Option<RetainedValue<ImageRelationPositions>>,
     resources: ResourcesInput,
     tables: TableRegistryInput,
     table: Option<TableInput>,
@@ -83,6 +87,7 @@ struct Candidate {
 #[derive(Clone, Copy)]
 struct TableDecode {
     namespace_end: Option<uqa_core::TupleLocation>,
+    relation_ends: RelationCatalogPositions,
     layout: ImageFieldLayout,
     value_bytes: usize,
     window: ImageDecodeWindow,
@@ -108,6 +113,7 @@ impl<'a> Input<'a> {
             durable: DurableCatalogState::new(),
             catalogs: Some(CatalogInput::new()),
             namespace_heap: None,
+            relation_positions: None,
             resources: ResourcesInput::new(control.memory())?,
             tables,
             table: None,
@@ -127,6 +133,11 @@ impl<'a> Input<'a> {
     fn table_decode(&self, image: &MemoryImageImportReader<'_>, maximum: usize) -> TableDecode {
         TableDecode {
             namespace_end: image.header().and_then(|header| header.namespace_tuple_end),
+            relation_ends: image
+                .header()
+                .map_or_else(RelationCatalogPositions::default, |header| {
+                    header.relation_tuple_ends
+                }),
             layout: image
                 .field_layout()
                 .expect("selected table input follows its database header"),
@@ -220,6 +231,12 @@ impl Candidate {
         decode: TableDecode,
         control: &StorageReadControl,
     ) -> StorageBackendResult<(Self, bool)> {
+        if self.relation_positions.is_none() {
+            self.relation_positions = Some(RetainedValue::with_budget(
+                ImageRelationPositions::new(decode.relation_ends),
+                control.memory(),
+            )?);
+        }
         let registry = self
             .storage
             .memory_capture
@@ -243,6 +260,10 @@ impl Candidate {
                 *slot,
                 reader,
                 &Destination {
+                    relation_positions: self
+                        .relation_positions
+                        .as_ref()
+                        .expect("catalog input follows database header"),
                     namespace_heap: self.namespace_heap.as_ref(),
                     namespace_end: decode.namespace_end,
                     registry,
@@ -273,6 +294,10 @@ impl Candidate {
             }
             DecodedMemoryImageAddress::Table { unit, .. } => {
                 let destination = TableDestination {
+                    positions: self
+                        .relation_positions
+                        .as_ref()
+                        .expect("table input follows database header"),
                     state: &self.storage,
                     fields: self.resources.fields()?,
                     resources,
@@ -325,6 +350,10 @@ impl Candidate {
             return Ok((self, true));
         };
         let destination = TableDestination {
+            positions: self
+                .relation_positions
+                .as_ref()
+                .expect("table input follows database header"),
             state: &self.storage,
             fields: self.resources.fields()?,
             resources,
@@ -364,6 +393,9 @@ impl Candidate {
         )?;
         self.storage.tables = Arc::new(self.tables.finish()?);
         control.check()?;
+        if let Some(positions) = self.relation_positions {
+            header.relation_tuple_ends = positions.heaps.allocation_ends();
+        }
         header.namespace_tuple_end = self
             .namespace_heap
             .as_ref()

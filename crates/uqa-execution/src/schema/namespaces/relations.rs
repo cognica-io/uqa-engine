@@ -47,6 +47,7 @@ pub trait RelationCreationRuntime {
 #[derive(Clone, Copy)]
 pub struct RelationCreationContext<'a> {
     pub defaults: &'a dyn uqa_sql::catalog::security::default_acl::InitialPrivileges,
+    pub tuples: &'a dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
     pub names: &'a dyn RoleReferenceNames,
     pub roles: &'a dyn RoleCatalogGuards,
     pub locks: &'a dyn SharedObjectLockSession,
@@ -58,6 +59,30 @@ pub struct RelationCreationContext<'a> {
 }
 
 impl RelationCreationContext<'_> {
+    /// Publish initial `pg_class` and `pg_attribute` versions with the relation's authority. A replaced view retains its existing rows and declares the additional attributes.
+    pub fn declare_table_security<'a>(
+        &self,
+        owner: uqa_core::catalog_role::RoleIdentity,
+        schema: &str,
+        columns: impl IntoIterator<Item = &'a str>,
+        previous: Option<&uqa_sql::catalog::security::BoundTableSecurity>,
+    ) -> StorageBackendResult<uqa_sql::catalog::security::BoundTableSecurity> {
+        use crate::catalog::identity::tuple_heap::{place_declared_attributes, RelationTupleKind};
+        let mut security = match previous {
+            Some(original) => original.clone(),
+            None => {
+                let mut security = self.defaults.table_security(owner, schema);
+                security.tuple_locations.relation = Some(
+                    self.tuples
+                        .allocate_relation_tuple(RelationTupleKind::Relation)?,
+                );
+                security
+            }
+        };
+        place_declared_attributes(&mut security.tuple_locations, columns, self.tuples)?;
+        Ok(security)
+    }
+
     fn role_locks(&self) -> RoleLockContext<'_> {
         RoleLockContext {
             roles: self.roles,

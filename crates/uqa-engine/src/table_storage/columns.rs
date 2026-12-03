@@ -210,14 +210,6 @@ impl Engine {
         })
     }
 
-    fn rename_column_acl(table: &super::TableState, from: &str, to: &str) {
-        if from == to {
-            return;
-        }
-        let mut security = table.security.write();
-        security.rename_column_acl(from, to);
-    }
-
     fn rename_column_key_metadata(
         t: &super::TableState,
         from: &str,
@@ -323,7 +315,13 @@ impl Engine {
         uqa_sql::schema::columns::publication::rename_column(&mut next, from, to);
         columns.publish(next)?;
         drop(columns);
-        Self::rename_column_acl(&t, from, to);
+        if from != to {
+            use uqa_execution::catalog::identity::tuple_heap::{
+                RelationTupleAllocator, RelationTupleKind,
+            };
+            let location = self.allocate_relation_tuple(RelationTupleKind::Attribute)?;
+            t.security.write().rename_attribute(from, to, location);
+        }
         Self::rename_column_key_metadata(&t, from, to)?;
         {
             let mut fts = t.fts_fields.write();
@@ -507,11 +505,16 @@ impl Engine {
                 Self::rename_table_stats_extensions(catalog.as_ref(), &from, &to)?;
             }
         }
+        use uqa_execution::catalog::identity::tuple_heap::{
+            RelationTupleAllocator, RelationTupleKind,
+        };
+        let location = self.allocate_relation_tuple(RelationTupleKind::Relation)?;
         let mut tables = self.storage.tables.write();
         let Some(state) = tables.rename(from_relation, to_relation.clone())? else {
             return Ok(false);
         };
         drop(tables);
+        state.security.write().tuple_locations.relation = Some(location);
         *state.row_type_array_name.write() = array_name;
         self.rewrite_relation_rename_dependents(from_relation, to_relation)?;
         indexes.publish(self)?;

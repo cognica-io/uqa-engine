@@ -100,6 +100,7 @@ pub struct RowLockManager {
     /// The OID counter of a database whose storage does not reserve identifiers durably.
     catalog_oids: crate::catalog::identity::CatalogOidCounter,
     namespace_heap: crate::catalog::identity::tuple_heap::CatalogTupleHeap,
+    relation_heaps: crate::catalog::identity::tuple_heap::RelationCatalogHeaps,
     identities: identity_registry::IdentityRegistry,
     next_acquisition: AtomicU64,
     change_gate: RwLock<()>,

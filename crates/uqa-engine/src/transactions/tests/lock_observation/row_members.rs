@@ -72,14 +72,21 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     let first = holder.new_session().unwrap();
     let second = holder.new_session().unwrap();
     let observer = holder.new_session().unwrap();
-    let namespace_location = (catalog == "pg_namespace").then(|| {
+    let expected_location = {
         let snapshot = holder.catalog_read_view();
-        snapshot.snapshot().definitions.schemas["app"]
-            .tuple
-            .unwrap()
-            .location
-            .expect("placed namespace")
-    });
+        let state = snapshot.snapshot();
+        let table = &state.tables[&uqa_core::RelationIdentity::new("app", "items")];
+        match catalog {
+            "pg_namespace" => state.definitions.schemas["app"]
+                .tuple
+                .unwrap()
+                .location
+                .unwrap(),
+            "pg_class" => table.security.tuple_locations.relation.unwrap(),
+            "pg_attribute" => table.security.tuple_locations.columns["v"],
+            _ => unreachable!(),
+        }
+    };
     let holder_pid = holder.backend_process_id();
     let first_pid = first.backend_process_id();
     let second_pid = second.backend_process_id();
@@ -140,14 +147,19 @@ fn catalog_writers_queue_behind_the_admitted_transaction_waiter(
     assert_eq!(active, (vec![holder_pid], vec![first_pid]));
     let records = observed.unwrap().rows;
     assert_eq!(records.len(), 2, "{records:?}");
+    let (Value::Int(page), Value::Int(item)) = (&records[0]["page"], &records[0]["tuple"]) else {
+        panic!("missing {catalog} tuple position: {records:?}");
+    };
+    let location =
+        uqa_core::TupleLocation::new(u32::try_from(*page).unwrap(), u16::try_from(*item).unwrap())
+            .expect("valid catalog tuple address");
+    assert_eq!(location, expected_location);
     for (record, (pid, granted)) in records.iter().zip([(first_pid, true), (second_pid, false)]) {
         assert_eq!(record["pid"], Value::Int(i64::from(pid)));
         assert_eq!(record["granted"], Value::Bool(granted));
         assert_eq!(record["waiting"], Value::Bool(!granted));
-        if let Some(location) = namespace_location {
-            assert_eq!(record["page"], Value::Int(i64::from(location.block())));
-            assert_eq!(record["tuple"], Value::Int(i64::from(location.offset())));
-        }
+        assert_eq!(record["page"], Value::Int(i64::from(location.block())));
+        assert_eq!(record["tuple"], Value::Int(i64::from(location.offset())));
     }
     assert!(observer.sql(&tuple_locks, &[]).unwrap().rows.is_empty());
     assert!(blockers(first_pid).is_empty());

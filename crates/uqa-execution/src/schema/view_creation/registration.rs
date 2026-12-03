@@ -185,15 +185,17 @@ fn register_view_plan_inner(
         .as_ref()
         .and_then(|view| view.row_type_array_name.clone());
     let mut view = StoredView {
-        security: existing_view.as_ref().map_or_else(
-            || {
-                context
-                    .namespace
-                    .defaults
-                    .table_security(owner.identity(), &relation.schema)
-            },
-            |view| view.security.clone(),
-        ),
+        security: context
+            .namespace
+            .declare_table_security(
+                owner.identity(),
+                &relation.schema,
+                output_columns.iter().map(String::as_str),
+                existing_view.as_ref().map(|view| &view.security),
+            )
+            .map_err(|error| {
+                crate::storage_errors::storage_error("create view catalog tuples", &error)
+            })?,
         definition: uqa_sql::catalog::stored_view::StoredViewDefinition {
             object_id,
             query: plan,

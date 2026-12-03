@@ -6,8 +6,13 @@
 
 //! The immutable catalog supplies rows to SQL's role and privilege validation in publication order.
 
-use crate::catalog::{CatalogDefinitionSnapshot, CatalogReadSnapshot};
-use uqa_core::{memory::MemoryBudget, CancellationToken};
+use crate::catalog::{
+    identity::tuple_heap::RelationTupleKind, CatalogDefinitionSnapshot, CatalogReadSnapshot,
+};
+use uqa_core::{
+    memory::{MemoryBudget, ProductionControl, ProductionMap},
+    CancellationToken, TupleLocation,
+};
 use uqa_sql::{
     ast::ObjectAclEntry,
     catalog::{roles::RoleIdentity, security::authority::AuthorityCatalog, CatalogWork},
@@ -30,6 +35,8 @@ pub(super) async fn validate(
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     let definitions = &snapshot.definitions;
+    let control = ProductionControl::new(memory, cancellation, cancellation);
+    let mut positions = ProductionMap::new(control);
     let authority =
         AuthorityCatalog::new_with_work(&definitions.roles, memory, cancellation, work).await?;
     authority
@@ -50,6 +57,13 @@ pub(super) async fn validate(
     }
     for (_, table) in &snapshot.tables {
         authority.checkpoint(work).await?;
+        check_positions(
+            &mut positions,
+            &table.security.tuple_locations,
+            &authority,
+            work,
+        )
+        .await?;
         authority
             .table_with_work(&table.security, table.columns.iter().map(column_name), work)
             .await?;
@@ -64,7 +78,7 @@ pub(super) async fn validate(
             }
         }
     }
-    relations(definitions, &authority, work).await?;
+    relations(definitions, &authority, &mut positions, work).await?;
     types(definitions, &authority, work).await?;
     routines(definitions, &authority, work).await?;
     for (name, security) in definitions.system_relation_security.iter() {
@@ -76,6 +90,9 @@ pub(super) async fn validate(
             .await?;
     }
     foreign_objects(definitions, &authority, work).await?;
+    for _ in positions {
+        authority.checkpoint(work).await?;
+    }
     cancellation.check()?;
     authority.retire(work).await
 }
@@ -83,6 +100,7 @@ pub(super) async fn validate(
 async fn relations(
     definitions: &CatalogDefinitionSnapshot,
     authority: &AuthorityCatalog<'_>,
+    positions: &mut ProductionMap<'_, (RelationTupleKind, TupleLocation), ()>,
     work: &mut (impl CatalogWork + Send),
 ) -> Result<(), SQLError> {
     for (_, security) in definitions.sequences.security().iter() {
@@ -91,6 +109,7 @@ async fn relations(
     }
     for view in definitions.views.values() {
         authority.checkpoint(work).await?;
+        check_positions(positions, &view.security.tuple_locations, authority, work).await?;
         authority
             .table_with_work(
                 &view.security,
@@ -108,9 +127,36 @@ async fn relations(
             .foreign_table_security
             .get(name)
             .ok_or_else(|| invalid("foreign relation authority"))?;
+        check_positions(positions, &security.tuple_locations, authority, work).await?;
         authority
             .table_with_work(security, table.columns.iter().map(column_name), work)
             .await?;
+    }
+    Ok(())
+}
+
+async fn check_positions(
+    positions: &mut ProductionMap<'_, (RelationTupleKind, TupleLocation), ()>,
+    locations: &uqa_core::catalog_acl::RelationTupleLocations,
+    authority: &AuthorityCatalog<'_>,
+    work: &mut (impl CatalogWork + Send),
+) -> Result<(), SQLError> {
+    let relation = locations
+        .relation
+        .into_iter()
+        .map(|address| (RelationTupleKind::Relation, address));
+    let attributes = locations
+        .columns
+        .values()
+        .map(|address| (RelationTupleKind::Attribute, *address));
+    for key in relation.chain(attributes) {
+        authority.checkpoint(work).await?;
+        if key.1.block() == 0 {
+            return Err(invalid("user catalog tuple in the bootstrap block"));
+        }
+        if positions.insert_copy(key, ())?.is_some() {
+            return Err(invalid("duplicate projected catalog tuple location"));
+        }
     }
     Ok(())
 }

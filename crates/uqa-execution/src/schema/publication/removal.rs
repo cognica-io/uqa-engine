@@ -35,9 +35,11 @@ pub trait ColumnDropTable: ColumnDependencyState {
     fn object_id(&self) -> [u8; 16];
     fn clear_value_indexes(&self) -> StorageBackendResult<()>;
     fn write_columns(&self) -> Box<dyn DefinitionWrite<Vec<ColumnDef>> + '_>;
-    fn write_dropped_attributes(
+    fn publish_dropped_attribute(
         &self,
-    ) -> SchemaWrite<'_, uqa_sql::catalog::relation_attributes::DroppedAttribute>;
+        column: &str,
+        dropped: uqa_sql::catalog::relation_attributes::DroppedAttribute,
+    ) -> StorageBackendResult<()>;
     fn hierarchy(&self) -> uqa_sql::ast::TableHierarchy;
     fn publish_hierarchy(
         &self,
@@ -46,7 +48,6 @@ pub trait ColumnDropTable: ColumnDependencyState {
     fn write_checks(&self) -> Box<dyn DefinitionWrite<Vec<TableCheck>> + '_>;
     fn write_keys(&self) -> SchemaWrite<'_, TableKeyConstraint>;
     fn write_foreign_keys(&self) -> SchemaWrite<'_, ForeignKey>;
-    fn remove_column_acl(&self, column: &str);
     fn remove_text_field(&self, column: &str);
     fn write_vector_indexes(&self) -> VectorIndexesWrite<'_>;
     fn doc_ids(&self) -> StorageBackendResult<Vec<DocId>>;
@@ -151,7 +152,7 @@ pub fn drop_column(
     let mut hierarchy = state.hierarchy();
     let dropped = dropped_attribute(context.catalog, state.as_ref(), column, &hierarchy)?;
     state.clear_value_indexes()?;
-    state.write_dropped_attributes().push(dropped);
+    state.publish_dropped_attribute(column, dropped)?;
     uqa_sql::schema::columns::publication::remove_local_column(&mut hierarchy, column);
     state.publish_hierarchy(hierarchy)?;
     let mut columns = state.write_columns();
@@ -168,7 +169,6 @@ pub fn drop_column(
     columns.publish(next_columns)?;
     drop(columns);
     removal_metadata::remove_column_foreign_keys(&mut state.write_foreign_keys(), column);
-    state.remove_column_acl(column);
     state.remove_text_field(column);
     {
         let mut vectors = state.write_vector_indexes();

@@ -14,6 +14,14 @@ pub(crate) fn attribute_row_id(relation: u32, number: i16) -> u64 {
     (u64::from(relation) << 16) | u64::from(number.cast_unsigned())
 }
 
+pub(crate) fn attribute_row_key(row: u64) -> Option<(u32, i16)> {
+    let oid = u32::try_from(row >> 16).ok()?;
+    let number = u16::try_from(row & u64::from(u16::MAX))
+        .expect("low 16 bits")
+        .cast_signed();
+    Some((oid, number))
+}
+
 /// The same address is used by catalog writers and locking SQL scans. Composite catalog keys keep every field in primary-key order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CatalogTupleKey {

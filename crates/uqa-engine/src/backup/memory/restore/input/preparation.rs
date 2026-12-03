@@ -12,6 +12,7 @@ use super::{
 };
 use std::sync::Arc;
 use uqa_analysis::CompiledAnalyzer;
+use uqa_execution::catalog::identity::tuple_heap::restoration::stored_attribute_names;
 use uqa_storage::{analyzer_binding::FieldAnalyzerBinding, inverted_index::AnalyzerDefault};
 
 type Revisions<'a> = (&'a str, Arc<CompiledAnalyzer>, Arc<CompiledAnalyzer>);
@@ -24,7 +25,7 @@ pub(super) struct Prepared {
 
 pub(super) fn input(
     name: Budgeted<RelationIdentity>,
-    metadata: Metadata,
+    mut metadata: Metadata,
     destination: &TableDestination<'_>,
     control: &StorageReadControl,
 ) -> StorageBackendResult<ImageDecoder<Prepared, StorageBackendError>> {
@@ -39,11 +40,23 @@ pub(super) fn input(
     let maximum_value_bytes = destination.maximum_value_bytes;
     let temporary = destination.temporary.clone();
     let retained = control.clone();
+    let positions = destination.positions.clone();
     Ok(ImageDecoder::new(
         control.memory(),
         control.cancellation(),
         |mut reader| async move {
             let mut input = reader.input();
+            let (mut security, memory) = metadata.security.into_parts();
+            security
+                .tuple_locations
+                .restore_from(
+                    stored_attribute_names(&metadata.columns, &metadata.dropped),
+                    |kind, address| positions.place(kind, address),
+                    &mut input,
+                )
+                .await
+                .map_err(super::super::metadata::sql_error)?;
+            metadata.security = Budgeted::new(security, memory);
             let qualified = name.qualified_name_from(&mut input).await?;
             let revisions: for<'a> fn(
                 (&'a str, &FieldAnalyzerBinding),

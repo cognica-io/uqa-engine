@@ -140,6 +140,9 @@ pub(crate) struct SnapshotCut {
     pub(crate) catalog_oids: uqa_execution::catalog::identity::CapturedCatalogOidPosition,
     pub(crate) namespace_tuple_end:
         uqa_execution::catalog::identity::tuple_heap::CapturedTuplePosition,
+    pub(crate) relation_tuple_ends: uqa_storage::memory_capture::CapturedMemoryValue<
+        uqa_storage::catalog::RelationCatalogPositions,
+    >,
     pub(crate) sequences: uqa_core::memory::Budgeted<SequenceKey>,
     pub(crate) foreign: uqa_core::memory::Budgeted<ForeignKey>,
     pub(crate) metadata: uqa_core::memory::Budgeted<MetadataKey>,
@@ -182,16 +185,19 @@ impl SnapshotSources {
         let comment_memory = control
             .memory()
             .reserve(size_of::<CommentKey>() + comments.retained_source_bytes())?;
-        let ((tables, catalog_oids), namespace_tuple_end) =
-            locks.namespace_heap().capture_with(control, || {
-                locks
-                    .catalog_oids()
-                    .capture_with(control, || self.tables.capture(control))
+        let (((tables, catalog_oids), namespace_tuple_end), relation_tuple_ends) =
+            locks.relation_heaps().capture_with(control, || {
+                locks.namespace_heap().capture_with(control, || {
+                    locks
+                        .catalog_oids()
+                        .capture_with(control, || self.tables.capture(control))
+                })
             })?;
         Ok(SnapshotCut {
             tables,
             catalog_oids,
             namespace_tuple_end,
+            relation_tuple_ends,
             sequences: uqa_core::memory::Budgeted::new(key, memory),
             foreign: uqa_core::memory::Budgeted::new(foreign, foreign_memory),
             metadata: uqa_core::memory::Budgeted::new(metadata, metadata_memory),

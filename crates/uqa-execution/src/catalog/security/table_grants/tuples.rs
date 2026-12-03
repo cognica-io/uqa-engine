@@ -58,6 +58,7 @@ pub(super) fn prepare(
             .map_err(SQLError::Internal)?;
         let mut row = after.row();
         row.acl_revisions.clone_from(&before.acl_revisions);
+        row.tuple_locations.clone_from(&before.tuple_locations);
         let target = targets
             .iter()
             .find(|target| target.relation == *relation)
@@ -70,7 +71,17 @@ pub(super) fn prepare(
                 || row.acl.clone(),
                 |column| Some(row.column_acls.get(column).cloned().unwrap_or_default()),
             );
-            let entry = RelationAclTuple::new(acl)
+            use crate::catalog::identity::tuple_heap::RelationTupleKind;
+            let kind = if column.is_some() {
+                RelationTupleKind::Attribute
+            } else {
+                RelationTupleKind::Relation
+            };
+            let location = context
+                .acls
+                .allocate_relation_tuple(kind)
+                .map_err(|error| SQLError::Internal(error.to_string()))?;
+            let entry = RelationAclTuple::new_at(acl, location)
                 .map_err(|error| SQLError::Internal(error.to_string()))?;
             entry
                 .apply(column.as_deref(), &mut row)

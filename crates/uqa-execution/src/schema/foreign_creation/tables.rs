@@ -107,8 +107,18 @@ impl ForeignCreationContext<'_> {
             relation.clone(),
             table.clone(),
             self.creation
-                .defaults
-                .table_security(owner.identity(), &relation.schema),
+                .declare_table_security(
+                    owner.identity(),
+                    &relation.schema,
+                    table.columns.iter().map(|column| column.name.as_str()),
+                    None,
+                )
+                .map_err(|error| {
+                    crate::storage_errors::storage_error(
+                        "create foreign table catalog tuples",
+                        &error,
+                    )
+                })?,
         )?;
         self.publication.publish_foreign_catalog(next);
         let declaration = ForeignDeclaration {

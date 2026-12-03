@@ -202,8 +202,18 @@ pub fn register_materialized_view_plan(
         let view = StoredView {
             security: context
                 .namespace
-                .defaults
-                .table_security(owner.identity(), &relation.schema),
+                .declare_table_security(
+                    owner.identity(),
+                    &relation.schema,
+                    output_columns.iter().map(String::as_str),
+                    None,
+                )
+                .map_err(|error| {
+                    crate::storage_errors::storage_error(
+                        "create materialized view catalog tuples",
+                        &error,
+                    )
+                })?,
             definition: uqa_sql::catalog::stored_view::StoredViewDefinition {
                 object_id: context.catalog.allocate_identity().map_err(|error| {
                     SQLError::Internal(format!(

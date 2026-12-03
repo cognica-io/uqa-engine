@@ -54,7 +54,12 @@ pub(super) fn rename(
         },
     )?;
     to.clone_into(&mut columns[position]);
-    view.security.rename_column_acl(from, to);
+    let location = context
+        .creation
+        .tuples
+        .allocate_relation_tuple(crate::catalog::identity::tuple_heap::RelationTupleKind::Attribute)
+        .map_err(|error| crate::storage_errors::storage_error("rename view attribute", &error))?;
+    view.security.rename_attribute(from, to, location);
     for row in &mut view.materialized_rows {
         if let Some(value) = row.remove(from) {
             row.insert(to.to_owned(), value);

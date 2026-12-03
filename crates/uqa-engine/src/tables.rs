@@ -318,15 +318,17 @@ impl Engine {
         )
         .map_err(|error| StorageBackendError::backend("CREATE TABLE array type", error))?;
         let storage_generation = crate::new_table_storage_generation()?;
+        let security = self.relation_creation_context().declare_table_security(
+            owner.identity(),
+            &relation.schema,
+            [],
+            None,
+        )?;
         let table = TableState {
             _image_memory: None,
             lifecycle_id: std::sync::atomic::AtomicU64::new(crate::next_table_lifecycle_id()),
             object_id: crate::new_table_object_id()?,
-            security: TableMetadataCell::new(
-                self.relation_creation_context()
-                    .defaults
-                    .table_security(owner.identity(), &relation.schema),
-            ),
+            security: TableMetadataCell::new(security),
             storage_generation: CatalogCell::new(storage_generation),
             document_store: uqa_storage::memory_capture::MemoryCaptureCell::new(docs.into()),
             inverted_index: uqa_storage::memory_capture::MemoryCaptureCell::new(inv.into()),

@@ -9,6 +9,7 @@
 mod indexes;
 mod privileges;
 mod production;
+mod tuple_locations;
 
 #[cfg(test)]
 mod tests;

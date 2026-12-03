@@ -19,7 +19,7 @@ type Definition<T> = ImageDecoder<TableDefinition<T>, SQLError>;
 type NativeMetadata<T> = ImageDecoder<TableMetadata<T>, SQLError>;
 
 pub(super) enum DefinitionInput {
-    Security(NativeMetadata<BoundTableSecurity>),
+    Security(ImageDecoder<uqa_core::memory::Budgeted<BoundTableSecurity>, SQLError>),
     Columns(Definition<Vec<ColumnDef>>),
     Checks(Definition<Vec<TableCheck>>),
     ForeignKeys(NativeMetadata<Vec<ForeignKey>>),
@@ -49,7 +49,11 @@ impl DefinitionInput {
             };
         }
         Ok(match slot {
-            1 => input!(Security, TableMetadata<BoundTableSecurity>),
+            1 => Self::Security(ImageDecoder::new(
+                control.memory(),
+                control.cancellation(),
+                |mut reader| async move { BoundTableSecurity::read_image_from(reader.input()).await },
+            )?),
             2 => input!(Columns, TableDefinition<Vec<ColumnDef>>),
             3 => input!(Checks, TableDefinition<Vec<TableCheck>>),
             4 => input!(ForeignKeys, TableMetadata<Vec<ForeignKey>>),

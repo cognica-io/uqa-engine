@@ -31,6 +31,9 @@ mod preparation;
 use preparation::Prepared;
 
 pub(super) struct TableDestination<'a> {
+    pub positions: &'a uqa_core::memory::RetainedValue<
+        uqa_execution::catalog::identity::tuple_heap::restoration::ImageRelationPositions,
+    >,
     pub state: &'a StorageContext,
     pub fields: &'a FieldAnalyzerCatalog,
     pub resources: &'a AnalyzerResources,

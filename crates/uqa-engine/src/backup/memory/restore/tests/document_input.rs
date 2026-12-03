@@ -46,6 +46,7 @@ fn table_restore_forwards_document_windows_through_native_conversion() {
     {
         let fields = destination.durable.table_field_analyzers.read();
         let mut context = input::TableDestination {
+            positions: &units[0].positions(),
             state: &destination.storage,
             fields: &fields,
             resources: &resources,

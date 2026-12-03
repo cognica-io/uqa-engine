@@ -637,6 +637,7 @@ pub use helpers::views::view_columns_for;
 
 pub(crate) use pg_catalog::legacy_index_relations;
 pub use pg_catalog::pg_get_constraintdef_value;
+pub(super) use pg_catalog::relation_identity_for_oid;
 
 pub(crate) use pg_catalog::{
     builtin_accepts_transform, builtin_type_is_pseudo, CatalogIndexRelation,

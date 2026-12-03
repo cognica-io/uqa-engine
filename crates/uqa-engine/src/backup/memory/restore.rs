@@ -85,7 +85,11 @@ fn assemble(
     let contents = TableContents {
         object_id: properties.object_id,
         storage_generation: properties.storage_generation,
-        security: metadata.security,
+        security: uqa_sql::catalog::table_metadata::TableMetadata::from_admitted(
+            metadata.security,
+            control.cancellation(),
+        )
+        .map_err(metadata::sql_error)?,
         documents,
         text,
         vectors: data.vectors,

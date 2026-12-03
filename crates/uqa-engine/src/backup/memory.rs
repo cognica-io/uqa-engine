@@ -59,6 +59,7 @@ pub(super) fn from_snapshot(
             source: database,
             catalog_oid_position: *source.catalog_oids.get()?,
             namespace_tuple_end: *source.namespace_tuple_end.get()?,
+            relation_tuple_ends: *source.relation_tuple_ends.get()?,
         };
         let cut = BackupCut {
             source: database,

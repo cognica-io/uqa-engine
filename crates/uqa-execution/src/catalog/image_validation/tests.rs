@@ -253,6 +253,63 @@ fn a_small_stored_default_fits_the_catalog_validation_allowance() {
 }
 
 #[test]
+fn catalog_positions_are_unique_within_each_heap_and_exclude_bootstrap_slots() {
+    use uqa_core::TupleLocation;
+    let first = TupleLocation::new(1, 1).unwrap();
+    let second = TupleLocation::new(1, 2).unwrap();
+    let bootstrap = TupleLocation::new(0, 1).unwrap();
+    let memory = MemoryBudget::new(64 << 10);
+    let cancellation = CancellationToken::new();
+    for (relation, attribute, error) in [
+        (second, second, None),
+        (
+            first,
+            second,
+            Some("duplicate projected catalog tuple location"),
+        ),
+        (
+            second,
+            first,
+            Some("duplicate projected catalog tuple location"),
+        ),
+        (
+            bootstrap,
+            second,
+            Some("user catalog tuple in the bootstrap block"),
+        ),
+    ] {
+        let mut snapshot = snapshot();
+        for (name, id, relation, attribute) in [
+            ("items", 1, first, first),
+            ("other", 2, relation, attribute),
+        ] {
+            let mut table = table_snapshot(
+                [id; 16],
+                vec![ColumnDef::nullable("v", uqa_sql::ColumnType::Integer)],
+                TableConstraintSet::default(),
+            );
+            let mut security =
+                BoundTableSecurity::owner(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP);
+            security.tuple_locations.relation = Some(relation);
+            security
+                .tuple_locations
+                .columns
+                .insert("v".into(), attribute);
+            table.security = std::sync::Arc::new(security).into();
+            snapshot
+                .tables
+                .insert(RelationIdentity::new("public", name), table);
+        }
+        let result = validate_authority(&snapshot, &memory, &cancellation);
+        match error {
+            Some(message) => assert!(result.unwrap_err().to_string().contains(message)),
+            None => result.unwrap(),
+        }
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn native_catalog_authority_rejects_missing_and_recreated_table_owners() {
     let mut snapshot = snapshot();
     let memory = MemoryBudget::new(64 << 10);

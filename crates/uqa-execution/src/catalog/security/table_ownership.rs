@@ -49,6 +49,7 @@ pub trait TableOwnerRegistry {
 }
 type BoundTableOwner<'a> = (RelationIdentity, Box<dyn TableOwnerState + 'a>);
 pub struct TableOwnershipContext<'a> {
+    pub tuples: &'a dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
     pub writer: &'a dyn SchemaStatementWriter,
     pub tables: &'a dyn TableOwnerRegistry,
     pub roles: RoleTransferContext<'a>,
@@ -99,9 +100,10 @@ impl TableOwnershipContext<'_> {
                 )))
             },
         )?;
-        let Some((table, table_security)) = value else {
+        let Some((table, mut table_security)) = value else {
             return Ok(());
         };
+        place_owner_replacement(self.tuples, &table.security(), &mut table_security)?;
 
         let sequence_updates = table_owned_sequence_owner_updates(
             self.owned_sequences,
@@ -148,4 +150,33 @@ impl TableOwnershipContext<'_> {
             .ok_or_else(|| SQLError::Internal(format!("table `{name}` disappeared")))?;
         Ok((relation, table))
     }
+}
+
+/// Changing a relation owner replaces its catalog row and any attribute whose grantor or grantee changed. Allocate only after acquiring the final writer.
+pub(crate) fn place_owner_replacement(
+    tuples: &dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
+    previous: &BoundTableSecurity,
+    next: &mut BoundTableSecurity,
+) -> Result<(), SQLError> {
+    use crate::catalog::identity::tuple_heap::RelationTupleKind;
+    let mut locations = previous.tuple_locations.clone();
+    locations.relation = Some(
+        tuples
+            .allocate_relation_tuple(RelationTupleKind::Relation)
+            .map_err(|error| {
+                crate::storage_errors::storage_error("replace relation owner", &error)
+            })?,
+    );
+    for (column, acl) in &previous.column_acls {
+        if next.column_acls.get(column) != Some(acl) {
+            let location = tuples
+                .allocate_relation_tuple(RelationTupleKind::Attribute)
+                .map_err(|error| {
+                    crate::storage_errors::storage_error("replace attribute owner grants", &error)
+                })?;
+            locations.columns.insert(column.clone(), location);
+        }
+    }
+    next.tuple_locations = locations;
+    Ok(())
 }

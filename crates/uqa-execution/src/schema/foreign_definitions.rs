@@ -17,6 +17,7 @@ use uqa_sql::schema::foreign_tables::dependencies as declarations;
 use uqa_storage::{CatalogFacade, StorageBackendError, StorageBackendResult};
 pub mod migration;
 pub struct ForeignDefinitionContext<'a> {
+    pub tuples: &'a dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
     pub registry: &'a dyn ForeignRegistryReads,
     pub publication: &'a dyn ForeignTableAlterPublication,
     pub catalog: Option<&'a dyn CatalogFacade>,
@@ -127,15 +128,13 @@ impl ForeignDefinitionContext<'_> {
         self.events
             .handle_drop_column_event_dependencies(table_name, column_name, false)
             .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-        table.dropped_attributes.push(
-            uqa_sql::catalog::relation_attributes::DroppedAttribute::from_column(
-                &table.columns[column_index],
-                column_index,
-                true,
-                0,
-            )
-            .map_err(|error| StorageBackendError::backend("dropped foreign attribute", error))?,
-        );
+        let dropped = uqa_sql::catalog::relation_attributes::DroppedAttribute::from_column(
+            &table.columns[column_index],
+            column_index,
+            true,
+            0,
+        )
+        .map_err(|error| StorageBackendError::backend("dropped foreign attribute", error))?;
         declarations::remove_foreign_column(&mut table.columns, &mut table.checks, column_name);
         let mut security = self
             .registry
@@ -147,7 +146,11 @@ impl ForeignDefinitionContext<'_> {
                     "foreign table `{table_name}` has no security metadata"
                 ))
             })?;
-        security.remove_column_acl(column_name);
+        let location = self.tuples.allocate_relation_tuple(
+            crate::catalog::identity::tuple_heap::RelationTupleKind::Attribute,
+        )?;
+        security.drop_attribute(column_name, &dropped, location);
+        table.dropped_attributes.push(dropped);
         let mut next = self.publication.foreign_catalog();
         next.insert(relation.clone(), table.clone(), security.clone())
             .map_err(|error| StorageBackendError::backend("foreign column admission", error))?;
