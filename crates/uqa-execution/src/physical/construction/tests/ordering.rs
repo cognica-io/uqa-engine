@@ -361,3 +361,91 @@ fn nested_set_projection_closes_its_child_and_releases_partial_levels() {
         token.reset();
     }
 }
+
+#[test]
+fn set_projection_charges_its_box_independently_of_its_shared_output_schema() {
+    use crate::query::relational::values::test_support::Services;
+    use crate::query::set_projection::{build_set_projection_with_control, SetProjectionOutput};
+    use std::sync::Arc;
+
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    for pass_through in [false, true] {
+        let (child, counts) = input(0, "project input closed");
+        let mut operator = build_set_projection_with_control(
+            child,
+            &Services,
+            Arc::new(Services),
+            &[],
+            DefaultExpressionEvaluator::shared(Vec::new()),
+            (8192, &control),
+            SetProjectionOutput {
+                projections: [],
+                pass_through,
+                batch_size: 1,
+            },
+        )
+        .unwrap();
+        let output = operator.row_schema().clone();
+        let header = size_of_val(operator.as_ref());
+        let retained = memory.used();
+        assert!(operator.close().is_err());
+        drop(operator);
+        closed(&counts);
+        assert_eq!(retained - memory.used(), header);
+        drop(output);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
+fn projection_box_admission_preserves_the_input_close_error_and_exact_limit() {
+    let memory = MemoryBudget::new(1 << 20);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let header = size_of::<crate::Project<'_>>();
+    let build = || {
+        let (child, counts) = input(0, "project input close failed");
+        let project = crate::Project::with_owned_target_evaluator(
+            child,
+            std::iter::empty(),
+            DefaultExpressionEvaluator::shared(Vec::new()),
+            &control,
+        )
+        .unwrap();
+        (project, counts)
+    };
+    for token in [None, Some(&original), Some(&invoking)] {
+        let (project, counts) = build();
+        let available = if token.is_some() { header } else { header - 1 };
+        let occupied = memory.reserve(memory.available() - available).unwrap();
+        if let Some(token) = token {
+            token.cancel();
+        }
+        let error = project.into_boxed(&control).err().unwrap();
+        let state = if token.is_some() { "57014" } else { "53200" };
+        assert_eq!(error.sqlstate(), Some(state));
+        assert!(error
+            .detail()
+            .unwrap()
+            .contains("project input close failed"));
+        closed(&counts);
+        assert_eq!(memory.used(), occupied.bytes());
+        drop(occupied);
+        if let Some(token) = token {
+            token.reset();
+        }
+    }
+    let (project, counts) = build();
+    let occupied = memory.reserve(memory.available() - header).unwrap();
+    let mut boxed = project.into_boxed(&control).unwrap();
+    assert_eq!(memory.available(), 0);
+    assert!(boxed.close().is_err());
+    drop(boxed);
+    closed(&counts);
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+    assert_eq!(memory.used(), 0);
+}

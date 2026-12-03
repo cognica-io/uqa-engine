@@ -33,6 +33,7 @@ pub struct Project<'a> {
     ordering: uqa_core::memory::Produced<Vec<crate::PhysicalOrder>>,
     work_mem: Option<usize>,
     pending: Option<SpillDrain>,
+    _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 /// The SELECT output boundary resolves a bare NULL to text after binding has removed transparent coercions.
@@ -261,6 +262,7 @@ impl<'a> Project<'a> {
                 .expect("ordinary projection ordering"),
             work_mem: None,
             pending: None,
+            _memory: None,
         }
     }
 
@@ -322,6 +324,7 @@ impl<'a> Project<'a> {
                 .expect("ordinary projection ordering"),
             work_mem: None,
             pending: None,
+            _memory: None,
         }
     }
 

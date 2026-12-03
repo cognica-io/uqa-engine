@@ -265,7 +265,7 @@ pub(super) fn build_owned_set_projection<'a>(
     } else {
         Project::with_owned_target_evaluator(operator, projections, evaluator, control)?
     };
-    Ok(Box::new(project.with_memory_budget(work_mem)))
+    project.with_memory_budget(work_mem).into_boxed(control)
 }
 
 mod operator;

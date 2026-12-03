@@ -321,7 +321,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
                         operator.attach(|operator| {
                             let projections = owned_projections();
                             let project = Project::with_owned_target_evaluator(operator, projections, Arc::clone(&evaluator), &control)?;
-                            Ok(Box::new(project.with_memory_budget(work_mem)))
+                            project.with_memory_budget(work_mem).into_boxed(&control)
                         })?;
                         operator.attach(|operator| {
                             attach_order_limit(

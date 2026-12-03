@@ -91,15 +91,14 @@ pub fn attach_final_projection_order<'a, S: Clone + 'static>(
                 let projections = projections.iter().map(|projection| {
                     crate::query::projection::copy_physical_projection(projection, &control)
                 });
-                Ok(Box::new(
-                    crate::Project::with_owned_target_evaluator(
-                        input,
-                        projections,
-                        Arc::clone(&evaluator),
-                        &control,
-                    )?
-                    .with_memory_budget(work_mem),
-                ))
+                crate::Project::with_owned_target_evaluator(
+                    input,
+                    projections,
+                    Arc::clone(&evaluator),
+                    &control,
+                )?
+                .with_memory_budget(work_mem)
+                .into_boxed(&control)
             })?;
         }
         operator.attach(|input| {
@@ -125,15 +124,14 @@ fn attach_deferred_order_projection<'a, S: Clone + 'static>(
         let work_mem = runtime.work_mem_bytes()?;
         let evaluator = Arc::clone(&execution.evaluator);
         operator.attach(|input| {
-            Ok(Box::new(
-                crate::Project::appending_owned_targets(
-                    input,
-                    prepared.sort_projections,
-                    Arc::clone(&evaluator),
-                    &control,
-                )?
-                .with_memory_budget(work_mem),
-            ))
+            crate::Project::appending_owned_targets(
+                input,
+                prepared.sort_projections,
+                Arc::clone(&evaluator),
+                &control,
+            )?
+            .with_memory_budget(work_mem)
+            .into_boxed(&control)
         })?;
         operator.attach(|input| {
             super::limit::attach_ordered_slice(
@@ -155,15 +153,9 @@ fn attach_deferred_order_projection<'a, S: Clone + 'static>(
                 .projections
                 .iter()
                 .map(|p| crate::query::projection::copy_physical_projection(p, &control));
-            Ok(Box::new(
-                crate::Project::with_owned_target_evaluator(
-                    input,
-                    projections,
-                    evaluator,
-                    &control,
-                )?
-                .with_memory_budget(work_mem),
-            ))
+            crate::Project::with_owned_target_evaluator(input, projections, evaluator, &control)?
+                .with_memory_budget(work_mem)
+                .into_boxed(&control)
         })
     })
 }

@@ -77,15 +77,14 @@ pub(in crate::query::relational) fn attach_prepared_order<'a, S: Clone + 'static
                 let selected = projections
                     .iter()
                     .map(|p| copy_physical_projection(p, control));
-                Ok(Box::new(
-                    crate::Project::appending_selected_targets(
-                        input,
-                        selected,
-                        Arc::clone(&execution.evaluator),
-                        control,
-                    )?
-                    .with_memory_budget(bytes),
-                ))
+                crate::Project::appending_selected_targets(
+                    input,
+                    selected,
+                    Arc::clone(&execution.evaluator),
+                    control,
+                )?
+                .with_memory_budget(bytes)
+                .into_boxed(control)
             })?;
         }
         operator.attach(|input| {
@@ -310,10 +309,11 @@ fn attach_scalar_order_targets<'a, 'p, S: Clone + 'static>(
             Arc::clone(&execution.evaluator),
             control,
         )?;
-        Ok(Box::new(match work_mem {
+        let project = match work_mem {
             Some(bytes) => project.with_memory_budget(bytes),
             None => project.with_row_at_a_time_input(),
-        }))
+        };
+        project.into_boxed(control)
     })
 }
 
