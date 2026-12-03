@@ -88,7 +88,7 @@ fn grouped_set_rewrites_borrow_the_applied_predicate() {
     assert!(allocation.bytes_total < 256 << 10, "{allocation:?}");
     assert!(filtered.statement.from.is_none() && filtered.statement.r#where.is_none());
     let (column, argument) = filtered.projections().next().unwrap();
-    assert!(std::ptr::eq(argument, &query.group_by[0]));
+    assert!(std::ptr::eq(argument, query.group_by.first().unwrap()));
     assert!(
         matches!(filtered.statement.group_by[0], ScalarExpr::InternalColumn(key) if key == column)
     );
