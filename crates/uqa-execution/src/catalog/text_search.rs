@@ -265,17 +265,13 @@ impl TextSearchContext<'_> {
             ));
         }
         guard.retain();
-        let mut mappings = ProductionVec::new(*control);
-        if let Some(oid) = source {
-            for (token, _, dict) in existing
+        let mappings = match source {
+            Some(oid) => existing
                 .configuration(oid)
                 .ok_or_else(|| error("42704", "text search configuration disappeared"))?
-                .mappings()
-            {
-                control.check()?;
-                mappings.push_copy((token, dict))?;
-            }
-        }
+                .copy_mappings(control)?,
+            None => ProductionVec::new(*control).finish()?,
+        };
         let oid = reserve_new_catalog_oid(
             self.creation.locks,
             TEXT_SEARCH_CONFIG_CLASS,
@@ -296,8 +292,44 @@ impl TextSearchContext<'_> {
             identity,
             owner.identity(),
             DEFAULT_PARSER_OID,
-            mappings.finish()?,
+            mappings,
         )
+    }
+
+    pub fn relocate_schema(&self, source: &str, destination: &str) -> Result<(), SQLError> {
+        let initial = self.publication.text_search_definitions();
+        let control =
+            ProductionControl::new(initial.budget(), self.cancellation, self.cancellation);
+        for entry in initial.configurations() {
+            control.check()?;
+            if entry.schema != source {
+                continue;
+            }
+            let guard = self.creation.locks.acquire_shared_catalog(
+                SharedCatalogLock::Object {
+                    class_id: TEXT_SEARCH_CONFIG_CLASS,
+                    oid: entry.oid,
+                },
+                RelationLockMode::AccessExclusive,
+            )?;
+            self.creation.locks.refresh_shared_catalog()?;
+            let current = self.publication.text_search_definitions();
+            let Some(config) = current
+                .configuration(entry.oid)
+                .filter(|cfg| cfg.schema == source)
+            else {
+                continue;
+            };
+            guard.retain();
+            self.define(
+                config.oid,
+                RelationIdentity::new(destination, config.name),
+                config.owner,
+                config.parser,
+                config.copy_mappings(&control)?,
+            )?;
+        }
+        Ok(())
     }
 
     fn define(
@@ -357,16 +389,6 @@ impl TextSearchContext<'_> {
                 .object(key)
                 .ok_or_else(|| NamespacedObject::from(kind).missing(name, control))?;
             self.require_owner(kind, object, name, true, control)?;
-            if oid == kind.pinned_oid() {
-                let name = uqa_sql::expr::quote_ident(object.name);
-                return Err(error(
-                    "2BP01",
-                    format!(
-                        "cannot drop {} {name} because it is required by the database system",
-                        kind.description()
-                    ),
-                ));
-            }
             originals.push(key);
         }
         perform_deletion(

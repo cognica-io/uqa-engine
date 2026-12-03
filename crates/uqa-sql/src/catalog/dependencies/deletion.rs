@@ -126,6 +126,17 @@ impl DeletionTargets {
         if stack_present_add_flags(object, flags, stack) || self.present_add_flags(object, flags) {
             return Ok(());
         }
+        if crate::ast::TextSearchObjectKind::from_address(object)
+            .is_some_and(|kind| object.object_id == kind.pinned_oid())
+        {
+            return Err(SQLError::Routine {
+                sqlstate: "2BP01".into(),
+                message: format!(
+                    "cannot drop {} because it is required by the database system",
+                    describe_or_address(describe, object)?
+                ),
+            });
+        }
         let mut owner = None;
         let mut partition = None;
         let references = graph.references_of(object).copied().collect::<Vec<_>>();

@@ -81,6 +81,7 @@ pub trait SchemaRenamePersistence {
 
 pub struct SchemaRenameContext<'a> {
     pub tuples: locking::SchemaLockContext<'a>,
+    pub text_search: crate::catalog::text_search::TextSearchContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub refresh: &'a dyn NamespaceCatalogRefresh,
     pub session: &'a dyn RoleReferenceNames,
@@ -190,6 +191,7 @@ pub fn rename_schema(
             .relocation
             .relocate_type(&type_name, kind, new_name)?;
     }
+    context.text_search.relocate_schema(name, new_name)?;
     let mut current = current;
     current.tuple = Some(super::identity::replace_tuple(
         context.catalog,

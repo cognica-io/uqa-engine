@@ -7,7 +7,10 @@
 //! Text search objects reference their namespace, parser, dictionary chain and template.
 
 use super::{CatalogObjects, DependencyBuilder, References};
-use crate::catalog::{context::CatalogContext, projection::NamespacedObject, CatalogReadView};
+use crate::catalog::{
+    context::CatalogContext, projection::regtypes::input::namespaced::first_visible_oid,
+    CatalogReadView,
+};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     ast::TextSearchObjectKind,
@@ -27,11 +30,14 @@ use uqa_sql::{
 impl CatalogObjects {
     pub(super) fn collect_text_search(&mut self, catalog: &CatalogReadView) {
         let definitions = &catalog.snapshot().definitions.text_search_definitions;
-        for cfg in definitions
-            .configurations()
-            .filter(|cfg| cfg.oid != SIMPLE_CONFIGURATION_OID)
-        {
-            self.unpin(ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, cfg.oid));
+        for cfg in definitions.configurations() {
+            self.text_search_configuration_names
+                .entry(cfg.schema.to_owned())
+                .or_default()
+                .insert(cfg.name.to_owned(), cfg.oid);
+            if cfg.oid != SIMPLE_CONFIGURATION_OID {
+                self.unpin(ObjectAddress::whole(TEXT_SEARCH_CONFIG_CLASS, cfg.oid));
+            }
         }
         self.text_search_definitions = definitions.as_ref().clone();
         // Committed mappings may still reference a concurrently removed dictionary at its original OID.
@@ -95,9 +101,20 @@ pub(super) fn describe(
             return Ok(None);
         };
         let control = ProductionControl::uncontrolled();
-        let local = [object.name.to_string()];
-        let visible = NamespacedObject::from(kind).lookup(context, &local, true, &control)?
-            == Some(i64::from(oid));
+        let resolution = context
+            .session
+            .relation_name_resolution_with_control(&control)?;
+        let catalog = context.catalog.refreshed_catalog_snapshot()?;
+        let visible = first_visible_oid(&catalog, &resolution, &control, |schema| {
+            Ok(match kind {
+                TextSearchObjectKind::Configuration => objects
+                    .text_search_configuration_names
+                    .get(schema)
+                    .and_then(|names| names.get(object.name))
+                    .copied(),
+                TextSearchObjectKind::Dictionary => (schema == object.schema).then_some(oid),
+            })
+        })? == Some(oid);
         let name = if visible {
             uqa_sql::expr::quote_ident(object.name)
         } else {

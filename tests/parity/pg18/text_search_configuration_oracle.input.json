@@ -509,6 +509,78 @@
       "sql": "SELECT count(*) FROM pg_catalog.pg_ts_dict WHERE dictname='estonian_stem'"
     },
     {
+      "id": "pin_mapping",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR asciiword WITH pg_catalog.english_stem"
+    },
+    {
+      "id": "save_pin",
+      "sql": "SAVEPOINT pinned_dependency"
+    },
+    {
+      "id": "cascading_pin",
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE"
+    },
+    {
+      "id": "restore_pin",
+      "sql": "ROLLBACK TO pinned_dependency"
+    },
+    {
+      "id": "pin_survives",
+      "sql": "SELECT c.cfgname, d.dictname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE c.cfgname='simple' AND m.maptokentype=1 ORDER BY m.mapseqno"
+    },
+    {
+      "id": "namespace_before_rename",
+      "sql": "CREATE SCHEMA ts_origin"
+    },
+    {
+      "id": "repeated_config",
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_origin.simple (PARSER=pg_catalog.default)"
+    },
+    {
+      "id": "repeated_add",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ADD MAPPING FOR asciiword, asciiword WITH pg_catalog.simple"
+    },
+    {
+      "id": "repeated_set",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ALTER MAPPING FOR asciiword, asciiword WITH pg_catalog.english_stem"
+    },
+    {
+      "id": "rename_namespace",
+      "sql": "ALTER SCHEMA ts_origin RENAME TO ts_relocated"
+    },
+    {
+      "id": "visible_path",
+      "sql": "SET LOCAL search_path TO ts_relocated, pg_catalog"
+    },
+    {
+      "id": "descriptions_before_drop",
+      "sql": "SELECT n.nspname, pg_describe_object(3602::oid,c.oid,0) AS description FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE c.cfgname='simple' ORDER BY n.nspname"
+    },
+    {
+      "id": "relocated_mappings",
+      "sql": "SELECT n.nspname, d.dictname, m.mapseqno FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_relocated' AND c.cfgname='simple' ORDER BY m.maptokentype,m.mapseqno"
+    },
+    {
+      "id": "drop_repeated",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING FOR asciiword, asciiword"
+    },
+    {
+      "id": "restore_chain",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple ADD MAPPING FOR asciiword WITH pg_catalog.simple"
+    },
+    {
+      "id": "drop_repeated_if_exists",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword"
+    },
+    {
+      "id": "empty_repeated_if_exists",
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword"
+    },
+    {
+      "id": "mapping_count",
+      "sql": "SELECT count(*) AS remaining FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid WHERE n.nspname='ts_relocated' AND c.cfgname='simple'"
+    },
+    {
       "id": "rollback",
       "sql": "ROLLBACK"
     }

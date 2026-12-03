@@ -145,19 +145,24 @@ impl uqa_execution::catalog::text_search::TextSearchPublication for Engine {
     }
 }
 
+impl Engine {
+    pub(crate) fn text_search_context(
+        &self,
+    ) -> uqa_execution::catalog::text_search::TextSearchContext<'_> {
+        uqa_execution::catalog::text_search::TextSearchContext {
+            catalog: self.catalog_execution(),
+            creation: self.relation_creation_context(),
+            writer: self,
+            publication: self,
+            deletion: self,
+            notices: self,
+            cancellation: &self.runtime.cancellation,
+        }
+    }
+}
+
 impl uqa_execution::catalog::text_search::TextSearchTransactions for Engine {
     fn execute_text_search(&self, stmt: &uqa_sql::ast::TextSearchStmt) -> Result<(), SQLError> {
-        self.with_definition_publication(|engine| {
-            uqa_execution::catalog::text_search::TextSearchContext {
-                catalog: engine.catalog_execution(),
-                creation: engine.relation_creation_context(),
-                writer: engine,
-                publication: engine,
-                deletion: engine,
-                notices: engine,
-                cancellation: &engine.runtime.cancellation,
-            }
-            .execute(stmt)
-        })
+        self.with_definition_publication(|engine| engine.text_search_context().execute(stmt))
     }
 }

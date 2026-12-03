@@ -7,7 +7,9 @@
 //! Search-path resolution for collations and text search objects.
 
 use super::{object_name, routine, CatalogContext, QualifiedNames};
-use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege, CatalogReadView};
+use crate::catalog::{
+    namespaces, security::schema::SchemaAclPrivilege, CatalogReadView, RelationNameResolution,
+};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{
     catalog::{collations::builtin_collation_oid, text_search::DEFAULT_PARSER_OID},
@@ -125,22 +127,9 @@ impl NamespacedObject {
                 control,
             ));
         }
-        for schema in namespaces::current_schema_names_with_control(
-            &catalog,
-            &resolution,
-            &resolution.current_user,
-            true,
-            control,
-        )?
-        .iter()
-        {
-            if schema != &resolution.temporary_schema {
-                if let Some(oid) = self.in_schema(&catalog, schema, local, control)? {
-                    return Ok(Some(oid));
-                }
-            }
-        }
-        Ok(None)
+        first_visible_oid(&catalog, &resolution, control, |schema| {
+            self.in_schema(&catalog, schema, local, control)
+        })
     }
 
     pub(crate) fn require(
@@ -153,6 +142,30 @@ impl NamespacedObject {
         self.lookup(context, names, missing_schema_ok, control)?
             .ok_or_else(|| self.missing(names, control))
     }
+}
+
+pub(in crate::catalog::projection) fn first_visible_oid<T>(
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    control: &ProductionControl<'_>,
+    mut lookup: impl FnMut(&str) -> Result<Option<T>, SQLError>,
+) -> Result<Option<T>, SQLError> {
+    let path = namespaces::current_schema_names_with_control(
+        catalog,
+        resolution,
+        &resolution.current_user,
+        true,
+        control,
+    )?;
+    for schema in path
+        .iter()
+        .filter(|schema| *schema != &resolution.temporary_schema)
+    {
+        if let Some(oid) = lookup(schema)? {
+            return Ok(Some(oid));
+        }
+    }
+    Ok(None)
 }
 
 pub(crate) fn split_name<'a>(

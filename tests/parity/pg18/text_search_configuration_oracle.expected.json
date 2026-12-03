@@ -2378,6 +2378,347 @@
       "id": "unreferenced_dictionary_removed"
     },
     {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR asciiword WITH pg_catalog.english_stem",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "pin_mapping"
+    },
+    {
+      "sql": "SAVEPOINT pinned_dependency",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "save_pin"
+    },
+    {
+      "sql": "DROP TEXT SEARCH DICTIONARY pg_catalog.english_stem CASCADE",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop text search configuration simple because it is required by the database system",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "cascading_pin"
+    },
+    {
+      "sql": "ROLLBACK TO pinned_dependency",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_pin"
+    },
+    {
+      "sql": "SELECT c.cfgname, d.dictname FROM pg_ts_config c JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE c.cfgname='simple' AND m.maptokentype=1 ORDER BY m.mapseqno",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "cfgname",
+            "dictname"
+          ],
+          "type_oids": [
+            19,
+            19
+          ],
+          "rows": [
+            [
+              "simple",
+              "english_stem"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pin_survives"
+    },
+    {
+      "sql": "CREATE SCHEMA ts_origin",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "namespace_before_rename"
+    },
+    {
+      "sql": "CREATE TEXT SEARCH CONFIGURATION ts_origin.simple (PARSER=pg_catalog.default)",
+      "command_tags": [
+        "CREATE TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeated_config"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ADD MAPPING FOR asciiword, asciiword WITH pg_catalog.simple",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeated_add"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_origin.simple ALTER MAPPING FOR asciiword, asciiword WITH pg_catalog.english_stem",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "repeated_set"
+    },
+    {
+      "sql": "ALTER SCHEMA ts_origin RENAME TO ts_relocated",
+      "command_tags": [
+        "ALTER SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rename_namespace"
+    },
+    {
+      "sql": "SET LOCAL search_path TO ts_relocated, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "visible_path"
+    },
+    {
+      "sql": "SELECT n.nspname, pg_describe_object(3602::oid,c.oid,0) AS description FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace WHERE c.cfgname='simple' ORDER BY n.nspname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nspname",
+            "description"
+          ],
+          "type_oids": [
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "pg_catalog",
+              "text search configuration pg_catalog.simple"
+            ],
+            [
+              "ts_relocated",
+              "text search configuration simple"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descriptions_before_drop"
+    },
+    {
+      "sql": "SELECT n.nspname, d.dictname, m.mapseqno FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid JOIN pg_ts_dict d ON d.oid=m.mapdict WHERE n.nspname='ts_relocated' AND c.cfgname='simple' ORDER BY m.maptokentype,m.mapseqno",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "nspname",
+            "dictname",
+            "mapseqno"
+          ],
+          "type_oids": [
+            19,
+            19,
+            23
+          ],
+          "rows": [
+            [
+              "ts_relocated",
+              "english_stem",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relocated_mappings"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING FOR asciiword, asciiword",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_repeated"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple ADD MAPPING FOR asciiword WITH pg_catalog.simple",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_chain"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_repeated_if_exists"
+    },
+    {
+      "sql": "ALTER TEXT SEARCH CONFIGURATION ts_relocated.simple DROP MAPPING IF EXISTS FOR asciiword, asciiword",
+      "command_tags": [
+        "ALTER TEXT SEARCH CONFIGURATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "00000",
+          "message": "mapping for token type \"asciiword\" does not exist, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "empty_repeated_if_exists"
+    },
+    {
+      "sql": "SELECT count(*) AS remaining FROM pg_ts_config c JOIN pg_namespace n ON n.oid=c.cfgnamespace JOIN pg_ts_config_map m ON m.mapcfg=c.oid WHERE n.nspname='ts_relocated' AND c.cfgname='simple'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "remaining"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "mapping_count"
+    },
+    {
       "sql": "ROLLBACK",
       "command_tags": [
         "ROLLBACK"

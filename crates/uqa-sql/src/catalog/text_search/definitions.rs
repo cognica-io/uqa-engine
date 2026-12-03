@@ -24,7 +24,7 @@ use crate::{
 use serde::Serialize;
 use uqa_core::{
     catalog_role::RoleIdentity,
-    memory::{Produced, ProductionControl},
+    memory::{Produced, ProductionControl, ProductionVec},
     RelationIdentity,
 };
 
@@ -125,6 +125,18 @@ impl<'a> ConfigurationRef<'a> {
                 .zip(self.dictionaries(token))
                 .map(move |(position, dict)| (token, position, dict))
         })
+    }
+
+    pub fn copy_mappings(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<(i32, u32)>>, SQLError> {
+        let mut mappings = ProductionVec::new(*control);
+        for (token, _, dictionary) in self.mappings() {
+            control.check()?;
+            mappings.push_copy((token, dictionary))?;
+        }
+        Ok(mappings.finish()?)
     }
 }
 

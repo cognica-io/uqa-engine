@@ -150,7 +150,8 @@ fn text_search_configuration_changes_retain_dictionary_order_and_oids(#[case] pr
                     "CREATE TEXT SEARCH CONFIGURATION ts_archive.added (COPY=ts_archive.saved);
                      ALTER TEXT SEARCH CONFIGURATION ts_archive.saved ALTER MAPPING FOR word WITH russian_stem, simple;
                      DROP TEXT SEARCH CONFIGURATION ts_archive.retired, pg_catalog.english;
-                     ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR word WITH english_stem",
+                     ALTER TEXT SEARCH CONFIGURATION pg_catalog.simple ALTER MAPPING FOR word WITH english_stem;
+                     ALTER SCHEMA ts_archive RENAME TO ts_renamed",
                     &[],
                 )
                 .unwrap();
@@ -159,7 +160,7 @@ fn text_search_configuration_changes_retain_dictionary_order_and_oids(#[case] pr
             let query = "SELECT c.oid,c.cfgname,n.nspname,c.cfgowner,c.cfgparser,m.mapseqno,d.dictname
                 FROM pg_ts_config c JOIN pg_namespace n ON c.cfgnamespace=n.oid
                 JOIN pg_ts_config_map m ON c.oid=m.mapcfg JOIN pg_ts_dict d ON m.mapdict=d.oid
-                WHERE (n.nspname='ts_archive' OR (n.nspname='pg_catalog' AND c.cfgname IN ('english','simple'))) AND m.maptokentype=2
+                WHERE (n.nspname IN ('ts_archive','ts_renamed') OR (n.nspname='pg_catalog' AND c.cfgname IN ('english','simple'))) AND m.maptokentype=2
                 ORDER BY n.nspname,c.cfgname,m.mapseqno";
             let mut bytes = Vec::new();
             engine
@@ -170,7 +171,22 @@ fn text_search_configuration_changes_retain_dictionary_order_and_oids(#[case] pr
     );
     assert!(initial.contains("\tretired\t"));
     assert!(initial.contains("\tenglish\tpg_catalog\t"));
-    assert!(changed.contains("\tadded\t"));
+    assert!(changed.contains("\tadded\tts_renamed\t"));
+    assert!(!changed.contains("\tts_archive\t"));
+    let original = initial
+        .lines()
+        .find(|row| row.contains("\tsaved\tts_archive\t"))
+        .unwrap()
+        .split('\t')
+        .collect::<Vec<_>>();
+    let renamed = changed
+        .lines()
+        .find(|row| row.contains("\tsaved\tts_renamed\t"))
+        .unwrap()
+        .split('\t')
+        .collect::<Vec<_>>();
+    assert_eq!(original[0], renamed[0]);
+    assert_eq!(&original[3..5], &renamed[3..5]);
     assert!(!changed.contains("\tretired\t"));
     assert!(!changed.contains("\tenglish\tpg_catalog\t"));
     assert!(changed

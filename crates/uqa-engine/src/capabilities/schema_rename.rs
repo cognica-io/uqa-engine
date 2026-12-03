@@ -41,6 +41,7 @@ impl Engine {
     pub(crate) fn schema_rename_context(&self) -> SchemaRenameContext<'_> {
         SchemaRenameContext {
             tuples: self.schema_lock_context(),
+            text_search: self.text_search_context(),
             writer: self,
             refresh: self,
             session: self,
