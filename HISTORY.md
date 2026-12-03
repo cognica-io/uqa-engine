@@ -63,6 +63,7 @@ This release adds online full and incremental backup for all four embedded stora
 ### Changed
 
 - Planner output pruning now charges the temporary typed expressions it creates for unused columns against the planning memory limit, including when the caller supplies the query plan. Pruning keeps the table and column privileges required by scalar subqueries in those outputs. A materialized CTE referenced only by a discarded output still reports planning-time errors. Its rows are read only when a surviving expression needs them.
+- A pending table function in `FROM` or a correlated `ROWS FROM` now reserves memory for its callback and row source before allocating either. The first fetch starts the function. Closing an unfetched stream releases both reservations without evaluating the function.
 - Graph traversal and centrality results share subgraph vertices, edges and names across postings. Rust callers can use `.into()` for these three `GraphPayload` fields.
 - Scalar predicates in `UPDATE` and `DELETE` reuse the target table, its column definitions and its view of transaction-private changes across rows.
 

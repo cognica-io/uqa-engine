@@ -110,7 +110,9 @@ impl PreparedFunctionGroup {
             |index| {
                 let source = FunctionSource::group_member(&functions[index]);
                 let initialized = match retained {
-                    Some(saved) => saved.members[index].reopen(runtime, params, outer),
+                    Some(saved) => {
+                        saved.members[index].reopen(runtime, params, outer, &projection.control)?
+                    }
                     None => initialize(&source)?,
                 };
                 let member = if cacheable {
@@ -169,8 +171,9 @@ impl PreparedMember {
         runtime: &Arc<dyn SetFunctionRuntime + 'a>,
         params: &'a [SQLParam],
         outer: &crate::OwnedPhysicalRow,
-    ) -> InitializedFunctionSource<'a> {
-        InitializedFunctionSource {
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<InitializedFunctionSource<'a>, SQLError> {
+        Ok(InitializedFunctionSource {
             schema: self.schema.clone(),
             rows: deferred_function_rows(
                 Arc::clone(&self.call),
@@ -178,9 +181,10 @@ impl PreparedMember {
                 params,
                 Some(outer.clone()),
                 self.schema.len(),
-            ),
+                control,
+            )?,
             prepared: None,
-        }
+        })
     }
 }
 

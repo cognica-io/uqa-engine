@@ -116,12 +116,14 @@ pub(super) fn deferred_function_rows<'a>(
     params: &'a [SQLParam],
     outer_row: Option<crate::OwnedPhysicalRow>,
     width: usize,
-) -> FunctionRows<'a> {
-    crate::SQLRowStream::from_source(
-        crate::query::table_functions::DeferredTableFunctionRows::new(move || {
+    control: &ProductionControl<'_>,
+) -> Result<FunctionRows<'a>, SQLError> {
+    crate::query::table_functions::DeferredTableFunctionRows::stream_with_control(
+        move || {
             runtime
                 .table_function_rows(call.call(), params, outer_row.as_ref())?
                 .into_rows(width, &format!("table function `{}`", call.name.as_str()))
-        }),
+        },
+        control,
     )
 }

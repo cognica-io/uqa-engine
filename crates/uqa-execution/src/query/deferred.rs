@@ -13,12 +13,42 @@ use uqa_sql::SQLError;
 #[cfg(test)]
 mod tests;
 
-type OperatorProducer<'a> =
-    Box<dyn FnOnce() -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> + Send + 'a>;
+type Start<'a, T> = Box<dyn FnOnce() -> Result<T, SQLError> + Send + 'a>;
+type OperatorProducer<'a> = Start<'a, Box<dyn PhysicalOperator + 'a>>;
+
+pub(in crate::query) struct DeferredCall<'a, T>(Produced<Start<'a, T>>);
+
+impl<'a, T> DeferredCall<'a, T> {
+    pub(in crate::query) fn from_boxed(start: Start<'a, T>) -> Self {
+        Self(
+            ProductionControl::uncontrolled()
+                .finish(start, None)
+                .expect("ordinary deferred callback"),
+        )
+    }
+
+    /// Reserve both boxes before erasing the callback's size. The source keeps its own reservation after the first pull.
+    pub(in crate::query) fn for_source<S>(
+        start: impl FnOnce() -> Result<T, SQLError> + Send + 'a,
+        control: &ProductionControl<'_>,
+    ) -> Result<(Self, Option<MemoryReservation>), SQLError> {
+        let callback = control.reserve(size_of_val(&start))?;
+        let source = control.reserve(size_of::<S>())?;
+        let start: Start<'a, T> = Box::new(start);
+        Ok((Self(control.finish(start, callback)?), source))
+    }
+
+    pub(in crate::query) fn invoke(self) -> Result<T, SQLError> {
+        let (start, memory) = self.0.into_parts();
+        let result = start();
+        drop(memory);
+        result
+    }
+}
 
 pub(in crate::query) struct DeferredOperator<'a> {
     schema: RowSchema,
-    pending: Option<Produced<OperatorProducer<'a>>>,
+    pending: Option<DeferredCall<'a, Box<dyn PhysicalOperator + 'a>>>,
     inner: Option<Box<dyn PhysicalOperator + 'a>>,
     failed: bool,
     _memory: Option<MemoryReservation>,
@@ -52,10 +82,7 @@ impl<'a> DeferredOperator<'a> {
         let Some(schema) = schema.filter(|schema| !schema.columns_are_open(None)) else {
             return pending();
         };
-        let callback_memory = control.reserve(size_of::<F>())?;
-        let memory = control.reserve(size_of::<Self>())?;
-        let pending: OperatorProducer<'a> = Box::new(pending);
-        let pending = control.finish(pending, callback_memory)?;
+        let (pending, memory) = DeferredCall::for_source::<Self>(pending, control)?;
         Ok(Box::new(Self {
             schema,
             pending: Some(pending),
@@ -68,11 +95,7 @@ impl<'a> DeferredOperator<'a> {
     pub(in crate::query) fn new(schema: RowSchema, pending: OperatorProducer<'a>) -> Self {
         Self {
             schema,
-            pending: Some(
-                ProductionControl::uncontrolled()
-                    .finish(pending, None)
-                    .expect("ordinary deferred callback"),
-            ),
+            pending: Some(DeferredCall::from_boxed(pending)),
             inner: None,
             failed: false,
             _memory: None,
@@ -100,10 +123,7 @@ impl<'a> DeferredOperator<'a> {
             let pending = self.pending.take().ok_or_else(|| {
                 SQLError::Internal("deferred source was already closed or failed".into())
             })?;
-            let (pending, memory) = pending.into_parts();
-            let result = pending();
-            drop(memory);
-            let source = result?;
+            let source = pending.invoke()?;
             let (source, ()) =
                 crate::physical::construction::OperatorBuild::run(source, |source| {
                     if source.row_schema() != &self.schema {

@@ -420,7 +420,8 @@ fn function_rows<'a, S: Clone + Send + Sync + 'static>(
             params,
             outer_row,
             columns.len(),
-        );
+            &control,
+        )?;
         return Ok((columns, rows, Some(prepared)));
     }
     let output = hook.table_function_rows(call, params, outer_row.as_ref())?;
