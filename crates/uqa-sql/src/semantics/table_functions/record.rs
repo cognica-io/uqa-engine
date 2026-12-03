@@ -72,6 +72,14 @@ pub(crate) fn fixed_record_output(name: &str) -> Option<FixedRecordOutput> {
             crate::catalog::lock_status::NAMES,
             crate::catalog::lock_status::TYPES,
         ),
+        "ts_token_type" => {
+            const {
+                (
+                    crate::catalog::text_search::TOKEN_COLUMNS,
+                    &[ColumnType::Integer, Text, Text],
+                )
+            }
+        }
         "pg_get_sequence_data" => const { (&["last_value", "is_called"], &[BigInteger, Boolean]) },
         "pg_sequence_parameters" => {
             const {

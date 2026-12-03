@@ -152,7 +152,7 @@ The virtual catalogs expose engine metadata needed by supported clients and test
 
 `pg_transform` has one row per registered combination of SQL type and procedural language. Join `trftype` to `pg_type.oid` and `trflang` to `pg_language.oid`. The `trffromsql` and `trftosql` columns identify support functions in `pg_proc`. A zero OID means that direction has no function. A fresh database has an empty transform catalog.
 
-`pg_ts_config.cfgparser` identifies a configuration's parser in `pg_ts_parser`. To find its dictionaries, join `pg_ts_config.oid` to `pg_ts_config_map.mapcfg` and `pg_ts_config_map.mapdict` to `pg_ts_dict.oid`. For each `maptokentype`, `mapseqno` gives the order in which dictionaries are consulted. For example, the installed Russian configuration maps ASCII words to `english_stem` and non-ASCII words to `russian_stem`. Each dictionary identifies its template in `pg_ts_template`. Parser and template support functions are listed in `pg_proc`.
+`pg_ts_config.cfgparser` identifies a configuration's parser in `pg_ts_parser`. To find its dictionaries, join `pg_ts_config.oid` to `pg_ts_config_map.mapcfg` and `pg_ts_config_map.mapdict` to `pg_ts_dict.oid`. For each `maptokentype`, `mapseqno` gives the order in which dictionaries are consulted. Use `ts_token_type(cfgparser)` to look up a token ID, alias and description. The function also accepts a parser name, such as `pg_catalog.default`. For example, the installed Russian configuration maps ASCII words to `english_stem` and non-ASCII words to `russian_stem`. Each dictionary identifies its template in `pg_ts_template`. Parser and template support functions are listed in `pg_proc`.
 
 ```sql
 SELECT c.relname, am.amname

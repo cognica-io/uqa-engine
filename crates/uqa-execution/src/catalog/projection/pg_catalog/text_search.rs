@@ -11,7 +11,7 @@ use uqa_core::{catalog_role::RoleIdentity, Value};
 use uqa_sql::{
     catalog::{
         oids::schema_oid,
-        text_search::{CONFIGURATIONS, DEFAULT_PARSER_OID, TEMPLATES},
+        text_search::{default_token_types, CONFIGURATIONS, DEFAULT_PARSER_OID, TEMPLATES},
     },
     ResultRow,
 };
@@ -36,7 +36,7 @@ pub(in crate::catalog::projection) fn mappings() -> Vec<ResultRow> {
     CONFIGURATIONS
         .iter()
         .flat_map(|config| {
-            (1..=23).filter_map(move |token| {
+            default_token_types().filter_map(move |(token, _, _)| {
                 let dictionary = config.dictionary_for_token(token)?;
                 Some(row([
                     ("mapcfg", int_value(config.oid)),
@@ -81,6 +81,21 @@ pub(in crate::catalog::projection) fn parsers() -> Vec<ResultRow> {
         ("prsheadline", int_value(3720)),
         ("prslextype", int_value(3721)),
     ])]
+}
+
+pub fn parser_oid(
+    context: &crate::catalog::context::CatalogContext<'_>,
+    name: &str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<i64, uqa_sql::SQLError> {
+    use super::super::regtypes::input::installed::{self, InstalledObject};
+    installed::resolve(
+        context,
+        InstalledObject::TextSearchParser,
+        name,
+        false,
+        control,
+    )
 }
 
 pub(in crate::catalog::projection) fn templates() -> Vec<ResultRow> {

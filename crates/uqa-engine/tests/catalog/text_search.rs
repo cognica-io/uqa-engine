@@ -18,4 +18,8 @@ fn installed_text_search_catalog_rows_and_dictionary_chains_match_postgresql(
         &engine,
         include_str!("../../../../tests/parity/pg18/text_search_catalog_rows.json"),
     );
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/text_search_token_types_oracle.expected.json"),
+    );
 }

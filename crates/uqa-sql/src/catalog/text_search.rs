@@ -12,6 +12,40 @@ pub const SNOWBALL_TEMPLATE_OID: i64 = 13_234;
 pub const SIMPLE_DICTIONARY_OID: i64 = 3765;
 const ENGLISH_DICTIONARY_OID: i64 = 13_247;
 
+pub const TOKEN_COLUMNS: &[&str] = &["tokid", "alias", "description"];
+
+/// Token IDs are the one-based positions in the default parser's lextype table.
+pub fn default_token_types() -> impl Iterator<Item = (i32, &'static str, &'static str)> {
+    const TYPES: &[(&str, &str)] = &[
+        ("asciiword", "Word, all ASCII"),
+        ("word", "Word, all letters"),
+        ("numword", "Word, letters and digits"),
+        ("email", "Email address"),
+        ("url", "URL"),
+        ("host", "Host"),
+        ("sfloat", "Scientific notation"),
+        ("version", "Version number"),
+        ("hword_numpart", "Hyphenated word part, letters and digits"),
+        ("hword_part", "Hyphenated word part, all letters"),
+        ("hword_asciipart", "Hyphenated word part, all ASCII"),
+        ("blank", "Space symbols"),
+        ("tag", "XML tag"),
+        ("protocol", "Protocol head"),
+        ("numhword", "Hyphenated word, letters and digits"),
+        ("asciihword", "Hyphenated word, all ASCII"),
+        ("hword", "Hyphenated word, all letters"),
+        ("url_path", "URL path"),
+        ("file", "File or path name"),
+        ("float", "Decimal notation"),
+        ("int", "Signed integer"),
+        ("uint", "Unsigned integer"),
+        ("entity", "XML entity"),
+    ];
+    (1..)
+        .zip(TYPES)
+        .map(|(id, &(alias, description))| (id, alias, description))
+}
+
 pub struct TextSearchTemplate {
     pub oid: i64,
     pub name: &'static str,

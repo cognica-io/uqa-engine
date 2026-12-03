@@ -66,7 +66,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
     let mut output = ProductionVec::new(*control);
     if matches!(
         name,
-        "generate_series" | "regexp_matches" | "regexp_split_to_table" | "unnest"
+        "generate_series" | "regexp_matches" | "regexp_split_to_table" | "ts_token_type" | "unnest"
     ) {
         let declarations =
             crate::type_resolution::fixed_builtin_overloads_with_control(name, control)?

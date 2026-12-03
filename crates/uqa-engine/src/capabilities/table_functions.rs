@@ -26,6 +26,17 @@ impl GraphNameCatalog for Engine {
     }
 }
 impl TableFunctionSession for Engine {
+    fn text_search_parser_oid(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<i64, SQLError> {
+        uqa_execution::catalog::projection::text_search_parser_oid(
+            &self.catalog_execution(),
+            name,
+            control,
+        )
+    }
     fn lock_status_rows(&self) -> Result<uqa_execution::PhysicalProjectRows, SQLError> {
         let values =
             uqa_execution::catalog::projection::lock_status_values(&self.catalog_execution())?;

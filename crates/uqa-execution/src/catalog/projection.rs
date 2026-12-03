@@ -29,6 +29,7 @@ pub(crate) use identity_claims::{
     legacy_relation_claims, non_range_type_oid_in_use, relation_claims, type_oid_in_use,
 };
 pub use locks::lock_status_values;
+pub use pg_catalog::text_search::parser_oid as text_search_parser_oid;
 
 mod expression_nodes;
 mod request;

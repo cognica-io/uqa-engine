@@ -74,6 +74,12 @@
       "sql": "SELECT c.oid,t.oid,t.typname,t.typarray,a.typelem FROM pg_catalog.pg_class c JOIN pg_catalog.pg_type t ON t.oid=c.reltype JOIN pg_catalog.pg_type a ON a.oid=t.typarray WHERE c.oid IN (3600,3601,3602,3603,3764) ORDER BY c.oid",
       "rows": 5,
       "sha256": "21d9ffdb469dcce43b6c59b05f164e1edb23afc12feb5c8d2155bb31dacbb444"
+    },
+    {
+      "relation": "token type functions",
+      "sql": "SELECT * FROM pg_catalog.pg_proc WHERE oid IN (3713,3714) ORDER BY oid",
+      "rows": 2,
+      "sha256": "24047805fb64fbae5f52e667e8efcbb35a48661fab08d485b9c941c80a30ff52"
     }
   ]
 }

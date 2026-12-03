@@ -125,6 +125,8 @@ impl BuiltinRoutineCatalogEntry {
         }
         match self.oid {
             1371 => Some(uqa_sql::catalog::lock_status::OIDS),
+            3713 => Some(&[26, 23, 25, 25]),
+            3714 => Some(&[25, 23, 25, 25]),
             6318 => Some(&[25; uqa_sql::catalog::wait_events::NAMES.len()]),
             3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
@@ -144,7 +146,7 @@ impl BuiltinRoutineCatalogEntry {
         match self.oid {
             1371 => Some(&["o"; uqa_sql::catalog::lock_status::NAMES.len()]),
             6318 => Some(&["o"; uqa_sql::catalog::wait_events::NAMES.len()]),
-            3322 => Some(&["i", "o", "o", "o"]),
+            3322 | 3713 | 3714 => Some(&["i", "o", "o", "o"]),
             3058 => Some(&["v"]),
             3059 | 3343 => Some(&["i", "v"]),
             3078 => Some(&["i", "o", "o", "o", "o", "o", "o", "o"]),
@@ -155,7 +157,7 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn returns_set(self) -> bool {
-        matches!(self.oid, 1066..=1069 | 1293 | 1371 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 6318)
+        matches!(self.oid, 1066..=1069 | 1293 | 1371 | 2331 | 3322 | 3035 | 1689 | 2763..=2766 | 3713 | 3714 | 6318)
     }
 
     pub const fn support_oid(self) -> i64 {
@@ -197,6 +199,8 @@ impl BuiltinRoutineCatalogEntry {
             1000.0
         } else if self.oid == 6318 {
             250.0
+        } else if matches!(self.oid, 3713 | 3714) {
+            16.0
         } else if matches!(self.oid, 1293 | 2331) {
             100.0
         } else if self.oid == 2763 {
