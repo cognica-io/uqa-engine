@@ -133,7 +133,7 @@ fn deferred_function_first_pull_admits_result_names(
     let mut scope = crate::capabilities::query_scope::new_for_statement(&engine, None).unwrap();
     let retention = engine.query_retention_control().unwrap();
     let memory = retention.memory();
-    let baseline = memory.used();
+    let cold = memory.used();
     let mut open = || {
         let mut operator =
             build_join_operator_with_ctes(&context, &source, &[], &mut scope, None, None).unwrap();
@@ -141,6 +141,26 @@ fn deferred_function_first_pull_admits_result_names(
         operator
     };
     let demand = std::num::NonZeroUsize::MIN;
+    let mut operator = open();
+    let first = operator
+        .next_with_demand(demand)
+        .unwrap()
+        .unwrap()
+        .into_owned_rows();
+    let value = if from == ROUTINE {
+        Value::Int(1)
+    } else {
+        Value::Str("seed".into())
+    };
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].physical_value_at(0), Some(&value));
+    assert_eq!(first[0].physical_value_at(1), Some(&Value::Int(1)));
+    assert!(operator.next_with_demand(demand).unwrap().is_none());
+    operator.close().unwrap();
+    drop(operator);
+    drop(first);
+    // The session retains a SQL routine's analyzed body across otherwise independent scans.
+    let baseline = memory.used();
     let mut operator = open();
     let occupied = memory.reserve(memory.available() - (64 << 10)).unwrap();
     let mut error = None;
@@ -174,25 +194,11 @@ fn deferred_function_first_pull_admits_result_names(
         token.reset();
         assert_eq!(memory.used(), baseline);
     }
-    let mut operator = open();
-    let first = operator
-        .next_with_demand(demand)
-        .unwrap()
-        .unwrap()
-        .into_owned_rows();
-    let value = if from == ROUTINE {
-        Value::Int(1)
-    } else {
-        Value::Str("seed".into())
-    };
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0].physical_value_at(0), Some(&value));
-    assert_eq!(first[0].physical_value_at(1), Some(&Value::Int(1)));
-    assert!(operator.next_with_demand(demand).unwrap().is_none());
-    operator.close().unwrap();
-    drop(operator);
-    drop(first);
-    assert_eq!(memory.used(), baseline);
+    if from == ROUTINE {
+        assert!(baseline > cold);
+        engine.invalidate_prepared_analysis();
+    }
+    assert_eq!(memory.used(), cold);
 }
 
 #[rstest::rstest]

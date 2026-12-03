@@ -79491,7 +79491,7 @@
       "source": "crates/uqa-engine/src/tests/queries/planning_memory/sources.rs",
       "capability": "Deferred table function result names",
       "workload": "Open a built-in and a SQL table function with a four MiB column alias on each backend, then consume the request allowance or cancel before requesting the first row.",
-      "invariant": "With 64 KiB available, reject the descriptor with SQLSTATE 53200 before allocating 256 KiB. Either cancellation must yield 57014. With sufficient memory, return the value and ordinality and release every reservation on close.",
+      "invariant": "With 64 KiB available, return SQLSTATE 53200 before allocating 256 KiB. Either cancellation yields 57014. With sufficient memory, return the value and ordinality. Closing and dropping a scan releases its reservations. Invalidating the routine's analyzed body releases the session's separate reservation.",
       "case_names": [
         "case_1_memory::from_1_ORDINALITY",
         "case_1_memory::from_2_ROUTINE",
