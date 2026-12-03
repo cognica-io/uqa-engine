@@ -31,6 +31,9 @@ impl Engine {
                 .query_retention_control()
                 .map_err(|error| StorageBackendError::backend("tuple location migration", error))?;
             while !locations.advance(self, &control)? {}
+            if locations.changed_catalog() {
+                self.restore_from_catalog(catalog, backend, super::CatalogRestoreMode::LoadOnly)?;
+            }
         }
         let upgraded = uqa_execution::schema::types::relation_arrays::restoration::upgrade(
             catalog,

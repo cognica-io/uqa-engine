@@ -250,3 +250,54 @@ fn namespace_owner_retains_a_version_address_and_rejects_invalid_storage_coordin
         assert!(decode_schema_owner(&bad).is_err());
     }
 }
+
+#[test]
+fn relation_and_attribute_addresses_survive_both_native_authority_readers() {
+    use uqa_storage::read_control::StorageReadControl;
+
+    let mut relation = BoundRelationSecurity::owner(RoleIdentity::BOOTSTRAP);
+    relation.tuple_locations.relation = uqa_core::TupleLocation::new(13, 1);
+    relation
+        .tuple_locations
+        .columns
+        .insert("a".into(), uqa_core::TupleLocation::new(2, 4).unwrap());
+    let row = RelationSecurityRow::Bound(relation);
+    let (owner, acl, columns) = encode_relation(&row).unwrap();
+    let control = StorageReadControl::with_limit(16384);
+    let restored = input::relation(
+        (&owner).into(),
+        super::super::native::optional_text(acl.as_deref()),
+        ValueRef::Text(columns.as_bytes()),
+        &control,
+    )
+    .unwrap();
+    assert_eq!(*restored, row);
+    assert_eq!(
+        decode_relation((&owner).into(), acl.as_deref(), Some(&columns)).unwrap(),
+        row
+    );
+    drop(restored);
+    assert_eq!(control.memory().used(), 0);
+
+    let Value::Blob(mut overwritten) = owner else {
+        unreachable!()
+    };
+    overwritten.truncate(21);
+    overwritten.extend_from_slice(
+        br#"{"relation":null,"relation":[13,1],"columns":{"a":[5,4],"a":[2,4]}}"#,
+    );
+    assert_eq!(
+        decode_relation(ValueRef::Blob(&overwritten), None, Some("{}")).unwrap(),
+        row
+    );
+    assert_eq!(
+        *input::relation(
+            ValueRef::Blob(&overwritten),
+            ValueRef::Null,
+            ValueRef::Text(b"{}"),
+            &control
+        )
+        .unwrap(),
+        row
+    );
+}

@@ -121,11 +121,8 @@ impl Deparser<'_> {
 
     /// The name of the relation holding `oid` as `regclassout` prints it: unqualified when the search path reaches it, schema-qualified otherwise.
     fn relation_constant_name(&self, oid: i64) -> Result<Option<String>, SQLError> {
-        let Some(identity) = crate::catalog::projection::pg_catalog::relation_identity_for_oid(
-            self.catalog,
-            &self.dynamic,
-            oid,
-        )?
+        let Some(identity) =
+            crate::catalog::projection::pg_catalog::relation_identity_for_oid(self.catalog, oid)?
         else {
             return Ok(None);
         };

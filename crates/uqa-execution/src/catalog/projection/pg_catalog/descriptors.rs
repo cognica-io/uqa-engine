@@ -25,7 +25,6 @@ use uqa_sql::{
 };
 
 pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
-    let has_roles = !catalog.snapshot().definitions.roles.is_empty();
     catalog_descriptors()
         .map(|descriptor| {
             let relation = descriptor.relation;
@@ -41,10 +40,7 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
                 0.0,
                 is_table,
             );
-            if has_roles {
-                let security = catalog.relation_security_names(
-                    &catalog.system_relation_security(SystemRelation::Projected(relation)),
-                )?;
+            if let Some(security) = descriptor_security(catalog, relation)? {
                 row.insert(
                     "relacl".into(),
                     table_acl_catalog_value(&security.role_owner, security.acl.as_ref())?,
@@ -64,15 +60,39 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
         .collect()
 }
 
-pub fn attribute_rows() -> Result<Vec<ResultRow>, SQLError> {
+fn descriptor_security(
+    catalog: &CatalogReadView,
+    relation: VirtualRelation,
+) -> Result<Option<crate::catalog::security::TableSecurity>, SQLError> {
+    if catalog.snapshot().definitions.roles.is_empty() {
+        return Ok(None);
+    }
+    catalog
+        .relation_security_names(
+            &catalog.system_relation_security(SystemRelation::Projected(relation)),
+        )
+        .map(Some)
+}
+
+pub fn attribute_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
     let mut rows = Vec::new();
     for descriptor in catalog_descriptors() {
+        let security = descriptor_security(catalog, descriptor.relation)?;
         for (index, (name, ty)) in descriptor.relation.schema().into_iter().enumerate() {
-            rows.push(pg_attribute_row(
+            let mut row = pg_attribute_row(
                 descriptor.relation.oid(),
                 catalog_ordinal(index, "catalog attribute")?,
                 &descriptor_column(descriptor, index, &name, ty),
-            ));
+            );
+            if let Some(security) = &security {
+                if let Some(acl) = security.column_acls.get(&name) {
+                    row.insert(
+                        "attacl".into(),
+                        table_acl_catalog_value(&security.role_owner, Some(acl))?,
+                    );
+                }
+            }
+            rows.push(row);
         }
     }
     Ok(rows)

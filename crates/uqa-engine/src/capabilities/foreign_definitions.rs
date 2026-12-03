@@ -10,6 +10,7 @@ use uqa_execution::schema::foreign_definitions::ForeignDefinitionContext;
 impl Engine {
     pub(crate) fn foreign_definition_context(&self) -> ForeignDefinitionContext<'_> {
         ForeignDefinitionContext {
+            tuples: self,
             registry: self,
             publication: self,
             catalog: self.storage.catalog.as_deref(),

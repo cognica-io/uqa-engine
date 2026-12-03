@@ -7,7 +7,7 @@
 //! Prepare relation and attribute tuple replacements without rewriting relation definitions.
 
 use super::{context::TableGrantContext, updates::TablePrivilegeUpdate};
-use uqa_core::RelationIdentity;
+use uqa_core::{catalog_acl::RelationTupleKind, RelationIdentity};
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::security::{
@@ -58,6 +58,7 @@ pub(super) fn prepare(
             .map_err(SQLError::Internal)?;
         let mut row = after.row();
         row.acl_revisions.clone_from(&before.acl_revisions);
+        row.tuple_locations.clone_from(&before.tuple_locations);
         let target = targets
             .iter()
             .find(|target| target.relation == *relation)
@@ -70,7 +71,12 @@ pub(super) fn prepare(
                 || row.acl.clone(),
                 |column| Some(row.column_acls.get(column).cloned().unwrap_or_default()),
             );
-            let entry = RelationAclTuple::new(acl)
+            let kind = RelationTupleKind::for_column(column.as_deref());
+            let location = context
+                .acls
+                .allocate_relation_tuple(kind)
+                .map_err(|error| SQLError::Internal(error.to_string()))?;
+            let entry = RelationAclTuple::new_at(acl, location)
                 .map_err(|error| SQLError::Internal(error.to_string()))?;
             entry
                 .apply(column.as_deref(), &mut row)

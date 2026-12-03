@@ -66,7 +66,7 @@ pub(super) fn system_privilege_updates(
                 |column| bound.column_acls.get(column).cloned().unwrap_or_default(),
             );
             updates.push(
-                SystemPrivilegeUpdate::new(relation, column, acl)
+                SystemPrivilegeUpdate::new(context.acls, relation, column, acl)
                     .map_err(|error| SQLError::Internal(error.to_string()))?,
             );
         }

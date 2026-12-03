@@ -7,6 +7,7 @@
 use super::*;
 use crate::{
     backup::*,
+    catalog::RelationCatalogPositions,
     mvcc::{CommitSequence, DatabaseId},
 };
 use std::io::Cursor;
@@ -30,7 +31,7 @@ fn cut() -> BackupCut {
     BackupCut {
         source: DatabaseId::from_bytes([2; 16]),
         snapshot: SnapshotId::new().unwrap(),
-        format: ImageFormat::new(ImageProvider::Memory, 1).unwrap(),
+        format: ImageFormat::MEMORY,
         sequence: None,
     }
 }
@@ -54,6 +55,7 @@ fn catalogs() -> Vec<Unit> {
         source: DatabaseId::from_bytes([2; 16]),
         catalog_oid_position: Some(65_536),
         namespace_tuple_end: None,
+        relation_tuple_ends: RelationCatalogPositions::default(),
     });
     let mut units = vec![Unit {
         family: 1,
@@ -317,6 +319,7 @@ fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
         source: DatabaseId::from_bytes([99; 16]),
         catalog_oid_position: Some(65_536),
         namespace_tuple_end: None,
+        relation_tuple_ends: RelationCatalogPositions::default(),
     });
     variants.push(source);
     let mut header = valid.clone();
@@ -352,18 +355,27 @@ fn memory_import_stream_rejects_incomplete_catalogs_and_invalid_headers() {
         assert_eq!(control.memory().used(), 0);
         repository.remove_backup(root.backup(), &setup).unwrap();
     }
-    let mut sequence = cut();
-    sequence.sequence = Some(CommitSequence::from_u64(1));
-    let root = publish(&repository, sequence, valid, &setup);
-    assert!(matches!(
-        MemoryImageImportReader::new(
-            repository.open_backup(root.backup(), &setup).unwrap(),
-            8 << 20,
-            &setup
-        ),
-        Err(BackupError::Unsupported(_))
-    ));
-    repository.remove_backup(root.backup(), &setup).unwrap();
+    for unsupported in [
+        BackupCut {
+            sequence: Some(CommitSequence::from_u64(1)),
+            ..cut()
+        },
+        BackupCut {
+            format: ImageFormat::new(ImageProvider::Memory, 1).unwrap(),
+            ..cut()
+        },
+    ] {
+        let root = publish(&repository, unsupported, valid.clone(), &setup);
+        assert!(matches!(
+            MemoryImageImportReader::new(
+                repository.open_backup(root.backup(), &setup).unwrap(),
+                8 << 20,
+                &setup
+            ),
+            Err(BackupError::Unsupported(_))
+        ));
+        repository.remove_backup(root.backup(), &setup).unwrap();
+    }
 }
 
 #[test]

@@ -7,7 +7,7 @@
 //! Independent replacements preserve original physical order within each relation.
 
 use crate::{
-    catalog::{relation_acl::RelationAclTuple, table_input::CatalogTableAcl},
+    catalog::{relation_acl::StoredRelationTuple, table_input::CatalogTableAcl},
     read_control::StorageReadControl,
     RelationIdentity, RelationSecurityRow, StorageBackendError, StorageBackendResult,
 };
@@ -23,7 +23,7 @@ type Columns = OwnedMap<String, Vec<Entry>>;
 
 struct Replacement {
     column: Option<String>,
-    tuple: RelationAclTuple,
+    tuple: StoredRelationTuple,
 }
 
 pub(crate) struct Records(OwnedMap<RelationIdentity, BudgetedVec<Budgeted<Replacement>>>);
@@ -108,36 +108,38 @@ async fn apply(
     replacement: &Replacement,
     progress: &mut AsyncImageInput<'_>,
 ) -> StorageBackendResult<()> {
-    if replacement.column.is_some() && replacement.tuple.acl.is_none() {
+    let RelationSecurityRow::Bound(security) = authority else {
+        unreachable!("validated bound ownership")
+    };
+    let column = replacement.column.as_deref();
+    let control = ProductionControl::new(
+        progress.memory,
+        progress.cancellation,
+        progress.cancellation,
+    );
+    let tuple = match &replacement.tuple {
+        StoredRelationTuple::Position(location) => {
+            return super::placement::stamp(column, Some(*location), None, security, &control);
+        }
+        StoredRelationTuple::Acl(tuple) => tuple,
+    };
+    if column.is_some() && tuple.acl.is_none() {
         return Err(StorageBackendError::Other(
             "attribute ACL tuple has a null ACL".into(),
         ));
     }
-    let copied = copy(replacement.tuple.acl.as_deref(), progress).await?;
-    let RelationSecurityRow::Bound(security) = authority else {
-        unreachable!()
-    };
+    super::placement::stamp(
+        column,
+        tuple.location,
+        Some(tuple.revision),
+        security,
+        &control,
+    )?;
+    let copied = copy(tuple.acl.as_deref(), progress).await?;
     if let Some(column) = &replacement.column {
         let (copied, payload) = copied.into_parts();
         let copied = Budgeted::new(copied.expect("column ACL"), payload);
         replace_column(&mut security.column_acls, column, copied, memory, progress)?;
-        let revision = replacement.tuple.revision;
-        if let Some(previous) = security.acl_revisions.columns.get_mut(column.as_str()) {
-            *previous = revision;
-        } else {
-            let name = ProductionControl::new(
-                progress.memory,
-                progress.cancellation,
-                progress.cancellation,
-            )
-            .copy_text(column)?
-            .into_budgeted()
-            .expect("controlled revision key");
-            security
-                .acl_revisions
-                .columns
-                .insert_admitted_key(name, revision)?;
-        }
     } else {
         let (copied, payload) = copied.into_parts();
         let previous = std::mem::replace(&mut security.acl, copied);
@@ -147,7 +149,6 @@ async fn apply(
         drop(previous);
         drop(memory.split(bytes));
         memory.absorb(payload);
-        security.acl_revisions.relation = Some(replacement.tuple.revision);
     }
     Ok(())
 }

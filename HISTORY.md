@@ -31,18 +31,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). The current reader also restores the positional memory format used by 0.7.0, including full backups and incremental chains. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
+- Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). Full and incremental backups validate stored relation and column positions before publication. Memory backups also validate document positions against each table's captured allocation. Start a new full backup after upgrading the database. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
 
 - Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions.
 
-- `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. For concurrent schema changes, the granted and waiting tuple locks report the page and item offset of the same stored namespace version.
+- `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. Concurrent schema and privilege changes report the page and item offset of the affected namespace, relation or column. Full and incremental backups preserve these catalog positions.
 
 - Relation locks now retain the OID of a renamed or private relation and expose PostgreSQL's per-backend fast-path slot and strong-lock partition behavior through `pg_locks`. The WebAssembly build uses process-local locks for its memory and SQLite databases.
 
 - Casts and assignments to `name` preserve complete UTF-8 characters up to the PostgreSQL limit of 63 bytes.
+
+- Fixed spurious stack-depth errors in shallow nested routine calls when AddressSanitizer checks stack use after return.
 - Registered the PostgreSQL relation, column, composite type and array type identities for `pg_cast`, including catalog privilege lookups.
 - AGE graph and label management functions return PostgreSQL `void`. A successful call displays an empty value and `IS NULL` returns false, including when the call is nested in a SQL expression.
 

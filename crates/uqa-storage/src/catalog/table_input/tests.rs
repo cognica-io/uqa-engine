@@ -167,7 +167,10 @@ fn catalog_table_input_bounds_slots_and_keeps_one_view_through_the_definition_bo
     };
     assert_eq!(row.relation, RelationIdentity::new("s", "t"));
     assert_eq!(row.column, None);
-    assert_eq!(row.tuple.acl, None);
+    let StoredRelationTuple::Acl(tuple) = &row.tuple else {
+        panic!("expected an ACL replacement");
+    };
+    assert_eq!(tuple.acl, None);
     assert_eq!(counts.values.load(Ordering::SeqCst), 2);
     assert!(matches!(
         input.advance().unwrap(),

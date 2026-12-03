@@ -454,3 +454,94 @@ fn namespace_versions_and_retired_addresses_survive_full_and_incremental_restore
     assert!(initial[4].is_none() && changed[4].is_some());
     assert_eq!(initial[5], changed[5]);
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn relation_and_attribute_versions_survive_full_and_incremental_restore(
+    #[case] provider: Provider,
+) {
+    use uqa_core::{catalog_acl::RelationTupleLocations, RelationIdentity};
+    fn positions(db: &Engine, name: &str) -> RelationTupleLocations {
+        db.catalog_read_view().snapshot().tables[&RelationIdentity::new("public", name)]
+            .security
+            .tuple_locations
+            .clone()
+    }
+    let retire_highest = |db: &Engine| {
+        db.sql("CREATE TABLE highest(v integer)", &[]).unwrap();
+        let last = positions(db, "highest");
+        db.sql("DROP TABLE highest", &[]).unwrap();
+        (last.relation.unwrap(), last.columns["v"])
+    };
+    let first_retired = std::cell::Cell::new(None);
+    let second_retired = std::cell::Cell::new(None);
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE ROLE catalog_reader; CREATE TABLE items(v int, w int, retired int, stable int); CREATE TABLE untouched(v int)", &[]).unwrap();
+            let old = positions(db, "items");
+            db.sql("BEGIN; GRANT SELECT(v) ON items TO catalog_reader", &[])
+                .unwrap();
+            let private = positions(db, "items");
+            assert_ne!(old.columns["v"], private.columns["v"]);
+            assert_eq!(old.relation, private.relation);
+            assert_eq!(old.columns["stable"], private.columns["stable"]);
+            db.sql("ROLLBACK", &[]).unwrap();
+            assert_eq!(positions(db, "items"), old);
+            first_retired.set(Some(retire_highest(db)));
+        },
+        |db| {
+            db.sql(
+                "GRANT SELECT(v), INSERT ON items TO catalog_reader;
+                ALTER TABLE items RENAME COLUMN w TO renamed;
+                ALTER TABLE items DROP COLUMN retired;
+                ALTER TABLE items ADD COLUMN retired text",
+                &[],
+            )
+            .unwrap();
+            second_retired.set(Some(retire_highest(db)));
+        },
+        |db| {
+            let items = positions(db, "items");
+            let untouched = positions(db, "untouched");
+            let floor = if items.columns.contains_key("renamed") {
+                &second_retired
+            } else {
+                &first_retired
+            };
+            let (last_class, last_attribute) = floor.get().unwrap();
+            db.sql("BEGIN; CREATE TABLE position_probe(v int)", &[])
+                .unwrap();
+            let probe = positions(db, "position_probe");
+            assert!(
+                probe.relation.unwrap() > last_class,
+                "reissued a deleted relation slot"
+            );
+            assert!(
+                probe.columns["v"] > last_attribute,
+                "reissued a deleted attribute slot"
+            );
+            db.sql("ROLLBACK", &[]).unwrap();
+            (items, untouched)
+        },
+    );
+    assert_eq!(initial.1, changed.1);
+    let (old, new) = (initial.0, changed.0);
+    assert_ne!(old.relation.unwrap(), new.relation.unwrap());
+    assert_ne!(old.columns["v"], new.columns["v"]);
+    assert_eq!(old.columns["stable"], new.columns["stable"]);
+    assert!(!new.columns.contains_key("w"));
+    assert_ne!(old.columns["w"], new.columns["renamed"]);
+    assert_ne!(old.columns["retired"], new.columns["retired"]);
+    let dropped = new
+        .columns
+        .iter()
+        .find(|(name, _)| name.contains("pg.dropped"))
+        .unwrap()
+        .1;
+    assert_ne!(*dropped, old.columns["retired"]);
+    assert_ne!(*dropped, new.columns["retired"]);
+}

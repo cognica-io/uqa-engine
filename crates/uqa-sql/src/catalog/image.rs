@@ -69,7 +69,7 @@ const DATABASE: [u8; 8] = *b"UQADBA01";
 const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
-const SYSTEM_RELATIONS: [u8; 8] = *b"UQASRA01";
+const SYSTEM_RELATIONS: [u8; 8] = *b"UQASRA02";
 const COMPOSITES: [u8; 8] = *b"UQACMP01";
 const RANGES: [u8; 8] = *b"UQARNG01";
 const ENUMS: [u8; 8] = *b"UQAENU01";
@@ -79,7 +79,8 @@ const USER_MAPPINGS: [u8; 8] = *b"UQAFUM01";
 const FOREIGN_SERVERS: [u8; 8] = *b"UQAFSR01";
 const GRAPH_OIDS: [u8; 8] = *b"UQAGOI01";
 const SEQUENCE_AUTHORITIES: [u8; 8] = *b"UQASQA01";
-const TABLE_SECURITY: [u8; 8] = *b"UQATSA01";
+const TABLE_SECURITY: [u8; 8] = *b"UQATSA02";
+const VIEWS: [u8; 8] = *b"UQAVIW02";
 
 impl crate::catalog::security::BoundTableSecurity {
     /// Borrow native table authority directly, preserving ACL paths and tuple revisions without a copied projection.

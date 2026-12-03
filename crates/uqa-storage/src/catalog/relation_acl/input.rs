@@ -31,8 +31,10 @@ impl RelationAclTuple {
         let mut format = None;
         let mut revision = None;
         let mut acl = None;
+        let mut location = None;
         let mut position = 0;
-        let mut seen = [false; 3];
+        let fields = ["format", "revision", "acl", "location"];
+        let mut seen = [false; 4];
         loop {
             let token = next(&mut reader)?;
             if matches!(
@@ -47,22 +49,19 @@ impl RelationAclTuple {
                 };
                 let key = decode_json_string(key, control.memory(), control.cancellation())
                     .map_err(json_error)?;
-                ["format", "revision", "acl"]
+                fields
                     .iter()
                     .position(|field| *field == key.as_str())
                     .ok_or_else(|| invalid(format!("unknown field `{}`", key.as_str())))?
             } else {
-                if position == 3 {
+                if position == fields.len() {
                     return Err(invalid("too many positional ACL tuple fields"));
                 }
                 position += 1;
                 position - 1
             };
             if seen[index] {
-                return Err(invalid(format!(
-                    "duplicate field `{}`",
-                    ["format", "revision", "acl"][index]
-                )));
+                return Err(invalid(format!("duplicate field `{}`", fields[index])));
             }
             seen[index] = true;
             let value = if object { next(&mut reader)? } else { token };
@@ -80,6 +79,18 @@ impl RelationAclTuple {
                         .map_err(json_error)?,
                     );
                 }
+                3 if value != JsonToken::Null => {
+                    location = Some(
+                        uqa_core::catalog_acl::input::tuple_location_from_token(
+                            value,
+                            &mut reader,
+                            control.memory(),
+                            control.cancellation(),
+                        )
+                        .map_err(json_error)?,
+                    );
+                }
+                3 => (),
                 _ => unreachable!(),
             }
         }
@@ -96,6 +107,7 @@ impl RelationAclTuple {
                 format,
                 revision,
                 acl,
+                location,
             },
             memory,
         );

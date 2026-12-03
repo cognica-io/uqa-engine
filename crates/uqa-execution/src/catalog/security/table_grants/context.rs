@@ -43,7 +43,9 @@ pub trait TableGrantRegistry {
     fn tables(&self) -> Box<dyn TableGrantRead<'_> + '_>;
 }
 /// Persist one bound ACL tuple through the session's catalog before publishing live security.
-pub trait TableGrantPersistence {
+pub trait TableGrantPersistence:
+    crate::catalog::identity::tuple_heap::RelationTupleAllocator
+{
     fn persist_relation_acl(
         &self,
         relation: &RelationIdentity,

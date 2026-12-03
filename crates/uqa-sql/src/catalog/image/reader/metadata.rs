@@ -17,12 +17,19 @@ use crate::{
     },
 };
 use std::slice::Iter;
-use uqa_core::memory::BudgetedMapIter;
+use uqa_core::memory::{BudgetedMapIter, OwnedMap};
 
 pub(super) enum Tail<'a> {
     None,
-    TableRevisions(Iter<'a, (String, [u8; 16])>),
-    NativeTableRevisions(BudgetedMapIter<'a, String, [u8; 16]>),
+    TableRevisions(
+        Iter<'a, (String, [u8; 16])>,
+        Iter<'a, (String, uqa_core::TupleLocation)>,
+    ),
+    NativeTableRevisions(
+        BudgetedMapIter<'a, String, [u8; 16]>,
+        &'a OwnedMap<String, uqa_core::TupleLocation>,
+    ),
+    NativeTableLocations(BudgetedMapIter<'a, String, uqa_core::TupleLocation>),
     TextPairs(Iter<'a, (String, String)>),
     Wrapper(Wrapper<'a>),
     FunctionBinding(Binding<'a>),
@@ -43,6 +50,11 @@ impl<'a> Tail<'a> {
         columns: &mut Columns<'a>,
         column_type: &mut Option<&'a ColumnType>,
     ) -> Result<bool, SQLError> {
+        if let Self::NativeTableRevisions(revisions, locations) = self {
+            if revisions.len() == 0 {
+                *self = Self::NativeTableLocations(locations.iter());
+            }
+        }
         match self {
             Self::None => {}
             Self::TextPairs(values) => {
@@ -52,17 +64,29 @@ impl<'a> Tail<'a> {
                     return Ok(true);
                 }
             }
-            Self::NativeTableRevisions(revisions) => {
+            Self::NativeTableRevisions(revisions, _) => {
                 if let Some((column, revision)) = revisions.next() {
                     fields.text(column);
                     fields.scalar(*revision);
                     return Ok(true);
                 }
             }
-            Self::TableRevisions(revisions) => {
+            Self::NativeTableLocations(locations) => {
+                if let Some((column, location)) = locations.next() {
+                    fields.text(column);
+                    fields.scalar(location.to_le_bytes());
+                    return Ok(true);
+                }
+            }
+            Self::TableRevisions(revisions, locations) => {
                 if let Some((column, revision)) = revisions.next() {
                     fields.text(column);
                     fields.scalar(*revision);
+                    return Ok(true);
+                }
+                if let Some((column, location)) = locations.next() {
+                    fields.text(column);
+                    fields.scalar(location.to_le_bytes());
                     return Ok(true);
                 }
             }

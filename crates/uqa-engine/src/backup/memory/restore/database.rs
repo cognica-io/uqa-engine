@@ -51,6 +51,7 @@ impl MemoryState {
             self.durable,
             counter,
             self.header.namespace_tuple_end,
+            self.header.relation_tuple_ends,
             retention,
         ))
     }

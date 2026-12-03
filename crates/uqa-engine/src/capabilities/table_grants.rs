@@ -95,6 +95,17 @@ impl TableGrantPersistence for Engine {
         Ok(())
     }
 }
+impl uqa_execution::catalog::identity::tuple_heap::RelationTupleAllocator for Engine {
+    fn allocate_relation_tuple(
+        &self,
+        kind: uqa_execution::catalog::identity::tuple_heap::RelationTupleKind,
+    ) -> uqa_storage::StorageBackendResult<uqa_core::TupleLocation> {
+        let (durable, serialized) = self.catalog_tuple_storage();
+        self.row_locks
+            .relation_heaps()
+            .allocate(kind, durable, serialized)
+    }
+}
 impl TableGrantInputs for Engine {
     fn table_grant_context(&self) -> TableGrantContext<'_> {
         TableGrantContext {

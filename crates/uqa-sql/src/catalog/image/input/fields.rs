@@ -39,6 +39,22 @@ impl Fields<'_> {
         }
         Ok(self.binary.count().await?)
     }
+    pub(super) async fn tuple_location(&mut self) -> Result<uqa_core::TupleLocation, SQLError> {
+        let bytes = self.binary.array::<6>().await?;
+        uqa_core::TupleLocation::from_le_bytes(bytes)
+            .ok_or_else(|| invalid("catalog tuple location"))
+    }
+
+    pub(super) async fn optional_tuple_location(
+        &mut self,
+    ) -> Result<Option<uqa_core::TupleLocation>, SQLError> {
+        if self.flag().await? {
+            Ok(Some(self.tuple_location().await?))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub(super) async fn flag(&mut self) -> Result<bool, SQLError> {
         match self.binary.array::<1>().await?[0] {
             0 => Ok(false),

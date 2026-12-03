@@ -80,6 +80,38 @@ pub fn restore(
     Ok(result)
 }
 
+/// Persist the first physical placement of an existing ACL without copying its grants or replacing its write identity.
+pub fn persist_predecessor_location(
+    catalog: &dyn CatalogFacade,
+    relation: SystemRelation,
+    column: Option<&str>,
+    entry: &SystemAcl,
+    location: uqa_core::TupleLocation,
+) -> StorageBackendResult<()> {
+    persist_entry(
+        catalog,
+        relation,
+        column,
+        &SystemAcl {
+            revision: entry.revision,
+            acl: entry.acl.as_slice(),
+            location: Some(location),
+        },
+    )
+}
+
+fn persist_entry(
+    catalog: &dyn CatalogFacade,
+    relation: SystemRelation,
+    column: Option<&str>,
+    entry: &SystemAcl<impl serde::Serialize>,
+) -> StorageBackendResult<()> {
+    catalog.set_metadata(
+        &metadata_key(relation, column),
+        &persistence::encode(entry)?,
+    )
+}
+
 pub struct SystemPrivilegeUpdate {
     pub relation: SystemRelation,
     pub column: Option<String>,
@@ -87,10 +119,13 @@ pub struct SystemPrivilegeUpdate {
 }
 impl SystemPrivilegeUpdate {
     pub fn new(
+        allocator: &dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
         relation: SystemRelation,
         column: Option<String>,
         acl: Vec<uqa_sql::catalog::security::table_binding::BoundTableAclEntry>,
     ) -> StorageBackendResult<Self> {
+        let kind = uqa_core::catalog_acl::RelationTupleKind::for_column(column.as_deref());
+        let location = allocator.allocate_relation_tuple(kind)?;
         let revision = crate::catalog::identity::new_nonzero_catalog_identity(
             &relation.qualified_name(),
             "ACL tuple",
@@ -98,15 +133,16 @@ impl SystemPrivilegeUpdate {
         Ok(Self {
             relation,
             column,
-            entry: SystemAcl { revision, acl },
+            entry: SystemAcl {
+                revision,
+                acl,
+                location: Some(location),
+            },
         })
     }
     pub fn persist(&self, catalog: Option<&dyn CatalogFacade>) -> StorageBackendResult<()> {
         if let Some(catalog) = catalog {
-            catalog.set_metadata(
-                &metadata_key(self.relation, self.column.as_deref()),
-                &persistence::encode(&self.entry)?,
-            )?;
+            persist_entry(catalog, self.relation, self.column.as_deref(), &self.entry)?;
         }
         Ok(())
     }

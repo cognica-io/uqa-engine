@@ -123,6 +123,7 @@ copy_inline!(
     crate::ast::FunctionCallSyntax,
     crate::catalog::collations::CollationSelection,
     uqa_core::catalog_identity::CatalogObjectIdentity,
+    uqa_core::TupleLocation,
     uqa_core::catalog_role::RoleIdentity,
     uqa_core::catalog_acl::TablePrivileges,
     std::num::NonZeroU32

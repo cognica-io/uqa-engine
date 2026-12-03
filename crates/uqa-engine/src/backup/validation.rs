@@ -74,11 +74,16 @@ impl CatalogValidation {
                 let catalog = engine(owner)
                     .with_sequence_positions_with_control(catalog, &production)
                     .map_err(sql_error)?;
-                Ok(Some(Self::Relationships(RelationshipValidation::new(
-                    catalog,
-                    control.memory(),
-                    control.cancellation(),
-                ))))
+                let candidate = engine(owner);
+                let (durable, serialized) = candidate.catalog_tuple_storage();
+                let ends = candidate
+                    .row_locks
+                    .relation_heaps()
+                    .allocation_ends(durable, serialized, control)?;
+                let checks =
+                    RelationshipValidation::new(catalog, control.memory(), control.cancellation())
+                        .with_relation_ends(ends);
+                Ok(Some(Self::Relationships(checks)))
             }
             Self::Relationships(checks) => {
                 let next = checks

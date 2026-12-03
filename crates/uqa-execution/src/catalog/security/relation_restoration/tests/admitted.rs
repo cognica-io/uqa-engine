@@ -46,6 +46,7 @@ fn admitted(memory: &MemoryBudget) -> Budgeted<RelationSecurityRow> {
             acl,
             column_acls,
             acl_revisions: RelationAclRevisions::default(),
+            tuple_locations: uqa_core::catalog_acl::RelationTupleLocations::default(),
         }
         .into(),
         allowance,

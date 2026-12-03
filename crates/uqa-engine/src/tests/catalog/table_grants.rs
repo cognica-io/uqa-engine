@@ -164,6 +164,16 @@ impl TableGrantPersistence for FailedForeignWrite<'_> {
         ))
     }
 }
+impl uqa_execution::catalog::identity::tuple_heap::RelationTupleAllocator
+    for FailedForeignWrite<'_>
+{
+    fn allocate_relation_tuple(
+        &self,
+        kind: uqa_execution::catalog::identity::tuple_heap::RelationTupleKind,
+    ) -> StorageBackendResult<uqa_core::TupleLocation> {
+        self.authorization.engine.allocate_relation_tuple(kind)
+    }
+}
 
 #[test]
 fn mixed_grant_validation_failure_preserves_all_relation_security() {

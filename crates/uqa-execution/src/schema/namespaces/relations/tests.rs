@@ -68,6 +68,7 @@ impl Fixture {
     fn context(&self) -> RelationCreationContext<'_> {
         RelationCreationContext {
             defaults: self,
+            tuples: self,
             names: self,
             roles: self,
             locks: self,
@@ -85,6 +86,14 @@ impl Fixture {
         } else {
             Ok(())
         }
+    }
+}
+impl crate::catalog::identity::tuple_heap::RelationTupleAllocator for Fixture {
+    fn allocate_relation_tuple(
+        &self,
+        kind: crate::catalog::identity::tuple_heap::RelationTupleKind,
+    ) -> StorageBackendResult<uqa_core::TupleLocation> {
+        self.locks.relation_heaps().allocate(kind, None, None)
     }
 }
 impl SharedObjectLockSession for Fixture {

@@ -128,7 +128,7 @@ fn text(output: &mut Vec<u8>, value: &str) {
 
 #[test]
 fn native_view_images_match_independent_wire_and_reject_invalid_metadata() {
-    let mut data = b"UQAVIW01".to_vec();
+    let mut data = b"UQAVIW02".to_vec();
     data.extend(1u64.to_le_bytes());
     text(&mut data, "public");
     text(&mut data, "saved");
@@ -138,6 +138,9 @@ fn native_view_images_match_independent_wire_and_reject_invalid_metadata() {
     data.extend(0u64.to_le_bytes()); // Empty column ACLs.
     data.push(0); // Absent relation ACL revision.
     data.extend(0u64.to_le_bytes()); // Empty column revisions.
+    let relation_location = data.len();
+    data.push(0); // Absent relation position.
+    data.extend(0u64.to_le_bytes()); // Empty column positions.
     let object = data.len();
     data.extend([1; 16]);
     data.push(0); // Original absent output-column metadata.
@@ -174,6 +177,7 @@ fn native_view_images_match_independent_wire_and_reject_invalid_metadata() {
     drop(restored);
     assert_eq!(memory.used(), 0);
     for (offset, tag) in [
+        (relation_location, 2),
         (persistence, 2),
         (persistence, 255),
         (kind, 2),

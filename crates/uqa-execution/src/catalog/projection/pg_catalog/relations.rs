@@ -89,7 +89,6 @@ pub fn table_relation_oid_from(
 /// The relation that holds `oid`, as `regclassout` finds it: a table, view, sequence, foreign table, index or system relation of the catalog.
 pub fn relation_identity_for_oid(
     catalog: &CatalogReadView,
-    _resolution: &RelationNameResolution,
     oid: i64,
 ) -> Result<Option<RelationIdentity>, SQLError> {
     if let Some(relation) =

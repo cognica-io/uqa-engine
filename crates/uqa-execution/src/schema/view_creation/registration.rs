@@ -28,6 +28,24 @@ use uqa_sql::{
     SQLError,
 };
 
+pub(super) fn declare_view_security(
+    context: &ViewCreationContext<'_>,
+    owner: uqa_sql::catalog::roles::RoleIdentity,
+    relation: &RelationIdentity,
+    columns: &[String],
+    existing: Option<&uqa_sql::catalog::security::BoundTableSecurity>,
+) -> Result<uqa_sql::catalog::security::BoundTableSecurity, SQLError> {
+    context
+        .namespace
+        .declare_table_security(
+            owner,
+            &relation.schema,
+            columns.iter().map(String::as_str),
+            existing,
+        )
+        .map_err(|error| crate::storage_errors::storage_error("create view catalog tuples", &error))
+}
+
 pub fn register_view(
     transactions: &dyn ViewCreationTransactions,
     name: &str,
@@ -185,15 +203,13 @@ fn register_view_plan_inner(
         .as_ref()
         .and_then(|view| view.row_type_array_name.clone());
     let mut view = StoredView {
-        security: existing_view.as_ref().map_or_else(
-            || {
-                context
-                    .namespace
-                    .defaults
-                    .table_security(owner.identity(), &relation.schema)
-            },
-            |view| view.security.clone(),
-        ),
+        security: declare_view_security(
+            context,
+            owner.identity(),
+            &relation,
+            &output_columns,
+            existing_view.as_ref().map(|view| &view.security),
+        )?,
         definition: uqa_sql::catalog::stored_view::StoredViewDefinition {
             object_id,
             query: plan,

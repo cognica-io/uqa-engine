@@ -52,6 +52,7 @@ fn authority_image_import_rejects_corrupt_framing_and_native_keys() {
                 (50, u64::MAX.to_le_bytes().to_vec()), // impossible column count
                 (58, vec![2]),                         // table option
                 (59, vec![0; 16]),                     // table revision
+                (75, vec![2]),                         // location option
             ]);
             let column = image.windows(7).position(|x| x == b"relname").unwrap();
             mutations.push((column, b"unknown".to_vec()));
@@ -99,6 +100,7 @@ fn reject_column_order(token: &CancellationToken) {
                         (
                             name.into(),
                             SystemAcl {
+                                location: None,
                                 revision: [1; 16],
                                 acl: vec![],
                             },
@@ -112,17 +114,23 @@ fn reject_column_order(token: &CancellationToken) {
     let control = ProductionControl::new(&memory, token, token);
     let saved = system.capture(&control).unwrap();
     let image = streamed(saved.image_reader(token).unwrap(), 1);
-    assert_eq!(image.len(), 142);
-    assert_eq!(&image[67..74], b"relname");
-    assert_eq!(&image[106..118], b"relnamespace");
+    let start = |name: &[u8]| {
+        image
+            .windows(name.len())
+            .position(|bytes| bytes == name)
+            .unwrap()
+            - size_of::<u64>()
+    };
+    let first = start(b"relname");
+    let second = start(b"relnamespace");
     for duplicate in [false, true] {
-        let mut bad = image[..59].to_vec();
+        let mut bad = image[..first].to_vec();
         bad.extend_from_slice(if duplicate {
-            &image[59..98]
+            &image[first..second]
         } else {
-            &image[98..]
+            &image[second..]
         });
-        bad.extend_from_slice(&image[59..98]);
+        bad.extend_from_slice(&image[first..second]);
         let memory = MemoryBudget::new(1 << 20);
         assert_eq!(
             decode(1, &mut bad.as_slice(), &memory, token)

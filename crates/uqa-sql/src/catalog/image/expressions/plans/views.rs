@@ -17,10 +17,10 @@ use crate::{
     },
 };
 use uqa_core::{
-    catalog_acl::RelationAclRevisions,
+    catalog_acl::{RelationAclRevisions, RelationTupleLocations},
     catalog_role::RoleIdentity,
     memory::{BudgetedMapIter, MemoryBudget, MemoryReservation, OwnedMap},
-    CancellationToken, Value,
+    CancellationToken, TupleLocation, Value,
 };
 
 impl CapturedViewDefinitions {
@@ -32,7 +32,7 @@ impl CapturedViewDefinitions {
     ) -> Result<DefinitionImageReader<'a>, SQLError> {
         let mut reader = DefinitionImageReader::start(
             ImageFrame::NextView,
-            *b"UQAVIW01",
+            crate::catalog::image::VIEWS,
             self.len(),
             memory,
             cancellation,
@@ -88,9 +88,21 @@ image_struct!(BoundTableSecurity {
     role_owner,
     acl,
     column_acls,
-    acl_revisions
+    acl_revisions,
+    tuple_locations
 });
 image_struct!(RelationAclRevisions { relation, columns });
+image_struct!(RelationTupleLocations { relation, columns });
+
+impl Node for TupleLocation {
+    fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
+        Ok(match position {
+            0 => Some(Part::U32(self.block())),
+            1 => Some(Part::U16(self.offset())),
+            _ => None,
+        })
+    }
+}
 image_struct!(RelationCatalogOids {
     relation,
     row_type,
@@ -124,11 +136,13 @@ pub(in super::super) enum Map<'a> {
     Cells(&'a OwnedMap<String, Value>),
     Acls(&'a OwnedMap<String, Vec<BoundTableAclEntry>>),
     Revisions(&'a OwnedMap<String, [u8; 16]>),
+    Locations(&'a OwnedMap<String, TupleLocation>),
 }
 pub(in super::super) enum Cursor<'a> {
     Cells(BudgetedMapIter<'a, String, Value>),
     Acls(BudgetedMapIter<'a, String, Vec<BoundTableAclEntry>>),
     Revisions(BudgetedMapIter<'a, String, [u8; 16]>),
+    Locations(BudgetedMapIter<'a, String, TupleLocation>),
 }
 
 macro_rules! map_node {
@@ -147,6 +161,7 @@ macro_rules! map_node {
 map_node!(Value, Cells);
 map_node!(Vec<BoundTableAclEntry>, Acls);
 map_node!([u8; 16], Revisions);
+map_node!(TupleLocation, Locations);
 
 impl<'a> DefinitionImageReader<'a> {
     pub(in super::super) fn next_view(&mut self) -> Result<(), SQLError> {
@@ -165,6 +180,7 @@ impl<'a> DefinitionImageReader<'a> {
             Map::Cells(values) => Cursor::Cells(values.iter()),
             Map::Acls(values) => Cursor::Acls(values.iter()),
             Map::Revisions(values) => Cursor::Revisions(values.iter()),
+            Map::Locations(values) => Cursor::Locations(values.iter()),
         };
         self.push(ImageFrame::Plan(Frame::ViewMap(Box::new(cursor), memory)))
     }
@@ -177,6 +193,7 @@ impl<'a> DefinitionImageReader<'a> {
         let next = match cursor.as_mut() {
             Cursor::Cells(values) => values.next().map(|(key, value)| (key, Part::Value(value))),
             Cursor::Acls(values) => values.next().map(|(key, value)| (key, Part::Node(value))),
+            Cursor::Locations(values) => values.next().map(|(key, value)| (key, Part::Node(value))),
             Cursor::Revisions(values) => {
                 values.next().map(|(key, value)| (key, Part::Bytes(value)))
             }

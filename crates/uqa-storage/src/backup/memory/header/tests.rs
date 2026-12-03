@@ -32,6 +32,7 @@ fn memory_header_preserves_absent_zero_and_exhausted_allocator_positions() {
             source: DatabaseId::from_bytes([17; 16]),
             catalog_oid_position: position,
             namespace_tuple_end: None,
+            relation_tuple_ends: RelationCatalogPositions::default(),
         };
         let encoded = bytes(header);
         assert_eq!(&encoded[..8], b"UQAMEM01");
@@ -61,6 +62,7 @@ fn memory_header_skips_unknown_non_critical_fields_and_rejects_unknown_critical_
             source: DatabaseId::from_bytes(source),
             catalog_oid_position: Some(512),
             namespace_tuple_end: None,
+            relation_tuple_ends: RelationCatalogPositions::default(),
         }
     );
 
@@ -82,6 +84,7 @@ fn memory_header_rejects_invalid_tags_hidden_absent_payloads_and_trailing_bytes(
         source: DatabaseId::from_bytes([17; 16]),
         catalog_oid_position: None,
         namespace_tuple_end: None,
+        relation_tuple_ends: RelationCatalogPositions::default(),
     };
     let encoded = bytes(header);
     for length in 0..encoded.len() {
@@ -142,6 +145,7 @@ fn memory_header_read_image_enforces_max_header_bytes_without_truncating() {
             source: DatabaseId::from_bytes(source),
             catalog_oid_position: None,
             namespace_tuple_end: None,
+            relation_tuple_ends: RelationCatalogPositions::default(),
         }
     );
 
@@ -194,6 +198,7 @@ fn namespace_allocation_end_roundtrips_as_a_six_byte_critical_field() {
         source: DatabaseId::from_bytes([7; 16]),
         catalog_oid_position: None,
         namespace_tuple_end: crate::TupleLocation::new(1234, 45),
+        relation_tuple_ends: RelationCatalogPositions::default(),
     };
     let data = bytes(header);
     assert_eq!(
@@ -208,4 +213,27 @@ fn namespace_allocation_end_roundtrips_as_a_six_byte_critical_field() {
     }
     header.namespace_tuple_end = crate::TupleLocation::new(0, 1);
     assert!(header.image_reader(&control).is_err());
+}
+
+#[test]
+fn relation_and_attribute_high_water_marks_are_independent() {
+    let control = StorageReadControl::with_limit(4096);
+    for relation in [None, crate::TupleLocation::new(2, 17)] {
+        for attribute in [None, crate::TupleLocation::new(4, 23)] {
+            let header = MemoryImageHeader {
+                source: DatabaseId::from_bytes([3; 16]),
+                catalog_oid_position: Some(48_000),
+                namespace_tuple_end: crate::TupleLocation::new(1, 7),
+                relation_tuple_ends: crate::catalog::RelationCatalogPositions {
+                    relation,
+                    attribute,
+                },
+            };
+            let data = bytes(header);
+            assert_eq!(
+                MemoryImageHeader::read_image(&mut data.as_slice(), &control).unwrap(),
+                header
+            );
+        }
+    }
 }

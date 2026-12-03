@@ -7,6 +7,7 @@
 //! Extensible memory image header retaining source identity and joint catalog allocation cut.
 
 use crate::{
+    catalog::RelationCatalogPositions,
     image_io::{ImageRead, ImageReader},
     mvcc::DatabaseId,
     read_control::StorageReadControl,
@@ -23,6 +24,8 @@ const MAGIC: &[u8; 8] = b"UQAMEM01";
 const TAG_SOURCE: u16 = 1;
 const TAG_CATALOG_OID_POSITION: u16 = 2;
 const TAG_NAMESPACE_TUPLE_END: u16 = 3;
+const TAG_RELATION_TUPLE_END: u16 = 4;
+const TAG_ATTRIBUTE_TUPLE_END: u16 = 5;
 /// Maximum encoded header byte length admitted before parsing.
 pub(super) const MAX_HEADER_BYTES: u64 = 64 * 1024;
 
@@ -31,6 +34,7 @@ pub struct MemoryImageHeader {
     pub source: DatabaseId,
     pub catalog_oid_position: Option<u64>,
     pub namespace_tuple_end: Option<crate::TupleLocation>,
+    pub relation_tuple_ends: RelationCatalogPositions,
 }
 
 impl MemoryImageHeader {
@@ -39,23 +43,32 @@ impl MemoryImageHeader {
         control: &StorageReadControl,
     ) -> StorageBackendResult<ImageReader<'static>> {
         control.check()?;
+        let positions = [
+            (TAG_NAMESPACE_TUPLE_END, self.namespace_tuple_end),
+            (TAG_RELATION_TUPLE_END, self.relation_tuple_ends.relation),
+            (TAG_ATTRIBUTE_TUPLE_END, self.relation_tuple_ends.attribute),
+        ];
         if self.source.as_bytes() == [0; 16]
-            || self.namespace_tuple_end.is_some_and(|end| end.block() == 0)
+            || positions
+                .iter()
+                .any(|(_, end)| end.is_some_and(|end| end.block() == 0))
         {
             return Err(invalid());
         }
-        let mut buf = TaggedBuf::<96>::new();
+        let mut buf = TaggedBuf::<128>::new();
         buf.put_raw(MAGIC);
         let field_count = 1
             + u64::from(self.catalog_oid_position.is_some())
-            + u64::from(self.namespace_tuple_end.is_some());
+            + positions.iter().filter(|(_, end)| end.is_some()).count() as u64;
         buf.put_count(field_count);
         buf.put_bytes(TAG_SOURCE, true, &self.source.as_bytes());
         if let Some(position) = self.catalog_oid_position {
             buf.put_u64(TAG_CATALOG_OID_POSITION, true, position);
         }
-        if let Some(end) = self.namespace_tuple_end {
-            buf.put_bytes(TAG_NAMESPACE_TUPLE_END, true, &end.to_le_bytes());
+        for (tag, end) in positions {
+            if let Some(end) = end {
+                buf.put_bytes(tag, true, &end.to_le_bytes());
+            }
         }
         ImageReader::new(Output { buf, offset: 0 }, control)
     }
@@ -92,6 +105,7 @@ impl MemoryImageHeader {
                                 source,
                                 catalog_oid_position,
                                 namespace_tuple_end: None,
+                                relation_tuple_ends: RelationCatalogPositions::default(),
                             },
                             ImageFieldLayout::Positional,
                         )
@@ -121,6 +135,7 @@ impl MemoryImageHeader {
         let mut source: Option<[u8; 16]> = None;
         let mut catalog_oid_position = None;
         let mut namespace_tuple_end = None;
+        let mut relation_tuple_ends = RelationCatalogPositions::default();
         for _ in 0..count {
             let header = read_field_header(input, previous).await?;
             previous = Some(header.tag);
@@ -131,13 +146,18 @@ impl MemoryImageHeader {
                 TAG_CATALOG_OID_POSITION => {
                     catalog_oid_position = Some(read_u64(input, header).await?);
                 }
-                TAG_NAMESPACE_TUPLE_END => {
+                tag @ (TAG_NAMESPACE_TUPLE_END
+                | TAG_RELATION_TUPLE_END
+                | TAG_ATTRIBUTE_TUPLE_END) => {
                     let bytes = read_bytes_exact::<6>(input, header).await?;
-                    namespace_tuple_end = Some(
-                        crate::TupleLocation::from_le_bytes(bytes)
-                            .filter(|location| location.block() != 0)
-                            .ok_or_else(invalid)?,
-                    );
+                    let place = crate::TupleLocation::from_le_bytes(bytes)
+                        .filter(|location| location.block() != 0)
+                        .ok_or_else(invalid)?;
+                    match tag {
+                        TAG_NAMESPACE_TUPLE_END => namespace_tuple_end = Some(place),
+                        TAG_RELATION_TUPLE_END => relation_tuple_ends.relation = Some(place),
+                        _ => relation_tuple_ends.attribute = Some(place),
+                    }
                 }
                 _ => skip_unknown_field(input, header, 0).await?,
             }
@@ -146,6 +166,7 @@ impl MemoryImageHeader {
             source: DatabaseId::from_bytes(source.ok_or_else(invalid)?),
             catalog_oid_position,
             namespace_tuple_end,
+            relation_tuple_ends,
         })
     }
 }
@@ -189,7 +210,7 @@ impl Read for BoundedHeaderRead<'_> {
 }
 
 struct Output {
-    buf: TaggedBuf<96>,
+    buf: TaggedBuf<128>,
     offset: usize,
 }
 
