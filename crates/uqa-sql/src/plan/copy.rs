@@ -19,6 +19,7 @@ pub use lowering::{RetainedExecutablePlan, StoredStatementObserver};
 mod owned_mutation;
 mod production;
 mod query;
+pub use query::QueryBlockInput;
 mod retained;
 mod source;
 mod specialization;

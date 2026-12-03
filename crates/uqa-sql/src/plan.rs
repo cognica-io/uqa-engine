@@ -27,7 +27,7 @@ mod command_children;
 pub use analyzed::SharedAnalyzedSource;
 mod command_expressions;
 pub(crate) mod copy;
-pub use copy::{RetainedExecutablePlan, StoredStatementObserver};
+pub use copy::{QueryBlockInput, RetainedExecutablePlan, StoredStatementObserver};
 mod cte_serde;
 pub mod input_projection;
 mod memory;

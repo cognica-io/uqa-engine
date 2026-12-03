@@ -11,7 +11,7 @@ use super::{
     RewriteMemory,
 };
 use crate::{
-    plan::{AccessPathPlan, ComputePlan, QueryBlockPlan, SourcePlan},
+    plan::{AccessPathPlan, ComputePlan, QueryBlockInput, QueryBlockPlan, SourcePlan},
     SQLError,
 };
 use uqa_core::memory::{OwnedSet, Produced, ProductionControl};
@@ -22,10 +22,27 @@ impl QueryBlockPlan {
         &self,
         control: &ProductionControl<'_>,
     ) -> Result<MutableQueryPlan, SQLError> {
+        QueryBlockInput::complete(self).copy_for_rewrite(control)
+    }
+}
+
+impl QueryBlockInput<'_> {
+    pub(crate) fn copy_for_rewrite(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<MutableQueryPlan, SQLError> {
         control.check()?;
         let Some(mut copying) = Copying::for_rewrite(*control) else {
+            let block = if self.include_source {
+                self.block.clone()
+            } else {
+                self.block
+                    .copy_computation_with_control(None, None, control)?
+                    .into_uncontrolled()
+                    .expect("ordinary computation block")
+            };
             let mut query = empty_projection_query();
-            query.root = RelationalPlan::QueryBlock(Box::new(self.clone()));
+            query.root = RelationalPlan::QueryBlock(Box::new(block));
             return Ok(MutableQueryPlan {
                 query,
                 memory: None.into(),

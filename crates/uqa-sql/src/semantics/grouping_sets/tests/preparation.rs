@@ -5,10 +5,96 @@
 //
 
 use super::*;
+use crate::plan::QueryBlockInput;
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
 };
+
+#[test]
+fn grouped_rewrites_retain_only_their_required_input() {
+    let schema =
+        RowSchema::with_qualified_types("t", vec!["n".into()], vec![Some(ColumnType::Integer)]);
+    let query = block("SELECT n, count(*) FROM t WHERE n > 0 GROUP BY n ORDER BY n");
+    let memory = MemoryBudget::new(64 << 10);
+    let cancel = CancellationToken::new();
+    let tracked = ProductionControl::new(&memory, &cancel, &cancel);
+    for control in [tracked, ProductionControl::uncontrolled()] {
+        let complete = prepare_grouping_sets_with_control(&Catalog, &query, &schema, &[], &control)
+            .unwrap()
+            .unwrap();
+        let filtered = QueryBlockInput::after_filter(&query)
+            .prepare_grouping_sets(&Catalog, &schema, &[], &control)
+            .unwrap()
+            .unwrap();
+        let mut expected = serde_json::to_value(complete.as_ref()).unwrap();
+        assert_eq!(expected["from"], serde_json::to_value(&query.from).unwrap());
+        assert_eq!(complete.r#where, query.r#where);
+        expected["from"] = serde_json::Value::Null;
+        expected["where"] = serde_json::Value::Null;
+        assert_eq!(serde_json::to_value(filtered.as_ref()).unwrap(), expected);
+
+        let locking = block("SELECT n FROM t WHERE n > 0 FOR UPDATE");
+        let recheck = QueryBlockInput::after_filter(&locking)
+            .copy_for_rewrite(&control)
+            .unwrap();
+        let RelationalPlan::QueryBlock(recheck) = &recheck.root else {
+            panic!("query block")
+        };
+        assert_eq!(
+            serde_json::to_value(recheck.as_ref()).unwrap(),
+            serde_json::to_value(&locking).unwrap()
+        );
+    }
+    assert_eq!(memory.used(), 0);
+}
+
+#[test]
+fn grouped_set_rewrites_borrow_the_applied_predicate() {
+    let mut query = block(
+        "SELECT generate_series(1,2), count(*) FROM t WHERE n > 0 GROUP BY generate_series(1,2)",
+    );
+    query.r#where = Some(ScalarExpr::IsNull {
+        expr: Box::new(ScalarExpr::Literal(Value::Str("x".repeat(4 << 20)))),
+        negated: true,
+    });
+    let memory = MemoryBudget::new(64 << 10);
+    let cancel = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &cancel, &cancel);
+    let schema = input();
+    let complete = crate::semantics::sets::rewrite::prepare_group_set_projection_with_control(
+        &Catalog,
+        &Catalog,
+        &query,
+        &schema,
+        &[],
+        &control,
+    );
+    assert_eq!(complete.err().unwrap().sqlstate(), Some("53200"));
+    assert_eq!(memory.used(), 0);
+    let mut result = None;
+    let allocation = allocation_counter::measure(|| {
+        result = Some(
+            QueryBlockInput::after_filter(&query).prepare_group_set_projection(
+                &Catalog,
+                &Catalog,
+                &schema,
+                &[],
+                &control,
+            ),
+        );
+    });
+    let filtered = result.unwrap().unwrap().unwrap();
+    assert!(allocation.bytes_total < 256 << 10, "{allocation:?}");
+    assert!(filtered.statement.from.is_none() && filtered.statement.r#where.is_none());
+    let (column, argument) = filtered.projections().next().unwrap();
+    assert!(std::ptr::eq(argument, &query.group_by[0]));
+    assert!(
+        matches!(filtered.statement.group_by[0], ScalarExpr::InternalColumn(key) if key == column)
+    );
+    drop(filtered);
+    assert_eq!(memory.used(), 0);
+}
 
 #[test]
 fn grouping_name_lookup_borrows_projection_labels_and_the_selected_expression() {
@@ -109,7 +195,10 @@ fn grouping_rewrite_observes_each_parent_after_its_changed_children() {
     let memory = MemoryBudget::new(1 << 20);
     let cancel = CancellationToken::new();
     let control = ProductionControl::new(&memory, &cancel, &cancel);
-    let mut prepared = super::super::preparation::Preparation::new(&query, control);
+    let mut prepared = super::super::preparation::Preparation::new(
+        crate::plan::QueryBlockInput::complete(&query),
+        control,
+    );
     let mut visits = Vec::new();
     prepared
         .rewrite(crate::plan::QueryScalarSlot::Projection(0), |_, node| {

@@ -7,7 +7,8 @@
 //! Grouping preparation borrows the input until a scalar or grouping set changes.
 
 use crate::plan::{
-    MutableQueryPlan, OwnedScalarExpr, QueryBlockPlan, QueryPlan, QueryScalarSlot, RelationalPlan,
+    MutableQueryPlan, OwnedScalarExpr, QueryBlockInput, QueryBlockPlan, QueryPlan, QueryScalarSlot,
+    RelationalPlan,
 };
 use crate::semantics::with_projection_label;
 use crate::{SQLError, ScalarExpr};
@@ -41,7 +42,7 @@ pub(super) fn output_slots(block: &QueryBlockPlan) -> impl Iterator<Item = Query
 }
 
 pub(super) struct Preparation<'a, 'c> {
-    input: &'a QueryBlockPlan,
+    input: QueryBlockInput<'a>,
     output: Option<MutableQueryPlan>,
     control: ProductionControl<'c>,
 }
@@ -54,7 +55,7 @@ fn block(query: &QueryPlan) -> &QueryBlockPlan {
 }
 
 impl<'a, 'c> Preparation<'a, 'c> {
-    pub(super) fn new(input: &'a QueryBlockPlan, control: ProductionControl<'c>) -> Self {
+    pub(super) fn new(input: QueryBlockInput<'a>, control: ProductionControl<'c>) -> Self {
         Self {
             input,
             output: None,
@@ -65,7 +66,7 @@ impl<'a, 'c> Preparation<'a, 'c> {
     pub(super) fn block(&self) -> &QueryBlockPlan {
         self.output
             .as_ref()
-            .map_or(self.input, |query| block(query))
+            .map_or(self.input.block, |query| block(query))
     }
 
     fn take_query(&mut self) -> Result<MutableQueryPlan, SQLError> {
@@ -107,7 +108,7 @@ impl<'a, 'c> Preparation<'a, 'c> {
         let control = self.control;
         let mut query = self.take_query()?;
         if let QueryScalarSlot::Projection(index) = slot {
-            let original = &self.input.projections[index];
+            let original = &self.input.block.projections[index];
             if original.alias.is_none() {
                 let label = with_projection_label(original, &control, |label| {
                     Ok(control.copy_text(label)?)
@@ -149,14 +150,17 @@ impl<'a, 'c> Preparation<'a, 'c> {
                     update(block(parent), scalar)
                 })?;
         if let Some(index) = implicit {
-            let alias =
-                with_projection_label(&self.input.projections[index], &control, |original| {
+            let alias = with_projection_label(
+                &self.input.block.projections[index],
+                &control,
+                |original| {
                     with_projection_label(&block(&query).projections[index], &control, |current| {
                         Ok((original != current)
                             .then(|| control.copy_text(original))
                             .transpose()?)
                     })
-                })?;
+                },
+            )?;
             if alias.is_some() {
                 query = query.replace_projection_alias(index, alias, &control)?;
             }

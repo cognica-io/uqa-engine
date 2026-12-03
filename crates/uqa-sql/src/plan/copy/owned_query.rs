@@ -6,7 +6,7 @@
 
 //! Structural constructors retain moved query/source owners beneath newly admitted containers.
 
-use super::{Copying, Result, RewriteField};
+use super::{Copying, QueryBlockInput, Result, RewriteField};
 use crate::plan::{MutableQueryPlan, MutableSourcePlan, QueryPlan, RelationalPlan, SourcePlan};
 use uqa_core::memory::Produced;
 
@@ -67,14 +67,11 @@ impl Copying<'_> {
     ) -> Result<crate::catalog::roles::RoleReference> {
         self.take_checked(subject)
     }
-    pub(crate) fn query_block_root(
-        &mut self,
-        block: &crate::plan::QueryBlockPlan,
-    ) -> Result<QueryPlan> {
+    pub(crate) fn query_block_root(&mut self, input: QueryBlockInput<'_>) -> Result<QueryPlan> {
         let query = super::super::mutable::construction::empty_projection_query();
         self.query_fields_using(&query, |copying| {
             Ok(RelationalPlan::QueryBlock(
-                copying.boxed(|copying| copying.block(block))?,
+                copying.boxed(|copying| copying.block(input))?,
             ))
         })
     }
@@ -119,7 +116,9 @@ impl Copying<'_> {
         let query = super::super::mutable::construction::empty_projection_query();
         self.query_fields_using(&query, |copying| {
             Ok(RelationalPlan::QueryBlock(copying.boxed(|copying| {
-                copying.block(&super::super::mutable::construction::empty_projection_block())
+                copying.block(QueryBlockInput::complete(
+                    &super::super::mutable::construction::empty_projection_block(),
+                ))
             })?))
         })
     }

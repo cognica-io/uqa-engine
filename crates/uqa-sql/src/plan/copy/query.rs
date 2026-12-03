@@ -12,6 +12,46 @@ use crate::plan::{
 use crate::{ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
 use uqa_core::memory::{Produced, ProductionControl};
 
+/// A borrowed block and the input clauses needed by its next owner. Grouping can inspect either view without allocating a replacement.
+#[derive(Clone, Copy)]
+pub struct QueryBlockInput<'a> {
+    pub(crate) block: &'a QueryBlockPlan,
+    pub(in crate::plan) include_source: bool,
+}
+
+impl<'a> QueryBlockInput<'a> {
+    pub(crate) fn complete(block: &'a QueryBlockPlan) -> Self {
+        Self {
+            block,
+            include_source: true,
+        }
+    }
+
+    /// A physical operator has already consumed FROM and WHERE. Row locking retains them for qualification rechecks.
+    pub fn after_filter(block: &'a QueryBlockPlan) -> Self {
+        Self {
+            block,
+            include_source: !block.locking.is_empty(),
+        }
+    }
+
+    pub(super) fn copy_fields(
+        self,
+        copying: &mut Copying<'_>,
+        projections: Option<Produced<Vec<ProjectionPlan>>>,
+        order_by: Option<Produced<Vec<OrderPlan>>>,
+    ) -> Result<QueryBlockPlan> {
+        let consumed;
+        let input = if self.include_source {
+            self.block
+        } else {
+            consumed = crate::plan::mutable::construction::empty_projection_block();
+            &consumed
+        };
+        copying.block_fields_using(self.block, input, self.block, projections, order_by)
+    }
+}
+
 impl QueryBlockPlan {
     /// Capture the clauses a physical operator needs above its already filtered input. A row-lock recheck can replay the input and its qualification. An expanded target list transfers its existing reservation.
     pub fn copy_computation_with_control(
@@ -21,14 +61,9 @@ impl QueryBlockPlan {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Self>> {
         control.check()?;
-        let consumed = crate::plan::mutable::construction::empty_projection_block();
-        let input = if self.locking.is_empty() {
-            &consumed
-        } else {
-            self
-        };
         let mut copying = Copying::capture(*control, CopyPurpose::Executable);
-        let block = copying.block_fields_using(self, input, self, projections, order_by)?;
+        let block =
+            QueryBlockInput::after_filter(self).copy_fields(&mut copying, projections, order_by)?;
         copying.finish(block)
     }
 
@@ -177,9 +212,9 @@ impl Copying<'_> {
     pub(super) fn relational(&mut self, root: &RelationalPlan) -> Result<RelationalPlan> {
         self.check()?;
         Ok(match root {
-            RelationalPlan::QueryBlock(block) => {
-                RelationalPlan::QueryBlock(self.boxed(|copying| copying.block(block))?)
-            }
+            RelationalPlan::QueryBlock(block) => RelationalPlan::QueryBlock(
+                self.boxed(|copying| copying.block(QueryBlockInput::complete(block)))?,
+            ),
             RelationalPlan::Values { rows, subqueries } => RelationalPlan::Values {
                 rows: self.field("rows", |copying| copying.rows(rows))?,
                 subqueries: self.field("subqueries", |copying| {
@@ -236,12 +271,8 @@ impl Copying<'_> {
         })
     }
 
-    pub(super) fn block(&mut self, block: &QueryBlockPlan) -> Result<QueryBlockPlan> {
-        self.field("block", |copying| copying.block_fields(block))
-    }
-
-    fn block_fields(&mut self, block: &QueryBlockPlan) -> Result<QueryBlockPlan> {
-        self.block_fields_using(block, block, block, None, None)
+    pub(super) fn block(&mut self, input: QueryBlockInput<'_>) -> Result<QueryBlockPlan> {
+        self.field("block", |copying| input.copy_fields(copying, None, None))
     }
 
     fn block_fields_using(
