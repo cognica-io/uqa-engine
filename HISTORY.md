@@ -36,7 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions.
+- Sort, top-k and `FETCH ... WITH TIES` now charge ordering keys and operator metadata to the planning memory limit. Preparing hidden sort keys for aggregates and cursor queries avoids copying unrelated predicates and output expressions. A private sort run retains one field identity regardless of the number of values carried through a spill.
 
 - `pg_locks` now identifies the stored row version and the transaction blocking a row-lock request. Waiters follow savepoint release, rollback and backend exit, including across processes. For concurrent schema changes, the granted and waiting tuple locks report the page and item offset of the same stored namespace version.
 

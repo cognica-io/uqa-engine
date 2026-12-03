@@ -23,9 +23,11 @@ pub(super) fn run_schema(
         .checked_add(key_count)
         .and_then(|n| n.checked_add(1))
         .ok_or_else(|| SQLError::Internal("external sort run width overflow".into()))?;
-    RowSchema::with_internal_relation_metadata_with_control(
+    // Payload and keys are read by physical slot. The ordinal identifies this sort's private run layout.
+    RowSchema::with_trailing_internal_columns_with_control(
+        width - 1,
         uqa_sql::ast::InternalRelationId::allocate(),
-        std::iter::repeat_n((None, None), width),
+        [(None, None)],
         control,
     )
 }

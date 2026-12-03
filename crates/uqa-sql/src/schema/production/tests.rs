@@ -8,6 +8,38 @@ use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 #[test]
+fn internal_columns_after_anonymous_slots_retain_their_types_and_collations() {
+    let budget = MemoryBudget::new(16 << 10);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let relation = crate::ast::InternalRelationId::allocate();
+    let columns = [
+        (Some(&ColumnType::Integer), None),
+        (Some(&ColumnType::Text), Some(951)),
+    ];
+    let schema =
+        RowSchema::with_trailing_internal_columns_with_control(64, relation, columns, &control)
+            .unwrap();
+    assert_eq!(schema.physical_width(), 66);
+    for (index, (ty, _)) in columns.into_iter().enumerate() {
+        let column = relation.column(index);
+        assert_eq!(schema.internal_slot(column), Some(64 + index));
+        assert_eq!(schema.internal_type(column), ty);
+    }
+    assert_eq!(schema.internal_collation(relation.column(0)), Some(0));
+    assert_eq!(schema.internal_collation(relation.column(1)), Some(951));
+    drop(schema);
+    assert!(RowSchema::with_trailing_internal_columns_with_control(
+        usize::MAX,
+        relation,
+        columns,
+        &control
+    )
+    .is_err());
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
 fn admitted_layout_matches_names_ambiguity_selected_types_and_collations() {
     let columns = [
         ("same", Some(ColumnType::Integer), None),

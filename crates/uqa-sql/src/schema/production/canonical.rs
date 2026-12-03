@@ -45,6 +45,7 @@ impl RowSchema {
         let mut source_slots = ProductionVec::new(*control);
         let mut positions = ProductionMap::new(*control);
         let mut slots = ProductionVec::new(*control);
+        slots.reserve(self.index.slots.len())?;
         for slot in &self.index.slots {
             let position = if distinct_columns {
                 let position = source_slots.len();
@@ -59,6 +60,7 @@ impl RowSchema {
             slots.push_copy(position)?;
         }
         let mut source_aliases = ProductionVec::new(*control);
+        source_aliases.reserve(self.index.aliases.len())?;
         for (identity, slot) in &self.index.aliases {
             source_aliases.push_copy((identity, *slot))?;
         }
@@ -74,7 +76,9 @@ impl RowSchema {
             }),
             control,
         )?;
+        drop(source_aliases);
         let mut source_internal = ProductionVec::new(*control);
+        source_internal.reserve(self.index.executor_attributes.len())?;
         for (column, slot) in &self.index.executor_attributes {
             source_internal.push_copy((*column, *slot))?;
         }
@@ -90,10 +94,15 @@ impl RowSchema {
             }),
             control,
         )?;
+        drop(source_internal);
+        drop(positions);
         let metadata = self.canonical_metadata(aliases, internal, &source_slots, control)?;
         let mut columns = ProductionVec::new(*control);
         let mut identities = ProductionVec::new(*control);
         let mut types = ProductionVec::new(*control);
+        columns.reserve(self.columns().len())?;
+        identities.reserve(self.identities().len())?;
+        types.reserve(self.column_types().len())?;
         for name in self.columns() {
             columns.push_produced(control.copy_text(name)?)?;
         }
