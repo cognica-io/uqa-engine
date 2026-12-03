@@ -10,6 +10,50 @@ use crate::plan::{
     QueryPlan, RelationalPlan,
 };
 use crate::{ScalarFrameBound, ScalarWindowFrame, ScalarWindowSpec};
+use uqa_core::memory::{Produced, ProductionControl};
+
+impl QueryBlockPlan {
+    /// Capture the clauses a physical operator needs above its already filtered input. A row-lock recheck can replay the input and its qualification. An expanded target list transfers its existing reservation.
+    pub fn copy_computation_with_control(
+        &self,
+        projections: Option<Produced<Vec<ProjectionPlan>>>,
+        order_by: Option<Produced<Vec<OrderPlan>>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>> {
+        control.check()?;
+        let consumed = crate::plan::mutable::construction::empty_projection_block();
+        let input = if self.locking.is_empty() {
+            &consumed
+        } else {
+            self
+        };
+        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let block = copying.block_fields_using(self, input, self, projections, order_by)?;
+        copying.finish(block)
+    }
+
+    /// Build the aggregate evaluator's input from grouped expressions, HAVING and the scalar subquery arena. Sorting and row limits run above this operator.
+    pub(crate) fn aggregate_evaluation_with_projections(
+        &self,
+        projections: Produced<Vec<ProjectionPlan>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>> {
+        control.check()?;
+        let empty = crate::plan::mutable::construction::empty_projection_block();
+        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let block = copying.block_fields_using(self, &empty, &empty, Some(projections), None)?;
+        copying.finish(block)
+    }
+}
+
+impl ProjectionPlan {
+    /// Copy an executable target and its optional SQL label into the request allowance.
+    pub fn clone_with_control(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>> {
+        let mut copying = Copying::capture(*control, CopyPurpose::Executable);
+        let projection = copying.projection(self)?;
+        copying.finish(projection)
+    }
+}
 
 impl Copying<'_> {
     pub(crate) fn query(&mut self, query: &QueryPlan) -> Result<QueryPlan> {
@@ -197,16 +241,27 @@ impl Copying<'_> {
     }
 
     fn block_fields(&mut self, block: &QueryBlockPlan) -> Result<QueryBlockPlan> {
+        self.block_fields_using(block, block, block, None, None)
+    }
+
+    fn block_fields_using(
+        &mut self,
+        block: &QueryBlockPlan,
+        input: &QueryBlockPlan,
+        output: &QueryBlockPlan,
+        projections: Option<Produced<Vec<ProjectionPlan>>>,
+        order_by: Option<Produced<Vec<OrderPlan>>>,
+    ) -> Result<QueryBlockPlan> {
         let deferred_outer_rewrites = self.field("deferred_outer_rewrites", |copying| {
             if copying.purpose == CopyPurpose::Stored {
                 return Ok(Vec::new());
             }
-            copying.map(block.deferred_outer_rewrites.iter(), |copying, rewrite| {
+            copying.map(input.deferred_outer_rewrites.iter(), |copying, rewrite| {
                 rewrite.copy_with(copying)
             })
         })?;
         let windows = self.field("windows", |copying| {
-            copying.map(block.windows.iter(), |copying, window| {
+            copying.map(output.windows.iter(), |copying, window| {
                 Ok(crate::ast::WindowDefinition {
                     name: copying.optional_text(window.name.as_deref())?,
                     inherited: window.inherited,
@@ -214,14 +269,15 @@ impl Copying<'_> {
                 })
             })
         })?;
-        let projections = self.field("projections", |copying| {
-            copying.map(block.projections.iter(), Self::projection)
+        let projections = self.field("projections", |copying| match projections {
+            Some(projections) => Ok(copying.take(projections)),
+            None => copying.map(block.projections.iter(), Self::projection),
         })?;
         let (privilege_columns, privilege_subqueries) =
             self.field("projection_privileges", |copying| {
-                let columns = copying.set(&block.privilege_columns, Self::identity)?;
+                let columns = copying.set(&input.privilege_columns, Self::identity)?;
                 let mut slots = uqa_core::memory::ProductionVec::new(copying.control);
-                slots.extend_from_slice(&block.privilege_subqueries)?;
+                slots.extend_from_slice(&input.privilege_subqueries)?;
                 Ok((columns, copying.take(slots.finish()?)))
             })?;
         Ok(QueryBlockPlan {
@@ -231,14 +287,14 @@ impl Copying<'_> {
             privilege_columns,
             privilege_subqueries,
             from: self.field("from", |copying| {
-                block
+                input
                     .from
                     .as_ref()
                     .map(|source| copying.source(source))
                     .transpose()
             })?,
             r#where: self.field("where", |copying| {
-                copying.optional_scalar(block.r#where.as_ref())
+                copying.optional_scalar(input.r#where.as_ref())
             })?,
             compute: block.compute.clone(),
             group_by: self.field("group_by", |copying| {
@@ -251,26 +307,27 @@ impl Copying<'_> {
             having: self.field("having", |copying| {
                 copying.optional_scalar(block.having.as_ref())
             })?,
-            order_by: self.field("order_by", |copying| {
-                copying.map(block.order_by.iter(), Self::order)
+            order_by: self.field("order_by", |copying| match order_by {
+                Some(terms) => Ok(copying.take(terms)),
+                None => copying.map(output.order_by.iter(), Self::order),
             })?,
             limit: self.field("limit", |copying| {
-                copying.optional_scalar(block.limit.as_ref())
+                copying.optional_scalar(output.limit.as_ref())
             })?,
-            with_ties: block.with_ties,
+            with_ties: output.with_ties,
             offset: self.field("offset", |copying| {
-                copying.optional_scalar(block.offset.as_ref())
+                copying.optional_scalar(output.offset.as_ref())
             })?,
-            distinct: block.distinct,
+            distinct: output.distinct,
             distinct_on: self.field("distinct_on", |copying| {
-                copying.map(block.distinct_on.iter(), Self::scalar)
+                copying.map(output.distinct_on.iter(), Self::scalar)
             })?,
             subqueries: self.field("subqueries", |copying| {
                 copying.map(block.subqueries.iter(), Self::query)
             })?,
-            access: block.access.clone(),
+            access: input.access.clone(),
             locking: self.field("locking", |copying| {
-                copying.map(block.locking.iter(), |copying, clause| {
+                copying.map(output.locking.iter(), |copying, clause| {
                     Ok(crate::ast::LockingClause {
                         strength: clause.strength,
                         wait: clause.wait,

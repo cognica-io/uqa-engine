@@ -92,6 +92,25 @@ pub(crate) fn owned_projection_column(
     Ok(control.finish(ProjectionTarget::Column(name), memory)?)
 }
 
+pub(crate) fn copy_physical_projection(
+    projection: &PhysicalProjection,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<
+    (
+        uqa_core::memory::Produced<ProjectionTarget>,
+        uqa_sql::plan::OwnedScalarExpr,
+    ),
+    SQLError,
+> {
+    let target = match &projection.0 {
+        ProjectionTarget::Column(name) => owned_projection_column(name, control)?,
+        ProjectionTarget::Internal(column) => control.finish(
+            ProjectionTarget::Internal(*column),
+            control.empty_reservation(),
+        )?,
+    };
+    owned_physical_projection(target, &projection.1, control)
+}
 pub fn projection_target_expression(target: &ProjectionTarget) -> ScalarExpr {
     match target {
         ProjectionTarget::Column(column) => ScalarExpr::Column(column.clone().into()),

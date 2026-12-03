@@ -18,6 +18,7 @@ pub(crate) mod ordered;
 mod spill;
 
 use std::path::{Path, PathBuf};
+use uqa_core::memory::{Produced, ProductionControl};
 
 use crate::{
     Batch, ExecError, ExecResult, PhysicalOperator, RowSchema, ScalarExpr,
@@ -51,7 +52,7 @@ pub const DEFAULT_DISTINCT_WORK_MEM_BYTES: usize = 64 * 1024 * 1024;
 /// first row for each evaluated key in child order.
 pub struct Distinct<'a> {
     child: Box<dyn PhysicalOperator + 'a>,
-    keys: Option<crate::scalar::PreparedExpressions<Vec<ScalarExpr>>>,
+    keys: Option<crate::scalar::PreparedExpressions<Produced<Vec<ScalarExpr>>>>,
     key_types: Vec<Option<uqa_sql::ColumnType>>,
     evaluator: Option<SharedExpressionEvaluator<'a>>,
     schema: RowSchema,
@@ -105,17 +106,27 @@ impl<'a> Distinct<'a> {
         evaluator: SharedExpressionEvaluator<'a>,
         work_mem_bytes: usize,
     ) -> Self {
-        let schema = child.row_schema().clone();
-        Self {
-            child,
-            keys: Some(crate::scalar::PreparedExpressions::scalars(keys)),
-            key_types: Vec::new(),
-            evaluator: Some(evaluator),
-            schema,
-            work_mem_bytes,
-            spill_directory: None,
-            seen: SeenKeySet::new(work_mem_bytes, None),
-        }
+        let control = ProductionControl::uncontrolled();
+        let keys = control
+            .finish(keys, None)
+            .expect("ordinary DISTINCT ON keys");
+        Self::with_produced_keys(child, keys, evaluator, work_mem_bytes, &control)
+            .expect("ordinary DISTINCT ON call state")
+    }
+
+    pub(crate) fn with_produced_keys(
+        child: Box<dyn PhysicalOperator + 'a>,
+        keys: Produced<Vec<ScalarExpr>>,
+        evaluator: SharedExpressionEvaluator<'a>,
+        work_mem_bytes: usize,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, uqa_sql::SQLError> {
+        let (child, keys) = crate::physical::construction::OperatorBuild::run(child, |_| {
+            crate::scalar::PreparedExpressions::produced_scalars(keys, control)
+        })?;
+        let mut distinct = Self::all_with_work_mem(child, work_mem_bytes).with_evaluator(evaluator);
+        distinct.keys = Some(keys);
+        Ok(distinct)
     }
 
     /// Place the exact-set files in a caller-selected temporary-data

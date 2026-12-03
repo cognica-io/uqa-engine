@@ -54,21 +54,29 @@ pub(crate) fn row_star_fields_with_control(
         schema,
         control,
         &mut |column, position, qualifier| {
-            let expression = match position {
-                Some(position) => {
-                    bound_projection_expression_with_control(schema, position, control)?
-                }
-                None => crate::plan::OwnedScalarExpr::column(
-                    control.copy_text(column)?,
-                    Some(control.copy_text(qualifier.expect("hidden qualified field"))?),
-                    control,
-                )?,
-            };
+            let expression = star_field_expression(schema, column, position, qualifier, control)?;
             fields.push_produced(control.finish(expression, control.empty_reservation())?)?;
             Ok(())
         },
     )?;
     Ok(Some(fields.finish()?))
+}
+
+pub(super) fn star_field_expression(
+    schema: &RowSchema,
+    column: &str,
+    position: Option<usize>,
+    qualifier: Option<&str>,
+    control: &ProductionControl<'_>,
+) -> Result<crate::plan::OwnedScalarExpr, SQLError> {
+    match position {
+        Some(position) => bound_projection_expression_with_control(schema, position, control),
+        None => Ok(crate::plan::OwnedScalarExpr::column(
+            control.copy_text(column)?,
+            Some(control.copy_text(qualifier.expect("hidden qualified field"))?),
+            control,
+        )?),
+    }
 }
 
 pub type ProjectionFieldVisitor<'a> =

@@ -6,23 +6,18 @@
 
 //! The output of a query block that calls window functions. The window results join each input row; with `ORDER BY`, the target list is appended to the row so the sort can still read source columns that the SELECT list leaves out, and the output columns are selected after sorting, as for an ordinary target list.
 
-use super::aggregation::{append_distinct_set_projections, prepare_order_set_projections};
-use super::limit::attach_order_limit;
-use super::ordering::{
-    attach_final_projection_order, attach_streaming_order_projection, order_projection,
-    output_selection_positions, FinalProjectionExecution,
-};
-use super::{build_set_projection, RelationalContext, RelationalResjunk};
+use super::aggregation::append_distinct_set_projections;
+use super::ordering::{attach_final_projection_order, order_projection, FinalProjectionExecution};
+use super::{RelationalContext, RelationalResjunk};
 use crate::physical::construction::OperatorBuild;
 use crate::query::projection::{physical_projections, physical_work_mem_bytes};
 use crate::query::CteScope;
 use crate::window::{
     prepare_window_plan, read_set_returning_keys, PhysicalWindowExecutor, PreparedWindowPlan,
 };
-use crate::{ColumnSelection, PhysicalOperator, Project, RowSchema, Window};
+use crate::{PhysicalOperator, RowSchema, Window};
 use std::sync::Arc;
 use uqa_sql::plan::QueryBlockPlan;
-use uqa_sql::semantics::sets::validation::projections_may_return_set;
 use uqa_sql::{FunctionTypeResolver, SQLError, SQLParam, ScalarExpr};
 
 pub(super) fn attach_window_output<'a, S: Clone + 'static>(
@@ -35,32 +30,40 @@ pub(super) fn attach_window_output<'a, S: Clone + 'static>(
     OperatorBuild::build(operator, |operator| {
         let mut plan = prepare_window_plan(&statement.projections);
         let input = operator.row_schema().clone();
+        let resources = execution.context.expressions.production_resources()?;
+        let control = resources.control();
         let keys = plan.take_set_returning_keys(&mut |expression| {
-            uqa_sql::semantics::sets::validation::expression_may_return_set(
+            uqa_sql::semantics::sets::validation::expression_may_return_set_with_control(
                 execution.context.catalog,
                 type_resolver,
                 expression,
                 &input,
                 execution.params,
+                &control,
             )
         })?;
         if !keys.is_empty() {
             // Set-returning partition and ordering keys expand the input rows before the windows see them.
+            let runtime = execution.context.expression_scope(execution.ctes)?;
+            let work_mem = physical_work_mem_bytes(execution.runtime)?;
             operator.attach(|input| {
-                build_set_projection(
+                crate::query::set_projection::build_owned_set_projection(
                     input,
-                    execution.context,
+                    execution.context.catalog,
+                    runtime,
                     execution.params,
-                    execution.ctes,
                     Arc::clone(&execution.evaluator),
+                    (work_mem, &control),
                     crate::query::set_projection::SetProjectionOutput {
-                        projections: keys
-                            .iter()
-                            .cloned()
-                            .map(|(column, expression)| {
-                                (crate::ProjectionTarget::Internal(column), expression)
-                            })
-                            .collect(),
+                        projections: keys.iter().map(|(column, expression)| {
+                            let target = control.finish(
+                                crate::ProjectionTarget::Internal(*column),
+                                control.empty_reservation(),
+                            )?;
+                            crate::query::projection::owned_physical_projection(
+                                target, expression, &control,
+                            )
+                        }),
                         pass_through: true,
                         batch_size: crate::DEFAULT_BATCH_SIZE,
                     },
@@ -153,100 +156,30 @@ fn attach_ordered_output<'a, S: Clone + 'static>(
     execution: FinalProjectionExecution<'a, '_, S>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     OperatorBuild::build(operator, |operator| {
-        let FinalProjectionExecution {
-            context,
-            params,
-            ctes,
-            runtime,
-            evaluator,
-        } = execution;
-        let (mut physical, output) = order_projection(window.plan.projections(), &window.schema)?;
-        let order_output = output.clone();
-        resjunk.distinct_on.extend(append_distinct_set_projections(
+        let context = execution.context;
+        let resources = context.expressions.production_resources()?;
+        let control = resources.control();
+        let mut projected = super::aggregation::hidden_order::prepare(
             statement,
-            &order_output,
-            &mut physical,
-        )?);
-        let (order_statement, order_columns) = prepare_order_set_projections(
-            context.catalog,
-            type_resolver,
-            statement,
-            &order_output,
-            &mut physical,
-            &window.schema,
-            params,
+            window.plan.projections(),
+            &super::aggregation::hidden_order::SetFunctions {
+                catalog: context.catalog,
+                resolver: type_resolver,
+                schema: &window.schema,
+                params: execution.params,
+            },
+            resjunk,
+            &control,
         )?;
-        resjunk.order_by.extend(order_columns);
-        window.read_keys(&mut physical);
-        let order_statement = order_statement.as_ref().unwrap_or(statement);
-        operator.attach(|input| window_operator(input, window, (context, params, ctes)))?;
-        if ctes.streams_command_progress() {
-            operator.attach(|input| {
-                attach_streaming_order_projection(
-                    input,
-                    order_statement,
-                    &order_output,
-                    physical,
-                    FinalProjectionExecution {
-                        context,
-                        params,
-                        ctes,
-                        runtime,
-                        evaluator,
-                    },
-                )
-            })?;
-        } else {
-            if projections_may_return_set(
-                context.catalog,
-                type_resolver,
-                &physical,
-                operator.row_schema(),
-                params,
-            )? {
-                operator.attach(|input| {
-                    build_set_projection(
-                        input,
-                        context,
-                        params,
-                        ctes,
-                        Arc::clone(&evaluator),
-                        crate::query::set_projection::SetProjectionOutput {
-                            projections: physical,
-                            pass_through: true,
-                            batch_size: crate::DEFAULT_BATCH_SIZE,
-                        },
-                    )
-                })?;
-            } else {
-                let work_mem = runtime.work_mem_bytes()?;
-                operator.wrap(|input| {
-                    Box::new(
-                        Project::appending_target_evaluator(
-                            input,
-                            physical,
-                            Arc::clone(&evaluator),
-                        )
-                        .with_memory_budget(work_mem),
-                    )
-                });
-            }
-            operator.attach(|input| {
-                attach_order_limit(
-                    input,
-                    order_statement,
-                    &order_output,
-                    context,
-                    params,
-                    ctes,
-                    runtime,
-                    evaluator,
-                    None,
-                )
-            })?;
-        }
-        let output = output_selection_positions(operator.row_schema(), output)?;
-        operator.wrap(|input| Box::new(ColumnSelection::with_physical_positions(input, output)));
+        let (mut inputs, input_memory) = projected.inputs.into_parts();
+        window.read_keys(&mut inputs);
+        projected.inputs = control.finish(inputs, input_memory)?;
+        operator.attach(|input| {
+            window_operator(input, window, (context, execution.params, execution.ctes))
+        })?;
+        super::ordering::attach_prepared_order(
+            operator, statement, projected, execution, &control,
+        )?;
         Ok(())
     })
 }

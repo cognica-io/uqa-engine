@@ -8,14 +8,16 @@
 
 use super::{
     equal_typed_sort_key_values, BackwardScanSupport, Batch, ExecError, ExecResult,
-    PhysicalOperator, PhysicalScanDirection, RowSchema, ScalarExpr, SharedExpressionEvaluator,
-    SortKey, Value,
+    PhysicalOperator, PhysicalScanDirection, RowSchema, SharedExpressionEvaluator, SortKey, Value,
 };
+use crate::relational::{PreparedSortKeys, SortKeyRef};
 use crate::PhysicalRow;
+use uqa_core::memory::{MemoryReservation, ProductionControl};
+use uqa_sql::SQLError;
 
 struct WithTies<'a> {
-    keys: crate::scalar::PreparedExpressions<Vec<SortKey>>,
-    types: Vec<Option<uqa_sql::ColumnType>>,
+    keys: PreparedSortKeys,
+    types: crate::relational::SortKeyTypes,
     evaluator: SharedExpressionEvaluator<'a>,
     boundary: Option<Vec<Value>>,
     finished: bool,
@@ -45,6 +47,7 @@ pub struct Limit<'a> {
     directional_state: DirectionalLimitState,
     directional_position: u64,
     directional_current: Option<PhysicalRow>,
+    _memory: Option<MemoryReservation>,
 }
 
 impl<'a> Limit<'a> {
@@ -62,7 +65,23 @@ impl<'a> Limit<'a> {
             directional_state: DirectionalLimitState::Initial,
             directional_position: 0,
             directional_current: None,
+            _memory: None,
         }
+    }
+
+    pub(crate) fn new_with_control(
+        child: Box<dyn PhysicalOperator + 'a>,
+        offset: u64,
+        limit: Option<u64>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<Self>, SQLError> {
+        let (child, memory) = crate::physical::construction::OperatorBuild::run(child, |_| {
+            Ok(control.reserve(size_of::<Self>())?)
+        })?;
+        Ok(Box::new(Self {
+            _memory: memory,
+            ..Self::new(child, offset, limit)
+        }))
     }
 
     /// Build an ordered `FETCH ... WITH TIES` boundary. The caller must pass the complete effective `ORDER BY` key list and a non-null row count.
@@ -70,33 +89,61 @@ impl<'a> Limit<'a> {
         child: Box<dyn PhysicalOperator + 'a>,
         offset: u64,
         limit: u64,
-        mut keys: Vec<SortKey>,
+        keys: Vec<SortKey>,
         evaluator: SharedExpressionEvaluator<'a>,
     ) -> Self {
-        let schema = child.row_schema().clone();
-        for key in &mut keys {
-            let expression = std::mem::replace(&mut key.expr, ScalarExpr::Literal(Value::Null));
-            key.expr = evaluator.bind_type_introspection(expression, &schema);
-        }
-        Self {
+        let keys = PreparedSortKeys::bind_owned(keys, child.row_schema(), evaluator.as_ref());
+        Self::from_tie_keys(
             child,
-            input_pending: crate::physical::demand::PendingRows::default(),
             offset,
-            limit: Some(limit),
-            skipped: 0,
-            emitted: 0,
-            schema,
-            with_ties: Some(WithTies {
-                keys: crate::scalar::PreparedExpressions::sort_keys(keys),
-                types: Vec::new(),
-                evaluator,
-                boundary: None,
-                finished: false,
-            }),
-            directional_state: DirectionalLimitState::Initial,
-            directional_position: 0,
-            directional_current: None,
-        }
+            limit,
+            keys,
+            evaluator,
+            &ProductionControl::uncontrolled(),
+        )
+    }
+
+    fn from_tie_keys(
+        child: Box<dyn PhysicalOperator + 'a>,
+        offset: u64,
+        limit: u64,
+        keys: PreparedSortKeys,
+        evaluator: SharedExpressionEvaluator<'a>,
+        control: &ProductionControl<'_>,
+    ) -> Self {
+        let mut operator = Self::new(child, offset, Some(limit));
+        operator.with_ties = Some(WithTies {
+            keys,
+            types: crate::relational::SortKeyTypes::new(control),
+            evaluator,
+            boundary: None,
+            finished: false,
+        });
+        operator
+    }
+
+    pub(crate) fn with_ties_and_control(
+        child: Box<dyn PhysicalOperator + 'a>,
+        offset: u64,
+        limit: u64,
+        keys: &[SortKeyRef<'_>],
+        evaluator: SharedExpressionEvaluator<'a>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Box<Self>, SQLError> {
+        let (child, (keys, memory)) =
+            crate::physical::construction::OperatorBuild::run(child, |input| {
+                let keys = PreparedSortKeys::bind_with_control(
+                    keys.iter().copied(),
+                    input.row_schema(),
+                    evaluator.as_ref(),
+                    control,
+                )?;
+                Ok((keys, control.reserve(size_of::<Self>())?))
+            })?;
+        Ok(Box::new(Self {
+            _memory: memory,
+            ..Self::from_tie_keys(child, offset, limit, keys, evaluator, control)
+        }))
     }
 
     fn reset_directional_state(&mut self) {
@@ -174,7 +221,7 @@ impl<'a> Limit<'a> {
         equal_typed_sort_key_values(
             boundary,
             &values,
-            &with_ties.types,
+            with_ties.types.as_slice(),
             with_ties.evaluator.enum_labels(),
         )
     }
@@ -371,7 +418,7 @@ impl PhysicalOperator for Limit<'_> {
         self.emitted = 0;
         if let Some(with_ties) = self.with_ties.as_mut() {
             with_ties.boundary = None;
-            with_ties.types = Vec::new();
+            with_ties.types.clear();
             with_ties.finished = false;
         }
         self.directional_state = DirectionalLimitState::Initial;
@@ -381,11 +428,9 @@ impl PhysicalOperator for Limit<'_> {
             return Ok(());
         }
         if let Some(with_ties) = self.with_ties.as_mut() {
-            with_ties.types = with_ties
-                .keys
-                .iter()
-                .map(|key| with_ties.evaluator.expression_type(&key.expr, &self.schema))
-                .collect::<Result<_, _>>()?;
+            with_ties
+                .types
+                .resolve(&with_ties.keys, &self.schema, with_ties.evaluator.as_ref())?;
         }
         self.child.open()
     }
@@ -412,7 +457,7 @@ impl PhysicalOperator for Limit<'_> {
         self.directional_current = None;
         if let Some(with_ties) = self.with_ties.as_mut() {
             with_ties.boundary = None;
-            with_ties.types = Vec::new();
+            with_ties.types.clear();
         }
         self.child.close()
     }
@@ -482,7 +527,7 @@ impl Limit<'_> {
                         if !equal_typed_sort_key_values(
                             boundary,
                             &values,
-                            &with_ties.types,
+                            with_ties.types.as_slice(),
                             with_ties.evaluator.enum_labels(),
                         )? {
                             with_ties.finished = true;

@@ -5,6 +5,7 @@
 //
 
 use super::*;
+mod ordering;
 use crate::{PhysicalRow, PhysicalRowIteratorScan, RowSchema, SQLRowSource, SQLRowStream};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
@@ -43,8 +44,12 @@ impl Drop for Source {
 }
 
 fn input(width: usize, label: &'static str) -> (Input<'static>, Arc<Counts>) {
-    let counts = Arc::new(Counts::default());
     let schema = RowSchema::new((0..width).map(|n| format!("n{n}")).collect());
+    input_with_schema(schema, label)
+}
+
+fn input_with_schema(schema: RowSchema, label: &'static str) -> (Input<'static>, Arc<Counts>) {
+    let counts = Arc::new(Counts::default());
     let input = Box::new(PhysicalRowIteratorScan::from_stream(
         schema,
         SQLRowStream::from_source(Source {
@@ -168,4 +173,40 @@ fn rejected_native_join_alias_releases_an_already_created_input() {
     assert_eq!(error.sqlstate(), Some("42P10"));
     assert!(error.detail().unwrap().contains("alias input close failed"));
     closed(&counts);
+}
+
+#[test]
+fn rows_from_admits_the_joined_schema_before_copying_member_names() {
+    use crate::query::table_functions::rows_from::RowsFromOperator;
+    use uqa_core::memory::{MemoryBudget, ProductionControl};
+
+    let schema = RowSchema::new(vec!["x".repeat(4 << 20)]);
+    let (left, left_counts) = input(1, "left member close failed");
+    let (right, right_counts) = input_with_schema(schema, "right member close failed");
+    let mut members = [left, right].into_iter();
+    let budget = MemoryBudget::new(64 << 10);
+    let token = uqa_core::CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let mut result = None;
+    let allocations = allocation_counter::measure(|| {
+        result = Some(RowsFromOperator::from_members(
+            2,
+            true,
+            None,
+            &control,
+            |_| Ok(members.next().unwrap()),
+        ));
+    });
+    let error = result
+        .unwrap()
+        .err()
+        .expect("4 MiB name exceeds the budget");
+    assert_eq!(error.sqlstate(), Some("53200"));
+    assert!(allocations.bytes_total < 256 << 10, "{allocations:?}");
+    assert_eq!(budget.used(), 0);
+    let detail = error.detail().unwrap();
+    assert!(detail.contains("left member close failed"));
+    assert!(detail.contains("right member close failed"));
+    closed(&left_counts);
+    closed(&right_counts);
 }

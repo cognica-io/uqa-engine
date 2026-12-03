@@ -95,6 +95,9 @@ fn a_long_match_stops_at_the_statement_timeout() {
             started.elapsed() < std::time::Duration::from_secs(2),
             "{query} ran to completion instead of stopping at the timeout"
         );
+        assert!(!engine.is_cancelled());
     }
-    assert_eq!(engine.sql("SELECT 1 AS value", &[]).unwrap().rows.len(), 1);
+    engine.reset_variable("statement_timeout").unwrap();
+    let recovered = engine.sql("SELECT 1 AS value", &[]).unwrap();
+    assert_eq!(recovered.rows[0]["value"], uqa_core::Value::Int(1));
 }

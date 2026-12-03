@@ -20,6 +20,14 @@ pub(in crate::schema) fn metadata(
     input: &RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
+    metadata_excluding(input, None, control)
+}
+
+pub(in crate::schema) fn metadata_excluding(
+    input: &RowSchema,
+    removed: Option<&[crate::ast::InternalColumnRef]>,
+    control: &ProductionControl<'_>,
+) -> Result<SchemaBuildMetadata, SQLError> {
     let aliases = SchemaMap::from_produced(
         input.index.aliases.iter().map(|(identity, slot)| {
             Ok((
@@ -29,11 +37,12 @@ pub(in crate::schema) fn metadata(
         }),
         control,
     )?;
-    metadata_with_identity_maps(
+    build_metadata(
         input,
         input.index.cold.collations.copy_with_control(control)?,
         aliases,
         identity_types(&input.index.cold.aliases, control)?,
+        removed,
         control,
     )
 }
@@ -45,14 +54,36 @@ pub(super) fn metadata_with_identity_maps(
     alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
     control: &ProductionControl<'_>,
 ) -> Result<SchemaBuildMetadata, SQLError> {
+    build_metadata(input, collations, aliases, alias_types, None, control)
+}
+
+fn build_metadata(
+    input: &RowSchema,
+    collations: crate::schema::collations::Collations,
+    aliases: SchemaMap<ColumnIdentity, usize>,
+    alias_types: SchemaMap<ColumnIdentity, Option<crate::ColumnType>>,
+    removed: Option<&[crate::ast::InternalColumnRef]>,
+    control: &ProductionControl<'_>,
+) -> Result<SchemaBuildMetadata, SQLError> {
     control.check()?;
     let index = &input.index;
     let cold = &index.cold;
-    let score_sources = score_sources(input, control)?;
+    let retains = |column: &crate::ast::InternalColumnRef| {
+        removed.is_none_or(|keys| keys.binary_search(column).is_err())
+    };
+    let scores_or_presence = |column: crate::ast::InternalColumnRef| {
+        removed.is_none() || (retains(&column) && index.executor_attributes.contains_key(&column))
+    };
+    let score_sources = selected_scores(input, scores_or_presence, control)?;
     let mut output = SchemaBuildMetadata {
         collations,
         row_types: cold.row_types.clone(),
-        row_presence: cold.row_presence.clone(),
+        row_presence: if removed.is_some() {
+            cold.row_presence
+                .retaining_with_control(scores_or_presence, control)?
+        } else {
+            cold.row_presence.clone()
+        },
         record_fields: SchemaMap::from_produced(
             cold.record_fields.iter().map(|(slot, record)| {
                 Ok((inline(*slot, control)?, inline(record.clone(), control)?))
@@ -65,16 +96,20 @@ pub(super) fn metadata_with_identity_maps(
             index
                 .executor_attributes
                 .iter()
+                .filter(|(column, _)| retains(column))
                 .map(|(identity, slot)| Ok((inline(*identity, control)?, inline(*slot, control)?))),
             control,
         )?,
         internal_types: SchemaMap::from_produced(
-            cold.executor_attribute_types.iter().map(|(identity, ty)| {
-                Ok((
-                    inline(*identity, control)?,
-                    optional_type(ty.as_ref(), control)?,
-                ))
-            }),
+            cold.executor_attribute_types
+                .iter()
+                .filter(|(column, _)| retains(column))
+                .map(|(identity, ty)| {
+                    Ok((
+                        inline(*identity, control)?,
+                        optional_type(ty.as_ref(), control)?,
+                    ))
+                }),
             control,
         )?,
         wildcard_hidden: SchemaSet::from_produced(
@@ -90,24 +125,28 @@ pub(super) fn metadata_with_identity_maps(
                 .map(|name| optional_text(name.as_deref(), control)),
             control,
         )?,
-        extra_ambiguous_unqualified: SchemaSet::from_produced(
+        ..SchemaBuildMetadata::empty_with_control(control)
+    };
+    if removed.is_none() {
+        output.extra_ambiguous_unqualified = SchemaSet::from_produced(
             index
                 .ambiguous_unqualified
                 .iter()
                 .map(|name| boxed_text(name, control)),
             control,
-        )?,
-        extra_ambiguous_qualified: SchemaSet::from_produced(
+        )?;
+        output.extra_ambiguous_qualified = SchemaSet::from_produced(
             index
                 .ambiguous_qualified
                 .iter()
                 .map(|identity| identity.clone_with_control(control).map_err(Into::into)),
             control,
-        )?,
-        local_width: cold.local_width,
-        lateral_restrictions: cold.lateral_restrictions.clone(),
-        ..SchemaBuildMetadata::empty_with_control(control)
-    };
+        )?;
+        output.local_width = cold.local_width;
+        output
+            .lateral_restrictions
+            .clone_from(&cold.lateral_restrictions);
+    }
     let (score_sources, memory) = score_sources.into_parts();
     output.score_sources = score_sources;
     output.memory = SchemaMemory::new(memory);
@@ -118,8 +157,20 @@ pub(super) fn score_sources(
     input: &RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<ScoreSource>>, SQLError> {
+    selected_scores(input, |_| true, control)
+}
+
+fn selected_scores(
+    input: &RowSchema,
+    keep: impl Fn(crate::ast::InternalColumnRef) -> bool,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<ScoreSource>>, SQLError> {
     let mut scores = ProductionVec::new(*control);
     for source in &input.index.cold.score_sources {
+        control.check()?;
+        if !keep(source.column) {
+            continue;
+        }
         let qualifier = optional_text(source.qualifier.as_deref(), control)?;
         let (qualifier, memory) = qualifier.into_parts();
         scores.push_produced(control.finish(

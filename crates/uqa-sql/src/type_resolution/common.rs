@@ -568,7 +568,7 @@ impl CommonTypeFailure {
 }
 
 /// Preserve the existing common-type rules while the selected type owns its copied names and array boxes; a conflict is a type mismatch naming the two types.
-pub(super) fn common_type_with_control(
+pub fn common_type_with_control(
     left: &ColumnType,
     right: &ColumnType,
     control: &ProductionControl<'_>,

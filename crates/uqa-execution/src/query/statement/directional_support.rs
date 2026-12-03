@@ -17,9 +17,7 @@ use uqa_sql::{
 };
 
 mod ordering;
-use ordering::{
-    has_effective_ordering, ordered_set_projection, projections_return_set, window_preserves_order,
-};
+use ordering::{ordered_support, projections_return_set};
 
 pub fn query_plan_backward_scan_support<S: Clone>(
     routines: &dyn RoutineResolution,
@@ -129,24 +127,16 @@ impl TraversalAnalysis<'_> {
         if block.distinct || !block.distinct_on.is_empty() || !block.locking.is_empty() {
             return Ok(BackwardScanSupport::Unsupported);
         }
-        let returns_set = projections_return_set(self.routines, block);
-        if !block.order_by.is_empty()
-            && has_effective_ordering(self.routines, block, self.params, ctes, self.control)?
-        {
-            if returns_set
-                && !ordered_set_projection(self.routines, block, self.params, ctes, self.control)?
-            {
-                return Ok(BackwardScanSupport::Unsupported);
-            }
-            if matches!(block.compute, ComputePlan::Window)
-                && window_preserves_order(self.routines, block, self.params, ctes, self.control)?
-            {
-                return Ok(BackwardScanSupport::Unsupported);
-            }
-            if returns_set || !matches!(block.compute, ComputePlan::Project) || block.from.is_some()
-            {
-                return Ok(BackwardScanSupport::Native);
-            }
+        let returns_set = projections_return_set(self.routines, block, &self.control)?;
+        if let Some(support) = ordered_support(
+            self.routines,
+            block,
+            self.params,
+            ctes,
+            returns_set,
+            self.control,
+        )? {
+            return Ok(support);
         }
         if returns_set || !matches!(block.compute, ComputePlan::Project) {
             return Ok(BackwardScanSupport::Unsupported);

@@ -1,0 +1,116 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::{providers::compare_full_and_incremental_restores, Engine, Value};
+use crate::tests::providers::Provider;
+
+const QUERIES: [&str; 14] = [
+    "SELECT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST, k ASC NULLS FIRST FETCH FIRST 2 ROWS WITH TIES",
+    "SELECT DISTINCT score AS k FROM ordering_input ORDER BY 1 DESC NULLS LAST FETCH FIRST 2 ROWS WITH TIES",
+    "SELECT id FROM ordering_input ORDER BY score DESC NULLS LAST, id OFFSET 1 LIMIT 2",
+    "SELECT id FROM (SELECT id FROM ordering_input ORDER BY COALESCE(score, -1) DESC FETCH FIRST 2 ROWS WITH TIES) AS s ORDER BY id",
+    "SELECT v FROM (SELECT id, generate_series(1, id % 2 + 1) AS v FROM ordering_input ORDER BY COALESCE(score, -1) DESC, id FETCH FIRST 3 ROWS ONLY) AS s ORDER BY id, v",
+    "SELECT id FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM ordering_input ORDER BY COALESCE(score, -1) DESC, rn LIMIT 3) AS s ORDER BY id",
+    "SELECT DISTINCT ON (score) id FROM ordering_input ORDER BY score DESC NULLS LAST, id DESC LIMIT 2",
+    "SELECT count(*) AS n FROM ordering_input GROUP BY score ORDER BY max(id) DESC FETCH FIRST 2 ROWS ONLY",
+    "SELECT picked FROM (SELECT DISTINCT ON (count(*)) max(id) AS picked FROM ordering_input GROUP BY score ORDER BY count(*), max(id) DESC) AS s ORDER BY picked",
+    "SELECT score_key FROM (SELECT COALESCE(score, -1) AS score_key FROM ordering_input GROUP BY GROUPING SETS ((score), ()) ORDER BY count(*) DESC, COALESCE(score, -1) DESC FETCH FIRST 2 ROWS WITH TIES) AS s ORDER BY score_key",
+    "SELECT id FROM (SELECT ordering_input.* FROM ordering_input WHERE score IS NOT NULL ORDER BY score DESC, id FETCH FIRST 2 ROWS ONLY) AS s ORDER BY id",
+    "SELECT k FROM (SELECT min(id) AS k FROM ordering_input GROUP BY score HAVING count(*) >= 1 ORDER BY (SELECT max(id) FROM ordering_input) DESC, min(id) DESC LIMIT 2) AS s ORDER BY k",
+    "SELECT nested*100+sibling AS pair FROM (SELECT id,generate_series(1,generate_series(1,id%2+1)) AS nested,generate_series(10,11) AS sibling FROM ordering_input WHERE id IN (1,6)) AS s ORDER BY id,nested,sibling",
+    "SELECT id FROM (SELECT score::bigint AS id FROM ordering_input INTERSECT ALL SELECT val::smallint FROM (VALUES (2),(2),(3),(4),(4)) AS v(val)) AS s ORDER BY id",
+];
+
+fn ordered_rows(db: &Engine) -> Vec<Vec<i64>> {
+    QUERIES
+        .iter()
+        .map(|sql| {
+            let direct = db.sql(sql, &[]).unwrap();
+            let statement = db.prepare_statement(sql, &[]).unwrap();
+            let prepared = db.execute_prepared_statement(&statement, &[]).unwrap();
+            assert_eq!(prepared.rows, direct.rows, "{sql}");
+            db.finalize_prepared_statement(&statement);
+            let explain = db
+                .sql(
+                    &format!("EXPLAIN (ANALYZE, MEMORY, FORMAT JSON) {sql}"),
+                    &[],
+                )
+                .unwrap();
+            let Some(Value::Json(output) | Value::Str(output)) = explain.value_at(0, 0) else {
+                panic!("missing JSON plan for {sql}")
+            };
+            let document: serde_json::Value = serde_json::from_str(output).unwrap();
+            let planning = &document[0]["Planning"];
+            assert!(
+                planning["Memory Allocated"].as_u64().unwrap()
+                    >= planning["Memory Used"].as_u64().unwrap()
+            );
+            (0..direct.rows.len())
+                .map(|row| match direct.value_at(row, 0) {
+                    Some(Value::Int(value)) => *value,
+                    other => panic!("unexpected ordered value {other:?} for {sql}"),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn ordered_limit_and_ties_follow_the_restored_snapshot(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE ordering_input(id integer PRIMARY KEY, score integer); INSERT INTO ordering_input VALUES (1,3),(2,2),(3,2),(4,1),(5,NULL)", &[]).unwrap();
+        },
+        |db| {
+            db.sql("DELETE FROM ordering_input WHERE id=1; UPDATE ordering_input SET score=4 WHERE id=4; INSERT INTO ordering_input VALUES(6,4)", &[]).unwrap();
+        },
+        ordered_rows,
+    );
+    // Each result was captured from PostgreSQL 18.4 at both snapshots.
+    assert_eq!(
+        initial,
+        [
+            vec![3, 2, 2],
+            vec![3, 2],
+            vec![2, 3],
+            vec![1, 2, 3],
+            vec![1, 2, 1],
+            vec![1, 2, 3],
+            vec![1, 3],
+            vec![1, 1],
+            vec![3, 5],
+            vec![-1, 2],
+            vec![1, 2],
+            vec![4, 5],
+            vec![110, 111, 211],
+            vec![2, 2, 3],
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            vec![4, 4],
+            vec![4, 2],
+            vec![6, 2],
+            vec![4, 6],
+            vec![1, 1, 1],
+            vec![2, 4, 6],
+            vec![6, 3],
+            vec![2, 1],
+            vec![5, 6],
+            vec![-1, 4],
+            vec![4, 6],
+            vec![4, 5],
+            vec![110],
+            vec![2, 2, 4, 4],
+        ]
+    );
+}

@@ -6,7 +6,7 @@
 
 //! Literal output identities propagated through derived query boundaries.
 
-use super::{output_expressions, CteScope, RoutineResolution, SQLError, SQLParam, ScalarExpr};
+use super::{with_output_expressions, CteScope, RoutineResolution, SQLError, SQLParam, ScalarExpr};
 use uqa_sql::plan::{QueryPlan, RelationalPlan, SourcePlan};
 
 pub(super) fn constant_expression<S: Clone>(
@@ -109,22 +109,30 @@ impl Analysis<'_> {
                 )?;
         }
         let scope = owned_scope.as_ref().unwrap_or(ctes);
-        let output = output_expressions(self.routines, block, self.params, scope, self.control)?;
-        let mut found = false;
-        for (index, (label, expression)) in output.iter().enumerate() {
-            if source_columns
-                .get(index)
-                .or_else(|| cte_columns.get(index))
-                .unwrap_or(label)
-                != column
-            {
-                continue;
-            }
-            found = true;
-            if !self.expression(expression, block.from.as_ref(), scope)? {
-                return Ok(false);
-            }
-        }
-        Ok(found)
+        with_output_expressions(
+            self.routines,
+            block,
+            self.params,
+            scope,
+            self.control,
+            |output| {
+                let mut found = false;
+                for (index, (label, expression)) in output.iter().enumerate() {
+                    self.control.check()?;
+                    if source_columns
+                        .get(index)
+                        .or_else(|| cte_columns.get(index))
+                        .map_or(*label, String::as_str)
+                        == column
+                    {
+                        found = true;
+                        if !self.expression(expression, block.from.as_ref(), scope)? {
+                            return Ok(false);
+                        }
+                    }
+                }
+                Ok(found)
+            },
+        )
     }
 }

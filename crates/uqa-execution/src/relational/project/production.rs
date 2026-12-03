@@ -34,16 +34,84 @@ impl<'a> Project<'a> {
         evaluator: SharedExpressionEvaluator<'a>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        let (child, (schema, computed)) =
+        Self::from_owned_inputs(
+            child,
+            || ProjectionInputs::collect(projections, control),
+            evaluator,
+            false,
+            control,
+        )
+    }
+
+    pub(crate) fn appending_owned_targets(
+        child: Box<dyn PhysicalOperator + 'a>,
+        projections: Produced<Vec<OwnedProjection>>,
+        evaluator: SharedExpressionEvaluator<'a>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::from_owned_inputs(
+            child,
+            || Ok(ProjectionInputs::from_produced(projections)),
+            evaluator,
+            true,
+            control,
+        )
+    }
+
+    pub(crate) fn appending_selected_targets(
+        child: Box<dyn PhysicalOperator + 'a>,
+        projections: impl Iterator<Item = Result<OwnedProjection, SQLError>>,
+        evaluator: SharedExpressionEvaluator<'a>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        Self::from_owned_inputs(
+            child,
+            || ProjectionInputs::collect(projections, control),
+            evaluator,
+            true,
+            control,
+        )
+    }
+
+    fn from_owned_inputs(
+        child: Box<dyn PhysicalOperator + 'a>,
+        prepare: impl FnOnce() -> Result<ProjectionInputs, SQLError>,
+        evaluator: SharedExpressionEvaluator<'a>,
+        append: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let (child, (schema, computed, ordering)) =
             crate::physical::construction::OperatorBuild::run(child, |child| {
-                let inputs = ProjectionInputs::collect(projections, control)?;
-                let inputs = inputs.bind(child.row_schema(), &evaluator, control)?;
+                let inputs = prepare()?.bind(child.row_schema(), &evaluator, control)?;
+                let mut ordering = ProductionVec::new(*control);
+                if append {
+                    for order in child.output_ordering() {
+                        control.check()?;
+                        if !inputs.values.as_slice().iter().all(|(target, expr)| {
+                            super::preserves_order(child.row_schema(), order, target, expr)
+                        }) {
+                            break;
+                        }
+                        ordering.push_produced(
+                            control.finish(order.clone(), control.empty_reservation())?,
+                        )?;
+                    }
+                }
                 let mut layout = Layout::new(child.row_schema(), &evaluator, control);
                 for projection in inputs {
                     control.check()?;
+                    if append
+                        && matches!(
+                            &*projection.1,
+                            ScalarExpr::Star | ScalarExpr::QualifiedStar(_)
+                        )
+                    {
+                        continue;
+                    }
                     layout.append(projection)?;
                 }
-                layout.finish()
+                let (schema, computed) = layout.finish(append)?;
+                Ok((schema, computed, ordering.finish()?))
             })?;
         Ok(Self {
             child,
@@ -51,7 +119,7 @@ impl<'a> Project<'a> {
             computed,
             evaluator,
             schema,
-            ordering: Vec::new(),
+            ordering,
             work_mem: None,
             pending: None,
         })
@@ -231,7 +299,7 @@ impl<'a, 'e> Layout<'a, 'e> {
         }
         Ok(())
     }
-    fn finish(self) -> Result<(RowSchema, Computed), SQLError> {
+    fn finish(self, append: bool) -> Result<(RowSchema, Computed), SQLError> {
         let input = self.input;
         let control = &self.control;
         let mut internal_fields = ProductionVec::new(*control);
@@ -245,7 +313,7 @@ impl<'a, 'e> Layout<'a, 'e> {
                 .map(|column| (column.name.as_str(), column.ty.as_deref(), column.source)),
             &internal_fields,
             self.computed.len(),
-            false,
+            append,
             control,
         )?;
         let computed =

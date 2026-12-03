@@ -51,7 +51,7 @@ impl SetProjectionPlan {
     pub fn new(
         engine: &dyn SetFunctionCatalog,
         resolver: &dyn crate::FunctionTypeResolver,
-        projections: Vec<PhysicalProjection>,
+        projections: impl IntoIterator<Item = PhysicalProjection>,
         schema: &RowSchema,
         params: &[SQLParam],
     ) -> Result<Self, SQLError> {

@@ -11,7 +11,14 @@ use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema};
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
 use uqa_core::Value;
-use uqa_sql::{ast::FunctionBinding, ColumnType};
+use uqa_sql::{ast::FunctionBinding, plan::TableFunctionPlan, ColumnType};
+
+fn projection() -> FunctionProjection<'static> {
+    FunctionProjection {
+        emit_lock_origins: false,
+        control: uqa_core::memory::ProductionControl::uncontrolled(),
+    }
+}
 
 fn source() -> SourcePlan {
     SourcePlan::FunctionGroup {
@@ -66,11 +73,14 @@ fn initialize<'a>(
         ordinality: false,
         column_types: &[],
     };
-    let call = Arc::new(PreparedFunctionCall::new(&call, None));
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let call = super::super::PreparedFunctionCall::capture(&call, false, &control, |argument| {
+        Ok(argument.clone_with_control(&control)?)
+    })
+    .unwrap();
     let columns = vec!["input".into(), "payload_length".into()];
     InitializedFunctionSource {
-        schema: RowSchema::with_types(columns.clone(), vec![Some(ColumnType::BigInteger); 2]),
-        columns,
+        schema: RowSchema::with_types(columns, vec![Some(ColumnType::BigInteger); 2]),
         rows: deferred_function_rows(
             Arc::clone(&call),
             Arc::clone(runtime),
@@ -93,7 +103,7 @@ fn correlated_groups_prepare_once_and_keep_live_values_padding_and_ordinality() 
     for value in 0..512 {
         let outer = outer(value);
         let operator = group
-            .build(&source, &[], false, &runtime, &outer, |source| {
+            .build(&source, &[], projection(), &runtime, &outer, |source| {
                 assert_eq!(observer.calls.load(Ordering::Relaxed), 0);
                 preparations.set(preparations.get() + 1);
                 Ok(initialize(source, &runtime, &outer))
@@ -145,7 +155,7 @@ fn correlated_group_descriptions_decline_changed_scope_schema_and_mutable_hooks(
     let build = |outer: &OwnedPhysicalRow| {
         drop(
             group
-                .build(&source, &[], false, &runtime, outer, |source| {
+                .build(&source, &[], projection(), &runtime, outer, |source| {
                     preparations.set(preparations.get() + 1);
                     Ok(initialize(source, &runtime, outer))
                 })
@@ -177,7 +187,7 @@ fn correlated_group_initialization_failure_precedes_every_member_effect() {
     let group = PreparedFunctionGroup::default();
     let source = source();
     let row = outer(1);
-    let result = group.build(&source, &[], false, &runtime, &row, |source| {
+    let result = group.build(&source, &[], projection(), &runtime, &row, |source| {
         if source.name == "one_payload" {
             return Err(SQLError::Internal("second member rejected".into()));
         }
@@ -200,7 +210,7 @@ fn correlated_group_scope_change_during_preparation_prevents_publication() {
     let row = outer(1);
     drop(
         group
-            .build(&source, &[], false, &runtime, &row, |source| {
+            .build(&source, &[], projection(), &runtime, &row, |source| {
                 if source.name == "one_payload" {
                     *observer.scope.lock().unwrap() = None;
                 }
@@ -231,23 +241,29 @@ fn correlated_group_construction_closes_owned_scans_and_keeps_cleanup_errors() {
         let runtime: Arc<dyn SetFunctionRuntime> = Arc::new(Runtime::default());
         let group = PreparedFunctionGroup::default();
         let closes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let result = group.build(&source(), &[], false, &runtime, &outer(1), |source| {
-            if reject_second && source.name == "one_payload" {
-                return Err(SQLError::Routine {
-                    sqlstate: "22012".into(),
-                    message: "second initialization failed".into(),
-                });
-            }
-            Ok(InitializedFunctionSource {
-                columns: vec!["value".into()],
-                schema: RowSchema::with_types(
-                    vec!["value".into()],
-                    vec![Some(ColumnType::Integer)],
-                ),
-                rows: crate::SQLRowStream::from_source(Source(Arc::clone(&closes))),
-                prepared: None,
-            })
-        });
+        let result = group.build(
+            &source(),
+            &[],
+            projection(),
+            &runtime,
+            &outer(1),
+            |source| {
+                if reject_second && source.name == "one_payload" {
+                    return Err(SQLError::Routine {
+                        sqlstate: "22012".into(),
+                        message: "second initialization failed".into(),
+                    });
+                }
+                Ok(InitializedFunctionSource {
+                    schema: RowSchema::with_types(
+                        vec!["value".into()],
+                        vec![Some(ColumnType::Integer)],
+                    ),
+                    rows: crate::SQLRowStream::from_source(Source(Arc::clone(&closes))),
+                    prepared: None,
+                })
+            },
+        );
         let error = result.err().expect("member or alias validation must fail");
         assert_eq!(
             error.sqlstate(),
@@ -263,4 +279,55 @@ fn correlated_group_construction_closes_owned_scans_and_keeps_cleanup_errors() {
         );
         assert!(group.description.get().is_none());
     }
+}
+
+#[test]
+fn optional_descriptions_preserve_the_required_group_construction_allowance() {
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let source = source();
+    let row = outer(9);
+    let cancel = CancellationToken::new();
+    let run = |memory: &MemoryBudget, scoped: bool| -> Result<(), SQLError> {
+        let observer = Arc::new(Runtime::default());
+        if scoped {
+            *observer.scope.lock().unwrap() = Some(RoutineDescriptionScope::default());
+        }
+        let runtime: Arc<dyn SetFunctionRuntime> = observer.clone();
+        let group = PreparedFunctionGroup::default();
+        let projection = FunctionProjection {
+            emit_lock_origins: false,
+            control: ProductionControl::new(memory, &cancel, &cancel),
+        };
+        let operator = group.build(&source, &[], projection, &runtime, &row, |member| {
+            Ok(initialize(member, &runtime, &row))
+        })?;
+        assert_eq!(observer.calls.load(Ordering::Relaxed), 0);
+        let mut rows = crate::SQLRowStream::from_source(
+            crate::physical::demand::OperatorRows::open(operator).unwrap(),
+        );
+        assert_eq!(
+            rows.next().unwrap()?.physical_value_at(4),
+            Some(&Value::Int(1))
+        );
+        let second = rows.next().unwrap()?;
+        assert_eq!(second.physical_value_at(2), Some(&Value::Null));
+        assert_eq!(second.physical_value_at(4), Some(&Value::Int(2)));
+        assert!(rows.next().is_none());
+        Ok(())
+    };
+    let reference = MemoryBudget::new(1 << 20);
+    run(&reference, false).unwrap();
+    assert_eq!(reference.used(), 0);
+    let minimum = MemoryBudget::new(reference.peak());
+    run(&minimum, true).unwrap();
+    assert_eq!(minimum.used(), 0);
+    let short = MemoryBudget::new(reference.peak() - 1);
+    assert_eq!(run(&short, true).unwrap_err().sqlstate(), Some("53200"));
+    assert_eq!(short.used(), 0);
+    cancel.cancel();
+    assert_eq!(run(&minimum, true).unwrap_err().sqlstate(), Some("57014"));
+    assert_eq!(minimum.used(), 0);
 }

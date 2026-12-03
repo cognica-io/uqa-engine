@@ -42,26 +42,6 @@ impl RelationPresence {
         Arc::make_mut(bindings).insert(qualifier.into(), marker);
     }
 
-    pub(super) fn retaining(&self, keep: impl Fn(InternalColumnRef) -> bool) -> Self {
-        let Some(bindings) = &self.0 else {
-            return Self::default();
-        };
-        if bindings.values().all(|marker| keep(*marker)) {
-            return self.clone();
-        }
-        let retained: SchemaMap<_, _> = bindings
-            .iter()
-            .filter(|(_, marker)| keep(**marker))
-            .map(|(qualifier, marker)| (qualifier.clone(), *marker))
-            .collect();
-        Self((!retained.is_empty()).then(|| {
-            Arc::new(PresenceBindings {
-                bindings: retained,
-                ..PresenceBindings::default()
-            })
-        }))
-    }
-
     pub(super) fn joined(left: &RowSchema, right: &RowSchema) -> Self {
         let mut result = Self::default();
         for (source, other) in [(left, right), (right, left)] {

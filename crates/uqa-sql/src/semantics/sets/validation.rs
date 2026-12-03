@@ -99,38 +99,80 @@ pub fn resolve_set_function_binding(
     schema: &RowSchema,
     params: &[SQLParam],
 ) -> Result<Option<FunctionBinding>, SQLError> {
-    let (argument_names, argument_types, explicit_variadic) =
-        crate::function_call_argument_signature(args, schema, params, Some(resolver))?;
-    let unbound_without_routines = binding.is_none()
-        && engine
-            .lookup_visible_sql_functions_for_analysis(name)?
-            .is_none();
-    if let Some(resolved) = crate::resolve_fixed_builtin_call(
+    Ok(resolve_set_function_binding_with_control(
+        SetFunctionAnalysis {
+            routines: engine,
+            types: resolver,
+        },
         name,
         binding,
-        &argument_names,
-        &argument_types,
-        explicit_variadic,
-        Some(resolver),
+        args,
+        schema,
+        params,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .map(|selected| {
+        selected
+            .into_uncontrolled()
+            .expect("ordinary set-function binding")
+    }))
+}
+
+pub(super) fn resolve_set_function_binding_with_control(
+    context: SetFunctionAnalysis<'_>,
+    name: &str,
+    binding: Option<&FunctionBinding>,
+    args: &[ScalarExpr],
+    schema: &RowSchema,
+    params: &[SQLParam],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<uqa_core::memory::Produced<FunctionBinding>>, SQLError> {
+    let signature = crate::function_call_argument_signature_with_control(
+        args,
+        schema,
+        params,
+        Some(context.types),
+        control,
+    )?;
+    let unbound_without_routines = binding.is_none()
+        && !context
+            .routines
+            .visible_function_setness_with_control(name, control)?
+            .found;
+    if let Some(resolved) = crate::type_resolution::resolve_fixed_builtin_call_with_control(
+        name,
+        binding,
+        &signature.0,
+        &signature.1,
+        signature.2,
+        Some(context.types),
+        control,
     )? {
         // A call keeps its recorded built-in binding. A stored call analyzed before its built-in had catalog signatures takes the selected declaration, which EXECUTE authorization identifies.
-        return Ok((binding.is_none() || !resolved.selected.binding.builtin)
-            .then_some(resolved.selected.binding));
+        return (binding.is_none() || !resolved.selected.binding.builtin)
+            .then(|| {
+                crate::plan::copy::copy_syntax_with_control(&resolved.selected.binding, control)
+            })
+            .transpose();
     }
     if unbound_without_routines {
         return Ok(None);
     }
-    let Some(function) = engine.resolve_static_sql_function_match(
-        name,
-        binding,
-        &argument_names,
-        &argument_types,
-        explicit_variadic,
-    )?
-    else {
-        return Ok(binding.cloned());
-    };
-    Ok(Some(function.binding()))
+    match context
+        .routines
+        .resolve_static_sql_function_binding_with_control(
+            name,
+            binding,
+            &signature.0,
+            &signature.1,
+            signature.2,
+            control,
+        )? {
+        Some(selected) => Ok(Some(selected)),
+        None => binding
+            .map(|binding| crate::plan::copy::copy_syntax_with_control(binding, control))
+            .transpose(),
+    }
 }
 
 pub fn projections_may_return_set(

@@ -6,13 +6,16 @@
 
 //! Stable DISTINCT for keys with fallible SQL comparison. Existing external runs bound the sort; the first row never invokes a key comparison.
 
-use crate::relational::DefaultExpressionEvaluator;
+use crate::physical::construction::OperatorBuild;
+use crate::relational::{DefaultExpressionEvaluator, SortComparisonDomain, SortTerm};
 use crate::{
     Batch, ExecError, ExecResult, ExternalSort, PhysicalOperator, RowSchema, ScalarExpr,
-    SharedExpressionEvaluator, SortKey,
+    SharedExpressionEvaluator,
 };
+use uqa_core::memory::{MemoryReservation, Produced, ProductionControl, ProductionVec};
 use uqa_core::Value;
 
+#[cfg(test)]
 pub(crate) fn operator<'a>(
     child: Box<dyn PhysicalOperator + 'a>,
     keys: Vec<ScalarExpr>,
@@ -20,36 +23,81 @@ pub(crate) fn operator<'a>(
     evaluator: SharedExpressionEvaluator<'a>,
     work_mem: usize,
 ) -> Box<dyn PhysicalOperator + 'a> {
-    let (schema, slots) = child.row_schema().canonical_projection();
-    let width = slots.len();
+    let control = ProductionControl::uncontrolled();
+    with_control(
+        child,
+        control.finish(keys, None).unwrap(),
+        control.finish(key_types, None).unwrap(),
+        evaluator,
+        work_mem,
+        &control,
+    )
+    .unwrap()
+}
+
+pub(crate) fn with_control<'a>(
+    child: Box<dyn PhysicalOperator + 'a>,
+    keys: Produced<Vec<ScalarExpr>>,
+    key_types: Produced<Vec<Option<uqa_sql::ColumnType>>>,
+    evaluator: SharedExpressionEvaluator<'a>,
+    work_mem: usize,
+    control: &ProductionControl<'_>,
+) -> Result<Box<dyn PhysicalOperator + 'a>, uqa_sql::SQLError> {
     let key_count = keys.len();
     let relation = uqa_sql::ast::InternalRelationId::allocate();
-    let record_types = slots
-        .iter()
-        .map(|&slot| child.row_schema().physical_type(slot).cloned())
-        .chain(key_types.iter().cloned())
-        .chain(std::iter::once(Some(uqa_sql::ColumnType::Bytea)))
-        .collect();
-    let record_schema = RowSchema::with_internal_relation_types(relation, record_types);
+    let (child, (schema, slots, record_schema, keys, output_slots, memory)) =
+        OperatorBuild::run(child, |child| {
+            let (schema, slots) = child
+                .row_schema()
+                .canonical_projection_with_control(control)?;
+            let ordinal_type = uqa_sql::ColumnType::Bytea;
+            let columns = slots
+                .iter()
+                .map(|&slot| child.row_schema().physical_type(slot))
+                .chain(key_types.iter().map(Option::as_ref))
+                .chain(std::iter::once(Some(&ordinal_type)));
+            let record_schema = RowSchema::with_internal_relation_metadata_with_control(
+                relation,
+                columns.map(|ty| (ty, None)),
+                control,
+            )?;
+            let keys = crate::scalar::PreparedExpressions::produced_scalars(keys, control)?;
+            let mut output_slots = ProductionVec::new(*control);
+            for slot in 0..slots.len() {
+                output_slots.push_copy(slot)?;
+            }
+            let memory = control.reserve(
+                size_of::<Decorate>() + size_of::<Adjacent>() + size_of::<OrderedDistinct>(),
+            )?;
+            Ok((
+                schema,
+                slots,
+                record_schema,
+                keys,
+                output_slots.finish()?,
+                memory,
+            ))
+        })?;
+    let width = slots.len();
     let child = Box::new(Decorate {
         child,
         schema: record_schema,
         slots,
-        keys: crate::scalar::PreparedExpressions::scalars(keys),
+        keys,
         evaluator: std::sync::Arc::clone(&evaluator),
         ordinal: 0,
     });
-    let keys = (width..width + key_count)
-        .map(|position| sort_key(relation.column(position)))
-        .collect::<Vec<_>>();
+    let keys = (width..width + key_count).map(|position| sort_key(relation.column(position)));
     let budget = (work_mem / 3).max(1);
-    let sorted = Box::new(ExternalSort::new(
+    let sorted = ExternalSort::new_with_control(
         child,
         keys,
         std::sync::Arc::clone(&evaluator),
         None,
         budget,
-    ));
+        SortComparisonDomain::SqlOrdering,
+        control,
+    )?;
     let unique = Box::new(Adjacent {
         sorted,
         key_count,
@@ -58,22 +106,25 @@ pub(crate) fn operator<'a>(
         width,
         previous: None,
     });
-    let stable = ExternalSort::new(
+    let stable = ExternalSort::new_with_control(
         unique,
-        vec![sort_key(relation.column(width + key_count))],
+        [sort_key(relation.column(width + key_count))],
         DefaultExpressionEvaluator::shared(Vec::new()),
         None,
         budget,
-    );
-    Box::new(OrderedDistinct {
+        SortComparisonDomain::SqlOrdering,
+        control,
+    )?;
+    Ok(Box::new(OrderedDistinct {
         stable,
         schema,
-        slots: (0..width).collect(),
-    })
+        slots: output_slots,
+        _memory: memory,
+    }))
 }
 
-fn sort_key(column: uqa_sql::ast::InternalColumnRef) -> SortKey {
-    SortKey {
+fn sort_key(column: uqa_sql::ast::InternalColumnRef) -> SortTerm<ScalarExpr> {
+    SortTerm {
         expr: ScalarExpr::InternalColumn(column),
         descending: false,
         nulls_first: Some(true),
@@ -83,8 +134,8 @@ fn sort_key(column: uqa_sql::ast::InternalColumnRef) -> SortKey {
 struct Decorate<'a> {
     child: Box<dyn PhysicalOperator + 'a>,
     schema: RowSchema,
-    slots: Vec<usize>,
-    keys: crate::scalar::PreparedExpressions<Vec<ScalarExpr>>,
+    slots: Produced<Vec<usize>>,
+    keys: crate::scalar::PreparedExpressions<Produced<Vec<ScalarExpr>>>,
     evaluator: SharedExpressionEvaluator<'a>,
     ordinal: u64,
 }
@@ -136,7 +187,7 @@ impl PhysicalOperator for Decorate<'_> {
 struct Adjacent<'a> {
     sorted: Box<dyn PhysicalOperator + 'a>,
     key_count: usize,
-    key_types: Vec<Option<uqa_sql::ColumnType>>,
+    key_types: Produced<Vec<Option<uqa_sql::ColumnType>>>,
     evaluator: SharedExpressionEvaluator<'a>,
     width: usize,
     previous: Option<Vec<Value>>,
@@ -184,9 +235,10 @@ impl PhysicalOperator for Adjacent<'_> {
 }
 
 struct OrderedDistinct<'a> {
-    stable: ExternalSort<'a>,
+    stable: Box<ExternalSort<'a>>,
     schema: RowSchema,
-    slots: Vec<usize>,
+    slots: Produced<Vec<usize>>,
+    _memory: Option<MemoryReservation>,
 }
 
 impl PhysicalOperator for OrderedDistinct<'_> {

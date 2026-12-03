@@ -53,7 +53,7 @@ pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
 ) -> Result<QueryOutput, SQLError> {
     use crate::{
         AggregateKind, AggregateSpec, ExternalSort, Filter, HashAggregate, PhysicalOperator,
-        PhysicalProjectSet, RowProjectionValue, RowSchema, SortKey,
+        PhysicalProjectSet, RowProjectionValue, RowSchema,
     };
 
     let include_field = execution.fields.len() > 1;
@@ -171,23 +171,29 @@ pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
         Vec::new(),
         work_mem,
     ));
-    let sort_keys = facet_columns
-        .iter()
-        .map(|column| SortKey {
-            expr: ScalarExpr::Column(column.clone().into()),
-            descending: false,
-            nulls_first: None,
-        })
-        .collect();
-    let (aggregate, evaluator) =
+    let sort_keys = (0..facet_columns.len()).map(|position| crate::relational::SortTerm {
+        expr: ScalarExpr::Position(position),
+        descending: false,
+        nulls_first: None,
+    });
+    let (aggregate, (evaluator, resources)) =
         crate::physical::construction::OperatorBuild::run(aggregate, |_| {
-            context
-                .relational
-                .evaluator(execution.params, execution.ctes)
+            Ok((
+                context
+                    .relational
+                    .evaluator(execution.params, execution.ctes)?,
+                context.relational.expressions.production_resources()?,
+            ))
         })?;
-    let sorted: Box<dyn PhysicalOperator + '_> = Box::new(ExternalSort::new(
-        aggregate, sort_keys, evaluator, None, work_mem,
-    ));
+    let sorted = ExternalSort::new_with_control(
+        aggregate,
+        sort_keys,
+        evaluator,
+        None,
+        work_mem,
+        crate::relational::SortComparisonDomain::SqlOrdering,
+        &resources.control(),
+    )?;
     let mut columns = facet_columns;
     columns.push("facet_count".into());
     crate::query::collection::collect_query_operator(
