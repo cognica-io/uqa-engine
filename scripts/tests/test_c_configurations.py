@@ -83,6 +83,7 @@ class ConfigurationTests(unittest.TestCase):
                     self.assertEqual(build[:2], ["cargo", "build"])
                     self.assertEqual(test[:2], ["cargo", "test"])
                     for command in (build, test):
+                        self.assertNotIn("profile.test.package.uqa-sql.opt-level=0", command)
                         self.assertEqual("--no-default-features" in command, name != "default")
                         requested = {command[index + 1] for index, value in enumerate(command)
                                      if value == "--features"}
@@ -108,6 +109,12 @@ class ConfigurationTests(unittest.TestCase):
                 self.assertIn("--lib", commands[1])
                 for command in commands[:2]:
                     self.assertEqual(command[:2], ["cargo", "+nightly"])
+                    setting = "profile.test.package.uqa-sql.opt-level=0"
+                    if target == "x86_64-unknown-linux-gnu" and name == "arrow-export":
+                        self.assertIn(setting, command)
+                        self.assertEqual(command[command.index(setting) - 1], "--config")
+                    else:
+                        self.assertNotIn(setting, command)
                     self.assertIn("-Zbuild-std", command)
                     self.assertEqual(command[command.index("--target") + 1], target)
                 self.assertEqual(len(commands[2:]), 3)
