@@ -6,13 +6,12 @@
 
 //! Grouping preparation borrows the input until a scalar or grouping set changes.
 
-use crate::binding::ExecutionQueryBlock;
 use crate::plan::{
     MutableQueryPlan, OwnedScalarExpr, QueryBlockPlan, QueryPlan, QueryScalarSlot, RelationalPlan,
 };
 use crate::semantics::with_projection_label;
 use crate::{SQLError, ScalarExpr};
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 
 pub(super) struct Preparation<'a, 'c> {
     input: &'a QueryBlockPlan,
@@ -51,7 +50,7 @@ impl<'a, 'c> Preparation<'a, 'c> {
 
     pub(super) fn apply_grouping(
         &mut self,
-        selection: uqa_core::memory::Produced<super::AnalyzedGroupingSets>,
+        selection: Produced<super::AnalyzedGroupingSets>,
     ) -> Result<(), SQLError> {
         let query = self
             .take_query()?
@@ -60,11 +59,16 @@ impl<'a, 'c> Preparation<'a, 'c> {
         Ok(())
     }
 
-    pub(super) fn finish(self) -> Result<ExecutionQueryBlock<'a>, SQLError> {
-        match self.output {
-            None => Ok(ExecutionQueryBlock::borrowed(self.input)),
-            Some(query) => ExecutionQueryBlock::owned(query, &self.control),
-        }
+    pub(super) fn finish(self) -> Result<Option<Produced<Box<QueryBlockPlan>>>, SQLError> {
+        let Some(output) = self.output else {
+            return Ok(None);
+        };
+        let (query, memory) = output.finish(&self.control)?.into_parts();
+        // The constructor copies only the input block into an empty query shell.
+        let RelationalPlan::QueryBlock(block) = query.root else {
+            unreachable!("grouping preparation owns a query block")
+        };
+        Ok(Some(self.control.finish(block, memory)?))
     }
 
     pub(super) fn replace(

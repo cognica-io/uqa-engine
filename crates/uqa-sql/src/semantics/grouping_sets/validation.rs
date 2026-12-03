@@ -105,8 +105,9 @@ pub(crate) async fn validate_grouped_expressions_with_inputs<'a, W: Work + Send>
             if is_aggregate(&aggregates, part) {
                 return Ok(false);
             }
-            let identity = GroupingKey::new(routines, part, schema, params, control)?;
-            if groups.contains(&identity) {
+            if GroupingKey::first_match(
+                routines, part, schema, params, control, groups.iter().map(|key| ((), key)),
+            )?.is_some() {
                 return Ok(false);
             }
             let position = match part {

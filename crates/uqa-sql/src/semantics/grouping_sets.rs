@@ -50,10 +50,11 @@ pub fn prepare_grouping_sets(
         params,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?;
-    Ok(match prepared.into_uncontrolled() {
-        std::borrow::Cow::Borrowed(_) => None,
-        std::borrow::Cow::Owned(block) => Some(block),
-    })
+    Ok(prepared.map(|block| {
+        *block
+            .into_uncontrolled()
+            .expect("ordinary grouped query block")
+    }))
 }
 
 /// Pre-optimization grouping identities. The stored SQL keeps its original DISTINCT clause and sets; this selection belongs only to its analyzed executable copy.

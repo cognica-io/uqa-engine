@@ -142,7 +142,7 @@ fn grouping_preparation_admits_changed_blocks_and_observes_both_cancellations() 
     let control = ProductionControl::new(&budget, &original, &invoking);
     let unchanged =
         prepare_grouping_sets_with_control(&Catalog, &query, &plain, &[], &control).unwrap();
-    assert!(std::ptr::eq(unchanged.as_ref(), std::ptr::from_ref(&query)));
+    assert!(unchanged.is_none());
     assert_eq!(budget.used(), 0);
     let allocations = allocation_counter::measure(|| {
         let result =
@@ -166,13 +166,75 @@ fn grouping_preparation_admits_changed_blocks_and_observes_both_cancellations() 
     }
     let budget = MemoryBudget::new(32 << 20);
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let changed =
-        prepare_grouping_sets_with_control(&Catalog, &query, &qualified, &[], &control).unwrap();
+    let changed = prepare_grouping_sets_with_control(&Catalog, &query, &qualified, &[], &control)
+        .unwrap()
+        .unwrap();
     assert_eq!(changed.projections[1].alias, query.projections[1].alias);
     assert!(
         matches!(&changed.group_by[0], ScalarExpr::QualifiedColumn { qualifier, column } if qualifier == "t" && column.as_str() == "n")
     );
-    assert!(budget.used() >= 4 << 20);
+    assert!(changed.reserved_bytes() >= 4 << 20);
+    assert_eq!(budget.used(), changed.reserved_bytes());
+    let syntax = uqa_core::memory::AllocationUsage::measure(changed.as_ref(), &control).unwrap();
+    assert_eq!(
+        changed.reserved_bytes(),
+        size_of::<QueryBlockPlan>() + syntax.allocated_bytes
+    );
     drop(changed);
     assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn grouping_serializes_a_probe_only_for_computed_keys() {
+    use super::super::production::GroupingKey;
+    let schema = input();
+    let budget = MemoryBudget::new(16 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let value = ScalarExpr::Literal(Value::Str("\n".repeat(64 << 10)));
+    let identity = GroupingKey::new(&Catalog, &value, &schema, &[], &control).unwrap();
+    let different = GroupingKey::new(
+        &Catalog,
+        &ScalarExpr::Literal(Value::Bool(true)),
+        &schema,
+        &[],
+        &control,
+    )
+    .unwrap();
+    let column = GroupingKey::Position(1);
+    let find = |keys: &[&GroupingKey<_>], expected| {
+        allocation_counter::measure(|| {
+            let found = GroupingKey::first_match(
+                &Catalog,
+                &value,
+                &schema,
+                &[],
+                &control,
+                keys.iter().copied().enumerate(),
+            )
+            .unwrap();
+            assert_eq!(found, expected);
+        })
+    };
+    let positional = find(&[&column], None);
+    let computed = find(&[&identity], Some(0));
+    assert!(computed.bytes_total >= positional.bytes_total + (64 << 10));
+    assert_eq!(
+        find(&[&column, &different, &different, &identity], Some(3)).bytes_total,
+        computed.bytes_total
+    );
+
+    let cast = block("SELECT n::integer, 'invalid'::integer FROM t");
+    let probe = |index: usize| {
+        GroupingKey::first_match(
+            &Catalog,
+            &cast.projections[index].expr,
+            &schema,
+            &[],
+            &control,
+            std::iter::once((1, &column)),
+        )
+    };
+    assert_eq!(probe(0).unwrap(), Some(1));
+    assert_eq!(probe(1).unwrap_err().sqlstate(), Some("22P02"));
 }

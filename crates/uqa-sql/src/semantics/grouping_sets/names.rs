@@ -86,14 +86,16 @@ pub(crate) fn resolve_grouping_expression_reference_with_control<'a>(
                     routines, selected, schema, params, control,
                 )?),
             };
-            let candidate = super::production::GroupingKey::new(
+            if super::production::GroupingKey::first_match(
                 routines,
                 &projection.expr,
                 schema,
                 params,
                 control,
-            )?;
-            if !first_identity.matches(&candidate, control)? {
+                std::iter::once(((), first_identity)),
+            )?
+            .is_none()
+            {
                 return Err(SQLError::Routine {
                     sqlstate: "42702".into(),
                     message: control

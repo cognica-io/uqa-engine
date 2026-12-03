@@ -134,17 +134,19 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
             attach_relational_filter(context, operator, predicate, params, ctes, &evaluator)
         })?;
         let bound_group_statement = if matches!(statement.compute, ComputePlan::Aggregate) {
-            Some(prepare_grouping_sets_with_control(
+            prepare_grouping_sets_with_control(
                 context.catalog,
                 statement,
                 operator.row_schema(),
                 params,
                 &control,
-            )?)
+            )?
         } else {
             None
         };
-        let statement = bound_group_statement.as_deref().unwrap_or(statement);
+        let statement = bound_group_statement
+            .as_ref()
+            .map_or(statement, |block| block.as_ref());
         let aggregate_outer = if matches!(statement.compute, ComputePlan::Aggregate) {
             ctes.row_lock_outer_row()
                 .map(|outer| {

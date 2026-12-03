@@ -10,12 +10,11 @@ use super::{
     analyze_distinct_grouping_with_control, preparation::Preparation, production::GroupingKey,
     resolve_grouping_expression_reference_with_control,
 };
-use crate::binding::ExecutionQueryBlock;
 use crate::plan::{OwnedScalarExpr, QueryBlockPlan, QueryScalarSlot};
 use crate::routines::RoutineResolution;
 use crate::semantics::aggregates::exprs_match_with_control;
 use crate::{RowSchema, SQLError, SQLParam, ScalarExpr};
-use uqa_core::memory::{ProductionControl, ProductionVec};
+use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> + '_ {
     (0..block.group_by.len())
@@ -32,17 +31,17 @@ fn group_slots(block: &QueryBlockPlan) -> impl Iterator<Item = QueryScalarSlot> 
         )
 }
 
-/// Return the original block until grouping changes its executable syntax. A changed block retains its request memory through physical assembly.
-pub fn prepare_grouping_sets_with_control<'a>(
+/// Return a rewritten block only when grouping changes its executable syntax. The published block retains its request memory through physical assembly.
+pub fn prepare_grouping_sets_with_control(
     routines: &dyn RoutineResolution,
-    statement: &'a QueryBlockPlan,
+    statement: &QueryBlockPlan,
     schema: &RowSchema,
     params: &[SQLParam],
     control: &ProductionControl<'_>,
-) -> Result<ExecutionQueryBlock<'a>, SQLError> {
+) -> Result<Option<Produced<Box<QueryBlockPlan>>>, SQLError> {
     control.check()?;
     if statement.group_by.is_empty() && statement.grouping_sets.is_empty() {
-        return Ok(ExecutionQueryBlock::borrowed(statement));
+        return Ok(None);
     }
     let mut prepared = Preparation::new(statement, *control);
     for slot in group_slots(statement) {
@@ -103,16 +102,18 @@ pub fn prepare_grouping_sets_with_control<'a>(
         .chain((0..statement.distinct_on.len()).map(QueryScalarSlot::DistinctOn))
     {
         prepared.rewrite(slot, |block, part| {
-            let identity = GroupingKey::new(routines, part, schema, params, control)?;
-            for (group, key) in groups.iter() {
-                if !key.matches(&identity, control)? {
-                    continue;
-                }
+            if let Some(group) = GroupingKey::first_match(
+                routines,
+                part,
+                schema,
+                params,
+                control,
+                groups.iter().map(|(slot, key)| (slot, key)),
+            )? {
                 let expression = group.in_block(block).expect("grouping slot");
                 if !exprs_match_with_control(part, expression, control)? {
                     return Ok(Some(expression.copy_for_rewrite(control)?));
                 }
-                break;
             }
             Ok(None)
         })?;

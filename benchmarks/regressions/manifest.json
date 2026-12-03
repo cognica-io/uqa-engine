@@ -78693,7 +78693,20 @@
       "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
       "capability": "Grouped query rewrite memory ownership",
       "workload": "Prepare a grouped projection with a four MiB explicit alias in unqualified and qualified schemas, with small and sufficient budgets and both request cancellation tokens.",
-      "invariant": "The unchanged block stays borrowed. A selected rewrite rejects insufficient memory before copying the alias, observes either cancellation and releases its complete reservation on drop.",
+      "invariant": "The unchanged block stays borrowed. A selected rewrite rejects insufficient memory before copying the alias, observes either cancellation and releases its complete reservation on drop. The retained allowance equals the published block's allocation capacity after construction.",
+      "case_names": [
+        ""
+      ]
+    },
+    {
+      "package": "uqa-sql",
+      "kind": "lib",
+      "test": "grouping_serializes_a_probe_only_for_computed_keys",
+      "cases": 1,
+      "source": "crates/uqa-sql/src/semantics/grouping_sets/tests/preparation.rs",
+      "capability": "Grouped expression comparisons",
+      "workload": "Compare an escaped 64 KiB literal with physical columns, distinct computed expressions and a matching computed expression. Probe both a redundant integer cast and an invalid integer literal.",
+      "invariant": "Only computed candidates require serialization. Each probe is encoded at most once, equivalent casts resolve to their physical column, and invalid casts retain SQLSTATE 22P02.",
       "case_names": [
         ""
       ]
