@@ -47,8 +47,8 @@ fn bound(snapshot: &Snapshot, key: TransformKey) -> BoundTransform {
             .map(|arg| arg.parse().unwrap())
             .collect::<Vec<_>>();
         let (direction, selected) = match name.as_str() {
-            "jsonb_to_plpython3" => (TransformDirection::FromSql, &mut from_sql),
-            "plpython3_to_jsonb" => (TransformDirection::ToSql, &mut to_sql),
+            "jsonb_to_plpython3" => (TransformDirection::FromSQL, &mut from_sql),
+            "plpython3_to_jsonb" => (TransformDirection::ToSQL, &mut to_sql),
             name => panic!("unexpected JSONB transform routine {name}"),
         };
         TransformFunction {
@@ -66,6 +66,18 @@ fn bound(snapshot: &Snapshot, key: TransformKey) -> BoundTransform {
         key,
         routines: TransformRoutines::from_oids(from_sql, to_sql).unwrap(),
         temporary: false,
+    }
+}
+
+#[test]
+fn one_direction_transforms_preserve_the_serialized_routine_tags() {
+    for (from, to, encoded) in [(7, 0, r#"{"FromSql":7}"#), (0, 11, r#"{"ToSql":11}"#)] {
+        let routines = TransformRoutines::from_oids(from, to).unwrap();
+        assert_eq!(serde_json::to_string(&routines).unwrap(), encoded);
+        assert_eq!(
+            serde_json::from_str::<TransformRoutines>(encoded).unwrap(),
+            routines
+        );
     }
 }
 

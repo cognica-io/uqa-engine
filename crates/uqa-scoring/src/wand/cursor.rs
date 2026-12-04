@@ -15,8 +15,8 @@ use crate::scorer::Scorer;
 use uqa_storage::TokenTermKey;
 
 use super::common::{
-    invalid_wand_input, run_pivot_loop, validate_shape, BlockBounds, WANDResult, WANDStats,
-    WandCursorSource, WandSelection, WandTerm,
+    invalid_wand_input, run_pivot_loop, validate_shape, BlockBounds, WANDCursorSource, WANDResult,
+    WANDSelection, WANDStats, WANDTerm,
 };
 
 /// WAND query backed directly by score-only posting cursors.
@@ -73,7 +73,7 @@ impl CursorWANDQuery {
     }
 }
 
-impl WandCursorSource for Box<dyn PostingCursor> {
+impl WANDCursorSource for Box<dyn PostingCursor> {
     const NAME: &'static str = "cursor WAND";
     const COLLECTION: &'static str = "cursors";
 
@@ -110,7 +110,7 @@ impl CursorWANDQuery {
     fn select(
         &self,
         blocks: Option<(&BlockMaxIndex, &str)>,
-    ) -> StorageBackendResult<WandSelection> {
+    ) -> StorageBackendResult<WANDSelection> {
         validate_shape::<Box<dyn PostingCursor>>(
             self.cursors.len(),
             self.scorers.len(),
@@ -122,7 +122,7 @@ impl CursorWANDQuery {
             .iter()
             .zip(&self.scorers)
             .map(|(cursor, scorer)| {
-                WandTerm::new(cursor.clone(), cursor.doc_freq(), scorer.as_ref())
+                WANDTerm::new(cursor.clone(), cursor.doc_freq(), scorer.as_ref())
             })
             .collect::<Result<Vec<_>, _>>()?;
         let bounds = blocks.map(|(b, table)| BlockBounds::new(b, table, &self.fields, &self.terms));
@@ -133,7 +133,7 @@ impl CursorWANDQuery {
         &self,
         blocks: Option<(&BlockMaxIndex, &str)>,
     ) -> StorageBackendResult<(Vec<ScoredEntry>, WANDStats)> {
-        self.select(blocks).map(WandSelection::into_ranked)
+        self.select(blocks).map(WANDSelection::into_ranked)
     }
 }
 
@@ -148,7 +148,7 @@ impl<'a> CursorWANDScorer<'a> {
     }
 
     pub fn score_top_k(&self) -> StorageBackendResult<WANDResult> {
-        self.query.select(None).map(WandSelection::into_postings)
+        self.query.select(None).map(WANDSelection::into_postings)
     }
 }
 
@@ -175,6 +175,6 @@ impl<'a> CursorBlockMaxWANDScorer<'a> {
     pub fn score_top_k(&self) -> StorageBackendResult<WANDResult> {
         self.query
             .select(Some((self.block_max_index, &self.table)))
-            .map(WandSelection::into_postings)
+            .map(WANDSelection::into_postings)
     }
 }

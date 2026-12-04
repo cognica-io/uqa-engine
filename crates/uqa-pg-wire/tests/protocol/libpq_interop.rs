@@ -33,8 +33,8 @@ const BACKEND_PROCESS_ID: i32 = 73_218;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PreStartupRequest {
-    Gss,
-    Ssl,
+    GSS,
+    SSL,
 }
 
 #[derive(Debug)]
@@ -152,13 +152,13 @@ fn read_startup_after_rejecting_encryption(
     loop {
         match read_startup_frame(stream) {
             StartupFrame::GSSEncRequest => {
-                requests.push(PreStartupRequest::Gss);
+                requests.push(PreStartupRequest::GSS);
                 stream
                     .write_all(&encode_gssenc_response(GSSEncResponse::Reject))
                     .expect("reject GSS encryption");
             }
             StartupFrame::SSLRequest => {
-                requests.push(PreStartupRequest::Ssl);
+                requests.push(PreStartupRequest::SSL);
                 stream
                     .write_all(&encode_ssl_response(SSLResponse::Reject))
                     .expect("reject SSL encryption");
@@ -562,7 +562,7 @@ fn postgresql_18_libpq_retries_after_ssl_rejection() {
         .join()
         .expect("encrypted startup test server completed");
     assert_psql_success(&output, ProtocolVersion::V3_2);
-    assert_eq!(observation.pre_startup, vec![PreStartupRequest::Ssl]);
+    assert_eq!(observation.pre_startup, vec![PreStartupRequest::SSL]);
 }
 
 fn spawn_cancellable_psql(

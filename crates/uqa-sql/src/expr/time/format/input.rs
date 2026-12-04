@@ -33,7 +33,7 @@ struct Fields {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Convention {
     Gregorian,
-    IsoWeek,
+    ISOWeek,
 }
 
 fn diagnostic(
@@ -202,7 +202,7 @@ fn word(
 impl Fields {
     fn select_convention(&mut self, name: &str) -> Result<()> {
         let next = match name {
-            "IYYY" | "IYY" | "IY" | "I" | "IW" | "ID" | "IDDD" => Convention::IsoWeek,
+            "IYYY" | "IYY" | "IY" | "I" | "IW" | "ID" | "IDDD" => Convention::ISOWeek,
             "YYYY" | "YYY" | "YY" | "Y" | "MONTH" | "MON" | "MM" | "DDD" | "DD" | "D" => {
                 Convention::Gregorian
             }
@@ -398,7 +398,7 @@ impl Fields {
                     None,
                 ));
             }
-            let iso = self.convention == Some(Convention::IsoWeek);
+            let iso = self.convention == Some(Convention::ISOWeek);
             let first = if iso {
                 TemporalDate::iso_week_start(year, 1)
             } else {

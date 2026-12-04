@@ -20,12 +20,12 @@ use uqa_core::{
 /// A character's role in the rules. Complex-context letters are `ALetter`, and `ALetter` excludes the dictionary CJK scripts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Class {
-    Cr,
-    Lf,
+    CR,
+    LF,
     Newline,
     Extend,
     Format,
-    Zwj,
+    ZWJ,
     RegionalIndicator,
     Katakana,
     HebrewLetter,
@@ -82,12 +82,12 @@ impl Character {
         let kana_kanji = han || script == Script::Hiragana || word_break == Property::Katakana;
         let hangul_syllable = ('\u{AC00}'..='\u{D7A3}').contains(&character);
         let mut class = match word_break {
-            Property::CR => Class::Cr,
-            Property::LF => Class::Lf,
+            Property::CR => Class::CR,
+            Property::LF => Class::LF,
             Property::Newline => Class::Newline,
             Property::Extend if !han => Class::Extend,
             Property::Format => Class::Format,
-            Property::ZWJ => Class::Zwj,
+            Property::ZWJ => Class::ZWJ,
             Property::RegionalIndicator => Class::RegionalIndicator,
             Property::Katakana => Class::Katakana,
             Property::HebrewLetter => Class::HebrewLetter,
@@ -121,7 +121,7 @@ impl Character {
 
     /// `$ExFm`: characters that attach to the preceding character.
     fn attaches(self) -> bool {
-        matches!(self.class, Class::Extend | Class::Format | Class::Zwj)
+        matches!(self.class, Class::Extend | Class::Format | Class::ZWJ)
     }
 
     fn letter(self) -> bool {
@@ -143,7 +143,7 @@ impl Character {
     }
 
     fn line_end(self) -> bool {
-        matches!(self.class, Class::Cr | Class::Lf | Class::Newline)
+        matches!(self.class, Class::CR | Class::LF | Class::Newline)
     }
 }
 
@@ -186,13 +186,13 @@ pub(super) fn boundaries(
 fn joins(characters: &[Character], index: usize) -> bool {
     let previous = characters[index - 1];
     let next = characters[index];
-    if previous.class == Class::Cr && next.class == Class::Lf {
+    if previous.class == Class::CR && next.class == Class::LF {
         return true;
     }
     if previous.line_end() || next.line_end() {
         return false;
     }
-    if (previous.class == Class::Zwj && next.pictographic)
+    if (previous.class == Class::ZWJ && next.pictographic)
         || (previous.class == Class::WSegSpace && next.class == Class::WSegSpace)
         || next.attaches()
         || (previous.hangul_syllable && next.hangul_syllable)
