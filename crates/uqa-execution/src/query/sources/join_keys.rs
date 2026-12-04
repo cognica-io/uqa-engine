@@ -73,38 +73,28 @@ pub(crate) fn join_keys(
                     Ok(false)
                 }
             };
-        let all_hashed = if let ScalarExpr::Binary {
-            op:
-                op @ (BinaryOp::Equal
-                | BinaryOp::Compare {
-                    operator: uqa_sql::ast::ComparisonOperator::Equal,
-                    ..
-                }),
-            lhs,
-            rhs,
-        } = conjunct
-        {
-            if let (ScalarExpr::Row(left_items), ScalarExpr::Row(right_items)) =
-                (lhs.as_ref(), rhs.as_ref())
-            {
-                if left_items.len() == right_items.len() {
-                    let mut all = !left_items.is_empty();
-                    for (lhs, rhs) in left_items.iter().zip(right_items) {
-                        all &= pair(BinaryOp::Equal, lhs, rhs)?;
+        let all_hashed = match conjunct {
+            ScalarExpr::Binary { op, lhs, rhs } if op.uncollated() == BinaryOp::Equal => {
+                match (lhs.as_ref(), rhs.as_ref()) {
+                    (ScalarExpr::Row(left), ScalarExpr::Row(right))
+                        if left.len() == right.len() =>
+                    {
+                        let mut all = !left.is_empty();
+                        for (lhs, rhs) in left.iter().zip(right) {
+                            all &= pair(BinaryOp::Equal, lhs, rhs)?;
+                        }
+                        all
                     }
-                    all
-                } else {
-                    pair(*op, lhs, rhs)?
+                    _ => pair(*op, lhs, rhs)?,
                 }
-            } else {
-                pair(*op, lhs, rhs)?
             }
-        } else {
-            merge_supported &= matches!(
-                conjunct,
-                ScalarExpr::Literal(_) | ScalarExpr::TypedLiteral { .. }
-            );
-            false
+            _ => {
+                merge_supported &= matches!(
+                    conjunct,
+                    ScalarExpr::Literal(_) | ScalarExpr::TypedLiteral { .. }
+                );
+                false
+            }
         };
         if !all_hashed {
             residual.push_produced(control.finish(conjunct, control.empty_reservation())?)?;
