@@ -13,6 +13,71 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TABLE parent_words(k text COLLATE folded PRIMARY KEY);
+                 CREATE TABLE child_words(id int PRIMARY KEY, k text COLLATE folded REFERENCES parent_words ON UPDATE CASCADE ON DELETE CASCADE);
+                 INSERT INTO parent_words VALUES ('Café'),('Été'),('stable');
+                 INSERT INTO child_words VALUES (1,'CAFE'),(2,'ETE'),(3,'stable')",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO words_folded;
+                 DELETE FROM parent_words WHERE k='cafe';
+                 UPDATE parent_words SET k='FALL' WHERE k='ete';
+                 INSERT INTO parent_words VALUES ('Noël');
+                 INSERT INTO child_words VALUES (4,'NOEL')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let rows = engine
+                .sql("SELECT k FROM child_words ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["k"].clone())
+                .collect::<Vec<_>>();
+            let accepted = ["café", "fall", "noël", "STABLE", "absent"].map(|key| {
+                engine.sql("BEGIN", &[]).unwrap();
+                let result = engine.sql(
+                    "INSERT INTO child_words VALUES (99,$1)",
+                    &[uqa_sql::SQLParam::Scalar(Value::Str(key.into()))],
+                );
+                engine.sql("ROLLBACK", &[]).unwrap();
+                if let Err(error) = &result {
+                    assert_eq!(error.sqlstate(), Some("23503"));
+                }
+                result.is_ok()
+            });
+            (rows, accepted)
+        },
+    );
+    assert_eq!(
+        initial.0,
+        ["CAFE", "ETE", "stable"].map(|key| Value::Str(key.into()))
+    );
+    assert_eq!(initial.1, [true, false, false, true, false]);
+    assert_eq!(
+        changed.0,
+        ["FALL", "stable", "NOEL"].map(|key| Value::Str(key.into()))
+    );
+    assert_eq!(changed.1, [false, true, true, true, false]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_unique_indexes_detect_equivalent_writes(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

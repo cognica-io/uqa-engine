@@ -12,6 +12,8 @@ pub mod declarations;
 mod definition;
 mod icu_locale;
 pub(crate) use icu_locale::{declared_ordering, ICUOrdering};
+mod keys;
+pub use keys::KeyCollations;
 mod providers;
 pub use providers::InputCollation;
 pub(crate) use providers::StringComparison;

@@ -256,6 +256,8 @@ impl Engine {
         uqa_sql::schema::foreign_keys::ForeignKeyDefinitionContext {
             catalog: self,
             columns: self,
+            values: self,
+            names: self,
         }
     }
 }

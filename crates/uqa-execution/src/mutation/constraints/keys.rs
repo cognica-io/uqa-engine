@@ -19,21 +19,23 @@ pub fn without_overlaps_conflict(
     document: &Document,
     ignored_doc_id: Option<DocId>,
 ) -> Result<bool, SQLError> {
-    let Some(period_column) = constraint.columns.last() else {
-        return Err(SQLError::Internal(
-            "WITHOUT OVERLAPS constraint has no period column".into(),
-        ));
-    };
-    let period_type = context
-        .catalog
-        .column_type(table, period_column)
-        .map_err(|error| dml_storage_error("WITHOUT OVERLAPS type lookup", error))?
-        .ok_or_else(|| SQLError::UnknownColumn(format!("{table}.{period_column}")))?;
+    Ok(overlapping_row(context, table, constraint, document, ignored_doc_id)?.is_some())
+}
+
+fn overlapping_row(
+    context: ConstraintContext<'_>,
+    table: &str,
+    constraint: &TableKeyConstraint,
+    document: &Document,
+    ignored_doc_id: Option<DocId>,
+) -> Result<Option<Document>, SQLError> {
+    let key = super::period::PeriodKey::bind(context, table, &constraint.columns)?;
+    let period_column = key.column;
     let candidate_period = document.get(period_column).cloned().unwrap_or(Value::Null);
     if matches!(candidate_period, Value::Null) {
-        return Ok(false);
+        return Ok(None);
     }
-    let (_, candidate_ranges) = period_ranges(&candidate_period, &period_type)?;
+    let (_, candidate_ranges) = period_ranges(&candidate_period, &key.ty)?;
     if candidate_ranges.is_empty() {
         let relation = uqa_core::RelationIdentity::from_legacy_name(table)
             .map_or_else(|_| table.to_string(), |identity| identity.name);
@@ -44,7 +46,12 @@ pub fn without_overlaps_conflict(
             ),
         });
     }
-    let ordinary_columns = &constraint.columns[..constraint.columns.len() - 1];
+    let ordinary = key
+        .ordinary
+        .iter()
+        .map(|column| document.get(column).cloned().unwrap_or(Value::Null))
+        .collect::<Vec<_>>();
+    let production = context.indexes.index_key_control()?;
     let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
         context.memory.work_mem_bytes()?,
         context.cancellation,
@@ -66,21 +73,63 @@ pub fn without_overlaps_conflict(
                 doc_id,
             ));
         };
-        if !ordinary_columns.iter().all(|column| {
-            existing.get(column).cloned().unwrap_or(Value::Null)
-                == document.get(column).cloned().unwrap_or(Value::Null)
-        }) {
+        if !key.matches(&existing, &ordinary, context, &production.control())? {
             continue;
         }
         let existing_period = existing.get(period_column).cloned().unwrap_or(Value::Null);
         if matches!(existing_period, Value::Null) {
             continue;
         }
-        if period_values_overlap(&candidate_period, &existing_period, &period_type)? {
-            return Ok(true);
+        if period_values_overlap(&candidate_period, &existing_period, &key.ty)? {
+            return Ok(Some(existing));
         }
     }
-    Ok(false)
+    Ok(None)
+}
+
+pub(crate) fn validate_period_exclusion(
+    context: ConstraintContext<'_>,
+    table: &str,
+    key: &uqa_sql::catalog::index::EnforcedKey,
+    document: &Document,
+    ignored: Option<DocId>,
+    building: bool,
+) -> Result<(), SQLError> {
+    let Some(other) = overlapping_row(context, table, key, document, ignored)? else {
+        return Ok(());
+    };
+    let name = key
+        .name
+        .as_deref()
+        .ok_or_else(|| SQLError::Internal("temporal constraint has no name".into()))?;
+    let describe = |row: &Document| {
+        let values = key
+            .columns
+            .iter()
+            .map(|column| row.get(column).cloned().unwrap_or(Value::Null))
+            .collect::<Vec<_>>();
+        super::enforced_key_description(context, table, key, &values)
+    };
+    let (message, other_key) = if building {
+        (
+            format!("could not create exclusion constraint \"{name}\""),
+            "key",
+        )
+    } else {
+        (
+            format!("conflicting key value violates exclusion constraint \"{name}\""),
+            "existing key",
+        )
+    };
+    let detail = describe(document)?
+        .zip(describe(&other)?)
+        .map(|(candidate, other)| format!("Key {candidate} conflicts with {other_key} {other}."));
+    Err(SQLError::Diagnostic {
+        sqlstate: "23P01".into(),
+        message,
+        detail,
+        hint: None,
+    })
 }
 
 pub fn lock_document_key_dependencies(
@@ -229,14 +278,15 @@ pub fn validate_key_constraints_with_previous(
             continue;
         };
         if constraint.without_overlaps {
-            if !without_overlaps_conflict(context, table, &constraint, document, ignored_doc_id)? {
-                continue;
-            }
-            let name = constraint.name.as_deref().unwrap_or("<unnamed>");
-            return Err(SQLError::Routine {
-                sqlstate: "23P01".into(),
-                message: format!("conflicting key value violates exclusion constraint \"{name}\""),
-            });
+            validate_period_exclusion(
+                context,
+                table,
+                &constraint,
+                document,
+                ignored_doc_id,
+                false,
+            )?;
+            continue;
         }
         let Some(conflict_id) =
             constraint.find_conflict(context, table, &values, ignored_doc_id)?

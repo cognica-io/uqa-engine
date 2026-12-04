@@ -11,9 +11,9 @@ use smallvec::{smallvec, SmallVec};
 use uqa_sql::expr::SQLValueCatalog;
 
 /// Equality components shared by the stored index, statement changes, conflict arbitration and key reservations. Retain original SQL values for diagnostics and every attribute whose collation distinguishes byte strings.
-pub(crate) fn index_equality_values<'a>(
+pub(crate) fn key_equality_values<'a>(
     values: &'a [Value],
-    collations: &uqa_sql::catalog::index::IndexKeyCollations,
+    collations: &uqa_sql::catalog::collations::KeyCollations,
     catalog: Option<&dyn SQLValueCatalog>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<std::borrow::Cow<'a, [Value]>, uqa_sql::SQLError> {

@@ -117,6 +117,7 @@ pub fn bind_added_column(
                 "column FOREIGN KEY disappeared during validation".into(),
             ));
         };
+        reference.name = foreign_key.name;
         reference.table = foreign_key.ref_table;
         reference.column = Some(referenced_column.clone());
     }

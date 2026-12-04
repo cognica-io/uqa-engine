@@ -1,0 +1,816 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "fold"
+    },
+    {
+      "sql": "CREATE COLLATION other_fold (provider=icu, locale='tr-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "alternate"
+    },
+    {
+      "sql": "CREATE TABLE parents (k text COLLATE folded PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "parents"
+    },
+    {
+      "sql": "CREATE TABLE other_children (k text COLLATE other_fold REFERENCES parents)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"other_children_k_fkey\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"other_fold\" and \"folded\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "other_collation"
+    },
+    {
+      "sql": "CREATE TABLE binary_children (k text COLLATE \"C\" REFERENCES parents)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"binary_children_k_fkey\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"C\" and \"folded\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "binary_collation"
+    },
+    {
+      "sql": "CREATE TABLE children(id integer PRIMARY KEY, k text COLLATE folded REFERENCES parents ON DELETE CASCADE ON UPDATE CASCADE)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "children"
+    },
+    {
+      "sql": "INSERT INTO parents VALUES ('Café'),('ÉtÉ'),('keep')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "initial"
+    },
+    {
+      "sql": "INSERT INTO children VALUES (1,'CAFE'),(2,'été'),(3,'keep')",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "referenced"
+    },
+    {
+      "sql": "INSERT INTO children VALUES (4,'other')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "insert or update on table \"children\" violates foreign key constraint \"children_k_fkey\"",
+        "detail": "Key (k)=(other) is not present in table \"parents\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "missing"
+    },
+    {
+      "sql": "UPDATE parents SET k='fall' WHERE k='ete'",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "update"
+    },
+    {
+      "sql": "DELETE FROM parents WHERE k='cafe'",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "delete"
+    },
+    {
+      "sql": "SELECT id,k FROM children ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "fall"
+            ],
+            [
+              "3",
+              "keep"
+            ]
+          ]
+        }
+      ],
+      "id": "children_after"
+    },
+    {
+      "sql": "CREATE TABLE later (k text COLLATE folded); INSERT INTO later VALUES ('FALL')",
+      "command_tags": [
+        "CREATE TABLE",
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declared_later"
+    },
+    {
+      "sql": "ALTER TABLE later ADD CONSTRAINT fk_later FOREIGN KEY(k) REFERENCES parents(k)",
+      "command_tags": [
+        "ALTER TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "validate_existing"
+    },
+    {
+      "sql": "DELETE FROM parents WHERE k='FALL'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "update or delete on table \"parents\" violates foreign key constraint \"fk_later\" on table \"later\"",
+        "detail": "Key (k)=(fall) is still referenced from table \"later\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "restrict"
+    },
+    {
+      "sql": "UPDATE parents SET k='FÁLL' WHERE k='fall'",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "equivalent_parent_image"
+    },
+    {
+      "sql": "SELECT id,k FROM children ORDER BY id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "k"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "2",
+              "FÁLL"
+            ],
+            [
+              "3",
+              "keep"
+            ]
+          ]
+        }
+      ],
+      "id": "cascade_image"
+    },
+    {
+      "sql": "CREATE TABLE incompatible(k text COLLATE \"C\", CONSTRAINT incompatible_k_fkey CHECK (true))",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "unnamed_alter_table"
+    },
+    {
+      "sql": "ALTER TABLE incompatible ADD FOREIGN KEY(k) REFERENCES parents",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"incompatible_k_fkey1\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"C\" and \"folded\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "unnamed_alter_fk"
+    },
+    {
+      "sql": "ALTER TABLE incompatible ADD COLUMN other text COLLATE \"C\" REFERENCES parents",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"incompatible_other_fkey\" cannot be implemented",
+        "detail": "Key columns \"other\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"C\" and \"folded\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "unnamed_added_column"
+    },
+    {
+      "sql": "ALTER TABLE later ALTER COLUMN k TYPE text COLLATE \"C\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"fk_later\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"C\" and \"folded\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "alter_child_collation"
+    },
+    {
+      "sql": "ALTER TABLE parents ALTER COLUMN k TYPE text COLLATE \"C\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P21",
+        "message": "foreign key constraint \"children_k_fkey\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table have incompatible collations: \"folded\" and \"C\".  If either collation is nondeterministic, then both collations have to be the same.",
+        "hint": null
+      },
+      "results": [],
+      "id": "alter_parent_collation"
+    },
+    {
+      "sql": "CREATE TABLE binary_parent(k text COLLATE \"C\" PRIMARY KEY); CREATE TABLE deterministic_child(k text COLLATE \"POSIX\" REFERENCES binary_parent)",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deterministic_pair"
+    },
+    {
+      "sql": "CREATE TABLE deferred_child(id int PRIMARY KEY, k text COLLATE folded REFERENCES parents DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deferred_tables"
+    },
+    {
+      "sql": "BEGIN; INSERT INTO deferred_child VALUES (1,'NOUVEAU'); INSERT INTO parents VALUES ('Nouvéau'); COMMIT",
+      "command_tags": [
+        "BEGIN",
+        "INSERT 0 1",
+        "INSERT 0 1",
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deferred_child_before_parent"
+    },
+    {
+      "sql": "BEGIN; DELETE FROM parents WHERE k='nouveau'; INSERT INTO parents VALUES ('nOuveau'); COMMIT",
+      "command_tags": [
+        "BEGIN",
+        "DELETE 1",
+        "INSERT 0 1",
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deferred_replacement"
+    },
+    {
+      "sql": "SELECT k FROM deferred_child",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "NOUVEAU"
+            ]
+          ]
+        }
+      ],
+      "id": "deferred_spelling"
+    },
+    {
+      "sql": "CREATE TABLE separate_index(k text COLLATE folded); CREATE UNIQUE INDEX separate_binary ON separate_index(k COLLATE \"C\"); CREATE TABLE separate_child (k text COLLATE folded REFERENCES separate_index(k))",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE INDEX",
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "index_override"
+    },
+    {
+      "sql": "INSERT INTO separate_index VALUES ('Hôtel'); INSERT INTO separate_child VALUES ('HOTEL')",
+      "command_tags": [
+        "INSERT 0 1",
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "index_override_lookup"
+    },
+    {
+      "sql": "DELETE FROM separate_index WHERE k='hotel'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "update or delete on table \"separate_index\" violates foreign key constraint \"separate_child_k_fkey\" on table \"separate_child\"",
+        "detail": "Key (k)=(Hôtel) is still referenced from table \"separate_child\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "override_delete"
+    },
+    {
+      "sql": "CREATE TABLE pair(a text COLLATE folded, b integer, PRIMARY KEY(a,b)); CREATE TABLE pair_child(b integer,a text COLLATE folded, FOREIGN KEY(b,a) REFERENCES pair(b,a) ON UPDATE CASCADE); CREATE INDEX pair_child_b ON pair_child(b)",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE TABLE",
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reverse_columns"
+    },
+    {
+      "sql": "INSERT INTO pair VALUES ('Bleu',1),('Roux',2); INSERT INTO pair_child VALUES (1,'BLEU'),(2,'ROUX'); UPDATE pair SET a='Bleue' WHERE b=1",
+      "command_tags": [
+        "INSERT 0 2",
+        "INSERT 0 2",
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reverse_lookup"
+    },
+    {
+      "sql": "SELECT b,a FROM pair_child ORDER BY b",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "b",
+            "a"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "1",
+              "Bleue"
+            ],
+            [
+              "2",
+              "ROUX"
+            ]
+          ]
+        }
+      ],
+      "id": "reverse_result"
+    },
+    {
+      "sql": "CREATE TABLE cross_parent(n smallint, k text COLLATE folded, PRIMARY KEY(n,k)); CREATE TABLE cross_child(n integer, k text COLLATE folded, FOREIGN KEY(n,k) REFERENCES cross_parent(n,k) DEFERRABLE INITIALLY DEFERRED)",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cross_deferred_tables"
+    },
+    {
+      "sql": "BEGIN; INSERT INTO cross_child VALUES (2,'FORET'); INSERT INTO cross_parent VALUES (2,'Forêt'); COMMIT",
+      "command_tags": [
+        "BEGIN",
+        "INSERT 0 1",
+        "INSERT 0 1",
+        "COMMIT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cross_deferred_match"
+    },
+    {
+      "sql": "INSERT INTO cross_child VALUES (3,'FORET')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "insert or update on table \"cross_child\" violates foreign key constraint \"cross_child_n_k_fkey\"",
+        "detail": "Key (n, k)=(3, FORET) is not present in table \"cross_parent\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "cross_deferred_missing"
+    },
+    {
+      "sql": "CREATE TABLE period_words(k text COLLATE folded, t int4range, PRIMARY KEY(k,t WITHOUT OVERLAPS)); CREATE TABLE period_child(k text COLLATE folded, t int4range, FOREIGN KEY(k, PERIOD t) REFERENCES period_words(k, PERIOD t))",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "period_tables"
+    },
+    {
+      "sql": "INSERT INTO period_words VALUES ('Café','[0,3)'),('CAFÉ','[3,6)'); INSERT INTO period_child VALUES ('CAFE','[1,5)')",
+      "command_tags": [
+        "INSERT 0 2",
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "period_coverage"
+    },
+    {
+      "sql": "DELETE FROM period_words WHERE t='[0,3)'::int4range",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "update or delete on table \"period_words\" violates foreign key constraint \"period_child_k_t_fkey\" on table \"period_child\"",
+        "detail": "Key (k, t)=(Café, [0,3)) is still referenced from table \"period_child\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "period_gap"
+    },
+    {
+      "sql": "CREATE TABLE wrong_type(k numeric(10,2) REFERENCES parents)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "foreign key constraint \"wrong_type_k_fkey\" cannot be implemented",
+        "detail": "Key columns \"k\" of the referencing table and \"k\" of the referenced table are of incompatible types: numeric and text.",
+        "hint": null
+      },
+      "results": [],
+      "id": "incompatible_type"
+    },
+    {
+      "sql": "INSERT INTO period_words VALUES ('cafe','[1,2)')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23P01",
+        "message": "conflicting key value violates exclusion constraint \"period_words_pkey\"",
+        "detail": "Key (k, t)=(cafe, [1,2)) conflicts with existing key (k, t)=(Café, [0,3)).",
+        "hint": null
+      },
+      "results": [],
+      "id": "period_overlap"
+    },
+    {
+      "sql": "CREATE TABLE period_build(k text COLLATE folded, t int4range); INSERT INTO period_build VALUES ('Thé','[0,3)'),('THE','[1,2)')",
+      "command_tags": [
+        "CREATE TABLE",
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "period_build_input"
+    },
+    {
+      "sql": "ALTER TABLE period_build ADD PRIMARY KEY(k, t WITHOUT OVERLAPS)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23P01",
+        "message": "could not create exclusion constraint \"period_build_pkey\"",
+        "detail": "Key (k, t)=(Thé, [0,3)) conflicts with key (k, t)=(THE, [1,2)).",
+        "hint": null
+      },
+      "results": [],
+      "id": "period_build"
+    }
+  ]
+}

@@ -29,7 +29,7 @@ fn key(constraint: TableKeyConstraint, ancestors: Vec<[u8; 16]>) -> EnforcedKey 
         constraint,
         keys: Vec::new(),
         key_order: Vec::new(),
-        equality_collations: uqa_sql::catalog::index::IndexKeyCollations::default(),
+        equality_collations: uqa_sql::catalog::collations::KeyCollations::default(),
         index: None,
         index_catalog: None,
         index_ancestors: ancestors,

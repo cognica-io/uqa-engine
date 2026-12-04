@@ -89,12 +89,24 @@ pub fn validate_deferred_foreign_key_checks(
                 continue;
             };
             let parent_exists = if comparison.exact_reference_lookup {
-                find_exact_foreign_key_parent(context, &validation.foreign_key, &values)?.is_some()
+                find_exact_foreign_key_parent(
+                    context,
+                    &validation.foreign_key,
+                    &comparison.equality_collations,
+                    &values,
+                )?
+                .is_some()
             } else {
+                let selected = crate::distinct::key_equality_values(
+                    &values,
+                    &comparison.equality_collations,
+                    Some(context.values),
+                    &context.indexes.index_key_control()?.control(),
+                )?;
                 validation
                     .cross_type_parent_keys
                     .as_ref()
-                    .map(|keys| keys.contains(&values, Some(context.values)))
+                    .map(|keys| keys.contains(&selected, Some(context.values)))
                     .transpose()?
                     .unwrap_or(false)
             };

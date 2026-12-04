@@ -20,7 +20,7 @@ use uqa_sql::{
     ast::{ColumnDef, IndexKey, TableKeyConstraint},
     catalog::{
         access_methods::{stored_index_method, AccessMethodOid, BTREE},
-        index::IndexKeyCollations,
+        collations::KeyCollations,
     },
     SQLError,
 };
@@ -42,8 +42,8 @@ struct PreparedIndex {
 }
 
 impl PreparedIndex {
-    fn collations(&self, columns: &[ColumnDef]) -> IndexKeyCollations {
-        IndexKeyCollations::from_declaration(
+    fn collations(&self, columns: &[ColumnDef]) -> KeyCollations {
+        KeyCollations::from_declaration(
             &self.keys,
             &self.definition.key_types,
             &self.definition.column_order,
@@ -57,7 +57,7 @@ impl PreparedIndex {
         columns: &mut Option<
             uqa_sql::catalog::table_definition::SharedTableDefinition<Vec<ColumnDef>>,
         >,
-    ) -> Result<IndexKeyCollations, SQLError> {
+    ) -> Result<KeyCollations, SQLError> {
         let needs_columns = self.keys.iter().enumerate().any(|(position, key)| {
             key.column().is_some()
                 && self
@@ -87,7 +87,7 @@ impl PreparedIndex {
         Ok(self.collations(columns))
     }
 
-    fn stores_tuple(&self, collations: &IndexKeyCollations) -> bool {
+    fn stores_tuple(&self, collations: &KeyCollations) -> bool {
         self.keys.iter().any(|key| key.column().is_none())
             || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
     }
@@ -318,7 +318,7 @@ impl PhysicalIndexDefinitions {
 fn expression_value(
     index: &PreparedIndex,
     expressions: IndexExpressionContext<'_>,
-    collations: &IndexKeyCollations,
+    collations: &KeyCollations,
     table: &str,
     document: &Document,
 ) -> Result<Value, SQLError> {
@@ -329,7 +329,7 @@ fn expression_value(
         document,
     )? {
         let values = index_key_values(expressions, table, &index.keys, document)?;
-        let selected = crate::distinct::index_equality_values(
+        let selected = crate::distinct::key_equality_values(
             &values,
             collations,
             expressions

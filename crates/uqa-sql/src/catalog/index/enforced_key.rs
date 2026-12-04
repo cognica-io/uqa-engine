@@ -15,7 +15,7 @@ pub struct EnforcedKey {
     /// Attribute collations recorded by CREATE INDEX, in key order. A missing legacy entry inherits the indexed column or expression's collation.
     pub key_order: Vec<crate::ast::IndexColumnOrder>,
     /// Equality selections bound against the table generation that owns this key.
-    pub equality_collations: super::IndexKeyCollations,
+    pub equality_collations: crate::catalog::collations::KeyCollations,
     pub index: Option<uqa_core::RelationIdentity>,
     pub index_catalog: Option<super::IndexCatalogIdentity>,
     /// Ordered parent incarnations used to bind a partition-root arbiter to its local physical index.
@@ -42,7 +42,7 @@ impl From<TableKeyConstraint> for EnforcedKey {
                 .map(IndexKey::Column)
                 .collect(),
             key_order: Vec::new(),
-            equality_collations: super::IndexKeyCollations::default(),
+            equality_collations: crate::catalog::collations::KeyCollations::default(),
             index: None,
             index_catalog: None,
             index_ancestors: Vec::new(),

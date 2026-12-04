@@ -75,6 +75,16 @@ fn unique_writes_use_each_index_key_collation(#[values(0, 1, 2, 3)] provider: us
 }
 
 #[rstest::rstest]
+fn foreign_keys_use_the_referenced_collation(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/collation_foreign_key_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn index_builds_compare_each_declared_key(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &directory.path().join("source"));

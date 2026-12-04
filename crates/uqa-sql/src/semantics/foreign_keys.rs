@@ -6,7 +6,8 @@
 
 //! Foreign-key comparison types, null matching, and normalized key values.
 use crate::{
-    ast::{ForeignKey, ForeignKeyMatch},
+    ast::{ColumnDef, ForeignKey, ForeignKeyMatch},
+    catalog::collations::KeyCollations,
     semantics::partition::PartitionCatalog,
     ColumnType, ResultRow as Document, SQLError,
 };
@@ -22,6 +23,7 @@ pub struct ForeignKeyLookup {
 
 pub struct ForeignKeyComparison {
     pub comparison_types: Vec<ColumnType>,
+    pub equality_collations: KeyCollations,
     /// Stored key carriers retain each side's declared input identity before comparison coercion.
     pub local_types: Vec<ColumnType>,
     pub referenced_types: Vec<ColumnType>,
@@ -103,6 +105,32 @@ pub fn foreign_key_values(
     }
 }
 
+pub(crate) fn comparison_type(
+    key: &ForeignKey,
+    local: &ColumnDef,
+    parent: &ColumnDef,
+) -> Result<ColumnType, SQLError> {
+    crate::type_resolution::foreign_key_operand_type(&local.ty, &parent.ty).map_err(|_| {
+        let detail = format!(
+            "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table are of incompatible types: {} and {}.",
+            local.name, parent.name, local.ty.display_name(), parent.ty.display_name(),
+        );
+        incompatible_columns(key, "42804", detail)
+    })
+}
+
+pub(crate) fn incompatible_columns(key: &ForeignKey, sqlstate: &str, detail: String) -> SQLError {
+    let Some(name) = key.name.as_deref() else {
+        return SQLError::Internal("foreign key has no assigned name".into());
+    };
+    SQLError::Diagnostic {
+        sqlstate: sqlstate.into(),
+        message: format!("foreign key constraint \"{name}\" cannot be implemented"),
+        detail: Some(detail),
+        hint: None,
+    }
+}
+
 pub fn foreign_key_comparison_types(
     catalog: &dyn PartitionCatalog,
     table: &str,
@@ -126,38 +154,31 @@ pub fn foreign_key_comparison_types(
     let mut referenced_types = Vec::with_capacity(fk.ref_columns.len());
     let mut exact_reference_lookup = true;
     let mut exact_local_lookup = true;
-    for (local_column, referenced_column) in fk.local_columns.iter().zip(&fk.ref_columns) {
-        let local_type = local_columns
+    let mut equality_collations = KeyCollations::default();
+    for (position, (local_column, referenced_column)) in
+        fk.local_columns.iter().zip(&fk.ref_columns).enumerate()
+    {
+        let local = local_columns
             .iter()
             .find(|definition| definition.name == *local_column)
-            .map(|definition| &definition.ty)
             .ok_or_else(|| SQLError::UnknownColumn(format!("{table}.{local_column}")))?;
-        let referenced_type = referenced_columns
+        let parent = referenced_columns
             .iter()
             .find(|definition| definition.name == *referenced_column)
-            .map(|definition| &definition.ty)
             .ok_or_else(|| {
                 SQLError::UnknownColumn(format!("{}.{referenced_column}", fk.ref_table))
             })?;
-        let comparison_type =
-            crate::type_resolution::foreign_key_operand_type(local_type, referenced_type).map_err(|_| {
-                SQLError::Routine {
-                    sqlstate: "42804".into(),
-                    message: format!(
-                        "foreign key constraint cannot be implemented: key columns \"{local_column}\" and \"{referenced_column}\" are of incompatible types: {} and {}",
-                        local_type.sql_name(),
-                        referenced_type.sql_name()
-                    ),
-                }
-            })?;
-        exact_reference_lookup &= comparison_type == *referenced_type;
-        exact_local_lookup &= comparison_type == *local_type;
+        let comparison_type = comparison_type(fk, local, parent)?;
+        equality_collations.select(position, Some(&comparison_type), parent.collation_oid);
+        exact_reference_lookup &= comparison_type == parent.ty;
+        exact_local_lookup &= comparison_type == local.ty;
         comparison_types.push(comparison_type);
-        local_types.push(local_type.clone());
-        referenced_types.push(referenced_type.clone());
+        local_types.push(local.ty.clone());
+        referenced_types.push(parent.ty.clone());
     }
     Ok(ForeignKeyComparison {
         comparison_types,
+        equality_collations,
         local_types,
         referenced_types,
         exact_reference_lookup,

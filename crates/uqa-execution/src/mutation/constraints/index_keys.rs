@@ -11,7 +11,7 @@ use crate::mutation::{
     candidate_ids::{visit_identity_pages, CandidateIds, CapturedCandidateIds},
     row_membership::PhysicalRowBuffer,
 };
-use uqa_sql::catalog::index::{EnforcedKey, IndexKeyCollations};
+use uqa_sql::catalog::{collations::KeyCollations, index::EnforcedKey};
 
 use uqa_core::{DocId, Value};
 use uqa_sql::{ast::Expr, SQLError};
@@ -137,7 +137,7 @@ impl EnforcedKeyExecution for EnforcedKey {
         if self.equality_collations.is_empty() {
             return Ok(std::borrow::Cow::Borrowed(values));
         }
-        crate::distinct::index_equality_values(
+        crate::distinct::key_equality_values(
             values,
             &self.equality_collations,
             Some(context.values),
@@ -375,7 +375,7 @@ pub(crate) fn key_values_equal(
     key_values_equal_with_collations(
         left,
         right,
-        &IndexKeyCollations::default(),
+        &KeyCollations::default(),
         catalog,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )
@@ -384,7 +384,7 @@ pub(crate) fn key_values_equal(
 pub(crate) fn key_values_equal_with_collations(
     left: &[Value],
     right: &[Value],
-    collations: &IndexKeyCollations,
+    collations: &KeyCollations,
     catalog: &dyn uqa_sql::expr::SQLValueCatalog,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {

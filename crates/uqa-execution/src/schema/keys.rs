@@ -125,24 +125,19 @@ pub fn validate_key_index_rows(
     constraint: &uqa_sql::ast::TableKeyConstraint,
 ) -> Result<(), SQLError> {
     if constraint.without_overlaps {
+        let key = constraint.clone().into();
         for doc_id in context.constraints.reads.live_table_doc_ids(table)? {
             let Some(document) = context.constraints.reads.get_document(table, doc_id)? else {
                 continue;
             };
-            if crate::mutation::constraints::without_overlaps_conflict(
+            crate::mutation::constraints::validate_period_exclusion(
                 context.constraints,
                 table,
-                constraint,
+                &key,
                 &document,
                 Some(doc_id),
-            )? {
-                return Err(SQLError::Routine {
-                    sqlstate: "23P01".into(),
-                    message: format!(
-                        "could not create constraint because relation \"{table}\" contains overlapping key values"
-                    ),
-                });
-            }
+                true,
+            )?;
         }
         return Ok(());
     }
