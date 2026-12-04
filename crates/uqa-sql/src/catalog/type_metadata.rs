@@ -576,6 +576,19 @@ pub fn pg_type_collation_oid(ty: &ColumnType) -> i64 {
         .expect("a type has a collation OID")
 }
 
+/// Metadata for a ROW expression or bound record parameter. An unresolved literal has the catalog's unknown type. A field can override its type's default collation, including with an indeterminate selection.
+pub(crate) fn record_field_type(
+    ty: Option<&ColumnType>,
+    collation_oid: Option<u32>,
+) -> uqa_core::RecordFieldType {
+    let ty = ty.unwrap_or(const { &ColumnType::Pseudo(P::Unknown) });
+    uqa_core::RecordFieldType {
+        oid: pg_type_oid(ty) as u32,
+        type_modifier: pg_type_modifier(ty) as i32,
+        collation_oid: Some(collation_oid.unwrap_or_else(|| pg_type_collation_oid(ty) as u32)),
+    }
+}
+
 fn pseudo_routine_oids(pseudo: P) -> PgTypeRoutineOids {
     match pseudo {
         P::Unknown => PgTypeRoutineOids::new(109, 110, 2416, 2417),

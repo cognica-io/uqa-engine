@@ -9,6 +9,7 @@
 use crate::{
     ast::{BinaryOp, ColumnType},
     catalog::collations::{derivation::Derivation, expression as collation_expression},
+    catalog::type_metadata::record_field_type,
     expr::{integer_width_for_literal, integer_width_for_type, IntegerWidth},
     schema::ScalarTypeSchema,
     SQLError, SQLParam, ScalarExpr,
@@ -72,44 +73,20 @@ fn record_field(
     control.check()?;
     if matches!(expression, ScalarExpr::Literal(Value::Null | Value::Str(_))) {
         return Ok(Some(RowExpressionField {
-            field_type: uqa_core::RecordFieldType {
-                collation_oid: Some(0),
-                oid: 705,
-                type_modifier: -1,
-            },
+            field_type: record_field_type(None, None),
             derivation: Derivation::None,
         }));
     }
     let Some(ty) = operand_type(expression, schema, params, catalog, control)? else {
         return Ok(None);
     };
-    let clause = collation_expression::scalar_clause(expression)?;
-    let collation_oid = if let Some(oid) = schema.input_collation(expression) {
-        oid
-    } else if let Some(clause) = &clause {
-        collation_expression::select_with_control(
-            clause.name,
-            clause.oid,
-            Some(&ty),
-            None,
-            control,
-        )?
-    } else {
-        u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(&ty))
-            .expect("declared field collation identity")
-    };
+    let derivation =
+        collation_expression::operand_derivation(expression, &ty, schema, None, control)?;
+    let collation_oid = u32::try_from(derivation.oid()).expect("declared field collation identity");
     control.check()?;
     Ok(Some(RowExpressionField {
-        field_type: uqa_core::RecordFieldType {
-            collation_oid: Some(collation_oid),
-            oid: crate::catalog::type_metadata::pg_type_oid(&ty) as u32,
-            type_modifier: crate::catalog::type_metadata::pg_type_modifier(&ty) as i32,
-        },
-        derivation: match expression {
-            ScalarExpr::Collated { collation, .. } => collation.derivation(),
-            _ if clause.is_some() => Derivation::Explicit(i64::from(collation_oid)),
-            _ => Derivation::column(collation_oid, Some(&ty)),
-        },
+        field_type: record_field_type(Some(&ty), Some(collation_oid)),
+        derivation,
     }))
 }
 

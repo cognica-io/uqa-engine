@@ -16,7 +16,7 @@ use crate::catalog::collations::derivation::Derivation;
 use crate::expr::{EngineHook, EngineValueCatalog, SQLRecordFields, SQLValueCatalog};
 use crate::type_resolution::RowExpressionField;
 use std::ops::Deref;
-use uqa_core::{memory::Produced, RecordFieldType, RowValue};
+use uqa_core::{memory::Produced, RowValue};
 
 /// Compare uncast ROW constructors when the caller supplies type OIDs and uses the default collation.
 pub fn eval_row_comparison_with_control<T>(
@@ -28,17 +28,9 @@ pub fn eval_row_comparison_with_control<T>(
     state: Option<&EnumComparisonState>,
     mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<u32>)>,
 ) -> Result<Option<bool>> {
-    eval_typed_row_comparison_with_control(op, left, right, control, engine, state, |item| {
+    compare_constructors(op, left, right, control, engine, state, |item| {
         let (value, oid) = evaluate(item)?;
-        let field = oid.map(|oid| RowExpressionField {
-            field_type: RecordFieldType {
-                oid,
-                type_modifier: -1,
-                collation_oid: None,
-            },
-            derivation: Derivation::None,
-        });
-        Ok((value, field))
+        Ok((value, oid, Derivation::None))
     })
 }
 
@@ -52,6 +44,25 @@ pub fn eval_typed_row_comparison_with_control<T>(
     state: Option<&EnumComparisonState>,
     mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<RowExpressionField>)>,
 ) -> Result<Option<bool>> {
+    compare_constructors(op, left, right, control, engine, state, |item| {
+        let (value, field) = evaluate(item)?;
+        Ok((
+            value,
+            field.map(|field| field.field_type.oid),
+            field.map_or(Derivation::None, |field| field.derivation),
+        ))
+    })
+}
+
+fn compare_constructors<T>(
+    op: ComparisonOperator,
+    left: &[T],
+    right: &[T],
+    control: &ProductionControl<'_>,
+    engine: Option<&dyn EngineHook>,
+    state: Option<&EnumComparisonState>,
+    mut evaluate: impl FnMut(&T) -> Result<(Produced<Value>, Option<u32>, Derivation)>,
+) -> Result<Option<bool>> {
     control.check()?;
     crate::type_resolution::row_comparison::validate_width(left.len(), right.len(), false)?;
     let catalog = engine.map(EngineValueCatalog);
@@ -59,13 +70,9 @@ pub fn eval_typed_row_comparison_with_control<T>(
         .as_ref()
         .map(|catalog| catalog as &dyn SQLValueCatalog);
     let pairs = left.iter().zip(right).map(|(left, right)| {
-        let (left, lhs) = evaluate(left)?;
-        let (right, rhs) = evaluate(right)?;
-        let field = FieldComparison::new(
-            lhs.or(rhs).map(|field| field.field_type.oid),
-            lhs.map_or(Derivation::None, |field| field.derivation),
-            rhs.map_or(Derivation::None, |field| field.derivation),
-        )?;
+        let (left, left_oid, lhs) = evaluate(left)?;
+        let (right, right_oid, rhs) = evaluate(right)?;
+        let field = FieldComparison::new(left_oid.or(right_oid), lhs, rhs)?;
         Ok((left, right, field))
     });
     match op {
@@ -205,9 +212,7 @@ pub(super) fn compare_fields<V: Deref<Target = Value>>(
                 left, right, control, enums,
             )?)
         } else {
-            let field = if matches!(left, Value::Enum(_) | Value::Datum(_))
-                && !matches!(right, Value::Null)
-            {
+            let field = if matches!(left, Value::Enum(_) | Value::Datum(_)) {
                 state.map(|state| state.field(index))
             } else {
                 None

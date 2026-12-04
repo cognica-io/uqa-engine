@@ -87,22 +87,14 @@ fn anonymous(
     sources: &[Option<ColumnType>],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<uqa_core::Value>, SQLError> {
-    use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
+    use crate::catalog::type_metadata::record_field_type;
     let mut values = ProductionVec::new(*control);
     let mut metadata = ProductionVec::new(*control);
     values.reserve(fields.len())?;
     metadata.reserve(fields.len())?;
     for (field, source) in fields.iter().zip(sources) {
         values.push_produced(field.to_value_with_control(control)?)?;
-        metadata.push_copy(uqa_core::RecordFieldType {
-            oid: source.as_ref().map_or(705, |ty| pg_type_oid(ty) as u32),
-            type_modifier: source.as_ref().map_or(-1, |ty| pg_type_modifier(ty) as i32),
-            collation_oid: Some(
-                source
-                    .as_ref()
-                    .map_or(0, |ty| pg_type_collation_oid(ty) as u32),
-            ),
-        })?;
+        metadata.push_copy(record_field_type(source.as_ref(), None))?;
     }
     let (row, memory) =
         uqa_core::RowValue::typed_with_control(values.finish()?, metadata.finish()?, control)?

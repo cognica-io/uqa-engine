@@ -92,6 +92,30 @@ pub fn scalar_clause(expression: &ScalarExpr) -> Result<Option<Clause<'_, Scalar
     }))
 }
 
+/// Read one operand's coercibility from its analyzed expression and input schema before an operator rewrites its fields into independent keys.
+pub(crate) fn operand_derivation(
+    expression: &ScalarExpr,
+    ty: &ColumnType,
+    schema: &dyn crate::schema::ScalarTypeSchema,
+    catalog: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<super::derivation::Derivation, SQLError> {
+    use super::derivation::Derivation;
+    control.check()?;
+    if let ScalarExpr::Collated { collation, .. } = expression {
+        return Ok(collation.derivation());
+    }
+    if let Some(clause) = scalar_clause(expression)? {
+        let oid = select_with_control(clause.name, clause.oid, Some(ty), catalog, control)?;
+        return Ok(Derivation::Explicit(i64::from(oid)));
+    }
+    let oid = schema.input_collation(expression).unwrap_or_else(|| {
+        u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty))
+            .expect("declared operand collation identity")
+    });
+    Ok(Derivation::column(oid, Some(ty)))
+}
+
 pub fn ast_clause(expression: &Expr) -> Result<Option<Clause<'_, Expr>>, SQLError> {
     let Expr::Func {
         binding: Some(binding),
