@@ -4,10 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{
-    CollationElement, ComparisonLevels, DeclaredICU, Key, SQLError, Strength,
-    MERGE_SEPARATOR_PRIMARY,
-};
+use super::{CollationElement, ComparisonLevels, Key, SQLError, Strength, MERGE_SEPARATOR_PRIMARY};
 use crate::expr::collation::{secondary_segment, CASE_MASK, TERTIARY_MASK};
 use icu_collator::preferences::CollationCaseFirst;
 
@@ -196,17 +193,16 @@ impl Key<'_> {
     pub(super) fn quaternary(
         &mut self,
         elements: &[CollationElement],
-        variable_limit: u32,
-        locale: &DeclaredICU,
+        levels: &ComparisonLevels<'_>,
     ) -> Result<(), SQLError> {
         let mut run = 0;
         let start = self.bytes.len();
         for element in elements {
             self.control.check()?;
             let primary = element.primary();
-            if primary > MERGE_SEPARATOR_PRIMARY && primary < variable_limit {
+            if primary > MERGE_SEPARATOR_PRIMARY && primary < levels.variable_limit {
                 QUATERNARY.flush(&mut run, false, |byte| self.byte(byte))?;
-                let bytes = locale.tables.primary(primary).to_be_bytes();
+                let bytes = levels.primary(primary).to_be_bytes();
                 if bytes[0] >= 0x1b {
                     self.byte(0x1b)?;
                 }
@@ -225,7 +221,7 @@ impl Key<'_> {
                 self.byte(0xfc + ((quaternary >> 6) as u8 & 3))?;
             }
         }
-        if variable_limit != 0 || self.bytes.len() != start {
+        if levels.variable_limit != 0 || self.bytes.len() != start {
             QUATERNARY.flush(&mut run, false, |byte| self.byte(byte))?;
         }
         Ok(())

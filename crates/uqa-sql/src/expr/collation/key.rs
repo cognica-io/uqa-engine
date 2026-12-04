@@ -46,12 +46,12 @@ impl DeclaredICU {
             if weight == NO_CE_PRIMARY {
                 break;
             }
-            key.primary(weight, self.tables.primary(weight), &mut previous)?;
+            key.primary(weight, levels.primary(weight), &mut previous)?;
         }
         if need_lower {
             // The end-of-input element terminates compression and has no weight of its own.
             let (_, elements) = retained.split_last().expect("end of collation input");
-            key.lower_levels(elements, &levels, self)?;
+            key.lower_levels(elements, &levels)?;
         }
         if levels.strength == Strength::Identical {
             key.byte(1)?;
@@ -85,8 +85,7 @@ impl<'a> Key<'a> {
         reordered: u32,
         previous: &mut u32,
     ) -> Result<(), SQLError> {
-        // The ICU 76.1 root data marks these lead bytes compressible before script reordering.
-        let compressible = matches!(original.to_be_bytes()[0], 0x61..=0x80 | 0xfe);
+        let compressible = super::tables::primary_is_compressible(original);
         let [lead, rest @ ..] = reordered.to_be_bytes();
         if !compressible || lead != previous.to_be_bytes()[0] {
             if *previous != 0 {
@@ -111,7 +110,6 @@ impl<'a> Key<'a> {
         &mut self,
         elements: &[CollationElement],
         levels: &ComparisonLevels<'_>,
-        locale: &DeclaredICU,
     ) -> Result<(), SQLError> {
         if levels.strength >= Strength::Secondary {
             self.byte(1)?;
@@ -127,7 +125,7 @@ impl<'a> Key<'a> {
         }
         if levels.strength >= Strength::Quaternary {
             self.byte(1)?;
-            self.quaternary(elements, levels.variable_limit, locale)?;
+            self.quaternary(elements, levels)?;
         }
         Ok(())
     }

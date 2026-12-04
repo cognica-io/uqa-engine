@@ -307,12 +307,12 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
         |engine| {
             engine.sql(
                 "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
-                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@', deterministic=false);
+                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@[reorder Greek Latin]', deterministic=false);
                  CREATE TABLE words (id int, word text COLLATE word_order);
                  CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
                         hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded,
                         hashtext(word COLLATE display_order) AS display_hash FROM words;
-                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'cafe\u{301}')",
+                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'cafe\u{301}'),(7,'Ωa')",
                 &[],
             ).unwrap();
         },
@@ -343,24 +343,27 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
     );
     let row = |id, h, seeded, display| [id, h, seeded, display].map(Value::Int);
     let null = [Value::Int(3), Value::Null, Value::Null, Value::Null];
-    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, -981_697_522);
+    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, -1_268_458_592);
+    let greek_latin = row(7, 348_638_584, -830_595_020_833_025_315, -2_058_901_064);
     let street = |id, display| row(id, -1_933_859_117, 2_934_430_262_855_649_543, display);
     assert_eq!(
         initial,
         [
             accent(1),
-            row(2, -972_553_683, 7_747_063_909_395_449_762, -1_770_530_801),
+            row(2, -972_553_683, 7_747_063_909_395_449_762, -1_791_126_709),
             null.clone(),
-            accent(4)
+            accent(4),
+            greek_latin.clone()
         ]
     );
     assert_eq!(
         changed,
         [
-            street(2, 1_949_627_026),
+            street(2, -1_790_571_260),
             null,
             accent(4),
-            street(5, -1_239_863_148)
+            street(5, -1_492_634_528),
+            greek_latin
         ]
     );
 }

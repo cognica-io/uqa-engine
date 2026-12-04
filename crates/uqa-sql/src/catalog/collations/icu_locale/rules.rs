@@ -6,7 +6,10 @@
 
 //! Read ICU rule settings using the rule grammar, whose attribute names differ from BCP 47 keys.
 
-use super::{CollationCaseFirst, ICUOrdering, MaxVariable, ProductionControl, SQLError, Strength};
+use super::{
+    collator_error, reordering, variable_group, CollationCaseFirst, ICUOrdering, ProductionControl,
+    SQLError, Strength,
+};
 use icu_properties::{props::PatternWhiteSpace, CodePointSetData};
 
 impl ICUOrdering {
@@ -20,12 +23,7 @@ impl ICUOrdering {
         // Its explicit UCOL_DEFAULT_STRENGTH argument selects tertiary after parsing.
         *self = Self::for_resource(self.data_locale);
         self.strength = Some(Strength::Tertiary);
-        let invalid = || {
-            SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: format!("could not open collator for locale \"{locale}\" with rules \"{rules}\": U_INVALID_FORMAT_ERROR"),
-        }
-        };
+        let invalid = || collator_error(locale, Some(rules), "U_INVALID_FORMAT_ERROR");
         let blanks = CodePointSetData::new::<PatternWhiteSpace>();
         let mut input = rules;
         while !input.is_empty() {
@@ -64,12 +62,20 @@ impl ICUOrdering {
                     end = Some(index);
                     break;
                 }
+                if ch.is_ascii_punctuation() && !matches!(ch, '-' | '_') {
+                    return Err(invalid());
+                }
             }
             let end = end.ok_or_else(invalid)?;
             let mut words = setting[..end]
                 .split(|ch| blanks.contains(ch))
                 .filter(|word| !word.is_empty());
             let name = words.next().ok_or_else(invalid)?;
+            input = &setting[end + 1..];
+            if name == "reorder" {
+                self.reordering = Some(reordering::compile(locale, Some(rules), words, control)?);
+                continue;
+            }
             let value = words.next().ok_or_else(invalid)?;
             if words.next().is_some() {
                 return Err(invalid());
@@ -89,13 +95,7 @@ impl ICUOrdering {
                     });
                 }
                 "maxVariable" => {
-                    self.max_variable = Some(match value {
-                        "space" => MaxVariable::Space,
-                        "punct" => MaxVariable::Punctuation,
-                        "symbol" => MaxVariable::Symbol,
-                        "currency" => MaxVariable::Currency,
-                        _ => return Err(invalid()),
-                    });
+                    self.max_variable = Some(variable_group(value).ok_or_else(invalid)?);
                 }
                 "caseFirst" => {
                     self.case_first = Some(match value {
@@ -111,7 +111,6 @@ impl ICUOrdering {
                 "backwards" if value == "2" => self.backwards = Some(true),
                 _ => return Err(invalid()),
             }
-            input = &setting[end + 1..];
         }
         Ok(())
     }

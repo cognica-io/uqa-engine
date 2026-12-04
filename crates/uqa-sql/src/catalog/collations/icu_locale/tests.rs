@@ -27,7 +27,7 @@ fn declared_icu_names_notices_and_versions_match_postgresql() {
         let mut notices = Vec::new();
         let name = standard_form(input, &mut |notice| notices.push(notice), &control).unwrap();
         assert_eq!(name, canonical, "{input}");
-        assert_eq!(version(&name).unwrap(), version_number, "{input}");
+        assert_eq!(version(&name, &control).unwrap(), version_number, "{input}");
         if input == "zz-ZZ" {
             assert_eq!(notices.len(), 1);
             assert_eq!(notices[0].sqlstate, "22023");
@@ -55,10 +55,45 @@ fn installed_collator_versions_agree_with_the_imported_catalog() {
             entry.definition.locale
         {
             assert_eq!(
-                Some(version(locale).unwrap()),
+                Some(version(locale, &ProductionControl::uncontrolled()).unwrap()),
                 entry.actual_version,
                 "{locale}"
             );
         }
+    }
+}
+
+#[test]
+fn invalid_script_orders_report_the_declared_locale_or_rules() {
+    let control = ProductionControl::uncontrolled();
+    for locale in [
+        "und-u-kr",
+        "und-u-kr-grek-grek",
+        "und-u-kr-abcdefg",
+        "und-u-kr-greek-latin",
+        "und-u-kr-others-latn",
+    ] {
+        let error = standard_form(locale, &mut |_| {}, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22023"));
+        assert_eq!(
+            error.to_string(),
+            format!("could not open collator for locale \"{locale}\": U_ILLEGAL_ARGUMENT_ERROR")
+        );
+    }
+    for (rules, reason) in [
+        ("[reorder not_a_script]", "U_INVALID_FORMAT_ERROR"),
+        ("[reorder Ω]", "U_INVARIANT_CONVERSION_ERROR"),
+        ("[reorder Ω/Latn]", "U_INVALID_FORMAT_ERROR"),
+        ("[reorder Hira Kana]", "U_ILLEGAL_ARGUMENT_ERROR"),
+        ("[reorder Greek Grek]", "U_ILLEGAL_ARGUMENT_ERROR"),
+        ("[reorder others Latn others]", "U_ILLEGAL_ARGUMENT_ERROR"),
+    ] {
+        let mut settings = declared_ordering("und", &control).unwrap();
+        let error = settings.apply_rules("und", rules, &control).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("22023"));
+        assert_eq!(
+            error.to_string(),
+            format!("could not open collator for locale \"und\" with rules \"{rules}\": {reason}")
+        );
     }
 }

@@ -87,7 +87,7 @@ impl DeclaredICU {
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let mut settings = declared_ordering(locale)?;
+        let mut settings = declared_ordering(locale, control)?;
         if let Some(rules) = rules {
             settings.apply_rules(locale, rules, control)?;
         }
@@ -155,9 +155,9 @@ fn compare_levels(
             levels.strength >= Strength::Quaternary,
         )?;
         if left_primary != right_primary {
-            return Ok(locale
+            return Ok(levels
                 .primary(left_primary)
-                .cmp(&locale.primary(right_primary)));
+                .cmp(&levels.primary(right_primary)));
         }
         if left_primary == NO_CE_PRIMARY {
             break;
@@ -210,7 +210,7 @@ fn compare_levels(
         let order = compare_weights(
             left_ces.iter(),
             right_ces.iter(),
-            |ce| locale.primary(ce.quaternary_weight()),
+            |ce| levels.primary(ce.quaternary_weight()),
             control,
         )?;
         if !order.is_eq() {

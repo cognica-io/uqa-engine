@@ -178,7 +178,7 @@ impl<S: AsRef<str>> CollationDefinition<S> {
                 Ok(Some(BUILTIN_PROVIDER_VERSION.into()))
             }
             CollationLocale::ICU { locale, .. } => {
-                Ok(Some(icu_locale::version(locale.as_ref())?.into()))
+                Ok(Some(icu_locale::version(locale.as_ref(), control)?.into()))
             }
             CollationLocale::Libc { collate, .. } => libc::version(collate.as_ref(), control),
         }
