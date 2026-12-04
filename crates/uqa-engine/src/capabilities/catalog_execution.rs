@@ -76,7 +76,7 @@ impl Engine {
         };
         if !self.versioned_backend_transactions() {
             let pages = selection.capture(
-                backend.as_ref(),
+                backend,
                 &snapshot.snapshot().definitions.large_objects,
                 &control,
             )?;

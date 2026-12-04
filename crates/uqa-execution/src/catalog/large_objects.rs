@@ -50,20 +50,22 @@ pub enum PageSource {
 
 pub type CapturedPageStores = BudgetedMap<u32, Arc<dyn DocumentStore>>;
 
-/// Physical pages read by a catalog scan or a large object descriptor.
+/// Physical pages and the read boundary at which they are consumed.
 #[derive(Clone, Copy)]
 pub enum PageSelection<'a> {
     None,
+    /// The scalar finishes reading before its serialized storage transaction returns.
+    Statement,
     Object(u32),
     Objects(&'a std::collections::BTreeSet<u32>),
     All,
 }
 
 impl PageSelection<'_> {
-    /// Serialized sessions hold their statement view only during capture. Copy its selected stores under the same retention allowance as a materialized table.
+    /// A serialized transaction supplies the active statement's page store. Readers that outlive it retain the selected rows under the table snapshot allowance.
     pub fn capture(
         self,
-        backend: &dyn PersistentStorageBackend,
+        backend: &Arc<dyn PersistentStorageBackend>,
         objects: &LargeObjects,
         control: &StorageReadControl,
     ) -> Result<Option<PageSource>, SQLError> {
@@ -82,6 +84,7 @@ impl PageSelection<'_> {
         };
         match self {
             Self::None => return Ok(None),
+            Self::Statement => return Ok(Some(PageSource::Persistent(Arc::clone(backend)))),
             Self::Object(oid) if objects.contains_key(&oid) => copy(oid)?,
             Self::Object(_) => (),
             Self::Objects(selected) => {

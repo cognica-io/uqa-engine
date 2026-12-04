@@ -12,7 +12,7 @@ use crate::{
         comments::{self, CommentPublication},
         context::CatalogContext,
         identity::reserve_new_catalog_oid,
-        large_objects::persist,
+        large_objects::{persist, PageSelection},
         security::{
             default_acl::DefaultAclPublication,
             roles::{dependencies::retain_created_owner, locking::RoleLockContext},
@@ -52,7 +52,7 @@ pub trait LargeObjectSession {
     fn objects_write(&self) -> Box<dyn DerefMut<Target = LargeObjects> + '_>;
     fn snapshot(
         &self,
-        oid: u32,
+        pages: PageSelection<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<CatalogReadView, SQLError>;
     fn current_pages(&self, oid: u32) -> Option<PageStore>;
@@ -219,7 +219,7 @@ impl LargeObjectContext<'_> {
             self.check_write(oid, control)?;
             PageView::Current
         } else {
-            PageView::Snapshot(self.read_snapshot(oid, control)?)
+            PageView::Snapshot(self.read_snapshot(oid, PageSelection::Object(oid), control)?)
         };
         self.state.descriptors().lock().open(oid, view)
     }
@@ -227,9 +227,10 @@ impl LargeObjectContext<'_> {
     pub(super) fn read_snapshot(
         &self,
         oid: u32,
+        pages: PageSelection<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<PageStore>, SQLError> {
-        let snapshot = self.state.snapshot(oid, control)?;
+        let snapshot = self.state.snapshot(pages, control)?;
         let definitions = &snapshot.snapshot().definitions;
         let metadata = definitions.large_objects.require_object(oid)?;
         if !self.state.compatibility_privileges()

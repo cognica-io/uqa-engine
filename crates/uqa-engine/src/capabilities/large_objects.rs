@@ -12,8 +12,10 @@ use std::ops::DerefMut;
 use uqa_core::memory::ProductionControl;
 use uqa_execution::{
     catalog::{
-        large_objects::page_store_name, security::roles::locking::RoleLockContext,
-        services::CatalogSnapshotSource, CatalogReadView,
+        large_objects::{page_store_name, PageSelection},
+        security::roles::locking::RoleLockContext,
+        services::CatalogSnapshotSource,
+        CatalogReadView,
     },
     query::large_objects::{
         page_error, DefinitionOperation, LargeObjectContext, LargeObjectDescriptors,
@@ -70,13 +72,10 @@ impl LargeObjectSession for Engine {
     }
     fn snapshot(
         &self,
-        oid: u32,
+        pages: PageSelection<'_>,
         control: &ProductionControl<'_>,
     ) -> Result<CatalogReadView, SQLError> {
-        self.retain_catalog_rows(
-            self.catalog_read_view_with_control(control)?,
-            uqa_execution::catalog::large_objects::PageSelection::Object(oid),
-        )
+        self.retain_catalog_rows(self.catalog_read_view_with_control(control)?, pages)
     }
     fn current_pages(&self, oid: u32) -> Option<PageStore> {
         match self.storage.backend.as_ref() {

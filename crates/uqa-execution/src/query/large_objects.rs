@@ -12,6 +12,7 @@ pub use context::{DefinitionOperation, LargeObjectContext, LargeObjectSession};
 mod descriptors;
 pub use descriptors::{LargeObjectDescriptors, PageStore, PageView};
 
+use crate::catalog::large_objects::PageSelection;
 use uqa_core::{
     memory::{Produced, ProductionControl},
     Value, ValueRetentionError,
@@ -187,7 +188,9 @@ pub fn evaluate<'a>(
                 (0, None)
             };
             return read_bytes(
-                session.read_snapshot(oid, control)?.as_deref(),
+                session
+                    .read_snapshot(oid, PageSelection::Statement, control)?
+                    .as_deref(),
                 offset,
                 length,
                 &storage()?,
