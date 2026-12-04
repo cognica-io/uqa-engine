@@ -134,6 +134,33 @@ impl PersistentAuthorityInput {
         })
     }
 
+    fn read_role_settings(
+        mut input: RoleSettingsInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(settings) = input.advance(1)? else {
+            return Ok(Self::RoleSettings { input, domains });
+        };
+        engine
+            .durable
+            .role_settings
+            .write()
+            .replace_durable(settings);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::SecurityLabels {
+            input: SecurityLabelInput::new(
+                Arc::clone(catalog),
+                limits,
+                engine.durable.security_labels.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
     fn read_security_labels(
         mut input: SecurityLabelInput,
         domains: DomainRestoreState,
@@ -317,21 +344,9 @@ impl PersistentAuthorityInput {
                     }
                 }
             },
-            Self::RoleSettings { mut input, domains } => match input.advance(1)? {
-                None => Self::RoleSettings { input, domains },
-                Some(settings) => {
-                    durable.role_settings.write().replace_durable(settings);
-                    Self::SecurityLabels {
-                        input: SecurityLabelInput::new(
-                            Arc::clone(catalog),
-                            limits,
-                            durable.security_labels.read().budget(),
-                            control,
-                        )?,
-                        domains,
-                    }
-                }
-            },
+            Self::RoleSettings { input, domains } => {
+                Self::read_role_settings(input, domains, engine, limits, control)?
+            }
             Self::SecurityLabels { input, domains } => {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }

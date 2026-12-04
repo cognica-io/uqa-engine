@@ -291,7 +291,7 @@ fn missing(state: &str, kind: &str, name: &str) -> SQLError {
     error(state, format!("{kind} \"{name}\" does not exist"))
 }
 
-fn collation(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
+fn collation(context: &CatalogContext<'_>, name: &[String]) -> Result<AnnotatedObject, SQLError> {
     let control = uqa_core::memory::ProductionControl::uncontrolled();
     let kind = projection::NamespacedObject::Collation;
     let oid = kind.require_oid(context, name, &control)?;

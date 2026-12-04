@@ -198,7 +198,7 @@ impl DefinitionInput {
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
             Self::CollationDefinitions(input) => {
-                publish!(input, collation_definitions, CollationDefinitions)
+                publish!(input, collation_definitions, CollationDefinitions);
             }
             Self::TextSearchDefinitions(input) => {
                 publish!(input, text_search_definitions, TextSearchDefinitions);

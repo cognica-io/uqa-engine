@@ -29,7 +29,7 @@ impl DeletionPlan {
             .iter()
             .rposition(|object| matches!(object, CatalogObject::Column { .. }));
         let mut tables_removed = false;
-        let mut routines = routines.into_iter();
+        let mut routines = routines.iter();
         for (position, object) in self.steps.iter().enumerate() {
             match object {
                 CatalogObject::Relation { identity, kind, .. } => {
@@ -42,7 +42,7 @@ impl DeletionPlan {
                     name,
                 } => remove_column(context, relation, *kind, name)?,
                 CatalogObject::Type(oid) => {
-                    remove_types(&context.domains, &BTreeSet::from([*oid]))?
+                    remove_types(&context.domains, &BTreeSet::from([*oid]))?;
                 }
                 CatalogObject::RelationConstraint {
                     relation,
@@ -58,15 +58,7 @@ impl DeletionPlan {
                     kind,
                     column,
                 } => remove_column_default(context, relation, *kind, column)?,
-                CatalogObject::Routine { .. } => {
-                    let routine = routines.next().ok_or_else(|| {
-                        SQLError::Internal("deletion plan lost a routine target".into())
-                    })?;
-                    crate::routines::removal::commit_routine_registry_drop(
-                        &context.tables.routines,
-                        std::slice::from_ref(&routine),
-                    )?;
-                }
+                CatalogObject::Routine { .. } => remove_routine(context, routines.next())?,
                 CatalogObject::Rule { relation, name, .. } => {
                     context.tables.events.drop_rule(&DropRule {
                         name: name.clone(),
@@ -157,6 +149,18 @@ fn publish_routine_rewrites(
         rewritten,
     )?;
     crate::routines::rewrites::refresh_stored_merge_target_plans(&context.tables.routines.bodies)
+}
+
+fn remove_routine(
+    context: &CatalogRemovalContext<'_>,
+    target: Option<&RoutineDropTarget>,
+) -> Result<(), SQLError> {
+    let target =
+        target.ok_or_else(|| SQLError::Internal("deletion plan lost a routine target".into()))?;
+    crate::routines::removal::commit_routine_registry_drop(
+        &context.tables.routines,
+        std::slice::from_ref(target),
+    )
 }
 
 fn remove_collation(context: &CatalogRemovalContext<'_>, oid: u32) -> Result<(), SQLError> {

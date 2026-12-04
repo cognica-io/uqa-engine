@@ -36,14 +36,14 @@ fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] pr
             |engine| {
                 engine
                     .sql(
-                        r#"ALTER COLLATION forms.letters RENAME TO renamed;
+                        "ALTER COLLATION forms.letters RENAME TO renamed;
                 ALTER COLLATION forms.renamed OWNER TO form_owner;
                 COMMENT ON COLLATION forms.renamed IS 'after';
                 DROP COLLATION forms.retired;
                 CREATE COLLATION forms.fresh FROM forms.stable;
                 UPDATE forms.words SET word='strasse' WHERE id=2;
                 DELETE FROM forms.words WHERE id=3;
-                INSERT INTO forms.words VALUES (4,'Strasbourg')"#,
+                INSERT INTO forms.words VALUES (4,'Strasbourg')",
                         &[],
                     )
                     .unwrap();
