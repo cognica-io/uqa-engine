@@ -177,7 +177,7 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
                  CREATE TABLE words (id int, word text COLLATE word_order);
                  CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
                         hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded FROM words;
-                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'café')",
+                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'cafe\u{301}')",
                 &[],
             ).unwrap();
         },
