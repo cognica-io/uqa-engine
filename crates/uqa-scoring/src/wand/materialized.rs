@@ -15,8 +15,8 @@ use crate::scorer::Scorer;
 use uqa_storage::TokenTermKey;
 
 use super::common::{
-    invalid_wand_input, run_pivot_loop, validate_shape, BlockBounds, WANDResult, WandCursorSource,
-    WandSelection, WandTerm,
+    invalid_wand_input, run_pivot_loop, validate_shape, BlockBounds, WANDCursorSource, WANDResult,
+    WANDSelection, WANDTerm,
 };
 
 struct TermCursor<'a> {
@@ -28,7 +28,7 @@ struct TermCursor<'a> {
     field_slot: usize,
 }
 
-impl WandCursorSource for TermCursor<'_> {
+impl WANDCursorSource for TermCursor<'_> {
     const NAME: &'static str = "WAND";
     const COLLECTION: &'static str = "posting_lists";
 
@@ -143,7 +143,7 @@ impl WANDQuery {
         &self,
         index: Option<&dyn InvertedIndex>,
         blocks: Option<(&BlockMaxIndex, &str)>,
-    ) -> StorageBackendResult<WandSelection> {
+    ) -> StorageBackendResult<WANDSelection> {
         validate_shape::<TermCursor<'_>>(
             self.posting_lists.len(),
             self.scorers.len(),
@@ -165,7 +165,7 @@ impl WANDQuery {
                 term: &self.terms[i],
                 field_slot,
             };
-            terms.push(WandTerm::new(cursor, df, self.scorers[i].as_ref())?);
+            terms.push(WANDTerm::new(cursor, df, self.scorers[i].as_ref())?);
         }
         let bounds = blocks.map(|(b, table)| BlockBounds::new(b, table, &self.fields, &self.terms));
         run_pivot_loop(
@@ -195,7 +195,7 @@ impl<'a> WANDScorer<'a> {
     pub fn score_top_k(&self) -> StorageBackendResult<WANDResult> {
         self.query
             .select(self.inverted_index, None)
-            .map(WandSelection::into_postings)
+            .map(WANDSelection::into_postings)
     }
 }
 
@@ -229,7 +229,7 @@ impl<'a> BlockMaxWANDScorer<'a> {
                 self.inverted_index,
                 Some((self.block_max_index, &self.table)),
             )
-            .map(WandSelection::into_postings)
+            .map(WANDSelection::into_postings)
     }
 }
 

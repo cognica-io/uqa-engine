@@ -25,8 +25,8 @@ pub type CapturedTransforms = CapturedDefinitions<TransformKey, Transform>;
 
 #[derive(Clone, Copy)]
 pub enum TransformDirection {
-    FromSql,
-    ToSql,
+    FromSQL,
+    ToSQL,
 }
 
 /// The `pg_proc` properties checked when binding a transform to an already resolved routine.
@@ -47,10 +47,10 @@ impl TransformFunction<'_> {
     ) -> Result<(), SQLError> {
         const INTERNAL: i64 = 2281;
         let error = match direction {
-            TransformDirection::FromSql if self.return_type != INTERNAL => {
+            TransformDirection::FromSQL if self.return_type != INTERNAL => {
                 "return data type of FROM SQL function must be internal"
             }
-            TransformDirection::ToSql if self.return_type != i64::from(type_oid.get()) => {
+            TransformDirection::ToSQL if self.return_type != i64::from(type_oid.get()) => {
                 "return data type of TO SQL function must be the transform data type"
             }
             _ if self.volatile => "transform function must not be volatile",
@@ -89,8 +89,10 @@ impl TransformKey {
 /// The grammar requires at least one implementation. Missing directions have OID zero in the SQL catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TransformRoutines {
-    FromSql(NonZeroU32),
-    ToSql(NonZeroU32),
+    #[serde(rename = "FromSql")]
+    FromSQL(NonZeroU32),
+    #[serde(rename = "ToSql")]
+    ToSQL(NonZeroU32),
     Both {
         from_sql: NonZeroU32,
         to_sql: NonZeroU32,
@@ -101,8 +103,8 @@ impl TransformRoutines {
     pub fn from_oids(from_sql: u32, to_sql: u32) -> Option<Self> {
         match (NonZeroU32::new(from_sql), NonZeroU32::new(to_sql)) {
             (Some(from_sql), Some(to_sql)) => Some(Self::Both { from_sql, to_sql }),
-            (Some(from_sql), None) => Some(Self::FromSql(from_sql)),
-            (None, Some(to_sql)) => Some(Self::ToSql(to_sql)),
+            (Some(from_sql), None) => Some(Self::FromSQL(from_sql)),
+            (None, Some(to_sql)) => Some(Self::ToSQL(to_sql)),
             (None, None) => None,
         }
     }
@@ -110,8 +112,8 @@ impl TransformRoutines {
     pub fn oids(self) -> (u32, u32) {
         match self {
             Self::Both { from_sql, to_sql } => (from_sql.get(), to_sql.get()),
-            Self::FromSql(from_sql) => (from_sql.get(), 0),
-            Self::ToSql(to_sql) => (0, to_sql.get()),
+            Self::FromSQL(from_sql) => (from_sql.get(), 0),
+            Self::ToSQL(to_sql) => (0, to_sql.get()),
         }
     }
 }

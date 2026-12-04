@@ -81,8 +81,8 @@ fn independent_native_hnsw_documents_merge_shared_nodes_like_serial_execution() 
                         .unwrap();
                 }
                 assert_eq!(
-                    generation(&connection, IndexKind::Hnsw, "docs", "embedding"),
-                    generation(&serial, IndexKind::Hnsw, "docs", "embedding")
+                    generation(&connection, IndexKind::HNSW, "docs", "embedding"),
+                    generation(&serial, IndexKind::HNSW, "docs", "embedding")
                 );
                 assert_eq!(left.count().unwrap(), seed as usize + 3);
                 assert_eq!(right.count().unwrap(), seed as usize + 3);
@@ -141,13 +141,13 @@ fn native_hnsw_ordered_merges_compact_after_savepoint_rollback_and_publication_r
         assert!(left.add_many(11, vec![vec![f32::NAN; 3]]).is_err());
         let private = left.snapshot().unwrap();
         right.add(12, Z.to_vec()).unwrap();
-        let before = generation(&b, IndexKind::Hnsw, "docs", "embedding");
+        let before = generation(&b, IndexKind::HNSW, "docs", "embedding");
         b.with_physical(|sqlite| {
             sqlite.execute_batch("CREATE TRIGGER fail_hnsw_merge BEFORE INSERT ON _hnsw_edges BEGIN SELECT RAISE(ABORT, 'injected HNSW merge failure'); END")?;
             Ok(())
         }).unwrap();
         assert!(a.commit_transaction().is_err());
-        assert_eq!(generation(&b, IndexKind::Hnsw, "docs", "embedding"), before);
+        assert_eq!(generation(&b, IndexKind::HNSW, "docs", "embedding"), before);
         b.with_physical(|sqlite| {
             sqlite.execute_batch("DROP TRIGGER fail_hnsw_merge")?;
             Ok(())
@@ -166,9 +166,9 @@ fn native_hnsw_ordered_merges_compact_after_savepoint_rollback_and_publication_r
         ] {
             reference.add_many(11, vectors).unwrap();
         }
-        let expected = generation(&serial, IndexKind::Hnsw, "docs", "embedding");
+        let expected = generation(&serial, IndexKind::HNSW, "docs", "embedding");
         assert_eq!(
-            generation(&a, IndexKind::Hnsw, "docs", "embedding"),
+            generation(&a, IndexKind::HNSW, "docs", "embedding"),
             expected
         );
         assert_eq!(baseline.count().unwrap(), 8);
@@ -188,7 +188,7 @@ fn native_hnsw_ordered_merges_compact_after_savepoint_rollback_and_publication_r
         let reopened = open(mode, &path);
         bind(&reopened);
         assert_eq!(
-            generation(&reopened, IndexKind::Hnsw, "docs", "embedding"),
+            generation(&reopened, IndexKind::HNSW, "docs", "embedding"),
             expected
         );
         let restored = SQLiteHNSWIndex::open_existing(reopened, "docs", "embedding", 3, params);

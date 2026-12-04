@@ -25,9 +25,9 @@ const WRITE: &str = "INSERT INTO items VALUES (5, 'later');";
 const SNAPSHOT: &str = "1\tlatest\n2\tuntouched\n4\tnew\n";
 const WRITTEN: &str = "1\tlatest\n2\tuntouched\n4\tnew\n5\tlater\n";
 
-struct Cli(tempfile::TempDir);
+struct CLI(tempfile::TempDir);
 
-impl Cli {
+impl CLI {
     fn new() -> Self {
         Self(tempfile::tempdir().unwrap())
     }
@@ -89,7 +89,7 @@ fn is_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn retire_parent(cli: &Cli, repo: &str, full: &str, incremental: &str) {
+fn retire_parent(cli: &CLI, repo: &str, full: &str, incremental: &str) {
     let listing = success(cli.backup(&[], &["list", repo]));
     let mut entries: Vec<_> = listing.lines().collect();
     entries.sort_unstable();
@@ -108,7 +108,7 @@ fn retire_parent(cli: &Cli, repo: &str, full: &str, incremental: &str) {
 }
 
 fn persistent_incremental(provider: &str) {
-    let cli = Cli::new();
+    let cli = CLI::new();
     fs::create_dir(cli.0.path().join("original")).unwrap();
     let source = ["--db", "original/source file", "--storage", provider];
     let restored = ["--db", "restored directory/database", "--storage", provider];
@@ -161,7 +161,7 @@ fn redb_incremental_survives_parent_retirement_and_cold_reopen() {
 
 #[test]
 fn invalid_backup_arguments_and_missing_source_leave_the_repository_empty() {
-    let cli = Cli::new();
+    let cli = CLI::new();
     success(cli.backup(&[], &["init", "repo"]));
     let missing = cli.backup(&["--db", "missing.db"], &["create", "repo"]);
     assert!(!missing.status.success());

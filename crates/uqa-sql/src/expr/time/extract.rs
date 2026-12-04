@@ -110,7 +110,7 @@ fn infinite_part(
         Unit::Year | Unit::Decade | Unit::Century | Unit::Millennium | Unit::Epoch => {
             Part::Infinity(infinity)
         }
-        Unit::IsoYear | Unit::Julian if !interval => Part::Infinity(infinity),
+        Unit::ISOYear | Unit::Julian if !interval => Part::Infinity(infinity),
         Unit::Hour | Unit::Day if interval => Part::Infinity(infinity),
         Unit::Month | Unit::Quarter | Unit::Week | Unit::Day => Part::Null,
         Unit::Microseconds | Unit::Milliseconds | Unit::Second | Unit::Minute | Unit::Hour
@@ -118,7 +118,7 @@ fn infinite_part(
         {
             Part::Null
         }
-        Unit::Dow | Unit::IsoDow | Unit::Doy if !interval => Part::Null,
+        Unit::DayOfWeek | Unit::ISODayOfWeek | Unit::DayOfYear if !interval => Part::Null,
         Unit::Timezone | Unit::TimezoneHour | Unit::TimezoneMinute if !interval && !date => {
             Part::Null
         }
@@ -286,10 +286,10 @@ fn calendar_part(unit: Unit, date: TemporalDate) -> Option<i64> {
         Unit::Month => i64::from(date.month()),
         Unit::Week => i64::from(date.iso_week().1),
         Unit::Day => i64::from(date.day()),
-        Unit::Dow => i64::from(date.weekday_sunday()),
-        Unit::IsoDow => i64::from(date.weekday_monday() + 1),
-        Unit::Doy => i64::from(date.ordinal()),
-        Unit::IsoYear => {
+        Unit::DayOfWeek => i64::from(date.weekday_sunday()),
+        Unit::ISODayOfWeek => i64::from(date.weekday_monday() + 1),
+        Unit::DayOfYear => i64::from(date.ordinal()),
+        Unit::ISOYear => {
             let year = i64::from(date.iso_week().0);
             if year > 0 {
                 year

@@ -39,10 +39,10 @@ fn bind(connection: &ManagedConnection) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum IndexKind {
     Exact,
-    Ivf,
-    Hnsw,
+    IVF,
+    HNSW,
 }
-const KINDS: [IndexKind; 3] = [IndexKind::Exact, IndexKind::Ivf, IndexKind::Hnsw];
+const KINDS: [IndexKind; 3] = [IndexKind::Exact, IndexKind::IVF, IndexKind::HNSW];
 
 fn index(connection: &ManagedConnection, kind: IndexKind, table: &str) -> Box<dyn VectorIndex> {
     match kind {
@@ -52,7 +52,7 @@ fn index(connection: &ManagedConnection, kind: IndexKind, table: &str) -> Box<dy
             "embedding",
             3,
         )),
-        IndexKind::Ivf => Box::new(SQLiteIVFIndex::with_params(
+        IndexKind::IVF => Box::new(SQLiteIVFIndex::with_params(
             connection.clone(),
             table,
             "embedding",
@@ -61,7 +61,7 @@ fn index(connection: &ManagedConnection, kind: IndexKind, table: &str) -> Box<dy
             2,
             2,
         )),
-        IndexKind::Hnsw => Box::new(SQLiteHNSWIndex::new(
+        IndexKind::HNSW => Box::new(SQLiteHNSWIndex::new(
             connection.clone(),
             table,
             "embedding",
@@ -82,13 +82,13 @@ pub(super) fn generation(
             let mut generation = Vec::new();
             let families: &[(&str, &str)] = match kind {
                 IndexKind::Exact => &[("_vectors", "doc_id,vector_ordinal")],
-                IndexKind::Ivf => &[
+                IndexKind::IVF => &[
                     ("_vectors", "doc_id,vector_ordinal"),
                     ("_ivf_indexes", "field"),
                     ("_ivf_centroids", "centroid_id"),
                     ("_ivf_assignments", "doc_id,vector_ordinal"),
                 ],
-                IndexKind::Hnsw => &[
+                IndexKind::HNSW => &[
                     ("_vectors", "doc_id,vector_ordinal"),
                     ("_hnsw_indexes", "field"),
                     ("_hnsw_nodes", "node_id"),
@@ -266,7 +266,7 @@ fn native_ivf_generations_publish_atomically_and_reopen_with_canonical_vectors()
         let connection = open(mode, &path);
         Catalog::open(connection.clone()).unwrap();
         bind(&connection);
-        let mut vectors = index(&connection, IndexKind::Ivf, "new\0\u{65e5}\u{672c}\u{8a9e}");
+        let mut vectors = index(&connection, IndexKind::IVF, "new\0\u{65e5}\u{672c}\u{8a9e}");
         let empty = vectors.snapshot().unwrap();
         vectors.initialize().unwrap();
         vectors.add(1, X.to_vec()).unwrap();
@@ -278,7 +278,7 @@ fn native_ivf_generations_publish_atomically_and_reopen_with_canonical_vectors()
         let observer = connection.new_session();
         assert_eq!(
             nearest(
-                &*index(&observer, IndexKind::Ivf, "new\0\u{65e5}\u{672c}\u{8a9e}"),
+                &*index(&observer, IndexKind::IVF, "new\0\u{65e5}\u{672c}\u{8a9e}"),
                 &X
             ),
             vec![1]
@@ -290,7 +290,7 @@ fn native_ivf_generations_publish_atomically_and_reopen_with_canonical_vectors()
         assert!(connection.commit_transaction().is_err());
         assert!(connection.in_transaction());
         assert_eq!(
-            index(&observer, IndexKind::Ivf, "new\0\u{65e5}\u{672c}\u{8a9e}")
+            index(&observer, IndexKind::IVF, "new\0\u{65e5}\u{672c}\u{8a9e}")
                 .count()
                 .unwrap(),
             3
@@ -312,7 +312,7 @@ fn native_ivf_generations_publish_atomically_and_reopen_with_canonical_vectors()
         drop((vectors, empty, old, private, observer, connection));
         let reopened = open(mode, &path);
         bind(&reopened);
-        let mut restored = index(&reopened, IndexKind::Ivf, "new\0\u{65e5}\u{672c}\u{8a9e}");
+        let mut restored = index(&reopened, IndexKind::IVF, "new\0\u{65e5}\u{672c}\u{8a9e}");
         assert_eq!(restored.count().unwrap(), 4);
         assert_eq!(nearest(&*restored, &Y), vec![1]);
         let retained = restored.snapshot().unwrap();
@@ -451,7 +451,7 @@ fn oversized_native_hnsw_input_preserves_private_and_committed_vectors() {
             retained_bytes: 64 << 10,
         })
         .unwrap();
-    let mut vectors = index(&connection, IndexKind::Hnsw, "docs");
+    let mut vectors = index(&connection, IndexKind::HNSW, "docs");
     vectors.add(1, X.to_vec()).unwrap();
     vectors.initialize().unwrap();
     for explicit in [false, true] {

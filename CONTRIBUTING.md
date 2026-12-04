@@ -42,7 +42,7 @@ If a clippy lint surfaces something legitimately user-driven, prefer fixing the 
 
 ### Naming
 
-Preserve the canonical capitalization of technical names and initialisms in prose and project-defined identifiers, including each component of a compound name. Follow the language convention for all-lowercase and all-uppercase identifiers.
+Use the spelling from the owning project or specification for technical names, product names and initialisms. Preserve it in prose and in each component of a project-defined identifier. Follow the language convention for all-lowercase and all-uppercase identifiers.
 
 ### Comments
 

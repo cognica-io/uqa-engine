@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{backup_id, success, Cli, ROWS, SEED};
+use super::{backup_id, success, CLI, ROWS, SEED};
 use uqa_engine::{
     backup::{
         BackupCaptureStep, BackupLimits, BackupOptions, LocalRepository, Protection,
@@ -16,7 +16,7 @@ use uqa_engine::{
 
 #[test]
 fn recovery_commands_adopt_prepared_requests_after_the_original_handles_close() {
-    let cli = Cli::new();
+    let cli = CLI::new();
     success(cli.backup(&[], &["init", "repo"]));
     let control = StorageReadControl::with_limit(64 << 20);
     let repository = LocalRepository::open(
