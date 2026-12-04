@@ -6,7 +6,7 @@
 
 //! Load the immutable ICU 76.1 collation tables with Unihan primary weights.
 
-use super::elements::JAMO_COUNT;
+use super::elements::{CollationElement32, FALLBACK_CE32, JAMO_COUNT};
 use super::profiles::CollationProfile;
 use crate::catalog::collations::ICUOrdering;
 use crate::SQLError;
@@ -60,6 +60,20 @@ impl RootTables {
     }
 }
 
+/// Locale tries omit conjoining Jamo. Their tailored CE32s refer to the same locale's element and context arrays.
+fn tailored_jamo(locale: &str) -> Option<&'static ZeroSlice<u32>> {
+    let mut records = include_bytes!("icu76-tailored-jamo.bin").as_slice();
+    while let Some((&length, rest)) = records.split_first() {
+        let (name, rest) = rest.split_at(usize::from(length));
+        let (values, rest) = rest.split_at(JAMO_COUNT * size_of::<u32>());
+        if name == locale.as_bytes() {
+            return Some(ZeroSlice::parse_bytes(values).expect("validated ICU Jamo table"));
+        }
+        records = rest;
+    }
+    None
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SecondaryOrder {
     Forward,
@@ -68,6 +82,7 @@ pub(super) enum SecondaryOrder {
 
 pub(super) struct LocaleTables {
     tailoring: Option<DataPayload<CollationTailoringV1>>,
+    tailored_jamo: Option<&'static ZeroSlice<u32>>,
     diacritics: Option<DataPayload<CollationDiacriticsV1>>,
     reordering: Option<DataPayload<CollationReorderingV1>>,
     pub secondary: SecondaryOrder,
@@ -143,6 +158,7 @@ impl LocaleTables {
             return Err(DataError::custom("invalid primary lead table width"));
         }
         Ok(Self {
+            tailored_jamo: tailored_jamo(profile.locale),
             tailoring: has("tailoring")
                 .then(|| provider.load(request).map(|data| data.payload))
                 .transpose()?,
@@ -184,6 +200,7 @@ impl LocaleTables {
                 .get()
                 .secondaries,
             jamo,
+            tailored_jamo: self.tailored_jamo,
             normalize: self.normalize,
             lithuanian_dot: self.lithuanian_dot,
             numeric_primary: None,
@@ -285,8 +302,24 @@ pub(super) struct ElementTables<'a> {
     pub root: &'a CollationData<'a>,
     pub tailoring: &'a CollationData<'a>,
     pub jamo: &'a [<u32 as AsULE>::ULE; JAMO_COUNT],
+    pub tailored_jamo: Option<&'a ZeroSlice<u32>>,
     pub diacritics: &'a ZeroSlice<u16>,
     pub normalize: bool,
     pub lithuanian_dot: bool,
     pub numeric_primary: Option<u8>,
+}
+
+impl<'a> ElementTables<'a> {
+    pub fn jamo_mapping(self, index: usize) -> (&'a CollationData<'a>, CollationElement32) {
+        if let Some(value) = self.tailored_jamo.and_then(|table| table.get(index)) {
+            let ce32 = CollationElement32::new(value);
+            if ce32 != FALLBACK_CE32 {
+                return (self.tailoring, ce32);
+            }
+        }
+        (
+            self.root,
+            CollationElement32::new_from_ule(self.jamo[index]),
+        )
+    }
 }
