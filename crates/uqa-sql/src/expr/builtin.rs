@@ -383,16 +383,12 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::ArraySortJson => {
             scalar_array::eval_dispatched_json_array_sort_with_control(evaluated, control, catalog)
         }
-        FunctionDispatch::ArrayConcat
-        | FunctionDispatch::ArrayAppend
-        | FunctionDispatch::ArrayPrepend => {
-            let name = match dispatch {
-                FunctionDispatch::ArrayConcat => "array_cat",
-                FunctionDispatch::ArrayAppend => "array_append",
-                _ => "array_prepend",
-            };
-            scalar_array::eval_array_functions_with_control(name, evaluated, control)
-                .expect("registered array concatenation operation")
+        FunctionDispatch::ArrayConcat => scalar_array::concatenate_values(evaluated, control),
+        FunctionDispatch::ArrayAppend => {
+            scalar_array::extend_array(scalar_array::ArrayEnd::Back, evaluated, control)
+        }
+        FunctionDispatch::ArrayPrepend => {
+            scalar_array::extend_array(scalar_array::ArrayEnd::Front, evaluated, control)
         }
         FunctionDispatch::Range {
             operation,

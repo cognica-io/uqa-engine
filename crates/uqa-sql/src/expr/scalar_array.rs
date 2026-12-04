@@ -51,7 +51,7 @@ pub(super) fn eval_array_functions_with_catalog(
     ];
     NAMES
         .contains(&name)
-        .then(|| eval_array_function(name, args, false, control, catalog))
+        .then(|| eval_array_function(name, args, control, catalog))
 }
 
 pub(super) fn eval_dispatched_json_array_sort_with_control(
@@ -59,7 +59,15 @@ pub(super) fn eval_dispatched_json_array_sort_with_control(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn super::SQLValueCatalog>,
 ) -> Result<Produced<Value>> {
-    eval_array_function("array_sort", args, true, control, catalog)
+    control.check()?;
+    reordered(
+        ArrayOrder::Sort {
+            declared_json: true,
+        },
+        args,
+        control,
+        catalog,
+    )
 }
 
 #[cfg(test)]
@@ -74,7 +82,6 @@ fn inline(value: Value, control: &ProductionControl<'_>) -> Result<Produced<Valu
 fn eval_array_function(
     name: &str,
     args: &[Value],
-    json_sort: bool,
     control: &ProductionControl<'_>,
     catalog: Option<&dyn super::SQLValueCatalog>,
 ) -> Result<Produced<Value>> {
@@ -84,28 +91,20 @@ fn eval_array_function(
             inline(properties::evaluate(name, args, control)?, control)
         }
         "array_dims" => dimensions(args, control),
-        "array_cat" => {
-            require_arity(name, args, 2)?;
-            match (args[0].array_view(), args[1].array_view()) {
-                (None, None) if args.iter().all(|value| matches!(value, Value::Null)) => {
-                    inline(Value::Null, control)
-                }
-                (None, Some(array)) if matches!(args[0], Value::Null) => {
-                    rebuild_array(array, copy_elements(array.elements(), control)?, control)
-                }
-                (Some(array), None) if matches!(args[1], Value::Null) => {
-                    rebuild_array(array, copy_elements(array.elements(), control)?, control)
-                }
-                (Some(left), Some(right)) => concatenate(left, right, control),
-                _ => Err(SQLError::TypeMismatch(
-                    "array_cat: both args must be arrays".into(),
-                )),
-            }
-        }
-        "array_append" | "array_prepend" => append(name, args, control),
+        "array_cat" => concatenate_values(args, control),
+        "array_append" => extend_array(ArrayEnd::Back, args, control),
+        "array_prepend" => extend_array(ArrayEnd::Front, args, control),
         "array_remove" => remove(args, control, catalog),
         "array_position" => position(args, control, catalog),
-        "array_reverse" | "array_sort" => reordered(name, args, json_sort, control, catalog),
+        "array_reverse" => reordered(ArrayOrder::Reverse, args, control, catalog),
+        "array_sort" => reordered(
+            ArrayOrder::Sort {
+                declared_json: false,
+            },
+            args,
+            control,
+            catalog,
+        ),
         "unnest" => {
             require_arity(name, args, 1)?;
             let mut values = ProductionVec::new(*control);
@@ -162,9 +161,46 @@ fn dimensions(args: &[Value], control: &ProductionControl<'_>) -> Result<Produce
     Ok(control.finish(Value::Str(text), memory)?)
 }
 
-fn append(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
+pub(super) fn concatenate_values(
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    control.check()?;
+    require_arity("array_cat", args, 2)?;
+    match (args[0].array_view(), args[1].array_view()) {
+        (None, None) if args.iter().all(|value| matches!(value, Value::Null)) => {
+            inline(Value::Null, control)
+        }
+        (None, Some(array)) if matches!(args[0], Value::Null) => {
+            rebuild_array(array, copy_elements(array.elements(), control)?, control)
+        }
+        (Some(array), None) if matches!(args[1], Value::Null) => {
+            rebuild_array(array, copy_elements(array.elements(), control)?, control)
+        }
+        (Some(left), Some(right)) => concatenate(left, right, control),
+        _ => Err(SQLError::TypeMismatch(
+            "array_cat: both args must be arrays".into(),
+        )),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ArrayEnd {
+    Front,
+    Back,
+}
+
+pub(super) fn extend_array(
+    end: ArrayEnd,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>> {
+    control.check()?;
+    let (name, prepend) = match end {
+        ArrayEnd::Front => ("array_prepend", true),
+        ArrayEnd::Back => ("array_append", false),
+    };
     require_arity(name, args, 2)?;
-    let prepend = name == "array_prepend";
     let (source, item) = if prepend {
         (&args[1], &args[0])
     } else {
@@ -316,15 +352,20 @@ pub(in crate::expr) fn contains_null(
     Ok(false)
 }
 
+#[derive(Clone, Copy)]
+enum ArrayOrder {
+    Reverse,
+    Sort { declared_json: bool },
+}
+
 fn reordered(
-    name: &str,
+    order: ArrayOrder,
     args: &[Value],
-    json_sort: bool,
     control: &ProductionControl<'_>,
     catalog: Option<&dyn super::SQLValueCatalog>,
 ) -> Result<Produced<Value>> {
-    if name == "array_reverse" {
-        require_arity(name, args, 1)?;
+    if matches!(order, ArrayOrder::Reverse) {
+        require_arity("array_reverse", args, 1)?;
     } else if !(1..=3).contains(&args.len()) {
         return Err(SQLError::TypeMismatch(
             "array_sort takes 1 to 3 args".into(),
@@ -334,15 +375,28 @@ fn reordered(
         return inline(Value::Null, control);
     }
     let Some(array) = args[0].array_view() else {
+        let name = match order {
+            ArrayOrder::Reverse => "array_reverse",
+            ArrayOrder::Sort { .. } => "array_sort",
+        };
         return Err(not_an_array(name, &args[0]));
     };
-    let elements = if name == "array_reverse" {
-        copy_elements(array.elements().iter().rev(), control)?
-    } else {
-        let descending = boolean_option(args.get(1), "array_sort: descending")?.unwrap_or(false);
-        let nulls_first =
-            boolean_option(args.get(2), "array_sort: nulls_first")?.unwrap_or(descending);
-        order::sorted_elements(array, descending, nulls_first, json_sort, control, catalog)?
+    let elements = match order {
+        ArrayOrder::Reverse => copy_elements(array.elements().iter().rev(), control)?,
+        ArrayOrder::Sort { declared_json } => {
+            let descending =
+                boolean_option(args.get(1), "array_sort: descending")?.unwrap_or(false);
+            let nulls_first =
+                boolean_option(args.get(2), "array_sort: nulls_first")?.unwrap_or(descending);
+            order::sorted_elements(
+                array,
+                descending,
+                nulls_first,
+                declared_json,
+                control,
+                catalog,
+            )?
+        }
     };
     let output = finish_array(
         ArrayValue::with_lower_bounds_with_control(

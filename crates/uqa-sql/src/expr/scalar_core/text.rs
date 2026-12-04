@@ -263,19 +263,14 @@ fn trim(
 
 fn concat(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Value>> {
     if let [left, right] = args {
-        let array_function = match (left, right) {
-            (Value::Array(_), Value::Array(_)) => Some("array_cat"),
+        use crate::expr::scalar_array::{concatenate_values, extend_array, ArrayEnd};
+        match (left, right) {
+            (Value::Array(_), Value::Array(_)) => return concatenate_values(args, control),
             (Value::Array(_), Value::Null) => return Ok(control.copy_value(left)?),
             (Value::Null, Value::Array(_)) => return Ok(control.copy_value(right)?),
-            (Value::Array(_), _) => Some("array_append"),
-            (_, Value::Array(_)) => Some("array_prepend"),
-            _ => None,
-        };
-        if let Some(name) = array_function {
-            return crate::expr::scalar_array::eval_array_functions_with_control(
-                name, args, control,
-            )
-            .expect("registered array concatenation function");
+            (Value::Array(_), _) => return extend_array(ArrayEnd::Back, args, control),
+            (_, Value::Array(_)) => return extend_array(ArrayEnd::Front, args, control),
+            _ => {}
         }
     }
     if args.iter().any(|arg| matches!(arg, Value::Null)) {
@@ -285,10 +280,7 @@ fn concat(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced<Va
         return Ok(value);
     }
     // `bytea || bytea` joins the bytes; analysis reads an `unknown` operand as `bytea`, while `bytea || text` is `anytextcat`, which concatenates the output texts.
-    if args.iter().all(|arg| {
-        matches!(arg, Value::Bytes(_))
-            || matches!(arg, Value::Datum(datum) if datum.type_oid() == 17)
-    }) {
+    if args.iter().all(crate::expr::datums::is_bytea) {
         let [left, right] = args else {
             return Err(SQLError::TypeMismatch(
                 "bytea concatenation takes two operands".into(),
@@ -383,9 +375,7 @@ fn substring(args: &[Value], control: &ProductionControl<'_>) -> Result<Produced
         i64::MAX
     };
     if end < 1 {
-        return if matches!(&args[0], Value::Bytes(_))
-            || matches!(&args[0], Value::Datum(datum) if datum.type_oid() == 17)
-        {
+        return if crate::expr::datums::is_bytea(&args[0]) {
             plain(Value::Bytes(Vec::new()), control)
         } else {
             string(control.copy_text("")?, control)
