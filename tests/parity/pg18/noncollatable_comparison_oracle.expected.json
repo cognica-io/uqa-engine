@@ -1,0 +1,424 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT v::integer AS byte FROM (VALUES (0::\"char\"), (127::\"char\"), ((-1)::\"char\"), (65::\"char\"), ((-128)::\"char\")) AS t(v) ORDER BY v",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "byte"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ],
+            [
+              "65"
+            ],
+            [
+              "127"
+            ],
+            [
+              "-128"
+            ],
+            [
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "id": "primitive_order"
+    },
+    {
+      "sql": "SELECT (v[1])::integer AS byte FROM (VALUES (ARRAY[(-1)::\"char\"]), (ARRAY[65::\"char\"]), (ARRAY[0::\"char\"])) AS t(v) ORDER BY v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "byte"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ],
+            [
+              "65"
+            ],
+            [
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "id": "arrays"
+    },
+    {
+      "sql": "SELECT v::text AS uid FROM (VALUES ('a0000000-0000-0000-0000-000000000000'::uuid), ('10000000-0000-0000-0000-000000000000'::uuid)) AS t(v) ORDER BY v",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "uid"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "10000000-0000-0000-0000-000000000000"
+            ],
+            [
+              "a0000000-0000-0000-0000-000000000000"
+            ]
+          ]
+        }
+      ],
+      "id": "uuid_order"
+    },
+    {
+      "sql": "SELECT v::text AS ty FROM (VALUES ('smallint'::regtype),('bigint'::regtype),('integer'::regtype)) AS t(v) ORDER BY v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "ty"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "bigint"
+            ],
+            [
+              "smallint"
+            ],
+            [
+              "integer"
+            ]
+          ]
+        }
+      ],
+      "id": "regtype_order"
+    },
+    {
+      "sql": "SELECT c.relkind, c.relname FROM pg_catalog.pg_class c WHERE c.relname IN ('pg_class','pg_type','pg_tables') ORDER BY c.relkind,c.relname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relkind",
+            "relname"
+          ],
+          "type_oids": [
+            18,
+            19
+          ],
+          "rows": [
+            [
+              "r",
+              "pg_class"
+            ],
+            [
+              "r",
+              "pg_type"
+            ],
+            [
+              "v",
+              "pg_tables"
+            ]
+          ]
+        }
+      ],
+      "id": "catalog_codes"
+    },
+    {
+      "sql": "SELECT ROW(((-1)::\"char\")) < ROW(65::\"char\") AS scalar_order, ROW(((-1)::\"char\")) = ROW(((-1)::\"char\")) AS scalar_equal",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "scalar_order",
+            "scalar_equal"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "scalar_record"
+    },
+    {
+      "sql": "CREATE TYPE native_pair AS (v \"char\", t text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "type"
+    },
+    {
+      "sql": "SELECT (v).v::integer AS byte FROM (VALUES (ROW(((-1)::\"char\"),'a')::native_pair), (ROW(65::\"char\",'a')::native_pair), (ROW(0::\"char\",'a')::native_pair)) AS t(v) ORDER BY v",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "byte"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ],
+            [
+              "65"
+            ],
+            [
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "id": "record"
+    },
+    {
+      "sql": "CREATE TABLE mixed_native (a text COLLATE \"C\", b text COLLATE \"POSIX\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "column_collations"
+    },
+    {
+      "sql": "INSERT INTO mixed_native VALUES ('a', 'a'),(NULL,'a')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "mixed_rows"
+    },
+    {
+      "sql": "SELECT (a||b) < (b||a) AS conflict FROM mixed_native",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P22",
+        "message": "could not determine which collation to use for string comparison",
+        "detail": null,
+        "hint": "Use the COLLATE clause to set the collation explicitly."
+      },
+      "results": [],
+      "id": "conflict"
+    },
+    {
+      "sql": "SELECT (a||b) < (b||a) AS null_result FROM mixed_native WHERE a IS NULL",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "null_result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "lazy_conflict"
+    },
+    {
+      "sql": "SELECT v::integer AS byte FROM (VALUES (NULL::\"char\"),(0::\"char\"), ((-1)::\"char\")) AS t(v) ORDER BY v NULLS FIRST",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "byte"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              null
+            ],
+            [
+              "0"
+            ],
+            [
+              "-1"
+            ]
+          ]
+        }
+      ],
+      "id": "nulls"
+    },
+    {
+      "sql": "CREATE SEQUENCE ci_small AS smallint",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "small_sequence"
+    },
+    {
+      "sql": "CREATE SEQUENCE ci_integer AS integer",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "integer_sequence"
+    },
+    {
+      "sql": "CREATE SEQUENCE ci_big AS bigint",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "big_sequence"
+    },
+    {
+      "sql": "SELECT data_type::text AS type_name, data_type::oid AS type_oid FROM pg_catalog.pg_sequences WHERE sequencename IN ('ci_small', 'ci_integer', 'ci_big') ORDER BY data_type",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "type_name",
+            "type_oid"
+          ],
+          "type_oids": [
+            25,
+            26
+          ],
+          "rows": [
+            [
+              "bigint",
+              "20"
+            ],
+            [
+              "smallint",
+              "21"
+            ],
+            [
+              "integer",
+              "23"
+            ]
+          ]
+        }
+      ],
+      "id": "sequence_types"
+    }
+  ]
+}

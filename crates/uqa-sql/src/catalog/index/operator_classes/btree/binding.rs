@@ -87,18 +87,16 @@ fn accepts_input(
     if type_metadata::pg_type_oid(source) == i64::from(input_oid) {
         return Ok(true);
     }
-    if let Some(generic) = type_metadata::routine_pseudo_type_name(i64::from(input_oid)) {
-        return Ok(
-            type_metadata::polymorphic_operator_input(source) == Some(generic)
-                || (generic == "record" && matches!(source, ColumnType::Composite(_))),
-        );
+    if type_metadata::routine_pseudo_type_name(i64::from(input_oid)).is_some() {
+        if i64::from(input_oid) == type_metadata::pg_type_oid(&ColumnType::Record) {
+            return Ok(matches!(source, ColumnType::Composite(_)));
+        }
+        return Ok(type_metadata::polymorphic_operator_input(source)
+            .is_some_and(|family| type_metadata::pg_type_oid(&family) == i64::from(input_oid)));
     }
     let Some(target) = type_metadata::builtin_scalar_type(input_oid) else {
         return Ok(false);
     };
-    if matches!(target, ColumnType::Record) {
-        return Ok(matches!(source, ColumnType::Composite(_)));
-    }
     Ok(cast_catalog_entry_with_control(source, target, control)?
         .is_some_and(|cast| cast.context == b'i' && cast.method == CastMethod::Binary))
 }

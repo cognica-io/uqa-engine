@@ -200,6 +200,16 @@ fn declared_regex_collations_match_postgresql(#[values(0, 1, 2, 3)] provider: us
     assert_eq!(error.sqlstate(), Some("22023"));
 }
 
+#[rstest::rstest]
+fn native_comparisons_follow_the_declared_type(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("comparisons"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/noncollatable_comparison_oracle.expected.json"),
+    );
+}
+
 fn open(provider: usize, path: &Path) -> Engine {
     match provider {
         0 => Engine::new(),

@@ -39,7 +39,10 @@ pub(crate) fn btree_input_key_with_collation_and_control(
     catalog: Option<&dyn SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<u8>>, SQLError> {
-    let collation = Some(binding.comparison_collation(collation));
+    let collation = uqa_sql::catalog::collations::comparison_collation(
+        Some(binding.declared_type()),
+        binding.comparison_collation(collation),
+    );
     with_btree_input(binding, value, catalog, control, |input| match input {
         BTreeInput::Value(value, ty) => super::canonical_collated_row_key(
             std::iter::once((Some(value), Some(ty), collation)),

@@ -306,7 +306,7 @@ fn values_equal_nullable_with_catalog(
             control,
             enums,
             false,
-            collations::DEFAULT,
+            Some(collations::DEFAULT),
         )?),
     };
     Ok(equal)
@@ -462,13 +462,20 @@ pub fn compare_typed_values_with_enum_catalog(
     enums: Option<&dyn EnumLabelCatalog>,
     state: Option<&EnumComparisonState>,
 ) -> Result<Ordering> {
-    compare_ordered_values_with_collation(left, right, collations::DEFAULT, control, enums, state)
+    compare_ordered_values_with_collation(
+        left,
+        right,
+        Some(collations::DEFAULT),
+        control,
+        enums,
+        state,
+    )
 }
 
 pub(super) fn compare_ordered_values_with_collation(
     left: &Value,
     right: &Value,
-    collation: u32,
+    collation: Option<u32>,
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
     state: Option<&EnumComparisonState>,
@@ -481,7 +488,14 @@ pub(super) fn compare_ordered_values_with_collation(
             return Ok(order);
         }
     }
-    compare_typed_values_with_catalog_and_collation(left, right, collation, control, enums)
+    compare_typed_values_for_purpose(
+        left,
+        right,
+        control,
+        enums,
+        EnumKeyOrder::Declaration,
+        collation,
+    )
 }
 
 /// Order internal equality groups by physical enum identity, including nested keys. This ordering is not exposed as SQL ORDER BY and never observes an enum label merely to eliminate duplicates.
@@ -491,13 +505,13 @@ pub fn compare_grouping_values_with_enum_catalog(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
 ) -> Result<Ordering> {
-    compare_grouping_values_with_collation(left, right, collations::DEFAULT, control, enums)
+    compare_grouping_values_with_collation(left, right, Some(collations::DEFAULT), control, enums)
 }
 
 pub(super) fn compare_grouping_values_with_collation(
     left: &Value,
     right: &Value,
-    collation: u32,
+    collation: Option<u32>,
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
 ) -> Result<Ordering> {
@@ -549,7 +563,7 @@ fn compare_typed_values_with_catalog(
         control,
         enums,
         EnumKeyOrder::Declaration,
-        collations::DEFAULT,
+        Some(collations::DEFAULT),
     )
 }
 
@@ -559,7 +573,7 @@ fn compare_typed_values_for_purpose(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
     enum_order: EnumKeyOrder,
-    collation: u32,
+    collation: Option<u32>,
 ) -> Result<Ordering> {
     control.check()?;
     if let Some(order) = super::super::datums::compare_jsonb_with_control(left, right, control)? {
@@ -652,7 +666,7 @@ pub(super) fn compare_arrays(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
     enum_order: EnumKeyOrder,
-    collation: u32,
+    collation: Option<u32>,
 ) -> Result<Ordering> {
     validate_array_element_types(left, right)?;
     let oid = left.element_type_oid().or(right.element_type_oid());
@@ -703,16 +717,16 @@ pub fn equal_typed_values_with_enum_catalog(
     control: &ProductionControl<'_>,
     enums: Option<&dyn super::super::enums::EnumLabelCatalog>,
 ) -> Result<bool> {
-    equal_values(left, right, control, enums, true, collations::DEFAULT)
+    equal_values(left, right, control, enums, true, Some(collations::DEFAULT))
 }
 
-fn equal_values(
+pub(super) fn equal_values(
     left: &Value,
     right: &Value,
     control: &ProductionControl<'_>,
     enums: Option<&dyn super::super::enums::EnumLabelCatalog>,
     typed: bool,
-    collation: u32,
+    collation: Option<u32>,
 ) -> Result<bool> {
     control.check()?;
     if let Some(order) = super::super::datums::compare_jsonb_with_control(left, right, control)? {
@@ -865,7 +879,7 @@ fn equal_sequence<'a>(
     control: &ProductionControl<'_>,
     enums: Option<&dyn super::super::enums::EnumLabelCatalog>,
     typed: bool,
-    collation: u32,
+    collation: Option<u32>,
 ) -> Result<bool> {
     loop {
         control.check()?;
@@ -884,7 +898,7 @@ fn compare_sequence<'a>(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
     enum_order: EnumKeyOrder,
-    collation: u32,
+    collation: Option<u32>,
 ) -> Result<Ordering> {
     loop {
         control.check()?;

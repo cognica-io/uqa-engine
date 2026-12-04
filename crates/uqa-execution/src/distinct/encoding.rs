@@ -584,7 +584,7 @@ fn encode_frames_with_control<'a>(
         }
         while let Some(children) = stack.last_mut() {
             control.check().map_err(output::resource_error)?;
-            current = match children.next() {
+            current = match children.next(output.enum_catalog(), control)? {
                 Some((name, value, field)) => {
                     if let Some(name) = name {
                         encode_bytes(name.as_bytes(), output)?;

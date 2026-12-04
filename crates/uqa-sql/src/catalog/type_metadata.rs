@@ -27,12 +27,18 @@ pub fn builtin_catalog_type_name_exists(name: &str) -> bool {
 }
 
 /// Polymorphic catalog input for operators on an already resolved, non-domain type.
-pub(crate) const fn polymorphic_operator_input(ty: &ColumnType) -> Option<&'static str> {
+pub(crate) const fn polymorphic_operator_input(ty: &ColumnType) -> Option<ColumnType> {
     match ty {
-        ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => Some("anyarray"),
-        ColumnType::Enum(_) => Some("anyenum"),
-        ColumnType::Range(_) | ColumnType::DeclaredRange(_) => Some("anyrange"),
-        ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => Some("anymultirange"),
+        ColumnType::Array(_) | ColumnType::Int2Vector | ColumnType::OidVector => {
+            Some(ColumnType::AnyArray)
+        }
+        ColumnType::Enum(_) => Some(ColumnType::Pseudo(P::AnyEnum)),
+        ColumnType::Range(_) | ColumnType::DeclaredRange(_) => {
+            Some(ColumnType::Pseudo(P::AnyRange))
+        }
+        ColumnType::Multirange(_) | ColumnType::DeclaredMultirange(_) => {
+            Some(ColumnType::Pseudo(P::AnyMultiRange))
+        }
         _ => None,
     }
 }

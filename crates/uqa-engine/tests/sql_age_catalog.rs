@@ -886,7 +886,7 @@ fn assert_pg_attribute_mirrors_label_columns(engine: &Engine) {
 fn assert_pg_sequences_mirror_label_sequences(engine: &Engine) {
     let sequences = exec(
         engine,
-        "SELECT sequencename, data_type, max_value, last_value FROM pg_sequences
+        "SELECT sequencename, data_type::text AS data_type, max_value, last_value FROM pg_sequences
          WHERE schemaname = 'mirror' ORDER BY sequencename",
     );
     let shaped: Vec<(String, String, i64, Option<i64>)> = sequences

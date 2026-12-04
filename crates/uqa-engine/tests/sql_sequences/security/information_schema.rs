@@ -60,14 +60,14 @@ fn sequence_type_counts(engine: &Engine, catalog: &str, name_column: &str) -> Ve
     engine
         .sql(
             &format!(
-                "SELECT data_type, count(*) AS count FROM {catalog} WHERE {name_column} LIKE 'implicit_type_rows_%' GROUP BY data_type ORDER BY data_type"
+                "SELECT data_type::text AS type_name, count(*) AS count FROM {catalog} WHERE {name_column} LIKE 'implicit_type_rows_%' GROUP BY data_type ORDER BY data_type"
             ),
             &[],
         )
         .unwrap()
         .rows
         .into_iter()
-        .map(|row| vec![row["data_type"].clone(), row["count"].clone()])
+        .map(|row| vec![row["type_name"].clone(), row["count"].clone()])
         .collect()
 }
 
@@ -187,8 +187,8 @@ fn assert_implicit_sequence_types(engine: &Engine) {
         sequence_type_counts(engine, "pg_catalog.pg_sequences", "sequencename"),
         vec![
             vec![Value::Str("bigint".into()), Value::Int(3)],
-            vec![Value::Str("integer".into()), Value::Int(3)],
             vec![Value::Str("smallint".into()), Value::Int(3)],
+            vec![Value::Str("integer".into()), Value::Int(3)],
         ]
     );
     assert_eq!(

@@ -33,16 +33,26 @@ impl<'a> Children<'a> {
         )
     }
 
-    pub(super) fn next(&mut self) -> Option<(Option<&'a str>, &'a Value, KeyField)> {
-        match self {
+    pub(super) fn next(
+        &mut self,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<(Option<&'a str>, &'a Value, KeyField)>, uqa_sql::SQLError> {
+        Ok(match self {
             Self::Values(values, field) => values.next().map(|value| (None, value, *field)),
             Self::Record(fields) => fields
                 .next()
                 .map(|(_, value)| (None, value, KeyField::default())),
             Self::SQLRecord(fields, index) => {
-                let value = fields.value(*index)?;
+                let Some(value) = fields.value(*index) else {
+                    return Ok(None);
+                };
                 let type_oid = fields.field_type_oid(*index);
-                let collation = Some(fields.comparison_collation(*index, type_oid));
+                let collation = if matches!(value, Value::Null) {
+                    None
+                } else {
+                    fields.comparison_collation(*index, type_oid, catalog, control)?
+                };
                 *index += 1;
                 Some((
                     None,
@@ -56,7 +66,7 @@ impl<'a> Children<'a> {
             Self::Map(fields) => fields
                 .next()
                 .map(|(name, value)| (Some(name.as_str()), value, KeyField::default())),
-        }
+        })
     }
 }
 

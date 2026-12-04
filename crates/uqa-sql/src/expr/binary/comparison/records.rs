@@ -33,7 +33,7 @@ pub(super) fn compare<T>(
     control: &ProductionControl<'_>,
     support: Option<ComparisonSupport>,
     equal: T,
-    mut compare: impl FnMut(&Value, &Value, Option<u32>, u32) -> Result<Option<T>, SQLError>,
+    mut compare: impl FnMut(&Value, &Value, Option<u32>, Option<u32>) -> Result<Option<T>, SQLError>,
 ) -> Result<T, SQLError> {
     let left = SQLRecordFields::new(left, catalog)?;
     let right = SQLRecordFields::new(right, catalog)?;
@@ -70,12 +70,17 @@ pub(super) fn compare<T>(
                 }
             }
         }
-        let left_collation = left.comparison_collation(index, left_oid);
-        let right_collation = right.comparison_collation(index, right_oid);
-        let collation = if left_collation == right_collation {
-            left_collation
-        } else {
-            0
+        let collation = match (support, left_value, right_value) {
+            (None, _, _) | (_, Value::Null, _) | (_, _, Value::Null) => None,
+            _ => {
+                let lhs = left.comparison_collation(index, left_oid, catalog, control)?;
+                let rhs = right.comparison_collation(index, right_oid, catalog, control)?;
+                if lhs == rhs {
+                    lhs
+                } else {
+                    Some(0)
+                }
+            }
         };
         if let Some(result) = compare(left_value, right_value, left_oid.or(right_oid), collation)? {
             return Ok(result);

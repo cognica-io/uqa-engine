@@ -49,7 +49,12 @@ pub fn compare_selected_values_with_catalog_and_collation(
         return Ok(order);
     }
     super::comparison::compare_ordered_values_with_collation(
-        left, right, collation, control, catalog, state,
+        left,
+        right,
+        crate::catalog::collations::comparison_collation(ty, collation),
+        control,
+        catalog,
+        state,
     )
 }
 
@@ -84,7 +89,11 @@ pub fn compare_selected_grouping_values_with_catalog_and_collation(
         return Ok(order);
     }
     super::comparison::compare_grouping_values_with_collation(
-        left, right, collation, control, catalog,
+        left,
+        right,
+        crate::catalog::collations::comparison_collation(ty, collation),
+        control,
+        catalog,
     )
 }
 
@@ -118,7 +127,14 @@ pub fn equal_selected_values_with_catalog_and_collation(
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order.is_eq());
     }
-    super::equal_typed_values_with_catalog_and_collation(left, right, collation, control, catalog)
+    super::comparison::equal_values(
+        left,
+        right,
+        control,
+        catalog,
+        true,
+        crate::catalog::collations::comparison_collation(ty, collation),
+    )
 }
 
 /// Evaluate a selected SQL equality predicate with its invoking session. Unlike grouping keys, cross-type datetime operands can require the session timezone.

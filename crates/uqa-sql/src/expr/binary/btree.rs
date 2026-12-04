@@ -62,8 +62,7 @@ pub fn with_btree_input<R>(
     if class.comparison_kind() == operator_classes::BuiltinBTreeComparison::RecordImage {
         return observe(BTreeInput::RecordImage(value));
     }
-    if type_metadata::routine_pseudo_type_name(i64::from(class.input_type_oid)) == Some("anyarray")
-    {
+    if i64::from(class.input_type_oid) == type_metadata::pg_type_oid(&ColumnType::AnyArray) {
         return with_array(value, catalog, control, observe);
     }
     let Some(target) = type_metadata::builtin_scalar_type(class.input_type_oid) else {
@@ -127,27 +126,14 @@ pub fn compare_btree_inputs_with_invocation_state(
         with_btree_input(binding, right, catalog, control, |right| {
             match (left, right) {
                 (BTreeInput::Value(left, ty), BTreeInput::Value(right, _)) => {
-                    if type_metadata::routine_pseudo_type_name(i64::from(
-                        binding.class().input_type_oid,
-                    )) == Some("anyenum")
-                    {
-                        if let Some(order) = crate::expr::enums::comparison_order(
-                            left, right, catalog, state, false,
-                        )? {
-                            return Ok(order);
-                        }
-                    }
-                    if let Some(order) = super::selected::selected_range_order(
+                    super::selected::compare_selected_values_with_catalog_and_collation(
                         left,
                         right,
                         Some(ty),
+                        collation,
                         control,
                         catalog,
-                    )? {
-                        return Ok(order);
-                    }
-                    super::compare_typed_values_with_catalog_and_collation(
-                        left, right, collation, control, catalog,
+                        state,
                     )
                 }
                 (BTreeInput::Array(left), BTreeInput::Array(right)) => {
@@ -157,7 +143,10 @@ pub fn compare_btree_inputs_with_invocation_state(
                         control,
                         catalog,
                         super::comparison::EnumKeyOrder::Declaration,
-                        collation,
+                        crate::catalog::collations::comparison_collation(
+                            Some(binding.declared_type()),
+                            collation,
+                        ),
                     )
                 }
                 (BTreeInput::RecordImage(left), BTreeInput::RecordImage(right)) => {

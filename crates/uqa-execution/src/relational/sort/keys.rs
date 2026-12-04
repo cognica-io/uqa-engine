@@ -31,8 +31,8 @@ impl Default for SortKeyType {
 
 impl SortKeyType {
     pub(crate) fn encoding_collation(&self) -> Option<u32> {
-        (self.collation != uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32)
-            .then_some(self.collation)
+        uqa_sql::catalog::collations::comparison_collation(self.ty.as_ref(), self.collation)
+            .filter(|oid| i64::from(*oid) != uqa_sql::catalog::collations::DEFAULT_COLLATION_OID)
     }
 
     pub(crate) fn equal(
