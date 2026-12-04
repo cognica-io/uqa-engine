@@ -72,7 +72,7 @@ fn constructor(bytes: usize) -> ScalarExpr {
 
 fn field(base: ScalarExpr, name: &str, bound: bool) -> ScalarExpr {
     let mut call = bound_call(
-        "field selection",
+        FunctionBinding::dispatched(FunctionDispatch::FieldSelect),
         vec![base, ScalarExpr::Literal(Value::Str(name.into()))],
     );
     let ScalarExpr::Func {
@@ -82,7 +82,7 @@ fn field(base: ScalarExpr, name: &str, bound: bool) -> ScalarExpr {
     else {
         panic!("field")
     };
-    binding.dispatch = Some(FunctionDispatch::FieldSelect);
+
     if bound {
         binding.set_composite_field(CompositeFieldBinding {
             type_oid: 20_001,

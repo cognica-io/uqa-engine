@@ -103,7 +103,7 @@ No native pointer receives an unsafe `Send` or `Sync` implementation. `CompiledM
 
 The existing all-in-one `MLBackend` trait is replaced by contracts with distinct responsibilities. Exact Rust names may change during implementation, but the separation is mandatory.
 
-Rust identifiers and design pseudocode preserve UQA Engine's established all-capital initialisms, including `CPU`, `MLX`, and `UQA`; serialized configuration tokens remain lowercase where the external format defines `cpu` or `mlx`.
+Serialized configuration tokens use the spelling defined by their external format.
 
 ```rust
 pub trait ModelCompiler: Send + Sync {

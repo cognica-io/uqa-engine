@@ -7,34 +7,6 @@
 use super::*;
 use std::sync::Arc;
 
-fn repeated() -> ScalarExpr {
-    let mut call = bound_call(
-        "repeat",
-        vec![
-            ScalarExpr::Literal(Value::Str("x".into())),
-            ScalarExpr::Literal(Value::Int(131_072)),
-        ],
-    );
-    let ScalarExpr::Func { binding, .. } = &mut call else {
-        unreachable!()
-    };
-    *binding = Some(
-        uqa_sql::resolve_fixed_builtin_call(
-            "repeat",
-            None,
-            &[None, None],
-            &[Some(ColumnType::Text), Some(ColumnType::Integer)],
-            false,
-            None,
-        )
-        .unwrap()
-        .unwrap()
-        .selected
-        .binding,
-    );
-    call
-}
-
 fn config() -> crate::optimizer::OptimizerConfig<'static> {
     let mut config = crate::optimizer::OptimizerConfig::new(
         uqa_execution::scalar::eval_constant_scalar_with_control,
@@ -52,7 +24,7 @@ fn folded_values_share_frozen_payloads_and_keep_lazy_conditional_errors() {
     let settings = config();
     let mut rows = Vec::new();
     for _ in 0..128 {
-        let mut expression = repeated();
+        let mut expression = repeated(131_072);
         crate::optimizer::optimize_scalar_expression(&mut expression, &settings).unwrap();
         assert!(matches!(expression, ScalarExpr::RetainedLiteral(_)));
         rows.push(expression);
@@ -74,7 +46,9 @@ fn folded_values_share_frozen_payloads_and_keep_lazy_conditional_errors() {
         rhs: Box::new(ScalarExpr::Literal(Value::Int(0))),
     };
     let mut expression = bound_call(
-        "coalesce",
+        FunctionBinding::dispatched(uqa_sql::ast::FunctionDispatch::Conditional(
+            ConditionalExpression::Coalesce,
+        )),
         vec![
             rows.remove(0),
             ScalarExpr::Cast {
@@ -100,7 +74,7 @@ fn folded_values_share_frozen_payloads_and_keep_lazy_conditional_errors() {
 #[test]
 fn retained_values_preserve_raw_arrays_declared_names_and_parameter_origin() {
     let settings = config();
-    let mut expression = ScalarExpr::Array(vec![repeated(), repeated()]);
+    let mut expression = ScalarExpr::Array(vec![repeated(131_072), repeated(131_072)]);
     crate::optimizer::optimize_scalar_expression(&mut expression, &settings).unwrap();
     let ScalarExpr::RetainedLiteral(literal) = &expression else {
         panic!("large array must share storage")
@@ -203,7 +177,7 @@ fn values_queries_bound_folded_payloads_before_cloning_their_native_plans() {
             uqa_sql::plan::UnifiedPlan::lower(uqa_sql::compile(&sql).unwrap().remove(0));
         input.rewrite_scalar_expressions(&mut |expression| {
             if matches!(expression, ScalarExpr::Func { name, .. } if name == "repeat") {
-                *expression = repeated();
+                *expression = repeated(131_072);
             }
         });
         let mut output = None;

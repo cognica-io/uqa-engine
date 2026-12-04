@@ -45,7 +45,6 @@ const SUBTOPICS_PER_TOPIC: usize = 3;
 const K: usize = 10;
 const KNN_POOL: usize = 30;
 
-// The project naming convention keeps acronyms fully capitalized.
 struct LCG(u64);
 
 impl LCG {
