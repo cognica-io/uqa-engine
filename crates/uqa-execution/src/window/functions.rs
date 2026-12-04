@@ -68,10 +68,6 @@ impl WindowFunctionState {
         }
     }
 
-    pub(super) fn frame_mut(&mut self) -> &mut FrameSpec {
-        &mut self.frame
-    }
-
     pub(super) fn begin_partition(&mut self) -> Result<(), SQLError> {
         if let WindowFunction::Aggregate(aggregate) = &mut self.function {
             aggregate.begin_partition()?;

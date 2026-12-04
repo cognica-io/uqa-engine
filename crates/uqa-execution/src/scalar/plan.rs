@@ -27,6 +27,11 @@ pub trait QueryExpressionContext:
     ) -> Result<crate::SharedExpressionEvaluator<'a>, SQLError>;
 
     fn subquery_plans(&self) -> &[QueryPlan];
+
+    /// The lexical outer row of this query invocation, including when its own input is empty.
+    fn enclosing_row(&self) -> Option<&crate::OwnedPhysicalRow> {
+        None
+    }
 }
 
 pub trait PhysicalSubqueryRunner {
@@ -136,6 +141,18 @@ pub struct PhysicalEvalContext<'a> {
 }
 
 impl<'a> PhysicalEvalContext<'a> {
+    pub(crate) fn for_query_scope(
+        outer: Option<&'a crate::OwnedPhysicalRow>,
+        params: &'a [SQLParam],
+    ) -> Self {
+        match outer {
+            Some(outer) => Self::from_row_lookup(outer, params)
+                .with_row_schema(&outer.schema)
+                .with_physical_outer_row(&outer.schema, &outer.row),
+            None => Self::new(None, params),
+        }
+    }
+
     pub fn new(row: Option<&'a ResultRow>, params: &'a [SQLParam]) -> Self {
         Self {
             row,

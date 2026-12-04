@@ -40,12 +40,8 @@ fn default_frame() -> FrameSpec {
     }
 }
 
-fn prepared(function: WindowFunction) -> PreparedSlot {
-    PreparedSlot {
-        state: WindowFunctionState::new(function, default_frame()),
-        start_offset: None,
-        end_offset: None,
-    }
+fn prepared(function: WindowFunction) -> WindowFunctionState {
+    WindowFunctionState::new(function, default_frame())
 }
 
 fn pass(order_by: Vec<ScalarOrder>, slots: usize) -> WindowPass {
@@ -85,7 +81,7 @@ fn evaluate(
 fn evaluate_slots(
     rows: &[(i64, i64)],
     order_by: Vec<ScalarOrder>,
-    mut slots: Vec<PreparedSlot>,
+    mut slots: Vec<WindowFunctionState>,
     partition_budget: usize,
     budget_bytes: usize,
 ) -> (SpillBuffer, Vec<uqa_sql::ast::InternalColumnRef>, u64) {
@@ -116,7 +112,6 @@ fn evaluate_slots(
             .collect::<Vec<_>>(),
     );
     let mut output = SpillBuffer::new(budget_bytes);
-    let mut offsets_evaluated = false;
     emit_partition(
         &pass,
         &[],
@@ -124,7 +119,6 @@ fn evaluate_slots(
         &mut partition,
         (&schema, &mut output),
         (&[], &hook, &arena),
-        &mut offsets_evaluated,
     )
     .unwrap();
     (output, columns, partition.spilled_bytes())
@@ -172,26 +166,18 @@ fn framed(
     mode: FrameMode,
     (start, start_offset): (BoundKind, Option<i64>),
     (end, end_offset): (BoundKind, Option<i64>),
-) -> PreparedSlot {
-    let offset = |value: Option<i64>| {
-        value.map(|value| FrameOffset {
-            expression: ScalarExpr::Literal(Value::Int(value)),
-            target: ColumnType::BigInteger,
-        })
-    };
-    PreparedSlot {
-        state: WindowFunctionState::new(
-            function,
-            FrameSpec {
-                mode,
-                start,
-                end,
-                ..default_frame()
-            },
-        ),
-        start_offset: offset(start_offset),
-        end_offset: offset(end_offset),
-    }
+) -> WindowFunctionState {
+    WindowFunctionState::new(
+        function,
+        FrameSpec {
+            mode,
+            start,
+            end,
+            start_offset: start_offset.map(Value::Int),
+            end_offset: end_offset.map(Value::Int),
+            ..default_frame()
+        },
+    )
 }
 
 fn by_v() -> Vec<ScalarOrder> {
