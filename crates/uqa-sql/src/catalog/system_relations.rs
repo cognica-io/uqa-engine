@@ -164,6 +164,7 @@ impl SystemRelation {
                 | Self::Projected(VirtualRelation::PgShadow)
                 | Self::Projected(VirtualRelation::PgUserMapping)
                 | Self::Projected(VirtualRelation::PgStatistic)
+                | Self::Projected(VirtualRelation::PgLargeObject)
                 | Self::Projected(
                     VirtualRelation::PgAuthid | VirtualRelation::AgGraph | VirtualRelation::AgLabel
                 )

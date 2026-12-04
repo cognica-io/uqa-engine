@@ -40,9 +40,7 @@ impl Engine {
         drop(tables);
         if dependencies.graph_catalog {
             read_view =
-                uqa_execution::catalog::services::CatalogSnapshotSource::retain_catalog_rows(
-                    self, read_view,
-                )?;
+                self.retain_catalog_rows_at(read_view, Some(&snapshot.large_object_pages))?;
         }
         Ok(std::sync::Arc::new(RetainedCatalogSnapshot {
             durable: snapshot,

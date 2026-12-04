@@ -67,6 +67,10 @@ pub struct CatalogReadView {
     prepared_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     /// Physical system-catalog rows at the query's committed boundary and private root. Current name/authority inquiries continue to use definitions.
     physical_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
+    large_object_pages: Option<(
+        large_objects::PageSource,
+        uqa_storage::read_control::StorageReadControl,
+    )>,
     /// The exact positions of sequences whose durable records run ahead of the values handed out. They move without a catalog change, so they are read when a sequence's values are.
     sequence_positions: Option<Arc<crate::row_locks::RowLockManager>>,
     /// The committed value records of sequences, which also move without a catalog change. A sequence's state is read from them when no position covers it.
@@ -252,6 +256,20 @@ impl CatalogReadView {
 
     pub fn has_physical_catalog(&self) -> bool {
         self.physical_catalog.is_some()
+    }
+
+    #[must_use]
+    pub fn with_large_object_pages(
+        mut self,
+        source: large_objects::PageSource,
+        control: uqa_storage::read_control::StorageReadControl,
+    ) -> Self {
+        self.large_object_pages = Some((source, control));
+        self
+    }
+
+    pub fn has_large_object_pages(&self) -> bool {
+        self.large_object_pages.is_some()
     }
 }
 

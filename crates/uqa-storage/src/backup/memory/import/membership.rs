@@ -37,6 +37,7 @@ pub(super) fn next(
         return Err(invalid());
     }
     let expected_kind = match current {
+        Address::LargeObjectPage { .. } => UnitKind::Record,
         Address::FieldAnalyzer { .. } => UnitKind::Resource,
         Address::Resource { kind, .. } if (1..=MEMORY_IMAGE_RESOURCE_KINDS).contains(kind) => {
             UnitKind::Resource

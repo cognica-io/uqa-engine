@@ -28,6 +28,7 @@ pub enum MemoryImageFamily {
     FieldAnalyzer = 3,
     Resource = 4,
     Table = 5,
+    LargeObjectPage = 6,
 }
 
 /// One table's metadata and evaluated physical owners, in streaming order.
@@ -69,6 +70,17 @@ impl MemoryImageKey {
     pub fn catalog(slot: u16, control: &StorageReadControl) -> StorageBackendResult<Self> {
         let mut key = Self::empty(control)?;
         key.0.extend_from_slice(&slot.to_be_bytes())?;
+        Ok(key)
+    }
+
+    pub fn large_object(
+        oid: u32,
+        page: u32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let mut key = Self::empty(control)?;
+        key.0.extend_from_slice(&oid.to_be_bytes())?;
+        key.0.extend_from_slice(&page.to_be_bytes())?;
         Ok(key)
     }
 

@@ -8,10 +8,12 @@
 
 use super::LargeObjectError;
 use crate::{
-    document_store::MemoryDocumentStore, read_control::StorageReadControl, DocumentStore,
-    StorageBackendResult,
+    document_store::{MemoryDocumentStore, MemoryDocumentStoreBuilder},
+    read_control::StorageReadControl,
+    DocumentStore, StorageBackendError, StorageBackendResult,
 };
 use std::sync::Arc;
+use uqa_core::image_io::ImageDecoder;
 use uqa_core::memory::{Budgeted, MemoryBudget, RetainedMap, RetainedMapSnapshot};
 
 #[derive(Clone)]
@@ -20,6 +22,31 @@ pub struct MemoryLargeObjectPages {
 }
 
 pub type CapturedLargeObjectPages = RetainedMapSnapshot<u32, Arc<MemoryDocumentStore>>;
+
+/// Adopt the same stored tuple the native document image writer emitted. Validate the page before transferring its original memory reservation to the object.
+pub fn page_image_input(
+    pages: MemoryDocumentStoreBuilder,
+    number: u32,
+    maximum_bytes: usize,
+    control: &StorageReadControl,
+) -> StorageBackendResult<ImageDecoder<MemoryDocumentStoreBuilder, StorageBackendError>> {
+    let original = control.clone();
+    Ok(ImageDecoder::new(
+        control.memory(),
+        control.cancellation(),
+        |mut reader| async move {
+            let mut input = reader.input();
+            let document =
+                crate::document_store::image::read_document_image_from(&mut input).await?;
+            input.end().await?;
+            let data = super::rows::page_data(number, document.fields())?;
+            original.check_value_size(data.len(), maximum_bytes)?;
+            pages
+                .add_document_from(super::rows::page_id(number), document, &mut input)
+                .await
+        },
+    )?)
+}
 
 impl Default for MemoryLargeObjectPages {
     fn default() -> Self {
@@ -31,6 +58,12 @@ impl MemoryLargeObjectPages {
     pub fn new(memory: &MemoryBudget) -> Self {
         Self {
             stores: RetainedMap::new(memory),
+        }
+    }
+
+    pub fn into_mutation_budget(self, memory: &MemoryBudget) -> Self {
+        Self {
+            stores: self.stores.into_mutation_budget(memory),
         }
     }
 

@@ -11,9 +11,9 @@ use crate::{
 };
 
 mod memory;
-pub use memory::{CapturedLargeObjectPages, MemoryLargeObjectPages};
+pub use memory::{page_image_input, CapturedLargeObjectPages, MemoryLargeObjectPages};
 mod rows;
-pub use rows::visit_pages;
+pub use rows::{page_number, visit_pages};
 
 /// `PostgreSQL` uses a quarter of its standard 8 KiB database block for a large object page.
 pub const PAGE_BYTES: usize = 2048;

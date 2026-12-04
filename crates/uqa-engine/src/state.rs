@@ -22,6 +22,7 @@ use uqa_sql::catalog::{
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
 };
+use uqa_storage::large_object::{CapturedLargeObjectPages, MemoryLargeObjectPages};
 
 use parking_lot::{Mutex, ReentrantMutex, RwLock};
 
@@ -211,6 +212,7 @@ pub(super) struct DurableCatalogState {
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
+    pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
     pub(super) text_search_definitions:
         CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
     pub(super) default_acls: CatalogCell<
@@ -301,6 +303,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
+    pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
@@ -353,6 +356,7 @@ impl DurableCatalogState {
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
             large_objects: CatalogCell::new(LargeObjects::new()),
+            large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
@@ -462,6 +466,7 @@ impl DurableCatalogState {
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
             large_objects: self.large_objects.snapshot(),
+            large_object_pages: self.large_object_pages.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
@@ -504,6 +509,8 @@ impl DurableCatalogState {
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
         self.large_objects.restore(&snapshot.large_objects);
+        self.large_object_pages
+            .restore(&snapshot.large_object_pages);
         self.text_search_definitions
             .restore(&snapshot.text_search_definitions);
         self.schemas.restore(&snapshot.schemas);

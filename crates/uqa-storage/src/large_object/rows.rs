@@ -16,11 +16,11 @@ use uqa_core::{DocId, Value};
 const ID_BATCH: usize = 32;
 const DATA: &str = "data";
 
-fn page_id(number: u32) -> DocId {
+pub(super) fn page_id(number: u32) -> DocId {
     u64::from(number) + 1
 }
 
-pub(super) fn page_number(id: DocId) -> StorageBackendResult<u32> {
+pub fn page_number(id: DocId) -> StorageBackendResult<u32> {
     id.checked_sub(1)
         .and_then(|n| i32::try_from(n).ok())
         .map(i32::cast_unsigned)
@@ -69,15 +69,20 @@ fn visit_rows(
         control.check()?;
         let Some(row) = row else { continue };
         let number = page_number(id)?;
-        let Some(Value::Bytes(data)) = row.fields().get(DATA) else {
-            return Err(StorageBackendError::Other(format!(
-                "large object page {number} has no binary data"
-            )));
-        };
-        page_end(number, data.len())?;
+        let data = page_data(number, row.fields())?;
         visit(number, data)?;
     }
     Ok(())
+}
+
+pub(super) fn page_data(number: u32, row: &Document) -> StorageBackendResult<&[u8]> {
+    let Some(Value::Bytes(data)) = row.get(DATA) else {
+        return Err(StorageBackendError::Other(format!(
+            "large object page {number} has no binary data"
+        )));
+    };
+    page_end(number, data.len())?;
+    Ok(data)
 }
 
 pub(super) fn put_page(

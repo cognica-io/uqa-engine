@@ -130,6 +130,7 @@ virtual_relations! {
     PgTsDict => ("pg_catalog", "pg_ts_dict", 3600, 104, 2193),
     PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209),
     PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225),
+    PgLargeObject => ("pg_catalog", "pg_largeobject", 2613, 116, 2385),
 }
 
 pub struct SystemCatalogDescriptor {
@@ -141,6 +142,12 @@ pub struct SystemCatalogDescriptor {
 
 impl SystemCatalogDescriptor {
     const SYSTEM_CATALOGS: &'static [Self] = &[
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgLargeObject,
+            row_type: 10_025,
+            array_type: 10_024,
+            required_columns: 3,
+        },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgLargeObjectMetadata,
             row_type: 10_023,
@@ -485,6 +492,7 @@ impl VirtualRelation {
             | Self::PgDefaultAcl
             | Self::PgLargeObjectMetadata
             | Self::PgCollation => Some(&["oid"]),
+            Self::PgLargeObject => Some(&["loid", "pageno"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
             Self::PgTsConfigMap => Some(&["mapcfg", "maptokentype", "mapseqno"]),
             Self::PgPartitionedTable => Some(&["partrelid"]),

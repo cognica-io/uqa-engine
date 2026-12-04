@@ -53,6 +53,10 @@ impl CatalogSnapshotSource for ScopedEngineHook<'_> {
         self.engine.bind_query_reads(snapshot)
     }
 
+    fn retain_catalog_rows(&self, snapshot: CatalogReadView) -> Result<CatalogReadView, SQLError> {
+        self.engine.retain_catalog_rows(snapshot)
+    }
+
     fn catalog_snapshot(&self) -> CatalogReadView {
         let revision = self.engine.runtime.regtype_output_cache.revision();
         let mut current = self.catalog.current.lock();

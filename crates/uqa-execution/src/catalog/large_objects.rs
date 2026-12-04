@@ -34,9 +34,25 @@ fn metadata_key(oid: u32) -> String {
     format!("{PREFIX}{oid}")
 }
 
-/// SQL identifiers cannot address these document stores. Each document identity is its page number plus one.
+/// The storage cache decodes document-store keys as qualified relation names. The zero byte keeps this private schema outside the SQL identifier space.
 pub fn page_store_name(oid: u32) -> String {
-    format!("\0uqa.largeobject.{oid:08x}")
+    uqa_core::RelationIdentity::new("\0uqa.largeobject", format!("lo_{oid:08x}")).qualified_name()
+}
+
+/// Page stores selected at the same transaction boundary as the catalog rows.
+#[derive(Clone)]
+pub enum PageSource {
+    Memory(uqa_core::memory::RetainedValue<uqa_storage::large_object::MemoryLargeObjectPages>),
+    Persistent(Arc<dyn uqa_storage::PersistentStorageBackend>),
+}
+
+impl PageSource {
+    pub(crate) fn store(&self, oid: u32) -> Option<Arc<dyn uqa_storage::DocumentStore>> {
+        match self {
+            Self::Memory(stores) => stores.get(oid).map(|store| store.clone() as Arc<_>),
+            Self::Persistent(backend) => Some(backend.document_store(&page_store_name(oid)).into()),
+        }
+    }
 }
 
 pub fn persist(

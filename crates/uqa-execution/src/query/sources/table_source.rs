@@ -510,10 +510,11 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                     crate::query::deferred::DeferredOperator::new(
                         schema.clone(),
                         Box::new(move || {
+                            use crate::catalog::projection::CatalogRows;
                             let rows = if let Some(rows) = pinned {
-                                std::sync::Arc::unwrap_or_clone(rows)
+                                CatalogRows::Materialized(std::sync::Arc::unwrap_or_clone(rows))
                             } else {
-                                crate::catalog::projection::build_requested_catalog_rows(
+                                crate::catalog::projection::select_catalog_rows(
                                     &projection,
                                     &catalog,
                                     &resolution,
@@ -529,7 +530,8 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                             };
                             if let Some((relation, columns, qualifier, storage)) = tuple_source {
                                 let row_schema = schema.clone();
-                                let rows = rows.into_iter().map(move |row| {
+                                let rows = rows.into_rows().map(move |row| {
+                                let row = row?;
                                 let key = crate::row_locks::shared_objects::CatalogTupleKey::from_row(relation, columns, &row)?;
                                 Ok(crate::PhysicalRow::from_result_row(&row_schema, row).with_tuple_origins([crate::RowLockTupleOrigin::catalog(qualifier.clone(), storage.clone(), key)]))
                             });
@@ -537,10 +539,18 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                                     schema,
                                     Box::new(rows),
                                 )))
-                            } else {
+                            } else if let CatalogRows::Materialized(rows) = rows {
                                 Ok(Box::new(crate::TableScan::new(Box::new(
                                     crate::scan::VecSource::with_row_schema(schema, rows),
                                 ))))
+                            } else {
+                                Ok(Box::new(crate::RowIteratorScan::with_row_schema(
+                                    schema,
+                                    Box::new(
+                                        rows.into_rows()
+                                            .map(|row| row.map_err(crate::ExecError::from)),
+                                    ),
+                                )))
                             }
                         }),
                     ),

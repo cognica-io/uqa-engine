@@ -9,6 +9,7 @@
 mod catalogs;
 pub(in crate::backup) mod database;
 mod input;
+mod large_objects;
 mod metadata;
 mod resources;
 
