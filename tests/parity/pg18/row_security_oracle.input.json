@@ -1,0 +1,200 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "catalogs",
+      "sql": "SELECT oid, relname::text, reltype, relkind, has_table_privilege('public',oid,'SELECT') FROM pg_class WHERE relname IN ('pg_policy','pg_policies') ORDER BY oid"
+    },
+    {
+      "id": "columns",
+      "sql": "SELECT c.relname::text, a.attnum, a.attname::text, t.typname::text FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid WHERE c.relname IN ('pg_policy','pg_policies') AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.oid, a.attnum"
+    },
+    {
+      "id": "reader",
+      "sql": "CREATE ROLE policy_reader"
+    },
+    {
+      "id": "observer",
+      "sql": "CREATE ROLE policy_observer"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE policy_entries (v integer PRIMARY KEY)"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO policy_entries VALUES (-1), (1), (2), (12)"
+    },
+    {
+      "id": "grant_table",
+      "sql": "GRANT SELECT, UPDATE ON policy_entries TO policy_reader"
+    },
+    {
+      "id": "initial_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER TABLE policy_entries ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "enabled_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "reader_default",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "default_select",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "owner",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "restrict",
+      "sql": "CREATE POLICY positive ON policy_entries AS RESTRICTIVE FOR SELECT TO policy_reader USING (v > 0)"
+    },
+    {
+      "id": "edit",
+      "sql": "CREATE POLICY edit ON policy_entries AS PERMISSIVE FOR UPDATE TO PUBLIC USING (v > 1) WITH CHECK (v < 10)"
+    },
+    {
+      "id": "role_catalog",
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname"
+    },
+    {
+      "id": "view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "observer_role",
+      "sql": "SET ROLE policy_observer"
+    },
+    {
+      "id": "observer_privilege",
+      "sql": "SELECT has_table_privilege('policy_entries','SELECT')"
+    },
+    {
+      "id": "observer_view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "observer_done",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "permit",
+      "sql": "CREATE POLICY small ON policy_entries FOR SELECT TO policy_reader USING (v < 10)"
+    },
+    {
+      "id": "reader_role",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "visible_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "edit_visible",
+      "sql": "UPDATE policy_entries SET v=3 WHERE v=2 RETURNING v"
+    },
+    {
+      "id": "updated_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "reader_done",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "owner_rows",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "force",
+      "sql": "ALTER TABLE policy_entries FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "forced_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "noforce",
+      "sql": "ALTER TABLE policy_entries NO FORCE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER POLICY positive ON policy_entries RENAME TO positive_values"
+    },
+    {
+      "id": "drop",
+      "sql": "DROP POLICY edit ON policy_entries"
+    },
+    {
+      "id": "after_rename_drop",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "change",
+      "sql": "ALTER POLICY positive_values ON policy_entries TO PUBLIC USING (v > 1)"
+    },
+    {
+      "id": "drop_small",
+      "sql": "DROP POLICY small ON policy_entries"
+    },
+    {
+      "id": "changed_catalog",
+      "sql": "SELECT polname::text, polrelid::regclass::text, polcmd, polpermissive, polroles = ARRAY[0::oid] AS public_role, polroles = ARRAY['policy_reader'::regrole::oid] AS reader_role, pg_get_expr(polqual,polrelid) AS qual, pg_get_expr(polwithcheck,polrelid) AS with_check FROM pg_policy WHERE polrelid='policy_entries'::regclass ORDER BY polname"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "disable",
+      "sql": "ALTER TABLE policy_entries DISABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "disabled_flags",
+      "sql": "SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid='policy_entries'::regclass"
+    },
+    {
+      "id": "after_disable",
+      "sql": "SET ROLE policy_reader"
+    },
+    {
+      "id": "all_when_disabled",
+      "sql": "SELECT v FROM policy_entries ORDER BY v"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE policy_entries"
+    },
+    {
+      "id": "dropped_view",
+      "sql": "SELECT schemaname::text, tablename::text, policyname::text, permissive, roles::text, cmd, qual, with_check FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='policy_entries' ORDER BY policyname"
+    },
+    {
+      "id": "drop_roles",
+      "sql": "DROP ROLE policy_reader, policy_observer"
+    }
+  ]
+}
