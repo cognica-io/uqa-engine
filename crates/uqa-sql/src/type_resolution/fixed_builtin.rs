@@ -17,6 +17,7 @@ pub(crate) use production::overloads_with_control;
 pub(super) use production::resolve_overload_with_control;
 pub(crate) use production::resolve_syntax_binding_with_control;
 mod registry;
+pub(crate) use registry::ArgumentObservation;
 mod regular_expressions;
 mod selected;
 pub(crate) use selected::requires_cast as requires_argument_cast_with_control;
@@ -32,9 +33,8 @@ use crate::{scalar_call_arguments, schema::ScalarTypeSchema, ScalarExpr};
 use super::common::base_type;
 use super::functions::{named_argument, named_argument_value};
 use super::{
-    builtin_binding_matches, canonical_column_type_name, canonical_routine_type_name,
-    match_builtin_function_overload, scalar_type_inner, BuiltinFunctionOverload,
-    FunctionTypeResolver, ResolvedFunctionOverload,
+    canonical_column_type_name, canonical_routine_type_name, scalar_type_inner,
+    BuiltinFunctionOverload, FunctionTypeResolver, ResolvedFunctionOverload,
 };
 
 #[doc(hidden)]
@@ -275,7 +275,6 @@ pub(super) fn bind_call(
     };
     let names = argument_names(args);
     let effective_types = effective_argument_types(args, &argument_types, params);
-    let builtins = overloads(&name).expect("fixed registry membership was checked");
     let selected = resolve_overload(
         &name,
         binding.as_ref(),
@@ -297,31 +296,30 @@ pub(super) fn bind_call(
         FunctionBinding::rebind(binding, selected.binding);
         return name;
     }
-    let Some(matched) = builtins
-        .iter()
-        .find(|overload| builtin_binding_matches(overload, &selected.binding))
-        .cloned()
-        .and_then(|overload| match_builtin_function_overload(overload, &names, &effective_types))
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let Some(signature) =
+        registry::bound_signature(&selected.binding, &control).expect("ordinary signature lookup")
     else {
         return name;
     };
-    let overload = matched.overload;
-    if !reorder_arguments(
+    let Some(matched) = super::overload_resolution::match_signature_with_control(
+        signature,
+        &names,
+        &effective_types,
+        &control,
+    )
+    .expect("ordinary signature matching") else {
+        return name;
+    };
+    selected.binding.dispatch = signature.bind_dispatch(
+        binding.as_ref().and_then(|binding| binding.dispatch),
         args,
-        &matched.argument_positions,
-        overload.argument_types.len(),
-        &selected.binding.name,
-    ) {
+        &argument_types,
+    );
+    if !reorder_arguments(args, &matched.argument_positions, signature) {
         return name;
     }
-    coerce_arguments(args, &overload.argument_types, schema, params, resolver);
-    if let Some(
-        dispatch @ (FunctionDispatch::CollationFor { .. } | FunctionDispatch::TypeOf { .. }),
-    ) = binding.as_ref().and_then(|binding| binding.dispatch)
-    {
-        selected.binding.dispatch = Some(dispatch);
-    }
-    selected.binding.dispatch = runtime_dispatch(&selected.binding);
+    coerce_arguments(args, signature.argument_types, schema, params, resolver);
     FunctionBinding::rebind(binding, selected.binding);
     name
 }
@@ -372,47 +370,25 @@ fn requires_cast(
     })
 }
 
-/// The executor operation a built-in binding selects: its recorded dispatch, or the one its resolved argument types select. Prepared and stored bindings leave that selection to execution binding.
+/// Return the operation retained by binding or declared by its selected catalog signature.
 #[must_use]
 pub fn selected_builtin_dispatch(binding: &FunctionBinding) -> Option<FunctionDispatch> {
-    binding.dispatch.or_else(|| runtime_dispatch(binding))
+    selected_builtin_dispatch_with_control(
+        binding,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )
+    .expect("ordinary signature lookup")
 }
 
-pub(crate) fn runtime_dispatch(binding: &FunctionBinding) -> Option<FunctionDispatch> {
-    if matches!(
-        binding.dispatch,
-        Some(FunctionDispatch::CollationFor { .. } | FunctionDispatch::TypeOf { .. })
-    ) {
-        return binding.dispatch;
+pub fn selected_builtin_dispatch_with_control(
+    binding: &FunctionBinding,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Option<FunctionDispatch>, SQLError> {
+    control.check()?;
+    if binding.dispatch.is_some() {
+        return Ok(binding.dispatch);
     }
-    let local = binding.name.rsplit('.').next()?;
-    let arguments = binding.argument_types.as_slice();
-    Some(match (local, arguments) {
-        ("to_bin", [ty]) if ty == "integer" => FunctionDispatch::ToBinInt4,
-        ("to_bin", [ty]) if ty == "bigint" => FunctionDispatch::ToBinInt8,
-        ("to_hex", [ty]) if ty == "integer" => FunctionDispatch::ToHexInt4,
-        ("to_hex", [ty]) if ty == "bigint" => FunctionDispatch::ToHexInt8,
-        ("to_oct", [ty]) if ty == "integer" => FunctionDispatch::ToOctInt4,
-        ("to_oct", [ty]) if ty == "bigint" => FunctionDispatch::ToOctInt8,
-        ("random", [left, right]) if left == "integer" && right == "integer" => {
-            FunctionDispatch::RandomInt4Range
-        }
-        ("random", [left, right]) if left == "bigint" && right == "bigint" => {
-            FunctionDispatch::RandomInt8Range
-        }
-        ("random", [left, right]) if left == "numeric" && right == "numeric" => {
-            FunctionDispatch::RandomNumericRange
-        }
-        ("substring", [input, pattern]) if input == "text" && pattern == "text" => {
-            FunctionDispatch::RegexSubstring
-        }
-        ("substring", [input, pattern, escape])
-            if input == "text" && pattern == "text" && escape == "text" =>
-        {
-            FunctionDispatch::SimilarSubstring
-        }
-        _ => return None,
-    })
+    Ok(registry::bound_signature(binding, control)?.and_then(registry::Signature::fixed_dispatch))
 }
 
 fn builtin_binding_is_non_immutable(binding: &FunctionBinding) -> bool {
@@ -423,20 +399,12 @@ fn builtin_binding_is_non_immutable(binding: &FunctionBinding) -> bool {
     ) != crate::ast::FunctionVolatility::Immutable
 }
 
-fn default_argument(name: &str, position: usize) -> Option<ScalarExpr> {
-    matches!(
-        (name.rsplit('.').next(), position),
-        (Some("json_strip_nulls" | "jsonb_strip_nulls"), 1)
-    )
-    .then_some(ScalarExpr::Literal(Value::Bool(false)))
-}
-
 fn reorder_arguments(
     args: &mut Vec<ScalarExpr>,
     argument_positions: &[usize],
-    parameter_count: usize,
-    binding_name: &str,
+    signature: &registry::Signature,
 ) -> bool {
+    let parameter_count = signature.argument_types.len();
     if args.len() != argument_positions.len() {
         return false;
     }
@@ -450,7 +418,7 @@ fn reorder_arguments(
         }
     }
     let mut reordered = (0..parameter_count)
-        .map(|position| default_argument(binding_name, position))
+        .map(|position| signature.default_argument(position).cloned())
         .collect::<Vec<_>>();
     if supplied
         .iter()
@@ -557,7 +525,14 @@ mod tests {
         let original = vec![ScalarExpr::Literal(Value::Int(7))];
         let mut args = original.clone();
 
-        assert!(!reorder_arguments(&mut args, &[1], 2, "pg_catalog.random"));
+        let (_, overloads) = registry::lookup("random").unwrap();
+        let signature = overloads
+            .iter()
+            .find(|signature| {
+                signature.argument_types == [ColumnType::Integer, ColumnType::Integer]
+            })
+            .unwrap();
+        assert!(!reorder_arguments(&mut args, &[1], signature));
         assert_eq!(args, original);
     }
 }

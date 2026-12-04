@@ -270,7 +270,7 @@ fn execute_query(
         .executing = false;
     session.engine.reset_cancellation();
     let result = match delivery_error {
-        Some(ServerError::Sql(error)) => Err(error),
+        Some(ServerError::SQL(error)) => Err(error),
         Some(error) => return Err(error),
         None => result,
     };
@@ -329,5 +329,5 @@ fn ready(transport: &mut Transport, engine: &Engine) -> Result<(), ServerError> 
 }
 
 fn is_read_timeout(error: &ServerError) -> bool {
-    matches!(error, ServerError::Io(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock))
+    matches!(error, ServerError::IO(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock))
 }

@@ -11,7 +11,7 @@ use crate::catalog::collations::{
 };
 
 syntax_enum!(CollationLocale<String> {
-    DatabaseDefault, Builtin(value), Libc { collate, ctype }, Icu { locale, rules }
+    DatabaseDefault, Builtin(value), Libc { collate, ctype }, ICU { locale, rules }
 });
 syntax_struct!(CollationDefinition<String> { locale, deterministic, encoding, version });
 syntax_struct!(StoredCollation {

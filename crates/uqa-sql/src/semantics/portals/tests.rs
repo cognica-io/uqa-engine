@@ -27,7 +27,7 @@ fn message(error: SQLError) -> String {
 fn hold_conflict_precedes_scroll_conflict_for_locked_queries() {
     assert_eq!(
         message(
-            validate_query_options(PortalDeclarationContext::Sql, true, true, Some(true))
+            validate_query_options(PortalDeclarationContext::SQL, true, true, Some(true))
                 .unwrap_err()
         ),
         "DECLARE CURSOR WITH HOLD ... FOR UPDATE is not supported"
@@ -38,7 +38,7 @@ fn hold_conflict_precedes_scroll_conflict_for_locked_queries() {
 fn scroll_diagnostics_retain_sql_and_procedural_context() {
     for (context, expected) in [
         (
-            PortalDeclarationContext::Sql,
+            PortalDeclarationContext::SQL,
             "DECLARE SCROLL CURSOR ... FOR UPDATE is not supported",
         ),
         (

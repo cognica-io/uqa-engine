@@ -54,7 +54,7 @@ fn required<'a>(value: Option<Cow<'a, str>>, name: &str) -> Result<Cow<'a, str>,
 enum Provider {
     Builtin,
     Libc,
-    Icu,
+    ICU,
 }
 
 impl Provider {
@@ -64,7 +64,7 @@ impl Provider {
         } else if name.eq_ignore_ascii_case("libc") {
             Ok(Self::Libc)
         } else if name.eq_ignore_ascii_case("icu") {
-            Ok(Self::Icu)
+            Ok(Self::ICU)
         } else {
             Err(error(
                 "42P17",
@@ -145,15 +145,15 @@ impl<'a> Options<'a> {
                 };
                 (CollationLocale::Libc { collate, ctype }, 6)
             }
-            Provider::Icu => (
-                CollationLocale::Icu {
+            Provider::ICU => (
+                CollationLocale::ICU {
                     locale: required(locale, "locale")?,
                     rules,
                 },
                 -1,
             ),
         };
-        if !matches!(locale, CollationLocale::Icu { .. }) {
+        if !matches!(locale, CollationLocale::ICU { .. }) {
             if !deterministic {
                 return Err(error(
                     "0A000",

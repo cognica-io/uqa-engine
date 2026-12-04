@@ -51,7 +51,7 @@ fn declared_icu_names_notices_and_versions_match_postgresql() {
 #[test]
 fn installed_collator_versions_agree_with_the_imported_catalog() {
     for entry in crate::catalog::collations::system_collations() {
-        if let crate::catalog::collations::CollationLocale::Icu { locale, .. } =
+        if let crate::catalog::collations::CollationLocale::ICU { locale, .. } =
             entry.definition.locale
         {
             assert_eq!(

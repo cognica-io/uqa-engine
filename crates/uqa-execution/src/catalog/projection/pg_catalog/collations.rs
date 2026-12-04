@@ -77,7 +77,7 @@ fn collation_row<S: AsRef<str>>(
         CollationLocale::Libc { collate, ctype } => {
             (Some(collate.as_ref()), Some(ctype.as_ref()), None, None)
         }
-        CollationLocale::Icu { locale, rules } => (
+        CollationLocale::ICU { locale, rules } => (
             None,
             None,
             Some(locale.as_ref()),

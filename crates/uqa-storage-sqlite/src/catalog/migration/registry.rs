@@ -112,7 +112,7 @@ impl Catalog {
         for migration in &MIGRATIONS {
             if migration.version > current {
                 match migration.action {
-                    MigrationAction::Sql(sql) => conn.execute_batch(sql)?,
+                    MigrationAction::SQL(sql) => conn.execute_batch(sql)?,
                     MigrationAction::Custom(migrate) => migrate(conn)?,
                 }
                 conn.execute(

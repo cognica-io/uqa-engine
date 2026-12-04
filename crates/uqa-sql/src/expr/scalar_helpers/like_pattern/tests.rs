@@ -209,7 +209,7 @@ fn nondeterministic_like_matches_postgresql_patterns_and_escape_errors() {
         assert_eq!(results.len(), reference.locales.len());
         for (locale, expected) in reference.locales.iter().zip(results) {
             let definition = CollationDefinition {
-                locale: CollationLocale::Icu {
+                locale: CollationLocale::ICU {
                     locale: locale.as_str(),
                     rules: None,
                 },
@@ -240,7 +240,7 @@ fn nondeterministic_like_matches_postgresql_patterns_and_escape_errors() {
 fn nondeterministic_pattern_backtracking_releases_scratch_on_denial_and_cancellation() {
     use crate::catalog::collations::{CollationDefinition, CollationLocale};
     let definition = CollationDefinition {
-        locale: CollationLocale::Icu {
+        locale: CollationLocale::ICU {
             locale: "und-u-ks-level1",
             rules: None,
         },

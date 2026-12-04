@@ -50,7 +50,7 @@ pub(crate) use fixed_builtin::bound_result_type;
 pub(crate) use fixed_builtin::overloads as fixed_builtin_overloads;
 pub(crate) use fixed_builtin::overloads_with_control as fixed_builtin_overloads_with_control;
 pub(crate) use fixed_builtin::requires_argument_cast_with_control as fixed_argument_requires_cast_with_control;
-pub(crate) use fixed_builtin::resolve_fixed_builtin_call_with_control;
+pub(crate) use fixed_builtin::{resolve_fixed_builtin_call_with_control, ArgumentObservation};
 pub(crate) use overload_resolution::builtin_binding_matches_with_control;
 mod function_inputs;
 mod functions;
@@ -144,7 +144,7 @@ pub(crate) use fixed_builtin::resolve_syntax_binding_with_control as resolve_fix
 pub use fixed_builtin::{
     fixed_builtin_return_type, fixed_builtin_return_type_with_control,
     is_function as is_fixed_builtin, resolve_fixed_builtin_call, selected_builtin_dispatch,
-    ResolvedFixedBuiltinCall,
+    selected_builtin_dispatch_with_control, ResolvedFixedBuiltinCall,
 };
 pub use functions::{
     builtin_function_argument_targets, builtin_function_type, builtin_function_type_with_resolver,

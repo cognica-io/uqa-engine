@@ -74,7 +74,7 @@ impl continuation::CatalogEntries for CollationDefinitions {
                     collate: payload(input.text_without_nul().await?, &mut memory),
                     ctype: payload(input.text_without_nul().await?, &mut memory),
                 },
-                [b'i'] => CollationLocale::Icu {
+                [b'i'] => CollationLocale::ICU {
                     locale: payload(input.text_without_nul().await?, &mut memory),
                     rules: payload(input.optional_text_without_nul().await?, &mut memory),
                 },

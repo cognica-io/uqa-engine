@@ -17,7 +17,7 @@ fn sort_keys_match_icu4c_76() {
     let mut mismatches = Vec::new();
     for group in fixture.as_array().unwrap() {
         let locale = group["locale"].as_str().unwrap();
-        let collation = DeclaredIcu::open(locale, None, false, &control).unwrap();
+        let collation = DeclaredICU::open(locale, None, false, &control).unwrap();
         for (input, expected) in group["keys"].as_object().unwrap() {
             let bytes = collation.sort_key(input, &control).unwrap();
             let mut actual = String::new();
@@ -39,7 +39,7 @@ fn sort_keys_observe_memory_and_cancellation() {
     let token = CancellationToken::new();
     let memory = MemoryBudget::new(256);
     let control = ProductionControl::new(&memory, &token, &token);
-    let locale = DeclaredIcu::open("und-u-ks-identic", None, false, &control).unwrap();
+    let locale = DeclaredICU::open("und-u-ks-identic", None, false, &control).unwrap();
     let error = locale.sort_key(&"é".repeat(512), &control).unwrap_err();
     assert_eq!(error.sqlstate(), Some("53200"));
     assert_eq!(memory.used(), 0);

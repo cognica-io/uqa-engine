@@ -113,35 +113,7 @@ impl OwnedBinder<'_> {
         call = self.coerce_concat_call(call)?;
         call = self.bind_optional_calls(call)?;
         call = self.bind_enum_call(call)?;
-        Ok(self.bind_type_observation(call)?.into_expression())
-    }
-
-    fn bind_type_observation(&self, call: OwnedBindingCall) -> Result<OwnedBindingCall, SQLError> {
-        if call.arguments().len() != 1
-            || !call.binding().is_some_and(|binding| {
-                binding.builtin
-                    && binding.name.as_ref() == "pg_catalog.pg_typeof"
-                    && !matches!(binding.dispatch, Some(FunctionDispatch::TypeOf { .. }))
-            })
-        {
-            return Ok(call);
-        }
-        let ty = if crate::type_resolution::is_unknown_literal(&call.arguments()[0]) {
-            None
-        } else {
-            self.context
-                .semantic(self.context.infer(&call.arguments()[0]))?
-                .flatten()
-        };
-        let oid = ty
-            .as_deref()
-            .map_or(705, crate::catalog::type_metadata::pg_type_oid);
-        call.set_dispatch(
-            Some(FunctionDispatch::TypeOf {
-                type_oid: u32::try_from(oid).expect("catalog type identity"),
-            }),
-            &self.context.control,
-        )
+        Ok(call.into_expression())
     }
 
     fn common_arguments(

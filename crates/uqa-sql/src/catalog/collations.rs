@@ -11,7 +11,7 @@ mod ctype;
 pub mod declarations;
 mod definition;
 mod icu_locale;
-pub(crate) use icu_locale::{declared_ordering, IcuOrdering};
+pub(crate) use icu_locale::{declared_ordering, ICUOrdering};
 mod providers;
 pub use providers::InputCollation;
 pub(crate) use providers::StringComparison;
@@ -69,7 +69,7 @@ impl BuiltinCollation {
             CollationLocale::DatabaseDefault | CollationLocale::Builtin(_) => {
                 Some(BUILTIN_PROVIDER_VERSION)
             }
-            CollationLocale::Icu { .. } => Some(ICU_ROOT_VERSION),
+            CollationLocale::ICU { .. } => Some(ICU_ROOT_VERSION),
             CollationLocale::Libc { .. } => None,
         }
     }
@@ -83,7 +83,7 @@ impl BuiltinCollation {
         // The builtin provider uses UTF-8. The other predefined identities apply to all encodings.
         let (encoding, version) = match locale {
             CollationLocale::Builtin(_) => (6, Some(BUILTIN_PROVIDER_VERSION)),
-            CollationLocale::Icu { .. } => (-1, Some(ICU_ROOT_VERSION)),
+            CollationLocale::ICU { .. } => (-1, Some(ICU_ROOT_VERSION)),
             CollationLocale::DatabaseDefault | CollationLocale::Libc { .. } => (-1, None),
         };
         Self {
@@ -104,7 +104,7 @@ impl BuiltinCollation {
 pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
     use BuiltinCollation as C;
     use BuiltinCollationOrder::{Bytes, Unicode};
-    use CollationLocale::{Builtin, DatabaseDefault, Icu, Libc};
+    use CollationLocale::{Builtin, DatabaseDefault, Libc, ICU};
     [
         C::new(
             "default",
@@ -135,7 +135,7 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
         C::new(
             "unicode",
             963,
-            Icu {
+            ICU {
                 locale: "und",
                 rules: None,
             },
@@ -169,7 +169,7 @@ pub enum BuiltinCollationOrder {
     Bytes,
     Unicode,
     /// Ordering whose locale-specific rules are selected by ICU.
-    IcuLocale(&'static str),
+    ICULocale(&'static str),
 }
 
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
@@ -178,7 +178,7 @@ pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
     }
     Some(match installed_icu_locale(oid)? {
         "und" => BuiltinCollationOrder::Unicode,
-        locale => BuiltinCollationOrder::IcuLocale(locale),
+        locale => BuiltinCollationOrder::ICULocale(locale),
     })
 }
 
@@ -193,7 +193,7 @@ pub fn builtin_collation_ctype(oid: u32) -> Option<BuiltinCollationCtype> {
 
 pub(crate) fn installed_icu_locale(oid: u32) -> Option<&'static str> {
     match system::installed_icu(oid)?.definition.locale {
-        CollationLocale::Icu { locale, .. } => Some(locale),
+        CollationLocale::ICU { locale, .. } => Some(locale),
         _ => unreachable!("installed ICU locale"),
     }
 }

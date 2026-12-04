@@ -18,7 +18,7 @@ enum ExampleMode {
     CompileFail,
 }
 
-struct SqlExample {
+struct SQLExample {
     line: usize,
     mode: ExampleMode,
     sql: String,
@@ -117,7 +117,7 @@ fn collect_markdown_files(directory: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-fn parse_sql_examples(path: &Path, source: &str) -> Vec<SqlExample> {
+fn parse_sql_examples(path: &Path, source: &str) -> Vec<SQLExample> {
     let mut examples = Vec::new();
     let mut open: Option<OpenFence> = None;
 
@@ -132,7 +132,7 @@ fn parse_sql_examples(path: &Path, source: &str) -> Vec<SqlExample> {
                         "empty manual SQL block at {}:{opening_line}",
                         path.display()
                     );
-                    examples.push(SqlExample {
+                    examples.push(SQLExample {
                         line: opening_line,
                         mode,
                         sql,

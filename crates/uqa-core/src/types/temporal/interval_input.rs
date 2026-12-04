@@ -58,7 +58,7 @@ fn parse_interval_tokens(
             .map(|s| s.trim_start_matches('@'))
             .filter(|s| !s.is_empty())
     };
-    let force_negative = style == TemporalIntervalStyle::SqlStandard
+    let force_negative = style == TemporalIntervalStyle::SQLStandard
         && tokens().next().is_some_and(|s| s.starts_with('-'))
         && !tokens().skip(1).any(|s| s.starts_with(['-', '+']));
     let mut fields = IntervalFields::default();

@@ -84,7 +84,7 @@ impl<'a> Fields<'a> {
                 self.text(collate);
                 self.text(ctype);
             }
-            CollationLocale::Icu { locale, rules } => {
+            CollationLocale::ICU { locale, rules } => {
                 self.text(locale);
                 self.optional_text(rules.as_deref());
             }

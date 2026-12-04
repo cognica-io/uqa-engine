@@ -32,7 +32,7 @@ fn compile<'r>(
     Regex::compile(
         pattern,
         REG_ADVANCED | REG_ICASE,
-        RegexCollation::Icu,
+        RegexCollation::ICU,
         resources,
     )
 }
@@ -369,9 +369,9 @@ fn a_hook_may_run_another_operation_with_its_own_locale() {
 fn concurrent_operations_on_different_threads_are_independent() {
     let expectations = [
         (RegexCollation::C, false),
-        (RegexCollation::BuiltinCUtf8, true),
+        (RegexCollation::BuiltinCUTF8, true),
         (RegexCollation::BuiltinUnicodeFast, true),
-        (RegexCollation::Icu, true),
+        (RegexCollation::ICU, true),
     ];
     std::thread::scope(|scope| {
         for (collation, folds) in expectations {

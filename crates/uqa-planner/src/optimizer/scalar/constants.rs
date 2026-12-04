@@ -275,7 +275,7 @@ pub(super) fn check_inlined_similar_substring(
         return Ok(());
     };
     if !binding.builtin
-        || uqa_sql::type_resolution::selected_builtin_dispatch(binding)
+        || uqa_sql::type_resolution::selected_builtin_dispatch_with_control(binding, control)?
             != Some(uqa_sql::ast::FunctionDispatch::SimilarSubstring)
         || !order_by.is_empty()
     {

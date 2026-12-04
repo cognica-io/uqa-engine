@@ -13,7 +13,7 @@ fn named(schema: &str, name: &str) -> CollationChange {
         identity: RelationIdentity::new(schema, name),
         owner: RoleIdentity::BOOTSTRAP,
         definition: CollationDefinition {
-            locale: CollationLocale::Icu {
+            locale: CollationLocale::ICU {
                 locale: "und-u-ks-level2".into(),
                 rules: Some("&z<a".into()),
             },
@@ -34,7 +34,7 @@ fn installed_names_follow_their_oid_through_replacement_and_removal() {
         identity: RelationIdentity::new("named_schema", "ci"),
         owner: RoleIdentity::BOOTSTRAP,
         definition: CollationDefinition {
-            locale: CollationLocale::Icu {
+            locale: CollationLocale::ICU {
                 locale: "und".into(),
                 rules: None,
             },
@@ -154,7 +154,7 @@ fn persistent_records_and_windowed_images_restore_the_same_collation_declaration
     assert!(restored.collation(40_001).is_none());
     assert_eq!(
         restored.collation(40_000).unwrap().definition.locale,
-        CollationLocale::Icu {
+        CollationLocale::ICU {
             locale: "und-u-ks-level2",
             rules: Some("&z<a")
         }

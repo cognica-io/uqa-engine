@@ -10,8 +10,8 @@ use super::queries::project_postings;
 use super::{
     clustered_result, decode_index_u64, encode_index_u64, invalidate_posting_accelerators, params,
     params_from_iter, quote_ident, Analyzer, AnalyzerPhase, Arc, BTreeMap, BlockMaxScorer, DocId,
-    FieldName, IndexStats, InvertedIndex, OptionalExtension, PostingCursor, PostingList,
-    SQLiteError, SQLiteInvertedIndex, SqlValue, StorageBackendResult,
+    FieldName, IndexStats, InvertedIndex, OptionalExtension, PostingCursor, PostingList, SQLValue,
+    SQLiteError, SQLiteInvertedIndex, StorageBackendResult,
 };
 use super::{IndexedFieldMetadata, TokenTermKey};
 use uqa_storage::clustered_postings::{
@@ -450,9 +450,9 @@ impl InvertedIndex for SQLiteInvertedIndex {
             for chunk in doc_ids.chunks(900) {
                 let ids = (3..chunk.len()+3).map(|parameter| format!("?{parameter}")).collect::<Vec<_>>().join(", ");
                 let sql = format!("WITH lengths AS (SELECT doc_id, length FROM _occurrence_lengths WHERE table_name = ?1 AND field = ?2 AND doc_id IN ({ids})), documents AS (SELECT doc_id, metadata_blob FROM _occurrence_documents WHERE table_name = ?1 AND field = ?2 AND doc_id IN ({ids})) SELECT COALESCE(lengths.doc_id, documents.doc_id), length, metadata_blob FROM lengths FULL OUTER JOIN documents USING(doc_id)");
-                let mut values = vec![SqlValue::Text(self.table.as_str().to_owned()), SqlValue::Text(field.into())];
+                let mut values = vec![SQLValue::Text(self.table.as_str().to_owned()), SQLValue::Text(field.into())];
                 for doc_id in chunk {
-                    values.push(SqlValue::Integer(encode_index_u64("document", *doc_id)?));
+                    values.push(SQLValue::Integer(encode_index_u64("document", *doc_id)?));
                 }
                 let mut statement = conn.prepare(&sql)?;
                 let rows = statement.query_map(params_from_iter(values), |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?, row.get::<_, Option<Vec<u8>>>(2)?)))?;

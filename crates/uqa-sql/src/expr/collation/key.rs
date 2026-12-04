@@ -8,7 +8,7 @@
 
 use super::{
     elements::CollationElement, identical, next_primary, stream::CollationElements,
-    tables::ComparisonLevels, DeclaredIcu, ProductionControl, ProductionSmallVec, SQLError,
+    tables::ComparisonLevels, DeclaredICU, ProductionControl, ProductionSmallVec, SQLError,
     Strength, CE_BUFFER_SIZE, MERGE_SEPARATOR_PRIMARY, NO_CE_PRIMARY,
 };
 use uqa_core::memory::{Produced, ProductionVec};
@@ -18,7 +18,7 @@ mod levels;
 #[cfg(test)]
 mod tests;
 
-impl DeclaredIcu {
+impl DeclaredICU {
     pub(crate) fn sort_key(
         &self,
         text: &str,
@@ -111,7 +111,7 @@ impl<'a> Key<'a> {
         &mut self,
         elements: &[CollationElement],
         levels: &ComparisonLevels<'_>,
-        locale: &DeclaredIcu,
+        locale: &DeclaredICU,
     ) -> Result<(), SQLError> {
         if levels.strength >= Strength::Secondary {
             self.byte(1)?;

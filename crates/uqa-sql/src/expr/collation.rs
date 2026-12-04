@@ -16,7 +16,7 @@ mod numeric;
 mod stream;
 mod tables;
 
-use crate::catalog::collations::{declared_ordering, IcuOrdering};
+use crate::catalog::collations::{declared_ordering, ICUOrdering};
 use crate::{
     catalog::collations::{builtin_collation_order, BuiltinCollationOrder},
     SQLError,
@@ -73,13 +73,13 @@ pub(super) fn compare_icu_with_control(
     )
 }
 
-pub(crate) struct DeclaredIcu {
+pub(crate) struct DeclaredICU {
     tables: &'static LocaleTables,
-    settings: IcuOrdering,
+    settings: ICUOrdering,
     deterministic: bool,
 }
 
-impl DeclaredIcu {
+impl DeclaredICU {
     pub(crate) fn open(
         locale: &str,
         rules: Option<&str>,
@@ -119,7 +119,7 @@ fn compare_levels(
     left_text: &str,
     right_text: &str,
     locale: &LocaleTables,
-    options: Option<&IcuOrdering>,
+    options: Option<&ICUOrdering>,
     deterministic: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {

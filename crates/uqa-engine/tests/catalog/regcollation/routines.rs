@@ -7,6 +7,18 @@
 use super::open;
 
 #[rstest::rstest]
+fn argument_observers_follow_the_selected_overload(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("observers.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!(
+            "../../../../../tests/parity/pg18/argument_observer_overloads_oracle.expected.json"
+        ),
+    );
+}
+
+#[rstest::rstest]
 #[case::memory(0)]
 #[case::sqlite(1)]
 #[case::sqlite_key_value(2)]

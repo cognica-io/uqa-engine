@@ -191,7 +191,7 @@ pub fn build_facet_output<'a, S: Clone + Send + Sync + 'static>(
         evaluator,
         None,
         work_mem,
-        crate::relational::SortComparisonDomain::SqlOrdering,
+        crate::relational::SortComparisonDomain::SQLOrdering,
         &resources.control(),
     )?;
     let mut columns = facet_columns;

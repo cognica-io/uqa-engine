@@ -447,7 +447,7 @@ fn encode_error_or_notice(tag: u8, message: &ErrorOrNotice) -> Result<Vec<u8>, P
             .bytes()
             .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
     {
-        return Err(PgWireError::InvalidSqlState {
+        return Err(PgWireError::InvalidSQLSTATE {
             code: message.code.clone(),
         });
     }

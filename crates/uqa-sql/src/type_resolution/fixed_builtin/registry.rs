@@ -6,7 +6,46 @@
 
 //! A single borrowed fixed-signature registry serves binding validation and ordinary candidate construction.
 
-use crate::ast::ColumnType;
+use crate::ast::{ColumnType, ExpressionPseudoType, FunctionDispatch};
+use crate::ScalarExpr;
+
+#[derive(Clone, Copy)]
+pub(crate) enum ArgumentObservation {
+    Type,
+    Collation,
+}
+
+impl ArgumentObservation {
+    fn type_of(ty: Option<&ColumnType>) -> FunctionDispatch {
+        FunctionDispatch::TypeOf {
+            type_oid: ty.map_or(ExpressionPseudoType::Unknown as u32, Self::type_oid),
+        }
+    }
+
+    fn type_oid(ty: &ColumnType) -> u32 {
+        u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty))
+            .expect("catalog type identity")
+    }
+
+    pub(crate) fn bind(self, ty: Option<&ColumnType>, collation_oid: u32) -> FunctionDispatch {
+        match self {
+            Self::Type => Self::type_of(ty),
+            Self::Collation => FunctionDispatch::CollationFor {
+                collation_oid,
+                noncollatable_type_oid: ty
+                    .filter(|ty| crate::catalog::type_metadata::pg_type_collation_oid(ty) == 0)
+                    .map(Self::type_oid),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Implementation {
+    Routine,
+    Fixed(FunctionDispatch),
+    Observer(ArgumentObservation),
+}
 
 mod index;
 pub(super) use index::Overloads;
@@ -14,7 +53,8 @@ pub(super) use index::Overloads;
 pub(super) struct Signature {
     pub(super) argument_types: &'static [ColumnType],
     pub(super) argument_names: &'static [&'static str],
-    pub(super) default_arguments: usize,
+    pub(super) defaults: &'static [ScalarExpr],
+    implementation: Implementation,
     pub(super) return_type: ColumnType,
 }
 
@@ -23,7 +63,7 @@ impl Signature {
         argument_types: &'static [ColumnType],
         return_type: ColumnType,
     ) -> Self {
-        Self::defaulted(argument_types, &[], 0, return_type)
+        Self::defaulted(argument_types, &[], &[], return_type)
     }
 
     pub(super) const fn named(
@@ -31,20 +71,80 @@ impl Signature {
         argument_names: &'static [&'static str],
         return_type: ColumnType,
     ) -> Self {
-        Self::defaulted(argument_types, argument_names, 0, return_type)
+        Self::defaulted(argument_types, argument_names, &[], return_type)
     }
 
     pub(super) const fn defaulted(
         argument_types: &'static [ColumnType],
         argument_names: &'static [&'static str],
-        default_arguments: usize,
+        defaults: &'static [ScalarExpr],
         return_type: ColumnType,
     ) -> Self {
         Self {
             argument_types,
             argument_names,
-            default_arguments,
+            defaults,
+            implementation: Implementation::Routine,
             return_type,
+        }
+    }
+
+    fn observing(observation: ArgumentObservation, return_type: ColumnType) -> Self {
+        Self {
+            implementation: Implementation::Observer(observation),
+            ..Self::new(&ANY_ARGUMENT[..], return_type)
+        }
+    }
+
+    pub(super) const fn with_dispatch(mut self, dispatch: FunctionDispatch) -> Self {
+        self.implementation = Implementation::Fixed(dispatch);
+        self
+    }
+
+    pub(super) fn default_argument(&self, position: usize) -> Option<&'static ScalarExpr> {
+        let first = self.argument_types.len() - self.defaults.len();
+        self.defaults.get(position.checked_sub(first)?)
+    }
+
+    pub(super) fn observer(&self) -> Option<ArgumentObservation> {
+        match self.implementation {
+            Implementation::Observer(observer) => Some(observer),
+            _ => None,
+        }
+    }
+
+    pub(super) fn fixed_dispatch(&self) -> Option<FunctionDispatch> {
+        match self.implementation {
+            Implementation::Fixed(dispatch) => Some(dispatch),
+            _ => None,
+        }
+    }
+
+    pub(super) fn bind_dispatch(
+        &self,
+        retained: Option<FunctionDispatch>,
+        arguments: &[ScalarExpr],
+        argument_types: &[Option<ColumnType>],
+    ) -> Option<FunctionDispatch> {
+        match (self.implementation, retained) {
+            (
+                Implementation::Observer(ArgumentObservation::Type),
+                Some(dispatch @ FunctionDispatch::TypeOf { .. }),
+            )
+            | (
+                Implementation::Observer(ArgumentObservation::Collation),
+                Some(dispatch @ FunctionDispatch::CollationFor { .. }),
+            ) => Some(dispatch),
+            (Implementation::Observer(ArgumentObservation::Type), _) => {
+                let ([argument], [ty]) = (arguments, argument_types) else {
+                    return None;
+                };
+                let ty = ty.as_ref().filter(|_| {
+                    !super::super::is_unknown_literal(super::named_argument_value(argument))
+                });
+                Some(ArgumentObservation::type_of(ty))
+            }
+            _ => self.fixed_dispatch(),
         }
     }
 }
@@ -107,7 +207,12 @@ static DYNAMIC_SIGNATURES: &[Declaration] = &[
         names: &["pg_collation_for"],
         overloads: || {
             static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
-                std::sync::LazyLock::new(|| [Signature::new(&*ANY_ARGUMENT, ColumnType::Text)]);
+                std::sync::LazyLock::new(|| {
+                    [Signature::observing(
+                        ArgumentObservation::Collation,
+                        ColumnType::Text,
+                    )]
+                });
             overloads!(&*SIGNATURES, 1)
         },
     },
@@ -115,7 +220,12 @@ static DYNAMIC_SIGNATURES: &[Declaration] = &[
         names: &["pg_typeof"],
         overloads: || {
             static SIGNATURES: std::sync::LazyLock<[Signature; 1]> =
-                std::sync::LazyLock::new(|| [Signature::new(&*ANY_ARGUMENT, ColumnType::Regtype)]);
+                std::sync::LazyLock::new(|| {
+                    [Signature::observing(
+                        ArgumentObservation::Type,
+                        ColumnType::Regtype,
+                    )]
+                });
             overloads!(&*SIGNATURES, 1)
         },
     },
@@ -195,32 +305,40 @@ declarations! { static LOCAL;
         )],
         "json_strip_nulls" => &[Signature::defaulted(const { &[ColumnType::Json, ColumnType::Boolean] },
             &["target", "strip_in_arrays"],
-            1,
+            const { &[ScalarExpr::Literal(uqa_core::Value::Bool(false))] },
             ColumnType::Json,
         )],
         "jsonb_strip_nulls" => &[Signature::defaulted(const { &[ColumnType::JsonB, ColumnType::Boolean] },
             &["target", "strip_in_arrays"],
-            1,
+            const { &[ScalarExpr::Literal(uqa_core::Value::Bool(false))] },
             ColumnType::JsonB,
         )],
-        "to_bin" | "to_hex" | "to_oct" => &[
-            Signature::new(const { &[ColumnType::Integer] }, ColumnType::Text),
-            Signature::new(const { &[ColumnType::BigInteger] }, ColumnType::Text),
+        "to_bin" => &[
+            Signature::new(const { &[ColumnType::Integer] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToBinInt4),
+            Signature::new(const { &[ColumnType::BigInteger] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToBinInt8),
+        ],
+        "to_hex" => &[
+            Signature::new(const { &[ColumnType::Integer] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToHexInt4),
+            Signature::new(const { &[ColumnType::BigInteger] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToHexInt8),
+        ],
+        "to_oct" => &[
+            Signature::new(const { &[ColumnType::Integer] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToOctInt4),
+            Signature::new(const { &[ColumnType::BigInteger] }, ColumnType::Text).with_dispatch(FunctionDispatch::ToOctInt8),
         ],
         "random" => &[
             Signature::new(&[], ColumnType::DoublePrecision),
             Signature::named(const { &[ColumnType::Integer, ColumnType::Integer] },
                 &["min", "max"],
                 ColumnType::Integer,
-            ),
+            ).with_dispatch(FunctionDispatch::RandomInt4Range),
             Signature::named(const { &[ColumnType::BigInteger, ColumnType::BigInteger] },
                 &["min", "max"],
                 ColumnType::BigInteger,
-            ),
+            ).with_dispatch(FunctionDispatch::RandomInt8Range),
             Signature::named(&NUMERIC_BINARY_ARGUMENTS,
                 &["min", "max"],
                 numeric_type(),
-            ),
+            ).with_dispatch(FunctionDispatch::RandomNumericRange),
         ],
         "uuid_extract_timestamp" => &[Signature::new(const { &[ColumnType::Uuid] },
             ColumnType::TimestampTz,
@@ -510,11 +628,7 @@ impl super::super::overload_resolution::SignatureParameters for Signature {
         self.argument_names.get(index).copied()
     }
     fn has_default(&self, index: usize) -> bool {
-        index
-            >= self
-                .argument_types
-                .len()
-                .saturating_sub(self.default_arguments)
+        self.default_argument(index).is_some()
     }
     fn builtin_canonical_type(&self, index: usize) -> Option<&'static str> {
         super::super::overload_resolution::builtin_canonical_type_name(&self.argument_types[index])

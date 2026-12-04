@@ -668,7 +668,7 @@ fn backend_encoding_rejects_truncating_nuls_and_invalid_sqlstates() {
     let invalid_code = ErrorOrNotice::error("XX", "engine failure");
     assert_eq!(
         BackendMessage::ErrorResponse(invalid_code).encode(),
-        Err(PgWireError::InvalidSqlState {
+        Err(PgWireError::InvalidSQLSTATE {
             code: "XX".to_owned(),
         })
     );

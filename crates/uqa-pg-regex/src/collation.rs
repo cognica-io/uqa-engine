@@ -14,11 +14,11 @@ pub enum RegexCollation {
     /// `PostgreSQL`'s C strategy, for `C`, `POSIX` and the builtin provider's `C` locale (`ucs_basic`): hard-wired ASCII classes and ASCII-only case mapping.
     C,
     /// The builtin provider's `C.UTF-8` locale (`pg_c_utf8`): Unicode classes with the POSIX-compatible variants of `digit`, `alnum` and `punct`, and simple case mapping.
-    BuiltinCUtf8,
+    BuiltinCUTF8,
     /// The builtin provider's `PG_UNICODE_FAST` locale (`pg_unicode_fast` and UQA's database default): Unicode classes with the standard variants, and simple case mapping.
     BuiltinUnicodeFast,
     /// The ICU provider (`unicode` and other ICU collations): ICU's character functions, which do not depend on the locale.
-    Icu,
+    ICU,
 }
 
 /// The wide-character operation selected by the regular expression engine for a libc collation.
@@ -79,7 +79,7 @@ pub enum CollationCtype {
     /// The builtin provider with another locale; `casemap_full` is true for `PG_UNICODE_FAST` and false for `C.UTF-8`.
     Builtin { casemap_full: bool },
     /// The ICU provider.
-    Icu,
+    ICU,
 }
 
 /// The catalog properties of a collation that regular expressions consult.
@@ -108,7 +108,7 @@ const PREDEFINED: [(u32, CollationCtype); 7] = [
     (C_COLLATION_OID, CollationCtype::C),
     (951, CollationCtype::C),
     (962, CollationCtype::C),
-    (963, CollationCtype::Icu),
+    (963, CollationCtype::ICU),
     (6411, CollationCtype::Builtin { casemap_full: true }),
 ];
 
@@ -153,9 +153,9 @@ impl RegexCollation {
             CollationCtype::C => Self::C,
             CollationCtype::Builtin {
                 casemap_full: false,
-            } => Self::BuiltinCUtf8,
+            } => Self::BuiltinCUTF8,
             CollationCtype::Builtin { casemap_full: true } => Self::BuiltinUnicodeFast,
-            CollationCtype::Icu => Self::Icu,
+            CollationCtype::ICU => Self::ICU,
         })
     }
 
@@ -163,9 +163,9 @@ impl RegexCollation {
     pub(crate) const fn token(self) -> u32 {
         match self {
             Self::C => 1,
-            Self::BuiltinCUtf8 => 2,
+            Self::BuiltinCUTF8 => 2,
             Self::BuiltinUnicodeFast => 3,
-            Self::Icu => 4,
+            Self::ICU => 4,
         }
     }
 }

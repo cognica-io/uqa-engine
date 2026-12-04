@@ -7,7 +7,7 @@
 //! Load the immutable ICU 76.1 collation tables with Unihan primary weights.
 
 use super::elements::JAMO_COUNT;
-use crate::catalog::collations::IcuOrdering;
+use crate::catalog::collations::ICUOrdering;
 use crate::SQLError;
 use icu_collator::{
     options::{MaxVariable, Strength},
@@ -216,7 +216,7 @@ impl LocaleTables {
     /// Resolve declarative overrides against the installed locale and Unicode tables before walking the two strings.
     pub(super) fn levels(
         &self,
-        options: Option<&IcuOrdering>,
+        options: Option<&ICUOrdering>,
     ) -> Result<ComparisonLevels<'_>, SQLError> {
         let strength = options
             .and_then(|o| o.strength)

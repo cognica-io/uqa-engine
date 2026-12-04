@@ -21,8 +21,8 @@ impl DateStyle {
         let mut value = Self::default();
         for token in setting.split(',').map(str::trim) {
             match token {
-                "ISO" => value.style = Style::Iso,
-                "SQL" => value.style = Style::Sql,
+                "ISO" => value.style = Style::ISO,
+                "SQL" => value.style = Style::SQL,
                 "Postgres" => value.style = Style::Postgres,
                 "German" => value.style = Style::German,
                 "MDY" => value.order = TemporalDateOrder::MonthDayYear,
@@ -36,8 +36,8 @@ impl DateStyle {
 
     fn display(self) -> String {
         let style = match self.style {
-            Style::Iso => "ISO",
-            Style::Sql => "SQL",
+            Style::ISO => "ISO",
+            Style::SQL => "SQL",
             Style::Postgres => "Postgres",
             Style::German => "German",
         };
@@ -84,8 +84,8 @@ pub(super) fn parse_setting(
     for token in tokens {
         let lowered = token.to_ascii_lowercase();
         let style = match lowered.as_str() {
-            "iso" => Some(Style::Iso),
-            "sql" => Some(Style::Sql),
+            "iso" => Some(Style::ISO),
+            "sql" => Some(Style::SQL),
             "german" => Some(Style::German),
             token if token.starts_with("postgres") => Some(Style::Postgres),
             _ => None,

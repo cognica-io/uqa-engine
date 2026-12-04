@@ -14,9 +14,9 @@ pub enum CollationCtype<'a> {
     /// Builtin `PG_UNICODE_FAST` (`pg_unicode_fast` and the database default): Unicode properties with full case mappings, including conditional special casing.
     UnicodeFull,
     /// ICU root locale `und` (`unicode`): ICU case mappings and word boundaries.
-    IcuRoot,
+    ICURoot,
     /// An ICU language with locale-sensitive case mappings.
-    IcuLocale(&'a str),
+    ICULocale(&'a str),
     /// A system locale using the platform's wide character functions.
     Libc { collate: &'a str, ctype: &'a str },
 }
@@ -38,8 +38,8 @@ impl<'a> super::CollationLocale<&'a str> {
                     "unknown builtin locale {name}"
                 )))
             }
-            Self::Icu { locale: "und", .. } => CollationCtype::IcuRoot,
-            Self::Icu { locale, .. } => CollationCtype::IcuLocale(locale),
+            Self::ICU { locale: "und", .. } => CollationCtype::ICURoot,
+            Self::ICU { locale, .. } => CollationCtype::ICULocale(locale),
             Self::Libc { collate, ctype } => CollationCtype::Libc { collate, ctype },
         })
     }

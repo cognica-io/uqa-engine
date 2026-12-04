@@ -5,7 +5,7 @@
 //
 
 use super::{
-    CollationElement, ComparisonLevels, DeclaredIcu, Key, SQLError, Strength,
+    CollationElement, ComparisonLevels, DeclaredICU, Key, SQLError, Strength,
     MERGE_SEPARATOR_PRIMARY,
 };
 use crate::expr::collation::{secondary_segment, CASE_MASK, TERTIARY_MASK};
@@ -197,7 +197,7 @@ impl Key<'_> {
         &mut self,
         elements: &[CollationElement],
         variable_limit: u32,
-        locale: &DeclaredIcu,
+        locale: &DeclaredICU,
     ) -> Result<(), SQLError> {
         let mut run = 0;
         let start = self.bytes.len();

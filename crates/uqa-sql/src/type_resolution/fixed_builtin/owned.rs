@@ -19,7 +19,7 @@ use crate::{
     },
     SQLError, SQLParam,
 };
-use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_core::memory::{ProductionControl, ProductionVec};
 
 pub(in crate::type_resolution) fn bind_owned_call(
     call: OwnedBindingCall,
@@ -118,12 +118,18 @@ fn normalize(
         || !selected::valid_positions(
             &matched.argument_positions,
             call.arguments().len(),
-            signature.argument_types.len(),
-            &binding.name,
+            signature,
         )
     {
         return Ok((call, false));
     }
+    let dispatch = signature.bind_dispatch(
+        call.binding()
+            .and_then(|binding| binding.dispatch)
+            .or(binding.dispatch),
+        call.arguments(),
+        &observed.original,
+    );
     let mut arguments = Arguments::new(signature.argument_types.len(), control)?;
     for (position, declared) in signature.argument_types.iter().enumerate() {
         control.check()?;
@@ -151,7 +157,8 @@ fn normalize(
             call = updated;
             argument.into_call_argument(control)?
         } else {
-            super::default_argument(&binding.name, position)
+            signature
+                .default_argument(position)
                 .expect("missing fixed arguments were prevalidated")
                 .copy_for_rewrite(control)?
         };
@@ -170,7 +177,7 @@ fn normalize(
         call = coerce_normalized(call, signature.argument_types, infer, control)?;
     }
     Ok((
-        finish_binding(call, binding, signature.argument_types, control)?,
+        finish_binding(call, binding, signature.argument_types, dispatch, control)?,
         true,
     ))
 }
@@ -214,17 +221,9 @@ fn finish_binding(
     call: OwnedBindingCall,
     binding: &FunctionBinding,
     argument_types: &[crate::ColumnType],
+    dispatch: Option<FunctionDispatch>,
     control: &ProductionControl<'_>,
 ) -> Result<OwnedBindingCall, SQLError> {
-    let selected_dispatch =
-        call.binding()
-            .and_then(|binding| binding.dispatch)
-            .filter(|dispatch| {
-                matches!(
-                    dispatch,
-                    FunctionDispatch::TypeOf { .. } | FunctionDispatch::CollationFor { .. }
-                )
-            });
     let mut types = ProductionVec::new(*control);
     types.reserve(argument_types.len())?;
     for ty in argument_types {
@@ -236,7 +235,7 @@ fn finish_binding(
         name: control.format(format_args!("pg_catalog.{name}"))?,
         argument_types: types.finish()?,
         builtin: true,
-        dispatch: selected_dispatch.or(binding.dispatch),
+        dispatch,
         invocation: None,
         value_binding: binding
             .value_binding
@@ -247,15 +246,5 @@ fn finish_binding(
         input_collation: binding.input_collation,
     }
     .finish(control)?;
-    let binding = runtime_binding(binding, control)?;
     call.rebind(binding, control)
-}
-
-fn runtime_binding(
-    binding: Produced<FunctionBinding>,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<FunctionBinding>, SQLError> {
-    let (mut binding, memory) = binding.into_parts();
-    binding.dispatch = super::runtime_dispatch(&binding);
-    Ok(control.finish(binding, memory)?)
 }

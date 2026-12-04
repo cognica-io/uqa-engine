@@ -12,7 +12,7 @@ use uqa_sql::SQLError;
 
 #[test]
 fn interval_json_keys_and_values_share_sql_output_in_memory_and_spill() {
-    let _style = uqa_sql::expr::IntervalStyleScope::enter(uqa_core::TemporalIntervalStyle::Iso8601);
+    let _style = uqa_sql::expr::IntervalStyleScope::enter(uqa_core::TemporalIntervalStyle::ISO8601);
     let values = [
         Value::Temporal(TemporalValue::Interval {
             months: 0,

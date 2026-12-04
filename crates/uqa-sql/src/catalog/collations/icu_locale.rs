@@ -251,7 +251,7 @@ pub(super) fn version(locale: &str) -> Result<&'static str, SQLError> {
 }
 
 /// Overrides on the locale's own ICU ordering. Absent attributes retain the data provider's setting.
-pub(crate) struct IcuOrdering {
+pub(crate) struct ICUOrdering {
     pub data_locale: &'static str,
     pub strength: Option<Strength>,
     pub case_level: Option<bool>,
@@ -263,7 +263,7 @@ pub(crate) struct IcuOrdering {
     pub numeric: Option<bool>,
 }
 
-impl IcuOrdering {
+impl ICUOrdering {
     pub(crate) fn for_resource(data_locale: &'static str) -> Self {
         Self {
             data_locale,
@@ -279,13 +279,13 @@ impl IcuOrdering {
     }
 }
 
-pub(crate) fn declared_ordering(locale: &str) -> Result<IcuOrdering, SQLError> {
+pub(crate) fn declared_ordering(locale: &str) -> Result<ICUOrdering, SQLError> {
     if let Some(resource) = super::installed_icu_sort_locale(locale) {
-        return Ok(IcuOrdering::for_resource(resource));
+        return Ok(ICUOrdering::for_resource(resource));
     }
     let parsed = language_tag(locale);
     let (resource, _) = locale_data(locale, parsed.as_ref())?;
-    let mut settings = IcuOrdering::for_resource(resource);
+    let mut settings = ICUOrdering::for_resource(resource);
     if let Some(tag) = parsed {
         for (key, value) in tag.extensions.unicode.keywords.iter() {
             let value = value
