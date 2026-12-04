@@ -274,6 +274,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                     SystemRelation::PgSubscription
                         | SystemRelation::Projected(
                             VirtualRelation::PgAuthid
+                                | VirtualRelation::PgLargeObject
                                 | VirtualRelation::PgShadow
                                 | VirtualRelation::PgUserMapping
                                 | VirtualRelation::PgStatistic
