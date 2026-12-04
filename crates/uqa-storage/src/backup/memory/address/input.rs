@@ -52,6 +52,10 @@ impl AsRef<str> for MemoryImageName {
 pub enum DecodedMemoryImageAddress {
     Header,
     Catalog(u16),
+    LargeObjectPage {
+        oid: u32,
+        page: u32,
+    },
     FieldAnalyzer {
         table: MemoryImageName,
         field: MemoryImageName,
@@ -98,6 +102,14 @@ pub fn read_memory_image_address(
         family if family == MemoryImageFamily::Header as u16 => DecodedMemoryImageAddress::Header,
         family if family == MemoryImageFamily::Catalog as u16 => {
             DecodedMemoryImageAddress::Catalog(u16::from_be_bytes(input.array()?))
+        }
+        family if family == MemoryImageFamily::LargeObjectPage as u16 => {
+            let oid = u32::from_be_bytes(input.array()?);
+            let page = u32::from_be_bytes(input.array()?);
+            if oid == 0 || page > i32::MAX as u32 {
+                return Err(invalid());
+            }
+            DecodedMemoryImageAddress::LargeObjectPage { oid, page }
         }
         family if family == MemoryImageFamily::FieldAnalyzer as u16 => {
             DecodedMemoryImageAddress::FieldAnalyzer {

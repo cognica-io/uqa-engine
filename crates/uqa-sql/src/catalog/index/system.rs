@@ -298,6 +298,31 @@ impl SystemKey {
                 "pg_ts_template_oid_not_null",
             )],
         },
+        Self {
+            relation: VirtualRelation::PgLargeObjectMetadata,
+            name: "pg_largeobject_metadata_oid_index",
+            bootstrap_heap_offsets: (117, 2401),
+            index_oid: 2996,
+            constraint_oid: 10_162,
+            primary: true,
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10_161,
+                "pg_largeobject_metadata_oid_not_null",
+            )],
+        },
+        Self {
+            relation: VirtualRelation::PgLargeObject,
+            name: "pg_largeobject_loid_pn_index",
+            bootstrap_heap_offsets: (118, 2417),
+            index_oid: 2683,
+            constraint_oid: 10_165,
+            primary: true,
+            columns: &[
+                SystemKeyColumn::required("loid", 10_163, "pg_largeobject_loid_not_null"),
+                SystemKeyColumn::required("pageno", 10_164, "pg_largeobject_pageno_not_null"),
+            ],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

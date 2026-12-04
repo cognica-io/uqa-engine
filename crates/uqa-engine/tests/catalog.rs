@@ -30,6 +30,8 @@ mod event_definitions;
 mod foreign_user_mappings;
 #[path = "catalog/function_sqlbody.rs"]
 mod function_sqlbody;
+#[path = "catalog/large_objects.rs"]
+mod large_objects;
 #[path = "catalog/legacy_type_names.rs"]
 mod legacy_type_names;
 #[path = "catalog/lock_status.rs"]

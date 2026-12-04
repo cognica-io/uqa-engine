@@ -255,105 +255,121 @@ impl Engine {
         Ok(())
     }
 
+    fn merge_private_object_definitions(
+        &self,
+        current: &crate::DurableCatalogSnapshot,
+        snapshot: &mut crate::DurableCatalogSnapshot,
+    ) -> StorageBackendResult<()> {
+        use crate::state::CatalogGeneration;
+        use uqa_execution::catalog::{large_objects, security_labels};
+        let catalog = self.storage.catalog.as_deref();
+        snapshot.security_labels = CatalogGeneration::new(security_labels::merge_private(
+            catalog,
+            &current.security_labels,
+            &snapshot.security_labels,
+        )?);
+        snapshot.transforms = CatalogGeneration::new(
+            uqa_execution::catalog::transforms::persistence::merge_private(
+                catalog,
+                &current.transforms,
+                &snapshot.transforms,
+            )?,
+        );
+        snapshot.text_search_definitions = CatalogGeneration::new(
+            uqa_execution::catalog::text_search::persistence::merge_private(
+                catalog,
+                &current.text_search_definitions,
+                &snapshot.text_search_definitions,
+            )?,
+        );
+        self.merge_private_builtin_acls(current, snapshot)?;
+        snapshot.large_objects = CatalogGeneration::new(large_objects::merge_private(
+            catalog,
+            &current.large_objects,
+            &snapshot.large_objects,
+        )?);
+        Ok(())
+    }
+
     fn latest_catalog_snapshot_with_private_records(
         &self,
         current: &crate::DurableCatalogSnapshot,
         latest: &Engine,
     ) -> StorageBackendResult<crate::DurableCatalogSnapshot> {
+        use crate::state::CatalogGeneration;
+        let catalog = self.storage.catalog.as_deref();
         let mut snapshot = latest.durable.snapshot();
-        let sequences = snapshot.sequence_read_snapshot().merge_private(
-            self.storage.catalog.as_deref(),
-            &current.sequence_read_snapshot(),
-        )?;
+        let sequences = snapshot
+            .sequence_read_snapshot()
+            .merge_private(catalog, &current.sequence_read_snapshot())?;
         snapshot.roles = sequences.roles.roles;
         snapshot.role_memberships = sequences.roles.memberships;
         snapshot.sequences = sequences.catalog;
         snapshot.schemas = uqa_execution::schema::namespaces::authority::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.schemas,
             snapshot.schemas,
             &snapshot.roles,
         )?;
         snapshot.domains = uqa_execution::catalog::domain::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.domains,
             snapshot.domains,
             &snapshot.roles,
         )?;
         snapshot.enums = uqa_execution::catalog::enum_type::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.enums,
             snapshot.enums,
             &snapshot.roles,
         )?;
         snapshot.shells = uqa_execution::catalog::shell_type::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.shells,
             snapshot.shells,
             &snapshot.roles,
         )?;
         snapshot.ranges = uqa_execution::catalog::range_type::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.ranges,
             snapshot.ranges,
             &snapshot.roles,
         )?;
         snapshot.comments = uqa_execution::catalog::comments::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.comments,
             snapshot.comments,
         )?;
         snapshot.composites = uqa_execution::catalog::composite_type::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.composites,
             snapshot.composites,
             &snapshot.roles,
         )?;
         snapshot.sql_user_functions = uqa_execution::routines::catalog::merge_private(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.sql_user_functions,
             snapshot.sql_user_functions,
             &snapshot.roles,
             &self.temporary_schema_name(),
         )?;
         self.merge_private_role_defaults(current, &mut snapshot)?;
-        snapshot.security_labels = crate::state::CatalogGeneration::new(
-            uqa_execution::catalog::security_labels::merge_private(
-                self.storage.catalog.as_deref(),
-                &current.security_labels,
-                &snapshot.security_labels,
-            )?,
-        );
-        snapshot.transforms = crate::state::CatalogGeneration::new(
-            uqa_execution::catalog::transforms::persistence::merge_private(
-                self.storage.catalog.as_deref(),
-                &current.transforms,
-                &snapshot.transforms,
-            )?,
-        );
-        snapshot.text_search_definitions = crate::state::CatalogGeneration::new(
-            uqa_execution::catalog::text_search::persistence::merge_private(
-                self.storage.catalog.as_deref(),
-                &current.text_search_definitions,
-                &snapshot.text_search_definitions,
-            )?,
-        );
-        self.merge_private_builtin_acls(current, &mut snapshot)?;
+        self.merge_private_object_definitions(current, &mut snapshot)?;
         snapshot.views = uqa_execution::catalog::security::relation_authority::merge_private_views(
-            self.storage.catalog.as_deref(),
+            catalog,
             &current.views,
             snapshot.views,
         )?;
-        snapshot.user_mappings = crate::state::CatalogGeneration::new(
+        snapshot.user_mappings = CatalogGeneration::new(
             uqa_execution::catalog::foreign::user_mappings::merge_private(
-                self.storage.catalog.as_deref(),
+                catalog,
                 &current.user_mappings,
                 &snapshot.user_mappings,
             )?,
         );
         snapshot.foreign_catalog =
             uqa_execution::catalog::security::relation_authority::merge_private_foreign(
-                self.storage.catalog.as_deref(),
+                catalog,
                 &current.foreign_catalog,
                 snapshot.foreign_catalog,
             )?;

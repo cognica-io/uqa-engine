@@ -76,6 +76,7 @@ struct Candidate {
         >,
     >,
     resources: ResourcesInput,
+    large_objects: super::large_objects::PageInput,
     tables: TableRegistryInput,
     table: Option<TableInput>,
     mutations: MemoryBudget,
@@ -109,6 +110,7 @@ impl<'a> Input<'a> {
             catalogs: Some(CatalogInput::new()),
             namespace_heap: None,
             resources: ResourcesInput::new(control.memory())?,
+            large_objects: super::large_objects::PageInput::new(control.memory()),
             tables,
             table: None,
             mutations: MemoryBudget::new(usize::MAX),
@@ -255,6 +257,17 @@ impl Candidate {
             catalogs.finish()?;
         }
         match address {
+            DecodedMemoryImageAddress::LargeObjectPage { oid, page } => {
+                let complete = self.large_objects.read(
+                    (*oid, *page),
+                    reader,
+                    &self.durable.large_objects.read(),
+                    decode.window,
+                    decode.value_bytes,
+                    control,
+                )?;
+                Ok((self, complete))
+            }
             DecodedMemoryImageAddress::FieldAnalyzer { .. }
             | DecodedMemoryImageAddress::Resource { .. } => {
                 let (resources, complete) = self.resources.read(
@@ -351,6 +364,15 @@ impl Candidate {
             self.tables = self.tables.add_table(name, table)?;
         }
         self.resources.finish(
+            &mut self.durable,
+            self.storage
+                .memory_capture
+                .as_ref()
+                .expect("private memory destination"),
+            &self.mutations,
+            control,
+        )?;
+        self.large_objects.finish(
             &mut self.durable,
             self.storage
                 .memory_capture

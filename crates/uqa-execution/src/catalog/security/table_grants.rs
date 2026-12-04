@@ -37,8 +37,25 @@ pub fn grant_table_privileges(
 }
 impl TableGrantContext<'_> {
     pub fn grant_table_privileges(&self, statement: &GrantTableStmt) -> Result<(), SQLError> {
+        use uqa_sql::{
+            ast::GrantTableTarget,
+            catalog::security::table_grants::targets::bind_named_table_grants,
+        };
+        let targets = match &statement.target {
+            GrantTableTarget::Relations { names } => {
+                bind_named_table_grants(self.resolution, names)?
+            }
+            GrantTableTarget::AllTablesInSchemas { schemas } => {
+                self.resolve_all_tables_in_schemas(schemas)?
+            }
+            GrantTableTarget::LargeObjects { oid_literals } => {
+                return self
+                    .large_objects
+                    .grant(statement, oid_literals, self.locks, self.notices)
+            }
+        };
         let mut command_roles = AclCommandRoles::default();
-        let targets = locking::lock_targets(self, statement, &mut command_roles)?;
+        let targets = locking::lock_targets(self, statement, &mut command_roles, targets)?;
         let role_locks = RoleLockContext {
             roles: self.roles,
             session: self.shared_locks,

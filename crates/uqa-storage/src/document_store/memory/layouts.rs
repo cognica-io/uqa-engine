@@ -136,6 +136,49 @@ impl DocumentLayouts {
         }
     }
 
+    /// Copy mutable lookup structures under the new writer's allowance. Layout names keep their original immutable owners.
+    pub(super) fn copy_with_control(
+        &self,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let mut fields = BudgetedVec::new(control.memory());
+        fields.reserve(self.fields.len())?;
+        for layout in &self.fields {
+            control.check()?;
+            fields.push(layout.clone())?;
+        }
+        let (fields, memory) = fields.into_parts();
+        let mut identities = OwnedMap::new();
+        let mut candidate_bytes = 0;
+        for (&hash, candidates) in &self.identities {
+            control.check()?;
+            let mut ids = BudgetedVec::new(control.memory());
+            ids.reserve(candidates.len())?;
+            for &id in candidates.iter() {
+                control.check()?;
+                ids.push(id)?;
+            }
+            let (ids, memory) = ids.into_parts();
+            candidate_bytes += ids.capacity() as u128 * size_of::<usize>() as u128;
+            identities.insert_budgeted(
+                hash,
+                LayoutCandidates {
+                    ids,
+                    image_memory: Some(memory),
+                },
+                control.memory(),
+            )?;
+        }
+        Ok(Self {
+            fields,
+            identities,
+            hasher: self.hasher.clone(),
+            field_bytes: self.field_bytes,
+            candidate_bytes,
+            image_memory: Some(memory),
+        })
+    }
+
     /// The unpublished builder owns this layout set; any failure consumes that builder and its partial rows.
     pub(super) async fn store_image_fields(
         &mut self,

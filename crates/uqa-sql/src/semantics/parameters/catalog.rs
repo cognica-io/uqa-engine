@@ -326,6 +326,12 @@ static PARAMETERS: &[ParameterDefinition] = &[
             .union(ParameterFlags::NO_SHOW_ALL)
             .union(ParameterFlags::NO_RESET_ALL),
     ),
+    define(
+        "lo_compat_privileges", boolean(false), ParameterContext::Superuser, PREVIOUS_VERSIONS,
+        "Enables backward compatibility mode for privilege checks on large objects.",
+        Some("Skips privilege checks when reading or modifying large objects, for compatibility with PostgreSQL releases prior to 9.0."),
+        ParameterFlags::NONE,
+    ),
     timeout(
         "lock_timeout",
         "Sets the maximum allowed duration of any wait for a lock.",

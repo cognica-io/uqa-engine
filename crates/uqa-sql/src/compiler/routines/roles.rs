@@ -121,7 +121,7 @@ pub(in crate::compiler) fn compile_grant(
 ) -> Result<Statement> {
     use pg_query::protobuf::ObjectType;
     match statement.objtype() {
-        ObjectType::ObjectTable => compile_grant_table(statement),
+        ObjectType::ObjectTable | ObjectType::ObjectLargeobject => compile_grant_table(statement),
         ObjectType::ObjectSequence => compile_grant_sequence(statement),
         ObjectType::ObjectDatabase => compile_grant_database(statement),
         ObjectType::ObjectSchema => compile_grant_schema(statement),
@@ -262,6 +262,16 @@ fn compile_grant_table_target(
     use pg_query::protobuf::GrantTargetType;
 
     match statement.targtype() {
+        GrantTargetType::AclTargetObject
+            if statement.objtype() == pg_query::protobuf::ObjectType::ObjectLargeobject =>
+        {
+            let oid_literals = statement
+                .objects
+                .iter()
+                .map(|node| crate::compiler::tree::large_object_literal(node, "GRANT/REVOKE"))
+                .collect::<Result<_>>()?;
+            Ok(GrantTableTarget::LargeObjects { oid_literals })
+        }
         GrantTargetType::AclTargetObject => {
             let mut names = Vec::with_capacity(statement.objects.len());
             for object in &statement.objects {

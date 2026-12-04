@@ -53,6 +53,56 @@ impl Engine {
             cache: &self.runtime.regtype_output_cache,
         }
     }
+
+    pub(crate) fn retain_catalog_rows_at(
+        &self,
+        snapshot: uqa_execution::catalog::CatalogReadView,
+        selection: uqa_execution::catalog::large_objects::PageSelection<'_>,
+        memory_pages: Option<
+            &crate::state::CatalogGeneration<uqa_storage::large_object::MemoryLargeObjectPages>,
+        >,
+    ) -> Result<uqa_execution::catalog::CatalogReadView, SQLError> {
+        use uqa_execution::catalog::large_objects::PageSource;
+
+        if snapshot.has_large_object_pages() {
+            return Ok(snapshot);
+        }
+        let control = self.query_retention_control()?;
+        let Some(backend) = self.storage.backend.as_ref() else {
+            let pages = memory_pages
+                .cloned()
+                .unwrap_or_else(|| self.durable.large_object_pages.snapshot());
+            return Ok(snapshot.with_large_object_pages(PageSource::Memory(pages), control));
+        };
+        if !self.versioned_backend_transactions() {
+            let pages = selection.capture(
+                backend,
+                &snapshot.snapshot().definitions.large_objects,
+                &control,
+            )?;
+            return Ok(match pages {
+                Some(pages) => snapshot.with_large_object_pages(pages, control),
+                None => snapshot,
+            });
+        }
+        let boundary = self
+            .session
+            .transactions
+            .lock()
+            .first()
+            .and_then(|frame| frame.fixed_catalog_records.clone());
+        let source = match boundary {
+            Some(boundary) => backend
+                .open_read_session_with_private_changes(&boundary, &self.runtime.cancellation),
+            None => backend.open_retained_read_session(&self.runtime.cancellation),
+        }
+        .map_err(|error| {
+            uqa_execution::storage_errors::storage_error("retain physical catalog rows", &error)
+        })?;
+        Ok(snapshot
+            .with_physical_catalog(source.catalog)
+            .with_large_object_pages(PageSource::Persistent(source.backend), control))
+    }
 }
 impl CatalogSession for Engine {
     fn current_role(&self) -> RoleReference {
@@ -201,29 +251,15 @@ impl uqa_execution::catalog::services::CatalogSnapshotSource for Engine {
     fn retain_catalog_rows(
         &self,
         snapshot: uqa_execution::catalog::CatalogReadView,
+        pages: uqa_execution::catalog::large_objects::PageSelection<'_>,
     ) -> Result<uqa_execution::catalog::CatalogReadView, SQLError> {
-        if !self.versioned_backend_transactions() || snapshot.has_physical_catalog() {
-            return Ok(snapshot);
-        }
-        let boundary = self
-            .session
-            .transactions
-            .lock()
-            .first()
-            .and_then(|frame| frame.fixed_catalog_records.clone());
-        let backend =
-            self.storage.backend.as_ref().ok_or_else(|| {
-                SQLError::Internal("versioned catalog has no storage backend".into())
-            })?;
-        let source = match boundary {
-            Some(boundary) => backend
-                .open_read_session_with_private_changes(&boundary, &self.runtime.cancellation),
-            None => backend.open_retained_read_session(&self.runtime.cancellation),
-        }
-        .map_err(|error| {
-            uqa_execution::storage_errors::storage_error("retain physical catalog rows", &error)
-        })?;
-        Ok(snapshot.with_physical_catalog(source.catalog))
+        self.retain_catalog_rows_at(
+            snapshot,
+            pages,
+            self.query_catalog_snapshot
+                .as_ref()
+                .map(|view| &view.large_object_pages),
+        )
     }
 
     fn refreshed_catalog_snapshot(

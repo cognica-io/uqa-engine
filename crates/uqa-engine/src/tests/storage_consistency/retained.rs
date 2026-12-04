@@ -27,6 +27,29 @@ fn engines() -> (tempfile::TempDir, Vec<Engine>) {
 }
 
 #[test]
+fn serialized_large_object_slice_fits_its_page_read_allowance() {
+    let connection = uqa_storage_sqlite::ManagedConnection::open_in_memory().unwrap();
+    let engine = Engine::from_persistent_backends(
+        Arc::new(Catalog::open(connection.clone()).unwrap()),
+        Arc::new(SQLiteStorageBackend::new(connection)),
+    )
+    .unwrap();
+    engine
+        .sql(
+            "SELECT lo_from_bytea(8104, decode(repeat('ab', 262144), 'hex'))",
+            &[],
+        )
+        .unwrap();
+    let control = engine.query_retention_control().unwrap();
+    let memory = control.memory();
+    let _occupied = memory
+        .reserve(memory.limit() - memory.used() - 48 * 1024)
+        .unwrap();
+    let row = engine.sql("SELECT lo_get(8104, 100001, 1)", &[]).unwrap();
+    assert_eq!(row.value_at(0, 0), Some(&Value::Bytes(vec![0xab])));
+}
+
+#[test]
 fn current_memory_text_capture_uses_session_retention_in_both_adapters() {
     let engine = Engine::new();
     engine.sql("CREATE TABLE memory_text (id INTEGER PRIMARY KEY, body TEXT); CREATE INDEX memory_text_index ON memory_text USING gin (body); INSERT INTO memory_text VALUES (1, 'original original')", &[]).unwrap();

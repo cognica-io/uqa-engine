@@ -12,6 +12,7 @@ use uqa_core::{
 };
 
 use crate::error::{Result, SQLError};
+use crate::expr::{integer_width_for_type, IntegerWidth};
 
 use super::{canonical_cast_source_with_control, out_of_range, text_value, undefined_cast};
 
@@ -57,31 +58,40 @@ pub(super) fn cast_integer_from(
     super::cast_integer(value, "integer", control)
 }
 
+impl IntegerWidth {
+    /// `PostgreSQL` sign-extends int2 to int4, preserves int4's bits and range-checks int8.
+    pub(crate) fn cast_to_oid(self, value: i64) -> Result<u32> {
+        match self {
+            Self::SmallInt => i16::try_from(value)
+                .map(|number| i32::from(number).cast_unsigned())
+                .map_err(|_| out_of_range("smallint")),
+            Self::Integer => i32::try_from(value)
+                .map(i32::cast_unsigned)
+                .map_err(|_| out_of_range("integer")),
+            Self::BigInt => u32::try_from(value).map_err(|_| SQLError::Routine {
+                sqlstate: "22003".into(),
+                message: "OID out of range".into(),
+            }),
+        }
+    }
+}
+
 pub(super) fn cast_oid(
     value: &Value,
     source_ty: Option<&str>,
     control: &ProductionControl<'_>,
 ) -> Result<Value> {
     let source = canonical_cast_source_with_control(source_ty, value, control)?;
+    if let (Value::Int(value), Some(width)) = (value, integer_width_for_type(&source)) {
+        return width
+            .cast_to_oid(*value)
+            .map(|oid| Value::Int(i64::from(oid)));
+    }
     match (source.as_str(), value) {
         (
             "unknown" | "text" | "varchar" | "bpchar" | "name",
             Value::Str(text) | Value::FixedChar(text),
         ) => parse_uint32_input(text, "oid", control),
-        ("int2", Value::Int(value)) => {
-            let value = i16::try_from(*value).map_err(|_| out_of_range("smallint"))?;
-            Ok(Value::Int(i64::from(i32::from(value) as u32)))
-        }
-        ("int4", Value::Int(value)) => {
-            let value = i32::try_from(*value).map_err(|_| out_of_range("integer"))?;
-            Ok(Value::Int(i64::from(value as u32)))
-        }
-        ("int8", Value::Int(value)) => u32::try_from(*value)
-            .map(|value| Value::Int(i64::from(value)))
-            .map_err(|_| SQLError::Routine {
-                sqlstate: "22003".into(),
-                message: "OID out of range".into(),
-            }),
         (
             "oid" | "regclass" | "regcollation" | "regconfig" | "regdictionary" | "regnamespace"
             | "regoper" | "regoperator" | "regproc" | "regprocedure" | "regrole" | "regtype",

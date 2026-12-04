@@ -71,11 +71,9 @@ fn parse_target(
         O::ObjectProcedure => Target::Procedure(routine()?),
         O::ObjectRoutine => Target::Routine(routine()?),
         O::ObjectAggregate => Target::Aggregate(routine()?),
-        O::ObjectLargeobject => Target::LargeObject(match body {
-            NodeEnum::Integer(value) => value.ival.to_string(),
-            NodeEnum::Float(value) => value.fval.clone(),
-            _ => return Err(malformed()),
-        }),
+        O::ObjectLargeobject => {
+            Target::LargeObject(super::tree::large_object_literal(node, command)?)
+        }
         O::ObjectLanguage => Target::Language(name()?),
         O::ObjectSchema => Target::Schema(name()?),
         O::ObjectEventTrigger => Target::EventTrigger(name()?),

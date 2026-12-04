@@ -37,6 +37,29 @@ mod request;
 pub(crate) mod security_labels;
 pub(crate) use request::CatalogRequest;
 
+pub(crate) type CatalogRowIterator = Box<dyn Iterator<Item = Result<ResultRow, SQLError>> + Send>;
+
+pub(crate) enum CatalogRows {
+    Materialized(Vec<ResultRow>),
+    Stream(CatalogRowIterator),
+}
+
+impl CatalogRows {
+    fn collect(self) -> Result<Vec<ResultRow>, SQLError> {
+        match self {
+            Self::Materialized(rows) => Ok(rows),
+            Self::Stream(rows) => rows.collect(),
+        }
+    }
+
+    pub(crate) fn into_rows(self) -> CatalogRowIterator {
+        match self {
+            Self::Materialized(rows) => Box::new(rows.into_iter().map(Ok)),
+            Self::Stream(rows) => rows,
+        }
+    }
+}
+
 pub fn is_virtual_catalog_relation(resolution: &RelationNameResolution, name: &str) -> bool {
     resolve_virtual_relation(resolution, name).is_some()
 }
@@ -66,8 +89,24 @@ pub(crate) fn build_requested_catalog_rows(
     name: &str,
     request: &CatalogRequest,
 ) -> Result<Option<Vec<ResultRow>>, SQLError> {
+    select_catalog_rows(context, catalog, resolution, session, name, request)?
+        .map(CatalogRows::collect)
+        .transpose()
+}
+
+pub(crate) fn select_catalog_rows(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    session: &dyn CatalogSession,
+    name: &str,
+    request: &CatalogRequest,
+) -> Result<Option<CatalogRows>, SQLError> {
     let Some(relation) = catalog.virtual_relation_resolved(resolution, name)? else {
-        return ag_catalog::build_age_label_relation_rows(catalog, resolution, name);
+        return Ok(
+            ag_catalog::build_age_label_relation_rows(catalog, resolution, name)?
+                .map(CatalogRows::Materialized),
+        );
     };
     let metadata = (!uqa_sql::catalog::SystemRelation::Projected(relation)
         .tracks_serializable_reads())
@@ -75,7 +114,7 @@ pub(crate) fn build_requested_catalog_rows(
     let catalog = metadata.as_deref().unwrap_or(catalog);
     let mut catalog_resolution = resolution.clone();
     catalog_resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Bound);
-    project_catalog_rows(
+    select_relation_rows(
         context,
         catalog,
         &catalog_resolution,
@@ -94,9 +133,20 @@ fn project_catalog_rows(
     relation: VirtualRelation,
     request: &CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
+    select_relation_rows(context, catalog, resolution, session, relation, request)?.collect()
+}
+
+fn select_relation_rows(
+    context: &CatalogContext<'_>,
+    catalog: &CatalogReadView,
+    resolution: &RelationNameResolution,
+    session: &dyn CatalogSession,
+    relation: VirtualRelation,
+    request: &CatalogRequest,
+) -> Result<CatalogRows, SQLError> {
     let output = CatalogOutput(*context);
     let output = Some(&output as &dyn uqa_sql::expr::EngineHook);
-    Ok(match relation {
+    Ok(CatalogRows::Materialized(match relation {
         VirtualRelation::InformationSchemaCatalogName
         | VirtualRelation::InformationSchemata
         | VirtualRelation::InformationTables
@@ -122,6 +172,8 @@ fn project_catalog_rows(
         VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
+        VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
+        VirtualRelation::PgLargeObject => return large_objects::pages(catalog, request),
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
         VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
         VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(catalog),
@@ -191,7 +243,7 @@ fn project_catalog_rows(
         VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
         VirtualRelation::AgGraph => build_ag_graph(catalog)?,
         VirtualRelation::AgLabel => build_ag_label(catalog)?,
-    })
+    }))
 }
 
 fn project_information_schema_rows(
@@ -566,7 +618,7 @@ use pg_catalog::{
     build_pg_attrdef, build_pg_attribute, build_pg_auth_members, build_pg_authid,
     build_pg_database, build_pg_enum, build_pg_index, build_pg_indexes, build_pg_language,
     build_pg_matviews, build_pg_roles, build_pg_sequences, build_pg_tables, build_pg_user,
-    build_pg_views,
+    build_pg_views, large_objects,
 };
 use pg_namespace::build_pg_namespace;
 pub use pg_namespace::{pg_is_other_temp_schema_value, pg_my_temp_schema_value};

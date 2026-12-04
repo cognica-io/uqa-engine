@@ -7,6 +7,7 @@
 //! Retained table state keeps the selected storage owner's snapshot handles.
 
 use super::{DocumentStore, Engine, InvertedIndex, SQLError, TableState};
+use uqa_execution::catalog::large_objects::PageSelection;
 use uqa_storage::ReadOnlySnapshot;
 
 /// Catalog definitions remain complete even when a portal scans no user table.
@@ -38,11 +39,14 @@ impl Engine {
         let tables = self.storage.tables.read();
         let mut read_view = self.catalog_read_view_from(&snapshot, &tables);
         drop(tables);
-        if dependencies.graph_catalog {
+        let pages = match &dependencies.large_objects {
+            None => PageSelection::All,
+            Some(selected) if selected.is_empty() => PageSelection::None,
+            Some(selected) => PageSelection::Objects(selected),
+        };
+        if dependencies.graph_catalog || !matches!(pages, PageSelection::None) {
             read_view =
-                uqa_execution::catalog::services::CatalogSnapshotSource::retain_catalog_rows(
-                    self, read_view,
-                )?;
+                self.retain_catalog_rows_at(read_view, pages, Some(&snapshot.large_object_pages))?;
         }
         Ok(std::sync::Arc::new(RetainedCatalogSnapshot {
             durable: snapshot,

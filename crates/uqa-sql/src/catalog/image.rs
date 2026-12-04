@@ -71,6 +71,7 @@ const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
 const TEXT_SEARCH_DEFINITIONS: [u8; 8] = *b"UQATSC01";
+const LARGE_OBJECTS: [u8; 8] = *b"UQALOM01";
 const SYSTEM_RELATIONS: [u8; 8] = *b"UQASRA02";
 const COMPOSITES: [u8; 8] = *b"UQACMP01";
 const RANGES: [u8; 8] = *b"UQARNG01";
@@ -271,6 +272,13 @@ catalog_image!(
     Transforms,
     TRANSFORMS,
     transforms
+);
+catalog_image!(
+    super::security::large_objects::CapturedLargeObjects,
+    super::security::large_objects::LargeObjects,
+    LargeObjects,
+    LARGE_OBJECTS,
+    large_objects
 );
 catalog_image!(
     CapturedTextSearchDefinitions,

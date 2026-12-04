@@ -172,6 +172,55 @@ fn sequence_errors_precede_dependency_capture_and_preserve_context() {
 }
 
 #[test]
+fn large_object_page_dependencies_follow_reachable_reads_and_bound_oids() {
+    let catalog = Catalog::default();
+    for (sql, expected) in [
+        (
+            "SELECT lo_get(1), pg_catalog.lo_open(2, 262144), lo_get(1)",
+            Some(BTreeSet::from([1, 2])),
+        ),
+        ("SELECT lo_get($1)", None),
+        ("SELECT lo_get(-1)", Some(BTreeSet::from([u32::MAX]))),
+        (
+            "SELECT lo_get(4294967295)",
+            Some(BTreeSet::from([u32::MAX])),
+        ),
+        ("SELECT * FROM pg_largeobject", None),
+        (
+            "SELECT * FROM pg_largeobject_metadata",
+            Some(BTreeSet::new()),
+        ),
+        (
+            "WITH unused AS (SELECT lo_get($1)) SELECT 1",
+            Some(BTreeSet::new()),
+        ),
+    ] {
+        let selected =
+            dependencies::session_portal_table_dependencies(&catalog.inputs(), &query(sql))
+                .unwrap();
+        assert_eq!(selected.large_objects, expected, "{sql}");
+    }
+}
+
+#[test]
+fn unqualified_catalog_name_collects_pages_from_the_visible_view() {
+    let catalog = Catalog {
+        visible: BTreeMap::from([("pg_class".into(), ("public.pg_class".into(), "view"))]),
+        views: BTreeMap::from([("public.pg_class".into(), query("SELECT lo_get(8103)"))]),
+        ..Catalog::default()
+    };
+    for (sql, expected) in [
+        ("SELECT * FROM pg_class", BTreeSet::from([8103])),
+        ("SELECT * FROM pg_catalog.pg_class", BTreeSet::new()),
+    ] {
+        let inputs =
+            dependencies::session_portal_table_dependencies(&catalog.inputs(), &query(sql))
+                .unwrap();
+        assert_eq!(inputs.large_objects, Some(expected), "{sql}");
+    }
+}
+
+#[test]
 fn dynamic_graph_arguments_retain_all_graph_dependencies_without_evaluation() {
     let catalog = Catalog::default();
     for (sql, graphs, catalog_needed) in [

@@ -8,7 +8,7 @@
 
 use std::sync::{
     atomic::{AtomicU64, Ordering},
-    Arc, Weak,
+    Arc, OnceLock, Weak,
 };
 
 use super::CatalogGeneration;
@@ -33,27 +33,11 @@ enum Capture<T, F> {
 struct CatalogRoot<T, F> {
     value: CatalogGeneration<T>,
     capture: Option<Capture<T, F>>,
-    view_revisions: Mutex<SmallVec<[Weak<AtomicU64>; 1]>>,
 }
 
 impl<T, F> CatalogRoot<T, F> {
     fn new(value: CatalogGeneration<T>, capture: Option<Capture<T, F>>) -> Self {
-        Self {
-            value,
-            capture,
-            view_revisions: Mutex::default(),
-        }
-    }
-
-    fn advance_view_revisions(&mut self) {
-        self.view_revisions.get_mut().retain(|subscriber| {
-            if let Some(revision) = subscriber.upgrade() {
-                revision.fetch_add(1, Ordering::AcqRel);
-                true
-            } else {
-                false
-            }
-        });
+        Self { value, capture }
     }
 }
 
@@ -82,6 +66,8 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> MemoryCaptureSource for
 
 pub(crate) struct CatalogCell<T: Send + Sync + 'static, F: Send + Sync + 'static = T> {
     cell: MemoryCaptureCell<CatalogRoot<T, F>>,
+    // Subscribers observe writes to this live cell. Only the value and its producer belong to the captured generation.
+    view_revisions: OnceLock<Mutex<SmallVec<[Weak<AtomicU64>; 1]>>>,
 }
 
 /// Undo retains the immutable value; a registered source gives that exact generation its own capture identity.
@@ -119,6 +105,7 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
         let value = value.into();
         Self {
             cell: MemoryCaptureCell::new(CatalogRoot::new(value, None)),
+            view_revisions: OnceLock::new(),
         }
     }
 
@@ -186,7 +173,10 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
                 cell.register(registry)?;
             }
         }
-        Ok(Self { cell })
+        Ok(Self {
+            cell,
+            view_revisions: OnceLock::new(),
+        })
     }
 
     pub(crate) fn key(
@@ -234,8 +224,8 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
 
     /// A table can be selected by multiple registries during catalog refresh. Register each reader under the existing root lock without changing the captured value.
     pub(super) fn track_view_revision(&self, revision: &Arc<AtomicU64>) {
-        let root = self.cell.read();
-        let mut subscribers = root.view_revisions.lock();
+        let _root = self.cell.read();
+        let mut subscribers = self.view_revisions.get_or_init(Mutex::default).lock();
         let revision = Arc::downgrade(revision);
         subscribers.retain(|subscriber| subscriber.strong_count() != 0);
         if !subscribers
@@ -246,10 +236,24 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
         }
     }
 
+    fn advance_view_revisions(&self) {
+        let Some(subscribers) = self.view_revisions.get() else {
+            return;
+        };
+        subscribers.lock().retain(|subscriber| {
+            if let Some(revision) = subscriber.upgrade() {
+                revision.fetch_add(1, Ordering::AcqRel);
+                true
+            } else {
+                false
+            }
+        });
+    }
+
     pub(crate) fn restore(&self, snapshot: &CatalogGeneration<T>) {
         let mut root = self.cell.write();
         if !CatalogGeneration::ptr_eq(&root.value, snapshot) {
-            root.advance_view_revisions();
+            self.advance_view_revisions();
             root.value = snapshot.clone();
         }
     }
@@ -258,7 +262,7 @@ impl<T: Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
 impl<T: Clone + Send + Sync + 'static, F: Send + Sync + 'static> CatalogCell<T, F> {
     pub(crate) fn write(&self) -> MemoryCaptureWriteGuard<'_, T> {
         MemoryCaptureWriteGuard::map(self.cell.write(), |root| {
-            root.advance_view_revisions();
+            self.advance_view_revisions();
             CatalogGeneration::make_mut(&mut root.value)
         })
     }
@@ -300,7 +304,27 @@ impl
 #[cfg(test)]
 mod tests {
     use super::CatalogCell;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
+
+    #[test]
+    fn revision_subscribers_follow_live_writes_and_restored_generations() {
+        let cell = CatalogCell::<u64>::new(7);
+        let original = cell.snapshot();
+        let first = Arc::new(AtomicU64::new(0));
+        let second = Arc::new(AtomicU64::new(0));
+        cell.track_view_revision(&first);
+        cell.track_view_revision(&first);
+        cell.track_view_revision(&second);
+        *cell.write() = 8;
+        cell.restore(&cell.snapshot());
+        assert_eq!(first.load(Ordering::Acquire), 1);
+        assert_eq!(second.load(Ordering::Acquire), 1);
+        drop(second);
+        cell.restore(&original);
+        assert_eq!(first.load(Ordering::Acquire), 2);
+        assert_eq!(*cell.read(), 7);
+    }
 
     #[test]
     fn snapshots_share_until_a_writer_detaches() {

@@ -153,6 +153,12 @@ impl CatalogObjects {
         let mut objects = Self::default();
         objects.collect_namespaces(catalog);
         objects.collect_text_search(catalog);
+        for &oid in catalog.snapshot().definitions.large_objects.keys() {
+            objects.unpin(ObjectAddress::whole(
+                uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS,
+                oid,
+            ));
+        }
         for (&key, row) in catalog.snapshot().definitions.transforms.iter() {
             objects.transforms.insert(row.oid.get(), key);
             objects.unpin(ObjectAddress::whole(

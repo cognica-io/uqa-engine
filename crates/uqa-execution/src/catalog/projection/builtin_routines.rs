@@ -271,6 +271,7 @@ mod conversions;
 mod definitions;
 mod enums;
 mod introspection;
+mod large_objects;
 mod namespaces;
 mod notifications;
 mod numeric;
@@ -409,6 +410,7 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     arrays::ROUTINES,
     enums::ROUTINES,
     introspection::ROUTINES,
+    large_objects::ROUTINES,
     definitions::ROUTINES,
     namespaces::ROUTINES,
     records::ROUTINES,

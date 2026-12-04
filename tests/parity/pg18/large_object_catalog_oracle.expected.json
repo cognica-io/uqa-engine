@@ -1,0 +1,3522 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_largeobject_metadata LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "lomowner",
+            "lomacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            1034
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_metadata"
+    },
+    {
+      "sql": "SELECT * FROM pg_largeobject_metadata LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "lomowner",
+            "lomacl"
+          ],
+          "type_oids": [
+            26,
+            26,
+            1034
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "visible_metadata"
+    },
+    {
+      "sql": "SELECT * FROM pg_catalog.pg_largeobject LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "data"
+          ],
+          "type_oids": [
+            26,
+            23,
+            17
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pages"
+    },
+    {
+      "sql": "SELECT * FROM pg_largeobject LIMIT 0",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "data"
+          ],
+          "type_oids": [
+            26,
+            23,
+            17
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "visible_pages"
+    },
+    {
+      "sql": "SELECT c.relname,c.oid,c.relkind,c.relnatts,c.reltype,t.typarray,t.typrelid,has_table_privilege('public',c.oid,'SELECT') AS public_read FROM pg_class c JOIN pg_type t ON t.oid=c.reltype WHERE c.oid IN ('pg_catalog.pg_largeobject'::regclass,'pg_catalog.pg_largeobject_metadata'::regclass) ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "oid",
+            "relkind",
+            "relnatts",
+            "reltype",
+            "typarray",
+            "typrelid",
+            "public_read"
+          ],
+          "type_oids": [
+            19,
+            26,
+            18,
+            21,
+            26,
+            26,
+            26,
+            16
+          ],
+          "rows": [
+            [
+              "pg_largeobject",
+              "2613",
+              "r",
+              "3",
+              "10025",
+              "10024",
+              "2613",
+              "f"
+            ],
+            [
+              "pg_largeobject_metadata",
+              "2995",
+              "r",
+              "3",
+              "10023",
+              "10022",
+              "2995",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "relations"
+    },
+    {
+      "sql": "SELECT c.relname,a.attnum,a.attname,a.atttypid,a.attlen,a.attnotnull,a.attalign,a.attstorage FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.oid IN ('pg_catalog.pg_largeobject'::regclass,'pg_catalog.pg_largeobject_metadata'::regclass) AND a.attnum>0 ORDER BY c.relname,a.attnum",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "attnum",
+            "attname",
+            "atttypid",
+            "attlen",
+            "attnotnull",
+            "attalign",
+            "attstorage"
+          ],
+          "type_oids": [
+            19,
+            21,
+            19,
+            26,
+            21,
+            16,
+            18,
+            18
+          ],
+          "rows": [
+            [
+              "pg_largeobject",
+              "1",
+              "loid",
+              "26",
+              "4",
+              "t",
+              "i",
+              "p"
+            ],
+            [
+              "pg_largeobject",
+              "2",
+              "pageno",
+              "23",
+              "4",
+              "t",
+              "i",
+              "p"
+            ],
+            [
+              "pg_largeobject",
+              "3",
+              "data",
+              "17",
+              "-1",
+              "t",
+              "i",
+              "x"
+            ],
+            [
+              "pg_largeobject_metadata",
+              "1",
+              "oid",
+              "26",
+              "4",
+              "t",
+              "i",
+              "p"
+            ],
+            [
+              "pg_largeobject_metadata",
+              "2",
+              "lomowner",
+              "26",
+              "4",
+              "t",
+              "i",
+              "p"
+            ],
+            [
+              "pg_largeobject_metadata",
+              "3",
+              "lomacl",
+              "1034",
+              "-1",
+              "f",
+              "d",
+              "x"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "attributes"
+    },
+    {
+      "sql": "SELECT c.relname,i.relname AS index_name,i.oid,x.indisunique,x.indisprimary,x.indkey::text FROM pg_index x JOIN pg_class c ON c.oid=x.indrelid JOIN pg_class i ON i.oid=x.indexrelid WHERE c.oid IN ('pg_catalog.pg_largeobject'::regclass,'pg_catalog.pg_largeobject_metadata'::regclass) ORDER BY c.relname,i.relname",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "index_name",
+            "oid",
+            "indisunique",
+            "indisprimary",
+            "indkey"
+          ],
+          "type_oids": [
+            19,
+            19,
+            26,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_largeobject",
+              "pg_largeobject_loid_pn_index",
+              "2683",
+              "t",
+              "t",
+              "1 2"
+            ],
+            [
+              "pg_largeobject_metadata",
+              "pg_largeobject_metadata_oid_index",
+              "2996",
+              "t",
+              "t",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "indexes"
+    },
+    {
+      "sql": "CREATE ROLE lo_data_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner"
+    },
+    {
+      "sql": "CREATE ROLE lo_data_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader"
+    },
+    {
+      "sql": "CREATE ROLE lo_data_other",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outsider"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_owner"
+    },
+    {
+      "sql": "SELECT lo_create(720321) AS id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "720321"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_empty"
+    },
+    {
+      "sql": "SELECT lo_create(0)<>0::oid AS allocated",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "allocated"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_automatic"
+    },
+    {
+      "sql": "SELECT lo_from_bytea(720322,decode('0010a0ff','hex')) AS id",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "720322"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "from_bytes"
+    },
+    {
+      "sql": "SELECT oid,lomowner::regrole::text AS owner,lomacl::text AS acl FROM pg_largeobject_metadata WHERE oid IN (720321,720322) ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "owner",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "lo_data_owner",
+              null
+            ],
+            [
+              "720322",
+              "lo_data_owner",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "metadata_after_create"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "duplicate_savepoint"
+    },
+    {
+      "sql": "SELECT lo_create(720321)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"pg_largeobject_metadata_oid_index\"",
+        "detail": "Key (oid)=(720321) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "duplicate_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "duplicate_release"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_catalog_page_denied_savepoint"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_largeobject",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "owner_catalog_page_denied"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_catalog_page_denied_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_catalog_page_denied_release"
+    },
+    {
+      "sql": "SELECT encode(lo_get(720322),'hex') AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "owner_value"
+    },
+    {
+      "sql": "SELECT lo_put(720321,4098,decode('e2a9','hex'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_put"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sparse_write"
+    },
+    {
+      "sql": "SELECT octet_length(lo_get(720321)) AS bytes,encode(lo_get(720321,4093,12),'hex') AS tail",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "tail"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "4100",
+              "0000000000e2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sparse_value"
+    },
+    {
+      "sql": "SAVEPOINT before_patch",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "savepoint"
+    },
+    {
+      "sql": "SELECT lo_put(720322,1,decode('abcd','hex'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_put"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "patch"
+    },
+    {
+      "sql": "SELECT encode(lo_get(720322),'hex') AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "00abcdff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "patched_value"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT before_patch",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_patch"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT before_patch",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_patch"
+    },
+    {
+      "sql": "SELECT encode(lo_get(720322),'hex') AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "original_value"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 720321 TO lo_data_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_read"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_role"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "bytes",
+            "value"
+          ],
+          "type_oids": [
+            26,
+            23,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "2",
+              "4",
+              "0000e2a9"
+            ],
+            [
+              "720322",
+              "0",
+              "4",
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sparse_rows"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_reader"
+    },
+    {
+      "sql": "SELECT oid,lomowner::regrole::text AS owner,lomacl::text AS acl FROM pg_largeobject_metadata WHERE oid IN (720321,720322) ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "owner",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "lo_data_owner",
+              "{lo_data_owner=rw/lo_data_owner,lo_data_reader=r/lo_data_owner}"
+            ],
+            [
+              "720322",
+              "lo_data_owner",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reader_metadata"
+    },
+    {
+      "sql": "SELECT octet_length(lo_get(720321)) AS bytes,encode(lo_get(720321,4093,12),'hex') AS tail",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "tail"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "4100",
+              "0000000000e2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "reader_value"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_catalog_page_denied_savepoint"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for table pg_largeobject",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reader_catalog_page_denied"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_catalog_page_denied_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_catalog_page_denied_release"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_write_denied_savepoint"
+    },
+    {
+      "sql": "SELECT lo_put(720321,0,decode('ff','hex'))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for large object 720321",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reader_write_denied"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_write_denied_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_write_denied_release"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_unlink_denied_savepoint"
+    },
+    {
+      "sql": "SELECT lo_unlink(720321)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "must be owner of large object 720321",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "reader_unlink_denied"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_unlink_denied_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_unlink_denied_release"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_other",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_outsider"
+    },
+    {
+      "sql": "SELECT oid,lomowner::regrole::text AS owner,lomacl::text AS acl FROM pg_largeobject_metadata WHERE oid IN (720321,720322) ORDER BY oid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "owner",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "lo_data_owner",
+              "{lo_data_owner=rw/lo_data_owner,lo_data_reader=r/lo_data_owner}"
+            ],
+            [
+              "720322",
+              "lo_data_owner",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "outsider_metadata"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outsider_read_denied_savepoint"
+    },
+    {
+      "sql": "SELECT lo_get(720321)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for large object 720321",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "outsider_read_denied"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outsider_read_denied_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outsider_read_denied_release"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "admin"
+    },
+    {
+      "sql": "GRANT SELECT ON pg_catalog.pg_largeobject TO lo_data_other",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_catalog_pages"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_other",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "as_catalog_reader"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "bytes",
+            "value"
+          ],
+          "type_oids": [
+            26,
+            23,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "2",
+              "4",
+              "0000e2a9"
+            ],
+            [
+              "720322",
+              "0",
+              "4",
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_page_read"
+    },
+    {
+      "sql": "SAVEPOINT lo_check",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_object_grant_savepoint"
+    },
+    {
+      "sql": "SELECT lo_get(720321)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for large object 720321",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "no_object_grant"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT lo_check",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_object_grant_restore"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT lo_check",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "no_object_grant_release"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_admin"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "owner_for_write"
+    },
+    {
+      "sql": "SELECT lo_open(720321,131072) AS fd",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fd"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "open"
+    },
+    {
+      "sql": "SELECT lo_truncate64(0,2048) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "truncate_boundary"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "boundary_owner"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "bytes",
+            "value"
+          ],
+          "type_oids": [
+            26,
+            23,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "1",
+              "0",
+              ""
+            ],
+            [
+              "720322",
+              "0",
+              "4",
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "boundary_page"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "extend_owner"
+    },
+    {
+      "sql": "SELECT lo_truncate64(0,6147) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "extend_hole"
+    },
+    {
+      "sql": "SELECT lo_close(0) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "close"
+    },
+    {
+      "sql": "SELECT octet_length(lo_get(720321)) AS bytes,encode(lo_get(720321,6142,15),'hex') AS tail",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bytes",
+            "tail"
+          ],
+          "type_oids": [
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "6147",
+              "0000000000"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "extended_tail"
+    },
+    {
+      "sql": "SELECT lo_put(720321,2046,decode('0080feff','hex'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_put"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cross_page_write"
+    },
+    {
+      "sql": "SELECT encode(lo_get(720321,2044,10),'hex') AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "00000080feff00000000"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_page_boundary"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_for_pages"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "bytes",
+            "value"
+          ],
+          "type_oids": [
+            26,
+            23,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "720321",
+              "0",
+              "2048",
+              "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080"
+            ],
+            [
+              "720321",
+              "1",
+              "2",
+              "feff"
+            ],
+            [
+              "720321",
+              "3",
+              "3",
+              "000000"
+            ],
+            [
+              "720322",
+              "0",
+              "4",
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "extended_pages"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_data_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "last_owner"
+    },
+    {
+      "sql": "REVOKE SELECT ON LARGE OBJECT 720321 FROM lo_data_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_read"
+    },
+    {
+      "sql": "SAVEPOINT before_unlink",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unlink_savepoint"
+    },
+    {
+      "sql": "SELECT lo_unlink(720321) AS removed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "removed"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unlink"
+    },
+    {
+      "sql": "SELECT oid,lomowner::regrole::text AS owner,lomacl::text AS acl FROM pg_largeobject_metadata WHERE oid IN (720321,720322) ORDER BY oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "owner",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "720322",
+              "lo_data_owner",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_unlink"
+    },
+    {
+      "sql": "ROLLBACK TO SAVEPOINT before_unlink",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_unlink"
+    },
+    {
+      "sql": "RELEASE SAVEPOINT before_unlink",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_unlink"
+    },
+    {
+      "sql": "SELECT encode(lo_get(720321,2044,10),'hex') AS value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "value"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "00000080feff00000000"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "restored_unlink"
+    },
+    {
+      "sql": "SELECT lo_unlink(720321) AS removed",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "removed"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "1"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unlink_again"
+    },
+    {
+      "sql": "SELECT oid,lomowner::regrole::text AS owner,lomacl::text AS acl FROM pg_largeobject_metadata WHERE oid IN (720321,720322) ORDER BY oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "owner",
+            "acl"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "720322",
+              "lo_data_owner",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_final_unlink"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "verify_pages_as_admin"
+    },
+    {
+      "sql": "SELECT loid,pageno,octet_length(data) AS bytes,encode(data,'hex') AS value FROM pg_largeobject WHERE loid IN (720321,720322) ORDER BY loid,pageno",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "loid",
+            "pageno",
+            "bytes",
+            "value"
+          ],
+          "type_oids": [
+            26,
+            23,
+            23,
+            25
+          ],
+          "rows": [
+            [
+              "720322",
+              "0",
+              "4",
+              "0010a0ff"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "remaining_pages"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_begin"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_owner"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_grantor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_grantor"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_member",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_member"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_reader"
+    },
+    {
+      "sql": "GRANT lo_acl_grantor TO lo_acl_member",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_grantor"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_owner"
+    },
+    {
+      "sql": "SAVEPOINT defaults",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_savepoint"
+    },
+    {
+      "sql": "ALTER DEFAULT PRIVILEGES GRANT SELECT ON LARGE OBJECTS TO lo_acl_reader",
+      "command_tags": [
+        "ALTER DEFAULT PRIVILEGES"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_read"
+    },
+    {
+      "sql": "SELECT lo_create(3200000124::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "3200000124"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_with_defaults"
+    },
+    {
+      "sql": "SELECT lomacl::text, has_largeobject_privilege('lo_acl_reader',oid,'SELECT') AS reader FROM pg_largeobject_metadata WHERE oid=3200000124::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl",
+            "reader"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,lo_acl_reader=r/lo_acl_owner}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initial_acl"
+    },
+    {
+      "sql": "ROLLBACK TO defaults",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_defaults"
+    },
+    {
+      "sql": "RELEASE defaults",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_defaults"
+    },
+    {
+      "sql": "SELECT lo_from_bytea(3200000123::oid, decode('e2a9','hex'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_from_bytea"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "3200000123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_high_oid"
+    },
+    {
+      "sql": "COMMENT ON LARGE OBJECT 3200000123 IS 'retained bytes'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "high_oid_comment"
+    },
+    {
+      "sql": "SAVEPOINT inquiry_snapshot",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inquiry_snapshot_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT, UPDATE ON LARGE OBJECT 3200000123 TO lo_acl_reader WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_cursor_reader"
+    },
+    {
+      "sql": "DECLARE held_acl NO SCROLL CURSOR FOR SELECT has_largeobject_privilege('lo_acl_reader',3200000123::oid,'SELECT') AS r, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'UPDATE') AS w, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'UPDATE WITH GRANT OPTION') AS delegate",
+      "command_tags": [
+        "DECLARE CURSOR"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declare_acl_inquiry"
+    },
+    {
+      "sql": "REVOKE ALL ON LARGE OBJECT 3200000123 FROM lo_acl_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_cursor_reader"
+    },
+    {
+      "sql": "FETCH ALL FROM held_acl",
+      "command_tags": [
+        "FETCH 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r",
+            "w",
+            "delegate"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fetch_acl_inquiry"
+    },
+    {
+      "sql": "ROLLBACK TO inquiry_snapshot",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_inquiry_snapshot"
+    },
+    {
+      "sql": "RELEASE inquiry_snapshot",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_inquiry_snapshot"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_grantor WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_option"
+    },
+    {
+      "sql": "GRANT UPDATE ON LARGE OBJECT 3200000123 TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_update"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_member",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_rights"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegate_read"
+    },
+    {
+      "sql": "SELECT lomacl::text FROM pg_largeobject_metadata WHERE oid=3200000123::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,lo_acl_grantor=r*/lo_acl_owner,=w/lo_acl_owner,lo_acl_reader=r/lo_acl_grantor}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grantor_identity"
+    },
+    {
+      "sql": "GRANT SELECT, UPDATE ON LARGE OBJECT 3200000123 TO lo_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "not all privileges were granted for \"large object 3200000123\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "delegate_partial"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_grantor",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_role"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_owner WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_back_to_owner"
+    },
+    {
+      "sql": "SAVEPOINT grant_path",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_path_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_reader WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_option"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_option_role"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_grantor WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options cannot be granted back to your own grantor",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "circular_delegation"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_release"
+    },
+    {
+      "sql": "ROLLBACK TO grant_path",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_grant_path"
+    },
+    {
+      "sql": "RELEASE grant_path",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_grant_path"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_role"
+    },
+    {
+      "sql": "SELECT lo_get(3200000123::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_get"
+          ],
+          "type_oids": [
+            17
+          ],
+          "rows": [
+            [
+              "\\xe2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_through_own_acl"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_member",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"large object 3200000123\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "reader_cannot_delegate"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_reset"
+    },
+    {
+      "sql": "SELECT refobjid::regrole::text AS role, deptype::text AS kind FROM pg_shdepend WHERE classid='pg_largeobject'::regclass AND objid=3200000123::oid ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "role",
+            "kind"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_acl_grantor",
+              "a"
+            ],
+            [
+              "lo_acl_owner",
+              "o"
+            ],
+            [
+              "lo_acl_reader",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared_roles"
+    },
+    {
+      "sql": "SELECT pg_describe_object('pg_largeobject'::regclass, 3200000123::oid, 0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_describe_object"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "large object 3200000123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "describe_high_oid"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_savepoint"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"lo_acl_owner\" cannot be dropped because some objects depend on it",
+        "detail": "owner of large object 3200000123",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "role_still_owns"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_savepoint"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"lo_acl_reader\" cannot be dropped because some objects depend on it",
+        "detail": "privileges for large object 3200000123",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "role_still_named"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "public_option"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 4294967296 TO PUBLIC",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22003",
+        "message": "value \"4294967296\" is out of range for type oid",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "overflow_oid"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 4294967296 TO PUBLIC GRANTED BY lo_acl_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "grantor must be current user",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "grantor_precedes_oid"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_savepoint"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SELECT ON LARGE OBJECT 3200000123 FROM lo_acl_grantor RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "dependent privileges exist",
+        "detail": null,
+        "hint": "Use CASCADE to revoke them too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "dependent_option"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_release"
+    },
+    {
+      "sql": "DROP OWNED BY lo_acl_grantor",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_acl_grants"
+    },
+    {
+      "sql": "SELECT lomacl::text, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'SELECT') AS reader FROM pg_largeobject_metadata WHERE oid=3200000123::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl",
+            "reader"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,=w/lo_acl_owner}",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_cascading_acl_removal"
+    },
+    {
+      "sql": "SET LOCAL lo_compat_privileges=on",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_compat"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_role"
+    },
+    {
+      "sql": "SELECT lo_get(3200000123::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_get"
+          ],
+          "type_oids": [
+            17
+          ],
+          "rows": [
+            [
+              "\\xe2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compat_bytes"
+    },
+    {
+      "sql": "SELECT has_largeobject_privilege(3200000123::oid,'SELECT') AS reader, has_largeobject_privilege('public',3200000123::oid,'UPDATE WITH GRANT OPTION') AS delegate, has_largeobject_privilege(3200000124::oid,'SELECT') AS missing",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reader",
+            "delegate",
+            "missing"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_checks"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_savepoint"
+    },
+    {
+      "sql": "SELECT has_largeobject_privilege(3200000123::oid,'DELETE')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"DELETE\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "compat_privilege_name"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_release"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_for_drop"
+    },
+    {
+      "sql": "DROP OWNED BY lo_acl_owner",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_owner_objects"
+    },
+    {
+      "sql": "SELECT (SELECT count(*) FROM pg_largeobject_metadata WHERE oid=3200000123::oid) AS metadata, (SELECT count(*) FROM pg_largeobject WHERE loid=3200000123::oid) AS pages, (SELECT count(*) FROM pg_shdepend WHERE classid='pg_largeobject'::regclass AND objid=3200000123::oid) AS dependencies, obj_description(3200000123::oid,'pg_largeobject') AS comment",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "metadata",
+            "pages",
+            "dependencies",
+            "comment"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "removed_contents"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_granted_role"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_owner_role"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_rollback"
+    }
+  ]
+}

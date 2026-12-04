@@ -24,6 +24,7 @@ enum Stage {
     Fields,
     Resources,
     Tables,
+    LargeObjects,
     Complete,
 }
 
@@ -37,6 +38,7 @@ pub(super) struct Entries {
     resource: Option<Budgeted<String>>,
     previous_table: Option<Budgeted<RelationIdentity>>,
     table: Option<TableCursor>,
+    pages: super::large_objects::PageCursor,
 }
 
 impl Entries {
@@ -51,6 +53,7 @@ impl Entries {
             resource: None,
             previous_table: None,
             table: None,
+            pages: super::large_objects::PageCursor::default(),
         }
     }
 
@@ -107,9 +110,9 @@ impl Entries {
             return Ok(step);
         }
         let Some((name, table)) = self.source.next_table(self.previous_table.as_deref())? else {
-            self.stage = Stage::Complete;
+            self.stage = Stage::LargeObjects;
             self.previous_table = None;
-            return Ok(NativeImageStep::Complete);
+            return Ok(NativeImageStep::Pending);
         };
         self.table = Some(TableCursor::new(name, table, control)?);
         self.previous_table = None;
@@ -166,6 +169,13 @@ impl NativeImageEntries for Entries {
             Stage::Fields => self.field(control),
             Stage::Resources => self.resource(control),
             Stage::Tables => self.table(control),
+            Stage::LargeObjects => {
+                let step = self.pages.next(&self.source, control)?;
+                if matches!(step, NativeImageStep::Complete) {
+                    self.stage = Stage::Complete;
+                }
+                Ok(step)
+            }
             Stage::Complete => Ok(NativeImageStep::Complete),
         }
     }

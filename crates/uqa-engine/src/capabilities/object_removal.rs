@@ -12,6 +12,7 @@ use uqa_execution::schema::deletion::{CatalogRemovalContext, CatalogRemovalInput
 impl CatalogRemovalInputs for Engine {
     fn catalog_removal_context(&self) -> CatalogRemovalContext<'_> {
         CatalogRemovalContext {
+            large_objects: self.large_object_context(),
             transforms: self,
             text_search: self,
             default_acls: self,

@@ -84,13 +84,16 @@ macro_rules! system_relations {
 
 system_relations! {
     PgEventTrigger => ("pg_catalog", "pg_event_trigger", 3466, "table", 86, 1881),
-    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, "table", 87, 1897),
     PgPublication => ("pg_catalog", "pg_publication", 6104, "table", 88, 1913),
     PgSubscription => ("pg_catalog", "pg_subscription", 6100, "table", 89, 1937),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, "view", 90, 1969),
 }
 
 impl SystemRelation {
+    /// The large object directory identity shared by catalog scans and security labels.
+    #[allow(non_upper_case_globals)]
+    pub const PgLargeObjectMetadata: Self = Self::Projected(VirtualRelation::PgLargeObjectMetadata);
+
     /// The tablespace identity shared by catalog scans, ACLs and dependent views.
     #[allow(non_upper_case_globals)] // Preserve the public spelling of the former enum variant.
     pub const PgTablespace: Self = Self::Projected(VirtualRelation::PgTablespace);
@@ -161,6 +164,7 @@ impl SystemRelation {
                 | Self::Projected(VirtualRelation::PgShadow)
                 | Self::Projected(VirtualRelation::PgUserMapping)
                 | Self::Projected(VirtualRelation::PgStatistic)
+                | Self::Projected(VirtualRelation::PgLargeObject)
                 | Self::Projected(
                     VirtualRelation::PgAuthid | VirtualRelation::AgGraph | VirtualRelation::AgLabel
                 )

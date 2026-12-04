@@ -171,13 +171,23 @@ pub fn materialize(
     changes: DocumentChanges,
     control: &StorageReadControl,
 ) -> Result<MaterializedTable, SQLError> {
+    let documents = capture_documents(source, &changes, control)?;
+    retain(documents, source_columns, schema, changes, control)
+}
+
+/// Freeze the selected source rows at the caller's read boundary. Table snapshots overlay their private changes after capture.
+pub(crate) fn capture_documents(
+    source: &dyn DocumentStore,
+    changes: &DocumentChanges,
+    control: &StorageReadControl,
+) -> Result<Arc<dyn DocumentStore>, SQLError> {
     let cancellation = control.cancellation();
     cancellation.check()?;
     if let Some(source) = source
         .retained_snapshot()
         .map_err(|error| snapshot_error("retained documents", &error))?
     {
-        return retain(source, source_columns, schema, changes, control);
+        return Ok(source);
     }
     let mut retained = RetainedDocumentStoreBuilder::new(control);
     let mut after = None;
@@ -226,13 +236,7 @@ pub fn materialize(
     let documents = retained
         .finish()
         .map_err(|error| snapshot_error("documents", &error))?;
-    retain(
-        Arc::new(documents),
-        source_columns,
-        schema,
-        changes,
-        control,
-    )
+    Ok(Arc::new(documents))
 }
 
 pub fn empty(

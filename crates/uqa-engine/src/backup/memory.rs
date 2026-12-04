@@ -12,6 +12,7 @@ mod catalogs;
 mod data;
 mod entries;
 mod field_analyzers;
+mod large_objects;
 mod readers;
 mod resources;
 mod table_cursor;

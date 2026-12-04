@@ -55,6 +55,7 @@ pub trait TableGrantPersistence:
 }
 pub use crate::catalog::notices::CatalogNotices as TableGrantNotices;
 pub struct TableGrantContext<'a> {
+    pub large_objects: crate::query::large_objects::LargeObjectContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub bindings: &'a dyn RelationLockCatalog,
     pub locks: &'a dyn RelationLockSession,

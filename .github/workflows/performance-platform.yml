@@ -10,53 +10,15 @@ env:
   RUSTC_WRAPPER: ""
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: "-D warnings"
+  RUSTFLAGS: "-D warnings -C linker-features=-lld"
   # Match workspace tests: optimized binaries with debug assertions and overflow checks.
   CARGO_PROFILE_DEV_OPT_LEVEL: "2"
   CARGO_PROFILE_TEST_OPT_LEVEL: "2"
-  CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
-  build:
-    name: Build regression tests (ubuntu-24.04)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: ./.github/actions/setup-nextest
-      - name: Verify the regression inventory and failure detection
-        run: python3 -m unittest discover -s scripts/tests -p test_performance_checks.py
-      - name: Build the selected existing test targets
-        timeout-minutes: 90
-        env:
-          # Compile the optimized SQL library and its test harness separately to fit the Linux worker.
-          CARGO_BUILD_JOBS: "1"
-        run: python3 scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"
-      - name: Build the independent-process claim fixture
-        run: |
-          python3 scripts/run-performance-checks.py --build-claim-fixture
-          tar -czf "$RUNNER_TEMP/uqa-claim-fixture.tar.gz" -C target/debug/examples row_claim_contention
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: performance-binaries-ubuntu-24.04
-          path: |
-            ${{ runner.temp }}/uqa-performance-tests.tar.zst
-            ${{ runner.temp }}/uqa-claim-fixture.tar.gz
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-
   deterministic-work:
     name: Deterministic work and memory (ubuntu-24.04)
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

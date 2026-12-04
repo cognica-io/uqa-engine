@@ -124,11 +124,13 @@ virtual_relations! {
     PgSequences => ("pg_catalog", "pg_sequences", 12048, 83, 1809),
     AgGraph => ("ag_catalog", "ag_graph", super::oids::relation_oid("relation", "ag_catalog", "ag_graph"), 84, 1833),
     AgLabel => ("ag_catalog", "ag_label", super::oids::relation_oid("relation", "ag_catalog", "ag_label"), 85, 1857),
+    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, 87, 1897),
     PgTsConfig => ("pg_catalog", "pg_ts_config", 3602, 102, 2161),
     PgTsConfigMap => ("pg_catalog", "pg_ts_config_map", 3603, 103, 2177),
     PgTsDict => ("pg_catalog", "pg_ts_dict", 3600, 104, 2193),
     PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209),
     PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225),
+    PgLargeObject => ("pg_catalog", "pg_largeobject", 2613, 116, 2385),
 }
 
 pub struct SystemCatalogDescriptor {
@@ -140,6 +142,18 @@ pub struct SystemCatalogDescriptor {
 
 impl SystemCatalogDescriptor {
     const SYSTEM_CATALOGS: &'static [Self] = &[
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgLargeObject,
+            row_type: 10_025,
+            array_type: 10_024,
+            required_columns: 3,
+        },
+        SystemCatalogDescriptor {
+            relation: VirtualRelation::PgLargeObjectMetadata,
+            row_type: 10_023,
+            array_type: 10_022,
+            required_columns: 2,
+        },
         SystemCatalogDescriptor {
             relation: VirtualRelation::PgTsConfig,
             row_type: 10_064,
@@ -476,7 +490,9 @@ impl VirtualRelation {
             | Self::PgAuthid
             | Self::PgAuthMembers
             | Self::PgDefaultAcl
+            | Self::PgLargeObjectMetadata
             | Self::PgCollation => Some(&["oid"]),
+            Self::PgLargeObject => Some(&["loid", "pageno"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
             Self::PgTsConfigMap => Some(&["mapcfg", "maptokentype", "mapseqno"]),
             Self::PgPartitionedTable => Some(&["partrelid"]),

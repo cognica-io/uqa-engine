@@ -13,6 +13,7 @@ use std::sync::Arc;
 use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::catalog::security::database::{CapturedDatabaseAuthority, DatabaseAuthority};
+use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjects};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
@@ -21,6 +22,7 @@ use uqa_sql::catalog::{
     transforms::{CapturedTransforms, Transforms},
     type_definitions::{CapturedTypeDefinitions, TypeDefinitions},
 };
+use uqa_storage::large_object::{CapturedLargeObjectPages, MemoryLargeObjectPages};
 
 use parking_lot::{Mutex, ReentrantMutex, RwLock};
 
@@ -209,6 +211,8 @@ pub(super) struct DurableCatalogState {
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
+    pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
+    pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
     pub(super) text_search_definitions:
         CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
     pub(super) default_acls: CatalogCell<
@@ -298,6 +302,8 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
+    pub(super) large_objects: CatalogGeneration<LargeObjects>,
+    pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
@@ -349,6 +355,8 @@ impl DurableCatalogState {
             role_settings: CatalogCell::new(RoleSettings::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
+            large_objects: CatalogCell::new(LargeObjects::new()),
+            large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
@@ -421,6 +429,7 @@ impl DurableCatalogState {
         self.security_labels
             .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
+        self.large_objects.track_view_revision(&self.view_revision);
         self.text_search_definitions
             .track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
@@ -456,6 +465,8 @@ impl DurableCatalogState {
             role_settings: self.role_settings.snapshot(),
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
+            large_objects: self.large_objects.snapshot(),
+            large_object_pages: self.large_object_pages.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
@@ -497,6 +508,9 @@ impl DurableCatalogState {
         self.role_settings.restore(&snapshot.role_settings);
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
+        self.large_objects.restore(&snapshot.large_objects);
+        self.large_object_pages
+            .restore(&snapshot.large_object_pages);
         self.text_search_definitions
             .restore(&snapshot.text_search_definitions);
         self.schemas.restore(&snapshot.schemas);
@@ -587,6 +601,8 @@ pub(super) struct SessionContext {
     pub(super) portals: Mutex<BTreeMap<String, super::SessionPortalState>>,
     pub(super) portal_registry: uqa_execution::statement::portal::PortalRegistry,
     pub(super) next_portal_transaction_origin: Mutex<u64>,
+    pub(super) large_object_descriptors:
+        Mutex<uqa_execution::query::large_objects::LargeObjectDescriptors>,
     pub(crate) statistics_worker: AtomicBool,
     pub(crate) statistics_client: AtomicBool,
     /// Enum labels that the outermost transaction added to types it did not create; they become usable at commit. Label checks run while catalog restoration holds the transaction stack, so this state has its own lock.
@@ -609,6 +625,11 @@ pub(super) enum RuntimeParameterValue {
 }
 
 impl SessionContext {
+    pub(super) fn release_transaction_object_state(&self) {
+        self.large_object_descriptors.lock().finish_transaction();
+        self.uncommitted_enum_labels.lock().clear();
+    }
+
     pub(super) fn with_retention(
         random_state: super::SessionRandomState,
         query_retention: uqa_core::memory::MemoryBudget,
@@ -652,6 +673,7 @@ impl SessionContext {
             portals: Mutex::new(BTreeMap::new()),
             portal_registry: uqa_execution::statement::portal::PortalRegistry::default(),
             next_portal_transaction_origin: Mutex::new(1),
+            large_object_descriptors: Mutex::default(),
             statistics_worker: AtomicBool::new(false),
             statistics_client: AtomicBool::new(false),
             uncommitted_enum_labels: Mutex::new(

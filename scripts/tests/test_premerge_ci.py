@@ -121,7 +121,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
                     self.assertNotIn("pull_request", predicate[1])
 
     def test_native_and_browser_workflows_qualify_main_pushes(self) -> None:
-        for name in ("performance-checks", "fdw-features", "c-bindings", "c-packages", "wasm-build-checks",
+        for name in ("fdw-features", "c-bindings", "c-packages", "wasm-build-checks",
                      "usql-release-checks", "http-carrier-parity", "regular-expression-checks"):
             with self.subTest(workflow=name):
                 source = (WORKFLOW.parent / (name + ".yml")).read_text()
@@ -164,7 +164,7 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         self.assertIn("shard: [1, 2, 3, 4, 5, 6, 7, 8]", workspace)
         shard = workspace.split("  test:\n", 1)[1]
         self.assertIn("needs: build", shard)
-        self.assertIn("if: inputs.os != 'macos-26-arm64'", shard)
+        self.assertIn("!cancelled() && inputs.os != 'macos-26-arm64' && needs.build.outputs.workspace-artifact-id != ''", shard)
         self.assertIn("--archive-file", shard)
         self.assertNotIn("cargo test", shard)
         self.assertIn("--workspace --locked --doc --exclude uqa-node --exclude uqa-ffi", workspace)
@@ -201,17 +201,10 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         for step in (artifact, docs):
             self.assertIn("if: ${{ !cancelled() && steps.archive.outcome == 'success' }}", step)
         self.assertNotIn("actions/download-artifact", build)
-        performance = (ROOT / ".github/workflows/performance-platform.yml").read_text(encoding="utf-8")
-        linux, downstream = performance.split("  deterministic-work:\n", 1)
-        archive = linux.split("      - name: Build the selected existing test targets\n", 1)[1].split("      - name:", 1)[0]
-        self.assertIn('CARGO_BUILD_JOBS: "1"', archive)
-        self.assertIn("runs-on: ubuntu-24.04", downstream)
-        self.assertIn("--build-archive", linux)
-        self.assertIn('scripts/run-performance-checks.py --archive-file "$RUNNER_TEMP/uqa-performance-tests.tar.zst"', downstream)
         self.assertIn('scripts/run-performance-checks.py --workspace-results "$RUNNER_TEMP/workspace-results"', build)
         self.assertIn('if [[ "$WORKSPACE_OUTCOME" == success ]]', build)
         self.assertIn("scripts/run-performance-checks.py --built-in-place", build)
-        self.assertIn("!cancelled() && steps.regression_build.outcome == 'success'", build)
+        self.assertIn("!cancelled() && runner.os == 'macOS' && steps.regression_build.outcome == 'success'", build)
         self.assertIn("row_claim_contention --verify > target/performance-checks/claim-contention.json", build)
         self.assertIn("performance-checks-${{ inputs.os }}", build)
         self.assertNotIn("actions/download-artifact", build)
@@ -221,13 +214,40 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
         build = workspace.split("  build:\n", 1)[1].split("  features:\n", 1)[0]
         self.assertIn("group: workspace-tests-${{ inputs.os }}-${{ inputs.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}\n      queue: max", build)
-        self.assertIn("if: runner.os == 'macOS' && inputs.check-regressions", build)
+        self.assertIn("if: inputs.check-regressions", build)
         self.assertIn("uses: ./.github/actions/select-validation-inputs", build)
         self.assertIn("steps.regression.outputs.required == 'true'", build)
         self.assertIn("os: macos-26-arm64\n      check-regressions: ${{ github.event_name == 'push' }}", self.workflow)
         self.assertLess(build.index("name: Retain macOS workspace test results"), build.index("--workspace-results"))
-        self.assertNotIn("macos-26-arm64", (workflows / "performance-checks.yml").read_text())
         self.assertNotIn("self-hosted", (workflows / "performance-platform.yml").read_text())
+
+    def test_linux_builds_the_selected_archive_on_the_workspace_worker(self) -> None:
+        workflows = ROOT / ".github/workflows"
+        workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
+        build, downstream = workspace.split("  linux-regression:\n", 1)
+        archive = build.split("      - name: Build regression targets and independent-process claim fixture\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("timeout-minutes: ${{ inputs.os == 'ubuntu-24.04' && 300 || 240 }}", build)
+        self.assertIn("timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}", build)
+        self.assertIn("timeout-minutes: 60", archive)
+        self.assertIn("os: ubuntu-24.04\n      check-regressions: ${{ github.event_name == 'push' }}", self.workflow)
+        self.assertIn("steps.regression.outputs.required == 'true'", archive)
+        self.assertIn("steps.nextest.outcome == 'success' && (runner.os == 'Linux' || steps.archive.outcome == 'success')", archive)
+        self.assertIn("CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '1' || env.CARGO_BUILD_JOBS }}", archive)
+        self.assertIn('scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"', archive)
+        self.assertIn("--build-claim-fixture", archive)
+        self.assertIn("regression-artifact-id: ${{ steps.regression_artifact.outputs.artifact-id }}", build)
+        consumer = downstream.split("  features:\n", 1)[0]
+        self.assertIn("needs: build", consumer)
+        self.assertIn("!cancelled() && inputs.os == 'ubuntu-24.04' && needs.build.outputs.regression-artifact-id != ''", consumer)
+        call = "uses: ./.github/workflows/performance-platform.yml"
+        self.assertIn(call, consumer)
+        callers = [p.name for p in workflows.glob("*.yml") if call in p.read_text(encoding="utf-8")]
+        self.assertEqual(callers, ["workspace-tests.yml"])
+        performance = (workflows / "performance-platform.yml").read_text(encoding="utf-8")
+        self.assertIn("runs-on: ubuntu-24.04", performance)
+        self.assertNotIn("--build-archive", performance)
+        self.assertIn('scripts/run-performance-checks.py --archive-file "$RUNNER_TEMP/uqa-performance-tests.tar.zst"', performance)
+        self.assertIn('"$RUNNER_TEMP/row_claim_contention" --verify', performance)
 
     def test_result_uploads_follow_the_step_that_can_produce_results(self) -> None:
         workflows = ROOT / ".github/workflows"

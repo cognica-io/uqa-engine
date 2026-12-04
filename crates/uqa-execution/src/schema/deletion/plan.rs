@@ -105,6 +105,7 @@ impl DeletionPlan {
                 | CatalogObject::Schema(_)
                 | CatalogObject::Transform(_)
                 | CatalogObject::TextSearch(_)
+                | CatalogObject::LargeObject(_)
                 | CatalogObject::DefaultAcl(_)
                 | CatalogObject::ForeignWrapper { .. }
                 | CatalogObject::ForeignServer { .. }
@@ -286,6 +287,7 @@ fn removed_with_another_target(
         | CatalogObject::Schema(_)
         | CatalogObject::Transform(_)
         | CatalogObject::TextSearch(_)
+        | CatalogObject::LargeObject(_)
         | CatalogObject::DefaultAcl(_)
         | CatalogObject::ForeignWrapper { .. }
         | CatalogObject::ForeignServer { .. }

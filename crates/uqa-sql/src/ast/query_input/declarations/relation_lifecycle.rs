@@ -161,6 +161,9 @@ stored_enum!(GrantTableTarget {
     AllTablesInSchemas {
         schemas: required,
     },
+    LargeObjects {
+        oid_literals: required,
+    },
 });
 
 stored_enum!(OnCommitAction {

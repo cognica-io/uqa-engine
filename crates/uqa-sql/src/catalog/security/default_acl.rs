@@ -214,6 +214,11 @@ pub trait InitialPrivileges {
 pub fn table(entries: Entries) -> Vec<BoundAclEntry<TablePrivileges>> {
     convert(entries, DefaultRights::table)
 }
+pub(super) fn large_object(
+    entries: Entries,
+) -> Vec<BoundAclEntry<super::large_objects::LargeObjectPrivileges>> {
+    convert(entries, DefaultRights::large_object)
+}
 pub fn sequence(entries: Entries) -> Vec<BoundAclEntry<SequencePrivileges>> {
     convert(entries, DefaultRights::sequence)
 }

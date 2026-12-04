@@ -9,13 +9,11 @@ use super::context::{TableGrantContext, TableGrantState};
 use crate::catalog::view::{StoredView, StoredViewKind};
 use uqa_sql::catalog::SystemRelation;
 use uqa_sql::{
-    ast::GrantTableTarget,
     catalog::security::{
         grants::bind_grant_schemas,
         table::RequestedTablePrivileges,
         table_grants::{
-            targets::bind_named_table_grants, validate_requested_columns, ForeignTableGrantTarget,
-            ResolvedTableGrantTarget,
+            validate_requested_columns, ForeignTableGrantTarget, ResolvedTableGrantTarget,
         },
     },
     SQLError,
@@ -111,20 +109,7 @@ pub(super) fn validated_foreign_table_grant_targets<'a>(
         .collect()
 }
 impl TableGrantContext<'_> {
-    pub(super) fn resolve_table_grant_targets(
-        &self,
-        target: &GrantTableTarget,
-    ) -> Result<Vec<ResolvedTableGrantTarget>, SQLError> {
-        match target {
-            GrantTableTarget::Relations { names } => {
-                bind_named_table_grants(self.resolution, names)
-            }
-            GrantTableTarget::AllTablesInSchemas { schemas } => {
-                self.resolve_all_tables_in_schemas(schemas)
-            }
-        }
-    }
-    fn resolve_all_tables_in_schemas(
+    pub(super) fn resolve_all_tables_in_schemas(
         &self,
         schemas: &[String],
     ) -> Result<Vec<ResolvedTableGrantTarget>, SQLError> {

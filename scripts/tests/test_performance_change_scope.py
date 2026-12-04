@@ -20,7 +20,7 @@ class PerformanceChangeScopeTest(unittest.TestCase):
         self.assertFalse(requires_regression_build([
             "benchmarks/regressions/controlled-runner.md", "docs/plans/README.md",
             "scripts/controlled_runner_host.py", "scripts/run-controlled-performance.py",
-            "scripts/tests/test_controlled_runner_build.py", ".github/workflows/performance-checks.yml",
+            "scripts/tests/test_controlled_runner_build.py",
             "scripts/performance_change_scope.py", "scripts/tests/test_performance_change_scope.py",
         ]))
 

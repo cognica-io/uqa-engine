@@ -44,6 +44,8 @@ macro_rules! resource_sources {
 }
 
 resource_sources! {
+    large_object_pages: uqa_storage::large_object::MemoryLargeObjectPages => uqa_storage::large_object::CapturedLargeObjectPages,
+        uqa_storage::large_object::MemoryLargeObjectPages::capture;
     graphs: uqa_graph::GraphCatalog => uqa_graph::CapturedGraphCatalog,
         uqa_graph::GraphCatalog::capture;
     models: uqa_ml::model_catalog::ModelCatalog => uqa_ml::model_catalog::CapturedModelCatalog,

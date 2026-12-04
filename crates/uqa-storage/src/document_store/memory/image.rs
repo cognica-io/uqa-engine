@@ -30,6 +30,52 @@ pub struct MemoryDocumentStoreBuilder {
 }
 
 impl MemoryDocumentStoreBuilder {
+    /// Detach the mutable index for surviving rows while sharing their immutable values and layout names.
+    pub(crate) fn copy_through(
+        source: &MemoryDocumentStore,
+        last: DocId,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        control.check()?;
+        let mut result = Self::new(control);
+        result.layouts = source.state.layouts.copy_with_control(control)?;
+        for (&id, row) in source
+            .state
+            .documents
+            .iter()
+            .take_while(|(id, _)| **id <= last)
+        {
+            control.check()?;
+            result
+                .rows
+                .insert_budgeted(id, row.clone(), control.memory())?;
+            result.row_payload_bytes += row.payload_bytes;
+        }
+        Ok(result)
+    }
+
+    /// Move a staged row to the writable store. Both allowances cover the transfer until its receiving owner has admitted the payload.
+    pub(crate) fn put_document(
+        &mut self,
+        id: DocId,
+        row: Budgeted<StoredDocument>,
+    ) -> StorageBackendResult<()> {
+        let control = self.control.clone();
+        let row = if row.budget().shares_allowance(control.memory()) {
+            row
+        } else {
+            let memory = control.memory().reserve(row.reserved_bytes())?;
+            let (value, _staging) = row.into_parts();
+            Budgeted::new(value, memory)
+        };
+        decode_image(
+            &mut std::io::empty(),
+            control.memory(),
+            control.cancellation(),
+            async |mut input| self.store_document_from(id, row, &mut input).await,
+        )
+    }
+
     pub fn new(control: &StorageReadControl) -> Self {
         Self {
             restored_locations: None,
@@ -107,6 +153,16 @@ impl MemoryDocumentStoreBuilder {
         if self.rows.contains_key(&id) {
             return Err(invalid("native document image repeats a document identity"));
         }
+        self.store_document_from(id, document, input).await?;
+        Ok(self)
+    }
+
+    async fn store_document_from(
+        &mut self,
+        id: DocId,
+        document: Budgeted<StoredDocument>,
+        input: &mut AsyncImageInput<'_>,
+    ) -> StorageBackendResult<()> {
         let (values, names, metadata, value_bytes) =
             convert(document, &self.control, input).await?;
         if let Some(locations) = self.restored_locations {
@@ -128,7 +184,7 @@ impl MemoryDocumentStoreBuilder {
             + values.capacity() as u128 * size_of::<Value>() as u128
             + size_of::<Budgeted<Vec<Value>>>() as u128;
         self.control.check()?;
-        self.rows.insert_budgeted(
+        let previous = self.rows.insert_budgeted(
             id,
             MemoryDocumentRow {
                 layout_id,
@@ -139,8 +195,11 @@ impl MemoryDocumentStoreBuilder {
             self.control.memory(),
         )?;
         self.row_payload_bytes += payload_bytes;
+        if let Some(previous) = previous {
+            self.row_payload_bytes -= previous.payload_bytes;
+        }
         self.control.check()?;
-        Ok(self)
+        Ok(())
     }
 
     pub fn finish(self) -> StorageBackendResult<MemoryDocumentStore> {

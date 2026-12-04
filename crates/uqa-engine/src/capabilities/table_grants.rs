@@ -109,6 +109,7 @@ impl uqa_execution::catalog::identity::tuple_heap::RelationTupleAllocator for En
 impl TableGrantInputs for Engine {
     fn table_grant_context(&self) -> TableGrantContext<'_> {
         TableGrantContext {
+            large_objects: self.large_object_context(),
             writer: self,
             bindings: self,
             locks: self,

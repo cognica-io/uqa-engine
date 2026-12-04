@@ -46,6 +46,7 @@ pub struct ScalarFunctionContext<'a> {
     pub tables: TablePrivilegeContext<'a>,
     pub session: &'a dyn ScalarSession,
     pub graphs: &'a dyn GraphLifecycle,
+    pub large_objects: super::large_objects::LargeObjectContext<'a>,
     pub models: ModelTrainingContext<'a>,
     pub analyzers: &'a dyn super::scalar_projection::AnalyzerRevisions,
     pub runtime: super::runtime::QueryRuntimeView<'a>,
@@ -70,7 +71,9 @@ pub fn intercept_function(
         let graphs = require_scalar_context(context, &lower)?.graphs;
         return run_age_lifecycle(graphs, command, args, evaluate).map(Some);
     }
-    if is_catalog_scalar(&lower) {
+    if is_catalog_scalar(&lower)
+        || uqa_sql::semantics::large_objects::LargeObjectFunction::named(&lower).is_some()
+    {
         let values = args
             .iter()
             .map(evaluate)
@@ -157,6 +160,7 @@ fn is_catalog_scalar(name: &str) -> bool {
             | "has_sequence_privilege"
             | "has_function_privilege"
             | "has_type_privilege"
+            | "has_largeobject_privilege"
     )
 }
 
@@ -205,6 +209,23 @@ pub fn catalog_scalar_value(
     name: &str,
     arguments: &[Value],
 ) -> Option<Result<Value, SQLError>> {
+    if let Some(function) = uqa_sql::semantics::large_objects::LargeObjectFunction::named(
+        &uqa_sql::semantics::builtin_function_dispatch_name(name),
+    ) {
+        return Some(
+            super::large_objects::evaluate(
+                &context.large_objects,
+                function,
+                arguments.iter(),
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )
+            .map(|value| {
+                value
+                    .into_uncontrolled()
+                    .expect("uncontrolled large object result")
+            }),
+        );
+    }
     catalog_scalar_value_with_control(
         context,
         name,
@@ -286,6 +307,11 @@ fn catalog_scalar_value_with_control(
         "has_table_privilege" => context.tables.has_table_privilege_value(arguments),
         "has_column_privilege" => context.tables.has_column_privilege_value(arguments),
         "has_database_privilege" => context.database.has_database_privilege_value(arguments),
+        "has_largeobject_privilege" => {
+            context
+                .large_objects
+                .has_privilege(&context.catalog, arguments, control)
+        }
         "has_schema_privilege" => context.schemas.has_schema_privilege_value(arguments),
         "has_function_privilege" => {
             crate::catalog::security::routine_inquiry::has_function_privilege_value(
@@ -341,6 +367,14 @@ pub fn call_bound_builtin_with_control(
         Ok(name) => name,
         Err(error) => return Some(Err(error.into())),
     };
+    if let Some(function) = uqa_sql::semantics::large_objects::LargeObjectFunction::named(&name) {
+        return Some(super::large_objects::evaluate(
+            &context.large_objects,
+            function,
+            arguments.iter().map(|(_, value)| value),
+            control,
+        ));
+    }
     if !is_catalog_scalar(name.as_str())
         && !matches!(
             name.as_str(),

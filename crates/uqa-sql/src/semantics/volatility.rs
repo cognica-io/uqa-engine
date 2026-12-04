@@ -201,6 +201,7 @@ fn builtin_is_stable(lower: &str) -> bool {
         || matches!(
             lower,
             "current_schema"
+                | "has_largeobject_privilege"
                 | "concat"
                 | "concat_ws"
                 | "format"
@@ -311,9 +312,10 @@ fn builtin_overload_is_stable(
 
 // These built-ins mutate catalog/session state or derive a fresh value on every evaluation.
 fn builtin_is_volatile(name: &str) -> bool {
-    matches!(
-        name,
-        "random"
+    super::large_objects::LargeObjectFunction::named(name).is_some()
+        || matches!(
+            name,
+            "random"
             | "setseed"
             | "set_config"
             | "pg_sleep"
@@ -357,7 +359,7 @@ fn builtin_is_volatile(name: &str) -> bool {
             | "bayesian_match_with_prior"
             | "fts_match"
             | "multi_field_match"
-    )
+        )
 }
 
 pub fn expr_contains_volatile_function(catalog: &dyn VolatilityCatalog, expr: &ScalarExpr) -> bool {

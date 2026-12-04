@@ -10,13 +10,36 @@ use super::{PortalBindingContext, SessionPortalTableDependencies};
 use crate::{
     plan::{PlanRef, QueryPlan, RelationalPlan, SourcePlan},
     registry::FunctionKind,
+    semantics::large_objects::LargeObjectFunction,
     SQLError,
 };
 
 use std::collections::BTreeSet;
 use uqa_core::memory::{ProductionControl, ProductionVec};
 
-fn collect_graph_function_dependency(
+fn literal_large_object_oid(argument: &crate::ScalarExpr) -> Option<u32> {
+    use crate::expr::{integer_width_for_literal, integer_width_for_type};
+    use crate::ScalarExpr;
+    use uqa_core::Value;
+
+    match argument {
+        ScalarExpr::Literal(Value::Int(number)) => {
+            integer_width_for_literal(*number).cast_to_oid(*number).ok()
+        }
+        ScalarExpr::TypedLiteral {
+            value: Value::Int(number),
+            ty,
+            parameter_index: None,
+            ..
+        } => match integer_width_for_type(ty) {
+            Some(width) => width.cast_to_oid(*number).ok(),
+            None => u32::try_from(*number).ok(),
+        },
+        _ => None,
+    }
+}
+
+fn collect_builtin_function_dependencies(
     name: &str,
     binding: Option<&crate::ast::FunctionBinding>,
     args: &[crate::ScalarExpr],
@@ -26,6 +49,19 @@ fn collect_graph_function_dependency(
         return;
     }
     let name = crate::semantics::builtin_function_dispatch_name(name);
+    if matches!(
+        LargeObjectFunction::named(&name),
+        Some(LargeObjectFunction::Get | LargeObjectFunction::Open)
+    ) {
+        if let Some(objects) = &mut dependencies.large_objects {
+            if let Some(oid) = args.first().and_then(literal_large_object_oid) {
+                objects.insert(oid);
+            } else {
+                dependencies.large_objects = None;
+            }
+        }
+        return;
+    }
     let argument = match crate::registry::lookup(&name) {
         Some(
             FunctionKind::GraphPagerank
@@ -367,7 +403,7 @@ impl Collector<'_, '_> {
                     ..
                 } = expression
                 {
-                    collect_graph_function_dependency(
+                    collect_builtin_function_dependencies(
                         name,
                         binding.as_ref(),
                         args,
@@ -419,12 +455,17 @@ impl Collector<'_, '_> {
                 args,
                 ..
             } => {
-                collect_graph_function_dependency(name, binding.as_ref(), args, self.dependencies);
+                collect_builtin_function_dependencies(
+                    name,
+                    binding.as_ref(),
+                    args,
+                    self.dependencies,
+                );
                 self.function(name, binding.as_ref(), relations.as_ref())
             }
             SourcePlan::FunctionGroup { functions, .. } => {
                 for function in functions {
-                    collect_graph_function_dependency(
+                    collect_builtin_function_dependencies(
                         &function.name,
                         function.binding.as_ref(),
                         &function.args,
@@ -466,6 +507,18 @@ impl Collector<'_, '_> {
         include_descendants: bool,
         prepared: Option<&QueryPlan>,
     ) -> Result<(), SQLError> {
+        let visible = if uqa_core::RelationIdentity::borrowed_reference(name)
+            .is_some_and(|reference| reference.schema.is_none())
+        {
+            self.inputs
+                .catalog
+                .try_resolve_visible_relation_kind(name)?
+        } else {
+            None
+        };
+        let name = visible
+            .as_ref()
+            .map_or(name, |(qualified, _)| qualified.as_str());
         if let Some(table) = self
             .inputs
             .catalog
@@ -491,9 +544,12 @@ impl Collector<'_, '_> {
             }
             return Ok(());
         }
-        if crate::binding::view_dependencies::canonical_virtual_relation_reference(name).is_some() {
+        if let Some(relation) = crate::catalog::resolve_virtual_relation(&[], name) {
             self.dependencies.tables = None;
             self.dependencies.graph_catalog = true;
+            if relation == crate::catalog::VirtualRelation::PgLargeObject {
+                self.dependencies.large_objects = None;
+            }
             return Ok(());
         }
         if let Some(relation) = self.inputs.catalog.resolve_age_label_relation_name(name)? {

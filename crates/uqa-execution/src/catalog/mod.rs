@@ -22,6 +22,7 @@ pub mod identity;
 #[cfg(test)]
 mod image_input_tests;
 pub mod image_validation;
+pub mod large_objects;
 pub mod object_annotation;
 pub mod range_type;
 pub mod security;
@@ -66,6 +67,10 @@ pub struct CatalogReadView {
     prepared_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
     /// Physical system-catalog rows at the query's committed boundary and private root. Current name/authority inquiries continue to use definitions.
     physical_catalog: Option<Arc<dyn uqa_storage::CatalogFacade>>,
+    large_object_pages: Option<(
+        large_objects::PageSource,
+        uqa_storage::read_control::StorageReadControl,
+    )>,
     /// The exact positions of sequences whose durable records run ahead of the values handed out. They move without a catalog change, so they are read when a sequence's values are.
     sequence_positions: Option<Arc<crate::row_locks::RowLockManager>>,
     /// The committed value records of sequences, which also move without a catalog change. A sequence's state is read from them when no position covers it.
@@ -188,6 +193,7 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
+    pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,
     pub schemas: RetainedValue<SchemaRegistry>,
@@ -250,6 +256,24 @@ impl CatalogReadView {
 
     pub fn has_physical_catalog(&self) -> bool {
         self.physical_catalog.is_some()
+    }
+
+    #[must_use]
+    pub fn with_large_object_pages(
+        mut self,
+        source: large_objects::PageSource,
+        control: uqa_storage::read_control::StorageReadControl,
+    ) -> Self {
+        self.large_object_pages = Some((source, control));
+        self
+    }
+
+    pub fn has_large_object_pages(&self) -> bool {
+        self.large_object_pages.is_some()
+    }
+
+    pub fn large_object_page_store(&self, oid: u32) -> Option<Arc<dyn uqa_storage::DocumentStore>> {
+        self.large_object_pages.as_ref()?.0.store(oid)
     }
 }
 

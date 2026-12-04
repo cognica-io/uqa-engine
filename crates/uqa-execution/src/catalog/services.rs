@@ -165,6 +165,7 @@ pub trait CatalogSnapshotSource: Sync {
     fn retain_catalog_rows(
         &self,
         snapshot: super::CatalogReadView,
+        _pages: super::large_objects::PageSelection<'_>,
     ) -> Result<super::CatalogReadView, SQLError> {
         Ok(snapshot)
     }

@@ -19,9 +19,9 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 18] = [
-    1213, 2601, 2602, 2603, 2607, 2613, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 6100, 6104, 6106,
-    6237, 6243,
+const EMPTY_CLASSES: [u32; 17] = [
+    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3256, 3381, 3456, 3466, 6100, 6104, 6106, 6237,
+    6243,
 ];
 
 pub(super) fn describe(
@@ -49,6 +49,9 @@ pub(super) fn describe(
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
             .map(|name| format!("schema {name}")),
+        uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS => objects
+            .is_unpinned(object)
+            .then(|| format!("large object {}", object.object_id)),
         USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id)?,
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)

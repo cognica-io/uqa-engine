@@ -57,23 +57,38 @@ impl ObjectAclDefault {
         acl: Option<&[ObjectAclEntry]>,
         grant_option: bool,
         superuser: bool,
+        has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let grantees = acl.map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| !grant_option || entry.grant_option)
+                .map(|entry| entry.role.as_ref())
+        });
+        self.try_allowed_grantees(owner, grantees, grant_option, superuser, has_role)
+    }
+
+    /// Check the recipients of one requested privilege in an ACL with one or more privilege bits.
+    pub(super) fn try_allowed_grantees<'a, E>(
+        self,
+        owner: &RoleIdentity,
+        grantees: Option<impl Iterator<Item = Option<&'a RoleIdentity>>>,
+        grant_option: bool,
+        superuser: bool,
         mut has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
     ) -> Result<bool, E> {
         if superuser || (grant_option && has_role(owner)?) {
             return Ok(true);
         }
-        let Some(acl) = acl else {
+        let Some(grantees) = grantees else {
             return match (grant_option, self) {
                 (true, _) => Ok(false),
                 (false, Self::PublicAndOwner) => Ok(true),
                 (false, Self::OwnerOnly) => has_role(owner),
             };
         };
-        for entry in acl {
-            if grant_option && !entry.grant_option {
-                continue;
-            }
-            match &entry.role {
+        for grantee in grantees {
+            match grantee {
                 None if !grant_option => return Ok(true),
                 Some(role) if has_role(role)? => return Ok(true),
                 _ => {}
@@ -140,19 +155,14 @@ impl UsagePrivilegeObject<'_> {
         }
         for &grantee in subjects.grantees {
             if statement.is_grant && statement.grant_option {
-                let recipient = grantee
-                    .ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
-                if let Some(grantor) = grantor.filter(|role| *role != owner) {
-                    let independent =
-                        grant_option_roles_except(owner, next.as_deref(), Some(recipient));
-                    if !independent.iter().any(|role| {
-                        role_inherits(subjects.roles, subjects.memberships, &grantor, role)
-                    }) {
-                        return Err(invalid_grant(
-                            "grant options cannot be granted back to your own grantor",
-                        ));
-                    }
-                }
+                check_grant_option_recipient(
+                    owner,
+                    next.as_deref(),
+                    grantee,
+                    grantor,
+                    subjects.roles,
+                    subjects.memberships,
+                )?;
             }
             if let Some(grantor) = grantor {
                 if statement.is_grant {
@@ -178,6 +188,30 @@ fn invalid_grant(message: &str) -> SQLError {
         sqlstate: "0LP01".into(),
         message: message.into(),
     }
+}
+
+pub(super) fn check_grant_option_recipient(
+    owner: RoleIdentity,
+    acl: Option<&[ObjectAclEntry]>,
+    grantee: Option<RoleIdentity>,
+    grantor: Option<RoleIdentity>,
+    roles: &RoleDefinitions,
+    memberships: &RoleMemberships,
+) -> Result<(), SQLError> {
+    let recipient =
+        grantee.ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
+    if let Some(grantor) = grantor.filter(|role| *role != owner) {
+        let independent = grant_option_roles_except(owner, acl, Some(recipient));
+        if !independent
+            .iter()
+            .any(|role| role_inherits(roles, memberships, &grantor, role))
+        {
+            return Err(invalid_grant(
+                "grant options cannot be granted back to your own grantor",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a role holding `has_role` memberships may use the object, or grant it when `grant_option` is set.

@@ -394,11 +394,12 @@ pub enum TablePrivilege {
     Unrecognized(String),
 }
 
-/// Relation targets carried by `GRANT` or `REVOKE` with the `TABLE` object class.
+/// Targets of table-shaped privilege lists. Large object addresses retain their numeric input until object resolution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GrantTableTarget {
     Relations { names: Vec<String> },
     AllTablesInSchemas { schemas: Vec<String> },
+    LargeObjects { oid_literals: Vec<String> },
 }
 
 /// Dependency behavior for ordinary-table privilege revocation.

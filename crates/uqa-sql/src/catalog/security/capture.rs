@@ -40,7 +40,7 @@ pub(super) fn acl_entries<P: Copy>(
     copied.finish()
 }
 
-fn acl<P: Copy>(
+pub(super) fn acl<P: Copy>(
     entries: Option<&[BoundAclEntry<P>]>,
     output: &SyntaxProduction<'_>,
 ) -> Result<Option<Vec<BoundAclEntry<P>>>, SQLError> {
