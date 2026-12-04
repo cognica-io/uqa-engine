@@ -42,3 +42,14 @@
 {"contains": [], "pattern": "[$]", "size": 1, "status": 0}
 {"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 128105, 1114111], "pattern": "[^$]", "size": 1114111, "status": 0}
 {"contains": [1114111], "pattern": "[[:Any:]-[:Assigned:]]", "size": 819533, "status": 0}
+{"pattern": "[\\p{age=3.2가}]", "status": 1}
+{"pattern": "[\\p{age=3.2@}]", "status": 1}
+{"pattern": "[\\p{age=3.2~}]", "status": 1}
+{"pattern": "[\\p{age=3.2!}]", "status": 1}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=\u000b3.2}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=\t3.2}]", "size": 234803, "status": 0}
+{"pattern": "[\\p{age=3.2#}]", "status": 1}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2+7}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2abc}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2=2}]", "size": 234803, "status": 0}
+{"pattern": "[\\p{age=3.2\\end}]", "status": 1}

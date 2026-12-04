@@ -152,8 +152,13 @@ def export(library, ucd):
         for index, short in enumerate(("na", "nv", "age", "ccc", "lccc", "tccc"))
         for alias in declarations[short][1]
     }
+    # ICU checks the invariant character repertoire before it parses any property value.
+    # An Age value with an invariant suffix after "0x" always selects version zero, so the
+    # public property API reports exactly which characters can appear in an operand.
+    invariant = bytes(properties.ranges("age", "0x" + chr(code)) is not None
+                      for code in range(128))
     return sections([dictionary(aliases), sections(list(properties.range_ids)),
-                     numbers, ages, *combining, dictionary(special)])
+                     numbers, ages, *combining, dictionary(special), invariant])
 
 
 def main():

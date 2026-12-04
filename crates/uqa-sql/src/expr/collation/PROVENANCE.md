@@ -6,7 +6,7 @@ SQL's collation element, decomposition, contraction and weight comparison code d
 
 ICU collation rules use UnicodeSet expressions for `optimize` and `suppressContractions`. The SQL rule reader checks the nesting limit and compiles scalar membership with the statement's memory and cancellation controls. The property importer obtains alias names from ICU 76.1's `ppucd.txt` (SHA-256 `0a0a5f3018478d765c630fcdce3bc9ed7e9426d15e3a5d0b2413ff1c628cda02`) and obtains code point membership from ICU4C's public APIs. The name importer enumerates extended character names through `u_enumCharNames`. [ICU 76.1 Unicode data](https://github.com/unicode-org/icu/blob/release-76-1/icu4c/source/data/unidata/ppucd.txt) · [ICU UnicodeSet syntax](https://unicode-org.github.io/icu/userguide/strings/unicodeset.html)
 
-With ICU4C 76.1 installed, run these commands from the repository root. The SHA-256 digests are `0a3a6ec64f8452a25dc7e693c76f87379ebac56e230dcb91892846bfb5fdd5cd` for the property table and `a196af171a6014249b6dd87e16b3e81343823ab1ee38fed8ba4a26cee90a877e` for the name table.
+With ICU4C 76.1 installed, run these commands from the repository root. The SHA-256 digests are `4c47bd8d64d69b5a3a829d74002cd4288fc8b7d0eb3ca815654494d6ec10b827` for the property table and `a196af171a6014249b6dd87e16b3e81343823ab1ee38fed8ba4a26cee90a877e` for the name table.
 
 ```sh
 data_dir=crates/uqa-sql/src/catalog/collations/icu_locale/unicode_set

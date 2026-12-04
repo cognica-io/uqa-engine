@@ -64,6 +64,10 @@ pub(super) fn property(key: &[u8]) -> Option<Class> {
     entry(section(PROPERTIES, 0), key).map(indexed_class)
 }
 
+pub(super) fn is_property_character(ch: char) -> bool {
+    section(PROPERTIES, 8).get(ch as usize) == Some(&1)
+}
+
 pub(super) enum PropertyValue {
     Name,
     Number,

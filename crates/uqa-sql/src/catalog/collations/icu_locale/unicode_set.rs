@@ -239,9 +239,13 @@ impl<'text> Parser<'text, '_> {
         };
         let start = self.reader.rest;
         while !self.reader.rest.starts_with(end) {
-            self.reader
+            let ch = self
+                .reader
                 .advance()?
                 .ok_or_else(|| self.reader.invalid())?;
+            if !data::is_property_character(ch) {
+                return Err(self.reader.invalid());
+            }
         }
         let raw = &start[..start.len() - self.reader.rest.len()];
         self.reader.rest = &self.reader.rest[end.len()..];

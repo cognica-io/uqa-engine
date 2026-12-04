@@ -44,7 +44,17 @@ fn set_syntax_and_membership_match_icu() {
         );
         if let Ok(set) = set {
             for code in [
-                9, 65, 97, 99, 0x301, 0x391, 0xe40, 0x4e00, 0xd800, 0x1f469, 0x10ffff,
+                9,
+                65,
+                97,
+                99,
+                0x301,
+                0x391,
+                0xe40,
+                0x4e00,
+                0xd800,
+                0x1f469,
+                u32::from(char::MAX),
             ] {
                 assert_eq!(
                     set.contains(code, &control).unwrap(),
