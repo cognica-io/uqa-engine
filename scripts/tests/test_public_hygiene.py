@@ -79,12 +79,12 @@ class PublicHygieneTest(unittest.TestCase):
                 "UndeclaredQzBuffer\nupstream::OtherQzType\n"
             )
             (root / "example.rs").write_text(
-                "// Unified Query Algebra\n// Source::Xy\nstruct FreshQzWriter;\nstruct ReadQz;\n"
+                "// Unified Query Algebra\n// Source::Xy\npub struct FreshQzWriter;\npub struct ReadQz;\n"
             )
             self.assertEqual(HYGIENE.check_repository(root), [
                 "README.md:1:BlockXyReader", "README.md:2:Source::Xy", "README.md:8:UndeclaredQzBuffer",
                 "consumer.py:1:reader = BlockXyReader()", "example.rs:2:// Source::Xy",
-                "example.rs:3:struct FreshQzWriter;", "example.rs:4:struct ReadQz;",
+                "example.rs:3:pub struct FreshQzWriter;", "example.rs:4:pub struct ReadQz;",
             ])
 
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):

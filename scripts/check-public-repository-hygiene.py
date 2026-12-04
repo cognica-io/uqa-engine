@@ -96,7 +96,8 @@ def rust_names(source: str):
 def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     declarations = []
     spellings = collections.defaultdict(set)
-    terms, public_words, documented = set(), set(), set()
+    terms, public_words, documented, mentions = set(), set(), set(), set()
+    public_types = collections.defaultdict(set)
     for name in files:
         path = root / name
         manual = name in {"README.md", "HISTORY.md"} or (name.startswith("docs/") and name.endswith(".md"))
@@ -105,6 +106,7 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         source = path.read_text(encoding="utf-8", errors="replace")
         if manual:
             documented.update(DOCUMENTED_TERM.findall(source))
+            mentions.update(NAME.findall(source))
             continue
         owned = name not in imported and PROJECT_HEADER in source[:200]
         scopes = collections.defaultdict(set)
@@ -112,7 +114,11 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             spellings[spelling.lower()].add(spelling)
             owner, _, leaf = spelling.rpartition("::")
             if public:
-                public_words.update(word.upper() for word in TITLE_COMPONENT.findall(leaf))
+                for word in TITLE_COMPONENT.findall(leaf):
+                    if owner or not owned:
+                        public_words.add(word.upper())
+                    else:
+                        public_types[word.upper()].add((name, leaf))
             if owned:
                 scopes[owner].add(leaf)
         for owner, leaves in scopes.items():
@@ -123,6 +129,10 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
 
     # Compare complete symbols when independent APIs use the same letters differently.
     # An owning module's declared spelling also supplies the components of new names.
+    for word, declarations_by_file in public_types.items():
+        if (len({name for name, _ in declarations_by_file}) > 1
+                or any(leaf in mentions for _, leaf in declarations_by_file)):
+            public_words.add(word)
     unambiguous = (terms & documented) - public_words
     checked = {}
     for owner, leaves, local_terms in declarations:
