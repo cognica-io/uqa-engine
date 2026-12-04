@@ -707,3 +707,46 @@ fn parameter_privileges_reopen_with_their_catalog_identity(#[values(1, 2, 3)] pr
         .rows
         .is_empty());
 }
+
+#[rstest::rstest]
+fn concurrent_parameter_privileges_recheck_the_committed_acl(#[values(1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("privileges"));
+    let observer = writer.new_session().unwrap();
+    sql(&writer, "CREATE ROLE acl_setter; CREATE ROLE acl_admin");
+    for (name, end, kept) in [
+        ("concurrent_acl.committed", "COMMIT", true),
+        ("concurrent_acl.rolled_back", "ROLLBACK", false),
+    ] {
+        let reader = writer.new_session().unwrap();
+        let wait = crate::waits::LockWait::between(&observer, &reader, &writer);
+        sql(
+            &writer,
+            &format!("BEGIN; GRANT SET ON PARAMETER {name} TO acl_setter"),
+        );
+        let query = format!("SELECT oid, has_parameter_privilege('acl_setter', parname, 'SET') AS setter, has_parameter_privilege('acl_admin', parname, 'ALTER SYSTEM') AS admin FROM pg_parameter_acl WHERE parname='{name}'");
+        let provisional = sql(&writer, &query).rows;
+        assert_eq!(provisional.len(), 1);
+        assert!(sql(&observer, &query).rows.is_empty());
+        let worker = std::thread::spawn(move || {
+            reader.sql(
+                &format!("GRANT ALTER SYSTEM ON PARAMETER {name} TO acl_admin"),
+                &[],
+            )
+        });
+        let blocked = wait.observed(&worker);
+        sql(&writer, end);
+        worker.join().unwrap().unwrap();
+        assert!(
+            blocked,
+            "concurrent grant must wait for the first transaction"
+        );
+        let committed = sql(&observer, &query).rows;
+        assert_eq!(committed.len(), 1);
+        assert_eq!(committed[0]["admin"], Value::Bool(true));
+        assert_eq!(committed[0]["setter"], Value::Bool(kept));
+        if kept {
+            assert_eq!(committed[0]["oid"], provisional[0]["oid"]);
+        }
+    }
+}
