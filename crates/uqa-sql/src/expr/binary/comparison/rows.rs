@@ -86,7 +86,7 @@ pub(super) fn equal_fields<V: Deref<Target = Value>>(
                 control,
                 enums,
                 false,
-                collations::DEFAULT,
+                Some(collations::DEFAULT),
             )?)
         } else {
             values_equal_nullable_with_catalog(left, right, control, enums, engine)?
