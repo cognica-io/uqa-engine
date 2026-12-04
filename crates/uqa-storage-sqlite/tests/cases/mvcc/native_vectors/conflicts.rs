@@ -10,7 +10,7 @@ use super::*;
 
 #[rstest::rstest]
 fn native_vector_document_and_catalog_conflicts_preserve_the_winner_in_both_orders(
-    #[values(IndexKind::Ivf, IndexKind::Hnsw)] kind: IndexKind,
+    #[values(IndexKind::IVF, IndexKind::HNSW)] kind: IndexKind,
     #[values(MODES[0], MODES[1], MODES[2], MODES[3])] mode: super::super::Mode,
 ) {
     let directory = tempfile::tempdir().unwrap();
@@ -88,7 +88,7 @@ fn native_vector_document_and_catalog_conflicts_preserve_the_winner_in_both_orde
 
 fn recreate_index(connection: &ManagedConnection, kind: IndexKind, table: &str, changed: bool) {
     let mut replacement: Box<dyn VectorIndex> = match kind {
-        IndexKind::Ivf => {
+        IndexKind::IVF => {
             SQLiteIVFIndex::drop_metadata(connection, table, "embedding").unwrap();
             let nlist = if changed { 3 } else { 2 };
             Box::new(SQLiteIVFIndex::with_params(
@@ -101,7 +101,7 @@ fn recreate_index(connection: &ManagedConnection, kind: IndexKind, table: &str, 
                 2,
             ))
         }
-        IndexKind::Hnsw => {
+        IndexKind::HNSW => {
             SQLiteHNSWIndex::drop_metadata(connection, table, "embedding").unwrap();
             let mut params = uqa_storage::vector_index::HNSWIndexParams::default();
             if changed {

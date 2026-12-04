@@ -138,7 +138,7 @@ pub fn run_from_env() -> ExitCode {
 
 /// Run `usql` with explicit arguments excluding the executable name, using the standard streams.
 pub fn run_from_args(args: &[String]) -> ExitCode {
-    let action = match CliAction::parse(args) {
+    let action = match CLIAction::parse(args) {
         Ok(action) => action,
         Err(err) => {
             eprintln!("{err}");
@@ -147,14 +147,14 @@ pub fn run_from_args(args: &[String]) -> ExitCode {
         }
     };
     match action {
-        CliAction::Help(text) => match writeln!(io::stdout().lock(), "{text}") {
+        CLIAction::Help(text) => match writeln!(io::stdout().lock(), "{text}") {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("write help output: {error}");
                 ExitCode::FAILURE
             }
         },
-        CliAction::Migrate {
+        CLIAction::Migrate {
             source,
             destination,
         } => match migrate_python_database(&source, &destination) {
@@ -170,11 +170,11 @@ pub fn run_from_args(args: &[String]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        CliAction::Run(args) => run_cli(args),
+        CLIAction::Run(args) => run_cli(args),
     }
 }
 
-fn run_cli(args: CliArgs) -> ExitCode {
+fn run_cli(args: CLIArgs) -> ExitCode {
     let uses_database = args
         .backup
         .as_deref()
@@ -277,17 +277,17 @@ fn run_cli(args: CliArgs) -> ExitCode {
 }
 
 #[derive(Debug)]
-enum CliAction {
+enum CLIAction {
     Help(&'static str),
     Migrate {
         source: PathBuf,
         destination: PathBuf,
     },
-    Run(CliArgs),
+    Run(CLIArgs),
 }
 
 #[derive(Debug, Default)]
-struct CliArgs {
+struct CLIArgs {
     backend: DatabaseBackend,
     backup: Option<Box<backup::Command>>,
     db_path: Option<PathBuf>,
@@ -298,7 +298,7 @@ struct CliArgs {
     copy_text: bool,
 }
 
-impl CliArgs {
+impl CLIArgs {
     /// Resolve the encryption key with `--key` > `--key-file` >
     /// `UQA_KEY` precedence. Only the final trailing newline of a key
     /// file is stripped so keys may contain interior whitespace.
@@ -327,7 +327,7 @@ fn database_key_file(path: &Path) -> Result<String, String> {
     Ok(key.to_owned())
 }
 
-impl CliAction {
+impl CLIAction {
     fn parse(args: &[String]) -> Result<Self, String> {
         match args {
             [cmd] if cmd == "-h" || cmd == "--help" => return Ok(Self::Help(usage_text())),
@@ -342,7 +342,7 @@ impl CliAction {
             _ => {}
         }
 
-        let mut parsed = CliArgs::default();
+        let mut parsed = CLIArgs::default();
         let mut backup_arguments = None::<Vec<String>>;
         let mut i = 0;
         while i < args.len() {

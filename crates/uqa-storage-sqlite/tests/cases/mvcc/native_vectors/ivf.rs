@@ -34,7 +34,7 @@ fn native_ivf_mutations_preserve_centroids_and_retrain_at_the_common_delete_thre
         let connection = open(mode, &path);
         Catalog::open(connection.clone()).unwrap();
         bind(&connection);
-        let mut stored = index(&connection, IndexKind::Ivf, "docs");
+        let mut stored = index(&connection, IndexKind::IVF, "docs");
         let mut reference = IVFIndex::with_params(3, 2, 2, 2);
         for doc in 1..=10 {
             let vector = vec![doc as f32, 11.0 - doc as f32, 0.5];
@@ -80,7 +80,7 @@ fn inconsistent_native_ivf_generations_reject_search_and_mutation_until_explicit
             let path = directory.path().join("ivf-corruption.db");
             let connection = open(mode, &path);
             Catalog::open(connection.clone()).unwrap();
-            let mut stored = index(&connection, IndexKind::Ivf, "docs");
+            let mut stored = index(&connection, IndexKind::IVF, "docs");
             stored.add(1, X.to_vec()).unwrap();
             stored.add(2, Y.to_vec()).unwrap();
             stored.initialize().unwrap();

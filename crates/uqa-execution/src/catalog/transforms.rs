@@ -94,14 +94,14 @@ impl TransformContext<'_> {
             .from_sql
             .as_ref()
             .map(|function| {
-                binding::routine(self, function, key.type_oid, TransformDirection::FromSql)
+                binding::routine(self, function, key.type_oid, TransformDirection::FromSQL)
             })
             .transpose()?;
         let to = statement
             .to_sql
             .as_ref()
             .map(|function| {
-                binding::routine(self, function, key.type_oid, TransformDirection::ToSql)
+                binding::routine(self, function, key.type_oid, TransformDirection::ToSQL)
             })
             .transpose()?;
         let routines =

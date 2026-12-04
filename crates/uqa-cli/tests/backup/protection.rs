@@ -4,12 +4,12 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{backup_id, success, Cli, ROWS, SEED};
+use super::{backup_id, success, CLI, ROWS, SEED};
 use std::fs;
 
 #[test]
 fn protected_source_and_repository_keys_are_independent_of_the_target_database_key() {
-    let cli = Cli::new();
+    let cli = CLI::new();
     let path = cli.0.path();
     fs::write(path.join("source.key"), "source passphrase\n").unwrap();
     fs::write(path.join("destination.key"), "destination passphrase\n").unwrap();

@@ -5,7 +5,7 @@
 //
 
 use super::{
-    is_id, retire_parent, success, Cli, CHANGE, INDEXES, INDEX_ENTRIES, RESTORED_INDEXES, ROWS,
+    is_id, retire_parent, success, CHANGE, CLI, INDEXES, INDEX_ENTRIES, RESTORED_INDEXES, ROWS,
     SEED, SNAPSHOT, WRITE, WRITTEN,
 };
 use std::io::{BufRead, BufReader, Write};
@@ -18,7 +18,7 @@ struct Shell {
 }
 
 impl Shell {
-    fn new(cli: &Cli, connection: &[&str]) -> Self {
+    fn new(cli: &CLI, connection: &[&str]) -> Self {
         let mut child = cli
             .command(connection)
             .stdin(Stdio::piped())
@@ -65,7 +65,7 @@ impl Shell {
 }
 
 pub(super) fn capture_in_session(
-    cli: &Cli,
+    cli: &CLI,
     connection: &[&str],
     repository: &str,
 ) -> (String, String) {
@@ -80,7 +80,7 @@ pub(super) fn capture_in_session(
 
 #[test]
 fn piped_shell_restores_standalone_memory_images_and_keeps_writes_in_a_new_capture() {
-    let cli = Cli::new();
+    let cli = CLI::new();
     let repo = "memory archive";
     success(cli.backup(&[], &["init", repo]));
     success(cli.backup(&[], &["init", "later archive"]));
@@ -104,7 +104,7 @@ fn piped_shell_restores_standalone_memory_images_and_keeps_writes_in_a_new_captu
 
 #[test]
 fn shell_backup_admission_uses_the_active_role_and_preserves_the_session_on_error() {
-    let cli = Cli::new();
+    let cli = CLI::new();
     success(cli.backup(&[], &["init", "repo"]));
     let mut shell = Shell::new(&cli, &[]);
     shell.execute(SEED);
