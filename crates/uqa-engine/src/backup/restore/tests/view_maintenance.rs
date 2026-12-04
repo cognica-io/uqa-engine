@@ -54,6 +54,22 @@ fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider:
                 .unwrap();
         },
         |engine| {
+            engine.sql("BEGIN", &[]).unwrap();
+            let renamed = engine
+                .sql(
+                    "ALTER VIEW retained.source RENAME COLUMN n TO previous",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(renamed.command_tag.as_deref(), Some("ALTER VIEW"));
+            let values = engine
+                .sql(
+                    "SELECT previous FROM retained.source ORDER BY previous",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            engine.sql("ROLLBACK", &[]).unwrap();
             let columns = engine
                 .sql(
                     "SELECT c.relname::text, a.attname::text
@@ -76,6 +92,10 @@ fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider:
                 .unwrap_err();
             assert_eq!(wrong_kind.sqlstate(), Some("42809"));
             let access = engine.sql("SELECT has_column_privilege('snapshot_reader', 'retained.snapshot', 'ctid', 'SELECT') AS allowed", &[]).unwrap();
+            assert_eq!(values.len(), visible.rows.len());
+            for (renamed, original) in values.iter().zip(&visible.rows) {
+                assert_eq!(renamed["previous"], original[&visible.columns[0]]);
+            }
             Observed {
                 attributes: columns,
                 visible: visible.rows,

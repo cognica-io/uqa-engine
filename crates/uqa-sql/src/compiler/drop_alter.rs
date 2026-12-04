@@ -863,6 +863,7 @@ pub(super) fn compile_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<St
 }
 
 fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    use crate::ast::AlterRelationCommand;
     use pg_query::protobuf::ObjectType;
 
     let relation = stmt
@@ -877,6 +878,15 @@ fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Stat
         ObjectType::ObjectColumn => AlterTableAction::RenameColumn {
             from: stmt.subname.clone(),
             to: stmt.newname.clone(),
+            command: match stmt.relation_type() {
+                ObjectType::ObjectTable => AlterRelationCommand::Table,
+                ObjectType::ObjectForeignTable => AlterRelationCommand::ForeignTable,
+                ObjectType::ObjectView => AlterRelationCommand::View(AlterViewKind::View),
+                ObjectType::ObjectMatview => {
+                    AlterRelationCommand::View(AlterViewKind::MaterializedView)
+                }
+                other => return Err(SQLError::Unsupported(format!("RENAME COLUMN on {other:?}"))),
+            },
         },
         ObjectType::ObjectTable => AlterTableAction::RenameTable {
             to: render_relation_component(&stmt.newname),

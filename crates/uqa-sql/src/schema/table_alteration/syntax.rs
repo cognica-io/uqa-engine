@@ -109,7 +109,7 @@ pub fn alter_view_from_table_syntax(
 ) -> Result<Option<crate::ast::AlterViewStmt>, SQLError> {
     views::validate_actions(local_name, kind, &stmt.actions)?;
     let action = match stmt.actions.as_slice() {
-        [AlterTableAction::RenameColumn { from, to }] => {
+        [AlterTableAction::RenameColumn { from, to, .. }] => {
             Some(crate::ast::AlterViewAction::RenameColumn {
                 from: from.clone(),
                 to: to.clone(),

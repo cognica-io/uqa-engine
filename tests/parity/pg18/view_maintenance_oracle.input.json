@@ -211,6 +211,46 @@
     {
       "id": "table_grant_includes_system_attribute",
       "sql": "SELECT has_column_privilege('view_reader', 'view_shadow.snapshot', 'ctid', 'SELECT')"
+    },
+    {
+      "id": "table_system_source",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN xmin TO changed"
+    },
+    {
+      "id": "materialized_system_source",
+      "sql": "ALTER VIEW view_shadow.snapshot RENAME COLUMN ctid TO n"
+    },
+    {
+      "id": "view_absent_system_source",
+      "sql": "ALTER MATERIALIZED VIEW viewkind.snapshot RENAME COLUMN ctid TO changed"
+    },
+    {
+      "id": "table_missing_reserved_destination",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN missing TO ctid"
+    },
+    {
+      "id": "table_missing_existing_destination",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN missing TO n"
+    },
+    {
+      "id": "view_missing_if_exists",
+      "sql": "ALTER VIEW IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "materialized_missing_if_exists",
+      "sql": "ALTER MATERIALIZED VIEW IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "foreign_missing_if_exists",
+      "sql": "ALTER FOREIGN TABLE IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "foreign_syntax_regular_target",
+      "sql": "ALTER FOREIGN TABLE viewkind.ordinary RENAME COLUMN n TO next_value"
+    },
+    {
+      "id": "foreign_syntax_regular_read",
+      "sql": "SELECT next_value FROM viewkind.ordinary"
     }
   ]
 }

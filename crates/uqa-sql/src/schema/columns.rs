@@ -37,6 +37,12 @@ pub fn renamed_column_position<'a>(
     to: &str,
     has_system_columns: bool,
 ) -> Result<usize, SQLError> {
+    if has_system_columns && is_system_column(from) {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: format!("cannot rename system column \"{from}\""),
+        });
+    }
     let mut position = None;
     let mut duplicate = false;
     for (index, column) in columns.into_iter().enumerate() {

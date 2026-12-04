@@ -41,6 +41,7 @@ pub fn rename_attribute<S: Clone + 'static>(
                 actions: vec![AlterTableAction::RenameColumn {
                     from: from.to_owned(),
                     to: to.to_owned(),
+                    command: uqa_sql::ast::AlterRelationCommand::Table,
                 }],
             },
         );

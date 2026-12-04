@@ -44,7 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
+- Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. A successful rename returns the tag of the written ALTER command, including when `IF EXISTS` skips a missing relation. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
 
 - Fixed PL/pgSQL functions declared `RETURNS void` to produce a non-null void result on an explicit or implicit return. Strict calls with a null argument still return SQL `NULL`.
 
