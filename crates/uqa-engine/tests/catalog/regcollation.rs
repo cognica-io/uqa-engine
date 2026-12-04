@@ -32,6 +32,16 @@ fn collation_catalog_matches_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
     );
 }
 
+#[rstest::rstest]
+fn native_comparisons_follow_the_declared_type(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("comparisons"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/noncollatable_comparison_oracle.expected.json"),
+    );
+}
+
 fn open(provider: usize, path: &Path) -> Engine {
     match provider {
         0 => Engine::new(),

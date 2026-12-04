@@ -175,6 +175,15 @@ pub enum BuiltinCollationOrder {
     ICULocale(&'static str),
 }
 
+/// A noncollatable SQL type uses its physical ordering even when it has a string carrier. A collatable or as-yet-untyped operand retains its selection, including indeterminate OID zero.
+pub fn comparison_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<u32> {
+    if ty.is_some_and(|ty| !crate::schema::composites::type_is_collatable(ty)) {
+        None
+    } else {
+        Some(oid)
+    }
+}
+
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
     if let Some(fixed) = builtin_collation(i64::from(oid)) {
         return Some(fixed.order);

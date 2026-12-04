@@ -25,7 +25,7 @@ pub fn compare_typed_values_with_catalog_and_collation(
         control,
         catalog,
         EnumKeyOrder::Declaration,
-        collation,
+        Some(collation),
     )
 }
 
@@ -37,18 +37,21 @@ pub fn equal_typed_values_with_catalog_and_collation(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<bool> {
-    super::equal_values(left, right, control, catalog, true, collation)
+    super::equal_values(left, right, control, catalog, true, Some(collation))
 }
 
 pub(super) fn compare_text(
     left: &str,
     right: &str,
-    collation: u32,
+    collation: Option<u32>,
     purpose: EnumKeyOrder,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering> {
     control.check()?;
-    let selected = crate::expr::collation::string_comparison_order(collation)?;
+    let selected = collation
+        .map(crate::expr::collation::string_comparison_order)
+        .transpose()?
+        .unwrap_or(BuiltinCollationOrder::Bytes);
     match (selected, purpose) {
         (BuiltinCollationOrder::Unicode, EnumKeyOrder::Declaration) => {
             crate::expr::compare_unicode_with_control(left, right, control)

@@ -42,6 +42,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.
+
 - Reduced query planning memory by removing the allocation for empty column lookup indexes.
 
 - `GROUP BY` borrows unchanged query blocks through physical operator construction. A query whose grouping keys are already bound can build its aggregate without copying unused window definitions. When grouping changes an expression, the new plan retains its output names and charges its allocations to the statement's planning memory budget. Repeated set-returning grouping expressions share one input projection. Selecting an explicit grouping set copies only its active keys. The aggregate executor and its output operator share one typed row schema. Their allocations count against the same request budget.
