@@ -122,6 +122,10 @@ impl Engine {
             // Storage has confirmed publication. Later cache/notification cleanup
             // may fail, but cannot change this commit into a rollback.
             self.record_transaction_completion(super::ExecutionCompletion::Committed);
+            self.session
+                .large_object_descriptors
+                .lock()
+                .finish_transaction();
             self.session.uncommitted_enum_labels.lock().clear();
         }
         self.publish_committed_transaction_frame(
@@ -641,6 +645,10 @@ impl Engine {
         let first_snapshot_set = frame.first_snapshot_set;
         stack.pop();
         if stack.is_empty() {
+            self.session
+                .large_object_descriptors
+                .lock()
+                .finish_transaction();
             self.session.uncommitted_enum_labels.lock().clear();
             if let Err(error) = self.rollback_notification_state() {
                 cleanup_errors.push(format!("notification state restore: {error}"));

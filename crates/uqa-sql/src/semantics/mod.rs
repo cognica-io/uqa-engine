@@ -60,6 +60,7 @@ mod bound_columns;
 mod catalog_mutation;
 pub mod graph_functions;
 mod join_using;
+pub mod large_objects;
 pub mod table_function_arguments;
 mod table_functions;
 pub use bound_columns::*;

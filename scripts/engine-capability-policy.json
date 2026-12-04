@@ -43,6 +43,7 @@
         "crates/uqa-engine/src/capabilities/index_removal.rs",
         "crates/uqa-engine/src/capabilities/index_routines.rs",
         "crates/uqa-engine/src/capabilities/insert_consumers.rs",
+        "crates/uqa-engine/src/capabilities/large_objects.rs",
         "crates/uqa-engine/src/capabilities/maintenance.rs",
         "crates/uqa-engine/src/capabilities/mutation_assignment.rs",
         "crates/uqa-engine/src/capabilities/mutation_commands.rs",

@@ -296,6 +296,7 @@ impl Engine {
         };
         SessionStateSnapshot {
             values,
+            large_object_descriptor_mark: self.session.large_object_descriptors.lock().mark(),
             statement_cache,
             portal_names: self.session.portals.lock().keys().cloned().collect(),
             command_overlays: self
@@ -332,6 +333,10 @@ impl Engine {
             .sql_statement_cache
             .restore(&snapshot.statement_cache);
         drop(current);
+        self.session
+            .large_object_descriptors
+            .lock()
+            .rollback_to(snapshot.large_object_descriptor_mark);
         self.session
             .portals
             .lock()

@@ -504,6 +504,7 @@ mod sequence_privileges;
 
 mod table_privileges;
 
+mod large_objects;
 mod scalar_functions;
 
 mod retrieval_planning;

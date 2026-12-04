@@ -23,7 +23,10 @@ use uqa_core::{
 pub type LargeObjects = DefinitionRegistry<u32, LargeObjectMetadata>;
 pub type CapturedLargeObjects = CapturedDefinitions<u32, LargeObjectMetadata>;
 
+mod access;
+mod inquiry;
 mod stored;
+pub use access::LargeObjectPrivilege;
 #[cfg(test)]
 mod tests;
 

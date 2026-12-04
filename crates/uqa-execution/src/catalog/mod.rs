@@ -271,6 +271,10 @@ impl CatalogReadView {
     pub fn has_large_object_pages(&self) -> bool {
         self.large_object_pages.is_some()
     }
+
+    pub fn large_object_page_store(&self, oid: u32) -> Option<Arc<dyn uqa_storage::DocumentStore>> {
+        self.large_object_pages.as_ref()?.0.store(oid)
+    }
 }
 
 pub mod cache;

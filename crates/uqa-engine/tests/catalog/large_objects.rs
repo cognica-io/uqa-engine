@@ -17,3 +17,87 @@ fn large_object_pages_metadata_and_privileges_match_postgresql(#[case] provider:
         include_str!("../../../../tests/parity/pg18/large_object_catalog_oracle.expected.json"),
     );
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn large_object_descriptors_retain_reads_and_follow_transaction_boundaries(
+    #[case] provider: usize,
+) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    let execute = |sql: &str| {
+        engine
+            .sql(sql, &[])
+            .unwrap_or_else(|error| panic!("{sql}: {error}"))
+    };
+    let value = |expr: &str| execute(&format!("SELECT {expr} AS v")).rows[0]["v"].clone();
+    let fails = |sql: &str, state: &str, message: &str| {
+        let error = engine.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some(state), "{sql}: {error}");
+        assert!(error.to_string().contains(message), "{sql}: {error}");
+    };
+    assert_eq!(
+        value("lo_from_bytea(8101, decode('001122','hex'))"),
+        Value::Int(8101)
+    );
+    execute("BEGIN");
+    assert_eq!(value("lo_open(8101, 262144)"), Value::Int(0));
+    assert_eq!(value("lo_open(8101, 131072)"), Value::Int(1));
+    assert_eq!(value("lowrite(1, decode('ff','hex'))"), Value::Int(1));
+    assert_eq!(value("loread(0, 5)"), Value::Bytes(vec![0, 17, 34]));
+    assert_eq!(value("lo_lseek(1, 0, 0)"), Value::Int(0));
+    assert_eq!(value("loread(1, 5)"), Value::Bytes(vec![255, 17, 34]));
+    execute("SAVEPOINT fd");
+    assert_eq!(value("lo_close(1)"), Value::Int(0));
+    assert_eq!(value("lo_open(8101, 131072)"), Value::Int(1));
+    assert_eq!(
+        value("lo_lseek64(0, 2147483648, 0)"),
+        Value::Int(2_147_483_648)
+    );
+    fails("SELECT lo_tell(0)", "22003", "lo_tell result out of range");
+    execute("ROLLBACK TO fd");
+    assert_eq!(value("lo_tell64(0)"), Value::Int(2_147_483_648));
+    fails(
+        "SELECT lo_tell(1)",
+        "42704",
+        "invalid large-object descriptor",
+    );
+    execute("ROLLBACK TO fd");
+    execute("COMMIT");
+    fails(
+        "SELECT lo_tell64(0)",
+        "42704",
+        "invalid large-object descriptor",
+    );
+    assert_eq!(value("lo_get(8101)"), Value::Bytes(vec![255, 17, 34]));
+    fails(
+        "SELECT loread(-1,2147483647)",
+        "XX000",
+        "invalid memory alloc request size",
+    );
+    execute("BEGIN READ ONLY");
+    assert_eq!(value("lo_create(NULL::oid)"), Value::Null);
+    assert_eq!(
+        value("CASE WHEN false THEN lo_create(8102) END"),
+        Value::Null
+    );
+    assert_eq!(value("lo_get(8101, 1, 5)"), Value::Bytes(vec![17, 34]));
+    fails("SELECT lo_open(8101,131072)", "25006", "lo_open(INV_WRITE)");
+    execute("ROLLBACK");
+    assert_eq!(
+        value("has_largeobject_privilege(8101,'UPDATE')"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        value("has_largeobject_privilege('public',8101,'SELECT')"),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        value("has_largeobject_privilege(8102,'UPDATE')"),
+        Value::Null
+    );
+}

@@ -88,6 +88,7 @@ pub mod statement;
 
 pub mod graph_lifecycle;
 
+pub mod large_objects;
 pub mod model_training;
 pub mod scalar_functions;
 pub mod vector_calibration;

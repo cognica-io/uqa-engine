@@ -481,6 +481,7 @@ struct SessionValues {
 #[derive(Clone, Default)]
 struct SessionStateSnapshot {
     values: SessionValues,
+    large_object_descriptor_mark: u64,
     statement_cache: statement_cache::StatementCacheCheckpoint,
     command_overlays: Vec<uqa_execution::mutation::overlay::CommandOverlayCheckpoint>,
     /// Rollback removes portals opened after the boundary without rewinding or resurrecting earlier portals.

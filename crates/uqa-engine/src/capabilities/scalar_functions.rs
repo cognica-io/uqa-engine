@@ -91,6 +91,7 @@ impl Engine {
             tables: self.table_privilege_context(),
             session: self,
             graphs: self,
+            large_objects: self.large_object_context(),
             models: self.model_training_context(),
             analyzers: self,
             runtime: self.query_runtime_view(),

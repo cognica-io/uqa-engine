@@ -57,23 +57,38 @@ impl ObjectAclDefault {
         acl: Option<&[ObjectAclEntry]>,
         grant_option: bool,
         superuser: bool,
+        has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let grantees = acl.map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| !grant_option || entry.grant_option)
+                .map(|entry| entry.role.as_ref())
+        });
+        self.try_allowed_grantees(owner, grantees, grant_option, superuser, has_role)
+    }
+
+    /// Check the recipients of one requested privilege in an ACL with one or more privilege bits.
+    pub(super) fn try_allowed_grantees<'a, E>(
+        self,
+        owner: &RoleIdentity,
+        grantees: Option<impl Iterator<Item = Option<&'a RoleIdentity>>>,
+        grant_option: bool,
+        superuser: bool,
         mut has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
     ) -> Result<bool, E> {
         if superuser || (grant_option && has_role(owner)?) {
             return Ok(true);
         }
-        let Some(acl) = acl else {
+        let Some(grantees) = grantees else {
             return match (grant_option, self) {
                 (true, _) => Ok(false),
                 (false, Self::PublicAndOwner) => Ok(true),
                 (false, Self::OwnerOnly) => has_role(owner),
             };
         };
-        for entry in acl {
-            if grant_option && !entry.grant_option {
-                continue;
-            }
-            match &entry.role {
+        for grantee in grantees {
+            match grantee {
                 None if !grant_option => return Ok(true),
                 Some(role) if has_role(role)? => return Ok(true),
                 _ => {}

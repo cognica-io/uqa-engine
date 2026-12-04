@@ -601,6 +601,8 @@ pub(super) struct SessionContext {
     pub(super) portals: Mutex<BTreeMap<String, super::SessionPortalState>>,
     pub(super) portal_registry: uqa_execution::statement::portal::PortalRegistry,
     pub(super) next_portal_transaction_origin: Mutex<u64>,
+    pub(super) large_object_descriptors:
+        Mutex<uqa_execution::query::large_objects::LargeObjectDescriptors>,
     pub(crate) statistics_worker: AtomicBool,
     pub(crate) statistics_client: AtomicBool,
     /// Enum labels that the outermost transaction added to types it did not create; they become usable at commit. Label checks run while catalog restoration holds the transaction stack, so this state has its own lock.
@@ -666,6 +668,7 @@ impl SessionContext {
             portals: Mutex::new(BTreeMap::new()),
             portal_registry: uqa_execution::statement::portal::PortalRegistry::default(),
             next_portal_transaction_origin: Mutex::new(1),
+            large_object_descriptors: Mutex::default(),
             statistics_worker: AtomicBool::new(false),
             statistics_client: AtomicBool::new(false),
             uncommitted_enum_labels: Mutex::new(
