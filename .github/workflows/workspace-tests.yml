@@ -31,10 +31,12 @@ jobs:
     concurrency:
       group: workspace-tests-${{ inputs.os }}-${{ inputs.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}
       queue: max
-    # macOS also executes the full suite here. Linux compiles two optimized test targets at a time.
-    timeout-minutes: ${{ inputs.os == 'macos-26-arm64' && 240 || 90 }}
+    # A cold Linux workspace archive takes over three hours with one compiler. macOS also runs its suites here.
+    timeout-minutes: 240
     outputs:
       archive-sha256: ${{ steps.archive.outputs.sha256 }}
+      workspace-artifact-id: ${{ steps.workspace_artifact.outputs.artifact-id }}
+      regression-artifact-id: ${{ steps.regression_artifact.outputs.artifact-id }}
     steps:
       - name: Limit shared macOS worker parallelism
         if: runner.os == 'macOS' && runner.environment == 'self-hosted'
@@ -47,8 +49,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Select macOS regression inputs
-        if: runner.os == 'macOS' && inputs.check-regressions
+      - name: Select regression inputs
+        if: inputs.check-regressions
         id: regression
         uses: ./.github/actions/select-validation-inputs
         with:
@@ -64,8 +66,9 @@ jobs:
           cache-targets: true
           save-if: ${{ (runner.os != 'macOS' || runner.environment != 'self-hosted') && github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-nextest
+        id: nextest
       - name: Build workspace tests once
-        timeout-minutes: ${{ runner.os == 'Linux' && 90 || 60 }}
+        timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}
         env:
           # Compiling the optimized SQL library and its test harness together exceeds the Linux worker's memory.
           CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '1' || env.CARGO_BUILD_JOBS }}
@@ -104,19 +107,22 @@ jobs:
           path: ${{ steps.regression.outputs.required == 'true' && format('{0}/workspace-results/junit.xml', runner.temp) || 'target/nextest/ci/junit.xml' }}
           retention-days: 7
           if-no-files-found: error
-      - name: Build macOS regression targets and independent-process claim fixture
+      - name: Build regression targets and independent-process claim fixture
         id: regression_build
-        if: ${{ !cancelled() && steps.regression.outputs.required == 'true' && steps.archive.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.regression.outputs.required == 'true' && steps.nextest.outcome == 'success' && (runner.os == 'Linux' || steps.archive.outcome == 'success') }}
         timeout-minutes: 60
         env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_BUILD_JOBS: ${{ runner.os == 'Linux' && '1' || env.CARGO_BUILD_JOBS }}
+        shell: bash
         run: |
+          # Linux reuses workspace build units and lets Cargo rebuild the selected packages' distinct features.
+          if [[ "$RUNNER_OS" == macOS ]]; then export CARGO_PROFILE_DEV_DEBUG=0; fi
           python3 -m unittest discover -s scripts/tests -p test_performance_checks.py
           python3 scripts/run-performance-checks.py --build-archive "$RUNNER_TEMP/uqa-performance-tests.tar.zst"
           python3 scripts/run-performance-checks.py --build-claim-fixture
           tar -czf "$RUNNER_TEMP/uqa-claim-fixture.tar.gz" -C target/debug/examples row_claim_contention
       - name: Verify macOS bounded work, memory and output correctness
-        if: ${{ !cancelled() && steps.regression_build.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.regression_build.outcome == 'success' }}
         timeout-minutes: 120
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
@@ -129,12 +135,12 @@ jobs:
             python3 scripts/run-performance-checks.py --built-in-place
           fi
       - name: Verify macOS independent-process claim workload
-        if: ${{ !cancelled() && steps.regression_build.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.regression_build.outcome == 'success' }}
         run: |
           mkdir -p target/performance-checks
           target/debug/examples/row_claim_contention --verify > target/performance-checks/claim-contention.json
       - name: Retain macOS regression results
-        if: ${{ always() && steps.regression_build.outcome == 'success' }}
+        if: ${{ always() && runner.os == 'macOS' && steps.regression_build.outcome == 'success' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: performance-checks-${{ inputs.os }}
@@ -143,7 +149,8 @@ jobs:
             target/performance-checks/
           if-no-files-found: error
           retention-days: 7
-      - name: Retain macOS regression executables
+      - name: Retain regression executables
+        id: regression_artifact
         if: ${{ !cancelled() && steps.regression_build.outcome == 'success' }}
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -155,6 +162,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        id: workspace_artifact
         if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
         with:
           name: workspace-tests-${{ inputs.os }}
@@ -170,6 +178,12 @@ jobs:
           args=(--workspace --locked --doc --exclude uqa-node --exclude uqa-ffi)
           if [[ "$RUNNER_OS" == Linux ]]; then args+=(--exclude uqa-fdw); fi
           cargo test "${args[@]}"
+
+  linux-regression:
+    name: Linux regression checks
+    needs: build
+    if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && needs.build.outputs.regression-artifact-id != '' }}
+    uses: ./.github/workflows/performance-platform.yml
 
   features:
     name: Verify analyzer feature configurations
@@ -220,7 +234,7 @@ jobs:
   test:
     name: Test shard ${{ matrix.shard }}/8
     needs: build
-    if: inputs.os != 'macos-26-arm64'
+    if: ${{ !cancelled() && inputs.os != 'macos-26-arm64' && needs.build.outputs.workspace-artifact-id != '' }}
     runs-on: ${{ inputs.os == 'macos-26-arm64' && fromJSON('["self-hosted","macOS","ARM64","macos-arm64","macos-26-arm64"]') || inputs.os }}
     timeout-minutes: 25
     strategy:

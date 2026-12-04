@@ -103,6 +103,7 @@ jobs:
     uses: ./.github/workflows/workspace-tests.yml
     with:
       os: ubuntu-24.04
+      check-regressions: ${{ github.event_name == 'push' }}
 
   test-macos:
     name: test macOS
