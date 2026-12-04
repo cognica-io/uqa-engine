@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import bisect
+import collections
 import fnmatch
 import os
 import pathlib
@@ -20,7 +21,12 @@ import sys
 
 MACHINE_PATH = re.compile(r"/Users/[A-Za-z0-9_.-]+/|/home/[A-Za-z0-9_.-]+/|[A-Za-z]:\\Users\\|file:///(?:Users|home)/")
 CREDENTIAL = re.compile(r"github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
-INITIALISM = re.compile(r"(?<![A-Za-z0-9_])(?:[C]pu|[M]lx|[U]qa)[A-Za-z0-9_]*(?![A-Za-z0-9_])")
+RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\s+)?(?:unsafe\s+)?"
+                       r"(?P<kind>struct|enum|trait|type)\s+(?P<name>[A-Z][a-zA-Z0-9_]*)", re.MULTILINE)
+CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
+TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
+DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
+NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
 PRIVATE_HOST = re.compile(r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9][A-Za-z0-9_-]*\.)+(?:internal|local)(?![A-Za-z0-9_.(-])|https?://(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)")
 RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|"''')
 BLOCK_TOKEN = re.compile(r"/\*|\*/")
@@ -63,9 +69,88 @@ def rust_text_ranges(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-def violating_lines(name: str, source: str) -> list[int]:
-    positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL, INITIALISM)
+def rust_names(source: str):
+    """Read type names and owner-qualified variants from rustfmt-formatted declarations."""
+    # Preserve line boundaries and indentation while excluding examples and literal data.
+    pieces = []
+    cursor = 0
+    for start, end in rust_text_ranges(source):
+        pieces.extend((source[cursor:start], re.sub(r"[^\n]+", " ", source[start:end])))
+        cursor = end
+    pieces.append(source[cursor:])
+    code = "".join(pieces)
+    for item in RUST_TYPE.finditer(code):
+        name = item["name"]
+        public = item["access"] == "pub"
+        yield name, public
+        if item["kind"] == "enum":
+            indent = item["indent"]
+            end = re.compile(r"^" + indent + r"\}", re.MULTILINE).search(code, item.end())
+            if end is not None:
+                variants = re.compile(r"^" + indent + r"    ([A-Z][a-zA-Z0-9_]*)\s*[(,{=]", re.MULTILINE)
+                for variant in variants.finditer(code, item.end(), end.start()):
+                    yield name + "::" + variant[1], public
+
+
+def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]) -> dict[str, set[str]]:
+    declarations = []
+    spellings = collections.defaultdict(set)
+    terms, public_words, documented = set(), set(), set()
+    for name in files:
+        path = root / name
+        manual = name in {"README.md", "HISTORY.md"} or (name.startswith("docs/") and name.endswith(".md"))
+        if not (manual or name.endswith(".rs")) or path.is_symlink() or not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8", errors="replace")
+        if manual:
+            documented.update(DOCUMENTED_TERM.findall(source))
+            continue
+        owned = name not in imported and "Unified Query Algebra" in source[:200]
+        scopes = collections.defaultdict(set)
+        for spelling, public in rust_names(source):
+            spellings[spelling.lower()].add(spelling)
+            owner, _, leaf = spelling.rpartition("::")
+            if public:
+                public_words.update(word.upper() for word in TITLE_COMPONENT.findall(leaf))
+            if owned:
+                scopes[owner].add(leaf)
+        for owner, leaves in scopes.items():
+            local_terms = {term for leaf in leaves if owner or not leaf.isupper()
+                           for term in CAPITAL_COMPONENT.findall(leaf)}
+            terms.update(local_terms)
+            declarations.append((owner, leaves, local_terms))
+
+    # Compare complete symbols when independent APIs use the same letters differently.
+    # An owning module's declared spelling also supplies the components of new names.
+    unambiguous = (terms & documented) - public_words
+    checked = {}
+    for owner, leaves, local_terms in declarations:
+        canonical = unambiguous | (local_terms & documented)
+        prefix = owner + "::" if owner else ""
+        for leaf in leaves:
+            expected = TITLE_COMPONENT.sub(
+                lambda m: m[0].upper() if m[0].upper() in canonical else m[0], leaf
+            )
+            key = (prefix + leaf).lower()
+            if expected != leaf:
+                checked.setdefault(key, set()).add(prefix + expected)
+            elif re.search(r"[A-Z]{2}", leaf) and (owner or not leaf.isupper()):
+                checked.setdefault(key, set()).update(spellings[key])
+    return checked
+
+
+def violating_lines(name: str, source: str, names=None) -> list[int]:
+    positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL)
                  for match in pattern.finditer(source)}
+    if names:
+        for match in NAME.finditer(source):
+            spelling = match.group()
+            member = NAME.match(source, match.end() + 2) if source.startswith("::", match.end()) else None
+            for reference in (spelling, spelling + "::" + member[0]) if member else (spelling,):
+                accepted = names.get(reference.lower())
+                if accepted and reference not in accepted and not reference.isupper():
+                    positions.add(match.start())
+                    break
     hosts = list(PRIVATE_HOST.finditer(source))
     spans = rust_text_ranges(source) if hosts and name.endswith(".rs") else None
     starts = [start for start, _ in spans] if spans is not None else []
@@ -79,12 +164,16 @@ def violating_lines(name: str, source: str) -> list[int]:
 
 
 def check_repository(root: pathlib.Path) -> list[str]:
-    paths = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root
-    ).split(b"\0")
+    ls_files = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    def paths(*patterns):
+        output = subprocess.check_output([*ls_files, "--", *patterns], cwd=root)
+        return {os.fsdecode(path) for path in output.split(b"\0") if path}
+
+    files = sorted(paths())
+    imported = paths(":(attr:linguist-vendored)", ":(attr:linguist-generated)")
+    names = canonical_names(root, files, imported)
     violations = []
-    for raw in sorted(set(paths) - {b""}):
-        name = os.fsdecode(raw)
+    for name in files:
         path = root / name
         if name in SCANNERS or not (path.is_symlink() or path.is_file()):
             continue
@@ -104,8 +193,9 @@ def check_repository(root: pathlib.Path) -> list[str]:
             source = content.decode("utf-8", errors="replace")
             source_name = name
         lines = source.split("\n")
+        references = names if name not in imported and not path.is_symlink() else None
         violations.extend(f"{name}:{line}:{lines[line - 1]}"
-                          for line in violating_lines(source_name, source))
+                          for line in violating_lines(source_name, source, references))
     return violations
 
 

@@ -45,14 +45,45 @@ class PublicHygieneTest(unittest.TestCase):
         self.assertEqual(HYGIENE.violating_lines("README.md", host), [1])
 
     def test_other_policies_apply_in_every_rust_context(self):
+        names = {"cpubackend": {"CPUBackend"}}
         for text in [
             "/" + "Users/example/project/", "ghp_" + "a" * 24,
             "C" + "puBackend", "https://" + "192.168.1.3/api",
         ]:
             for source in [f'// {text}', f'let x = "{text}";']:
                 with self.subTest(source=source):
-                    self.assertEqual(HYGIENE.violating_lines("source.rs", source), [1])
-        self.assertEqual(HYGIENE.violating_lines("source.rs", "C" + "puBackend"), [1])
+                    self.assertEqual(HYGIENE.violating_lines("source.rs", source, names), [1])
+        self.assertEqual(HYGIENE.violating_lines("source.rs", "C" + "puBackend", names), [1])
+
+    def test_project_declarations_supply_the_spelling_in_code_and_prose(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "lib.rs").write_text(
+                "// Unified Query Algebra\n"
+                "pub struct BlockXYReader;\n"
+                "pub struct DecoderXY;\n"
+                "pub struct QZStream;\n"
+                "pub enum Source {\n    XY,\n}\n"
+                "pub const EXAMPLE: &str = r#\"\npub struct FakeXY;\n\"#;\n"
+                "// pub struct AnotherXY;\n"
+            )
+            (root / "dependency.rs").write_text("pub struct DecoderXy;\n")
+            (root / ".gitattributes").write_text("imported.h linguist-vendored\n")
+            (root / "imported.h").write_text("BlockXyReader\n")
+            (root / "consumer.py").write_text("reader = BlockXyReader()\n")
+            (root / "README.md").write_text(
+                "BlockXyReader\nSource::Xy\nBlockXYReader Source::XY\n"
+                "DecoderXy DecoderXY\nFakeXy AnotherXy\nsource_xy BLOCK_XY_READER\nQZ streams\n"
+            )
+            (root / "example.rs").write_text(
+                "// Unified Query Algebra\n// Source::Xy\nstruct FreshQzWriter;\nstruct ReadQz;\n"
+            )
+            self.assertEqual(HYGIENE.check_repository(root), [
+                "README.md:1:BlockXyReader", "README.md:2:Source::Xy",
+                "consumer.py:1:reader = BlockXyReader()", "example.rs:2:// Source::Xy",
+                "example.rs:3:struct FreshQzWriter;", "example.rs:4:struct ReadQz;",
+            ])
 
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):
         host = "node." + "local"
