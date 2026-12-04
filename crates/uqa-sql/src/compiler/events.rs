@@ -81,11 +81,11 @@ pub(super) fn compile_create_trigger(
     let when = stmt.when_clause.as_deref().map(compile_expr).transpose()?;
     Ok(CreateTrigger {
         name: stmt.trigname.clone(),
-        table: range_var_name(relation),
+        table: range_var_name(relation)?,
         function: compile_qualified_name(&stmt.funcname, "CREATE TRIGGER")?,
         arguments,
         constraint: stmt.isconstraint,
-        referenced_table: stmt.constrrel.as_ref().map(range_var_name),
+        referenced_table: stmt.constrrel.as_ref().map(range_var_name).transpose()?,
         deferrability: match (stmt.deferrable, stmt.initdeferred) {
             (false, false) => TriggerDeferrability::NotDeferrable,
             (true, false) => TriggerDeferrability::InitiallyImmediate,
@@ -158,7 +158,7 @@ pub(super) fn compile_create_rule(stmt: &pg_query::protobuf::RuleStmt) -> Result
     }
     Ok(CreateRule {
         name: stmt.rulename.clone(),
-        table: range_var_name(relation),
+        table: range_var_name(relation)?,
         event,
         instead: stmt.instead,
         condition,
@@ -167,10 +167,10 @@ pub(super) fn compile_create_rule(stmt: &pg_query::protobuf::RuleStmt) -> Result
     })
 }
 
-fn compile_drop_relation_component(
+pub(super) fn compile_drop_relation_component(
     stmt: &pg_query::protobuf::DropStmt,
     statement: &str,
-) -> Result<(String, String)> {
+) -> Result<(String, crate::ast::CatalogObjectName)> {
     if stmt.objects.len() != 1 {
         return Err(SQLError::Unsupported(format!(
             "{statement} accepts exactly one object"
@@ -197,16 +197,19 @@ fn compile_drop_relation_component(
     let name = parts
         .pop()
         .ok_or_else(|| SQLError::Internal(format!("{statement} without an object name")))?;
-    if !(1..=2).contains(&parts.len()) {
-        return Err(SQLError::Unsupported(format!(
-            "{statement}: cross-database relation names are not supported"
+    if !(1..=3).contains(&parts.len()) {
+        return Err(SQLError::Internal(format!(
+            "{statement} contains an invalid relation name"
         )));
     }
-    let table = parts
-        .iter()
-        .map(|part| super::render_relation_component(part))
-        .collect::<Vec<_>>()
-        .join(".");
+    let mut parts = parts.into_iter().rev();
+    let table = crate::ast::CatalogObjectName {
+        name: parts
+            .next()
+            .expect("the relation has at least one component"),
+        schema: parts.next(),
+        catalog: parts.next(),
+    };
     Ok((name, table))
 }
 
@@ -214,7 +217,7 @@ pub(super) fn compile_drop_trigger(stmt: &pg_query::protobuf::DropStmt) -> Resul
     let (name, table) = compile_drop_relation_component(stmt, "DROP TRIGGER")?;
     Ok(DropTrigger {
         name,
-        table,
+        table: table.local_relation_name()?,
         if_exists: stmt.missing_ok,
         cascade: matches!(stmt.behavior(), DropBehavior::DropCascade),
     })
@@ -224,7 +227,7 @@ pub(super) fn compile_drop_rule(stmt: &pg_query::protobuf::DropStmt) -> Result<D
     let (name, table) = compile_drop_relation_component(stmt, "DROP RULE")?;
     Ok(DropRule {
         name,
-        table,
+        table: table.local_relation_name()?,
         if_exists: stmt.missing_ok,
         cascade: matches!(stmt.behavior(), DropBehavior::DropCascade),
     })

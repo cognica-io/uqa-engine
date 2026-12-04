@@ -23,7 +23,7 @@ pub(super) fn compile_merge(stmt: &pg_query::protobuf::MergeStmt) -> Result<crat
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("MERGE without target".into()))?;
-    let target = range_var_name(relation);
+    let target = range_var_name(relation)?;
     let include_descendants = relation.inh;
     let target_alias = relation
         .alias

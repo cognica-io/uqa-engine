@@ -361,6 +361,7 @@ stored_enum!(Statement {
     CreateTrigger (value),
     DropTrigger (value),
     CreateRule (value),
+    RowPolicy (value),
     DropRule (value),
     DoBlock {
         language: required,

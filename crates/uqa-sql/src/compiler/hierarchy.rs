@@ -49,7 +49,7 @@ pub(in crate::compiler) fn compile_table_hierarchy(
 
 fn compile_parent(node: &Node) -> Result<String> {
     match node.node.as_ref() {
-        Some(NodeEnum::RangeVar(relation)) => Ok(range_var_name(relation)),
+        Some(NodeEnum::RangeVar(relation)) => range_var_name(relation),
         other => Err(SQLError::Internal(format!(
             "CREATE TABLE inheritance parent has unexpected node {other:?}"
         ))),

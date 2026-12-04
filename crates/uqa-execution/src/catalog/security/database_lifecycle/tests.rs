@@ -156,7 +156,7 @@ fn database_acl_persistence_failure_leaves_security_and_epoch_unchanged() {
         grant_option_only: false,
         privileges: vec![DatabasePrivilege::Create],
         databases: vec!["uqa".into()],
-        grantees: vec![uqa_sql::ast::AclRoleSpecification::Public],
+        grantees: vec![uqa_sql::ast::RoleRecipient::Public],
         grantor: None,
         revoke_behavior: DatabaseRevokeBehavior::Restrict,
     };
@@ -205,7 +205,7 @@ fn database_acl_admission_failure_precedes_persistence_and_preserves_native_auth
         grant_option_only: false,
         privileges: vec![DatabasePrivilege::Create],
         databases: vec!["uqa".into()],
-        grantees: vec![uqa_sql::ast::AclRoleSpecification::Public],
+        grantees: vec![uqa_sql::ast::RoleRecipient::Public],
         grantor: None,
         revoke_behavior: DatabaseRevokeBehavior::Restrict,
     };

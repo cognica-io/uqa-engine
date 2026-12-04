@@ -114,15 +114,6 @@ pub fn validate_rule_returning_contract(
     )
 }
 
-const fn rule_event_name(event: RuleEvent) -> &'static str {
-    match event {
-        RuleEvent::Select => "SELECT",
-        RuleEvent::Insert => "INSERT",
-        RuleEvent::Update => "UPDATE",
-        RuleEvent::Delete => "DELETE",
-    }
-}
-
 pub fn statement_has_returning(statement: &Statement) -> bool {
     match statement {
         Statement::Insert(statement) => !statement.returning.is_empty(),

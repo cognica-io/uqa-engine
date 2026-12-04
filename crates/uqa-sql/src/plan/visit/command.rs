@@ -124,6 +124,7 @@ impl CommandPlan {
             | Self::CreateTrigger(_)
             | Self::DropTrigger(_)
             | Self::CreateRule(_)
+            | Self::RowPolicy(_)
             | Self::DropRule(_)
             | Self::DoBlock { .. }
             | Self::Empty => {}

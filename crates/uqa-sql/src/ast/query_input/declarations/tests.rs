@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::{AclRoleSpecification, CreateFunction, RoleSpecification, Statement};
+use crate::ast::{CreateFunction, RoleRecipient, RoleSpecification, Statement};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
@@ -43,6 +43,10 @@ pub(in crate::ast::query_input) const STATEMENTS: &[&str] = &[
     "GRANT EXECUTE ON FUNCTION f(int) TO PUBLIC", "GRANT SELECT(a) ON t TO PUBLIC", "GRANT USAGE ON SEQUENCE seq TO PUBLIC",
     "GRANT CONNECT ON DATABASE db TO PUBLIC", "GRANT USAGE ON SCHEMA s TO PUBLIC", "GRANT reader TO writer WITH ADMIN OPTION",
     "CREATE ROLE reader LOGIN CREATEDB", "ALTER ROLE reader NOLOGIN", "ALTER ROLE reader RENAME TO r2", "DROP ROLE reader",
+    "CREATE POLICY p ON t",
+    "CREATE POLICY sub ON t AS RESTRICTIVE FOR UPDATE TO reader, PUBLIC USING (a IN (SELECT b FROM u)) WITH CHECK (a > 0)",
+    "ALTER POLICY p ON t TO SESSION_USER", "ALTER POLICY p ON t RENAME TO renamed",
+    "DROP POLICY IF EXISTS renamed ON t CASCADE",
     "CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION f()", "DROP TRIGGER tr ON t",
     "CREATE RULE r AS ON INSERT TO t DO ALSO NOTIFY channel", "DROP RULE r ON t", "DO $$BEGIN NULL; END$$", "CALL p()", ";",
     "ALTER TABLE t RENAME COLUMN a TO b",
@@ -136,7 +140,7 @@ fn stored_statement_input_preserves_tagged_and_legacy_roles() {
         r#"{"kind":"public","role":"reader"}"#,
     ] {
         compare::<RoleSpecification>(text);
-        compare::<AclRoleSpecification>(text);
+        compare::<RoleRecipient>(text);
     }
 }
 

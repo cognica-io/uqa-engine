@@ -16,7 +16,7 @@ pub(super) fn compile_update(stmt: &pg_query::protobuf::UpdateStmt) -> Result<Up
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("UPDATE without relation".into()))?;
-    let table = range_var_name(relation);
+    let table = range_var_name(relation)?;
     let target_qualifier = relation
         .alias
         .as_ref()
@@ -202,7 +202,7 @@ pub(super) fn compile_delete(stmt: &pg_query::protobuf::DeleteStmt) -> Result<De
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("DELETE without relation".into()))?;
-    let table = range_var_name(relation);
+    let table = range_var_name(relation)?;
     let target_qualifier = relation
         .alias
         .as_ref()

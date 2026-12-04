@@ -1174,6 +1174,7 @@ pub mod relation_attributes;
 pub mod relation_oids;
 pub mod temporary_namespace;
 
+pub mod row_security;
 pub mod security;
 pub mod security_labels;
 

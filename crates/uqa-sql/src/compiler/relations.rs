@@ -21,7 +21,7 @@ pub(super) fn defer_create_table(
         .as_ref()
         .ok_or_else(|| SQLError::Internal("CREATE TABLE without relation".into()))?;
     let persistence = relation_persistence(relation, "CREATE TABLE")?;
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     if name.is_empty() {
         return Err(SQLError::Internal("CREATE TABLE without name".into()));
     }
@@ -62,7 +62,7 @@ fn compile_into_target(into: &pg_query::protobuf::IntoClause, command: &str) -> 
         )));
     }
     Ok(IntoTarget {
-        name: range_var_name(relation),
+        name: range_var_name(relation)?,
         placement: crate::ast::RelationPlacement::from_names(
             &into.table_space_name,
             &into.access_method,
@@ -301,7 +301,7 @@ pub(super) fn defer_create_foreign_table(
             "CREATE FOREIGN TABLE: temporary and unlogged relations are not supported".into(),
         ));
     }
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     if name.is_empty() {
         return Err(SQLError::Internal(
             "CREATE FOREIGN TABLE without name".into(),
@@ -470,7 +470,7 @@ pub(super) fn compile_create_view(stmt: &pg_query::protobuf::ViewStmt) -> Result
         collect_def_elem_options(&stmt.options)?,
         stmt.with_check_option(),
     )?;
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     let body = stmt
         .query
         .as_deref()
@@ -504,13 +504,8 @@ pub(super) fn compile_refresh_materialized_view(
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("REFRESH MATERIALIZED VIEW without name".into()))?;
-    if !relation.catalogname.is_empty() {
-        return Err(SQLError::Unsupported(
-            "REFRESH MATERIALIZED VIEW: cross-database names are not supported".into(),
-        ));
-    }
     Ok(Statement::RefreshMaterializedView {
-        name: range_var_name(relation),
+        name: range_var_name(relation)?,
         concurrently: stmt.concurrent,
         with_no_data: stmt.skip_data,
     })

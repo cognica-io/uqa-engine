@@ -73,6 +73,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
     let text_search =
         |kind| super::text_search::drop_objects(kind, stmt).map(Statement::TextSearch);
     let kind = match stmt.remove_type() {
+        ObjectType::ObjectPolicy => {
+            return super::row_policy::drop_policy(stmt).map(Statement::RowPolicy)
+        }
         ObjectType::ObjectTrigger => {
             return super::events::compile_drop_trigger(stmt).map(Statement::DropTrigger)
         }
@@ -184,7 +187,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("ALTER TABLE without relation".into()))?;
-    let table = range_var_name(relation);
+    let table = range_var_name(relation)?;
     let qualifier = relation.relname.clone();
     let if_exists = stmt.missing_ok;
     if stmt.cmds.is_empty() {
@@ -452,7 +455,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     .as_deref()
                     .and_then(|definition| definition.node.as_ref())
                 {
-                    Some(NodeEnum::RangeVar(parent)) => range_var_name(parent),
+                    Some(NodeEnum::RangeVar(parent)) => range_var_name(parent)?,
                     other => {
                         return Err(SQLError::Internal(format!(
                             "ALTER TABLE inheritance parent has unexpected node {other:?}"
@@ -485,7 +488,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     SQLError::Internal("ATTACH PARTITION without FOR VALUES".into())
                 })?;
                 AlterTableAction::AttachPartition {
-                    partition: range_var_name(name),
+                    partition: range_var_name(name)?,
                     bound: super::hierarchy::compile_partition_bound(bound)?,
                 }
             }
@@ -506,7 +509,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                     SQLError::Internal("DETACH PARTITION without relation".into())
                 })?;
                 AlterTableAction::DetachPartition {
-                    partition: range_var_name(name),
+                    partition: range_var_name(name)?,
                     concurrently: partition.concurrent,
                     finalize: cmd.subtype() == AlterTableType::AtDetachPartitionFinalize,
                 }
@@ -589,6 +592,7 @@ pub(super) fn compile_alter_table(stmt: &pg_query::protobuf::AlterTableStmt) -> 
                             .pktable
                             .as_ref()
                             .map(range_var_name)
+                            .transpose()?
                             .ok_or_else(|| {
                                 SQLError::Internal("FOREIGN KEY without referenced table".into())
                             })?;
@@ -870,7 +874,14 @@ fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Stat
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("RENAME without relation".into()))?;
-    let table = range_var_name(relation);
+    if stmt.rename_type() == ObjectType::ObjectPolicy {
+        return Ok(Statement::RowPolicy(crate::ast::RowPolicyStmt {
+            table: crate::ast::CatalogObjectName::from(relation),
+            name: stmt.subname.clone(),
+            action: crate::ast::RowPolicyAction::Rename(stmt.newname.clone()),
+        }));
+    }
+    let table = range_var_name(relation)?;
     let action = match stmt.rename_type() {
         ObjectType::ObjectAttribute => {
             return Ok(super::composites::compile_attribute_rename(stmt, table));
