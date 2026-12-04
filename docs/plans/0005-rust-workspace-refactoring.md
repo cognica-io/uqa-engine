@@ -33,7 +33,6 @@ The following are non-goals:
 - Splitting `OperatorTree` and relational SQL into competing top-level execution paths.
 - Refactoring the imported `uqa-pg-query` source; its generated and synchronized files remain governed by the upstream synchronization process.
 - Adding test executables to make a large test target appear smaller.
-- Renaming established all-capital initialisms such as CPU, MLX, and UQA in prose or Rust identifiers.
 
 ## 3. Historical baseline and completion measurements
 
@@ -387,7 +386,7 @@ Every refactoring slice must preserve all of the following:
 - Errors propagate; a refactor cannot convert a parsing, binding, planning, storage, callback, spill, lock, or execution error into empty support or a default value.
 - Public Rust types, SQL result columns, duplicate-label positional rows, SQLSTATEs, affected-row counts, and serialized catalog data remain unchanged unless a separately tracked migration or compatibility fix explicitly changes them.
 - Each crate keeps exactly one integration-test target, and every integration source remains registered exactly once.
-- Rust identifiers and prose preserve established all-capital initialisms including CPU, MLX, and UQA.
+- Rust identifiers and prose follow the project's [naming conventions](../../CONTRIBUTING.md#naming).
 
 ## 7. Workstreams
 

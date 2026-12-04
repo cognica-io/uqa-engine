@@ -114,7 +114,6 @@ pub fn analyzable_routine_body(
 }
 
 /// Executable form of a routine body.
-// The project naming convention spells the acronym as `SQL`.
 #[derive(Clone)]
 pub enum CompiledFunctionBody {
     PLpgSQL(crate::plpgsql::PLpgSQLFunction),
