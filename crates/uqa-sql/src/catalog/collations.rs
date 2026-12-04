@@ -15,6 +15,8 @@ pub(crate) use icu_locale::{
     collator_error, declared_ordering, script_first_primary, CollationRule, ICUOrdering,
     PositionGroup, ResetPosition, RuleSet,
 };
+mod keys;
+pub use keys::KeyCollations;
 mod providers;
 pub use providers::InputCollation;
 pub(crate) use providers::StringComparison;
@@ -182,6 +184,13 @@ pub fn comparison_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<
     } else {
         Some(oid)
     }
+}
+
+/// A key needs its selected collation when equality consults a declared provider or a reached text value must report an indeterminate selection.
+pub fn equality_key_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<u32> {
+    comparison_collation(ty, oid).filter(|oid| {
+        !system_collation(i64::from(*oid)).is_some_and(|entry| entry.definition.deterministic)
+    })
 }
 
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {

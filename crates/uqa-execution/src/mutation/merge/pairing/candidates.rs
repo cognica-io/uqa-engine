@@ -200,7 +200,8 @@ impl<'a> MergeCandidates<'a> {
         else {
             return Ok(None);
         };
-        if !keys.indeterminate.is_empty() || keys.residual.is_some() {
+        // This index skips comparison for absent candidates. A collation that must consult the catalog can fail at the original ON predicate.
+        if !keys.collations.is_empty() || keys.residual.is_some() {
             return Ok(None);
         }
         let (Some(left), Some(right)) = (
@@ -312,8 +313,7 @@ fn row_key(row: &OwnedPhysicalRow, positions: &[usize]) -> Result<RowKey, SQLErr
         positions
             .iter()
             .map(|position| (view.value_at(*position), row.schema.column_type(*position))),
-        &[],
-        None,
+        crate::distinct::JoinKeyContext::default(),
     )
     .map_err(physical_exec_error)?;
     Ok(key.map_or(RowKey::Null, RowKey::Key))

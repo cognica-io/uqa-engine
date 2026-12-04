@@ -1,0 +1,208 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "fold",
+      "sql": "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "alternate",
+      "sql": "CREATE COLLATION other_fold (provider=icu, locale='tr-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "parents",
+      "sql": "CREATE TABLE parents (k text COLLATE folded PRIMARY KEY)"
+    },
+    {
+      "id": "other_collation",
+      "sql": "CREATE TABLE other_children (k text COLLATE other_fold REFERENCES parents)"
+    },
+    {
+      "id": "binary_collation",
+      "sql": "CREATE TABLE binary_children (k text COLLATE \"C\" REFERENCES parents)"
+    },
+    {
+      "id": "children",
+      "sql": "CREATE TABLE children(id integer PRIMARY KEY, k text COLLATE folded REFERENCES parents ON DELETE CASCADE ON UPDATE CASCADE)"
+    },
+    {
+      "id": "initial",
+      "sql": "INSERT INTO parents VALUES ('Café'),('ÉtÉ'),('keep')"
+    },
+    {
+      "id": "referenced",
+      "sql": "INSERT INTO children VALUES (1,'CAFE'),(2,'été'),(3,'keep')"
+    },
+    {
+      "id": "missing",
+      "sql": "INSERT INTO children VALUES (4,'other')"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE parents SET k='fall' WHERE k='ete'"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM parents WHERE k='cafe'"
+    },
+    {
+      "id": "children_after",
+      "sql": "SELECT id,k FROM children ORDER BY id"
+    },
+    {
+      "id": "declared_later",
+      "sql": "CREATE TABLE later (k text COLLATE folded); INSERT INTO later VALUES ('FALL')"
+    },
+    {
+      "id": "validate_existing",
+      "sql": "ALTER TABLE later ADD CONSTRAINT fk_later FOREIGN KEY(k) REFERENCES parents(k)"
+    },
+    {
+      "id": "restrict",
+      "sql": "DELETE FROM parents WHERE k='FALL'"
+    },
+    {
+      "id": "equivalent_parent_image",
+      "sql": "UPDATE parents SET k='FÁLL' WHERE k='fall'"
+    },
+    {
+      "id": "cascade_image",
+      "sql": "SELECT id,k FROM children ORDER BY id"
+    },
+    {
+      "id": "unnamed_alter_table",
+      "sql": "CREATE TABLE incompatible(k text COLLATE \"C\", CONSTRAINT incompatible_k_fkey CHECK (true))"
+    },
+    {
+      "id": "unnamed_alter_fk",
+      "sql": "ALTER TABLE incompatible ADD FOREIGN KEY(k) REFERENCES parents"
+    },
+    {
+      "id": "unnamed_added_column",
+      "sql": "ALTER TABLE incompatible ADD COLUMN other text COLLATE \"C\" REFERENCES parents"
+    },
+    {
+      "id": "alter_child_collation",
+      "sql": "ALTER TABLE later ALTER COLUMN k TYPE text COLLATE \"C\""
+    },
+    {
+      "id": "alter_parent_collation",
+      "sql": "ALTER TABLE parents ALTER COLUMN k TYPE text COLLATE \"C\""
+    },
+    {
+      "id": "deterministic_pair",
+      "sql": "CREATE TABLE binary_parent(k text COLLATE \"C\" PRIMARY KEY); CREATE TABLE deterministic_child(k text COLLATE \"POSIX\" REFERENCES binary_parent)"
+    },
+    {
+      "id": "deferred_tables",
+      "sql": "CREATE TABLE deferred_child(id int PRIMARY KEY, k text COLLATE folded REFERENCES parents DEFERRABLE INITIALLY DEFERRED)"
+    },
+    {
+      "id": "deferred_child_before_parent",
+      "sql": "BEGIN; INSERT INTO deferred_child VALUES (1,'NOUVEAU'); INSERT INTO parents VALUES ('Nouvéau'); COMMIT"
+    },
+    {
+      "id": "deferred_replacement",
+      "sql": "BEGIN; DELETE FROM parents WHERE k='nouveau'; INSERT INTO parents VALUES ('nOuveau'); COMMIT"
+    },
+    {
+      "id": "deferred_spelling",
+      "sql": "SELECT k FROM deferred_child"
+    },
+    {
+      "id": "index_override",
+      "sql": "CREATE TABLE separate_index(k text COLLATE folded); CREATE UNIQUE INDEX separate_binary ON separate_index(k COLLATE \"C\"); CREATE TABLE separate_child (k text COLLATE folded REFERENCES separate_index(k))"
+    },
+    {
+      "id": "index_override_lookup",
+      "sql": "INSERT INTO separate_index VALUES ('Hôtel'); INSERT INTO separate_child VALUES ('HOTEL')"
+    },
+    {
+      "id": "override_delete",
+      "sql": "DELETE FROM separate_index WHERE k='hotel'"
+    },
+    {
+      "id": "reverse_columns",
+      "sql": "CREATE TABLE pair(a text COLLATE folded, b integer, PRIMARY KEY(a,b)); CREATE TABLE pair_child(b integer,a text COLLATE folded, FOREIGN KEY(b,a) REFERENCES pair(b,a) ON UPDATE CASCADE); CREATE INDEX pair_child_b ON pair_child(b)"
+    },
+    {
+      "id": "reverse_lookup",
+      "sql": "INSERT INTO pair VALUES ('Bleu',1),('Roux',2); INSERT INTO pair_child VALUES (1,'BLEU'),(2,'ROUX'); UPDATE pair SET a='Bleue' WHERE b=1"
+    },
+    {
+      "id": "reverse_result",
+      "sql": "SELECT b,a FROM pair_child ORDER BY b"
+    },
+    {
+      "id": "cross_deferred_tables",
+      "sql": "CREATE TABLE cross_parent(n smallint, k text COLLATE folded, PRIMARY KEY(n,k)); CREATE TABLE cross_child(n integer, k text COLLATE folded, FOREIGN KEY(n,k) REFERENCES cross_parent(n,k) DEFERRABLE INITIALLY DEFERRED)"
+    },
+    {
+      "id": "cross_deferred_match",
+      "sql": "BEGIN; INSERT INTO cross_child VALUES (2,'FORET'); INSERT INTO cross_parent VALUES (2,'Forêt'); COMMIT"
+    },
+    {
+      "id": "cross_deferred_missing",
+      "sql": "INSERT INTO cross_child VALUES (3,'FORET')"
+    },
+    {
+      "id": "period_tables",
+      "sql": "CREATE TABLE period_words(k text COLLATE folded, t int4range, PRIMARY KEY(k,t WITHOUT OVERLAPS)); CREATE TABLE period_child(k text COLLATE folded, t int4range, FOREIGN KEY(k, PERIOD t) REFERENCES period_words(k, PERIOD t))"
+    },
+    {
+      "id": "period_coverage",
+      "sql": "INSERT INTO period_words VALUES ('Café','[0,3)'),('CAFÉ','[3,6)'); INSERT INTO period_child VALUES ('CAFE','[1,5)')"
+    },
+    {
+      "id": "period_gap",
+      "sql": "DELETE FROM period_words WHERE t='[0,3)'::int4range"
+    },
+    {
+      "id": "incompatible_type",
+      "sql": "CREATE TABLE wrong_type(k numeric(10,2) REFERENCES parents)"
+    },
+    {
+      "id": "period_overlap",
+      "sql": "INSERT INTO period_words VALUES ('cafe','[1,2)')"
+    },
+    {
+      "id": "period_build_input",
+      "sql": "CREATE TABLE period_build(k text COLLATE folded, t int4range); INSERT INTO period_build VALUES ('Thé','[0,3)'),('THE','[1,2)')"
+    },
+    {
+      "id": "period_build",
+      "sql": "ALTER TABLE period_build ADD PRIMARY KEY(k, t WITHOUT OVERLAPS)"
+    },
+    {
+      "id": "binary_reference_with_folded_index",
+      "sql": "CREATE TABLE binary_key_word(k text COLLATE \"C\"); CREATE UNIQUE INDEX folded_binary_key ON binary_key_word(k COLLATE folded); CREATE TABLE exact_child(k text COLLATE \"C\" REFERENCES binary_key_word(k)); INSERT INTO binary_key_word VALUES ('Hôtel')"
+    },
+    {
+      "id": "binary_reference_miss",
+      "sql": "INSERT INTO exact_child VALUES ('HOTEL')"
+    },
+    {
+      "id": "binary_reference_match",
+      "sql": "INSERT INTO exact_child VALUES ('Hôtel')"
+    },
+    {
+      "id": "restrict_update_child",
+      "sql": "CREATE TABLE restrict_words(k text COLLATE folded PRIMARY KEY); INSERT INTO restrict_words VALUES ('FÁLL'); CREATE TABLE strict_child(k text COLLATE folded REFERENCES restrict_words ON UPDATE RESTRICT); INSERT INTO strict_child VALUES ('FALL')"
+    },
+    {
+      "id": "restrict_update_equal",
+      "sql": "UPDATE restrict_words SET k='Fâll' WHERE k='fall'"
+    },
+    {
+      "id": "restrict_update_distinct",
+      "sql": "UPDATE restrict_words SET k='winter' WHERE k='fall'"
+    },
+    {
+      "id": "restrict_after",
+      "sql": "SELECT p.k,s.k FROM restrict_words p JOIN strict_child s ON p.k=s.k"
+    }
+  ]
+}

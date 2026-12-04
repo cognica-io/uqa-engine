@@ -84,7 +84,7 @@ mod tests {
                 ("t".into(), "key".into()),
                 PreparedIndex {
                     table: "t".into(),
-                    method: "btree".into(),
+                    method: Some(uqa_sql::catalog::access_methods::BTREE.oid),
                     keys: vec![IndexKey::Expression(Box::new(Expr::Column(
                         "expression_input".into(),
                     )))],

@@ -68,7 +68,14 @@ fn strict_hash_join_keys_report_the_first_observable_operand() {
             )
             .with_hash_collations(
                 ProductionControl::uncontrolled()
-                    .finish(vec![usize::from(!text_first)], None)
+                    .finish(
+                        if text_first {
+                            vec![Some(0)]
+                        } else {
+                            vec![None, Some(0)]
+                        },
+                        None,
+                    )
                     .unwrap(),
             );
             assert_eq!(join.left_key_positions.is_some(), !divide);

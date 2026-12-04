@@ -1,0 +1,345 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA index_build",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE COLLATION index_build.fold (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "collation"
+    },
+    {
+      "sql": "CREATE TABLE index_build.source (part int, v text COLLATE index_build.fold, b text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "source"
+    },
+    {
+      "sql": "INSERT INTO index_build.source VALUES (0,'m','XY'),(1,'M','xy'),(2,NULL,'XY'),(3,NULL,'xY')",
+      "command_tags": [
+        "INSERT 0 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rows"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX inherited ON index_build.source (v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"inherited\"",
+        "detail": "Key (v)=(m) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "id": "inherited"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX binary_value ON index_build.source (v COLLATE \"C\")",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "override"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX folded_expr ON index_build.source ((b || 'x') COLLATE index_build.fold)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"folded_expr\"",
+        "detail": "Key ((b || 'x'::text))=(XYx) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "id": "expression"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX mixed ON index_build.source (v, b COLLATE \"C\")",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "per_attribute"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX partial ON index_build.source (v) WHERE part = 0",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "partial"
+    },
+    {
+      "sql": "ALTER TABLE index_build.source ADD CONSTRAINT duplicate_words UNIQUE(v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"duplicate_words\"",
+        "detail": "Key (v)=(m) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "id": "add_constraint"
+    },
+    {
+      "sql": "CREATE TABLE index_build.parts (part int, v text COLLATE index_build.fold) PARTITION BY LIST (part)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "partitioned"
+    },
+    {
+      "sql": "CREATE TABLE index_build.part_one PARTITION OF index_build.parts FOR VALUES IN (1)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "partition"
+    },
+    {
+      "sql": "INSERT INTO index_build.parts VALUES (1,'q'), (1,'Q')",
+      "command_tags": [
+        "INSERT 0 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "child_rows"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX parent_key ON index_build.parts (part,v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"part_one_part_v_idx\"",
+        "detail": "Key (part, v)=(1, q) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "id": "partition_build"
+    },
+    {
+      "sql": "SET work_mem='64kB'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "work_mem"
+    },
+    {
+      "sql": "CREATE TABLE index_build.bulk (v text COLLATE index_build.fold)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "bulk"
+    },
+    {
+      "sql": "INSERT INTO index_build.bulk SELECT 'k' || g::text FROM generate_series(1,4096) AS g",
+      "command_tags": [
+        "INSERT 0 4096"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "bulk_rows"
+    },
+    {
+      "sql": "INSERT INTO index_build.bulk VALUES ('K1')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "second_row"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX bulk_fold ON index_build.bulk (v)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "could not create unique index \"bulk_fold\"",
+        "detail": "Key (v)=(k1) is duplicated.",
+        "hint": null
+      },
+      "results": [],
+      "id": "spill"
+    },
+    {
+      "sql": "CREATE UNIQUE INDEX bulk_binary ON index_build.bulk (v COLLATE \"C\")",
+      "command_tags": [
+        "CREATE INDEX"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "binary_spill"
+    },
+    {
+      "sql": "SELECT indexname FROM pg_catalog.pg_indexes WHERE schemaname='index_build' ORDER BY indexname",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexname"
+          ],
+          "type_oids": [
+            19
+          ],
+          "rows": [
+            [
+              "binary_value"
+            ],
+            [
+              "bulk_binary"
+            ],
+            [
+              "mixed"
+            ],
+            [
+              "partial"
+            ]
+          ]
+        }
+      ],
+      "id": "indexes"
+    }
+  ]
+}

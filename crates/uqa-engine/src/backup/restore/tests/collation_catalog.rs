@@ -67,6 +67,207 @@ fn restored_rules_keep_suppressed_and_reintroduced_contractions(#[case] provider
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TABLE parent_words(k text COLLATE folded PRIMARY KEY);
+                 CREATE TABLE child_words(id int PRIMARY KEY, k text COLLATE folded REFERENCES parent_words ON UPDATE CASCADE ON DELETE CASCADE);
+                 INSERT INTO parent_words VALUES ('Café'),('Été'),('stable');
+                 INSERT INTO child_words VALUES (1,'CAFE'),(2,'ETE'),(3,'stable')",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO words_folded;
+                 DELETE FROM parent_words WHERE k='cafe';
+                 UPDATE parent_words SET k='FALL' WHERE k='ete';
+                 INSERT INTO parent_words VALUES ('Noël');
+                 INSERT INTO child_words VALUES (4,'NOEL')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let rows = engine
+                .sql("SELECT c.k AS child, p.k AS parent, ROW(c.id,c.k)=ROW(c.id,p.k) AS same_key FROM child_words c JOIN parent_words p ON c.k=p.k ORDER BY c.id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| {
+                    assert_eq!(row["same_key"], Value::Bool(true));
+                    (row["child"].clone(), row["parent"].clone())
+                })
+                .collect::<Vec<_>>();
+            let accepted = ["café", "fall", "noël", "STABLE", "absent"].map(|key| {
+                engine.sql("BEGIN", &[]).unwrap();
+                let result = engine.sql(
+                    "INSERT INTO child_words VALUES (99,$1)",
+                    &[uqa_sql::SQLParam::Scalar(Value::Str(key.into()))],
+                );
+                engine.sql("ROLLBACK", &[]).unwrap();
+                if let Err(error) = &result {
+                    assert_eq!(error.sqlstate(), Some("23503"));
+                }
+                result.is_ok()
+            });
+            (rows, accepted)
+        },
+    );
+    assert_eq!(
+        initial.0,
+        [("CAFE", "Café"), ("ETE", "Été"), ("stable", "stable")]
+            .map(|(child, parent)| (Value::Str(child.into()), Value::Str(parent.into())))
+    );
+    assert_eq!(initial.1, [true, false, false, true, false]);
+    assert_eq!(
+        changed.0,
+        [("FALL", "FALL"), ("stable", "stable"), ("NOEL", "Noël")]
+            .map(|(child, parent)| (Value::Str(child.into()), Value::Str(parent.into())))
+    );
+    assert_eq!(changed.1, [false, true, true, true, false]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_unique_indexes_detect_equivalent_writes(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TABLE words(id integer PRIMARY KEY, word text COLLATE folded, active boolean);
+                 CREATE UNIQUE INDEX active_words ON words(word) WHERE active;
+                 INSERT INTO words VALUES (1,'Résumé',true),(2,'Echo',true),(3,'Café',false)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO folded_words;
+                 DELETE FROM words WHERE id=1;
+                 UPDATE words SET word='Été' WHERE id=2;
+                 UPDATE words SET active=true WHERE id=3;
+                 INSERT INTO words VALUES (4,'Delta',true)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            ["RESUME", "ECHO", "CAFE", "ETE", "delta"].map(|word| {
+                engine.sql("BEGIN", &[]).unwrap();
+                let rows = engine
+                    .sql(
+                        "INSERT INTO words VALUES (99,$1,true) ON CONFLICT DO NOTHING RETURNING id",
+                        &[uqa_sql::SQLParam::Scalar(Value::Str(word.into()))],
+                    )
+                    .unwrap()
+                    .rows;
+                engine.sql("ROLLBACK", &[]).unwrap();
+                rows.into_iter()
+                    .map(|row| row["id"].clone())
+                    .collect::<Vec<_>>()
+            })
+        },
+    );
+    let accepted = vec![Value::Int(99)];
+    assert_eq!(
+        initial,
+        [
+            vec![],
+            vec![],
+            accepted.clone(),
+            accepted.clone(),
+            accepted.clone()
+        ]
+    );
+    assert_eq!(
+        changed,
+        [accepted.clone(), accepted, vec![], vec![], vec![]]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_index_builds_use_the_declared_key_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                       CREATE TABLE words(id integer, v text COLLATE folded);
+                       INSERT INTO words VALUES (1,'Résumé'),(2,'RESUME');
+                       CREATE UNIQUE INDEX binary_words ON words(v COLLATE "C")"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO folded_words;
+                     DELETE FROM words WHERE id=2;
+                     UPDATE words SET v='Café' WHERE id=1;
+                     INSERT INTO words VALUES (3,'Delta');
+                     DROP INDEX binary_words;
+                     CREATE UNIQUE INDEX current_words ON words(v)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let indexes = engine
+                .sql(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND tablename='words' ORDER BY indexname",
+                    &[],
+                )
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["indexname"].clone())
+                .collect::<Vec<_>>();
+            engine.sql("BEGIN", &[]).unwrap();
+            let duplicate = engine
+                .sql("CREATE UNIQUE INDEX probe_words ON words(v)", &[])
+                .err()
+                .map(|error| {
+                    (
+                        error.sqlstate().map(str::to_owned),
+                        error.detail().map(str::to_owned),
+                    )
+                });
+            engine.sql("ROLLBACK", &[]).unwrap();
+            (indexes, duplicate)
+        },
+    );
+    assert_eq!(initial.0, [Value::Str("binary_words".into())]);
+    assert_eq!(
+        initial.1,
+        Some((
+            Some("23505".into()),
+            Some("Key (v)=(Résumé) is duplicated.".into())
+        ))
+    );
+    assert_eq!(changed, (vec![Value::Str("current_words".into())], None));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_grouping_uses_the_bound_key_collations(#[case] provider: Provider) {
     let (original, updated) = compare_full_and_incremental_restores(
         provider,

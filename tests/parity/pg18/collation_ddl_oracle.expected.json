@@ -236,6 +236,183 @@
       "id": "options"
     },
     {
+      "sql": "SELECT 'abc' = 'ABC' COLLATE coll_examples.ci AS equal,'café' = 'cafe' COLLATE coll_examples.ci AS accent,'abc' = 'ABC' COLLATE coll_examples.c_copy AS bytes",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "equal",
+            "accent",
+            "bytes"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "equal"
+    },
+    {
+      "sql": "SELECT hashtext('abc' COLLATE coll_examples.ci)=hashtext('ABC' COLLATE coll_examples.ci) AS same_hash",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "same_hash"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "hash"
+    },
+    {
+      "sql": "SELECT 'AbCd' LIKE ('a_c%' COLLATE coll_examples.ci) AS pattern,'aB' LIKE ('AB' COLLATE coll_examples.ci) AS literal",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pattern",
+            "literal"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "like"
+    },
+    {
+      "sql": "SELECT 'abc' ILIKE ('a%' COLLATE coll_examples.ci)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "nondeterministic collations are not supported for ILIKE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "ilike"
+    },
+    {
+      "sql": "SELECT 'abc' ~ ('b' COLLATE coll_examples.ci)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "nondeterministic collations are not supported for regular expressions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "regex"
+    },
+    {
+      "sql": "SELECT count(DISTINCT v COLLATE coll_examples.ci) FROM (VALUES ('ABC'),('abc'),('abÇ')) AS q(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "cases"
+    },
+    {
+      "sql": "SELECT count(*) AS group_size FROM (VALUES ('ABC'),('abc'),('abb')) AS q(v) GROUP BY v COLLATE coll_examples.ci ORDER BY count(*)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "group_size"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "group"
+    },
+    {
+      "sql": "SELECT 'z' < 'a' COLLATE coll_examples.tailored AS custom,'z' < 'a' COLLATE \"C\" AS bytes",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "custom",
+            "bytes"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "tailoring"
+    },
+    {
       "sql": "CREATE TABLE coll_examples.names (v text COLLATE coll_examples.ci PRIMARY KEY)",
       "command_tags": [
         "CREATE TABLE"
@@ -264,6 +441,41 @@
         }
       ],
       "id": "insert"
+    },
+    {
+      "sql": "INSERT INTO coll_examples.names VALUES ('ALPHA')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"names_pkey\"",
+        "detail": "Key (v)=(ALPHA) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "id": "duplicate_key"
+    },
+    {
+      "sql": "SELECT v FROM coll_examples.names WHERE v='ALPHA'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "Alpha"
+            ]
+          ]
+        }
+      ],
+      "id": "lookup"
     },
     {
       "sql": "DROP COLLATION coll_examples.ci",

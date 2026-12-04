@@ -245,12 +245,18 @@ fn omitted_foreign_key_columns_infer_primary_keys_and_check_types() {
         &engine,
         "CREATE TABLE numeric_parent (id NUMERIC PRIMARY KEY)",
     );
-    error(
-        &engine,
-        "CREATE TABLE real_child (parent_id REAL REFERENCES numeric_parent)",
-        "42804",
-        "incompatible types",
+    let type_error = engine
+        .sql(
+            "CREATE TABLE real_child (parent_id REAL REFERENCES numeric_parent)",
+            &[],
+        )
+        .unwrap_err();
+    assert_eq!(type_error.sqlstate(), Some("42804"));
+    assert_eq!(
+        type_error.to_string(),
+        "foreign key constraint \"real_child_parent_id_fkey\" cannot be implemented"
     );
+    assert_eq!(type_error.detail(), Some("Key columns \"parent_id\" of the referencing table and \"id\" of the referenced table are of incompatible types: real and numeric."));
     exec(&engine, "CREATE TABLE real_parent (id REAL PRIMARY KEY)");
     exec(
         &engine,

@@ -137,24 +137,18 @@ fn period_parents(
     retain_ids: bool,
 ) -> Result<Option<PeriodParents>, SQLError> {
     super::authorize_foreign_key_parent_namespace(context, foreign_key)?;
-    let Some(period_column) = foreign_key.ref_columns.last() else {
-        return Err(SQLError::Internal(
-            "PERIOD foreign key has no referenced period column".into(),
-        ));
-    };
-    let parent_type = context
-        .catalog
-        .column_type(&foreign_key.ref_table, period_column)
-        .map_err(|error| dml_storage_error("PERIOD foreign-key type lookup", error))?
-        .ok_or_else(|| {
-            SQLError::UnknownColumn(format!("{}.{period_column}", foreign_key.ref_table))
-        })?;
-    let Some(child_period) = local_values.last() else {
+    let key = PeriodKey::bind(context, &foreign_key.ref_table, &foreign_key.ref_columns)?;
+    let Some((child_period, ordinary_values)) = local_values.split_last() else {
         return Err(SQLError::Internal(
             "PERIOD foreign key has no local period value".into(),
         ));
     };
-    let (subtype, children) = period_ranges(child_period, &parent_type)?;
+    if ordinary_values.len() != key.ordinary.len() {
+        return Err(SQLError::Internal(
+            "PERIOD foreign key has a different number of local and referenced columns".into(),
+        ));
+    }
+    let (subtype, children) = period_ranges(child_period, &key.ty)?;
     if children.is_empty() {
         return Ok(None);
     }
@@ -166,13 +160,13 @@ fn period_parents(
     let mut ranges = ParentRanges::new(subtype, bytes, context.cancellation.clone());
     let mut ids =
         retain_ids.then(|| ParentIds::new(tables.clone(), bytes, context.cancellation.clone()));
+    let production = context.indexes.index_key_control()?;
     let scan = ParentScan {
+        key,
+        control: production.control(),
         context,
-        parent_type,
-        period_column,
         subtype,
-        ordinary_columns: &foreign_key.ref_columns[..foreign_key.ref_columns.len() - 1],
-        ordinary_values: &local_values[..local_values.len() - 1],
+        ordinary_values,
         excluded_parents,
         replacement_parent,
     };
@@ -193,12 +187,70 @@ fn period_parents(
     }))
 }
 
+pub(super) struct PeriodKey<'a> {
+    pub column: &'a str,
+    pub ty: uqa_sql::ColumnType,
+    pub ordinary: &'a [String],
+    collations: uqa_sql::catalog::collations::KeyCollations,
+}
+
+impl<'a> PeriodKey<'a> {
+    pub fn bind(
+        context: ConstraintContext<'_>,
+        table: &str,
+        columns: &'a [String],
+    ) -> Result<Self, SQLError> {
+        let (column, ordinary) = columns
+            .split_last()
+            .ok_or_else(|| SQLError::Internal("temporal key has no period column".into()))?;
+        let definitions = context
+            .partitions
+            .catalog
+            .try_describe_table(table)
+            .map_err(|error| dml_storage_error("temporal key column lookup", error))?
+            .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+        let collations =
+            uqa_sql::catalog::collations::KeyCollations::from_columns(ordinary, &definitions)?;
+        let ty = definitions
+            .into_iter()
+            .find(|definition| &definition.name == column)
+            .ok_or_else(|| SQLError::UnknownColumn(format!("{table}.{column}")))?
+            .ty;
+        Ok(Self {
+            column,
+            ty,
+            ordinary,
+            collations,
+        })
+    }
+
+    pub fn matches(
+        &self,
+        document: &Document,
+        expected: &[Value],
+        context: ConstraintContext<'_>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<bool, SQLError> {
+        for (position, (column, value)) in self.ordinary.iter().zip(expected).enumerate() {
+            let actual = document.get(column).unwrap_or(&Value::Null);
+            if matches!(actual, Value::Null)
+                || matches!(value, Value::Null)
+                || !self
+                    .collations
+                    .equal_at(position, actual, value, context.values, control)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+}
+
 struct ParentScan<'a> {
     context: ConstraintContext<'a>,
-    parent_type: uqa_sql::ColumnType,
-    period_column: &'a str,
+    key: PeriodKey<'a>,
+    control: uqa_core::memory::ProductionControl<'a>,
     subtype: uqa_sql::ast::RangeSubtype,
-    ordinary_columns: &'a [String],
     ordinary_values: &'a [Value],
     excluded_parents: &'a DeletedRowLookup<'a>,
     replacement_parent: Option<(&'a PhysicalDocumentIdentity, &'a Document)>,
@@ -254,27 +306,17 @@ impl ParentScan<'_> {
         let parent = replacement
             .or_else(|| owned.as_ref().and_then(Option::as_ref))
             .ok_or_else(|| missing_document_error("PERIOD foreign-key parent scan", table, id))?;
-        for (column, value) in self.ordinary_columns.iter().zip(self.ordinary_values) {
-            if !uqa_sql::expr::compare_typed_values_with_enum_catalog(
-                parent.get(column).unwrap_or(&Value::Null),
-                value,
-                &uqa_core::memory::ProductionControl::uncontrolled(),
-                Some(self.context.values),
-                None,
-            )?
-            .is_eq()
-            {
-                return Ok(None);
-            }
+        if !self
+            .key
+            .matches(parent, self.ordinary_values, self.context, &self.control)?
+        {
+            return Ok(None);
         }
-        let period = parent
-            .get(self.period_column)
-            .cloned()
-            .unwrap_or(Value::Null);
+        let period = parent.get(self.key.column).cloned().unwrap_or(Value::Null);
         if matches!(period, Value::Null) {
             return Ok(None);
         }
-        let (subtype, ranges) = period_ranges(&period, &self.parent_type)?;
+        let (subtype, ranges) = period_ranges(&period, &self.key.ty)?;
         if subtype != self.subtype {
             return Err(SQLError::TypeMismatch(
                 "PERIOD foreign-key range subtypes do not match".into(),

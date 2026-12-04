@@ -282,7 +282,7 @@ pub fn validate_altered_constraint_column_types(
         }
     }
 
-    for foreign_key in foreign_keys.iter().filter(|foreign_key| foreign_key.period) {
+    for foreign_key in foreign_keys {
         let (parent_name, parent_columns, parent_keys) =
             crate::schema::foreign_keys::resolve_foreign_key_parent(
                 &context.foreign_keys,
@@ -293,6 +293,15 @@ pub fn validate_altered_constraint_column_types(
         } else {
             parent_columns.as_slice()
         };
+        super::foreign_keys::validate_column_pairs(
+            &context.foreign_keys,
+            candidate_columns,
+            parent_columns,
+            foreign_key,
+        )?;
+        if !foreign_key.period {
+            continue;
+        }
         crate::schema::constraints::validate_foreign_key_definition(
             table,
             candidate_columns,
@@ -307,8 +316,6 @@ pub fn validate_altered_constraint_column_types(
         .referrers
         .try_referrers_to(table)
         .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?
-        .into_iter()
-        .filter(|(_, foreign_key)| foreign_key.period)
     {
         let child_columns = if child_table == table {
             candidate_columns.to_vec()
@@ -320,6 +327,15 @@ pub fn validate_altered_constraint_column_types(
                 .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?
                 .ok_or_else(|| SQLError::UnknownTable(child_table.clone()))?
         };
+        super::foreign_keys::validate_column_pairs(
+            &context.foreign_keys,
+            &child_columns,
+            candidate_columns,
+            &foreign_key,
+        )?;
+        if !foreign_key.period {
+            continue;
+        }
         crate::schema::constraints::validate_foreign_key_definition(
             &child_table,
             &child_columns,

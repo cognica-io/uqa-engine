@@ -186,7 +186,8 @@ impl<'a> HashJoin<'a> {
             right_keys,
             left_key_types: Vec::new(),
             right_key_types: Vec::new(),
-            indeterminate_keys: None,
+            key_collations: None,
+            resources: control.capture(),
             left_key_positions,
             right_key_positions,
             predicate,
@@ -210,16 +211,17 @@ impl<'a> HashJoin<'a> {
         })
     }
 
-    /// Deterministic collations share the same equality bytes. Only an indeterminate key needs an observation when its hash function reaches text.
-    pub(crate) fn with_hash_collations(mut self, indeterminate: Produced<Vec<usize>>) -> Self {
-        self.indeterminate_keys = (!indeterminate.is_empty()).then_some(indeterminate);
+    pub(crate) fn with_hash_collations(mut self, collations: Produced<Vec<Option<u32>>>) -> Self {
+        self.key_collations = (!collations.is_empty()).then_some(collations);
         self
     }
 
-    pub(super) fn indeterminate_keys(&self) -> &[usize] {
-        self.indeterminate_keys
-            .as_deref()
-            .map_or(&[], Vec::as_slice)
+    pub(super) fn key_context(&self) -> super::JoinKeyContext<'_> {
+        super::JoinKeyContext {
+            collations: self.key_collations.as_deref().map_or(&[], Vec::as_slice),
+            catalog: self.evaluator.enum_labels(),
+            control: self.resources.control(),
+        }
     }
 
     pub fn into_boxed(mut self, control: &ProductionControl<'_>) -> Result<Box<Self>, SQLError> {

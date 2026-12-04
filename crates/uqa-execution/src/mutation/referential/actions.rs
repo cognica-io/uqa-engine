@@ -232,6 +232,7 @@ fn defer_period_key_checks<S: Clone + 'static>(
 ) -> Result<(), SQLError> {
     let snapshot = super::snapshots::ReferenceSnapshot::new(context)?;
     let ordinary_len = key.expected.len().saturating_sub(1);
+    let production = context.constraints.indexes.index_key_control()?;
     for physical_table in uqa_sql::semantics::partition::foreign_key_scan_tables(
         context.constraints.partitions.catalog,
         key.constraint_table,
@@ -256,10 +257,11 @@ fn defer_period_key_checks<S: Clone + 'static>(
                 else {
                     return Ok(true);
                 };
-                if !crate::mutation::constraints::index_keys::key_values_equal(
+                if !child_lookup.comparison.equality_collations.values_equal(
                     &child_lookup.values[..ordinary_len],
                     &key.expected[..ordinary_len],
                     context.constraints.values,
+                    &production.control(),
                 )? {
                     return Ok(true);
                 }

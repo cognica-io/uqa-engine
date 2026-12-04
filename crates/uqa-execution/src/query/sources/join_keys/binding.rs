@@ -29,7 +29,7 @@ pub(super) struct KeyBinding<'a> {
 pub(super) struct PairSelection {
     pub keys: Option<[Produced<ScalarExpr>; 2]>,
     pub merge_supported: bool,
-    pub indeterminate: bool,
+    pub collation: Option<u32>,
 }
 
 impl KeyBinding<'_> {
@@ -60,7 +60,7 @@ impl KeyBinding<'_> {
         )? {
             return Ok(PairSelection {
                 keys: None,
-                indeterminate: false,
+                collation: None,
                 merge_supported: false,
             });
         }
@@ -72,7 +72,7 @@ impl KeyBinding<'_> {
         else {
             unreachable!("binding preserves a comparison operator")
         };
-        let indeterminate = [op, *bound_op].into_iter().any(|op| matches!(op, BinaryOp::Compare { collation, .. } if collation == uqa_sql::catalog::collations::CollationSelection::INDETERMINATE));
+        let collation = op.input_collation().or_else(|| bound_op.input_collation());
         let constant = uqa_sql::type_resolution::comparison_key_is_constant(lhs)
             && uqa_sql::type_resolution::comparison_key_is_constant(rhs);
         let Some((left_key, right_key)) =
@@ -81,7 +81,7 @@ impl KeyBinding<'_> {
             // Constants remain predicates; they cannot make a non-joinable record clause into a hash join.
             return Ok(PairSelection {
                 keys: None,
-                indeterminate: false,
+                collation: None,
                 merge_supported: constant,
             });
         };
@@ -115,7 +115,12 @@ impl KeyBinding<'_> {
                 .then(|| Ok::<_, SQLError>([left_key.finish(control)?, right_key.finish(control)?]))
                 .transpose()?,
             merge_supported: support.ordering,
-            indeterminate,
+            collation: collation.and_then(|selection| {
+                uqa_sql::catalog::collations::equality_key_collation(
+                    left_type.as_deref(),
+                    selection.oid(),
+                )
+            }),
         })
     }
 }

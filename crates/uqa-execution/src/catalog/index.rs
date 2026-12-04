@@ -27,7 +27,7 @@ pub fn index_references_column(
 mod enforced_key_cache;
 mod enforcement;
 pub use enforced_key_cache::EnforcedKeyCache;
-pub use enforcement::enforced_keys;
+pub use enforcement::{enforced_keys, enforced_keys_for_columns};
 pub mod diskann;
 pub mod physical;
 pub mod registry;

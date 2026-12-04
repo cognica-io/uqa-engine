@@ -327,7 +327,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
                                 params,
                                 &control,
                             )?
-                            .with_hash_collations(keys.indeterminate)
+                            .with_hash_collations(keys.collations)
                             .into_boxed(&control)?
                         }
                         (_, None) => NestedLoopJoin::with_owned_predicate(
