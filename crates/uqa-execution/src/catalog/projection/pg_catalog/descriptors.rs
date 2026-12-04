@@ -105,7 +105,7 @@ pub(super) fn descriptor_column(
     ty: uqa_sql::ColumnType,
 ) -> uqa_sql::ast::ColumnDef {
     let collation = descriptor.relation.attribute_collation(name, &ty);
-    let mut column = attribute_column(name, ty, index < descriptor.required_columns);
+    let mut column = attribute_column(name, ty, descriptor.attribute_is_required(index));
     column.collation_oid = Some(u32::try_from(collation).expect("catalog attribute collation OID"));
     column
 }

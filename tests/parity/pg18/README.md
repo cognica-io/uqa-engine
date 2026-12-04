@@ -653,3 +653,21 @@ cargo test -p uqa-pg-server --test integration prepared_plan_
 `grouping_output_demand_oracle.input.json` and its expected file capture thirteen PostgreSQL 18.4 observations using `capture_command_completion_oracle.py --rows --details`. They cover row-count consumers of grouped output aliases, ordinals, expressions, grouping sets, ROLLUP/CUBE, CTEs, joined inputs, input-column precedence, unused errors, reached errors and empty inputs. The existing `queries::projection_demand` submodule replays all observations on memory, native SQLite, SQLite Key/Value and redb and after each persistent reopen.
 
 `foreign_user_mapping_catalog_oracle.input.json` and its expected file capture 186 PostgreSQL 18.4 statements with `capture_command_completion_oracle.py --case-ids --rows --details --notices`. They cover the private and public catalogs, role-dependent option visibility, stable mapping OIDs, retired server dependencies, cascading USAGE grants, independent grant paths, effective privileges after DROP OWNED, foreign-table creation and permission diagnostics. The Engine integration suite replays the capture on memory, native SQLite, SQLite KV and redb.
+
+### Catalog row types
+
+`catalog_row_types.tsv` contains the relation, row type and array type OIDs and attribute nullability from PostgreSQL 18.4. Each character in `required` corresponds to one attribute in declaration order. Capture the reference from an initialized PostgreSQL database with `psql -XqAt` and the following query.
+
+```sql
+COPY (
+    SELECT c.relname AS relation, c.oid AS relation_oid, c.reltype AS row_type,
+           t.typarray AS array_type,
+           (SELECT string_agg(CASE WHEN a.attnotnull THEN 't' ELSE 'f' END, '' ORDER BY a.attnum)
+            FROM pg_catalog.pg_attribute AS a
+            WHERE a.attrelid = c.oid AND a.attnum > 0) AS required
+    FROM pg_catalog.pg_class AS c
+    JOIN pg_catalog.pg_type AS t ON t.oid = c.reltype
+    WHERE c.relnamespace = 'pg_catalog'::regnamespace
+    ORDER BY c.relname COLLATE "C"
+) TO STDOUT WITH (FORMAT csv, DELIMITER E'\t', HEADER true);
+```
