@@ -17,31 +17,54 @@ pub(crate) fn range_var_alias(r: &RangeVar) -> Option<String> {
         .filter(|alias| !alias.is_empty())
 }
 
-pub(crate) fn range_var_name(r: &RangeVar) -> String {
-    if r.schemaname.is_empty() {
-        render_relation_component(&r.relname)
+impl From<&RangeVar> for crate::ast::CatalogObjectName {
+    fn from(relation: &RangeVar) -> Self {
+        Self {
+            catalog: (!relation.catalogname.is_empty()).then(|| relation.catalogname.clone()),
+            schema: (!relation.schemaname.is_empty()).then(|| relation.schemaname.clone()),
+            name: relation.relname.clone(),
+        }
+    }
+}
+
+pub(crate) fn range_var_name(relation: &RangeVar) -> Result<String> {
+    local_relation_name(
+        &relation.catalogname,
+        &relation.schemaname,
+        &relation.relname,
+    )
+}
+
+pub(crate) fn local_relation_name(database: &str, schema: &str, name: &str) -> Result<String> {
+    if !database.is_empty() && database != crate::catalog::DATABASE_NAME {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: format!(
+                "cross-database references are not implemented: \"{database}.{schema}.{name}\""
+            ),
+        });
+    }
+    Ok(schema_relation_name(schema, name))
+}
+
+/// A relation whose database is represented separately by the caller.
+pub(super) fn schema_relation_name(schema: &str, name: &str) -> String {
+    if schema.is_empty() {
+        render_relation_component(name)
     } else {
         format!(
             "{}.{}",
-            render_relation_component(&r.schemaname),
-            render_relation_component(&r.relname)
+            render_relation_component(schema),
+            render_relation_component(name)
         )
     }
 }
 
-/// Reject relation qualifiers that the durable catalog cannot faithfully
-/// represent.  `PostgreSQL` records temporary/unlogged persistence separately;
-/// silently storing either as a permanent relation would change restart
-/// semantics.
+/// Preserve the declared persistence of durable, temporary and unlogged relations.
 pub(crate) fn relation_persistence(
     relation: &RangeVar,
     statement: &str,
 ) -> Result<RelationPersistence> {
-    if !relation.catalogname.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{statement}: cross-database relation names are not supported"
-        )));
-    }
     match relation.relpersistence.as_str() {
         "" | "p" => Ok(RelationPersistence::Permanent),
         "t" => Ok(RelationPersistence::Temporary),

@@ -396,6 +396,7 @@ pub(super) fn rewrite_command_scalars(
         | CommandPlan::CreateTrigger(_)
         | CommandPlan::DropTrigger(_)
         | CommandPlan::CreateRule(_)
+        | CommandPlan::RowPolicy(_)
         | CommandPlan::DropRule(_)
         | CommandPlan::DoBlock { .. }
         | CommandPlan::Empty => {}

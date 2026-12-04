@@ -777,6 +777,7 @@ pub(in crate::plan::mutable) async fn command_from<I: Input>(
         | CommandPlan::CreateTrigger(_)
         | CommandPlan::DropTrigger(_)
         | CommandPlan::CreateRule(_)
+        | CommandPlan::RowPolicy(_)
         | CommandPlan::DropRule(_)
         | CommandPlan::DoBlock { .. }
         | CommandPlan::Empty => {}

@@ -56,6 +56,16 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         Statement::CreateTrigger(trigger) => {
             fixed([trigger.when.as_ref().map(Node::Expression)], position)
         }
+        Statement::RowPolicy(policy) => match policy.action.clauses() {
+            Some(clauses) => fixed(
+                [
+                    clauses.using.as_deref().map(Node::Expression),
+                    clauses.with_check.as_deref().map(Node::Expression),
+                ],
+                position,
+            ),
+            None => Child::Done,
+        },
         Statement::CreateRule(rule) => fixed(
             [
                 rule.condition.as_ref().map(Node::Expression),

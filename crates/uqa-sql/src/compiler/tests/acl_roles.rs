@@ -7,9 +7,9 @@
 //! Object ACL and owner declarations preserve quoted names through stored statements.
 
 use super::first;
-use crate::ast::{AclRoleSpecification, RoleSpecification, Statement};
+use crate::ast::{RoleRecipient, RoleSpecification, Statement};
 
-fn grant_roles(statement: Statement) -> (Vec<AclRoleSpecification>, Option<RoleSpecification>) {
+fn grant_roles(statement: Statement) -> (Vec<RoleRecipient>, Option<RoleSpecification>) {
     match statement {
         Statement::GrantTable(grant) => (grant.grantees, grant.grantor),
         Statement::GrantSequence(grant) => (grant.grantees, grant.grantor),
@@ -36,7 +36,7 @@ fn object_grantees_and_grantors_keep_keywords_separate_from_quoted_role_names() 
             let stored = serde_json::to_string(&statement).unwrap();
             let expected = (
                 vec![
-                    AclRoleSpecification::Public,
+                    RoleRecipient::Public,
                     "PUBLIC".into(),
                     RoleSpecification::CurrentUser.into(),
                     "CURRENT_USER".into(),

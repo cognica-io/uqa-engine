@@ -99,12 +99,28 @@ pub struct DropTrigger {
     pub cascade: bool,
 }
 
+/// A row command that can select a rewrite rule or a row-security policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RuleEvent {
+#[serde(rename = "RuleEvent")]
+pub enum RowCommand {
     Select,
     Insert,
     Update,
     Delete,
+}
+
+pub use RowCommand as RuleEvent;
+
+impl RowCommand {
+    #[must_use]
+    pub const fn sql_name(self) -> &'static str {
+        match self {
+            Self::Select => "SELECT",
+            Self::Insert => "INSERT",
+            Self::Update => "UPDATE",
+            Self::Delete => "DELETE",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

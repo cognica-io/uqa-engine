@@ -43,7 +43,7 @@ pub fn resolve_deferred_create_foreign_table(
         .as_ref()
         .ok_or_else(|| SQLError::Internal("CREATE FOREIGN TABLE without relation".into()))?;
     if base.if_not_exists != deferred.if_not_exists
-        || range_var_name(relation) != deferred.name
+        || range_var_name(relation)? != deferred.name
         || statement.servername != deferred.server_name
     {
         return Err(SQLError::Internal(

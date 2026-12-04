@@ -92,7 +92,7 @@ pub(super) fn compile_composite_attributes(statement: &AlterTableStmt) -> Result
     }
     Ok(Statement::AlterTypeObject(AlterTypeObject {
         kind: TypeObjectKind::Type,
-        name: range_var_name(relation),
+        name: range_var_name(relation)?,
         action: if removals.is_empty() && type_changes.is_empty() {
             AlterTypeObjectAction::AddAttributes(attributes)
         } else {
@@ -134,15 +134,7 @@ pub(super) fn compile_create_composite_type(
         .typevar
         .as_ref()
         .ok_or_else(|| SQLError::Internal("composite type declaration has no name".into()))?;
-    if !relation.catalogname.is_empty() && relation.catalogname != crate::catalog::DATABASE_NAME {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: format!(
-                "cross-database references are not implemented: {}.{}.{}",
-                relation.catalogname, relation.schemaname, relation.relname
-            ),
-        });
-    }
+    let name = range_var_name(relation)?;
     let attributes = statement
         .coldeflist
         .iter()
@@ -155,8 +147,5 @@ pub(super) fn compile_create_composite_type(
             compile_attribute(column, false)
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(CreateCompositeType {
-        name: range_var_name(relation),
-        attributes,
-    })
+    Ok(CreateCompositeType { name, attributes })
 }

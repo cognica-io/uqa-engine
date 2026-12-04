@@ -347,7 +347,7 @@ fn sequence_grants_preserve_privileges_targets_and_grant_paths() {
     ));
     assert_eq!(
         grant.grantees,
-        ["caller".into(), crate::ast::AclRoleSpecification::Public]
+        ["caller".into(), crate::ast::RoleRecipient::Public]
     );
     assert_eq!(
         grant.grantor,
@@ -430,10 +430,7 @@ fn database_grants_preserve_privileges_targets_and_grant_paths() {
         ]
     );
     assert_eq!(grant.databases, ["uqa", "archive"]);
-    assert_eq!(
-        grant.grantees,
-        [crate::ast::AclRoleSpecification::from("caller")]
-    );
+    assert_eq!(grant.grantees, [crate::ast::RoleRecipient::from("caller")]);
     assert_eq!(
         grant.grantor,
         Some(crate::ast::RoleSpecification::CurrentUser)
@@ -486,10 +483,7 @@ fn schema_grants_preserve_privileges_targets_and_grant_paths() {
         vec![SchemaPrivilege::Usage, SchemaPrivilege::Create]
     );
     assert_eq!(grant.schemas, ["app", "archive"]);
-    assert_eq!(
-        grant.grantees,
-        [crate::ast::AclRoleSpecification::from("caller")]
-    );
+    assert_eq!(grant.grantees, [crate::ast::RoleRecipient::from("caller")]);
     assert_eq!(
         grant.grantor,
         Some(crate::ast::RoleSpecification::CurrentUser)

@@ -42,6 +42,7 @@ mod ranges;
 mod relations;
 mod returning;
 mod routines;
+mod row_policy;
 mod schema_moves;
 mod security_labels;
 mod sequences;
@@ -85,7 +86,7 @@ pub(super) use names::{
     compile_on_commit, compile_qualified_name, range_var_alias, range_var_name,
     relation_persistence, validate_create_table_envelope,
 };
-pub(crate) use names::{render_relation_component, write_relation_component};
+pub(crate) use names::{local_relation_name, render_relation_component, write_relation_component};
 
 fn declaration_tokens(sql: &str) -> Result<Vec<pg_query::protobuf::Token>> {
     use pg_query::protobuf::Token;

@@ -315,10 +315,7 @@ fn routine_security_ownership_acl_role_and_refcursor_statements_compile() {
     assert!(grant.grant_option);
     assert_eq!(
         grant.grantees,
-        [
-            "routine_caller".into(),
-            crate::ast::AclRoleSpecification::Public
-        ]
+        ["routine_caller".into(), crate::ast::RoleRecipient::Public]
     );
     assert_eq!(grant.items[0].arg_types.as_deref().unwrap(), ["refcursor"]);
     assert_eq!(grant.grantor, None);

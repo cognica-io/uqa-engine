@@ -9,7 +9,7 @@
 use super::ForeignCreationContext;
 use crate::row_locks::{shared_objects::SharedCatalogLock, RelationLockMode};
 use uqa_sql::{
-    ast::{AclRoleSpecification, UserMappingAction, UserMappingStmt},
+    ast::{RoleRecipient, UserMappingAction, UserMappingStmt},
     catalog::{
         dependencies::{FOREIGN_SERVER_CLASS, USER_MAPPING_CLASS},
         foreign_server::ForeignServerDefinition,
@@ -33,8 +33,8 @@ impl ForeignCreationContext<'_> {
             UserMappingAction::Drop { if_exists: true }
         );
         let role = match &statement.role {
-            AclRoleSpecification::Public => None,
-            AclRoleSpecification::Role(spec) => {
+            RoleRecipient::Public => None,
+            RoleRecipient::Role(spec) => {
                 let reference = resolve_role_specification(self.creation.names, spec);
                 let roles = self.creation.roles.role_definitions();
                 match reference.bind(&roles) {

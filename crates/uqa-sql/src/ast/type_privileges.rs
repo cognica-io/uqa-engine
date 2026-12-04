@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AclRoleSpecification, RoleSpecification, TypeObjectKind};
+use super::{RoleRecipient, RoleSpecification, TypeObjectKind};
 
 /// A privilege named by `GRANT | REVOKE ... ON TYPE | DOMAIN`. Types have only `USAGE`; other names are rejected after the targets are resolved, as `PostgreSQL` does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +33,7 @@ pub struct GrantTypeStmt<K = TypeObjectKind> {
     pub privileges: Vec<TypePrivilege>,
     /// Object names as written, qualified for kinds that support schema qualification.
     pub names: Vec<String>,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     pub grantor: Option<RoleSpecification>,
     pub revoke_behavior: TypeRevokeBehavior,
 }

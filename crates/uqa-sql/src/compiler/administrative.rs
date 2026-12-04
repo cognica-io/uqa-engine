@@ -93,7 +93,7 @@ fn compile_vacuum(stmt: &pg_query::protobuf::VacuumStmt) -> Result<Statement> {
         }
         targets.push(VacuumTarget {
             catalog: (!relation.catalogname.is_empty()).then(|| relation.catalogname.clone()),
-            table: range_var_name(relation),
+            table: super::names::schema_relation_name(&relation.schemaname, &relation.relname),
             include_descendants: relation.inh,
             columns,
         });
@@ -221,17 +221,12 @@ pub(super) fn compile_analyze(stmt: &pg_query::protobuf::VacuumStmt) -> Result<S
             let range = relation.relation.as_ref().ok_or_else(|| {
                 SQLError::Internal("ANALYZE relation is missing its table name".into())
             })?;
-            if !range.catalogname.is_empty() {
-                return Err(SQLError::Unsupported(
-                    "cross-database ANALYZE is not implemented".into(),
-                ));
-            }
             if range.relname.is_empty() {
                 return Err(SQLError::Internal(
                     "ANALYZE relation has an empty table name".into(),
                 ));
             }
-            Some(range_var_name(range))
+            Some(range_var_name(range)?)
         }
         _ => {
             return Err(SQLError::Unsupported(
@@ -390,11 +385,7 @@ pub(super) fn compile_set_constraints(
                 "SET CONSTRAINTS contains a malformed constraint name".into(),
             ));
         };
-        constraints.push(crate::ast::SetConstraintName {
-            catalog: (!name.catalogname.is_empty()).then(|| name.catalogname.clone()),
-            schema: (!name.schemaname.is_empty()).then(|| name.schemaname.clone()),
-            name: name.relname.clone(),
-        });
+        constraints.push(crate::ast::CatalogObjectName::from(name));
     }
     Ok(Statement::SetConstraints {
         constraints,
@@ -435,7 +426,7 @@ pub(super) fn compile_truncate(stmt: &pg_query::protobuf::TruncateStmt) -> Resul
             ));
         };
         tables.push(crate::ast::TruncateTarget {
-            table: range_var_name(range),
+            table: range_var_name(range)?,
             include_descendants: range.inh,
         });
     }

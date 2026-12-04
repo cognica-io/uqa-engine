@@ -8,7 +8,7 @@ use super::{
     finish, frame, iterator, Input, JsonDiagnostic, JsonPosition, JsonReadError, JsonReadWork,
     JsonValue, JsonValueKind, Parts, Projected, Read, Result,
 };
-use crate::ast::{AclRoleSpecification, RoleSpecification};
+use crate::ast::{RoleRecipient, RoleSpecification};
 
 fn invalid() -> super::JsonInputError {
     JsonDiagnostic::message(
@@ -106,7 +106,7 @@ impl Projected for RoleSpecification {
     }
 }
 
-impl Projected for AclRoleSpecification {
+impl Projected for RoleRecipient {
     const BUFFERED: bool = true;
     fn read_value<'i, 'a>(
         input: Input<'i>,
