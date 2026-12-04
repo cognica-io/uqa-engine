@@ -103,7 +103,7 @@ impl SystemKey {
             ],
         },
         Self {
-            relation: VirtualRelation::PgDbRoleSetting,
+            relation: VirtualRelation::PgDatabaseRoleSetting,
             name: "pg_db_role_setting_databaseid_rol_index",
             bootstrap_heap_offsets: (96, 2065),
             index_oid: 2965,

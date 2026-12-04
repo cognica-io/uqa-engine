@@ -6,6 +6,7 @@
 
 //! Role definitions preserve native keys, tuple revisions and explicit attribute bits.
 
+use super::super::fields::{ROLE_ATTRIBUTE_BITS, ROLE_CREDENTIALS_FLAG};
 use super::{invalid, validate_identity, Fields};
 use crate::{
     ast::RoleAttribute,
@@ -69,7 +70,7 @@ impl super::continuation::CatalogEntries for RoleDefinitions {
         if connection_limit < -1 {
             return Err(invalid("connection limit"));
         }
-        let flags = if bits & 0x80 == 0 {
+        let flags = if bits & ROLE_CREDENTIALS_FLAG == 0 {
             0
         } else {
             let [flags] = input.binary.array().await?;
@@ -92,19 +93,12 @@ impl super::continuation::CatalogEntries for RoleDefinitions {
             return Err(invalid("duplicate role identity"));
         }
         let attribute_memory = input.binary.memory.reserve(
-            (bits & 127).count_ones() as usize * OwnedSet::<RoleAttribute>::entry_bytes(),
+            (bits & !ROLE_CREDENTIALS_FLAG).count_ones() as usize
+                * OwnedSet::<RoleAttribute>::entry_bytes(),
         )?;
         let mut attributes = OwnedSet::new();
-        for attribute in [
-            RoleAttribute::Superuser,
-            RoleAttribute::Inherit,
-            RoleAttribute::CreateRole,
-            RoleAttribute::CreateDb,
-            RoleAttribute::Login,
-            RoleAttribute::Replication,
-            RoleAttribute::BypassRls,
-        ] {
-            if bits & super::super::fields::attribute_bit(attribute) != 0 {
+        for &(attribute, bit) in ROLE_ATTRIBUTE_BITS {
+            if bits & bit != 0 {
                 attributes.insert(attribute);
             }
         }

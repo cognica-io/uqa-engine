@@ -114,6 +114,41 @@ fn stored_index_sort_flags_accept_legacy_and_collated_positional_fields() {
 }
 
 #[test]
+fn stored_role_attributes_preserve_set_values_and_map_keys() {
+    let memory = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    for (sql, tag, attributes) in [
+        (
+            "CREATE ROLE reader NOINHERIT CREATEDB BYPASSRLS",
+            "CreateRole",
+            json!(["CreateDb", "BypassRls"]),
+        ),
+        (
+            "ALTER ROLE reader NOCREATEDB NOBYPASSRLS",
+            "AlterRole",
+            json!({"CreateDb":false, "BypassRls":false}),
+        ),
+    ] {
+        let mut value = serde_json::to_value(crate::compile(sql).unwrap().remove(0)).unwrap();
+        assert_eq!(value[tag]["attributes"], attributes);
+        {
+            let native =
+                Statement::from_stored_json(&value.to_string(), &memory, &token, &token).unwrap();
+            assert_eq!(serde_json::to_value(&*native).unwrap(), value);
+        }
+        compare::<Statement>(value.clone());
+        value[tag]["attributes"] = if attributes.is_array() {
+            json!(["unknown attribute"])
+        } else {
+            json!({"unknown attribute":false})
+        };
+        assert!(Statement::from_stored_json(&value.to_string(), &memory, &token, &token).is_err());
+        compare::<Statement>(value);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn projected_statement_input_preserves_every_statement_body_and_query_shape() {
     for sql in super::super::declarations::tests::STATEMENTS
         .iter()

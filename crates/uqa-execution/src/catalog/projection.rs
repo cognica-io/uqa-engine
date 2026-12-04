@@ -210,7 +210,7 @@ fn select_relation_rows(
         | VirtualRelation::PgDatabase
         | VirtualRelation::PgTablespace
         | VirtualRelation::PgAuthid
-        | VirtualRelation::PgDbRoleSetting
+        | VirtualRelation::PgDatabaseRoleSetting
         | VirtualRelation::PgAuthMembers
         | VirtualRelation::PgDefaultAcl
         | VirtualRelation::PgParameterACL
@@ -334,7 +334,7 @@ fn project_pg_metadata_rows(
         }
         VirtualRelation::PgDatabase => build_pg_database(catalog)?,
         VirtualRelation::PgTablespace => pg_catalog::build_pg_tablespace(),
-        VirtualRelation::PgDbRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
+        VirtualRelation::PgDatabaseRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
         VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,

@@ -114,7 +114,7 @@ virtual_relations! {
     PgUserMapping => ("pg_catalog", "pg_user_mapping", 1418, 50, 1161; 10_080, 10_079, 0x7),
     PgUserMappings => ("pg_catalog", "pg_user_mappings", 12338, 51, 1177; 12_340, 12_339, 0x0),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118, 52, 1193; 10_082, 10_081, 0x3),
-    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, 53, 1209; 10_054, 10_053, 0x3),
+    PgDatabaseRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, 53, 1209; 10_054, 10_053, 0x3),
     PgDatabase => ("pg_catalog", "pg_database", 1262, 54, 1225; 1_248, 10_052, 0x3FFF),
     PgAuthid => ("pg_catalog", "pg_authid", 1260, 55, 1257; 2_842, 10_057, 0x3FF),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261, 56, 1281; 2_843, 10_058, 0x7F),
@@ -189,7 +189,7 @@ impl VirtualRelation {
     pub const fn is_shared_catalog(self) -> bool {
         matches!(
             self,
-            Self::PgDbRoleSetting
+            Self::PgDatabaseRoleSetting
                 | Self::PgShDescription
                 | Self::PgTablespace
                 | Self::PgShSecLabel
@@ -283,7 +283,7 @@ impl VirtualRelation {
             Self::PgRange => Some(&["rngtypid"]),
             Self::PgAggregate => Some(&["aggfnoid"]),
             Self::PgForeignTable => Some(&["ftrelid"]),
-            Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
+            Self::PgDatabaseRoleSetting => Some(&["setdatabase", "setrole"]),
             Self::PgSecLabel => Some(&["objoid", "classoid", "objsubid", "provider"]),
             Self::PgShSecLabel => Some(&["objoid", "classoid", "provider"]),
             Self::PgShDescription => Some(&["objoid", "classoid"]),

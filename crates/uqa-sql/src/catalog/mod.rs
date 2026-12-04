@@ -120,7 +120,7 @@ impl VirtualRelation {
             | Self::PgShSecLabel
             | Self::PgSecLabels
             | Self::PgGroup
-            | Self::PgDbRoleSetting
+            | Self::PgDatabaseRoleSetting
             | Self::PgStatistic
             | Self::PgTimezoneNames
             | Self::PgTimezoneAbbrevs

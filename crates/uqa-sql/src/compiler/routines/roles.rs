@@ -715,8 +715,22 @@ pub(in crate::compiler) fn compile_grant_role(
     }))
 }
 
-fn role_option_bool(element: &pg_query::protobuf::DefElem, context: &str) -> Result<bool> {
-    def_elem_bool(element, context)
+fn boolean_role_attribute(
+    name: &str,
+    element: &pg_query::protobuf::DefElem,
+) -> Result<Option<(crate::ast::RoleAttribute, bool)>> {
+    use crate::ast::RoleAttribute;
+    let (attribute, keyword) = match name {
+        "superuser" => (RoleAttribute::Superuser, "SUPERUSER"),
+        "inherit" => (RoleAttribute::Inherit, "INHERIT"),
+        "createrole" => (RoleAttribute::CreateRole, "CREATEROLE"),
+        "createdb" => (RoleAttribute::CreateDatabase, "CREATEDB"),
+        "canlogin" => (RoleAttribute::Login, "LOGIN"),
+        "isreplication" => (RoleAttribute::Replication, "REPLICATION"),
+        "bypassrls" => (RoleAttribute::BypassRLS, "BYPASSRLS"),
+        _ => return Ok(None),
+    };
+    Ok(Some((attribute, def_elem_bool(element, keyword)?)))
 }
 
 fn role_option_i32(element: &pg_query::protobuf::DefElem, context: &str) -> Result<i32> {
@@ -759,19 +773,30 @@ pub(in crate::compiler) fn compile_create_role(
         if credentials::assign(&mut role.credentials, element)? {
             continue;
         }
-        let (attribute, context) = match element.defname.to_ascii_lowercase().as_str() {
-            "superuser" => (RoleAttribute::Superuser, "SUPERUSER"),
-            "inherit" => (RoleAttribute::Inherit, "INHERIT"),
-            "createrole" => (RoleAttribute::CreateRole, "CREATEROLE"),
-            "createdb" => (RoleAttribute::CreateDb, "CREATEDB"),
-            "canlogin" => (RoleAttribute::Login, "LOGIN"),
-            "isreplication" => (RoleAttribute::Replication, "REPLICATION"),
-            "bypassrls" => (RoleAttribute::BypassRls, "BYPASSRLS"),
+        let option_name = element.defname.to_ascii_lowercase();
+        if let Some((attribute, enabled)) = boolean_role_attribute(&option_name, element)? {
+            if enabled {
+                role.attributes.insert(attribute);
+            } else {
+                role.attributes.remove(&attribute);
+            }
+            continue;
+        }
+        match option_name.as_str() {
             "connectionlimit" => {
                 role.connection_limit = role_option_i32(element, "CONNECTION LIMIT")?;
-                continue;
             }
-            "addroleto" | "rolemembers" | "adminmembers" => {
+            name => {
+                let memberships = match name {
+                    "addroleto" => &mut role.in_roles,
+                    "rolemembers" => &mut role.role_members,
+                    "adminmembers" => &mut role.admin_members,
+                    other => {
+                        return Err(SQLError::Unsupported(format!(
+                            "CREATE ROLE option `{other}` is not supported"
+                        )))
+                    }
+                };
                 let Some(NodeEnum::List(roles)) =
                     element.arg.as_ref().and_then(|node| node.node.as_ref())
                 else {
@@ -780,25 +805,8 @@ pub(in crate::compiler) fn compile_create_role(
                         element.defname
                     )));
                 };
-                let names = compile_role_list(&roles.items, "CREATE ROLE membership")?;
-                match element.defname.as_str() {
-                    "addroleto" => role.in_roles.extend(names),
-                    "rolemembers" => role.role_members.extend(names),
-                    "adminmembers" => role.admin_members.extend(names),
-                    _ => unreachable!(),
-                }
-                continue;
+                memberships.extend(compile_role_list(&roles.items, "CREATE ROLE membership")?);
             }
-            other => {
-                return Err(SQLError::Unsupported(format!(
-                    "CREATE ROLE option `{other}` is not supported"
-                )))
-            }
-        };
-        if role_option_bool(element, context)? {
-            role.attributes.insert(attribute);
-        } else {
-            role.attributes.remove(&attribute);
         }
     }
     Ok(Statement::CreateRole(role))
@@ -807,7 +815,7 @@ pub(in crate::compiler) fn compile_create_role(
 pub(in crate::compiler) fn compile_alter_role(
     statement: &pg_query::protobuf::AlterRoleStmt,
 ) -> Result<Statement> {
-    use crate::ast::{AlterRoleStmt, RoleAttribute};
+    use crate::ast::AlterRoleStmt;
     let role = statement
         .role
         .as_ref()
@@ -851,27 +859,21 @@ pub(in crate::compiler) fn compile_alter_role(
         if credentials::assign(&mut alter.credentials, element)? {
             continue;
         }
-        let (attribute, context) = match element.defname.to_ascii_lowercase().as_str() {
-            "superuser" => (RoleAttribute::Superuser, "SUPERUSER"),
-            "inherit" => (RoleAttribute::Inherit, "INHERIT"),
-            "createrole" => (RoleAttribute::CreateRole, "CREATEROLE"),
-            "createdb" => (RoleAttribute::CreateDb, "CREATEDB"),
-            "canlogin" => (RoleAttribute::Login, "LOGIN"),
-            "isreplication" => (RoleAttribute::Replication, "REPLICATION"),
-            "bypassrls" => (RoleAttribute::BypassRls, "BYPASSRLS"),
+        let option_name = element.defname.to_ascii_lowercase();
+        if let Some((attribute, enabled)) = boolean_role_attribute(&option_name, element)? {
+            alter.attributes.insert(attribute, enabled);
+            continue;
+        }
+        match option_name.as_str() {
             "connectionlimit" => {
                 alter.connection_limit = Some(role_option_i32(element, "CONNECTION LIMIT")?);
-                continue;
             }
             other => {
                 return Err(SQLError::Unsupported(format!(
                     "ALTER ROLE option `{other}` is not supported"
                 )))
             }
-        };
-        alter
-            .attributes
-            .insert(attribute, role_option_bool(element, context)?);
+        }
     }
     Ok(Statement::AlterRole(alter))
 }

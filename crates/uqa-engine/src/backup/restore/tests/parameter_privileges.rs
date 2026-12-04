@@ -18,7 +18,7 @@ fn parameter_privileges_survive_full_and_incremental_restore(#[case] provider: P
         provider,
         |engine| {
             engine.sql(
-                "CREATE ROLE backup_reader;
+                "CREATE ROLE backup_reader CREATEDB NOBYPASSRLS;
                  GRANT SET ON PARAMETER lo_compat_privileges TO backup_reader WITH GRANT OPTION;
                  GRANT SET ON PARAMETER backup_acl.retired TO backup_reader;
                  GRANT ALTER SYSTEM ON PARAMETER backup_acl.kept TO backup_reader;
@@ -30,7 +30,8 @@ fn parameter_privileges_survive_full_and_incremental_restore(#[case] provider: P
         |engine| {
             engine
                 .sql(
-                    "GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO backup_reader;
+                    "ALTER ROLE backup_reader NOCREATEDB BYPASSRLS;
+                 GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO backup_reader;
                  REVOKE SET ON PARAMETER lo_compat_privileges FROM backup_reader;
                  REVOKE SET ON PARAMETER backup_acl.retired FROM backup_reader;
                  GRANT SET ON PARAMETER backup_acl.added TO backup_reader",
@@ -69,11 +70,15 @@ fn parameter_privileges_survive_full_and_incremental_restore(#[case] provider: P
             engine
                 .sql("RESET ROLE; RESET lo_compat_privileges", &[])
                 .unwrap();
-            (rows, edges, access, error)
+            let role = engine.sql(
+                "SELECT rolcreatedb, rolbypassrls FROM pg_roles WHERE rolname = 'backup_reader'",
+                &[],
+            ).unwrap().rows.remove(0);
+            (rows, edges, access, error, role)
         },
     );
-    let (original, original_edges, original_access, original_error) = before;
-    let (changed, changed_edges, changed_access, changed_error) = after;
+    let (original, original_edges, original_access, original_error, original_role) = before;
+    let (changed, changed_edges, changed_access, changed_error, changed_role) = after;
     assert_eq!(original.len(), 3);
     assert_eq!(changed.len(), 3);
     assert_eq!(original[0], changed[1]);
@@ -90,4 +95,8 @@ fn parameter_privileges_survive_full_and_incremental_restore(#[case] provider: P
     assert_eq!(changed_access, Value::Bool(false));
     assert_eq!(original_error, None);
     assert_eq!(changed_error.as_deref(), Some("42501"));
+    assert_eq!(original_role["rolcreatedb"], Value::Bool(true));
+    assert_eq!(original_role["rolbypassrls"], Value::Bool(false));
+    assert_eq!(changed_role["rolcreatedb"], Value::Bool(false));
+    assert_eq!(changed_role["rolbypassrls"], Value::Bool(true));
 }

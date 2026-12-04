@@ -123,15 +123,12 @@ syntax_struct!(crate::ast::RenameRoutineStmt {
     set_schema
 });
 
-syntax_enum!(crate::ast::RoleAttribute {
-    Superuser,
-    Inherit,
-    CreateRole,
-    CreateDb,
-    Login,
-    Replication,
-    BypassRls
-});
+impl SyntaxCopy for crate::ast::RoleAttribute {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        copying.check()?;
+        Ok(*self)
+    }
+}
 
 syntax_enum!(crate::ast::RoleMembershipAction { Add, Drop });
 

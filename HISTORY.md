@@ -37,6 +37,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- In the Rust SQL API, use `RoleAttribute::CreateDatabase` for `CREATEDB`, `RoleAttribute::BypassRLS` for `BYPASSRLS` and `VirtualRelation::PgDatabaseRoleSetting` for `pg_db_role_setting`.
+
 - Rust identifiers now use canonical capitalization for SQL and ICU collation, date-style and error variants. For example, use `RegexCollation::ICU`, `TemporalIntervalStyle::SQLStandard` and `QueryBuilderError::SQL`. The `uqa-sql` enums `TransformDirection` and `TransformRoutines` use `FromSQL` and `ToSQL`. Previously serialized routines decode with their original tags.
 
 - Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). Full and incremental backups validate stored relation and column positions before publication. Memory backups also validate document positions against each table's captured allocation. Start a new full backup after upgrading the database. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
