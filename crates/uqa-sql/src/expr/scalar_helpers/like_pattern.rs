@@ -127,10 +127,9 @@ impl CompiledLikePattern<'static> {
                                 .into(),
                         });
                     }
-                    let source = argument_text(source, control)?;
-                    return nondeterministic::matches(
-                        &source, pattern, escape, definition, control,
-                    );
+                    return with_text_source(source, control, |text| {
+                        nondeterministic::matches(text, pattern, escape, definition, control)
+                    });
                 }
                 let mapping = if insensitive {
                     Some(CaseMapping::new(definition.locale.ctype()?))
@@ -305,18 +304,27 @@ impl<'locale> CompiledLikePattern<'locale> {
                 control,
             );
         }
-        match haystack {
-            Value::Datum(datum) => self.try_matches_value_with_control(
-                &*crate::expr::datums::read_with_control(datum, control)?,
-                control,
-            ),
-            Value::Str(text) | Value::FixedChar(text) => {
-                self.try_is_match_with_control(text, control)
-            }
-            Value::Null => self.try_is_match_with_control("", control),
-            other => self
-                .try_is_match_with_control(&value_to_string_with_control(other, control)?, control),
-        }
+        with_text_source(haystack, control, |text| {
+            self.try_is_match_with_control(text, control)
+        })
+    }
+}
+
+/// The `bpchar` LIKE operator reads its source with its trailing spaces. Its pattern is a text argument and follows the ordinary cast rules.
+fn with_text_source<T>(
+    source: &Value,
+    control: &ProductionControl<'_>,
+    matches: impl FnOnce(&str) -> Result<T>,
+) -> Result<T> {
+    match source {
+        Value::Datum(datum) => with_text_source(
+            &*crate::expr::datums::read_with_control(datum, control)?,
+            control,
+            matches,
+        ),
+        Value::Str(text) | Value::FixedChar(text) => matches(text),
+        Value::Null => matches(""),
+        other => matches(&value_to_string_with_control(other, control)?),
     }
 }
 

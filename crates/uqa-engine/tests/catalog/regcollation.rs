@@ -60,7 +60,10 @@ fn custom_collations_drive_pattern_calls_and_predicates(#[values(0, 1, 2, 3)] pr
             "SELECT lower('I' COLLATE pattern_tr) AS lower_i, upper('i' COLLATE pattern_tr) AS upper_i,
                     'I' ILIKE ('ı' COLLATE pattern_tr) AS dotless, 'I' ILIKE ('i' COLLATE pattern_tr) AS dotted,
                     starts_with('abc' COLLATE pattern_tr, 'A') AS upper_prefix, 'abc' COLLATE pattern_tr ^@ 'ab' AS prefix,
-                    'straße' LIKE ('STRASSE' COLLATE pattern_ci) AS expansion, starts_with(NULL::text COLLATE pattern_ci, '') AS strict",
+                    'straße' LIKE ('STRASSE' COLLATE pattern_ci) AS expansion, starts_with(NULL::text COLLATE pattern_ci, '') AS strict,
+                    'A'::char(3) COLLATE pattern_ci LIKE 'a' AS padded_short, 'A'::char(3) COLLATE pattern_ci LIKE 'a__' AS padded_wildcards,
+                    'A'::char(3) COLLATE pattern_ci LIKE 'a  ' AS padded_literal, 'a' LIKE ('A'::char(3) COLLATE pattern_ci) AS cast_pattern,
+                    'a  ' LIKE ('A'::char(3) COLLATE pattern_ci) AS longer_source",
             &[],
         )
         .unwrap();
@@ -73,6 +76,11 @@ fn custom_collations_drive_pattern_calls_and_predicates(#[values(0, 1, 2, 3)] pr
     assert_eq!(row["prefix"], Value::Bool(true));
     assert_eq!(row["expansion"], Value::Bool(true));
     assert_eq!(row["strict"], Value::Null);
+    assert_eq!(row["padded_short"], Value::Bool(false));
+    assert_eq!(row["padded_wildcards"], Value::Bool(true));
+    assert_eq!(row["padded_literal"], Value::Bool(true));
+    assert_eq!(row["cast_pattern"], Value::Bool(true));
+    assert_eq!(row["longer_source"], Value::Bool(false));
 
     let found = engine
         .sql(
