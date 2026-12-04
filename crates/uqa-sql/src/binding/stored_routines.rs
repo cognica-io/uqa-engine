@@ -92,7 +92,6 @@ impl StoredCallOrigin {
             && selected.resolution_error.is_none()
             && selected.dispatch.is_none()
             && selected.input_collation.is_none()
-            && !selected.is_polymorphic_builtin_syntax()
     }
 }
 

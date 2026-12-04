@@ -233,9 +233,9 @@ fn eval_scalar(
             name, arguments, context, control,
         );
     }
-    if matches!(name, "coalesce" | "nullif" | "greatest" | "least") {
+    if let Some(kind) = crate::ast::ConditionalExpression::from_name(name) {
         return super::super::scalar_core::selection_with_context(
-            name, arguments, control, context,
+            kind, arguments, control, context,
         );
     }
     super::super::scalar_dispatch::eval_generated_scalar_function_with_context(

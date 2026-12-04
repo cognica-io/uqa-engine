@@ -23,7 +23,6 @@ use crate::deep_fusion::{
 /// when the model ends in `Softmax`, per-doc class probability vectors.
 pub type PredictResult = (Vec<(DocId, f64)>, BTreeMap<DocId, Vec<f64>>);
 
-#[allow(clippy::upper_case_acronyms)]
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DeepLayerSpec {

@@ -320,10 +320,10 @@ pub(super) fn is_user_defined_type(ty: &ColumnType) -> bool {
     }
 }
 
-pub(super) fn is_common_type_function(name: &str) -> bool {
-    ["coalesce", "greatest", "least"]
-        .iter()
-        .any(|candidate| name.eq_ignore_ascii_case(candidate))
+pub(super) fn is_common_type_function(name: &str, binding: Option<&FunctionBinding>) -> bool {
+    crate::ast::ConditionalExpression::for_call(name, binding)
+        .and_then(crate::type_resolution::CommonTypeContext::conditional)
+        .is_some()
 }
 
 pub(super) fn bind_catalog_function(

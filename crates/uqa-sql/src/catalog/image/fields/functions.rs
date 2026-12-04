@@ -28,6 +28,7 @@ impl<'a> Fields<'a> {
             }
             D::PatternEscape { similar } => self.flag(similar),
             D::BooleanTest(test) => self.scalar([test.image_tag()]),
+            D::Conditional(kind) => self.scalar([kind.image_tag()]),
             D::Collate { oid } | D::Concat { oid } => self.optional_u32(oid),
             D::CollationFor {
                 collation_oid,

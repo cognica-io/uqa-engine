@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::ast::{
-    BooleanTest, EnumFunctionOperation, NumericOperator, PatternOperator, RangeFunctionOperation,
-    RangeSubtype,
+    BooleanTest, ConditionalExpression, EnumFunctionOperation, NumericOperator, PatternOperator,
+    RangeFunctionOperation, RangeSubtype,
 };
 use std::num::NonZeroU32;
 
@@ -60,6 +60,17 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         (44, D::MergeAction),
     ] {
         assert_dispatch(value, &[tag]);
+    }
+    for (tag, operation) in [
+        ConditionalExpression::Coalesce,
+        ConditionalExpression::Greatest,
+        ConditionalExpression::Least,
+        ConditionalExpression::NullIf,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_dispatch(D::Conditional(operation), &[45, tag as u8]);
     }
     assert_dispatch(
         D::ArraySlicesWithBounds(ArraySliceBounds::from_stored_masks([0x81, 0xc2])),

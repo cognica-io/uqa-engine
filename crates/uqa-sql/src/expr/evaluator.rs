@@ -195,8 +195,8 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
                     );
                 }
             }
-            if name.eq_ignore_ascii_case("coalesce")
-                && binding.as_ref().is_none_or(|binding| binding.builtin)
+            if crate::ast::ConditionalExpression::for_call(name, binding.as_ref())
+                == Some(crate::ast::ConditionalExpression::Coalesce)
             {
                 for argument in args {
                     let value = eval(argument, ctx)?;

@@ -599,7 +599,7 @@ impl Binder<'_, '_> {
                 )?;
             }
         }
-        if helpers::is_common_type_function(&call.name) {
+        if helpers::is_common_type_function(&call.name, call.binding.as_ref()) {
             self.common_expressions(&mut call.arguments)?;
         }
         self.coerce_comparison_call(&mut call)?;

@@ -8,8 +8,8 @@
 
 use crate::{
     ast::{
-        BooleanTest, EnumFunctionOperation, FunctionDispatch, NumericOperator, PatternOperator,
-        RangeFunctionOperation, RangeSubtype,
+        BooleanTest, ConditionalExpression, EnumFunctionOperation, FunctionDispatch,
+        NumericOperator, PatternOperator, RangeFunctionOperation, RangeSubtype,
     },
     SQLError,
 };
@@ -117,6 +117,15 @@ operation_tags!(
     ExtendedHash = 14,
 );
 
+pub(super) const CONDITIONAL_EXPRESSION_TAG: u8 = 45;
+operation_tags!(
+    ConditionalExpression,
+    Coalesce = 0,
+    Greatest = 1,
+    Least = 2,
+    NullIf = 3
+);
+
 pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
     use FunctionDispatch as D;
     match value {
@@ -165,5 +174,6 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::Range { .. } => 42,
         D::Enum { .. } => 43,
         D::MergeAction => 44,
+        D::Conditional(_) => CONDITIONAL_EXPRESSION_TAG,
     }
 }

@@ -63,7 +63,6 @@ pub enum PoolMethod {
     Max,
 }
 
-#[allow(clippy::upper_case_acronyms)]
 #[derive(Clone)]
 pub enum Layer {
     /// Runtime-provided feature vector. This layer is a no-op during
