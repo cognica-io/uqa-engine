@@ -133,6 +133,16 @@ INSERT INTO schema_drop_reference VALUES (42);
 DROP TABLE schema_drop_reference;
 ```
 
+## ICU collation rules
+
+`CREATE COLLATION` accepts ICU tailoring rules through the `rules` option. A contraction assigns a single sort position to a sequence of characters. The `[suppressContractions [c]]` directive removes preceding contractions that start with `c`. A later relation can give a sequence a new position. In this example, `ch` sorts as two letters and `ci` sorts after `z`. The same ordering applies to comparisons and to `ORDER BY`.
+
+```sql execute
+CREATE COLLATION word_order (provider = icu, locale = 'und', rules = '&a<ch<ci[suppressContractions [c]]&z<ci', deterministic = false);
+SELECT word FROM (VALUES ('ci'), ('cz'), ('ch')) AS words(word) ORDER BY word COLLATE word_order;
+DROP COLLATION word_order;
+```
+
 ## Domain declarations and deletion
 
 ```sql

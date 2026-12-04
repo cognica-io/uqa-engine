@@ -54,8 +54,23 @@ impl ICUOrdering {
             if !reader.consume('[') {
                 return Err(invalid());
             }
-            let mut words = words(reader.setting()?);
+            let (setting, has_set) = reader.setting_prefix()?;
+            let mut words = words(setting);
             let name = words.next().ok_or_else(invalid)?;
+            if has_set {
+                let set = reader.rule_set()?;
+                if words.next().is_some() {
+                    return Err(invalid());
+                }
+                match name {
+                    "optimize" => {}
+                    "suppressContractions" => {
+                        emit(CollationRule::SuppressContractions(&set), self)?;
+                    }
+                    _ => return Err(invalid()),
+                }
+                continue;
+            }
             if name == "reorder" {
                 self.reordering = Some(reordering::compile(locale, Some(rules), words, control)?);
                 continue;

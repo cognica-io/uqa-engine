@@ -31,6 +31,7 @@ pub(crate) enum ResetPosition<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CollationRule<'a> {
+    SuppressContractions(&'a super::RuleSet),
     Reset {
         before: Option<Strength>,
         position: ResetPosition<'a>,

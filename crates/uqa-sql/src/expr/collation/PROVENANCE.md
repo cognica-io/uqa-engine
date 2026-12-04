@@ -4,6 +4,16 @@ SQL's collation element, decomposition, contraction and weight comparison code d
 
 ## ICU 76.1 data
 
+ICU collation rules use UnicodeSet expressions for `optimize` and `suppressContractions`. The SQL rule reader checks the nesting limit and compiles scalar membership with the statement's memory and cancellation controls. The property importer obtains alias names from ICU 76.1's `ppucd.txt` (SHA-256 `0a0a5f3018478d765c630fcdce3bc9ed7e9426d15e3a5d0b2413ff1c628cda02`) and obtains code point membership from ICU4C's public APIs. The name importer enumerates extended character names through `u_enumCharNames`. [ICU 76.1 Unicode data](https://github.com/unicode-org/icu/blob/release-76-1/icu4c/source/data/unidata/ppucd.txt) · [ICU UnicodeSet syntax](https://unicode-org.github.io/icu/userguide/strings/unicodeset.html)
+
+With ICU4C 76.1 installed, run these commands from the repository root. The SHA-256 digests are `4c47bd8d64d69b5a3a829d74002cd4288fc8b7d0eb3ca815654494d6ec10b827` for the property table and `a196af171a6014249b6dd87e16b3e81343823ab1ee38fed8ba4a26cee90a877e` for the name table.
+
+```sh
+data_dir=crates/uqa-sql/src/catalog/collations/icu_locale/unicode_set
+python3 scripts/icu-collation-data/unicode_sets.py ppucd.txt "$data_dir/icu76-set-properties.bin"
+python3 scripts/icu-collation-data/unicode_names.py "$data_dir/icu76-set-names.bin"
+```
+
 ICU's exported locale tries omit conjoining Hangul Jamo. The separate root table covers ordinary collation. Search collations can replace a Jamo with a context-dependent mapping or several collation elements. Run ICU 76.1's `genrb -X --ucadata ucadata-unihan.icu` on its collation resource sources to produce paired resource bundles and TOML files. Then run `python3 scripts/icu-collation-data/jamo.py icuexportdata_release-76-1.zip BUNDLE_DIRECTORY crates/uqa-sql/src/expr/collation/icu76-tailored-jamo.bin`. The importer verifies each contributing locale's TOML against the published archive before extracting the 256 Jamo mappings from its paired bundle. The resulting table has SHA-256 `37dd6021985141228ed801cacabb4070d104b31671734bc36581c63f8a27e416`. [ICU collation resource exporter](https://github.com/unicode-org/icu/blob/release-76-1/icu4c/source/tools/genrb/parse.cpp)
 
 The root collation defines a compression flag for each of the 256 primary lead bytes. SQL reads these flags before locale-specific script reordering. To reproduce the table, run `python3 scripts/icu-collation-data/root_weights.py ucadata-unihan.icu crates/uqa-sql/src/expr/collation/icu76-primary-compression.bin` from the repository root. Its SHA-256 is `5a0e887c66d1d78269a0bfcf8308ec5cdf51b61b7959cb6f5fb2dfdbe392e8a3`. [ICU 76.1 Unihan root data](https://github.com/unicode-org/icu/blob/release-76-1/icu4c/source/data/in/coll/ucadata-unihan.icu) · [ICU collation data format](https://github.com/unicode-org/icu/blob/release-76-1/icu4c/source/i18n/collationdatareader.h)

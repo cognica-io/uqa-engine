@@ -25,6 +25,8 @@ use icu_normalizer::properties::CanonicalCombiningClassMap;
 use icu_properties::props::Script;
 use uqa_core::memory::{Produced, ProductionMap, ProductionVec};
 
+mod suppression;
+
 // UCol's expansion CE32 has five length bits.
 const MAX_EXPANSION: usize = 31;
 
@@ -227,6 +229,7 @@ pub(super) struct Builder<'a, 'c> {
     locale: &'a str,
     rules: &'a str,
     root_tables: ElementTables<'static>,
+    locale_tables: ElementTables<'static>,
     settings_group: MaxVariable,
     mappings: ProductionVec<'c, Mapping<Element>>,
     heads: ProductionMap<'c, char, usize>,
@@ -257,6 +260,7 @@ impl<'a, 'c> Builder<'a, 'c> {
             locale,
             rules,
             root_tables: LocaleTables::get("und")?.elements()?,
+            locale_tables: LocaleTables::get(data_locale)?.elements()?,
             settings_group: MaxVariable::Punctuation,
             mappings: ProductionVec::new(control),
             heads: ProductionMap::new(control),
@@ -335,6 +339,7 @@ impl<'a, 'c> Builder<'a, 'c> {
 
     fn add(&mut self, rule: CollationRule<'_>) -> Result<(), SQLError> {
         match rule {
+            CollationRule::SuppressContractions(set) => self.suppress(set)?,
             CollationRule::Reset { before, position } => {
                 self.before = before.is_some();
                 self.anchor.clear();
@@ -424,11 +429,23 @@ impl<'a, 'c> Builder<'a, 'c> {
             }
             values.extend_from_slice(&extra)?;
         }
+        let previous = self.heads.get(&text[0]).copied();
+        self.add_mapping(prefix, text, values.finish()?, previous)
+    }
+
+    fn add_mapping(
+        &mut self,
+        prefix: Produced<Vec<char>>,
+        text: Produced<Vec<char>>,
+        values: Produced<Vec<Element>>,
+        previous: Option<usize>,
+    ) -> Result<(), SQLError> {
+        self.heads.insert_copy(text[0], self.mappings.len())?;
         let mapping = Mapping {
-            previous: self.heads.insert_copy(text[0], self.mappings.len())?,
+            previous,
             prefix,
             text,
-            values: values.finish()?,
+            values,
         };
         self.mappings.push_produced(
             self.control

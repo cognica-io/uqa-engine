@@ -1,0 +1,55 @@
+{"contains": [97, 99], "pattern": "[a-z]", "size": 26, "status": 0}
+{"contains": [99], "pattern": "[[a-z]&[b-d]]", "size": 3, "status": 0}
+{"contains": [97, 99], "pattern": "[[a-z]-[d-f]]", "size": 23, "status": 0}
+{"contains": [97], "pattern": "[{ch}{ll}a]", "size": 3, "status": 0}
+{"contains": [9, 65, 769, 913, 3648, 19968, 55296, 128105, 1114111], "pattern": "[^a-z]", "size": 1114086, "status": 0}
+{"contains": [65, 913], "pattern": "[[:gc=Lu:]]", "size": 1858, "status": 0}
+{"contains": [3648], "pattern": "[\\p{sc=Thai}]", "size": 86, "status": 0}
+{"contains": [65], "pattern": "[\\N{LATIN CAPITAL LETTER A}]", "size": 1, "status": 0}
+{"contains": [19968, 128105], "pattern": "[[:East_Asian_Width=Wide:]]", "size": 182615, "status": 0}
+{"contains": [], "pattern": "[]", "size": 0, "status": 0}
+{"contains": [99], "pattern": "[cl]", "size": 2, "status": 0}
+{"contains": [99], "pattern": "[c]", "size": 1, "status": 0}
+{"contains": [3648], "pattern": "[เ-ไ]", "size": 5, "status": 0}
+{"contains": [97], "pattern": "[a]", "size": 1, "status": 0}
+{"pattern": "[z-a]", "status": 65538}
+{"pattern": "[[:not_a_property:]]", "status": 1}
+{"contains": [55296], "pattern": "[\\uD800]", "size": 1, "status": 0}
+{"pattern": "[{aa}-{bb}]", "status": 65538}
+{"contains": [], "pattern": "[[[:ccc=230:]]&[[:Alphabetic:]]]", "size": 239, "status": 0}
+{"contains": [97, 99], "pattern": "[[a-z]-[[:sc=Greek:]]]", "size": 26, "status": 0}
+{"contains": [65], "pattern": "[\\N{latin capital letter a}]", "size": 1, "status": 0}
+{"pattern": "[\\N{LATIN_CAPITAL_LETTER_A}]", "status": 1}
+{"contains": [65], "pattern": "[\\N{ LATIN  CAPITAL LETTER A }]", "size": 1, "status": 0}
+{"pattern": "[\\N{<surrogate-D800>}]", "status": 1}
+{"contains": [], "pattern": "[\\p{nv=0.5}]", "size": 19, "status": 0}
+{"pattern": "[\\p{nv=1/2}]", "status": 1}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99], "pattern": "[\\p{Block=ASCII}]", "size": 128, "status": 0}
+{"contains": [3648], "pattern": "[\\p{scx=Thai}]", "size": 90, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{Extended_Pictographic=false}]", "size": 1110575, "status": 0}
+{"contains": [65, 913], "pattern": "[\\p{GENERAL-category=upper_case letter}]", "size": 1858, "status": 0}
+{"pattern": "[\\p{ccc=300}]", "status": 1}
+{"pattern": "[{aa}-{bc}]", "status": 65538}
+{"pattern": "[{bb}-{aa}]", "status": 65538}
+{"contains": [], "pattern": "[{ch}{l}]", "size": 2, "status": 0}
+{"contains": [55296], "pattern": "[\\uD800-\\uDFFF]", "size": 2048, "status": 0}
+{"contains": [], "pattern": "[\\uD800\\uDC00]", "size": 1, "status": 0}
+{"contains": [97], "pattern": "[-a]", "size": 2, "status": 0}
+{"contains": [97], "pattern": "[a-]", "size": 2, "status": 0}
+{"pattern": "[a-z&[d]]", "status": 65538}
+{"pattern": "[a-b-c]", "status": 65538}
+{"contains": [], "pattern": "[$]", "size": 1, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 128105, 1114111], "pattern": "[^$]", "size": 1114111, "status": 0}
+{"contains": [1114111], "pattern": "[[:Any:]-[:Assigned:]]", "size": 819533, "status": 0}
+{"pattern": "[\\p{age=3.2가}]", "status": 1}
+{"pattern": "[\\p{age=3.2@}]", "status": 1}
+{"pattern": "[\\p{age=3.2~}]", "status": 1}
+{"pattern": "[\\p{age=3.2!}]", "status": 1}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=\u000b3.2}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=\t3.2}]", "size": 234803, "status": 0}
+{"pattern": "[\\p{age=3.2#}]", "status": 1}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2+7}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2abc}]", "size": 234803, "status": 0}
+{"contains": [9, 65, 97, 99, 769, 913, 3648, 19968, 55296, 1114111], "pattern": "[\\p{age=3.2=2}]", "size": 234803, "status": 0}
+{"pattern": "[\\p{age=3.2\\end}]", "status": 1}

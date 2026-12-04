@@ -13,6 +13,60 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_rules_keep_suppressed_and_reintroduced_contractions(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE COLLATION word_order (provider=icu, locale='und', rules='&a<ch<ci[suppressContractions [c]]', deterministic=false);
+                        CREATE TABLE words (id int, word text);
+                        INSERT INTO words VALUES (1,'ch'),(2,'cz'),(3,'ci'),(4,'a');
+                        CREATE VIEW ordered_words AS SELECT id, word COLLATE word_order AS word, hashtext(word COLLATE word_order) AS h FROM words", &[]).unwrap();
+        },
+        |engine| {
+            engine.sql("DROP VIEW ordered_words;
+                        DROP COLLATION word_order;
+                        CREATE COLLATION new_order (provider=icu, locale='und', rules='&a<ch<ci[suppressContractions [c]]&z<ci', deterministic=false);
+                        UPDATE words SET word='ci' WHERE id=1;
+                        DELETE FROM words WHERE id=2;
+                        INSERT INTO words VALUES (5,'b');
+                        CREATE VIEW ordered_words AS SELECT id, word COLLATE new_order AS word, hashtext(word COLLATE new_order) AS h FROM words", &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, h FROM ordered_words ORDER BY word, id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| [row["id"].clone(), row["h"].clone()])
+                .collect::<Vec<_>>()
+        },
+    );
+    let row = |id, hash| [Value::Int(id), Value::Int(hash)];
+    assert_eq!(
+        initial,
+        [
+            row(4, -782_582_860),
+            row(1, -245_588_535),
+            row(3, -1_013_478_392),
+            row(2, 950_739_720)
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            row(4, -782_582_860),
+            row(5, -1_471_574_348),
+            row(1, 1_302_842_838),
+            row(3, 1_302_842_838)
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
