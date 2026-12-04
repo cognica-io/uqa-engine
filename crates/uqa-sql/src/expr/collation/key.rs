@@ -25,8 +25,8 @@ impl DeclaredICU {
         control: &ProductionControl<'_>,
     ) -> Result<Produced<Vec<u8>>, SQLError> {
         let levels = self.tables.levels(Some(&self.settings))?;
-        let mut input = CollationElements::new(text.chars(), *control, levels.elements);
-        input.init()?;
+        let mut input =
+            CollationElements::for_text(text, *control, levels.elements, self.tailoring.as_ref())?;
         let mut key = Key::new(*control);
         let mut previous = 0;
         let mut retained = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);

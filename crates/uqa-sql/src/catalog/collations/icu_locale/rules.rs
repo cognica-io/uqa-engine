@@ -6,72 +6,56 @@
 
 //! Read ICU rule settings using the rule grammar, whose attribute names differ from BCP 47 keys.
 
+use super::rule_reader::{words, RuleReader};
+use super::rule_relations::CollationRule;
 use super::{
     collator_error, reordering, variable_group, CollationCaseFirst, ICUOrdering, ProductionControl,
-    SQLError, Strength,
+    SQLError,
 };
-use icu_properties::{props::PatternWhiteSpace, CodePointSetData};
 
 impl ICUOrdering {
-    pub(crate) fn apply_rules(
+    pub(crate) fn read_rules(
         &mut self,
         locale: &str,
         rules: &str,
+        source: &str,
         control: &ProductionControl<'_>,
+        mut emit: impl FnMut(CollationRule<'_>, &Self) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        // PostgreSQL passes the locale's base rules and the supplied rules to ucol_openRules.
-        // Its explicit UCOL_DEFAULT_STRENGTH argument selects tertiary after parsing.
-        *self = Self::for_resource(self.data_locale);
-        self.strength = Some(Strength::Tertiary);
         let invalid = || collator_error(locale, Some(rules), "U_INVALID_FORMAT_ERROR");
-        let blanks = CodePointSetData::new::<PatternWhiteSpace>();
-        let mut input = rules;
-        while !input.is_empty() {
+        let mut inputs = uqa_core::memory::ProductionSmallVec::<[&str; 4]>::new(*control);
+        let mut reader = RuleReader {
+            locale,
+            rules,
+            rest: source,
+            control: *control,
+        };
+        loop {
             control.check()?;
-            let mut characters = input.chars();
-            let ch = characters.next().expect("nonempty rule");
-            input = characters.as_str();
-            match ch {
-                '@' => {
-                    self.backwards = Some(true);
+            reader.skip_comments()?;
+            if reader.rest.is_empty() {
+                if let Some(next) = inputs.pop() {
+                    reader.rest = next;
                     continue;
                 }
-                '!' => continue, // ICU retains this historical Thai/Lao modifier as a no-op.
-                ch if blanks.contains(ch) => continue,
-                '#' => {
-                    for ch in characters.by_ref() {
-                        control.check()?;
-                        if matches!(
-                            ch,
-                            '\r' | '\n' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
-                        ) {
-                            break;
-                        }
-                    }
-                    input = characters.as_str();
-                    continue;
-                }
-                '[' => {}
-                _ => return Err(invalid()),
+                return Ok(());
             }
-            let setting = input;
-            let mut end = None;
-            for (index, ch) in setting.char_indices() {
-                control.check()?;
-                if ch == ']' {
-                    end = Some(index);
-                    break;
-                }
-                if ch.is_ascii_punctuation() && !matches!(ch, '-' | '_') {
-                    return Err(invalid());
-                }
+            if reader.consume('&') {
+                reader.chain(&mut |rule| emit(rule, self))?;
+                continue;
             }
-            let end = end.ok_or_else(invalid)?;
-            let mut words = setting[..end]
-                .split(|ch| blanks.contains(ch))
-                .filter(|word| !word.is_empty());
+            if reader.consume('@') {
+                self.backwards = Some(true);
+                continue;
+            }
+            if reader.consume('!') {
+                continue; // ICU retains the historical Thai/Lao modifier as a no-op.
+            }
+            if !reader.consume('[') {
+                return Err(invalid());
+            }
+            let mut words = words(reader.setting()?);
             let name = words.next().ok_or_else(invalid)?;
-            input = &setting[end + 1..];
             if name == "reorder" {
                 self.reordering = Some(reordering::compile(locale, Some(rules), words, control)?);
                 continue;
@@ -109,9 +93,19 @@ impl ICUOrdering {
                 "normalization" => self.normalization = Some(on()?),
                 "numericOrdering" => self.numeric = Some(on()?),
                 "backwards" if value == "2" => self.backwards = Some(true),
+                "hiraganaQ" if value == "off" => {}
+                "import" => {
+                    let tag = value
+                        .parse::<icu_locale_core::Locale>()
+                        .map_err(|_| invalid())?;
+                    let imported = super::rule_sources::imported(&tag).ok_or_else(|| {
+                        collator_error(locale, Some(rules), "U_MISSING_RESOURCE_ERROR")
+                    })?;
+                    inputs.push(reader.rest)?;
+                    reader.rest = imported;
+                }
                 _ => return Err(invalid()),
             }
         }
-        Ok(())
     }
 }

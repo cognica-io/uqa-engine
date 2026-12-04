@@ -106,19 +106,32 @@ impl<'data> CollationDataExt<'data> for CollationData<'data> {
 fn data_ce_to_primary(data_ce: u64, c: char) -> u32 {
     let p = (data_ce >> 32) as u32; // three-byte primary pppppp00
     let lower32 = data_ce as u32 as i32; // base code point b & step s: bbbbbbss (bit 7: isCompressible)
-    let mut offset = ((u32::from(c) as i32) - (lower32 >> 8)) * (lower32 & 0x7F); // delta * increment
+    let offset = ((u32::from(c) as i32) - (lower32 >> 8)) * (lower32 & 0x7F); // delta * increment
     let is_compressible = (lower32 & 0x80) != 0;
-    offset += (((p >> 8) & 0xFF) as i32) - 2;
-    let mut primary = (((offset % 254) + 2) as u32) << 8;
-    offset /= 254;
-    if is_compressible {
-        offset += (((p >> 16) & 0xFF) as i32) - 4;
-        primary |= (((offset % 251) + 4) as u32) << 16;
-        offset /= 251;
+    offset_primary(p, offset, is_compressible, true)
+}
+
+/// ICU primary ranges advance in mixed radix, reserving the sort-key compression delimiters in the second byte.
+pub(super) fn offset_primary(
+    primary: u32,
+    mut delta: i32,
+    compressible: bool,
+    three_bytes: bool,
+) -> u32 {
+    let [lead, second, third, _] = primary.to_be_bytes();
+    let third = if three_bytes {
+        let index = i32::from(third) - 2 + delta;
+        delta = index.div_euclid(254);
+        (index.rem_euclid(254) + 2) as u8
     } else {
-        offset += (((p >> 16) & 0xFF) as i32) - 2;
-        primary |= (((offset % 254) + 2) as u32) << 16;
-        offset /= 254;
-    }
-    primary | ((p & 0xFF00_0000) + ((offset as u32) << 24))
+        0
+    };
+    let (min, width) = if compressible { (4, 251) } else { (2, 254) };
+    let index = i32::from(second) - min + delta;
+    u32::from_be_bytes([
+        (i32::from(lead) + index.div_euclid(width)) as u8,
+        (index.rem_euclid(width) + min) as u8,
+        third,
+        0,
+    ])
 }

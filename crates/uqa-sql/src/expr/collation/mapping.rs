@@ -33,6 +33,13 @@ where
     #[allow(clippy::too_many_lines)]
     pub fn next(&mut self) -> Result<CollationElement, ValueRetentionError> {
         self.control.check()?;
+        if let Some((elements, position)) = &mut self.tailored {
+            if let Some(&element) = elements.get(*position) {
+                *position += 1;
+                return Ok(element);
+            }
+            return Ok(NO_CE);
+        }
         #[cfg(debug_assertions)]
         debug_assert!(self.initialized);
         debug_assert!(self.is_next_decomposition_starts_with_starter());

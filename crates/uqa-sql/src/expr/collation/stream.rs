@@ -18,7 +18,7 @@ use super::tables::ElementTables;
 use icu_collections::codepointtrie::CodePointTrie;
 use icu_properties::props::CanonicalCombiningClass;
 use uqa_core::{
-    memory::{ProductionControl, ProductionSmallVec},
+    memory::{Produced, ProductionControl, ProductionSmallVec},
     ValueRetentionError,
 };
 use zerovec::ZeroSlice;
@@ -31,6 +31,7 @@ where
     pub(super) control: ProductionControl<'control>,
     pub(super) pending: ProductionSmallVec<'control, [CollationElement; PENDING_CE_BUFFER_SIZE]>,
     pub(super) pending_pos: usize,
+    pub(super) tailored: Option<(Produced<Vec<CollationElement>>, usize)>,
     pub(super) prefix: [char; 2],
     pub(super) upcoming: ProductionSmallVec<
         'control,
@@ -45,6 +46,23 @@ where
     pub(super) iter_exhausted: bool,
     #[cfg(debug_assertions)]
     pub(super) initialized: bool,
+}
+
+impl<'text, 'data, 'control> CollationElements<'data, 'control, std::str::Chars<'text>> {
+    pub(super) fn for_text(
+        text: &'text str,
+        control: ProductionControl<'control>,
+        tables: ElementTables<'data>,
+        rules: Option<&super::tailoring::Tailoring>,
+    ) -> Result<Self, super::SQLError> {
+        let mut stream = Self::new(text.chars(), control, tables);
+        if let Some(rules) = rules {
+            stream.tailored = Some((rules.elements(text, tables, &control)?, 0));
+        } else {
+            stream.init()?;
+        }
+        Ok(stream)
+    }
 }
 
 impl<'data, 'control, I> CollationElements<'data, 'control, I>
@@ -63,6 +81,7 @@ where
             control,
             pending: ProductionSmallVec::new(control),
             pending_pos: 0,
+            tailored: None,
             prefix: ['\u{FFFF}'; 2],
             upcoming: ProductionSmallVec::new(control),
             tables,

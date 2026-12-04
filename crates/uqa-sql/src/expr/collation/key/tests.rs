@@ -50,6 +50,55 @@ fn sort_keys_observe_memory_and_cancellation() {
 }
 
 #[test]
+fn rule_sort_keys_match_icu4c_76() {
+    let memory = MemoryBudget::new(1024 * 1024);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &token, &token);
+    let mut failures = Vec::new();
+    let rows: Vec<_> = include_str!("icu76-rule-keys.tsv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let [locale, rules, value, key]: [&str; 4] =
+                line.split('\t').collect::<Vec<_>>().try_into().unwrap();
+            ((locale, rules), value, key)
+        })
+        .collect();
+    for group in rows.chunk_by(|a, b| a.0 == b.0) {
+        let (locale, rules) = group[0].0;
+        match DeclaredICU::open(locale, Some(rules), false, &control) {
+            Err(error) => failures.push(format!("{locale} {rules:?}: {error}")),
+            Ok(collation) => {
+                for &(_, value, expected) in group {
+                    let bytes = collation.sort_key(value, &control).unwrap();
+                    let mut actual = String::new();
+                    for b in bytes.iter() {
+                        write!(actual, "{b:02x}").unwrap();
+                    }
+                    if expected != actual {
+                        failures.push(format!(
+                            "{locale} {rules:?} {value:?}: {actual} != {expected}"
+                        ));
+                    }
+                }
+                for &(_, left, left_key) in group {
+                    for &(_, right, right_key) in group {
+                        let order = collation.compare(left, right, &control).unwrap();
+                        if order != left_key.cmp(right_key) {
+                            failures.push(format!(
+                                "{locale} {rules:?} {left:?} versus {right:?}: {order:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(memory.used(), 0);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn script_order_and_text_hashes_match_postgresql() {
     let rows: Vec<_> = include_str!("pg18-script-order.tsv")
         .lines()

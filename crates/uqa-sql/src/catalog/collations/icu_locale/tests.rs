@@ -88,8 +88,9 @@ fn invalid_script_orders_report_the_declared_locale_or_rules() {
         ("[reorder Greek Grek]", "U_ILLEGAL_ARGUMENT_ERROR"),
         ("[reorder others Latn others]", "U_ILLEGAL_ARGUMENT_ERROR"),
     ] {
-        let mut settings = declared_ordering("und", &control).unwrap();
-        let error = settings.apply_rules("und", rules, &control).unwrap_err();
+        let error = crate::expr::DeclaredICU::open("und", Some(rules), false, &control)
+            .err()
+            .expect("invalid declared rules");
         assert_eq!(error.sqlstate(), Some("22023"));
         assert_eq!(
             error.to_string(),

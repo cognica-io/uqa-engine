@@ -106,7 +106,7 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
         |engine| {
             engine.sql(
                 "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
-                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@[reorder Greek Latin]', deterministic=false);
+                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@[reorder Greek Latin]&z<a', deterministic=false);
                  CREATE TABLE words (id int, word text COLLATE word_order);
                  CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
                         hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded,
@@ -142,8 +142,8 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
     );
     let row = |id, h, seeded, display| [id, h, seeded, display].map(Value::Int);
     let null = [Value::Int(3), Value::Null, Value::Null, Value::Null];
-    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, -1_268_458_592);
-    let greek_latin = row(7, 348_638_584, -830_595_020_833_025_315, -2_058_901_064);
+    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, 693_195_664);
+    let greek_latin = row(7, 348_638_584, -830_595_020_833_025_315, 242_001_672);
     let street = |id, display| row(id, -1_933_859_117, 2_934_430_262_855_649_543, display);
     assert_eq!(
         initial,
@@ -158,10 +158,10 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
     assert_eq!(
         changed,
         [
-            street(2, -1_790_571_260),
+            street(2, -1_380_494_738),
             null,
             accent(4),
-            street(5, -1_492_634_528),
+            street(5, 828_430_001),
             greek_latin
         ]
     );

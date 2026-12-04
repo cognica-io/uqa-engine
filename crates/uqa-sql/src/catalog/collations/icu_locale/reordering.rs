@@ -58,6 +58,11 @@ struct ScriptRanges {
     scripts: usize,
 }
 
+pub(crate) fn script_first_primary(script: Script) -> u32 {
+    let ranges = ScriptRanges::root();
+    (ranges.start(ranges.index(Code::Script(script))) as u32) << 16
+}
+
 impl ScriptRanges {
     fn root() -> Self {
         let data = ZeroSlice::<u16>::parse_bytes(include_bytes!("icu76-script-ranges.bin"))

@@ -11,8 +11,27 @@ use icu_normalizer::{properties::CanonicalCombiningClassMap, DecomposingNormaliz
 use icu_properties::props::CanonicalCombiningClass;
 use uqa_core::memory::{Produced, ProductionVec};
 
+/// A leading decomposed starter forms an NFC boundary unless it composes backwards.
+pub(crate) fn nfc_boundary_before(scalar: char) -> bool {
+    let first = DecomposingNormalizer::new_nfd()
+        .normalize_iter(std::iter::once(scalar))
+        .next()
+        .expect("nonempty decomposition");
+    let data = icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_DATA_V1;
+    CanonicalCombiningClassMap::new().get_u8(first) == 0
+        && data.trie.get(first) & super::elements::BACKWARD_COMBINING_MARKER == 0
+}
+
 pub(super) fn nfd(
     text: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<char>>, SQLError> {
+    decompose(text, true, control)
+}
+
+pub(super) fn decompose(
+    text: &str,
+    reorder: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<char>>, SQLError> {
     let normalizer = DecomposingNormalizer::new_nfd();
@@ -22,14 +41,16 @@ pub(super) fn nfd(
     let mut marks = 0;
     for scalar in text.chars() {
         for c in normalizer.normalize_iter(std::iter::once(scalar)) {
-            if class(c) == CanonicalCombiningClass::NotReordered {
+            if reorder && class(c) == CanonicalCombiningClass::NotReordered {
                 order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
                 marks = result.len() + 1;
             }
             result.push_copy(c)?;
         }
     }
-    order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
+    if reorder {
+        order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
+    }
     Ok(result.finish()?)
 }
 

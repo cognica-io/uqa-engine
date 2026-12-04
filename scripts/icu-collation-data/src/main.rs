@@ -12,15 +12,15 @@ use icu_collator::provider::{
 };
 use icu_provider::{
     export::{DataExporter, ExportMarker},
-    DataIdentifierCow, DataLocale, DataMarker, DataRequest, DynamicDataProvider,
+    DataIdentifierCow, DataMarker, DataRequest, DynamicDataProvider,
 };
 use icu_provider_blob::export::BlobExporter;
 use icu_provider_source::{CollationRootHan, SourceDataProvider};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, error::Error, fs::File, path::Path};
 
-const PROFILES: &str =
-    include_str!("../../../crates/uqa-sql/src/expr/collation/icu76-profiles.tsv");
+#[path = "../../../crates/uqa-sql/src/expr/collation/profiles.rs"]
+mod profiles;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -45,10 +45,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     ] {
         ids.insert((marker, DataIdentifierCow::default()));
     }
-    for line in PROFILES.lines() {
-        let (locale, properties) = line.split_once('\t').unwrap_or((line, ""));
-        let id = DataIdentifierCow::from_locale(locale.parse::<DataLocale>()?);
-        for property in properties.split_ascii_whitespace() {
+    for profile in profiles::CollationProfile::all() {
+        let id = profile.data_id()?;
+        for property in profile.properties.split_ascii_whitespace() {
             let marker = match property {
                 "tailoring" => CollationTailoringV1::INFO,
                 "reordering" => CollationReorderingV1::INFO,
