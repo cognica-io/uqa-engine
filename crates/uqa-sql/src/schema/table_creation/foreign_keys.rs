@@ -10,7 +10,7 @@ use super::declaration::CreateTableAnalysisContext;
 use crate::ast::{CreateTable, DeclaredForeignKey, ForeignKey};
 use crate::schema::constraint_changes::ForeignKeyLocation;
 use crate::schema::constraint_metadata::{
-    assign_constraint_name, materialize_foreign_key_identity, CatalogIdentityAllocator,
+    assign_foreign_key_name, materialize_foreign_key_identity, CatalogIdentityAllocator,
     ConstraintMetadataError,
 };
 use crate::schema::foreign_keys::{
@@ -66,9 +66,10 @@ pub fn define_foreign_keys(
             }
             used.insert(name.clone());
         }
-        assign_constraint_name(
+        assign_foreign_key_name(
+            &relation,
             &mut foreign_key.name,
-            (&relation.name, &foreign_key.local_columns.join("_"), "fkey"),
+            &foreign_key.local_columns,
             &mut used,
         )
         .map_err(ConstraintMetadataError::into_sql_error)?;

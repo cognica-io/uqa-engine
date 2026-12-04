@@ -25,10 +25,17 @@ pub struct SQLRecordFields<'a> {
 }
 
 impl<'a> SQLRecordFields<'a> {
+    pub(crate) fn anonymous(row: &'a uqa_core::RowValue) -> Self {
+        Self {
+            fields: Fields::Anonymous(row),
+            descriptor: None,
+        }
+    }
+
     pub fn new(value: &'a Value, catalog: Option<&dyn SQLValueCatalog>) -> Result<Self, SQLError> {
         let (fields, oid) = match value {
             Value::Record(record) => (Fields::Named(record), record.type_oid()),
-            Value::Row(row) => (Fields::Anonymous(row), None),
+            Value::Row(row) => return Ok(Self::anonymous(row)),
             _ => {
                 return Err(SQLError::Internal(
                     "record field view requires a record value".into(),

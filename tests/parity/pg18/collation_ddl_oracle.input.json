@@ -41,12 +41,52 @@
       "sql": "SELECT collname,collprovider,collisdeterministic,collencoding,collcollate,collctype,colllocale,collicurules,collversion FROM pg_collation WHERE collnamespace='coll_examples'::regnamespace ORDER BY collname COLLATE \"C\""
     },
     {
+      "id": "equal",
+      "sql": "SELECT 'abc' = 'ABC' COLLATE coll_examples.ci AS equal,'café' = 'cafe' COLLATE coll_examples.ci AS accent,'abc' = 'ABC' COLLATE coll_examples.c_copy AS bytes"
+    },
+    {
+      "id": "hash",
+      "sql": "SELECT hashtext('abc' COLLATE coll_examples.ci)=hashtext('ABC' COLLATE coll_examples.ci) AS same_hash"
+    },
+    {
+      "id": "like",
+      "sql": "SELECT 'AbCd' LIKE ('a_c%' COLLATE coll_examples.ci) AS pattern,'aB' LIKE ('AB' COLLATE coll_examples.ci) AS literal"
+    },
+    {
+      "id": "ilike",
+      "sql": "SELECT 'abc' ILIKE ('a%' COLLATE coll_examples.ci)"
+    },
+    {
+      "id": "regex",
+      "sql": "SELECT 'abc' ~ ('b' COLLATE coll_examples.ci)"
+    },
+    {
+      "id": "cases",
+      "sql": "SELECT count(DISTINCT v COLLATE coll_examples.ci) FROM (VALUES ('ABC'),('abc'),('abÇ')) AS q(v)"
+    },
+    {
+      "id": "group",
+      "sql": "SELECT count(*) AS group_size FROM (VALUES ('ABC'),('abc'),('abb')) AS q(v) GROUP BY v COLLATE coll_examples.ci ORDER BY count(*)"
+    },
+    {
+      "id": "tailoring",
+      "sql": "SELECT 'z' < 'a' COLLATE coll_examples.tailored AS custom,'z' < 'a' COLLATE \"C\" AS bytes"
+    },
+    {
       "id": "table",
       "sql": "CREATE TABLE coll_examples.names (v text COLLATE coll_examples.ci PRIMARY KEY)"
     },
     {
       "id": "insert",
       "sql": "INSERT INTO coll_examples.names VALUES ('Alpha')"
+    },
+    {
+      "id": "duplicate_key",
+      "sql": "INSERT INTO coll_examples.names VALUES ('ALPHA')"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT v FROM coll_examples.names WHERE v='ALPHA'"
     },
     {
       "id": "depends",

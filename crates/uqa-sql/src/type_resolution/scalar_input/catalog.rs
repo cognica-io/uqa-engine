@@ -78,7 +78,10 @@ impl<'a> ScalarTypeObservation<'a> {
         params: &[SQLParam],
         control: &ProductionControl<'_>,
     ) -> Result<Option<RecordFieldType>, SQLError> {
-        record_field(expression, schema, params, self.catalog(), control)
+        Ok(
+            record_field(expression, schema, params, self.catalog(), control)?
+                .map(|field| field.field_type),
+        )
     }
 
     pub fn array_input(

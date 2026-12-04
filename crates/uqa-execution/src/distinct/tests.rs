@@ -304,9 +304,12 @@ fn binary_keys_cover_every_value_variant_without_structural_collisions() {
 #[test]
 fn physical_numeric_join_key_stays_inline_and_matches_distinct_encoding() {
     let value = Value::Int(42);
-    let key = encode_typed_non_null_key(std::iter::once((Some(&value), None)), &[], None)
-        .unwrap()
-        .unwrap();
+    let key = encode_typed_non_null_key(
+        std::iter::once((Some(&value), None)),
+        JoinKeyContext::default(),
+    )
+    .unwrap()
+    .unwrap();
     assert!(!key.spilled());
     assert_eq!(
         key.as_slice(),
@@ -314,11 +317,12 @@ fn physical_numeric_join_key_stays_inline_and_matches_distinct_encoding() {
     );
 
     let null = Value::Null;
-    assert!(
-        encode_typed_non_null_key(std::iter::once((Some(&null), None)), &[], None)
-            .unwrap()
-            .is_none()
-    );
+    assert!(encode_typed_non_null_key(
+        std::iter::once((Some(&null), None)),
+        JoinKeyContext::default()
+    )
+    .unwrap()
+    .is_none());
 }
 
 #[test]
@@ -327,10 +331,24 @@ fn strict_join_encoding_observes_missing_slots_in_operand_order() {
     for missing in [Some(&Value::Null), None] {
         let slots = [(missing, None), (Some(&text), None)];
         assert_eq!(
-            encode_typed_non_null_key(slots.into_iter(), &[1], None).unwrap(),
+            encode_typed_non_null_key(
+                slots.into_iter(),
+                JoinKeyContext {
+                    collations: &[None, Some(0)],
+                    ..Default::default()
+                }
+            )
+            .unwrap(),
             None
         );
-        let error = encode_typed_non_null_key(slots.into_iter().rev(), &[0], None).unwrap_err();
+        let error = encode_typed_non_null_key(
+            slots.into_iter().rev(),
+            JoinKeyContext {
+                collations: &[Some(0)],
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
         let crate::ExecError::SQL(error) = error else {
             panic!("{error}");
         };

@@ -36,6 +36,7 @@ pub(super) fn foreign_key_parent_index(
         &uqa_core::memory::MemoryBudget::new(64 * 1024),
         context.cancellation,
     );
+    let production = context.indexes.index_key_control()?;
     for table in foreign_key_scan_tables(context.partitions.catalog, &key.ref_table)? {
         let mut after = None;
         loop {
@@ -49,10 +50,14 @@ pub(super) fn foreign_key_parent_index(
             for &id in page.iter() {
                 context.cancellation.check()?;
                 if let Some(document) = context.reads.get_document(&table, id)? {
-                    keys.insert(
-                        &foreign_key_parent_values(key, &document, comparison)?,
+                    let values = foreign_key_parent_values(key, &document, comparison)?;
+                    let selected = crate::distinct::key_equality_values(
+                        &values,
+                        &comparison.equality_collations,
                         Some(context.values),
+                        &production.control(),
                     )?;
+                    keys.insert(&selected, Some(context.values))?;
                 }
             }
         }

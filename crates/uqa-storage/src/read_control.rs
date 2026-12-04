@@ -42,6 +42,15 @@ impl StorageReadControl {
         &self.cancellation
     }
 
+    /// Admit temporary values to this read's memory and cancellation scope.
+    pub fn production_control(&self) -> uqa_core::memory::ProductionControl<'_> {
+        uqa_core::memory::ProductionControl::new(
+            &self.memory,
+            &self.cancellation,
+            &self.cancellation,
+        )
+    }
+
     /// Resolve an already durable operation after a lost reply or cancellation. Completion keeps the original memory and temporary-file allowances.
     pub fn for_durable_completion(&self) -> Self {
         Self {

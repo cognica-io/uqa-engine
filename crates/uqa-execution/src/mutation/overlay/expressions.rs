@@ -24,7 +24,11 @@ impl CommandStoredDocument {
         expressions: IndexExpressionContext<'_>,
         control: &StorageReadControl,
     ) -> Result<Self, SQLError> {
-        let values = indexes.command_expression_values(expressions, table, &fields)?;
+        let values = indexes.command_expression_values(
+            expressions.with_control(control.production_control()),
+            table,
+            &fields,
+        )?;
         Self::new(fields, metadata, control)
             .map_err(resource_error)?
             .with_index_values(values, control)

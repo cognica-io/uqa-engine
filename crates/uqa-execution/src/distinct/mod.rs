@@ -33,12 +33,12 @@ pub use encoding::{
 };
 pub(crate) use encoding::{
     btree_input_key_with_collation_and_control, canonical_constraint_key,
-    canonical_row_lock_keys_with_catalog,
+    canonical_row_lock_keys_with_catalog, key_equality_values,
 };
 pub(crate) use encoding::{
     encode_evaluated_join_key, encode_sql_key_with_collations,
     encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
-    hash_collated_row_with_catalog, hash_typed_non_null_key,
+    hash_collated_row_with_catalog, hash_typed_non_null_key, JoinKeyContext,
 };
 pub(crate) use encoding::{encode_key, EncodedKey};
 pub use memory::{CanonicalRowHashSet, ExactRowSet};

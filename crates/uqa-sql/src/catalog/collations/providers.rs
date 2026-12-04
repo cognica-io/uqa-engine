@@ -22,6 +22,11 @@ impl<'a> InputCollation<'a> {
         Self { oid, catalog }
     }
 
+    /// Whether distinct byte strings remain distinct under this collation's equality.
+    pub fn is_deterministic(self, operation: &str) -> Result<bool, SQLError> {
+        self.with_definition(operation, |definition| Ok(definition.deterministic))
+    }
+
     /// Bytes identifying a text equality class. A deterministic collation borrows the input and an ICU key retains its statement memory while in use.
     pub fn equality_bytes<'text>(
         self,
@@ -50,23 +55,31 @@ impl<'a> InputCollation<'a> {
         operation: &str,
         f: impl FnOnce(CollationDefinition<&str>) -> Result<T, SQLError>,
     ) -> Result<T, SQLError> {
+        self.with_entry(operation, |row| f(row.definition))
+    }
+
+    pub(crate) fn with_entry<T>(
+        self,
+        operation: &str,
+        f: impl FnOnce(super::registry::CollationRef<'_>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
         let oid = self.oid;
         if oid == 0 {
             return Err(super::indeterminate_error(operation));
         }
         if let Some(fixed) = super::builtin_collation(i64::from(oid)) {
-            return f(fixed.definition);
+            return f(fixed.catalog_entry().into());
         }
         let missing = || super::missing_error(oid);
         if let Some(snapshot) = self
             .catalog
             .and_then(crate::expr::SQLValueCatalog::value_collations)
         {
-            return f(snapshot.collation(oid).ok_or_else(missing)?.definition);
+            return f(snapshot.collation(oid).ok_or_else(missing)?);
         }
         f(super::system_collation(i64::from(oid))
             .ok_or_else(missing)?
-            .definition)
+            .into())
     }
 }
 

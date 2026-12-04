@@ -181,7 +181,9 @@ impl Engine {
         self.physical_index_definitions()
             .map_err(|error| uqa_sql::catalog::errors::storage_error("index definitions", &error))?
             .document_values(
-                self.constraint_execution_context().index_expressions(),
+                self.constraint_execution_context()
+                    .index_expressions()
+                    .with_control(self.query_retention_control()?.production_control()),
                 table,
                 fields,
                 document,
@@ -208,10 +210,15 @@ impl Engine {
         fields: &[ValueIndexKey],
         ids: &[DocId],
     ) -> StorageBackendResult<Vec<Vec<(DocId, Value)>>> {
+        let control = self
+            .query_retention_control()
+            .map_err(|error| super::StorageBackendError::backend("index rebuild", error))?;
         uqa_execution::catalog::index::physical::rebuild::project(
             &RetainedIndexDocuments(table),
             self.physical_index_definitions()?.as_ref(),
-            self.constraint_execution_context().index_expressions(),
+            self.constraint_execution_context()
+                .index_expressions()
+                .with_control(control.production_control()),
             table_name,
             fields,
             ids,

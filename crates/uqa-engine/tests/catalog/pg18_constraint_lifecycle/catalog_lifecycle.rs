@@ -293,7 +293,11 @@ fn failed_foreign_key_create_is_atomic_across_persistent_reopen() {
             })
             .unwrap_err();
         assert_eq!(create_error.sqlstate(), Some("42804"));
-        assert!(create_error.to_string().contains("incompatible types"));
+        assert_eq!(
+            create_error.to_string(),
+            "foreign key constraint \"rejected_child_fk\" cannot be implemented"
+        );
+        assert_eq!(create_error.detail(), Some("Key columns \"parent_id\" of the referencing table and \"id\" of the referenced table are of incompatible types: integer and text."));
         assert!(!engine.has_table("rejected_child").unwrap());
         assert!(!constraint_exists(&engine, "rejected_child_fk"));
     }

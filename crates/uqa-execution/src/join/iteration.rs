@@ -83,8 +83,7 @@ impl HashJoin<'_> {
                     index,
                     schema.view(&row),
                     self.positional_keys(!state.build_left)?,
-                    self.indeterminate_keys(),
-                    self.evaluator.enum_labels(),
+                    self.key_context(),
                 )?;
             }
             ProbeIndex::Encoded(index, matches) => {
@@ -141,7 +140,7 @@ impl HashJoin<'_> {
                         self.positional_keys(state.build_left)?,
                         schema.view(probe),
                         self.positional_keys(!state.build_left)?,
-                        self.evaluator.enum_labels(),
+                        self.key_context(),
                     )?
                 }
                 ProbeIndex::Encoded(_, matches) => matches.next()?,

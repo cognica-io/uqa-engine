@@ -81,10 +81,7 @@ impl DependencyBuilder<'_> {
             let scope = ColumnScope::Relation(table_oid, &table);
             let mut expressions = References::default();
             for (position, key) in index.columns.iter().enumerate() {
-                let source = key
-                    .column()
-                    .and_then(|name| table.columns.iter().find(|column| column.name == name));
-                if let Some(oid) = index.key_collation(position, source) {
+                if let Some(oid) = index.key_metadata(position, &table.columns).collation_oid {
                     expressions.add(ObjectAddress::whole(COLLATION_CLASS, oid));
                 }
                 if let IndexKey::Expression(expression) = key {

@@ -232,6 +232,10 @@ impl OwnedBinder<'_> {
             .context
             .semantic(self.context.binary_operand_types(*op, lhs, rhs))?
             .flatten();
+        let selected = self
+            .context
+            .comparison_operator(*op, lhs, rhs, types.as_deref())?;
+        let change_collation = selected != *op;
         let real = types.as_deref().map_or([false; 2], |types| {
             [
                 matches!(types[0], ColumnType::Real),
@@ -246,6 +250,10 @@ impl OwnedBinder<'_> {
                 | crate::ast::BinaryOp::Divide
         );
         expression = expression.map_children(control, |_, child| self.bind(child))?;
+        if change_collation {
+            expression =
+                expression.set_call_input_collation(selected.input_collation(), control)?;
+        }
         if let Some(types) = types {
             expression =
                 expression.map_child(0, control, |child| self.operand_cast(child, &types[0]))?;

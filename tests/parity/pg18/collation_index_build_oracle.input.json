@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA index_build"
+    },
+    {
+      "id": "collation",
+      "sql": "CREATE COLLATION index_build.fold (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "source",
+      "sql": "CREATE TABLE index_build.source (part int, v text COLLATE index_build.fold, b text COLLATE \"C\")"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO index_build.source VALUES (0,'m','XY'),(1,'M','xy'),(2,NULL,'XY'),(3,NULL,'xY')"
+    },
+    {
+      "id": "inherited",
+      "sql": "CREATE UNIQUE INDEX inherited ON index_build.source (v)"
+    },
+    {
+      "id": "override",
+      "sql": "CREATE UNIQUE INDEX binary_value ON index_build.source (v COLLATE \"C\")"
+    },
+    {
+      "id": "expression",
+      "sql": "CREATE UNIQUE INDEX folded_expr ON index_build.source ((b || 'x') COLLATE index_build.fold)"
+    },
+    {
+      "id": "per_attribute",
+      "sql": "CREATE UNIQUE INDEX mixed ON index_build.source (v, b COLLATE \"C\")"
+    },
+    {
+      "id": "partial",
+      "sql": "CREATE UNIQUE INDEX partial ON index_build.source (v) WHERE part = 0"
+    },
+    {
+      "id": "add_constraint",
+      "sql": "ALTER TABLE index_build.source ADD CONSTRAINT duplicate_words UNIQUE(v)"
+    },
+    {
+      "id": "partitioned",
+      "sql": "CREATE TABLE index_build.parts (part int, v text COLLATE index_build.fold) PARTITION BY LIST (part)"
+    },
+    {
+      "id": "partition",
+      "sql": "CREATE TABLE index_build.part_one PARTITION OF index_build.parts FOR VALUES IN (1)"
+    },
+    {
+      "id": "child_rows",
+      "sql": "INSERT INTO index_build.parts VALUES (1,'q'), (1,'Q')"
+    },
+    {
+      "id": "partition_build",
+      "sql": "CREATE UNIQUE INDEX parent_key ON index_build.parts (part,v)"
+    },
+    {
+      "id": "work_mem",
+      "sql": "SET work_mem='64kB'"
+    },
+    {
+      "id": "bulk",
+      "sql": "CREATE TABLE index_build.bulk (v text COLLATE index_build.fold)"
+    },
+    {
+      "id": "bulk_rows",
+      "sql": "INSERT INTO index_build.bulk SELECT 'k' || g::text FROM generate_series(1,4096) AS g"
+    },
+    {
+      "id": "second_row",
+      "sql": "INSERT INTO index_build.bulk VALUES ('K1')"
+    },
+    {
+      "id": "spill",
+      "sql": "CREATE UNIQUE INDEX bulk_fold ON index_build.bulk (v)"
+    },
+    {
+      "id": "binary_spill",
+      "sql": "CREATE UNIQUE INDEX bulk_binary ON index_build.bulk (v COLLATE \"C\")"
+    },
+    {
+      "id": "indexes",
+      "sql": "SELECT indexname FROM pg_catalog.pg_indexes WHERE schemaname='index_build' ORDER BY indexname"
+    }
+  ]
+}

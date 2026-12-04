@@ -11,6 +11,9 @@ use crate::{
     Sort, SortKey, SpillBuffer, SpillScan,
 };
 use uqa_core::Value;
+use uqa_sql::ast::{ColumnType, IndexColumnOrder};
+use uqa_sql::catalog::index::IndexKeyMetadata;
+use uqa_sql::semantics::conflict::ConflictCatalog;
 use uqa_sql::SQLError;
 
 mod evaluator;
@@ -25,12 +28,39 @@ pub(crate) struct IndexBuildKeys {
 }
 
 impl IndexBuildKeys {
-    /// Keys of `width` values; each is stored with the position it was pushed at.
-    pub(crate) fn new(width: usize, budget: usize) -> Self {
+    /// Preserve the index declaration through both run sorting and duplicate comparison.
+    pub(crate) fn for_index<'a>(
+        catalog: &dyn ConflictCatalog,
+        table: &str,
+        source_columns: impl ExactSizeIterator<Item = Option<&'a str>>,
+        types: &[ColumnType],
+        order: &[IndexColumnOrder],
+        budget: usize,
+    ) -> Result<Self, SQLError> {
+        let columns = catalog
+            .try_describe_table(table)
+            .map_err(SQLError::Internal)?
+            .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+        let metadata = source_columns.enumerate().map(|(position, column)| {
+            IndexKeyMetadata::from_declaration(
+                column,
+                types.get(position),
+                order.get(position),
+                &columns,
+            )
+        });
+        Ok(Self::new(metadata, budget))
+    }
+
+    fn new<'a>(keys: impl ExactSizeIterator<Item = IndexKeyMetadata<'a>>, budget: usize) -> Self {
+        let width = keys.len();
         let relation = uqa_sql::ast::InternalRelationId::allocate();
+        let columns = keys
+            .map(|key| (key.ty.cloned(), key.collation_oid))
+            .chain([(Some(ColumnType::BigInteger), None)]);
         Self {
             rows: SpillBuffer::new(budget),
-            schema: RowSchema::with_internal_relation_types(relation, vec![None; width + 1]),
+            schema: RowSchema::with_internal_relation_metadata(relation, columns),
             relation,
             budget,
             width,
@@ -64,12 +94,17 @@ impl IndexBuildKeys {
             nulls_first: Some(false),
         };
         let keys = (0..width).map(column).collect::<Vec<_>>();
+        let evaluator = std::sync::Arc::new(evaluator::IndexKeyEvaluator(catalog));
+        let mut types = crate::relational::SortKeyTypes::new(
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        );
+        types.resolve(&keys, &self.schema, evaluator.as_ref())?;
         // Rows with equal keys follow one another in the order they were pushed.
         let order = (0..=width).map(column).collect::<Vec<_>>();
         let mut sorted = Sort::with_evaluator_and_work_mem(
             Box::new(SpillScan::new(self.schema, self.rows)),
             order,
-            std::sync::Arc::new(evaluator::IndexKeyEvaluator(catalog)),
+            evaluator,
             self.budget,
         );
         sorted.open().map_err(physical_exec_error)?;
@@ -81,7 +116,7 @@ impl IndexBuildKeys {
                 if let Some(previous) = &previous {
                     let ordering = crate::relational::SortComparison {
                         keys: &keys,
-                        types: &[],
+                        types: types.as_slice(),
                         control: uqa_core::memory::ProductionControl::uncontrolled(),
                         enums: catalog
                             .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
@@ -104,7 +139,7 @@ impl IndexBuildKeys {
                             || !(0..width)
                                 .any(|index| matches!(row.value(index), Some(Value::Null))))
                     {
-                        // The second row of a run of equal keys is the first to repeat that key.
+                        // The second row sets the duplicate's input position. PostgreSQL formats the key from the first comparison operand, whose stored spelling can differ under a collation.
                         repeated = true;
                         let Some(Value::Int(position)) = row.value(width) else {
                             return Err(SQLError::Internal(
@@ -118,7 +153,9 @@ impl IndexBuildKeys {
                             first = Some((
                                 *position,
                                 (0..width)
-                                    .map(|index| row.value(index).cloned().unwrap_or(Value::Null))
+                                    .map(|index| {
+                                        previous.value(index).cloned().unwrap_or(Value::Null)
+                                    })
                                     .collect(),
                             ));
                         }
@@ -137,6 +174,19 @@ mod tests {
     use super::*;
     use uqa_core::{ArrayValue, LegacyVectorKind, LegacyVectorValue};
 
+    fn untyped_keys(width: usize, budget: usize) -> IndexBuildKeys {
+        IndexBuildKeys::new(
+            std::iter::repeat_n(
+                IndexKeyMetadata {
+                    ty: None,
+                    collation_oid: None,
+                },
+                width,
+            ),
+            budget,
+        )
+    }
+
     #[test]
     fn index_builds_check_duplicates_and_null_policy_in_internal_slots() {
         for budget in [1, 1 << 20] {
@@ -147,7 +197,7 @@ mod tests {
                 (vec![Value::Null, Value::Null], true, false, false),
                 (vec![Value::Null, Value::Null], true, true, true),
             ] {
-                let mut keys = IndexBuildKeys::new(1, budget);
+                let mut keys = untyped_keys(1, budget);
                 for value in values.iter().cloned() {
                     keys.push(vec![value]).unwrap();
                 }
@@ -171,7 +221,7 @@ mod tests {
             .unwrap(),
         );
         for budget in [1, 1 << 20] {
-            let mut single = IndexBuildKeys::new(1, budget);
+            let mut single = untyped_keys(1, budget);
             single.push(vec![invalid.clone()]).unwrap();
             assert_eq!(single.first_duplicate(true, false, None).unwrap(), None);
             for unique in [false, true] {
@@ -181,7 +231,7 @@ mod tests {
                     } else {
                         vec![invalid.clone()]
                     };
-                    let mut duplicate = IndexBuildKeys::new(key.len(), budget);
+                    let mut duplicate = untyped_keys(key.len(), budget);
                     duplicate.push(key.clone()).unwrap();
                     duplicate.push(key).unwrap();
                     let error = duplicate.first_duplicate(unique, false, None).unwrap_err();
@@ -189,7 +239,7 @@ mod tests {
                     assert_eq!(error.to_string(), "array is not a valid oidvector");
                 }
             }
-            let mut distinct_prefix = IndexBuildKeys::new(2, budget);
+            let mut distinct_prefix = untyped_keys(2, budget);
             for prefix in [1, 0] {
                 distinct_prefix
                     .push(vec![Value::Int(prefix), invalid.clone()])
@@ -216,7 +266,7 @@ mod tests {
                 (vec![None, None, Some(1), Some(1)], false, Some(1)),
                 (vec![Some(1), Some(1), Some(1)], false, Some(1)),
             ] {
-                let mut keys = IndexBuildKeys::new(1, budget);
+                let mut keys = untyped_keys(1, budget);
                 for value in values {
                     keys.push(vec![value.map_or(Value::Null, Value::Int)])
                         .unwrap();
@@ -227,7 +277,7 @@ mod tests {
                     expected.map(|value| vec![Value::Int(value)])
                 );
             }
-            let mut keys = IndexBuildKeys::new(1, budget);
+            let mut keys = untyped_keys(1, budget);
             for value in [Value::Int(1), Value::Null, Value::Null, Value::Int(1)] {
                 keys.push(vec![value]).unwrap();
             }

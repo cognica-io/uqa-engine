@@ -139,14 +139,17 @@ pub fn table_access_method(name: &str) -> Result<Option<AccessMethodOid>, crate:
 }
 
 /// Stored index definitions with an omitted method use the default B-tree method.
+pub fn stored_index_method(name: &str) -> Option<&'static AccessMethod> {
+    if name.is_empty() {
+        return Some(&BTREE);
+    }
+    ACCESS_METHODS.iter().find(|method| {
+        method.kind == AccessMethodKind::Index && method.name.eq_ignore_ascii_case(name)
+    })
+}
+
 pub fn index_access_method_oid(name: &str) -> i64 {
-    let name = if name.is_empty() { "btree" } else { name };
-    ACCESS_METHODS
-        .iter()
-        .find(|method| {
-            method.kind == AccessMethodKind::Index && method.name.eq_ignore_ascii_case(name)
-        })
-        .map_or(0, |method| i64::from(method.oid.0))
+    stored_index_method(name).map_or(0, |method| i64::from(method.oid.0))
 }
 
 #[cfg(test)]

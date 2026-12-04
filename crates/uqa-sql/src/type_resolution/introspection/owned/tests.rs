@@ -53,6 +53,47 @@ impl FunctionTypeResolver for EmptyResolver {
 }
 
 #[test]
+fn reconstructed_comparisons_keep_each_operands_collation() {
+    let oid = |name| {
+        u32::try_from(crate::catalog::collations::builtin_collation_oid(name).unwrap()).unwrap()
+    };
+    let schema = RowSchema::with_types(
+        vec!["a".into(), "b".into()],
+        vec![Some(ColumnType::Text); 2],
+    )
+    .with_column_collations([Some(oid("C")), Some(oid("unicode"))]);
+    let control = ProductionControl::uncontrolled();
+    for (sql, expected) in [
+        ("a = a", oid("C")),
+        (
+            "a < b",
+            crate::catalog::collations::CollationSelection::INDETERMINATE.oid(),
+        ),
+        ("a >= (b COLLATE \"unicode\")", oid("unicode")),
+    ] {
+        let source = expression(sql);
+        let owned = bind_type_introspection_owned(
+            source.copy_for_rewrite(&control).unwrap(),
+            &schema,
+            &[],
+            None,
+            &control,
+        )
+        .unwrap();
+        let ordinary = crate::bind_type_introspection(source, &schema, &[]);
+        assert_eq!(*owned, ordinary, "{sql}");
+        let ScalarExpr::Binary { op, .. } = ordinary else {
+            panic!("comparison")
+        };
+        assert_eq!(
+            op.input_collation().map(|collation| collation.oid()),
+            Some(expected),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
 fn mutable_call_binding_keeps_unrelated_workspace_off_the_descent_stack() {
     let sql = format!(
         "lower(({}) COLLATE \"pg_c_utf8\")",

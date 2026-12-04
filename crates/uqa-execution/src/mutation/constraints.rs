@@ -7,6 +7,9 @@
 //! Physical CHECK, key, and foreign-key enforcement with transaction-scoped locking.
 pub mod context;
 mod deferred;
+mod foreign_key_lookup;
+pub(crate) use foreign_key_lookup::find_exact_foreign_key_parent;
+pub use foreign_key_lookup::find_foreign_key_parent;
 mod diagnostics;
 pub(crate) use diagnostics::foreign_key_key;
 pub mod index_keys;
@@ -25,6 +28,7 @@ pub use context::ConstraintContext;
 pub use deferred::validate_deferred_foreign_key_checks;
 pub(crate) use diagnostics::enforced_key_description;
 use index_keys::EnforcedKeyExecution;
+pub(crate) use keys::validate_period_exclusion;
 pub use keys::{
     lock_document_key_dependencies, validate_key_constraints,
     validate_key_constraints_with_previous, without_overlaps_conflict,
@@ -361,45 +365,6 @@ pub(crate) fn require_foreign_key_parent(
     }
 }
 
-pub fn find_foreign_key_parent(
-    context: ConstraintContext<'_>,
-    fk: &ForeignKey,
-    lookup: &ForeignKeyLookup,
-) -> Result<Option<PhysicalDocumentIdentity>, SQLError> {
-    authorize_foreign_key_parent_namespace(context, fk)?;
-    if lookup.comparison.exact_reference_lookup {
-        return find_exact_foreign_key_parent(context, fk, &lookup.values);
-    }
-    for physical_table in foreign_key_scan_tables(context.partitions.catalog, &fk.ref_table)? {
-        let ids = super::candidate_ids::CandidateIds::from_pages(
-            context.memory.work_mem_bytes()?,
-            context.cancellation,
-            |after, limit, control| {
-                context
-                    .reads
-                    .table_doc_id_page(&physical_table, after, limit, control)
-            },
-        )?;
-        for row in ids.read_rows()? {
-            let (_, doc_id) = row?;
-            let Some(document) = context.reads.get_document(&physical_table, doc_id)? else {
-                continue;
-            };
-            if index_keys::key_values_equal(
-                &foreign_key_parent_values(fk, &document, &lookup.comparison)?,
-                &lookup.values,
-                context.values,
-            )? {
-                return Ok(Some(PhysicalDocumentIdentity {
-                    table: physical_table.clone(),
-                    doc_id,
-                }));
-            }
-        }
-    }
-    Ok(None)
-}
-
 pub fn authorize_foreign_key_parent_namespace(
     context: ConstraintContext<'_>,
     foreign_key: &ForeignKey,
@@ -416,26 +381,6 @@ pub fn authorize_foreign_key_parent_namespace(
         &context.namespace.current_role(),
         crate::catalog::security::schema::SchemaAclPrivilege::Usage,
     )
-}
-
-pub(crate) fn find_exact_foreign_key_parent(
-    context: ConstraintContext<'_>,
-    fk: &ForeignKey,
-    values: &[Value],
-) -> Result<Option<PhysicalDocumentIdentity>, SQLError> {
-    for physical_table in foreign_key_scan_tables(context.partitions.catalog, &fk.ref_table)? {
-        if let Some(doc_id) =
-            context
-                .indexes
-                .find_conflict(&physical_table, &fk.ref_columns, values)?
-        {
-            return Ok(Some(PhysicalDocumentIdentity {
-                table: physical_table,
-                doc_id,
-            }));
-        }
-    }
-    Ok(None)
 }
 
 /// `PostgreSQL` checks the NOT NULL columns in column order, those of virtual generated columns after the others (`ExecConstraints`).
