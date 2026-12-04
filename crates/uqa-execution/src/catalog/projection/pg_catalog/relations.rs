@@ -391,16 +391,12 @@ pub fn build_pg_matviews(
 }
 
 pub(in crate::catalog::projection) fn build_pg_tablespace() -> Vec<ResultRow> {
-    uqa_sql::catalog::tablespaces::BOOTSTRAP_TABLESPACES
-        .into_iter()
-        .map(|(oid, name)| {
+    uqa_sql::catalog::tablespaces::tablespaces()
+        .map(|space| {
             row([
-                ("oid", int_value(i64::from(oid))),
-                ("spcname", str_value(name)),
-                (
-                    "spcowner",
-                    int_value(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid),
-                ),
+                ("oid", int_value(i64::from(space.oid))),
+                ("spcname", str_value(space.name)),
+                ("spcowner", int_value(space.owner.oid)),
                 ("spcacl", Value::Null),
                 ("spcoptions", Value::Null),
             ])

@@ -229,6 +229,7 @@ stored_enum!(Statement {
     },
     CreateMaterializedView {
         name: required,
+        placement: defaulted,
         column_names: defaulted,
         if_not_exists: defaulted,
         with_no_data: defaulted,
@@ -307,6 +308,7 @@ stored_enum!(Statement {
     AlterSequence (value),
     CreateTableAs {
         name: required,
+        placement: defaulted,
         if_not_exists: required,
         column_names: defaulted,
         with_no_data: defaulted,

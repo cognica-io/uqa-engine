@@ -221,10 +221,12 @@ fn native_table_metadata_images_match_independent_wire_records() {
     for name in ["k", "v", "k"] {
         text(&mut referenced, name);
     }
-    let mut hierarchy = header(*b"UQATHR01");
+    let mut hierarchy = header(*b"UQATHR02");
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend(1u64.to_le_bytes());
     hierarchy.extend([1, 1]);
+    hierarchy.extend(2_u32.to_le_bytes());
+    hierarchy.push(1);
     for _ in 0..4 {
         hierarchy.extend(0u64.to_le_bytes());
     }
@@ -255,6 +257,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
             Component::Hierarchy(TableHierarchy {
                 parents: vec!["p".into()],
                 parent_sequence_numbers: vec![7],
+                partition_access_method: Some(crate::catalog::access_methods::HEAP.oid.0),
                 partition_spec: Some(PartitionSpec {
                     strategy: PartitionStrategy::Hash,
                     keys: vec![Expr::Star],
@@ -305,6 +308,7 @@ fn complete_components() -> Vec<Component> {
     let hierarchy = TableHierarchy {
         parents: vec!["second".into(), "first".into()],
         parent_sequence_numbers: vec![7, 3],
+        partition_access_method: Some(crate::catalog::access_methods::HEAP.oid.0),
         partition_spec: Some(PartitionSpec {
             strategy: PartitionStrategy::Range,
             keys: vec![Expr::Star, Expr::Default],

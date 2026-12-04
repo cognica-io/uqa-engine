@@ -721,6 +721,7 @@ pub fn bind_statement(stmt: &Statement, r: &mut dyn VariableResolver) -> Result<
         },
         Statement::CreateTableAs {
             name,
+            placement,
             if_not_exists,
             column_names,
             with_no_data,
@@ -730,6 +731,7 @@ pub fn bind_statement(stmt: &Statement, r: &mut dyn VariableResolver) -> Result<
             body,
         } => Statement::CreateTableAs {
             name: name.clone(),
+            placement: placement.clone(),
             if_not_exists: *if_not_exists,
             column_names: column_names.clone(),
             with_no_data: *with_no_data,
@@ -740,6 +742,7 @@ pub fn bind_statement(stmt: &Statement, r: &mut dyn VariableResolver) -> Result<
         },
         Statement::CreateMaterializedView {
             name,
+            placement,
             column_names,
             if_not_exists,
             with_no_data,
@@ -747,6 +750,7 @@ pub fn bind_statement(stmt: &Statement, r: &mut dyn VariableResolver) -> Result<
             body,
         } => Statement::CreateMaterializedView {
             name: name.clone(),
+            placement: placement.clone(),
             column_names: column_names.clone(),
             if_not_exists: *if_not_exists,
             with_no_data: *with_no_data,

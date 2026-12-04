@@ -26,6 +26,7 @@ impl<'a> Input<'a, '_> {
                 "partition_identity_overrides",
                 "partition_inherited_key_constraints",
                 "partition_inherited_foreign_keys",
+                "partition_access_method",
             ],
             0,
             0,
@@ -57,9 +58,13 @@ impl<'a> Input<'a, '_> {
                         value.partition_inherited_key_constraints =
                             parts.take(input.array(token, Self::table_key)?);
                     }
-                    _ => {
+                    7 => {
                         value.partition_inherited_foreign_keys =
                             parts.take(input.array(token, Self::table_foreign_key)?);
+                    }
+                    _ => {
+                        value.partition_access_method = parts
+                            .take(input.maybe(token, |input, token| input.scalar(number(token)?))?);
                     }
                 }
                 Ok(())

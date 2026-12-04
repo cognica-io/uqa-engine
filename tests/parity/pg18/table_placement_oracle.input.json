@@ -1,0 +1,360 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA placement"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET search_path = placement, public"
+    },
+    {
+      "id": "ordinary",
+      "sql": "CREATE TABLE implicit_heap(i integer)"
+    },
+    {
+      "id": "explicit_heap",
+      "sql": "CREATE TABLE with_heap(i integer) USING heap"
+    },
+    {
+      "id": "default_space",
+      "sql": "CREATE TABLE in_default(i integer) TABLESPACE pg_default"
+    },
+    {
+      "id": "both",
+      "sql": "CREATE TABLE with_both(i integer) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "missing_space",
+      "sql": "CREATE TABLE bad_space(i integer) TABLESPACE missing_space"
+    },
+    {
+      "id": "global_space",
+      "sql": "CREATE TABLE bad_global(i integer) TABLESPACE pg_global"
+    },
+    {
+      "id": "missing_method",
+      "sql": "CREATE TABLE bad_method(i integer) USING missing_method"
+    },
+    {
+      "id": "index_method",
+      "sql": "CREATE TABLE wrong_method(i integer) USING btree"
+    },
+    {
+      "id": "quoted_method",
+      "sql": "CREATE TABLE quoted_method(i integer) USING \"Heap\""
+    },
+    {
+      "id": "two_missing",
+      "sql": "CREATE TABLE bad_both(i integer) USING missing_method TABLESPACE missing_space"
+    },
+    {
+      "id": "global_bad_method",
+      "sql": "CREATE TABLE bad_both(i integer) USING missing_method TABLESPACE pg_global"
+    },
+    {
+      "id": "skipped",
+      "sql": "CREATE TABLE IF NOT EXISTS with_both(i integer) USING missing_method TABLESPACE missing_space"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE TABLE with_both(i integer) USING missing_method TABLESPACE missing_space"
+    },
+    {
+      "id": "bare_parent",
+      "sql": "CREATE TABLE simple_parent(i integer) PARTITION BY RANGE(i)"
+    },
+    {
+      "id": "explicit_parent_heap",
+      "sql": "CREATE TABLE heap_parent(i integer) PARTITION BY RANGE(i) USING heap"
+    },
+    {
+      "id": "explicit_parent_space",
+      "sql": "CREATE TABLE default_parent(i integer) PARTITION BY RANGE(i) TABLESPACE pg_default"
+    },
+    {
+      "id": "explicit_parent_global",
+      "sql": "CREATE TABLE global_parent(i integer) PARTITION BY RANGE(i) TABLESPACE pg_global"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE TABLE implicit_child PARTITION OF simple_parent FOR VALUES FROM (1) TO (3)"
+    },
+    {
+      "id": "child_of_heap",
+      "sql": "CREATE TABLE heap_child PARTITION OF heap_parent FOR VALUES FROM (1) TO (3)"
+    },
+    {
+      "id": "child_explicit",
+      "sql": "CREATE TABLE explicit_child PARTITION OF simple_parent FOR VALUES FROM (3) TO (7) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "missing_setting",
+      "sql": "SET default_tablespace = missing_space"
+    },
+    {
+      "id": "global_setting",
+      "sql": "SET default_tablespace = pg_global"
+    },
+    {
+      "id": "ordinary_global_setting",
+      "sql": "CREATE TABLE from_global(i integer)"
+    },
+    {
+      "id": "overridden_global_setting",
+      "sql": "CREATE TABLE override_global(i integer) TABLESPACE pg_default"
+    },
+    {
+      "id": "temp_ignores_regular_default",
+      "sql": "CREATE TEMP TABLE temporary_implicit(i integer)"
+    },
+    {
+      "id": "temp_global",
+      "sql": "CREATE TEMP TABLE temporary_global(i integer) TABLESPACE pg_global"
+    },
+    {
+      "id": "global_partition",
+      "sql": "CREATE TABLE parent_in_global(i integer) PARTITION BY RANGE(i)"
+    },
+    {
+      "id": "ctas_global",
+      "sql": "CREATE TABLE as_global AS SELECT 7 AS i"
+    },
+    {
+      "id": "into_global",
+      "sql": "SELECT 7 AS i INTO into_global"
+    },
+    {
+      "id": "mv_global",
+      "sql": "CREATE MATERIALIZED VIEW mv_global AS SELECT 7 AS i WITH NO DATA"
+    },
+    {
+      "id": "local_setting",
+      "sql": "SET default_tablespace = pg_default"
+    },
+    {
+      "id": "ordinary_pg_default",
+      "sql": "CREATE TABLE local_implicit(i integer)"
+    },
+    {
+      "id": "partition_pg_default",
+      "sql": "CREATE TABLE local_partition(i integer) PARTITION BY RANGE(i)"
+    },
+    {
+      "id": "reset_setting",
+      "sql": "RESET default_tablespace"
+    },
+    {
+      "id": "ctas",
+      "sql": "CREATE TABLE as_valid USING heap TABLESPACE pg_default AS SELECT 7 AS i"
+    },
+    {
+      "id": "ctas_no_data",
+      "sql": "CREATE TABLE as_empty USING heap TABLESPACE pg_default AS SELECT 7 AS i WITH NO DATA"
+    },
+    {
+      "id": "ctas_index_method",
+      "sql": "CREATE TABLE as_wrong USING btree AS SELECT 7 AS i"
+    },
+    {
+      "id": "ctas_skip",
+      "sql": "CREATE TABLE IF NOT EXISTS as_valid USING btree TABLESPACE missing_space AS SELECT 7 AS i"
+    },
+    {
+      "id": "select_into",
+      "sql": "SELECT 7 AS i INTO into_valid"
+    },
+    {
+      "id": "mv",
+      "sql": "CREATE MATERIALIZED VIEW mv_valid USING heap TABLESPACE pg_default AS SELECT 7 AS i"
+    },
+    {
+      "id": "mv_empty",
+      "sql": "CREATE MATERIALIZED VIEW mv_empty USING heap TABLESPACE pg_default AS SELECT 7 AS i WITH NO DATA"
+    },
+    {
+      "id": "mv_wrong_method",
+      "sql": "CREATE MATERIALIZED VIEW mv_invalid USING btree AS SELECT 7 AS i"
+    },
+    {
+      "id": "temp_observed",
+      "sql": "SELECT relkind, relam, reltablespace, relpersistence FROM pg_catalog.pg_class WHERE relname = 'temporary_implicit'"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "txn_global",
+      "sql": "SET LOCAL default_tablespace = pg_global"
+    },
+    {
+      "id": "rollback_fails",
+      "sql": "CREATE TABLE rollback_target(i integer)"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SHOW default_tablespace"
+    },
+    {
+      "id": "recreate",
+      "sql": "CREATE TABLE rollback_target(i integer) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "catalog",
+      "sql": "SELECT c.relname, c.relkind, c.relam, c.reltablespace, c.relpersistence FROM pg_catalog.pg_class AS c JOIN pg_catalog.pg_namespace AS n ON n.oid=c.relnamespace WHERE n.nspname='placement' ORDER BY c.relname"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT i FROM as_valid ORDER BY i"
+    },
+    {
+      "id": "empty_rows",
+      "sql": "SELECT count(*) FROM as_empty"
+    },
+    {
+      "id": "nested_inherited",
+      "sql": "CREATE TABLE nested_inherited PARTITION OF heap_parent FOR VALUES FROM (8) TO (30) PARTITION BY RANGE(i)"
+    },
+    {
+      "id": "nested_unspecified",
+      "sql": "CREATE TABLE nested_unspecified PARTITION OF simple_parent FOR VALUES FROM (8) TO (30) PARTITION BY RANGE(i)"
+    },
+    {
+      "id": "nested_leaf",
+      "sql": "CREATE TABLE leaf_inherited PARTITION OF nested_inherited FOR VALUES FROM (9) TO (11)"
+    },
+    {
+      "id": "nested_catalog",
+      "sql": "SELECT relname, relkind, relam, reltablespace FROM pg_catalog.pg_class WHERE relname IN ('nested_inherited','nested_unspecified','leaf_inherited') ORDER BY relname"
+    },
+    {
+      "id": "missing_parent_precedes_space",
+      "sql": "CREATE TABLE missing_parent_child PARTITION OF missing_parent FOR VALUES FROM (1) TO (2) TABLESPACE missing_space"
+    },
+    {
+      "id": "invalid_space_duplicate_columns",
+      "sql": "CREATE TABLE duplicated_columns(i integer, i integer) TABLESPACE missing_space"
+    },
+    {
+      "id": "invalid_method_duplicate_columns",
+      "sql": "CREATE TABLE duplicated_columns(i integer, i integer) USING missing_method"
+    },
+    {
+      "id": "unlogged",
+      "sql": "CREATE UNLOGGED TABLE unlogged_heap(i integer) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "temp_default",
+      "sql": "CREATE TEMP TABLE specified_temporary(i integer) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE uqa_table_placement_probe_writer"
+    },
+    {
+      "id": "schema_grant",
+      "sql": "GRANT USAGE, CREATE ON SCHEMA placement TO uqa_table_placement_probe_writer"
+    },
+    {
+      "id": "become_writer",
+      "sql": "SET ROLE uqa_table_placement_probe_writer"
+    },
+    {
+      "id": "global_denied",
+      "sql": "CREATE TABLE forbidden(i integer) TABLESPACE pg_global"
+    },
+    {
+      "id": "default_permitted",
+      "sql": "CREATE TABLE permitted(i integer) USING heap TABLESPACE pg_default"
+    },
+    {
+      "id": "global_default",
+      "sql": "SET default_tablespace = pg_global"
+    },
+    {
+      "id": "implicit_denied",
+      "sql": "CREATE TABLE implicit_forbidden(i integer)"
+    },
+    {
+      "id": "reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "reset_default",
+      "sql": "RESET default_tablespace"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION placement.make_table() RETURNS void LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE placement.routine_dest USING heap TABLESPACE pg_default AS SELECT 9 AS i; END $$"
+    },
+    {
+      "id": "call_routine",
+      "sql": "SELECT placement.make_table()"
+    },
+    {
+      "id": "routine_rows",
+      "sql": "SELECT i FROM placement.routine_dest"
+    },
+    {
+      "id": "skip_view",
+      "sql": "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_valid USING btree TABLESPACE missing_space AS SELECT 7 AS i"
+    },
+    {
+      "id": "invalid_method_no_data",
+      "sql": "CREATE TABLE invalid_as USING btree AS SELECT 7 AS i WITH NO DATA"
+    },
+    {
+      "id": "ctas_space_before_duplicates",
+      "sql": "CREATE TABLE bad_ctas(x,x) TABLESPACE missing_space AS SELECT 1,2"
+    },
+    {
+      "id": "ctas_duplicates_before_method",
+      "sql": "CREATE TABLE bad_ctas(x,x) USING btree AS SELECT 1,2"
+    },
+    {
+      "id": "ctas_method_before_system_column",
+      "sql": "CREATE TABLE bad_ctas(xmin) USING btree AS SELECT 1"
+    },
+    {
+      "id": "ctas_space_before_system_column",
+      "sql": "CREATE TABLE bad_ctas(xmin) TABLESPACE missing_space AS SELECT 1"
+    },
+    {
+      "id": "ctas_extra_names_before_space",
+      "sql": "CREATE TABLE bad_ctas(x,y) TABLESPACE missing_space AS SELECT 1"
+    },
+    {
+      "id": "mv_space_before_duplicates",
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(x,x) TABLESPACE missing_space AS SELECT 1,2 WITH NO DATA"
+    },
+    {
+      "id": "mv_duplicates_before_method",
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(x,x) USING btree AS SELECT 1,2 WITH NO DATA"
+    },
+    {
+      "id": "mv_method_before_system_column",
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(xmin) USING btree AS SELECT 1 WITH NO DATA"
+    },
+    {
+      "id": "table_method_before_system_column",
+      "sql": "CREATE TABLE bad_table(xmin integer) USING btree"
+    },
+    {
+      "id": "table_space_before_system_column",
+      "sql": "CREATE TABLE bad_table(xmin integer) TABLESPACE missing_space"
+    },
+    {
+      "id": "final_catalog",
+      "sql": "SELECT c.relname, c.relkind, c.relam, c.reltablespace, c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='placement' ORDER BY c.relname"
+    }
+  ]
+}

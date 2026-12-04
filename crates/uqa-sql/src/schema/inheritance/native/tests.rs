@@ -51,6 +51,33 @@ fn native_hierarchy_preserves_diamond_and_quoted_parent_identity() {
 }
 
 #[test]
+fn partition_access_method_requires_a_partitioned_relation_and_a_table_method() {
+    use crate::{
+        ast::{PartitionSpec, PartitionStrategy},
+        catalog::access_methods::{AccessMethodKind, ACCESS_METHODS, HEAP},
+    };
+    let mut parent = table("parent", &[]);
+    parent.1.partition_access_method = Some(HEAP.oid.0);
+    assert!(check(std::slice::from_ref(&parent))
+        .unwrap_err()
+        .contains("partition access method"));
+    parent.1.partition_spec = Some(PartitionSpec {
+        strategy: PartitionStrategy::Range,
+        keys: vec![crate::ast::Expr::Star],
+    });
+    check(std::slice::from_ref(&parent)).unwrap();
+    for method in ACCESS_METHODS
+        .iter()
+        .filter(|method| method.kind == AccessMethodKind::Index)
+    {
+        parent.1.partition_access_method = Some(method.oid.0);
+        assert!(check(std::slice::from_ref(&parent))
+            .unwrap_err()
+            .contains("partition access method"));
+    }
+}
+
+#[test]
 fn native_hierarchy_rejects_missing_repeated_unbound_and_cyclic_parents() {
     for tables in [
         vec![table("child", &["public.absent"])],

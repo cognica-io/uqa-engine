@@ -241,6 +241,15 @@ impl uqa_sql::catalog::security::default_acl::InitialPrivileges for Fixture {
     }
 }
 impl RelationCreationRuntime for Fixture {
+    fn placement_defaults(
+        &self,
+    ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {
+        uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {
+            tablespace: String::new(),
+            access_method: uqa_sql::catalog::access_methods::HEAP.name.into(),
+        }
+    }
+
     fn relation_array_name(&self, _relation: &RelationIdentity, _array_oid: u32) -> Option<String> {
         None
     }

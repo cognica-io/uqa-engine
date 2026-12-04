@@ -171,9 +171,23 @@ fn create_after_preflight(
         &mut table.columns,
         table.persistence,
     )?;
+    let parents = uqa_sql::schema::inheritance::resolve_create_table_parents(
+        &context.analysis.inheritance,
+        &table,
+    )?;
+    let defaults = context.creation.runtime.placement_defaults();
+    let partitioned = table.hierarchy.partition_spec.is_some();
+    defaults.select_tablespace(&table.placement, table.persistence, partitioned, |space| {
+        context.creation.can_create_in_tablespace(owner, space)
+    })?;
     let mut notices = Vec::new();
-    let inherited =
-        declaration::prepare_create_table_declaration(&context.analysis, &mut table, &mut notices);
+    let inherited = declaration::prepare_create_table_with_parents(
+        &context.analysis,
+        &mut table,
+        parents,
+        &defaults.access_method,
+        &mut notices,
+    );
     // A notice reaches the client before the error that ends the statement.
     for notice in notices {
         context.notices.push(notice);

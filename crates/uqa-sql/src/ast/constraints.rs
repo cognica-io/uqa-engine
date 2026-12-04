@@ -207,9 +207,31 @@ pub struct ForeignKeyRef {
     pub referenced_partitions: Vec<super::ReferencedPartitionConstraint>,
 }
 
+/// Storage clauses for a new relation. Names are resolved against the catalog and the session's defaults when the relation is created.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RelationPlacement {
+    pub tablespace: Option<String>,
+    pub access_method: Option<String>,
+}
+
+impl RelationPlacement {
+    pub(crate) fn from_names(tablespace: &str, access_method: &str) -> Self {
+        Self {
+            tablespace: (!tablespace.is_empty()).then(|| tablespace.to_owned()),
+            access_method: (!access_method.is_empty()).then(|| access_method.to_owned()),
+        }
+    }
+
+    pub(crate) fn is_unspecified(&self) -> bool {
+        self.tablespace.is_none() && self.access_method.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateTable {
     pub name: String,
+    #[serde(default, skip_serializing_if = "RelationPlacement::is_unspecified")]
+    pub placement: RelationPlacement,
     /// Local SQL relation identifier used while binding expressions declared inside the table definition.
     pub qualifier: String,
     pub columns: Vec<ColumnDef>,

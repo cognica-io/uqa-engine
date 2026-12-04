@@ -114,12 +114,28 @@ pub const ACCESS_METHODS: &[AccessMethod] = &[
     ),
 ];
 
-/// The type of the access method `name`, which names one exactly, or `None` when no access method has that name.
-pub fn access_method_kind(name: &str) -> Option<AccessMethodKind> {
+fn access_method(name: &str) -> Option<AccessMethod> {
     ACCESS_METHODS
         .iter()
+        .copied()
         .find(|method| method.name == name)
-        .map(|method| method.kind)
+}
+
+/// The type of the access method `name`, which names one exactly, or `None` when no access method has that name.
+pub fn access_method_kind(name: &str) -> Option<AccessMethodKind> {
+    access_method(name).map(|method| method.kind)
+}
+
+/// Look up a table access method. DDL and configuration settings share the method-type diagnostic and report absent names in their own context.
+pub fn table_access_method(name: &str) -> Result<Option<AccessMethodOid>, crate::SQLError> {
+    match access_method(name) {
+        Some(method) if method.kind == AccessMethodKind::Table => Ok(Some(method.oid)),
+        Some(_) => Err(crate::SQLError::Routine {
+            sqlstate: "55000".into(),
+            message: format!("access method \"{name}\" is not of type TABLE"),
+        }),
+        None => Ok(None),
+    }
 }
 
 /// Stored index definitions with an omitted method use the default B-tree method.

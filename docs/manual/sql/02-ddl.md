@@ -414,6 +414,18 @@ Implemented table properties include columns, defaults, generated serial values,
 
 `CREATE TABLE` checks a definition in `DefineRelation`'s order. The sequences of serial and identity columns are created first, before the parents' columns and CHECK constraints merge and before the relation's name is checked. The defaults and generation expressions follow in column order, then a partition's bound and the rows of the parent's default partition, then the partition key, then the keys a partition clones from its parent, and then the CHECK constraints in the order the statement writes them, column and table constraints alike; the declared keys and foreign keys come last, each foreign key's name checked before its referenced table. A statement with several errors therefore reports the one PostgreSQL reports: a default that calls an undefined function is reported before a partition key that names a missing column, and a CHECK that calls one after both. A generation expression that calls an undefined function reports `42883` with the call's argument types, as a default does.
 
+### Table access methods and tablespaces
+
+`CREATE TABLE`, `CREATE TABLE AS` and `CREATE MATERIALIZED VIEW` accept `USING heap` and `TABLESPACE pg_default`. The session settings `default_table_access_method` and `default_tablespace` supply omitted choices when creating a permanent or unlogged table. Temporary tables use the temporary storage default. `pg_global` is reserved for shared system relations. A partitioned parent rejects an explicit database-default tablespace, including one set through `default_tablespace`.
+
+A partitioned parent declared with `USING heap` passes that method to its partitions. A parent that leaves the method unspecified has `pg_class.relam = 0`. Regular tables and materialized views use the heap method. Full and incremental backups preserve the method a partitioned parent supplies to future partitions.
+
+```sql execute
+CREATE TABLE placement_orders(id integer) PARTITION BY RANGE(id) USING heap;
+CREATE TABLE placement_orders_first PARTITION OF placement_orders FOR VALUES FROM (0) TO (100) TABLESPACE pg_default;
+SELECT relname, relam, reltablespace FROM pg_catalog.pg_class WHERE relname IN ('placement_orders', 'placement_orders_first') ORDER BY relname;
+```
+
 ## Table privileges
 
 ```sql

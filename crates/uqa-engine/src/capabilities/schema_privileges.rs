@@ -224,6 +224,18 @@ impl<G: std::ops::Deref<Target = uqa_execution::catalog::composite_type::Composi
     }
 }
 impl RelationCreationRuntime for Engine {
+    fn placement_defaults(
+        &self,
+    ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {
+        use uqa_sql::semantics::parameters::catalog::{
+            DEFAULT_TABLESPACE_SETTING, DEFAULT_TABLE_ACCESS_METHOD_SETTING,
+        };
+        uqa_sql::schema::table_creation::placement::RelationPlacementDefaults {
+            tablespace: self.session.setting(DEFAULT_TABLESPACE_SETTING),
+            access_method: self.session.setting(DEFAULT_TABLE_ACCESS_METHOD_SETTING),
+        }
+    }
+
     fn relation_array_name(&self, relation: &RelationIdentity, array_oid: u32) -> Option<String> {
         let views = self.durable.views.snapshot();
         let foreign = self.durable.foreign_catalog.snapshot().tables_snapshot();

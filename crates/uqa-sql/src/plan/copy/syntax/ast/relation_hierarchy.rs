@@ -29,6 +29,7 @@ syntax_struct!(crate::ast::TableHierarchy {
     parents,
     parent_sequence_numbers,
     partition_spec,
+    partition_access_method,
     partition_bound,
     local_columns,
     partition_identity_overrides,

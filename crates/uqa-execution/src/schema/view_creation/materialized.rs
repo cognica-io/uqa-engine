@@ -21,9 +21,7 @@ use uqa_sql::{
     ast::RelationPersistence,
     catalog::stored_view::MaterializedViewRow,
     plan::QueryPlan,
-    schema::table_creation::{
-        create_table_as_columns, existing_create_as_target, validate_create_table_as_columns,
-    },
+    schema::table_creation::{create_table_as_columns, existing_create_as_target},
     semantics::sets::placement_scope::SetPlacementScope,
     SQLError, SQLParam,
 };
@@ -140,6 +138,7 @@ pub fn register_materialized_view_plan(
 ) -> Result<Option<u64>, SQLError> {
     let MaterializedViewRegistration {
         name,
+        placement,
         column_names,
         mut plan,
         explained,
@@ -172,7 +171,13 @@ pub fn register_materialized_view_plan(
         let (name, persistence) = context
             .namespace
             .relation_target(name, RelationPersistence::Permanent)?;
-        validate_create_table_as_columns(context.routines, &columns)?;
+        context.namespace.prepare_query_relation(
+            context.routines,
+            &columns,
+            placement,
+            persistence,
+            &owner,
+        )?;
         let materialized_column_collations = Some(
             (0..query_schema.len())
                 .map(|index| query_schema.column_collation(index).unwrap_or(0))

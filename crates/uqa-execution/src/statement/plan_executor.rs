@@ -596,6 +596,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             ),
             CommandPlan::CreateMaterializedView {
                 name,
+                placement,
                 column_names,
                 if_not_exists,
                 with_no_data,
@@ -606,6 +607,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     self.context.schemas.views,
                     MaterializedViewRegistration {
                         name,
+                        placement,
                         column_names,
                         plan: (**query).clone(),
                         explained: None,
@@ -853,6 +855,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             }
             CommandPlan::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,
@@ -864,6 +867,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.schemas.tables_as,
                 CreateTableAsExecution {
                     name,
+                    placement,
                     if_not_exists: *if_not_exists,
                     column_names,
                     with_no_data: *with_no_data,

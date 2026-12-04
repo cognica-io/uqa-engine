@@ -9,8 +9,8 @@ use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values
 use crate::ast::constraints::{
     ColumnClause, ColumnClauseKind, ColumnDeclaration, ColumnDef, CreateTable, DeclaredCheck,
     DeclaredElement, DeclaredForeignKey, DeferredCreateTable, DetachedPartitionConstraint,
-    ForeignKey, ForeignKeyAction, ForeignKeyMatch, ForeignKeyRef, NotNullDeclaration, TableCheck,
-    TableKeyConstraint, TableKeyConstraintKind,
+    ForeignKey, ForeignKeyAction, ForeignKeyMatch, ForeignKeyRef, NotNullDeclaration,
+    RelationPlacement, TableCheck, TableKeyConstraint, TableKeyConstraintKind,
 };
 
 stored_struct!(ColumnClause {
@@ -75,8 +75,14 @@ stored_struct!(ColumnDef {
     references: defaulted,
 });
 
+stored_struct!(RelationPlacement {
+    tablespace: optional,
+    access_method: optional,
+});
+
 stored_struct!(CreateTable {
     name: required,
+    placement: defaulted,
     qualifier: required,
     columns: required,
     if_not_exists: required,

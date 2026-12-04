@@ -103,16 +103,6 @@ pub(crate) fn validate_create_table_envelope(
         )));
     }
     compile_on_commit(stmt.oncommit(), persistence)?;
-    if !stmt.tablespacename.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{statement}: TABLESPACE is not supported"
-        )));
-    }
-    if !stmt.access_method.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{statement}: USING access methods are not supported"
-        )));
-    }
     Ok(())
 }
 

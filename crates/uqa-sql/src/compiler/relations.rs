@@ -9,8 +9,7 @@
 use super::dispatch::compile_stmt;
 use super::{
     compile_expr, compile_on_commit, compile_select, extract_string, range_var_name,
-    relation_persistence, validate_create_table_envelope, Expr, Node, NodeEnum, Result, SQLError,
-    Statement,
+    relation_persistence, Expr, Node, NodeEnum, Result, SQLError, Statement,
 };
 use crate::ast::{OnCommitAction, RelationPersistence};
 
@@ -36,6 +35,7 @@ pub(super) fn defer_create_table(
 
 struct IntoTarget {
     name: String,
+    placement: crate::ast::RelationPlacement,
     column_names: Vec<String>,
     skip_data: bool,
     persistence: RelationPersistence,
@@ -55,17 +55,7 @@ fn compile_into_target(into: &pg_query::protobuf::IntoClause, command: &str) -> 
         .iter()
         .map(extract_string)
         .collect::<Result<Vec<_>>>()?;
-    if !into.access_method.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{command} USING access methods are not supported"
-        )));
-    }
     let options = collect_def_elem_options(&into.options)?;
-    if !into.table_space_name.is_empty() {
-        return Err(SQLError::Unsupported(format!(
-            "{command} TABLESPACE is not supported"
-        )));
-    }
     if into.view_query.is_some() {
         return Err(SQLError::Unsupported(format!(
             "{command} view-query payloads are not supported"
@@ -73,6 +63,10 @@ fn compile_into_target(into: &pg_query::protobuf::IntoClause, command: &str) -> 
     }
     Ok(IntoTarget {
         name: range_var_name(relation),
+        placement: crate::ast::RelationPlacement::from_names(
+            &into.table_space_name,
+            &into.access_method,
+        ),
         column_names,
         skip_data: into.skip_data,
         persistence,
@@ -108,6 +102,7 @@ pub(super) fn compile_top_level_select(stmt: &pg_query::protobuf::SelectStmt) ->
     }
     Ok(Statement::CreateTableAs {
         name: target.name,
+        placement: target.placement,
         if_not_exists: false,
         column_names: target.column_names,
         with_no_data: false,
@@ -177,6 +172,7 @@ pub(super) fn compile_create_table_as(
     if materialized {
         Ok(Statement::CreateMaterializedView {
             name: target.name,
+            placement: target.placement,
             if_not_exists: stmt.if_not_exists,
             column_names: target.column_names,
             with_no_data: target.skip_data,
@@ -191,6 +187,7 @@ pub(super) fn compile_create_table_as(
         }
         Ok(Statement::CreateTableAs {
             name: target.name,
+            placement: target.placement,
             if_not_exists: stmt.if_not_exists,
             column_names: target.column_names,
             with_no_data: target.skip_data,
@@ -263,13 +260,9 @@ pub(super) fn compile_create_foreign_server(
 
 pub(super) fn compile_create_foreign_table(
     stmt: &pg_query::protobuf::CreateForeignTableStmt,
+    base: &pg_query::protobuf::CreateStmt,
 ) -> Result<crate::ast::CreateForeignTable> {
     use crate::ast::CreateForeignTable;
-    let base = stmt
-        .base_stmt
-        .as_ref()
-        .ok_or_else(|| SQLError::Internal("CREATE FOREIGN TABLE without base".into()))?;
-    validate_create_table_envelope(base, "CREATE FOREIGN TABLE")?;
     let table = super::compile_create_table(base)?;
     if !table.hierarchy.parents.is_empty()
         || table.hierarchy.partition_spec.is_some()

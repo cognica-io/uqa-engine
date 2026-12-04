@@ -12,6 +12,8 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
+pub mod placement;
+
 /// `CreateTableAsRelExists` reports the written relation's unqualified name for both CTAS and materialized views.
 pub fn existing_create_as_target(
     name: &str,
@@ -52,6 +54,21 @@ pub fn validate_create_table_as_columns(
     types: &dyn FunctionTypeResolver,
     columns: &[ColumnDef],
 ) -> Result<(), SQLError> {
+    validate_query_relation_definition(
+        types,
+        columns,
+        &crate::ast::RelationPlacement::default(),
+        crate::catalog::access_methods::HEAP.name,
+    )
+}
+
+/// Describe a query destination after its tablespace has been selected.
+pub fn validate_query_relation_definition(
+    types: &dyn FunctionTypeResolver,
+    columns: &[ColumnDef],
+    placement: &crate::ast::RelationPlacement,
+    default_method: &str,
+) -> Result<(), SQLError> {
     let mut seen = BTreeSet::new();
     for column in columns {
         if !seen.insert(&column.name) {
@@ -61,10 +78,8 @@ pub fn validate_create_table_as_columns(
             });
         }
     }
-    for column in columns {
-        types.require_type_usage(&column.ty)?;
-    }
-    validate_relation_column_names_and_types(columns)
+    placement::finish_descriptor(types, columns, placement, false, None, default_method)?;
+    Ok(())
 }
 
 /// The columns of a table that a query defines, named by the column list and then by the query, as `intorel_startup` names them: more names than the query has columns are rejected.
