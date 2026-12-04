@@ -226,6 +226,9 @@ class PremergeCIWorkflowContractTest(unittest.TestCase):
         workspace = (workflows / "workspace-tests.yml").read_text(encoding="utf-8")
         build, downstream = workspace.split("  linux-regression:\n", 1)
         archive = build.split("      - name: Build regression targets and independent-process claim fixture\n", 1)[1].split("      - name:", 1)[0]
+        self.assertIn("timeout-minutes: ${{ inputs.os == 'ubuntu-24.04' && 300 || 240 }}", build)
+        self.assertIn("timeout-minutes: ${{ runner.os == 'Linux' && 210 || 60 }}", build)
+        self.assertIn("timeout-minutes: 60", archive)
         self.assertIn("os: ubuntu-24.04\n      check-regressions: ${{ github.event_name == 'push' }}", self.workflow)
         self.assertIn("steps.regression.outputs.required == 'true'", archive)
         self.assertIn("steps.nextest.outcome == 'success' && (runner.os == 'Linux' || steps.archive.outcome == 'success')", archive)

@@ -31,8 +31,8 @@ jobs:
     concurrency:
       group: workspace-tests-${{ inputs.os }}-${{ inputs.os == 'macos-26-arm64' && 'shared-host' || github.run_id }}
       queue: max
-    # A cold Linux workspace archive takes over three hours with one compiler. macOS also runs its suites here.
-    timeout-minutes: 240
+    # Linux builds both archives on this worker. Allow 30 minutes for setup and transfers beyond the 210- and 60-minute build steps.
+    timeout-minutes: ${{ inputs.os == 'ubuntu-24.04' && 300 || 240 }}
     outputs:
       archive-sha256: ${{ steps.archive.outputs.sha256 }}
       workspace-artifact-id: ${{ steps.workspace_artifact.outputs.artifact-id }}
