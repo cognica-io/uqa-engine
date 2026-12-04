@@ -44,6 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
+
 - Fixed PL/pgSQL functions declared `RETURNS void` to produce a non-null void result on an explicit or implicit return. Strict calls with a null argument still return SQL `NULL`.
 
 - Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. Implemented PostgreSQL catalogs and views now expose their row identities in `pg_class` and `pg_type`. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.

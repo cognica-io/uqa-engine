@@ -8,6 +8,7 @@
 
 use super::alteration::CompositeAlterationContext;
 use crate::schema::table_alteration::entry::TableAlterEntryContext;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{AlterTableAction, AlterTableStmt},
     expr::composites::AttributeChange,
@@ -29,7 +30,7 @@ pub fn rename_attribute<S: Clone + 'static>(
     )?
     .ok_or_else(|| SQLError::UnknownTable(name.to_owned()))?;
     // PostgreSQL's RENAME ATTRIBUTE spelling shares renameatt with ordinary relation columns.
-    if target.kind != "composite type" {
+    if target.kind != RelationKind::CompositeType {
         return crate::schema::table_alteration::entry::run_alter_table(
             relations,
             AlterTableStmt {

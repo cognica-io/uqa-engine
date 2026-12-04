@@ -874,22 +874,6 @@ fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Stat
         ObjectType::ObjectAttribute => {
             return Ok(super::composites::compile_attribute_rename(stmt, table));
         }
-        ObjectType::ObjectColumn
-            if matches!(
-                stmt.relation_type(),
-                ObjectType::ObjectView | ObjectType::ObjectMatview
-            ) =>
-        {
-            return Ok(compile_view_rename(
-                stmt,
-                table,
-                stmt.relation_type(),
-                AlterViewAction::RenameColumn {
-                    from: stmt.subname.clone(),
-                    to: stmt.newname.clone(),
-                },
-            ));
-        }
         ObjectType::ObjectColumn => AlterTableAction::RenameColumn {
             from: stmt.subname.clone(),
             to: stmt.newname.clone(),

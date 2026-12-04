@@ -5,6 +5,7 @@
 //
 
 //! DROP relation target binding and label protection.
+use crate::catalog::resolution::RelationKind;
 use crate::{ast::DropKind, catalog::resolution::RelationResolution, SQLError};
 
 pub trait RelationDropCatalog {
@@ -50,23 +51,29 @@ pub fn drop_relation_kind(kind: DropKind) -> &'static str {
 }
 
 /// `DropErrorMsgWrongType`: a DROP names a relation of another kind, and the hint names the command that drops the kind it is.
-pub fn wrong_drop_kind_error(local: &str, expected: &str, found: &str) -> SQLError {
-    let article = if expected == "index" { "an" } else { "a" };
+pub fn wrong_drop_kind_error(local: &str, expected: DropKind, found: RelationKind) -> SQLError {
+    let article = if expected == DropKind::Index {
+        "an"
+    } else {
+        "a"
+    };
+    let expected = drop_relation_kind(expected);
     let hint = match found {
-        "table" => Some("Use DROP TABLE to remove a table."),
-        "sequence" => Some("Use DROP SEQUENCE to remove a sequence."),
-        "view" => Some("Use DROP VIEW to remove a view."),
-        "materialized view" => Some("Use DROP MATERIALIZED VIEW to remove a materialized view."),
-        "index" => Some("Use DROP INDEX to remove an index."),
-        "foreign table" => Some("Use DROP FOREIGN TABLE to remove a foreign table."),
-        "type" | "composite type" => Some("Use DROP TYPE to remove a type."),
-        _ => None,
+        RelationKind::Table => "Use DROP TABLE to remove a table.",
+        RelationKind::Sequence => "Use DROP SEQUENCE to remove a sequence.",
+        RelationKind::View => "Use DROP VIEW to remove a view.",
+        RelationKind::MaterializedView => {
+            "Use DROP MATERIALIZED VIEW to remove a materialized view."
+        }
+        RelationKind::Index => "Use DROP INDEX to remove an index.",
+        RelationKind::ForeignTable => "Use DROP FOREIGN TABLE to remove a foreign table.",
+        RelationKind::CompositeType => "Use DROP TYPE to remove a type.",
     };
     SQLError::Diagnostic {
         sqlstate: "42809".into(),
         message: format!("\"{local}\" is not {article} {expected}"),
         detail: None,
-        hint: hint.map(str::to_string),
+        hint: Some(hint.to_string()),
     }
 }
 
@@ -85,8 +92,10 @@ pub fn bind_relation_drop_target(
     let (_, local) =
         uqa_core::RelationIdentity::parse_reference(name).map_err(SQLError::Internal)?;
     match catalog.resolve_relation_kind(name)? {
-        RelationResolution::Found(canonical, found) if found == expected => Ok(Some(canonical)),
-        RelationResolution::Found(_, found) => Err(wrong_drop_kind_error(&local, expected, found)),
+        RelationResolution::Found(canonical, found) if found.drop_kind() == kind => {
+            Ok(Some(canonical))
+        }
+        RelationResolution::Found(_, found) => Err(wrong_drop_kind_error(&local, kind, found)),
         RelationResolution::MissingSchema(schema) if if_exists => {
             notice(&format!("schema \"{schema}\" does not exist, skipping"));
             Ok(None)

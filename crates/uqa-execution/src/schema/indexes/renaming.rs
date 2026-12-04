@@ -11,6 +11,7 @@ use crate::schema::constraints::{renaming::rename_constraint, ConstraintAlterCon
 use crate::schema::table_alteration::binding::TableAlterBindingContext;
 use crate::storage_errors::storage_error;
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{schema::relation_alteration::relation_rename_target, SQLError, SQLResult};
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
@@ -71,7 +72,7 @@ pub fn rename_bound_index(
         &context.binding.authority,
         &context.binding.creation,
         &relation,
-        "index",
+        RelationKind::Index,
         true,
     )?;
     let target = relation_rename_target(

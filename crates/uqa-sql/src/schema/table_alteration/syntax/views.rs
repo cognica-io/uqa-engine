@@ -7,23 +7,26 @@
 //! Relation-kind permissions for ALTER TABLE commands addressed to views.
 
 use crate::{
-    ast::{AlterTableAction, EventEnableMode, RelationPersistence},
+    ast::{AlterTableAction, AlterViewKind, EventEnableMode, RelationPersistence},
     SQLError,
 };
 
 pub(super) fn validate_actions(
     local_name: &str,
-    kind: &str,
+    kind: AlterViewKind,
     actions: &[AlterTableAction],
 ) -> Result<(), SQLError> {
     for action in actions {
-        if let Some(command) = forbidden_command(action, kind == "materialized view") {
+        if let Some(command) = forbidden_command(action, kind == AlterViewKind::MaterializedView) {
             return Err(SQLError::Diagnostic {
                 sqlstate: "42809".into(),
                 message: format!(
                     "ALTER action {command} cannot be performed on relation \"{local_name}\""
                 ),
-                detail: Some(format!("This operation is not supported for {kind}s.")),
+                detail: Some(format!(
+                    "This operation is not supported for {}s.",
+                    crate::catalog::resolution::RelationKind::from(kind)
+                )),
                 hint: None,
             });
         }

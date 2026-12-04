@@ -56,7 +56,7 @@ pub struct TableLockContext<'a> {
 
 struct BoundRelation {
     name: String,
-    kind: &'static str,
+    kind: uqa_sql::catalog::resolution::RelationKind,
     metadata: TableLockMetadata,
     source: RelationSource,
 }
@@ -96,7 +96,7 @@ impl TableLockContext<'_> {
             }));
         }
         match kind {
-            "table" => self
+            uqa_sql::catalog::resolution::RelationKind::Table => self
                 .catalog
                 .table(&canonical, &self.roles.role_definitions())?
                 .map(|metadata| BoundRelation {
@@ -105,7 +105,7 @@ impl TableLockContext<'_> {
                     metadata,
                     source: RelationSource::Table,
                 }),
-            "view" => self
+            uqa_sql::catalog::resolution::RelationKind::View => self
                 .catalog
                 .view(&canonical)?
                 .map(|view| {
@@ -127,7 +127,9 @@ impl TableLockContext<'_> {
                 return Err(SQLError::Diagnostic {
                     sqlstate: "42809".into(),
                     message: format!("cannot lock relation \"{local}\""),
-                    detail: uqa_sql::catalog::analysis::relkind_not_supported_detail(kind),
+                    detail: uqa_sql::catalog::analysis::relkind_not_supported_detail(
+                        kind.description(),
+                    ),
                     hint: None,
                 });
             }
@@ -165,7 +167,7 @@ impl TableLockContext<'_> {
                     subject,
                     statement.mode,
                     &relation.name,
-                    target.kind,
+                    target.kind.description(),
                 )
             },
         )

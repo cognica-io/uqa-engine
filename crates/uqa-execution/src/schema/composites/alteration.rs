@@ -13,6 +13,7 @@ use crate::row_locks::{
 };
 use crate::schema::deletion::{perform_deletion, required_address, CatalogRemovalInputs};
 use crate::schema::table_alteration::binding::TableAlterBindingContext;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{CompositeAttributeAddition, CompositeAttributeDefinition, CompositeAttributeRemoval},
     catalog::{composite_type::StoredComposite, dependencies::TYPE_CLASS},
@@ -90,7 +91,7 @@ fn resolve(
         .authority
         .ensure_relation_owner_as(&target.relation, target.kind, "table")?;
     uqa_sql::catalog::security::ownership::reject_system_relation_alter(&target.relation)?;
-    target.require_kind("composite type")?;
+    target.require_kind(RelationKind::CompositeType)?;
     context
         .attributes
         .publication

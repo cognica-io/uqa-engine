@@ -8,6 +8,7 @@ use super::{authority, locking, prepared, TableGrantContext};
 use crate::row_locks::{binding::acquire_relation, RelationLockMode};
 use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     catalog::security::{drop_owned::RelationGrants, table_grants::ResolvedTableGrantTarget},
     SQLError,
@@ -17,7 +18,7 @@ impl TableGrantContext<'_> {
     pub(crate) fn remove_role_grants(
         &self,
         relation: RelationIdentity,
-        kind: &'static str,
+        kind: RelationKind,
         oid: u32,
         names: &BTreeSet<String>,
     ) -> Result<(), SQLError> {

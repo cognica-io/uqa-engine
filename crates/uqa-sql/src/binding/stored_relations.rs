@@ -86,7 +86,7 @@ fn copy_relation_resolution(
     let (resolution, memory) = match resolution {
         RelationResolution::Found(name, kind) => {
             let (name, memory) = control.copy_text(name)?.into_parts();
-            (RelationResolution::Found(name, kind), memory)
+            (RelationResolution::Found(name, *kind), memory)
         }
         RelationResolution::MissingSchema(name) => {
             let (name, memory) = control.copy_text(name)?.into_parts();

@@ -365,6 +365,8 @@ docker exec -i uqa-pg18-age psql -U postgres -d postgres -X -qAt -f - < tests/pa
 docker exec -i uqa-pg18-age psql -U postgres -d postgres -X -qAt -f - < tests/parity/pg18/view_ownership_oracle.sql 2>/dev/null | diff -u tests/parity/pg18/view_ownership_oracle.expected.txt -
 ```
 
+`view_maintenance_oracle.input.json` and its PostgreSQL 18.4 transcript cover 53 statements. They exercise search-path resolution, column renames through different ALTER spellings, refresh error and privilege ordering, and system-column privileges on regular and materialized views. Capture in a fresh database with `capture_command_completion_oracle.py --case-ids --rows --notices --details`.
+
 `foreign_table_ownership_oracle.sql` records PostgreSQL 18.4 foreign-table owner creation, inherited owner authority, direct and historical ALTER spellings, containing-schema owner DROP authority, target-role existence, SET and schema-CREATE requirements, target foreign-server privilege independence, superuser transfer, transaction rollback, catalog projection, and dependent-role errors.
 
 ```sh

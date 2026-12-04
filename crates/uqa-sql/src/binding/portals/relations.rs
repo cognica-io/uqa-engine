@@ -7,6 +7,7 @@
 //! Bind cursor relation names while preserving CTE and transition-relation visibility.
 
 use super::PortalBindingContext;
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::OperatorJoinRelations,
     plan::{QueryPlan, RelationalPlan, SourcePlan},
@@ -158,7 +159,7 @@ pub fn bind_session_portal_function_relations(
             .catalog
             .try_resolve_visible_relation_kind(&requested)?
         {
-            Some((canonical, "table")) => *relation = canonical,
+            Some((canonical, RelationKind::Table)) => *relation = canonical,
             Some((canonical, kind)) => {
                 return Err(SQLError::Routine {
                     sqlstate: "42809".into(),

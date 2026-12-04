@@ -11,6 +11,7 @@ use uqa_execution::schema::foreign_creation::{
     ForeignCreationContext, ForeignCreationNamespace, ForeignCreationRegistry, ForeignSecurityRead,
     ForeignServersRead, ForeignServersWrite, ForeignTablesRead,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{schema::foreign_tables::ForeignSchemaContext, SQLError};
 use uqa_storage::StorageBackendResult;
 impl Engine {
@@ -80,7 +81,7 @@ impl ForeignCreationNamespace for Engine {
         Engine::synchronize_catalog_registries(self)
     }
 
-    fn relation_kind_at(&self, name: &str) -> StorageBackendResult<Option<&'static str>> {
+    fn relation_kind_at(&self, name: &str) -> StorageBackendResult<Option<RelationKind>> {
         Engine::relation_kind_at(self, name)
     }
 }

@@ -7,6 +7,7 @@
 use super::*;
 use crate::row_locks::ScopedRelationLock;
 use std::{cell::RefCell, collections::BTreeMap};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::catalog::roles::{
     guards::{RoleDefinitionRead, RoleMembershipRead},
@@ -89,9 +90,9 @@ impl TableLockCatalog for Fixture {
         };
         Ok(
             if let Some(relation) = SystemRelation::from_qualified_name(&canonical) {
-                RelationResolution::Found(canonical, relation.kind())
+                RelationResolution::Found(canonical, relation.relation_kind())
             } else if self.tables.borrow().contains_key(&canonical) {
-                RelationResolution::Found(canonical, "table")
+                RelationResolution::Found(canonical, RelationKind::Table)
             } else {
                 RelationResolution::MissingRelation
             },

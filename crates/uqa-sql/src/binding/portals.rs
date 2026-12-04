@@ -12,6 +12,7 @@ pub mod relations;
 #[cfg(test)]
 mod tests;
 
+use crate::catalog::resolution::RelationKind;
 use crate::{plan::QueryPlan, routines::RoutineResolution, SQLError};
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
@@ -27,7 +28,7 @@ pub trait PortalRelationCatalog {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError>;
+    ) -> Result<Option<(String, RelationKind)>, SQLError>;
     fn resolve_age_label_relation_name(&self, name: &str) -> Result<Option<String>, SQLError>;
     fn try_resolve_sequence_reference(&self, name: &str) -> Result<Option<String>, String>;
 }

@@ -5,6 +5,7 @@
 //
 
 use super::EventAnalysisContext;
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{ColumnType, CreateRule, Expr, RuleEvent, Statement},
     catalog::{
@@ -81,12 +82,12 @@ impl EventAnalysisContext<'_> {
         &self,
         name: &str,
         lookup_mode: RelationLookupMode,
-    ) -> Result<(RelationIdentity, &'static str), SQLError> {
+    ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         let resolution = match lookup_mode {
             RelationLookupMode::Dynamic => self.relations.resolve_visible_relation_kind(name)?,
             RelationLookupMode::Bound => self.relations.resolve_bound_relation_kind(name)?,
         };
-        if let RelationResolution::Found(canonical, "foreign table") = &resolution {
+        if let RelationResolution::Found(canonical, RelationKind::ForeignTable) = &resolution {
             let relation = RelationIdentity::from_legacy_name(canonical).map_err(|error| {
                 SQLError::Internal(format!(
                     "decode resolved rule relation `{canonical}`: {error}"
@@ -111,7 +112,10 @@ impl EventAnalysisContext<'_> {
         else {
             return Err(SQLError::UnknownTable(name.to_string()));
         };
-        if !matches!(kind, "table" | "view" | "materialized view") {
+        if !matches!(
+            kind,
+            RelationKind::Table | RelationKind::View | RelationKind::MaterializedView
+        ) {
             return Err(SQLError::UnknownTable(name.to_string()));
         }
         RelationIdentity::from_legacy_name(&canonical).map_err(|error| {
@@ -127,7 +131,10 @@ impl EventAnalysisContext<'_> {
         else {
             return Err(SQLError::UnknownTable(name.to_string()));
         };
-        if !matches!(kind, "table" | "view" | "materialized view") {
+        if !matches!(
+            kind,
+            RelationKind::Table | RelationKind::View | RelationKind::MaterializedView
+        ) {
             return Err(SQLError::UnknownTable(name.to_string()));
         }
         RelationIdentity::from_legacy_name(&canonical).map_err(|error| {
@@ -143,8 +150,10 @@ impl EventAnalysisContext<'_> {
         let resolution = self
             .relations
             .resolve_bound_relation_kind_with_control(name, control)?;
-        let RelationResolution::Found(canonical, "table" | "view" | "materialized view") =
-            &*resolution
+        let RelationResolution::Found(
+            canonical,
+            RelationKind::Table | RelationKind::View | RelationKind::MaterializedView,
+        ) = &*resolution
         else {
             return Err(SQLError::UnknownTable(
                 control.copy_text(name)?.into_parts().0,

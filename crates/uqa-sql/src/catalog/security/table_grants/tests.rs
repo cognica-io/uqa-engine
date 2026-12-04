@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::ast::{Statement, TablePrivilege, TablePrivilegeSpec};
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::{
@@ -154,7 +155,7 @@ fn column_allowed(
         &RoleMemberships::new(),
     )
 }
-fn target(kind: &'static str) -> ResolvedTableGrantTarget {
+fn target(kind: RelationKind) -> ResolvedTableGrantTarget {
     ResolvedTableGrantTarget {
         acl_columns: None,
         requested: "items".into(),
@@ -370,15 +371,18 @@ fn role_errors_precede_public_grant_options_and_explicit_grantor_validation() {
 #[test]
 fn sequence_targets_reject_column_privileges_before_acl_application() {
     let grant = statement("GRANT SELECT(id) ON items TO reader");
-    let error = validate_table_grant_target_kinds(&grant, &[target("table"), target("sequence")])
-        .unwrap_err();
+    let error = validate_table_grant_target_kinds(
+        &grant,
+        &[target(RelationKind::Table), target(RelationKind::Sequence)],
+    )
+    .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42703"));
     assert!(error
         .to_string()
         .contains("column \"id\" of relation \"items\" does not exist"));
     validate_table_grant_target_kinds(
         &statement("GRANT SELECT ON items TO reader"),
-        &[target("foreign table")],
+        &[target(RelationKind::ForeignTable)],
     )
     .unwrap();
 }
@@ -431,7 +435,7 @@ impl targets::TableGrantResolution for Resolution {
     fn resolve_visible_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError> {
         self.calls.borrow_mut().push(name.into());
         Ok(if name == "present" {
-            RelationResolution::Found("public.present".into(), "table")
+            RelationResolution::Found("public.present".into(), RelationKind::Table)
         } else {
             self.outcome.clone()
         })
@@ -511,7 +515,7 @@ fn foreign_acl_candidates_validate_columns_without_mutating_the_source_security(
         roles: &roles,
         memberships: &memberships,
     };
-    let target = target("foreign table");
+    let target = target(RelationKind::ForeignTable);
     let security = TableSecurity::owner("uqa");
     let updates = foreign_table_privilege_updates(
         vec![(
@@ -652,7 +656,7 @@ fn selected_attribute_candidates_preserve_new_grants_on_previously_skipped_colum
         roles: &roles,
         memberships: &RoleMemberships::new(),
     };
-    let mut target = target("table");
+    let mut target = target(RelationKind::Table);
     target.acl_columns = Some(BTreeSet::from(["b".into()]));
     let (next, count) = application.apply_to(&target, &current).unwrap();
     assert_eq!(count, 1);

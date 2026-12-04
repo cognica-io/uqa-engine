@@ -12,6 +12,7 @@ use uqa_core::{
     memory::{MemoryReservation, ProductionControl},
     RelationName,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     binding::production::BindingNameSet,
     catalog::resolution::RelationResolution,
@@ -22,7 +23,7 @@ mod names;
 use super::targets::lock_table_function_relations;
 use names::{LocalNames, VisibleNames};
 
-type BoundRelation = RelationBinding<(&'static str, Option<MemoryReservation>)>;
+type BoundRelation = RelationBinding<(RelationKind, Option<MemoryReservation>)>;
 
 fn resolve_binding<S: Clone + Send + Sync + 'static>(
     context: RowLockContext<'_, S>,
@@ -192,7 +193,7 @@ fn lock_command_plan_relations<S: Clone + Send + Sync + 'static>(
             || resolve_binding(context, target, target_bound, control),
             |_| Ok(()),
         )? {
-            if binding.value.0 == "table" {
+            if binding.value.0 == RelationKind::Table {
                 let names = context.catalog.hierarchy_scan_tables_with_control(
                     &binding.name,
                     descendants,
@@ -429,7 +430,7 @@ fn lock_named_query_relation<S: Clone + Send + Sync + 'static>(
         return Ok(());
     }
     match binding.value.0 {
-        "table" => {
+        RelationKind::Table => {
             let names = context.catalog.hierarchy_scan_tables_with_control(
                 canonical,
                 include_descendants,
@@ -447,7 +448,7 @@ fn lock_named_query_relation<S: Clone + Send + Sync + 'static>(
                 control,
             )
         }
-        "view" => {
+        RelationKind::View => {
             let found =
                 context
                     .catalog

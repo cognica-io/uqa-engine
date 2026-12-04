@@ -18,6 +18,7 @@ use super::services::{
     RelationCounts, ViewCatalogCapabilities,
 };
 use super::{CatalogReadView, RelationLookupMode, RelationNameResolution, RelationResolution};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::identity::RoleSubject;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::routines::RoutineResolution;
@@ -91,7 +92,7 @@ impl CatalogContext<'_> {
     pub fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         let mut resolution = self.session.relation_name_resolution();
         resolution.set_lookup_mode(RelationLookupMode::Dynamic);
         self.catalog
@@ -99,7 +100,7 @@ impl CatalogContext<'_> {
             .relation_kind_resolution(&resolution, name)
             .map(RelationResolution::into_found)
     }
-    pub fn relation_kind_at(&self, name: &str) -> Result<Option<&'static str>, SQLError> {
+    pub fn relation_kind_at(&self, name: &str) -> Result<Option<RelationKind>, SQLError> {
         Ok(self
             .resolve_bound_relation_kind(name)?
             .into_found()

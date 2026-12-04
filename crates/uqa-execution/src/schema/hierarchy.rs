@@ -11,6 +11,7 @@ use super::constraints::partition_foreign_keys::{
 use super::publication::{hierarchy::HierarchySchemaChange, SchemaPublicationContext};
 use crate::catalog::RelationResolution;
 use crate::mutation::constraints::context::ConstraintContext;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::schema::inheritance::alter::{
     append_inherited_keys, install_inherited_identity, normalize_parent_sequence_numbers,
 };
@@ -663,7 +664,7 @@ fn read_hierarchy(context: &HierarchyContext<'_>, table: &str) -> Result<TableHi
 
 fn resolve_table(context: &HierarchyContext<'_>, requested: &str) -> Result<String, SQLError> {
     match context.namespace.resolve_visible_relation_kind(requested)? {
-        RelationResolution::Found(canonical, "table") => Ok(canonical),
+        RelationResolution::Found(canonical, RelationKind::Table) => Ok(canonical),
         RelationResolution::Found(canonical, kind) => Err(wrong_object(format!(
             "relation \"{canonical}\" is a {kind}, not a table"
         ))),

@@ -15,6 +15,7 @@ use super::{
     },
     BoundTableSecurity, TableSecurity,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::stored_view::StoredView;
@@ -37,7 +38,7 @@ pub struct ResolvedTableGrantTarget {
     pub requested: String,
     pub name: String,
     pub relation: RelationIdentity,
-    pub kind: &'static str,
+    pub kind: RelationKind,
     /// Attribute tuples selected in column order before authorization or writer waits. `None` denotes an uncoordinated analysis input.
     pub acl_columns: Option<BTreeSet<String>>,
 }
@@ -409,24 +410,19 @@ pub fn validate_table_grant_target_kinds(
     for target in targets {
         // `ExecGrant_Relation` refuses indexes and composite types by their relation name.
         let refused = match target.kind {
-            "index" => Some("an index"),
-            "composite type" => Some("a composite type"),
-            _ => None,
+            RelationKind::Index => Some("an index"),
+            RelationKind::CompositeType => Some("a composite type"),
+            RelationKind::Table
+            | RelationKind::View
+            | RelationKind::MaterializedView
+            | RelationKind::ForeignTable
+            | RelationKind::Sequence => None,
         };
         if let Some(refused) = refused {
             return Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!("\"{}\" is {refused}", target.relation.name),
             });
-        }
-        if !matches!(
-            target.kind,
-            "table" | "view" | "materialized view" | "foreign table" | "sequence"
-        ) {
-            return Err(SQLError::Unsupported(format!(
-                "{} privileges for \"{}\" are not supported",
-                target.kind, target.requested
-            )));
         }
     }
     if let Some(column) = statement
@@ -435,7 +431,10 @@ pub fn validate_table_grant_target_kinds(
         .flat_map(|privilege| &privilege.columns)
         .next()
     {
-        if let Some(target) = targets.iter().find(|target| target.kind == "sequence") {
+        if let Some(target) = targets
+            .iter()
+            .find(|target| target.kind == RelationKind::Sequence)
+        {
             return Err(SQLError::Routine {
                 sqlstate: "42703".into(),
                 message: format!(

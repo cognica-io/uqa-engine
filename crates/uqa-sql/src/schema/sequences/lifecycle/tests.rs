@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use std::cell::Cell;
 
 #[test]
@@ -23,11 +24,14 @@ fn alter_binding_defers_kind_validation_until_after_authority() {
             panic!("expected sequence alteration");
         };
         assert_eq!(
-            sequence_alter_relation(RelationResolution::Found("s.wrong".into(), "table"), &alter)
-                .unwrap(),
-            Some(("s.wrong".into(), "table"))
+            sequence_alter_relation(
+                RelationResolution::Found("s.wrong".into(), RelationKind::Table),
+                &alter
+            )
+            .unwrap(),
+            Some(("s.wrong".into(), RelationKind::Table))
         );
-        let error = validate_sequence_alter_kind(&alter, "table", "wrong").unwrap_err();
+        let error = validate_sequence_alter_kind(&alter, RelationKind::Table, "wrong").unwrap_err();
         assert_eq!(error.sqlstate(), Some("42809"));
         assert!(error
             .to_string()
@@ -36,7 +40,7 @@ fn alter_binding_defers_kind_validation_until_after_authority() {
             } else {
                 "\"wrong\" is not a sequence"
             }));
-        validate_sequence_alter_kind(&alter, "sequence", "wrong").unwrap();
+        validate_sequence_alter_kind(&alter, RelationKind::Sequence, "wrong").unwrap();
     }
 }
 
@@ -54,9 +58,9 @@ impl SequenceLifecycleCatalog for Catalog {
     fn sequence_is_owned(&self, _: &RelationIdentity) -> bool {
         self.owned
     }
-    fn relation_kind_at(&self, _: &str) -> Result<Option<&'static str>, String> {
+    fn relation_kind_at(&self, _: &str) -> Result<Option<RelationKind>, String> {
         self.lookups.set(self.lookups.get() + 1);
-        Ok(self.collision.get().then_some("table"))
+        Ok(self.collision.get().then_some(RelationKind::Table))
     }
 }
 

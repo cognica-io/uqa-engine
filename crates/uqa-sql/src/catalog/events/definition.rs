@@ -9,6 +9,7 @@
 mod context;
 mod rules;
 mod triggers;
+use crate::catalog::resolution::RelationKind;
 use crate::{
     binding::stored_routines::StoredCallOrigin,
     catalog::resolution::{RelationLookupMode, RelationResolution},
@@ -28,19 +29,25 @@ impl EventAnalysisContext<'_> {
     pub fn event_relation_from_resolution(
         requested: &str,
         resolution: RelationResolution,
-    ) -> Result<(RelationIdentity, &'static str), SQLError> {
+    ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         let (canonical, kind) = match resolution {
             RelationResolution::Found(canonical, kind)
-                if matches!(kind, "table" | "view" | "materialized view") =>
+                if matches!(
+                    kind,
+                    RelationKind::Table | RelationKind::View | RelationKind::MaterializedView
+                ) =>
             {
                 (canonical, kind)
             }
             // `table_openrv` refuses indexes and composite types before the event's own kind checks.
-            RelationResolution::Found(canonical, kind @ ("index" | "composite type")) => {
+            RelationResolution::Found(
+                canonical,
+                kind @ (RelationKind::Index | RelationKind::CompositeType),
+            ) => {
                 return Err(crate::catalog::analysis::UnopenableRelation {
                     name: RelationIdentity::from_legacy_name(&canonical)
                         .map_or(canonical, |relation| relation.name),
-                    kinds: if kind == "index" {
+                    kinds: if kind == RelationKind::Index {
                         "indexes"
                     } else {
                         "composite types"
@@ -70,7 +77,7 @@ impl EventAnalysisContext<'_> {
         &self,
         name: &str,
         lookup_mode: RelationLookupMode,
-    ) -> Result<(RelationIdentity, &'static str), SQLError> {
+    ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         let resolution = match lookup_mode {
             RelationLookupMode::Dynamic => self.relations.resolve_visible_relation_kind(name)?,
             RelationLookupMode::Bound => self.relations.resolve_bound_relation_kind(name)?,

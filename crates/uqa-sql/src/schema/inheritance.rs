@@ -8,6 +8,7 @@
 
 pub mod native;
 
+use crate::catalog::resolution::RelationKind;
 use crate::schema::table_creation::not_nulls::InheritedNotNull;
 use crate::semantics::partition::{
     transform_partition_bound, validate_new_partition_bound, PartitionContext,
@@ -38,27 +39,29 @@ pub fn inheritance_parent_target(
 ) -> Result<String, SQLError> {
     use crate::catalog::resolution::RelationResolution;
     match resolution {
-        RelationResolution::Found(canonical, "table") => Ok(canonical),
-        RelationResolution::Found(canonical, kind @ ("index" | "composite type")) => {
-            Err(crate::catalog::analysis::UnopenableRelation {
-                name: local_relation_name(&canonical),
-                kinds: if kind == "index" {
-                    "indexes"
-                } else {
-                    "composite types"
-                },
-            }
-            .error())
+        RelationResolution::Found(canonical, RelationKind::Table) => Ok(canonical),
+        RelationResolution::Found(
+            canonical,
+            kind @ (RelationKind::Index | RelationKind::CompositeType),
+        ) => Err(crate::catalog::analysis::UnopenableRelation {
+            name: local_relation_name(&canonical),
+            kinds: if kind == RelationKind::Index {
+                "indexes"
+            } else {
+                "composite types"
+            },
         }
-        RelationResolution::Found(canonical, "view" | "materialized view" | "sequence") => {
-            Err(SQLError::Routine {
-                sqlstate: "42809".into(),
-                message: format!(
-                    "inherited relation \"{}\" is not a table or foreign table",
-                    local_relation_name(&canonical)
-                ),
-            })
-        }
+        .error()),
+        RelationResolution::Found(
+            canonical,
+            RelationKind::View | RelationKind::MaterializedView | RelationKind::Sequence,
+        ) => Err(SQLError::Routine {
+            sqlstate: "42809".into(),
+            message: format!(
+                "inherited relation \"{}\" is not a table or foreign table",
+                local_relation_name(&canonical)
+            ),
+        }),
         RelationResolution::MissingSchema(schema) => Err(SQLError::Routine {
             sqlstate: "3F000".into(),
             message: format!("schema \"{schema}\" does not exist"),

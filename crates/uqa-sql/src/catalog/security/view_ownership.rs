@@ -7,6 +7,7 @@
 //! View ownership, schema-owner drop authority, and materialized-view maintenance rules.
 use crate::{
     catalog::{
+        resolution::RelationKind,
         roles::{
             guards::RoleCatalogGuards, identity::RoleSubject, role_inherits, RoleReferenceNames,
         },
@@ -35,13 +36,6 @@ fn current_user_has_role_privileges(
     role_inherits(&roles, &memberships, &current, target)
 }
 
-fn view_kind_name(view: &StoredView) -> &'static str {
-    match view.kind {
-        StoredViewKind::View => "view",
-        StoredViewKind::Materialized => "materialized view",
-    }
-}
-
 pub fn ensure_view_owner(
     context: ViewOwnershipContext<'_>,
     canonical_name: &str,
@@ -65,7 +59,7 @@ pub fn ensure_view_owner(
         sqlstate: "42501".into(),
         message: format!(
             "must be owner of {} {}",
-            view_kind_name(view),
+            RelationKind::from(view.kind),
             relation.name
         ),
     })
@@ -90,7 +84,7 @@ pub fn ensure_view_drop_authority(
         sqlstate: "42501".into(),
         message: format!(
             "must be owner of {} {}",
-            view_kind_name(view),
+            RelationKind::from(view.kind),
             relation.name
         ),
     })

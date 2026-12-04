@@ -94,17 +94,89 @@ impl RelationNameResolution {
     }
 }
 
+/// A relation of the catalog and the kind `getRelationDescription` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelationKind {
+    Table,
+    Index,
+    Sequence,
+    View,
+    MaterializedView,
+    ForeignTable,
+    /// The relation of a standalone composite type, which belongs to the type.
+    CompositeType,
+}
+
+impl RelationKind {
+    /// Relations for which `PostgreSQL` creates the negative-numbered system attributes.
+    pub const fn has_system_columns(self) -> bool {
+        matches!(
+            self,
+            Self::Table | Self::MaterializedView | Self::ForeignTable | Self::Sequence
+        )
+    }
+
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Table => "table",
+            Self::Index => "index",
+            Self::Sequence => "sequence",
+            Self::View => "view",
+            Self::MaterializedView => "materialized view",
+            Self::ForeignTable => "foreign table",
+            Self::CompositeType => "composite type",
+        }
+    }
+
+    pub const fn drop_kind(self) -> crate::ast::DropKind {
+        use crate::ast::DropKind;
+        match self {
+            Self::Table => DropKind::Table,
+            Self::Index => DropKind::Index,
+            Self::Sequence => DropKind::Sequence,
+            Self::View => DropKind::View,
+            Self::MaterializedView => DropKind::MaterializedView,
+            Self::ForeignTable => DropKind::ForeignTable,
+            Self::CompositeType => DropKind::Type,
+        }
+    }
+}
+
+impl std::fmt::Display for RelationKind {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.description())
+    }
+}
+
+impl From<crate::ast::AlterViewKind> for RelationKind {
+    fn from(kind: crate::ast::AlterViewKind) -> Self {
+        match kind {
+            crate::ast::AlterViewKind::View => Self::View,
+            crate::ast::AlterViewKind::MaterializedView => Self::MaterializedView,
+        }
+    }
+}
+
+impl From<super::view::StoredViewKind> for RelationKind {
+    fn from(kind: super::view::StoredViewKind) -> Self {
+        match kind {
+            super::view::StoredViewKind::View => Self::View,
+            super::view::StoredViewKind::Materialized => Self::MaterializedView,
+        }
+    }
+}
+
 /// Complete outcome of resolving one relation reference through a statement namespace.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RelationResolution {
-    Found(String, &'static str),
+    Found(String, RelationKind),
     MissingRelation,
     MissingSchema(String),
 }
 
 impl RelationResolution {
     /// Collapse namespace absence only for SQL boundaries whose contract reports an undefined relation for either absence outcome.
-    pub fn into_found(self) -> Option<(String, &'static str)> {
+    pub fn into_found(self) -> Option<(String, RelationKind)> {
         match self {
             Self::Found(name, kind) => Some((name, kind)),
             Self::MissingRelation | Self::MissingSchema(_) => None,
@@ -126,7 +198,7 @@ pub fn resolve_relation_rename_source(
     name: &str,
     if_exists: bool,
     notice: &mut dyn FnMut(&str),
-) -> Result<Option<(String, &'static str)>, crate::SQLError> {
+) -> Result<Option<(String, RelationKind)>, crate::SQLError> {
     match resolution {
         RelationResolution::Found(canonical, kind) => Ok(Some((canonical, kind))),
         RelationResolution::MissingSchema(_) | RelationResolution::MissingRelation if if_exists => {

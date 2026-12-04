@@ -19,7 +19,7 @@ use crate::row_locks::{
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::RelationPersistence,
-    catalog::stored_view::MaterializedViewRow,
+    catalog::{resolution::RelationKind, stored_view::MaterializedViewRow},
     plan::QueryPlan,
     schema::table_creation::{create_table_as_columns, existing_create_as_target},
     semantics::sets::placement_scope::SetPlacementScope,
@@ -255,6 +255,63 @@ pub fn register_materialized_view_plan(
     }))
 }
 
+fn bind_refresh_target(
+    context: &ViewCreationContext<'_>,
+    name: &str,
+) -> Result<(String, RelationIdentity, StoredView), SQLError> {
+    let binding = bind_relation(
+        context.locks,
+        RelationLockMode::AccessExclusive,
+        false,
+        || {
+            let (canonical, kind) = context
+                .names
+                .resolve_relation_kind(name)?
+                .into_found()
+                .ok_or_else(|| SQLError::Routine {
+                    sqlstate: "42P01".into(),
+                    message: format!("relation \"{name}\" does not exist"),
+                })?;
+            let relation =
+                RelationIdentity::from_legacy_name(&canonical).map_err(SQLError::Internal)?;
+            let (object_id, view) = match kind {
+                RelationKind::Table => (context.catalog.relation_object_id(&canonical)?, None),
+                RelationKind::MaterializedView => {
+                    let view = context.views.view(&relation).ok_or_else(|| {
+                        SQLError::Internal(format!("materialized view `{canonical}` disappeared"))
+                    })?;
+                    (Some(view.object_id), Some(view))
+                }
+                _ => {
+                    return Err(SQLError::Routine {
+                        sqlstate: "42809".into(),
+                        message: format!(
+                            "\"{}\" is not a table or materialized view",
+                            relation.name
+                        ),
+                    })
+                }
+            };
+            Ok(Some(RelationBinding {
+                name: canonical,
+                object_id,
+                value: (relation, view),
+            }))
+        },
+        |binding| match &binding.value.1 {
+            Some(view) => context.access.ensure_maintenance(&binding.name, view),
+            None => context.access.check_table_maintenance(&binding.value.0),
+        },
+    )?
+    .ok_or_else(|| SQLError::Internal("materialized view binding disappeared".into()))?;
+    let (relation, view) = binding.value;
+    let view = view.ok_or_else(|| SQLError::Routine {
+        sqlstate: "0A000".into(),
+        message: format!("\"{}\" is not a materialized view", relation.name),
+    })?;
+    Ok((binding.name, relation, view))
+}
+
 pub fn refresh_materialized_view(
     transactions: &dyn ViewCreationTransactions,
     name: &str,
@@ -268,45 +325,7 @@ pub fn refresh_materialized_view(
             });
     }
     transactions.with_view_creation(Box::new(move |context| {
-        let binding = bind_relation(
-            context.locks,
-            RelationLockMode::AccessExclusive,
-            false,
-            || {
-                let (canonical, kind) = context
-                    .names
-                    .resolve_relation_kind(name)?
-                    .into_found()
-                    .ok_or_else(|| SQLError::Routine {
-                        sqlstate: "42P01".into(),
-                        message: format!("relation \"{name}\" does not exist"),
-                    })?;
-                if kind != "materialized view" {
-                    return Err(SQLError::Routine {
-                        sqlstate: "0A000".into(),
-                        message: format!("\"{name}\" is not a materialized view"),
-                    });
-                }
-                let relation =
-                    RelationIdentity::from_legacy_name(&canonical).map_err(SQLError::Internal)?;
-                let view = context.views.view(&relation).ok_or_else(|| {
-                    SQLError::Internal(format!("materialized view `{canonical}` disappeared"))
-                })?;
-                Ok(Some(RelationBinding {
-                    name: canonical,
-                    object_id: Some(view.object_id),
-                    value: (relation, view),
-                }))
-            },
-            |binding| {
-                context
-                    .access
-                    .ensure_maintenance(&binding.name, &binding.value.1)
-            },
-        )?
-        .ok_or_else(|| SQLError::Internal("materialized view binding disappeared".into()))?;
-        let canonical = binding.name;
-        let (relation, mut view) = binding.value;
+        let (canonical, relation, mut view) = bind_refresh_target(context, name)?;
         if with_no_data {
             replace_materialized_rows(&mut view, None)?;
         } else {

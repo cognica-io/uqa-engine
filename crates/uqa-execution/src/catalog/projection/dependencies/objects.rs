@@ -24,32 +24,7 @@ pub(super) const PUBLIC_NAMESPACE: u32 = 2200;
 /// The `plpgsql` language, which `initdb` installs unpinned.
 pub(super) use uqa_sql::catalog::languages::PLPGSQL_LANGUAGE;
 
-/// A relation of the catalog and the kind `getRelationDescription` names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RelationKind {
-    Table,
-    Index,
-    Sequence,
-    View,
-    MaterializedView,
-    ForeignTable,
-    /// The relation of a standalone composite type, which belongs to the type.
-    CompositeType,
-}
-
-impl RelationKind {
-    pub(crate) const fn description(self) -> &'static str {
-        match self {
-            Self::Table => "table",
-            Self::Index => "index",
-            Self::Sequence => "sequence",
-            Self::View => "view",
-            Self::MaterializedView => "materialized view",
-            Self::ForeignTable => "foreign table",
-            Self::CompositeType => "composite type",
-        }
-    }
-}
+pub use uqa_sql::catalog::resolution::RelationKind;
 
 #[derive(Debug, Clone)]
 pub(super) struct RelationObject {
@@ -374,15 +349,10 @@ impl CatalogObjects {
                 .into_iter()
                 .map(|name| ColumnDef::nullable(name, ColumnType::Text))
                 .collect();
-            let kind = if relation.kind() == "view" {
-                RelationKind::View
-            } else {
-                RelationKind::Table
-            };
             self.add_relation(
                 oid,
                 RelationIdentity::new(relation.namespace(), relation.name()),
-                kind,
+                relation.relation_kind(),
                 columns,
             );
         }

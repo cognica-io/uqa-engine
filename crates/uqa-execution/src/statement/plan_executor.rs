@@ -8,6 +8,7 @@
 
 use crate::schema::ctas::CreateTableAsExecution;
 use uqa_sql::ast::{CreateForeignServer, CreateForeignTable};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::plan::{
     CommandPlan, DeletePlan, ExpressionPlan, InsertPlan, MergePlan, QueryPlan, UnifiedPlan,
@@ -739,7 +740,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             CommandPlan::Analyze { table } => {
                 let context = self.context.schemas.inputs.vacuum_execution_context();
                 let targets = if let Some(requested) = table.as_deref() {
-                    let Some((canonical, "table")) =
+                    let Some((canonical, RelationKind::Table)) =
                         context.catalog.resolve_relation_kind(requested)?
                     else {
                         return Err(SQLError::UnknownTable(requested.to_string()));

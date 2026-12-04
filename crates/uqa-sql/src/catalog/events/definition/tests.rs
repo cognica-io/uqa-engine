@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{CreateRule, CreateTrigger, Statement},
     catalog::view::StoredViewKind,
@@ -167,7 +168,7 @@ fn stored_trigger_identity_failure_cannot_fall_back_to_a_recreated_name() {
 #[test]
 fn rule_owner_failure_precedes_materialized_view_restrictions() {
     let mut catalog = Catalog {
-        kind: "materialized view",
+        kind: RelationKind::MaterializedView,
         allow_owner: false,
         ..Catalog::default()
     };
@@ -207,7 +208,7 @@ fn rule_owner_failure_precedes_materialized_view_restrictions() {
 #[test]
 fn invalid_view_return_rules_fail_before_row_metadata_and_action_analysis() {
     let catalog = Catalog {
-        kind: "view",
+        kind: RelationKind::View,
         ..Catalog::default()
     };
     let mut definition =

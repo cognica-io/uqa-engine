@@ -8,7 +8,7 @@
 
 use super::{StoredView, ViewAlterContext};
 use uqa_core::RelationIdentity;
-use uqa_sql::SQLError;
+use uqa_sql::{catalog::resolution::RelationKind, SQLError};
 
 pub struct ViewColumnRenameContext<'a> {
     pub views: crate::schema::view_references::ViewReferenceContext<'a>,
@@ -24,11 +24,11 @@ pub trait ViewColumnRenameInputs {
 pub(super) fn rename(
     context: &ViewAlterContext<'_>,
     relation: &RelationIdentity,
-    kind: &str,
     mut view: StoredView,
     from: &str,
     to: &str,
 ) -> Result<(), SQLError> {
+    let kind = RelationKind::from(view.kind);
     let row_type = view
         .relation_oids()
         .row_type
@@ -42,7 +42,7 @@ pub(super) fn rename(
         columns.iter().map(String::as_str),
         from,
         to,
-        kind == "materialized view",
+        kind.has_system_columns(),
     )?;
     let dependencies = context.column_dependencies.view_column_rename_context();
     let rebuild = crate::schema::composites::values::rewrite_composite_values(
@@ -75,7 +75,7 @@ pub(super) fn rename(
     .map_err(|error| {
         uqa_sql::catalog::errors::storage_error("rename dependent view column", &error)
     })?;
-    super::publish_altered_view(context, relation, &canonical, kind, view)?;
+    super::publish_altered_view(context, relation, &canonical, kind.description(), view)?;
     crate::routines::rewrites::rewrite_routine_column_references(
         &dependencies.routines,
         relation,

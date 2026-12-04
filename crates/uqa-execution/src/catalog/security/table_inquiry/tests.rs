@@ -8,6 +8,7 @@ use super::*;
 use crate::catalog::projection::legacy_sequence_relation_oid;
 use std::cell::Cell;
 use uqa_core::catalog_sequence::SequencePrivileges;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{RelationPersistence, SequenceDataType},
     catalog::{
@@ -25,7 +26,7 @@ fn relation_ownership_keeps_role_incarnations_and_uses_no_value_snapshot() {
     let relation = RelationIdentity::new("public", "ids");
     let error = fixture
         .context()
-        .ensure_relation_owner(&relation, "sequence")
+        .ensure_relation_owner(&relation, RelationKind::Sequence)
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42501"));
     let owner = fixture.retained.roles.roles["reader"].identity();
@@ -34,7 +35,7 @@ fn relation_ownership_keeps_role_incarnations_and_uses_no_value_snapshot() {
     });
     fixture
         .context()
-        .ensure_relation_owner(&relation, "sequence")
+        .ensure_relation_owner(&relation, RelationKind::Sequence)
         .unwrap();
     uqa_core::memory::RetainedValue::make_mut(&mut fixture.retained.roles.roles)
         .edit("reader", |role| {
@@ -45,7 +46,7 @@ fn relation_ownership_keeps_role_incarnations_and_uses_no_value_snapshot() {
         .unwrap();
     let error = fixture
         .context()
-        .ensure_relation_owner(&relation, "sequence")
+        .ensure_relation_owner(&relation, RelationKind::Sequence)
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("XX000"));
     assert!(error

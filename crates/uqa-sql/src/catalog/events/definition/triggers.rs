@@ -5,6 +5,7 @@
 //
 
 use super::EventAnalysisContext;
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{ColumnDef, ColumnType, CreateTrigger, Expr, TriggerEvent, TriggerTiming},
     catalog::{
@@ -40,7 +41,10 @@ impl EventAnalysisContext<'_> {
         };
         if !matches!(
             kind,
-            "table" | "view" | "materialized view" | "foreign table"
+            RelationKind::Table
+                | RelationKind::View
+                | RelationKind::MaterializedView
+                | RelationKind::ForeignTable
         ) {
             return Err(SQLError::UnknownTable(name.to_string()));
         }
@@ -61,7 +65,10 @@ impl EventAnalysisContext<'_> {
             .resolve_bound_relation_kind_with_control(name, control)?;
         let RelationResolution::Found(
             canonical,
-            "table" | "view" | "materialized view" | "foreign table",
+            RelationKind::Table
+            | RelationKind::View
+            | RelationKind::MaterializedView
+            | RelationKind::ForeignTable,
         ) = &*resolution
         else {
             return Err(SQLError::UnknownTable(
@@ -82,9 +89,9 @@ impl EventAnalysisContext<'_> {
     fn trigger_relation_columns(
         &self,
         relation: &RelationIdentity,
-        kind: &str,
+        kind: RelationKind,
     ) -> Result<Vec<ColumnDef>, SQLError> {
-        if kind == "table" {
+        if kind == RelationKind::Table {
             return self
                 .returning
                 .catalog
@@ -92,7 +99,7 @@ impl EventAnalysisContext<'_> {
                 .map_err(|error| SQLError::Internal(format!("read trigger columns: {error}")))?
                 .ok_or_else(|| SQLError::UnknownTable(relation.qualified_name()));
         }
-        if kind == "foreign table" {
+        if kind == RelationKind::ForeignTable {
             let columns = self
                 .catalog
                 .foreign_columns(relation)
@@ -125,15 +132,15 @@ impl EventAnalysisContext<'_> {
     pub fn trigger_relation_from_resolution(
         name: &str,
         resolution: RelationResolution,
-    ) -> Result<(RelationIdentity, &'static str), SQLError> {
+    ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         match resolution {
-            RelationResolution::Found(canonical, "foreign table") => {
+            RelationResolution::Found(canonical, RelationKind::ForeignTable) => {
                 let relation = RelationIdentity::from_legacy_name(&canonical).map_err(|error| {
                     SQLError::Internal(format!(
                         "decode resolved trigger relation `{canonical}`: {error}"
                     ))
                 })?;
-                Ok((relation, "foreign table"))
+                Ok((relation, RelationKind::ForeignTable))
             }
             resolution => Self::event_relation_from_resolution(name, resolution),
         }
@@ -143,7 +150,7 @@ impl EventAnalysisContext<'_> {
         &self,
         name: &str,
         lookup_mode: RelationLookupMode,
-    ) -> Result<(RelationIdentity, &'static str), SQLError> {
+    ) -> Result<(RelationIdentity, RelationKind), SQLError> {
         let resolution = match lookup_mode {
             RelationLookupMode::Dynamic => self.relations.resolve_visible_relation_kind(name)?,
             RelationLookupMode::Bound => self.relations.resolve_bound_relation_kind(name)?,
@@ -243,11 +250,11 @@ impl EventAnalysisContext<'_> {
     fn ensure_trigger_creation_privilege(
         &self,
         relation: &RelationIdentity,
-        relation_kind: &str,
+        relation_kind: RelationKind,
     ) -> Result<(), SQLError> {
         let canonical = relation.qualified_name();
         match relation_kind {
-            "table" => {
+            RelationKind::Table => {
                 let current_user = self.authority.current_role();
                 self.privileges.ensure_table_privilege_for(
                     &canonical,
@@ -255,7 +262,7 @@ impl EventAnalysisContext<'_> {
                     TableAclPrivilege::Trigger,
                 )
             }
-            "view" => {
+            RelationKind::View => {
                 let view = self
                     .catalog
                     .restored_catalog_view_definition(&canonical)?
@@ -271,7 +278,7 @@ impl EventAnalysisContext<'_> {
                     TableAclPrivilege::Trigger,
                 )
             }
-            "foreign table" => self
+            RelationKind::ForeignTable => self
                 .foreign_privileges
                 .ensure_foreign_table_privilege(&canonical, TableAclPrivilege::Trigger),
             _ => Ok(()),
@@ -281,14 +288,16 @@ impl EventAnalysisContext<'_> {
     pub(crate) fn validate_trigger_relation_kind(
         definition: &CreateTrigger,
         relation: &RelationIdentity,
-        relation_kind: &str,
+        relation_kind: RelationKind,
     ) -> Result<(), SQLError> {
         match relation_kind {
-            "table" if definition.timing == TriggerTiming::InsteadOf => Err(SQLError::Routine {
-                sqlstate: "42809".into(),
-                message: format!("\"{}\" is a table", relation.name),
-            }),
-            "view" if definition.timing == TriggerTiming::InsteadOf => {
+            RelationKind::Table if definition.timing == TriggerTiming::InsteadOf => {
+                Err(SQLError::Routine {
+                    sqlstate: "42809".into(),
+                    message: format!("\"{}\" is a table", relation.name),
+                })
+            }
+            RelationKind::View if definition.timing == TriggerTiming::InsteadOf => {
                 if definition.events.contains(&TriggerEvent::Truncate)
                     || !definition.transition_relations.is_empty()
                 {
@@ -317,7 +326,7 @@ impl EventAnalysisContext<'_> {
                 }
                 Ok(())
             }
-            "view"
+            RelationKind::View
                 if definition.events.contains(&TriggerEvent::Truncate)
                     || !definition.transition_relations.is_empty()
                     || definition.row =>
@@ -327,11 +336,11 @@ impl EventAnalysisContext<'_> {
                     message: format!("\"{}\" is a view", relation.name),
                 })
             }
-            "materialized view" => Err(SQLError::Routine {
+            RelationKind::MaterializedView => Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!("relation \"{}\" cannot have triggers", relation.name),
             }),
-            "foreign table"
+            RelationKind::ForeignTable
                 if definition.constraint || definition.timing == TriggerTiming::InsteadOf =>
             {
                 Err(SQLError::Routine {
@@ -339,8 +348,8 @@ impl EventAnalysisContext<'_> {
                     message: format!("\"{}\" is a foreign table", relation.name),
                 })
             }
-            "view" | "foreign table" => Ok(()),
-            kind if kind != "table" => Err(SQLError::Routine {
+            RelationKind::View | RelationKind::ForeignTable => Ok(()),
+            kind if kind != RelationKind::Table => Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!("relation \"{}\" cannot have triggers", relation.name),
             }),
@@ -379,7 +388,9 @@ impl EventAnalysisContext<'_> {
         if lookup_mode == RelationLookupMode::Dynamic {
             self.ensure_trigger_creation_privilege(&relation, relation_kind)?;
         }
-        if relation_kind == "foreign table" && !definition.transition_relations.is_empty() {
+        if relation_kind == RelationKind::ForeignTable
+            && !definition.transition_relations.is_empty()
+        {
             return Err(SQLError::Routine {
                 sqlstate: "42809".into(),
                 message: format!("\"{}\" is a foreign table", relation.name),
@@ -388,7 +399,7 @@ impl EventAnalysisContext<'_> {
         if let Some(referenced_table) = definition.referenced_table.as_mut() {
             let (referenced, referenced_kind) =
                 self.resolve_event_relation_kind(referenced_table, lookup_mode)?;
-            if referenced_kind != "table" {
+            if referenced_kind != RelationKind::Table {
                 return Err(SQLError::Routine {
                     sqlstate: "42809".into(),
                     message: format!("\"{}\" is a {referenced_kind}", referenced.name),
@@ -408,7 +419,7 @@ impl EventAnalysisContext<'_> {
         validate_trigger_function(&function.def)?;
         definition.function.clone_from(&function.def.name);
         let columns = self.trigger_relation_columns(&relation, relation_kind)?;
-        if relation_kind == "table" {
+        if relation_kind == RelationKind::Table {
             self.validate_trigger_transition_relations(definition, &relation)?;
         }
         if definition.events.contains(&TriggerEvent::Truncate) && definition.row {

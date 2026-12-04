@@ -8,6 +8,7 @@
 
 use super::*;
 use std::{cell::Cell, collections::BTreeSet};
+use uqa_sql::catalog::resolution::RelationKind;
 
 struct TableNames {
     names: BTreeSet<RelationIdentity>,
@@ -45,7 +46,7 @@ fn bound_relation_kinds_need_one_table_probe_regardless_of_catalog_size() {
             catalog
                 .relation_kind_resolution(&resolution, "public.items")
                 .unwrap(),
-            RelationResolution::Found("public.items".into(), "table")
+            RelationResolution::Found("public.items".into(), RelationKind::Table)
         );
         assert_eq!(names.reads.get(), 1);
         assert_eq!(
@@ -59,7 +60,7 @@ fn bound_relation_kinds_need_one_table_probe_regardless_of_catalog_size() {
             catalog
                 .relation_kind_resolution(&resolution, "pg_catalog.pg_class")
                 .unwrap(),
-            RelationResolution::Found("pg_catalog.pg_class".into(), "table")
+            RelationResolution::Found("pg_catalog.pg_class".into(), RelationKind::Table)
         );
         assert!(catalog
             .relation_kind_resolution(&resolution, "items")

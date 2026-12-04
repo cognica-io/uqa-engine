@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 
 fn statement(sql: &str) -> AlterTableStmt {
     let crate::Statement::AlterTable(statement) = crate::compile(sql).unwrap().remove(0) else {
@@ -17,13 +18,13 @@ fn statement(sql: &str) -> AlterTableStmt {
 fn target_resolution_preserves_actual_kind_before_action_validation() {
     let statement = statement("ALTER TABLE s.items ADD COLUMN extra integer");
     let target = table_alter_target(
-        RelationResolution::Found("s.items".into(), "sequence"),
+        RelationResolution::Found("s.items".into(), RelationKind::Sequence),
         &statement,
         &mut |_| panic!("an existing target emits no notice"),
     )
     .unwrap()
     .unwrap();
-    assert_eq!(target.kind, "sequence");
+    assert_eq!(target.kind, RelationKind::Sequence);
     assert_eq!(target.relation.qualified_name(), "s.items");
     let Err(error) = bind_table_alteration(target, statement) else {
         panic!("sequences do not accept table columns");
@@ -85,9 +86,9 @@ fn if_exists_emits_one_notice_for_the_local_requested_name() {
 #[test]
 fn historical_table_owner_syntax_lowers_to_both_view_kinds() {
     for (kind, expected) in [
-        ("view", crate::ast::AlterViewKind::View),
+        (RelationKind::View, crate::ast::AlterViewKind::View),
         (
-            "materialized view",
+            RelationKind::MaterializedView,
             crate::ast::AlterViewKind::MaterializedView,
         ),
     ] {
@@ -120,9 +121,9 @@ fn forbidden_view_actions_match_independent_postgresql_diagnostics() {
         }
         let statement = statement(case["sql"].as_str().unwrap());
         let kind = if expected["detail"] == "This operation is not supported for views." {
-            "view"
+            RelationKind::View
         } else {
-            "materialized view"
+            RelationKind::MaterializedView
         };
         let target = RelationAlterTarget::from_name(statement.table.clone(), kind).unwrap();
         let Err(SQLError::Diagnostic {

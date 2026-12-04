@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use crate::{catalog::resolution::RelationResolution, plan::UnifiedPlan};
 use std::cell::RefCell;
 
@@ -42,9 +43,11 @@ impl StoredRelationCatalog for Catalog {
     fn resolve_bound_relation_kind(&self, reference: &str) -> Result<RelationResolution, SQLError> {
         self.bound.borrow_mut().push(reference.into());
         Ok(match reference {
-            "hidden.remote" => RelationResolution::Found(reference.into(), "foreign table"),
-            "hidden.visible" => RelationResolution::Found(reference.into(), "view"),
-            "hidden.counter" => RelationResolution::Found(reference.into(), "sequence"),
+            "hidden.remote" => {
+                RelationResolution::Found(reference.into(), RelationKind::ForeignTable)
+            }
+            "hidden.visible" => RelationResolution::Found(reference.into(), RelationKind::View),
+            "hidden.counter" => RelationResolution::Found(reference.into(), RelationKind::Sequence),
             _ => RelationResolution::MissingRelation,
         })
     }

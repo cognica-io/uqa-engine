@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use crate::{ast::FunctionBinding, plan::UnifiedPlan, ColumnType, FunctionTypeResolver};
 use std::{
     cell::RefCell,
@@ -28,7 +29,7 @@ impl RoutineResolution for NoRoutines {}
 
 #[derive(Default)]
 struct Catalog {
-    visible: BTreeMap<String, (String, &'static str)>,
+    visible: BTreeMap<String, (String, RelationKind)>,
     tables: BTreeSet<String>,
     views: BTreeMap<String, QueryPlan>,
     descendants: BTreeMap<String, Vec<String>>,
@@ -75,7 +76,7 @@ impl PortalRelationCatalog for Catalog {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.record(format!("visible:{name}"));
         Ok(self.visible.get(name).cloned())
     }
@@ -111,7 +112,7 @@ fn query(sql: &str) -> QueryPlan {
 #[test]
 fn sequential_ctes_bind_only_their_external_relation() {
     let catalog = Catalog {
-        visible: BTreeMap::from([("base".into(), ("app.base".into(), "table"))]),
+        visible: BTreeMap::from([("base".into(), ("app.base".into(), RelationKind::Table))]),
         ..Catalog::default()
     };
     let mut query = query("WITH first_rows AS (SELECT * FROM base), second_rows AS (SELECT * FROM first_rows) SELECT * FROM second_rows");
@@ -147,7 +148,7 @@ fn transition_relations_are_observed_at_each_reference() {
 fn sequence_errors_precede_dependency_capture_and_preserve_context() {
     for provider_error in [None, Some("catalog unavailable".to_string())] {
         let catalog = Catalog {
-            visible: BTreeMap::from([("base".into(), ("app.base".into(), "table"))]),
+            visible: BTreeMap::from([("base".into(), ("app.base".into(), RelationKind::Table))]),
             sequence_error: provider_error.clone(),
             ..Catalog::default()
         };
@@ -205,7 +206,10 @@ fn large_object_page_dependencies_follow_reachable_reads_and_bound_oids() {
 #[test]
 fn unqualified_catalog_name_collects_pages_from_the_visible_view() {
     let catalog = Catalog {
-        visible: BTreeMap::from([("pg_class".into(), ("public.pg_class".into(), "view"))]),
+        visible: BTreeMap::from([(
+            "pg_class".into(),
+            ("public.pg_class".into(), RelationKind::View),
+        )]),
         views: BTreeMap::from([("public.pg_class".into(), query("SELECT lo_get(8103)"))]),
         ..Catalog::default()
     };
@@ -315,8 +319,14 @@ fn recursive_view_visitation_retains_table_descendants_and_terminates() {
 fn operator_join_binding_preserves_left_resolution_before_right_kind_error() {
     let catalog = Catalog {
         visible: BTreeMap::from([
-            ("left_source".into(), ("app.left_source".into(), "table")),
-            ("right_source".into(), ("app.right_view".into(), "view")),
+            (
+                "left_source".into(),
+                ("app.left_source".into(), RelationKind::Table),
+            ),
+            (
+                "right_source".into(),
+                ("app.right_view".into(), RelationKind::View),
+            ),
         ]),
         ..Catalog::default()
     };

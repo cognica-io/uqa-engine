@@ -9,7 +9,7 @@
 use crate::catalog::{relation_names::RelationNameCatalog, CatalogReadView};
 use uqa_core::{memory::ProductionControl, RelationIdentity};
 use uqa_sql::{
-    catalog::{events::native::NativeEventCatalog, CatalogWork},
+    catalog::{events::native::NativeEventCatalog, resolution::RelationKind, CatalogWork},
     SQLError,
 };
 
@@ -32,7 +32,7 @@ pub(super) async fn validate_with_work<W: CatalogWork + Send>(
 struct Events<'a>(&'a CatalogReadView);
 
 impl NativeEventCatalog for Events<'_> {
-    fn kind(&self, relation: &RelationIdentity) -> Result<Option<&'static str>, SQLError> {
+    fn kind(&self, relation: &RelationIdentity) -> Result<Option<RelationKind>, SQLError> {
         let snapshot = self.0.snapshot();
         if let Some(kind) =
             RelationNameCatalog::new(&snapshot.tables, &snapshot.definitions).kind_at(relation)
@@ -42,7 +42,7 @@ impl NativeEventCatalog for Events<'_> {
         Ok(self
             .0
             .graph_label_kind(&relation.schema, &relation.name)?
-            .map(|_| "table"))
+            .map(|_| RelationKind::Table))
     }
 
     fn contains_column(

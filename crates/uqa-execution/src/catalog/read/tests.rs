@@ -10,6 +10,7 @@ use super::*;
 use crate::catalog::RelationLookupMode;
 use crate::catalog::{security::BoundTableSecurity, test_support::empty_catalog};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 use uqa_sql::catalog::VirtualRelation;
 
@@ -74,7 +75,7 @@ fn virtual_and_physical_readers_stop_at_the_same_first_namespace_match() {
             catalog
                 .relation_kind_resolution(&resolution, "pg_class")
                 .unwrap(),
-            RelationResolution::Found(canonical.into(), "table")
+            RelationResolution::Found(canonical.into(), RelationKind::Table)
         );
         assert_eq!(
             catalog

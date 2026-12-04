@@ -7,6 +7,7 @@
 use super::{
     CatalogIndexRow, Engine, RelationIdentity, SQLError, StorageBackendError, StorageBackendResult,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 
 mod definition;
 pub(crate) use definition::{index_definition, IndexDefinition};
@@ -102,7 +103,7 @@ impl Engine {
             .resolve_bound_relation_kind(&relation.qualified_name())
             .map_err(|error| StorageBackendError::Other(error.to_string()))?
         {
-            if kind != "index" {
+            if kind != RelationKind::Index {
                 return Err(StorageBackendError::Other(format!(
                     "relation `{}` already exists as a {kind}",
                     relation.qualified_name()

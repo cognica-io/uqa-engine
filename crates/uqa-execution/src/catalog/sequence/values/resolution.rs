@@ -10,6 +10,7 @@ use super::{NextvalTarget, SequenceValueContext, SequenceValueError};
 use crate::catalog::sequence::snapshot::SequenceReadSnapshot;
 use crate::row_locks::{binding::acquire_relation, RelationLockMode};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::resolution::RelationResolution;
 
 pub(super) enum ValueAccess {
@@ -44,13 +45,13 @@ impl SequenceValueContext<'_> {
             .resolution
             .visible_relation_kind(reference)?
         {
-            RelationResolution::Found(name, "sequence") => ValueReference::Name(name),
+            RelationResolution::Found(name, RelationKind::Sequence) => ValueReference::Name(name),
             RelationResolution::Found(name, kind) => {
                 let relation = RelationIdentity::from_legacy_name(&name)
                     .map_err(SequenceValueError::Internal)?;
                 return Err(SequenceValueError::WrongKind {
                     name: relation.name,
-                    kind,
+                    kind: kind.description(),
                 });
             }
             RelationResolution::MissingRelation | RelationResolution::MissingSchema(_) => {

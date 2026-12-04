@@ -5,6 +5,7 @@
 //
 
 //! DROP INDEX names, constraint dependencies and stored field references.
+use crate::catalog::resolution::RelationKind;
 use crate::{ast::ColumnType, catalog::resolution::RelationResolution, SQLError};
 use uqa_core::RelationIdentity;
 
@@ -15,13 +16,15 @@ pub fn resolve_drop_index_name(
     notice: &mut dyn FnMut(&str),
 ) -> Result<Option<String>, SQLError> {
     match resolution {
-        RelationResolution::Found(canonical, "index") => Ok(Some(canonical)),
+        RelationResolution::Found(canonical, RelationKind::Index) => Ok(Some(canonical)),
         RelationResolution::Found(_, found) => {
             let local = uqa_core::RelationIdentity::parse_reference(requested)
                 .map_err(SQLError::Internal)?
                 .1;
             Err(crate::schema::removal::wrong_drop_kind_error(
-                &local, "index", found,
+                &local,
+                crate::ast::DropKind::Index,
+                found,
             ))
         }
         RelationResolution::MissingSchema(schema) if if_exists => {

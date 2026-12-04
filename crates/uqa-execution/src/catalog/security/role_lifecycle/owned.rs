@@ -180,12 +180,10 @@ impl DropOwnedContext<'_> {
                 address.object_id,
                 &targets.names,
             ),
-            Some(CatalogObject::Relation { identity, kind, .. }) => self.tables.remove_role_grants(
-                identity,
-                kind.description(),
-                address.object_id,
-                &targets.names,
-            ),
+            Some(CatalogObject::Relation { identity, kind, .. }) => {
+                self.tables
+                    .remove_role_grants(identity, kind, address.object_id, &targets.names)
+            }
             Some(CatalogObject::Type(oid)) => {
                 types::remove_role_grants(&self.types, oid, &targets.identities)
             }
@@ -230,7 +228,7 @@ impl DropOwnedContext<'_> {
                 {
                     return self.tables.remove_role_grants(
                         uqa_core::RelationIdentity::new(system.namespace(), system.name()),
-                        system.kind(),
+                        system.relation_kind(),
                         address.object_id,
                         &targets.names,
                     );

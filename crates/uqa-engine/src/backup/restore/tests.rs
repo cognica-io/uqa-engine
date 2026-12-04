@@ -427,3 +427,4 @@ mod text_search_catalogs;
 mod timezones;
 mod transforms;
 mod tuple_locations;
+mod view_maintenance;
