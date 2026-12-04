@@ -12,7 +12,7 @@ mod input;
 mod legacy;
 mod ownership;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FunctionBinding {
     /// Stable identity of a bound user routine. Built-ins and unbound calls leave this unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,6 +36,12 @@ pub struct FunctionBinding {
     /// The collation analysis selected for the call's collatable inputs, `PostgreSQL`'s `inputcollid`: the merged collation of its arguments, where an explicit `COLLATE` wins and conflicting implicit collations leave zero, an indeterminate selection that a collation-dependent function reports when it runs. A call without collatable inputs records nothing. Definitions stored before this selection was retained also record nothing; [`Self::selected_input_collation`] then supplies the database default collation, which is what `PostgreSQL` records when every collatable input carries the default collation, and recreating such a definition records its actual selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_collation: Option<crate::catalog::collations::CollationSelection>,
+}
+
+impl<'de> Deserialize<'de> for FunctionBinding {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        input::StoredBinding::deserialize(deserializer).map(Self::with_stored_dispatch)
+    }
 }
 
 /// Typed native value operations share one optional allocation. The external keys preserve stored field-selection bindings.
@@ -112,6 +118,51 @@ impl FunctionResolutionError {
                 sqlstate: error.sqlstate.clone(),
                 message: error.message.clone(),
             },
+        }
+    }
+}
+
+/// SQL conditional expressions represented by dedicated PostgreSQL parser nodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConditionalExpression {
+    Coalesce,
+    Greatest,
+    Least,
+    NullIf,
+}
+
+impl ConditionalExpression {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Coalesce => "coalesce",
+            Self::Greatest => "greatest",
+            Self::Least => "least",
+            Self::NullIf => "nullif",
+        }
+    }
+
+    pub(crate) const fn accepts_arity(self, count: usize) -> bool {
+        match self {
+            Self::NullIf => count == 2,
+            Self::Coalesce | Self::Greatest | Self::Least => count > 0,
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [Self::Coalesce, Self::Greatest, Self::Least, Self::NullIf]
+            .into_iter()
+            .find(|kind| name.eq_ignore_ascii_case(kind.name()))
+    }
+
+    fn from_parser_name(name: &str) -> Option<Self> {
+        Self::from_name(name).filter(|kind| kind.name() == name)
+    }
+
+    /// An unbound scalar input may still need lookup; a bound routine already has an identity.
+    pub fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
+        match binding {
+            Some(binding) => binding.conditional_expression(),
+            None => Self::from_name(name),
         }
     }
 }
@@ -213,6 +264,7 @@ pub enum FunctionDispatch {
     },
     /// The current MERGE action, read from the executor-owned row attribute.
     MergeAction,
+    Conditional(ConditionalExpression),
 }
 
 /// The six predicates over SQL's true, false and NULL Boolean inputs.
@@ -303,6 +355,7 @@ impl FunctionDispatch {
     pub const fn label(self) -> &'static str {
         match self {
             Self::MergeAction => "merge_action",
+            Self::Conditional(kind) => kind.name(),
             Self::NumericOperator(operator) => operator.symbol(),
             Self::Pattern { operator, .. } => operator.syntax(),
             Self::PatternEscape { similar: false } => "pg_catalog.like_escape",
@@ -529,18 +582,8 @@ impl FunctionBinding {
     /// Construct the identity marker used when `PostgreSQL` parses a polymorphic syntax expression instead of an ordinary function call.
     #[must_use]
     pub fn polymorphic_builtin_syntax(name: &str) -> Self {
-        assert!(Self::is_polymorphic_builtin_syntax_name(name));
-        Self {
-            object_id: None,
-            name: name.into(),
-            argument_types: Vec::new(),
-            builtin: true,
-            dispatch: None,
-            invocation: None,
-            value_binding: None,
-            resolution_error: None,
-            input_collation: None,
-        }
+        let kind = ConditionalExpression::from_parser_name(name).expect("conditional syntax name");
+        Self::dispatched(FunctionDispatch::Conditional(kind))
     }
 
     /// Construct a parser- or binder-owned expression with an identity that cannot collide with a SQL routine name.
@@ -620,7 +663,9 @@ impl FunctionBinding {
         binding: Option<&Self>,
     ) -> Option<FunctionDispatch> {
         if Self::accepts_legacy_dispatch(binding) {
-            FunctionDispatch::from_legacy_serialized_name(display_name)
+            binding
+                .and_then(Self::legacy_conditional)
+                .or_else(|| FunctionDispatch::from_legacy_serialized_name(display_name))
         } else {
             None
         }
@@ -688,15 +733,42 @@ impl FunctionBinding {
     /// Return whether this binding marks a polymorphic syntax expression whose argument types must be inferred from its operands.
     #[must_use]
     pub fn is_polymorphic_builtin_syntax(&self) -> bool {
-        self.builtin
+        self.conditional_expression().is_some()
+    }
+
+    pub fn conditional_expression(&self) -> Option<ConditionalExpression> {
+        match self.dispatch {
+            Some(FunctionDispatch::Conditional(kind)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn with_stored_dispatch(mut self) -> Self {
+        if self.dispatch.is_none() {
+            self.dispatch = self.legacy_conditional();
+        }
+        self
+    }
+
+    pub(crate) fn legacy_conditional(&self) -> Option<FunctionDispatch> {
+        if self.builtin
+            && self.dispatch.is_none()
             && self.argument_types.is_empty()
-            && Self::is_polymorphic_builtin_syntax_name(&self.name)
+            && self.object_id.is_none()
+            && self.resolution_error.is_none()
+            && self.invocation.is_none()
+            && self.value_binding.is_none()
+        {
+            ConditionalExpression::from_parser_name(&self.name).map(FunctionDispatch::Conditional)
+        } else {
+            None
+        }
     }
 
     /// Return whether an unqualified local name belongs to `PostgreSQL`'s polymorphic function-like syntax expressions.
     #[must_use]
     pub fn is_polymorphic_builtin_syntax_name(name: &str) -> bool {
-        matches!(name, "coalesce" | "greatest" | "least" | "nullif")
+        ConditionalExpression::from_parser_name(name).is_some()
     }
 }
 

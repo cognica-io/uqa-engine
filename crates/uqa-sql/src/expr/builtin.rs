@@ -24,6 +24,9 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
     let normalized = normalized_function_name(name);
+    if let Some(kind) = crate::ast::ConditionalExpression::from_name(&normalized) {
+        return kind.accepts_arity(argument_count).then_some(false);
+    }
     match normalized.as_ref() {
         "int4range" | "int8range" | "numrange" | "daterange" | "tsrange" | "tstzrange"
             if matches!(argument_count, 2 | 3) =>
@@ -43,8 +46,7 @@ pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> 
         {
             Some(true)
         }
-        "coalesce" | "greatest" | "least" if argument_count >= 1 => Some(false),
-        "nullif" | "concat_op" if argument_count == 2 => Some(false),
+        "concat_op" if argument_count == 2 => Some(false),
         "concat" | "format" | "json_build_array" | "jsonb_build_array" | "json_build_object"
         | "jsonb_build_object" | "num_nulls" | "num_nonnulls" => Some(false),
         "concat_ws" if argument_count >= 1 => Some(false),
@@ -254,6 +256,9 @@ pub fn bound_scalar_function_strictness(
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
             FunctionDispatch::MergeAction => Some(false),
+            FunctionDispatch::Conditional(kind) => {
+                kind.accepts_arity(argument_count).then_some(false)
+            }
             FunctionDispatch::Subscript
             | FunctionDispatch::FieldSelect
             | FunctionDispatch::BetweenSymmetric
@@ -332,6 +337,9 @@ pub(super) fn eval_dispatched_builtin_with_control(
         return result;
     }
     match dispatch {
+        FunctionDispatch::Conditional(kind) => {
+            super::scalar_core::selection_with_context(kind, evaluated, control, context)
+        }
         FunctionDispatch::MergeAction => {
             crate::semantics::runtime_scalars::merge_action_value_with_control(
                 evaluated.len(),

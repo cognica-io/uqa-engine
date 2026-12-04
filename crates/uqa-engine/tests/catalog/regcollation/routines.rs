@@ -7,6 +7,20 @@
 use super::open;
 
 #[rstest::rstest]
+fn conditional_syntax_and_quoted_routines_keep_their_identities(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open(provider, &directory.path().join("conditionals.db"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!(
+            "../../../../../tests/parity/pg18/conditional_routine_identity_oracle.expected.json"
+        ),
+    );
+}
+
+#[rstest::rstest]
 fn argument_observers_follow_the_selected_overload(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = open(provider, &directory.path().join("observers.db"));

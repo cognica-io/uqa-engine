@@ -31,6 +31,13 @@ impl ExpressionContext<'_> {
         {
             return self.concatenation(args).map(Some);
         }
+        if let Some(kind) = crate::ast::ConditionalExpression::for_call(name, binding) {
+            return if kind == crate::ast::ConditionalExpression::NullIf {
+                self.null_if(args).map(Some)
+            } else {
+                self.coalesce_or_minmax(expression, kind, args).map(Some)
+            };
+        }
         match binding.and_then(|binding| binding.dispatch) {
             Some(FunctionDispatch::Pattern { operator, .. }) => {
                 return self
@@ -111,13 +118,7 @@ impl ExpressionContext<'_> {
         if let Some(symbol) = symbol {
             return self.named_binary_operator(symbol, args).map(Some);
         }
-        if name == "nullif" && binding.is_some_and(|binding| binding.builtin) {
-            return self.null_if(args).map(Some);
-        }
-        if !matches!(name, "coalesce" | "greatest" | "least") {
-            return Ok(None);
-        }
-        self.coalesce_or_minmax(expression, name, args).map(Some)
+        Ok(None)
     }
 
     fn distinct_boolean(
@@ -139,7 +140,7 @@ impl ExpressionContext<'_> {
     fn coalesce_or_minmax(
         &self,
         expression: &Expr,
-        name: &str,
+        kind: crate::ast::ConditionalExpression,
         args: &[Expr],
     ) -> Result<TypedNode, SQLError> {
         let ty = self
@@ -149,7 +150,7 @@ impl ExpressionContext<'_> {
             .iter()
             .map(|arg| self.encode(arg, Some(&ty)).map(|value| value.node.into()))
             .collect::<Result<Vec<_>, _>>()?;
-        let node = if name == "coalesce" {
+        let node = if kind == crate::ast::ConditionalExpression::Coalesce {
             Node::new(
                 "COALESCEEXPR",
                 [
@@ -166,7 +167,10 @@ impl ExpressionContext<'_> {
                     ("minmaxtype", pg_type_oid(&ty).into()),
                     ("minmaxcollid", pg_type_collation_oid(&ty).into()),
                     ("inputcollid", 0.into()),
-                    ("op", i64::from(name == "least").into()),
+                    (
+                        "op",
+                        i64::from(kind == crate::ast::ConditionalExpression::Least).into(),
+                    ),
                     ("args", Field::List(arguments)),
                     ("location", (-1).into()),
                 ],

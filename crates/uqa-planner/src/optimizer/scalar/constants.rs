@@ -7,7 +7,9 @@
 //! Evaluation of immutable constants without erasing their declared SQL type.
 
 use uqa_core::memory::{Produced, ProductionControl};
-use uqa_sql::ast::{BinaryOp, ColumnType, FunctionBinding, FunctionVolatility};
+use uqa_sql::ast::{
+    BinaryOp, ColumnType, ConditionalExpression, FunctionBinding, FunctionVolatility,
+};
 #[cfg(test)]
 use uqa_sql::scalar_type;
 use uqa_sql::SQLError;
@@ -87,7 +89,7 @@ pub(super) fn literal_value_with_control<'a>(
 }
 
 pub(super) fn is_coalesce(name: &str, binding: Option<&FunctionBinding>) -> bool {
-    name.eq_ignore_ascii_case("coalesce") && binding.is_none_or(|binding| binding.builtin)
+    ConditionalExpression::for_call(name, binding) == Some(ConditionalExpression::Coalesce)
 }
 
 #[cfg(test)]
@@ -213,8 +215,8 @@ fn strict_null_expression(
             args,
             ..
         } => {
-            if name.eq_ignore_ascii_case("nullif")
-                && binding.as_ref().is_none_or(|binding| binding.builtin)
+            if ConditionalExpression::for_call(name, binding.as_ref())
+                == Some(ConditionalExpression::NullIf)
                 && args.len() == 2
                 && null(&args[0])?
             {

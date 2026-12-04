@@ -34,7 +34,7 @@ use super::common::base_type;
 use super::functions::{named_argument, named_argument_value};
 use super::{
     canonical_column_type_name, canonical_routine_type_name, scalar_type_inner,
-    BuiltinFunctionOverload, FunctionTypeResolver, ResolvedFunctionOverload,
+    FunctionTypeResolver, ResolvedFunctionOverload,
 };
 
 #[doc(hidden)]
@@ -493,7 +493,8 @@ fn named_argument_value_owned(expression: ScalarExpr) -> ScalarExpr {
     expression
 }
 
-pub(crate) fn overloads(name: &str) -> Option<Vec<BuiltinFunctionOverload>> {
+#[cfg(test)]
+pub(crate) fn overloads(name: &str) -> Option<Vec<super::BuiltinFunctionOverload>> {
     overloads_with_control(name, &uqa_core::memory::ProductionControl::uncontrolled())
         .expect("ordinary builtin descriptors cannot be cancelled or limited")
         .map(|overloads| {

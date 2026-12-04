@@ -28,7 +28,7 @@ use uqa_core::{
 };
 use uqa_sql::SQLError;
 use uqa_sql::{
-    ast::{BinaryOp, FunctionBinding, FunctionDispatch},
+    ast::{BinaryOp, ConditionalExpression, FunctionBinding, FunctionDispatch},
     expr::enums::EnumComparisonState,
     routines::invocation::descriptions::RoutineCallDescriptions,
     ScalarExpr,
@@ -417,6 +417,15 @@ fn function_slots(name: &str, binding: Option<&FunctionBinding>, args: &[ScalarE
     if binding.is_some_and(|binding| !binding.builtin) {
         return 0;
     }
+    if let Some(kind) = ConditionalExpression::for_call(name, binding) {
+        return u8::from(
+            args.len() >= 2
+                && matches!(
+                    kind,
+                    ConditionalExpression::Greatest | ConditionalExpression::Least
+                ),
+        );
+    }
     match binding.and_then(|binding| binding.dispatch) {
         Some(FunctionDispatch::Enum { operation, .. }) => {
             u8::from(args.len() == 2 && operation.uses_comparison_state())
@@ -428,10 +437,6 @@ fn function_slots(name: &str, binding: Option<&FunctionBinding>, args: &[ScalarE
                     if matches!(op.as_str(), "<" | "<=" | ">" | ">=")),
         ),
         Some(FunctionDispatch::BetweenSymmetric) if args.len() == 3 => 4,
-        None => u8::from(
-            args.len() >= 2
-                && (name.eq_ignore_ascii_case("greatest") || name.eq_ignore_ascii_case("least")),
-        ),
         _ => 0,
     }
 }

@@ -95,7 +95,9 @@ impl Binder<'_, '_> {
             Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator) => {
                 self.coerce_quantified_comparison(&mut call.arguments)
             }
-            None if binding.name == "nullif" => self.coerce_argument_pair(&mut call.arguments),
+            Some(FunctionDispatch::Conditional(crate::ast::ConditionalExpression::NullIf)) => {
+                self.coerce_argument_pair(&mut call.arguments)
+            }
             _ => Ok(()),
         }
     }

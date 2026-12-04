@@ -108,7 +108,9 @@ impl BuiltinCall {
         #[cfg(test)]
         BUILTIN_CLASSIFICATIONS.with(|count| count.set(count.get() + 1));
         let builtin = binding.is_none_or(|binding| binding.builtin);
-        let name_role = if builtin && name.eq_ignore_ascii_case("coalesce") {
+        let name_role = if uqa_sql::ast::ConditionalExpression::for_call(name, binding)
+            == Some(uqa_sql::ast::ConditionalExpression::Coalesce)
+        {
             NamedCall::Coalesce
         } else if builtin
             && uqa_sql::semantics::retrieval_function(name)

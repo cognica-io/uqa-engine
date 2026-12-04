@@ -120,6 +120,11 @@ impl FunctionBinding {
         work: &mut impl Work,
     ) -> Result<Option<FunctionDispatch>, ImageIoError> {
         if Self::accepts_legacy_dispatch(binding) {
+            if let Some(dispatch) = binding.and_then(Self::legacy_conditional) {
+                control.check_cancellation()?;
+                work.checkpoint().await?;
+                return Ok(Some(dispatch));
+            }
             FunctionDispatch::legacy_name_with_work(name, control, work).await
         } else {
             Ok(None)
