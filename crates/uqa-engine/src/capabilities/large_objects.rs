@@ -107,7 +107,7 @@ impl LargeObjectSession for Engine {
                     .durable
                     .large_object_pages
                     .write()
-                    .edit(oid, |store| change.apply(store, storage))
+                    .edit(oid, change, storage)
             }
             .map_err(page_error)
         })

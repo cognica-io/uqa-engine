@@ -19,12 +19,56 @@ fn page_lengths(store: &dyn DocumentStore, control: &StorageReadControl) -> Vec<
 }
 
 #[test]
+fn memory_large_object_edits_admit_all_changed_pages_before_publication() {
+    let denied = |error| {
+        matches!(
+            error,
+            LargeObjectError::Storage(StorageBackendError::Memory(
+                uqa_core::memory::MemoryError::Limit { .. }
+            ))
+        )
+    };
+    let owner = uqa_core::memory::MemoryBudget::new(48 << 10);
+    let mut pages = MemoryLargeObjectPages::new(&owner);
+    let working = StorageReadControl::with_limit(512 << 10);
+    pages
+        .edit(41, PageChange::Write(0, &[0x61]), &working)
+        .unwrap();
+    let original = pages.get(41).unwrap().clone();
+    let owner_used = owner.used();
+    let input = vec![0x62; 128 << 10];
+    let result = pages.edit(41, PageChange::Write(0, &input), &working);
+    assert!(
+        result.is_err_and(denied),
+        "a 128 KiB edit exceeded the 48 KiB storage allowance"
+    );
+    assert!(std::sync::Arc::ptr_eq(&original, pages.get(41).unwrap()));
+    assert_eq!(owner.used(), owner_used);
+    assert_eq!(working.memory().used(), 0);
+    let small_request = StorageReadControl::with_limit(8 << 10);
+    assert!(pages
+        .edit(41, PageChange::Write(0, &input[..16 << 10]), &small_request)
+        .is_err_and(denied));
+    assert!(std::sync::Arc::ptr_eq(&original, pages.get(41).unwrap()));
+    assert_eq!(small_request.memory().used(), 0);
+    assert!(small_request.memory().peak() > PAGE_BYTES);
+    pages
+        .edit(41, PageChange::Write(4 << 10, &input[..6 << 10]), &working)
+        .unwrap();
+    assert!(owner.used() >= 6 << 10);
+    assert_eq!(working.memory().used(), 0);
+    pages.edit(41, PageChange::Clear, &small_request).unwrap();
+    drop(original);
+    assert_eq!(owner.used(), 0);
+}
+
+#[test]
 fn memory_directory_keeps_page_generations_independent_across_edits_and_unlink() {
     let control = StorageReadControl::with_limit(2 << 20);
     let mut directory = MemoryLargeObjectPages::default();
     for oid in [1, 2] {
         directory
-            .edit(oid, |store| write(store, 2048, &[0xff], &control))
+            .edit(oid, PageChange::Write(2048, &[0xff]), &control)
             .unwrap();
     }
     let original = directory.clone();
@@ -32,17 +76,14 @@ fn memory_directory_keeps_page_generations_independent_across_edits_and_unlink()
     let too_small = StorageReadControl::with_limit(1);
     assert!(directory.capture(&too_small).is_err());
     assert_eq!(too_small.memory().used(), 0);
-    let failure = directory.edit(1, |store| {
-        write(store, 0, &[5], &control)?;
-        truncate(store, -1, &control)
-    });
+    let failure = directory.edit(1, PageChange::Truncate(-1), &control);
     assert!(matches!(failure, Err(LargeObjectError::Truncate(-1))));
     assert!(std::sync::Arc::ptr_eq(
         original.get(1).unwrap(),
         directory.get(1).unwrap()
     ));
     directory
-        .edit(1, |store| truncate(store, 0, &control))
+        .edit(1, PageChange::Truncate(0), &control)
         .unwrap();
     assert!(std::sync::Arc::ptr_eq(
         original.get(2).unwrap(),

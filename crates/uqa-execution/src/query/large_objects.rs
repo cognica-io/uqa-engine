@@ -23,25 +23,7 @@ use uqa_storage::{
     DocumentStore,
 };
 
-pub enum PageChange<'a> {
-    Write(i64, &'a [u8]),
-    Truncate(i64),
-    Clear,
-}
-
-impl PageChange<'_> {
-    pub fn apply(
-        &self,
-        store: &mut dyn DocumentStore,
-        control: &StorageReadControl,
-    ) -> Result<(), LargeObjectError> {
-        match self {
-            Self::Write(offset, bytes) => large_object::write(store, *offset, bytes, control),
-            Self::Truncate(size) => large_object::truncate(store, *size, control),
-            Self::Clear => Ok(store.clear()?),
-        }
-    }
-}
+pub use uqa_storage::large_object::PageChange;
 
 fn error(code: &str, message: impl Into<String>) -> SQLError {
     SQLError::Routine {

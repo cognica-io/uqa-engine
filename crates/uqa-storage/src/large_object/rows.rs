@@ -91,12 +91,20 @@ pub(super) fn put_page(
     data: &[u8],
     control: &StorageReadControl,
 ) -> StorageBackendResult<()> {
+    let (row, _memory) = page_document(data, control)?.into_parts();
+    store.put(page_id(number), row)
+}
+
+pub(super) fn page_document(
+    data: &[u8],
+    control: &StorageReadControl,
+) -> StorageBackendResult<uqa_core::memory::Budgeted<Document>> {
     control.check()?;
-    let _memory = control
+    let memory = control
         .memory()
         .reserve(data.len() + DATA.len() + size_of::<(String, Value)>())?;
     let row = Document::from([(DATA.to_owned(), Value::Bytes(data.to_vec()))]);
-    store.put(page_id(number), row)
+    Ok(uqa_core::memory::Budgeted::new(row, memory))
 }
 
 pub(super) fn remove_pages_after(

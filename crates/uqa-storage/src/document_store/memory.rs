@@ -76,7 +76,7 @@ impl MemoryDocumentStore {
         Self::default()
     }
 
-    pub(crate) fn shared_snapshot(&self) -> Self {
+    fn shared_snapshot(&self) -> Self {
         Self {
             state: Arc::clone(&self.state),
             projections: ProjectionCache::default(),

@@ -31,6 +31,78 @@ pub enum LargeObjectError {
     Storage(#[from] StorageBackendError),
 }
 
+pub enum PageChange<'a> {
+    Write(i64, &'a [u8]),
+    Truncate(i64),
+    Clear,
+}
+
+/// The page loop reads each page before changing it and visits each selected page once in order.
+trait PageTarget {
+    fn source(&self) -> &dyn DocumentStore;
+    fn put(
+        &mut self,
+        number: u32,
+        bytes: &[u8],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()>;
+    fn remove_after(
+        &mut self,
+        number: u32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()>;
+    fn clear(&mut self) -> StorageBackendResult<()>;
+}
+
+struct LivePages<'a>(&'a mut dyn DocumentStore);
+
+impl PageTarget for LivePages<'_> {
+    fn source(&self) -> &dyn DocumentStore {
+        self.0
+    }
+    fn put(
+        &mut self,
+        number: u32,
+        bytes: &[u8],
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        rows::put_page(self.0, number, bytes, control)
+    }
+    fn remove_after(
+        &mut self,
+        number: u32,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<()> {
+        rows::remove_pages_after(self.0, number, control)
+    }
+    fn clear(&mut self) -> StorageBackendResult<()> {
+        self.0.clear()
+    }
+}
+
+impl PageChange<'_> {
+    pub fn apply(
+        self,
+        store: &mut dyn DocumentStore,
+        control: &StorageReadControl,
+    ) -> Result<(), LargeObjectError> {
+        self.apply_to(&mut LivePages(store), control)
+    }
+
+    fn apply_to(
+        self,
+        target: &mut impl PageTarget,
+        control: &StorageReadControl,
+    ) -> Result<(), LargeObjectError> {
+        control.check()?;
+        match self {
+            Self::Write(offset, bytes) => write_pages(target, offset, bytes, control),
+            Self::Truncate(length) => truncate_pages(target, length, control),
+            Self::Clear => Ok(target.clear()?),
+        }
+    }
+}
+
 fn page_end(number: u32, bytes: usize) -> StorageBackendResult<i64> {
     if bytes <= PAGE_BYTES {
         let end = i64::from(number) * PAGE_BYTES as i64 + bytes as i64;
@@ -124,6 +196,15 @@ pub fn write(
     data: &[u8],
     control: &StorageReadControl,
 ) -> Result<(), LargeObjectError> {
+    write_pages(&mut LivePages(store), offset, data, control)
+}
+
+fn write_pages(
+    target: &mut impl PageTarget,
+    offset: i64,
+    data: &[u8],
+    control: &StorageReadControl,
+) -> Result<(), LargeObjectError> {
     let (mut number, mut within) = position(offset)?;
     if data.len() as u64 > (MAX_BYTES - offset) as u64 {
         return Err(LargeObjectError::Write(data.len()));
@@ -134,13 +215,13 @@ pub fn write(
         let count = remaining.len().min(PAGE_BYTES - within);
         let (fragment, rest) = remaining.split_at(count);
         if count == PAGE_BYTES {
-            rows::put_page(store, number, fragment, control)?;
+            target.put(number, fragment, control)?;
         } else {
             let mut buffer = [0; PAGE_BYTES];
-            let previous = copy_page(store, number, &mut buffer, control)?;
+            let previous = copy_page(target.source(), number, &mut buffer, control)?;
             let end = within + count;
             buffer[within..end].copy_from_slice(fragment);
-            rows::put_page(store, number, &buffer[..previous.max(end)], control)?;
+            target.put(number, &buffer[..previous.max(end)], control)?;
         }
         remaining = rest;
         number += 1;
@@ -155,13 +236,21 @@ pub fn truncate(
     length: i64,
     control: &StorageReadControl,
 ) -> Result<(), LargeObjectError> {
+    truncate_pages(&mut LivePages(store), length, control)
+}
+
+fn truncate_pages(
+    target: &mut impl PageTarget,
+    length: i64,
+    control: &StorageReadControl,
+) -> Result<(), LargeObjectError> {
     let (number, bytes) = position(length).map_err(|_| LargeObjectError::Truncate(length))?;
     let mut buffer = [0; PAGE_BYTES];
     if bytes > 0 {
-        copy_page(store, number, &mut buffer, control)?;
+        copy_page(target.source(), number, &mut buffer, control)?;
     }
-    rows::put_page(store, number, &buffer[..bytes], control)?;
-    rows::remove_pages_after(store, number, control)?;
+    target.put(number, &buffer[..bytes], control)?;
+    target.remove_after(number, control)?;
     Ok(())
 }
 
