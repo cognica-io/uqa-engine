@@ -10,7 +10,7 @@ use super::text_records;
 use std::sync::Arc;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
-    memory::{MemoryBudget, ProductionControl},
+    memory::{Budgeted, BudgetedMap, MemoryBudget, ProductionControl},
     CancellationToken,
 };
 use uqa_sql::{
@@ -25,7 +25,7 @@ use uqa_sql::{
 };
 use uqa_storage::{
     catalog::input::CatalogInputLimits, read_control::StorageReadControl, CatalogFacade,
-    StorageBackendError, StorageBackendResult,
+    DocumentStore, PersistentStorageBackend, StorageBackendError, StorageBackendResult,
 };
 
 const PREFIX: &str = "uqa.large_object.v1:";
@@ -43,7 +43,56 @@ pub fn page_store_name(oid: u32) -> String {
 #[derive(Clone)]
 pub enum PageSource {
     Memory(uqa_core::memory::RetainedValue<uqa_storage::large_object::MemoryLargeObjectPages>),
-    Persistent(Arc<dyn uqa_storage::PersistentStorageBackend>),
+    Persistent(Arc<dyn PersistentStorageBackend>),
+    Captured(Arc<Budgeted<CapturedPageStores>>),
+}
+
+pub type CapturedPageStores = BudgetedMap<u32, Arc<dyn DocumentStore>>;
+
+/// Physical pages read by a catalog scan or a large object descriptor.
+#[derive(Clone, Copy)]
+pub enum PageSelection {
+    None,
+    Object(u32),
+    All,
+}
+
+impl PageSelection {
+    /// Serialized sessions hold their statement view only during capture. Copy its selected stores under the same retention allowance as a materialized table.
+    pub fn capture(
+        self,
+        backend: &dyn PersistentStorageBackend,
+        objects: &LargeObjects,
+        control: &StorageReadControl,
+    ) -> Result<Option<PageSource>, SQLError> {
+        let mut stores = BudgetedMap::new(control.memory());
+        let mut copy = |oid| -> Result<(), SQLError> {
+            let source = backend.document_store(&page_store_name(oid));
+            let rows = crate::query::table_snapshot::capture_documents(
+                source.as_ref(),
+                &Default::default(),
+                control,
+            )?;
+            stores
+                .insert(oid, rows)
+                .map_err(uqa_core::ValueRetentionError::from)?;
+            Ok(())
+        };
+        match self {
+            Self::None => return Ok(None),
+            Self::Object(oid) if objects.contains_key(&oid) => copy(oid)?,
+            Self::Object(_) => (),
+            Self::All => {
+                for (&oid, _) in objects.iter() {
+                    copy(oid)?;
+                }
+            }
+        }
+        let stores = Budgeted::new(stores, control.memory().empty_reservation())
+            .into_shared()
+            .map_err(uqa_core::ValueRetentionError::from)?;
+        Ok(Some(PageSource::Captured(stores)))
+    }
 }
 
 impl PageSource {
@@ -51,6 +100,7 @@ impl PageSource {
         match self {
             Self::Memory(stores) => stores.get(oid).map(|store| store.clone() as Arc<_>),
             Self::Persistent(backend) => Some(backend.document_store(&page_store_name(oid)).into()),
+            Self::Captured(stores) => stores.get(&oid).cloned(),
         }
     }
 }

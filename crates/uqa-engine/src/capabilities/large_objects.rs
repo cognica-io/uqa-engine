@@ -68,8 +68,15 @@ impl LargeObjectSession for Engine {
     fn objects_write(&self) -> Box<dyn DerefMut<Target = LargeObjects> + '_> {
         Box::new(self.durable.large_objects.write())
     }
-    fn snapshot(&self, control: &ProductionControl<'_>) -> Result<CatalogReadView, SQLError> {
-        self.retain_catalog_rows(self.catalog_read_view_with_control(control)?)
+    fn snapshot(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<CatalogReadView, SQLError> {
+        self.retain_catalog_rows(
+            self.catalog_read_view_with_control(control)?,
+            uqa_execution::catalog::large_objects::PageSelection::Object(oid),
+        )
     }
     fn current_pages(&self, oid: u32) -> Option<PageStore> {
         match self.storage.backend.as_ref() {

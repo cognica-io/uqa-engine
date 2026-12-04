@@ -46,6 +46,7 @@ pub struct SessionPortalTableDependencies {
     pub tables: Option<std::collections::BTreeSet<RelationIdentity>>,
     pub graphs: Option<std::collections::BTreeSet<String>>,
     pub graph_catalog: bool,
+    pub large_object_pages: bool,
 }
 
 impl SessionPortalTableDependencies {
@@ -54,6 +55,7 @@ impl SessionPortalTableDependencies {
             tables: Some(std::collections::BTreeSet::new()),
             graphs: Some(std::collections::BTreeSet::new()),
             graph_catalog: false,
+            large_object_pages: false,
         }
     }
 
@@ -62,11 +64,12 @@ impl SessionPortalTableDependencies {
             tables: None,
             graphs: None,
             graph_catalog: true,
+            large_object_pages: true,
         }
     }
 
     pub fn is_all(&self) -> bool {
-        self.tables.is_none() && self.graphs.is_none()
+        self.tables.is_none() && self.graphs.is_none() && self.large_object_pages
     }
 
     pub fn includes(&self, relation: &RelationIdentity) -> bool {

@@ -38,9 +38,15 @@ impl Engine {
         let tables = self.storage.tables.read();
         let mut read_view = self.catalog_read_view_from(&snapshot, &tables);
         drop(tables);
-        if dependencies.graph_catalog {
+        if dependencies.graph_catalog || dependencies.large_object_pages {
+            use uqa_execution::catalog::large_objects::PageSelection;
+            let pages = if dependencies.large_object_pages {
+                PageSelection::All
+            } else {
+                PageSelection::None
+            };
             read_view =
-                self.retain_catalog_rows_at(read_view, Some(&snapshot.large_object_pages))?;
+                self.retain_catalog_rows_at(read_view, pages, Some(&snapshot.large_object_pages))?;
         }
         Ok(std::sync::Arc::new(RetainedCatalogSnapshot {
             durable: snapshot,

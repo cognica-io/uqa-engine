@@ -50,7 +50,11 @@ pub trait LargeObjectSession {
     fn descriptors(&self) -> &Mutex<LargeObjectDescriptors>;
     fn objects(&self) -> LargeObjects;
     fn objects_write(&self) -> Box<dyn DerefMut<Target = LargeObjects> + '_>;
-    fn snapshot(&self, control: &ProductionControl<'_>) -> Result<CatalogReadView, SQLError>;
+    fn snapshot(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<CatalogReadView, SQLError>;
     fn current_pages(&self, oid: u32) -> Option<PageStore>;
     fn with_definition_write(&self, operation: DefinitionOperation<'_>) -> Result<u32, SQLError>;
     fn change_pages(
@@ -225,7 +229,7 @@ impl LargeObjectContext<'_> {
         oid: u32,
         control: &ProductionControl<'_>,
     ) -> Result<Option<PageStore>, SQLError> {
-        let snapshot = self.state.snapshot(control)?;
+        let snapshot = self.state.snapshot(oid, control)?;
         let definitions = &snapshot.snapshot().definitions;
         let metadata = definitions.large_objects.require_object(oid)?;
         if !self.state.compatibility_privileges()

@@ -74,6 +74,20 @@ fn large_object_descriptors_retain_reads_and_follow_transaction_boundaries(
         "invalid large-object descriptor",
     );
     assert_eq!(value("lo_get(8101)"), Value::Bytes(vec![255, 17, 34]));
+    execute("BEGIN");
+    assert_eq!(value("lo_open(8101,262144)"), Value::Int(0));
+    execute("SAVEPOINT before_unlink");
+    assert_eq!(value("lo_unlink(8101)"), Value::Int(1));
+    execute("ROLLBACK TO before_unlink");
+    fails(
+        "SELECT loread(0,1)",
+        "42704",
+        "invalid large-object descriptor",
+    );
+    execute("ROLLBACK TO before_unlink");
+    assert_eq!(value("lo_open(8101,262144)"), Value::Int(0));
+    assert_eq!(value("loread(0,3)"), Value::Bytes(vec![255, 17, 34]));
+    execute("COMMIT");
     fails(
         "SELECT loread(-1,2147483647)",
         "XX000",
@@ -100,6 +114,104 @@ fn large_object_descriptors_retain_reads_and_follow_transaction_boundaries(
         value("has_largeobject_privilege(8102,'UPDATE')"),
         Value::Null
     );
+}
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn large_object_writes_observe_only_the_creating_sessions_committed_objects(
+    #[case] provider: usize,
+) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let writer = crate::open_test_provider(provider, &directory.path().join("source"));
+    let reader = writer.new_session().unwrap();
+    for end in ["ROLLBACK", "COMMIT"] {
+        writer
+            .sql("BEGIN; SELECT lo_from_bytea(8102,decode('61','hex'))", &[])
+            .unwrap();
+        for session in [&reader, &writer.new_session().unwrap()] {
+            for sql in [
+                "SELECT lo_put(8102,0,decode('62','hex'))",
+                "SELECT lo_open(8102,131072)",
+                "SELECT lo_get(8102)",
+            ] {
+                let error = session.sql(sql, &[]).unwrap_err();
+                assert_eq!(error.sqlstate(), Some("42704"), "{sql}: {error}");
+            }
+            assert!(session
+                .sql(
+                    "SELECT oid FROM pg_largeobject_metadata WHERE oid=8102",
+                    &[]
+                )
+                .unwrap()
+                .rows
+                .is_empty());
+        }
+        assert_eq!(
+            writer.sql("SELECT lo_get(8102) AS v", &[]).unwrap().rows[0]["v"],
+            Value::Bytes(vec![0x61])
+        );
+        writer.sql(end, &[]).unwrap();
+        if end == "ROLLBACK" {
+            assert_eq!(
+                reader
+                    .sql("SELECT lo_get(8102)", &[])
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("42704")
+            );
+        }
+    }
+    reader
+        .sql("SELECT lo_put(8102,0,decode('62','hex'))", &[])
+        .unwrap();
+    assert_eq!(
+        writer.sql("SELECT lo_get(8102) AS v", &[]).unwrap().rows[0]["v"],
+        Value::Bytes(vec![0x62])
+    );
+}
+
+#[test]
+fn serialized_large_object_descriptor_and_cursor_keep_their_opening_pages() {
+    use std::sync::Arc;
+    use uqa_core::Value;
+    use uqa_storage_sqlite::{Catalog, ManagedConnection, SQLiteStorageBackend};
+    let directory = tempfile::tempdir().unwrap();
+    let connection = ManagedConnection::open(&directory.path().join("serialized.db")).unwrap();
+    let engine = uqa_engine::Engine::from_persistent_backends(
+        Arc::new(Catalog::open(connection.clone()).unwrap()),
+        Arc::new(SQLiteStorageBackend::new(connection)),
+    )
+    .unwrap();
+    let exec = |sql| engine.sql(sql, &[]).unwrap();
+    exec("SELECT lo_from_bytea(8103,decode('61','hex'))");
+    exec("BEGIN");
+    exec("DECLARE holding CURSOR FOR SELECT data FROM pg_largeobject WHERE loid=8103");
+    exec("DECLARE bytes CURSOR FOR SELECT pg_catalog.lo_get(8103) AS frozen");
+    assert_eq!(
+        exec("SELECT lo_open(8103,262144) AS v").rows[0]["v"],
+        Value::Int(0)
+    );
+    exec("SELECT lo_put(8103,0,decode('62','hex'))");
+    assert_eq!(
+        exec("SELECT lo_get(8103) AS v").rows[0]["v"],
+        Value::Bytes(vec![0x62])
+    );
+    assert_eq!(
+        exec("SELECT loread(0,1) AS v").rows[0]["v"],
+        Value::Bytes(vec![0x61])
+    );
+    assert_eq!(
+        exec("FETCH ALL FROM holding").rows[0]["data"],
+        Value::Bytes(vec![0x61])
+    );
+    assert_eq!(
+        exec("FETCH ALL FROM bytes").rows[0]["frozen"],
+        Value::Bytes(vec![0x61])
+    );
+    exec("COMMIT");
 }
 
 #[rstest::rstest]

@@ -480,7 +480,15 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                 } else {
                     catalog
                 };
-                let catalog = context.catalog.catalog.retain_catalog_rows(catalog)?;
+                let pages = if relation == Some(uqa_sql::catalog::VirtualRelation::PgLargeObject) {
+                    crate::catalog::large_objects::PageSelection::All
+                } else {
+                    crate::catalog::large_objects::PageSelection::None
+                };
+                let catalog = context
+                    .catalog
+                    .catalog
+                    .retain_catalog_rows(catalog, pages)?;
                 let projection = context.catalog;
                 let name = name.clone();
                 let aliases = table_source_aliases(&columns, &[], column_aliases);

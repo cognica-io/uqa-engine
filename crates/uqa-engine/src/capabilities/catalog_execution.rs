@@ -57,6 +57,7 @@ impl Engine {
     pub(crate) fn retain_catalog_rows_at(
         &self,
         snapshot: uqa_execution::catalog::CatalogReadView,
+        selection: uqa_execution::catalog::large_objects::PageSelection,
         memory_pages: Option<
             &crate::state::CatalogGeneration<uqa_storage::large_object::MemoryLargeObjectPages>,
         >,
@@ -74,9 +75,15 @@ impl Engine {
             return Ok(snapshot.with_large_object_pages(PageSource::Memory(pages), control));
         };
         if !self.versioned_backend_transactions() {
-            return Ok(
-                snapshot.with_large_object_pages(PageSource::Persistent(backend.clone()), control)
-            );
+            let pages = selection.capture(
+                backend.as_ref(),
+                &snapshot.snapshot().definitions.large_objects,
+                &control,
+            )?;
+            return Ok(match pages {
+                Some(pages) => snapshot.with_large_object_pages(pages, control),
+                None => snapshot,
+            });
         }
         let boundary = self
             .session
@@ -244,9 +251,11 @@ impl uqa_execution::catalog::services::CatalogSnapshotSource for Engine {
     fn retain_catalog_rows(
         &self,
         snapshot: uqa_execution::catalog::CatalogReadView,
+        pages: uqa_execution::catalog::large_objects::PageSelection,
     ) -> Result<uqa_execution::catalog::CatalogReadView, SQLError> {
         self.retain_catalog_rows_at(
             snapshot,
+            pages,
             self.query_catalog_snapshot
                 .as_ref()
                 .map(|view| &view.large_object_pages),
