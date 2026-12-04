@@ -53,6 +53,16 @@ fn collation_text_hashes_match_postgresql(#[values(0, 1, 2, 3)] provider: usize)
 }
 
 #[rstest::rstest]
+fn unicode_set_rules_preserve_postgresql_hashes_and_order(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/collation_unicode_sets_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn distinct_aggregate_arguments_use_their_bound_collations(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &directory.path().join("source"));

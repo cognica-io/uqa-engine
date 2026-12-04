@@ -13,7 +13,7 @@ mod definition;
 mod icu_locale;
 pub(crate) use icu_locale::{
     collator_error, declared_ordering, script_first_primary, CollationRule, ICUOrdering,
-    PositionGroup, ResetPosition,
+    PositionGroup, ResetPosition, RuleSet,
 };
 mod providers;
 pub use providers::InputCollation;
