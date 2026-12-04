@@ -70,7 +70,7 @@ pub(crate) fn overloads_with_control(
                 name,
                 argument_names,
                 argument_types,
-                default_arguments: signature.default_arguments,
+                default_arguments: signature.defaults.len(),
                 return_type,
             },
             control.combine(

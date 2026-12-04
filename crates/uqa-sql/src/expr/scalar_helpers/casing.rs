@@ -153,8 +153,8 @@ impl<'a> CaseMapping<'a> {
                     was_alphanumeric = locale.is_alphanumeric(c);
                 }
             }
-            CollationCtype::IcuRoot => icu_titlecase(text, &mut mapped, control)?,
-            CollationCtype::IcuLocale(locale) => {
+            CollationCtype::ICURoot => icu_titlecase(text, &mut mapped, control)?,
+            CollationCtype::ICULocale(locale) => {
                 let language = icu_language(locale);
                 let titlecase = icu_casemap::TitlecaseMapper::new();
                 let boundaries = word_breaks::boundaries(text, control)?;
@@ -183,7 +183,7 @@ impl<'a> CaseMapping<'a> {
         crate::expr::text_size::check_allocation_size(text.len() as u128 + 1)?;
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
-        if let CollationCtype::IcuLocale(locale) = self.ctype {
+        if let CollationCtype::ICULocale(locale) = self.ctype {
             let language = icu_language(locale);
             let case_data = icu_casemap::CaseMapper::new();
             match kind {
@@ -213,8 +213,8 @@ impl<'a> CaseMapping<'a> {
     }
 
     fn sigma_rule(self) -> FinalSigmaRule {
-        if self.ctype == CollationCtype::IcuRoot {
-            FinalSigmaRule::Icu
+        if self.ctype == CollationCtype::ICURoot {
+            FinalSigmaRule::ICU
         } else {
             FinalSigmaRule::Builtin
         }
@@ -259,10 +259,10 @@ impl<'a> CaseMapping<'a> {
                         mapped.push(characters.simple(character, kind))?;
                     }
                 }
-                CollationCtype::IcuLocale(_) | CollationCtype::Libc { .. } => {
+                CollationCtype::ICULocale(_) | CollationCtype::Libc { .. } => {
                     unreachable!("locale mapping consumes the whole input")
                 }
-                CollationCtype::UnicodeFull | CollationCtype::IcuRoot => {
+                CollationCtype::UnicodeFull | CollationCtype::ICURoot => {
                     characters.push_full_run(text, position, run_end, kind, mapped, control)?;
                 }
             }
@@ -304,9 +304,9 @@ fn icu_titlecase(
     mapped: &mut MappedOutput<'_, '_>,
     control: &ProductionControl<'_>,
 ) -> Result<(), ValueRetentionError> {
-    let characters = UnicodeCharacters::new(FinalSigmaRule::Icu);
+    let characters = UnicodeCharacters::new(FinalSigmaRule::ICU);
     let icu = CaseMapping {
-        ctype: CollationCtype::IcuRoot,
+        ctype: CollationCtype::ICURoot,
     };
     let boundaries = word_breaks::boundaries(text, control)?;
     for (index, segment) in boundaries.windows(2).enumerate() {

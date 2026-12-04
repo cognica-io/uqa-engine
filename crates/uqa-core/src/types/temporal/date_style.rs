@@ -16,8 +16,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TemporalDateStyle {
     #[default]
-    Iso,
-    Sql,
+    ISO,
+    SQL,
     Postgres,
     German,
 }
@@ -51,19 +51,19 @@ pub(super) fn format_date(
     let displayed = if year > 0 { year } else { 1 - year };
     let mut out = ProductionString::new(*control);
     let rendered = match style {
-        TemporalDateStyle::Iso => {
+        TemporalDateStyle::ISO => {
             control.format(format_args!("{displayed:04}-{month:02}-{day:02}"))?
         }
         TemporalDateStyle::German => {
             control.format(format_args!("{day:02}.{month:02}.{displayed:04}"))?
         }
-        TemporalDateStyle::Sql | TemporalDateStyle::Postgres => {
+        TemporalDateStyle::SQL | TemporalDateStyle::Postgres => {
             let (first, second) = if order == TemporalDateOrder::DayMonthYear {
                 (day, month)
             } else {
                 (month, day)
             };
-            let separator = if style == TemporalDateStyle::Sql {
+            let separator = if style == TemporalDateStyle::SQL {
                 '/'
             } else {
                 '-'

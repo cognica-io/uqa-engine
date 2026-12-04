@@ -57,12 +57,12 @@ impl<'c> RegexCall<'c> {
             }
             let provider = match definition.locale.ctype()? {
                 CollationCtype::Ascii => ProviderKey::Fixed(RegexCollation::C),
-                CollationCtype::UnicodeSimple => ProviderKey::Fixed(RegexCollation::BuiltinCUtf8),
+                CollationCtype::UnicodeSimple => ProviderKey::Fixed(RegexCollation::BuiltinCUTF8),
                 CollationCtype::UnicodeFull => {
                     ProviderKey::Fixed(RegexCollation::BuiltinUnicodeFast)
                 }
-                CollationCtype::IcuRoot | CollationCtype::IcuLocale(_) => {
-                    ProviderKey::Fixed(RegexCollation::Icu)
+                CollationCtype::ICURoot | CollationCtype::ICULocale(_) => {
+                    ProviderKey::Fixed(RegexCollation::ICU)
                 }
                 CollationCtype::Libc { collate, ctype } => ProviderKey::Libc { collate, ctype },
             };

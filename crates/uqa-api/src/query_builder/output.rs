@@ -8,19 +8,19 @@ use super::*;
 
 #[derive(Debug)]
 pub enum QueryBuilderError {
-    Sql(SQLError),
+    SQL(SQLError),
     Arrow(ArrowError),
     Parquet(ParquetError),
-    Io(std::io::Error),
+    IO(std::io::Error),
 }
 
 impl fmt::Display for QueryBuilderError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Sql(err) => write!(f, "{err}"),
+            Self::SQL(err) => write!(f, "{err}"),
             Self::Arrow(err) => write!(f, "{err}"),
             Self::Parquet(err) => write!(f, "{err}"),
-            Self::Io(err) => write!(f, "{err}"),
+            Self::IO(err) => write!(f, "{err}"),
         }
     }
 }
@@ -28,17 +28,17 @@ impl fmt::Display for QueryBuilderError {
 impl std::error::Error for QueryBuilderError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Sql(err) => Some(err),
+            Self::SQL(err) => Some(err),
             Self::Arrow(err) => Some(err),
             Self::Parquet(err) => Some(err),
-            Self::Io(err) => Some(err),
+            Self::IO(err) => Some(err),
         }
     }
 }
 
 impl From<SQLError> for QueryBuilderError {
     fn from(value: SQLError) -> Self {
-        Self::Sql(value)
+        Self::SQL(value)
     }
 }
 
@@ -57,7 +57,7 @@ impl QueryBuilder<'_> {
     /// Execute the query and write the Arrow result to a Parquet file.
     pub fn execute_parquet<P: AsRef<Path>>(&self, path: P) -> Result<(), QueryBuilderError> {
         let batch = self.execute_arrow()?;
-        let file = File::create(path).map_err(QueryBuilderError::Io)?;
+        let file = File::create(path).map_err(QueryBuilderError::IO)?;
         let mut writer =
             ArrowWriter::try_new(file, batch.schema(), None).map_err(QueryBuilderError::Parquet)?;
         writer.write(&batch).map_err(QueryBuilderError::Parquet)?;

@@ -45,7 +45,7 @@ pub fn declare_session_portal<S: Clone + Send + Sync + 'static>(
         scroll,
         hold,
         query,
-        PortalDeclarationContext::Sql,
+        PortalDeclarationContext::SQL,
     )?;
     Ok(SQLResult::empty())
 }
@@ -167,7 +167,7 @@ fn prepare_session_portal<S: Clone + Send + Sync + 'static>(
     query: &QueryPlan,
     context: PortalDeclarationContext,
 ) -> Result<(), SQLError> {
-    if context == PortalDeclarationContext::Sql && !hold && !inputs.state.in_transaction_block() {
+    if context == PortalDeclarationContext::SQL && !hold && !inputs.state.in_transaction_block() {
         return Err(SQLError::Routine {
             sqlstate: "25P01".into(),
             message: "DECLARE CURSOR can only be used in transaction blocks".into(),

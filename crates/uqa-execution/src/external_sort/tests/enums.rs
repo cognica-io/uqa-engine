@@ -140,7 +140,7 @@ fn ordering_call_state_is_private_while_tie_equality_reads_raw_oids() {
         control: uqa_core::memory::ProductionControl::uncontrolled(),
         enums: Some(&catalog),
         states: &states,
-        domain: SortComparisonDomain::SqlOrdering,
+        domain: SortComparisonDomain::SQLOrdering,
         cancellation: None,
     };
     let first_left = physical(5);

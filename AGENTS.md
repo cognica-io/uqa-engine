@@ -6,6 +6,12 @@ For UQA Engine SQL, documentation, and feature verification, follow `.agents/ski
 
 The manual is authoritative for public behavior. Verify ambiguous claims against implementation and tests.
 
+Do not hardcode values or behavior anywhere in the project. Read each value from its authoritative source and derive behavior from the declared contract, input, or runtime state. Define intrinsic constants and genuine defaults once in their owning implementation. Never special-case an input to produce an expected result.
+
+Resolve names at the parser or catalog boundary. Once an object, overload, or SQL construct is selected, carry its typed identity or operation through analysis, planning, execution, and persistence. Declare overload-specific behavior with the signature that owns it. Never reconstruct that behavior by comparing a selected object's name, schema prefix, display string, or spelling against a literal.
+
+When implementation or review uncovers existing hardcoding, fix it at the source and migrate the affected callers in the same delivery. Search sibling paths for the same pattern and verify the behavior on inputs that distinguish the old shortcut from the actual contract. For name resolution, cover schema qualification, shadowing, and overloads wherever applicable.
+
 Before adding an implementation, search the workspace for existing implementations, interfaces and tests of the same behavior and evaluate whether they can be reused or extended. Prefer the existing owning implementation and thin adapters over a second algorithm, constructor, traversal or state machine for another caller, API, backend or execution mode. Synchronous and resumable paths must share their semantic implementation where they perform the same operation. When a separate implementation is necessary, document the concrete technical constraint in the PR; remove superseded duplicate code when its callers migrate. Review the completed change for duplicate behavior and verify the affected callers use the intended shared implementation.
 
 Before implementing or moving functionality, inspect the relevant crates' `Cargo.toml` files, including declared and enabled Cargo features, `scripts/workspace-dependency-policy.json`, the manual's ownership boundaries, and existing implementations and tests. Confirm which crate owns the behavior, what it already supports under the relevant feature configuration, and the permitted dependency direction before choosing an implementation location.
@@ -34,7 +40,7 @@ Keep each prose paragraph on one physical line. Do not insert line breaks inside
 
 Describe decisions, scope, behavior and verification evidence directly in issues, PRs and documentation. Do not narrate instructions, approvals or conversation history, or attribute a decision or requirement to a person.
 
-Preserve the established `CPU`, `MLX`, and `UQA` initialisms in Rust identifiers and design pseudocode; do not apply mixed-case acronym normalization to them.
+Preserve the established capitalization of initialisms and the official spelling of technical and product names in project-defined identifiers, documentation, and design pseudocode. Apply this rule to each component of a compound name. Follow the host language’s conventions for identifiers written entirely in lowercase or uppercase. When working in an affected area, correct inconsistent spellings at their definitions and uses together.
 
 Do not put rollout phase identifiers in source comments, documentation comments, test names, or permanent policy labels; describe enduring ownership or behavior instead.
 

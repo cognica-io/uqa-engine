@@ -6,9 +6,9 @@
 
 //! Read ICU rule settings using the rule grammar, whose attribute names differ from BCP 47 keys.
 
-use super::{CollationCaseFirst, IcuOrdering, MaxVariable, ProductionControl, SQLError, Strength};
+use super::{CollationCaseFirst, ICUOrdering, MaxVariable, ProductionControl, SQLError, Strength};
 
-impl IcuOrdering {
+impl ICUOrdering {
     pub(crate) fn apply_rules(
         &mut self,
         locale: &str,

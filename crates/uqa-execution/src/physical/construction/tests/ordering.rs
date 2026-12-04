@@ -43,7 +43,7 @@ impl Slice {
                 evaluator,
                 matches!(self, Self::TopK).then_some(3),
                 8192,
-                crate::relational::SortComparisonDomain::SqlOrdering,
+                crate::relational::SortComparisonDomain::SQLOrdering,
                 control,
             )?,
         })
@@ -239,7 +239,7 @@ fn sort_releases_partial_keys_and_closes_the_input_on_unwind() {
             DefaultExpressionEvaluator::shared(Vec::new()),
             None,
             8192,
-            crate::relational::SortComparisonDomain::SqlOrdering,
+            crate::relational::SortComparisonDomain::SQLOrdering,
             &control,
         )
     }));

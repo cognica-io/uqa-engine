@@ -18,7 +18,7 @@ fn a_reused_catalog_oid_selects_the_current_provider_in_the_session_cache() {
     let call = RegexCall::new(&ProductionControl::uncontrolled());
     for (strategy, expected) in [
         (RegexCollation::C, false),
-        (RegexCollation::Icu, true),
+        (RegexCollation::ICU, true),
         (RegexCollation::C, false),
     ] {
         let mut allowance = call.allowance();

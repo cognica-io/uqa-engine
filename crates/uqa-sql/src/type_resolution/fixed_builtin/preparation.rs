@@ -17,6 +17,7 @@ pub(crate) struct ControlledFixedBuiltinCall {
     pub selected: Produced<ResolvedFunctionOverload>,
     pub builtin_argument_positions: Option<Produced<Vec<usize>>>,
     pub builtin_non_immutable: bool,
+    pub argument_observation: Option<registry::ArgumentObservation>,
 }
 
 pub(crate) fn resolve_fixed_builtin_call_with_control(
@@ -44,7 +45,7 @@ pub(crate) fn resolve_fixed_builtin_call_with_control(
     }
     let selected =
         resolve_overload_with_control(name, binding, names, types, variadic, resolver, control)?;
-    let (positions, non_immutable) = if selected.binding.builtin {
+    let (positions, non_immutable, argument_observation) = if selected.binding.builtin {
         let lost = || {
             SQLError::Internal(format!(
                 "resolved fixed built-in `{}` lost its catalog signature",
@@ -59,14 +60,16 @@ pub(crate) fn resolve_fixed_builtin_call_with_control(
         (
             Some(positions.finish()?),
             super::builtin_binding_is_non_immutable(&selected.binding),
+            signature.observer(),
         )
     } else {
-        (None, false)
+        (None, false, None)
     };
     Ok(Some(ControlledFixedBuiltinCall {
         selected,
         builtin_argument_positions: positions,
         builtin_non_immutable: non_immutable,
+        argument_observation,
     }))
 }
 

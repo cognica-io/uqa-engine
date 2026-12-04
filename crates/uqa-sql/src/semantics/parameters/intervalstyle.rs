@@ -13,8 +13,8 @@ pub fn style(setting: &str) -> Option<TemporalIntervalStyle> {
     [
         ("postgres", TemporalIntervalStyle::Postgres),
         ("postgres_verbose", TemporalIntervalStyle::PostgresVerbose),
-        ("sql_standard", TemporalIntervalStyle::SqlStandard),
-        ("iso_8601", TemporalIntervalStyle::Iso8601),
+        ("sql_standard", TemporalIntervalStyle::SQLStandard),
+        ("iso_8601", TemporalIntervalStyle::ISO8601),
     ]
     .into_iter()
     .find_map(|(name, style)| setting.eq_ignore_ascii_case(name).then_some(style))

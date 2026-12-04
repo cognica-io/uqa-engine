@@ -80,7 +80,7 @@ pub use casting::numeric::NumericCast;
 pub use casting::resolved::ResolvedCast;
 mod collation;
 pub use collation::compare_unicode_with_control;
-pub(crate) use collation::DeclaredIcu;
+pub(crate) use collation::DeclaredICU;
 mod collation_for;
 pub mod composites;
 mod concatenation;

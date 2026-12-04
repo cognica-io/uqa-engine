@@ -14,7 +14,7 @@ pub enum CollationLocale<S> {
     DatabaseDefault,
     Builtin(S),
     Libc { collate: S, ctype: S },
-    Icu { locale: S, rules: Option<S> },
+    ICU { locale: S, rules: Option<S> },
 }
 
 impl<S> CollationLocale<S> {
@@ -23,7 +23,7 @@ impl<S> CollationLocale<S> {
             Self::DatabaseDefault => "d",
             Self::Builtin(_) => "b",
             Self::Libc { .. } => "c",
-            Self::Icu { .. } => "i",
+            Self::ICU { .. } => "i",
         }
     }
 }
@@ -46,7 +46,7 @@ impl<S: AsRef<str>> CollationDefinition<S> {
                 collate: collate.as_ref(),
                 ctype: ctype.as_ref(),
             },
-            CollationLocale::Icu { locale, rules } => CollationLocale::Icu {
+            CollationLocale::ICU { locale, rules } => CollationLocale::ICU {
                 locale: locale.as_ref(),
                 rules: rules.as_ref().map(AsRef::as_ref),
             },

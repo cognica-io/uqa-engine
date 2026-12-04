@@ -95,7 +95,7 @@ pub(crate) fn with_control<'a>(
         std::sync::Arc::clone(&evaluator),
         None,
         budget,
-        SortComparisonDomain::SqlOrdering,
+        SortComparisonDomain::SQLOrdering,
         control,
     )?;
     let unique = Box::new(Adjacent {
@@ -112,7 +112,7 @@ pub(crate) fn with_control<'a>(
         DefaultExpressionEvaluator::shared(Vec::new()),
         None,
         budget,
-        SortComparisonDomain::SqlOrdering,
+        SortComparisonDomain::SQLOrdering,
         control,
     )?;
     Ok(Box::new(OrderedDistinct {

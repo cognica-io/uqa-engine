@@ -21,7 +21,7 @@ fn assert_session_context(engine: &Engine, clock: Option<i64>) {
     assert_eq!(temporal_date_order(), TemporalDateOrder::DayMonthYear);
     assert_eq!(
         temporal_interval_style(),
-        TemporalIntervalStyle::SqlStandard
+        TemporalIntervalStyle::SQLStandard
     );
     assert!(statement_cancellation()
         .is_some_and(|token| token.shares_signal(&engine.cancellation_token())));
@@ -49,7 +49,7 @@ fn the_statement_thread_context_reads_the_session_clock_styles_and_cancellation(
     );
     assert_eq!(
         context.temporal_input.interval_style,
-        TemporalIntervalStyle::SqlStandard
+        TemporalIntervalStyle::SQLStandard
     );
     assert!(context
         .cancellation

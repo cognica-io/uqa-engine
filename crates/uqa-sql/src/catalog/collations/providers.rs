@@ -58,7 +58,7 @@ impl From<u32> for InputCollation<'_> {
 pub(crate) enum StringComparison {
     Bytes,
     Libc(libc::LibcLocale),
-    Icu(crate::expr::DeclaredIcu),
+    ICU(crate::expr::DeclaredICU),
 }
 
 impl StringComparison {
@@ -69,7 +69,7 @@ impl StringComparison {
         control: &ProductionControl<'_>,
     ) -> Result<std::cmp::Ordering, SQLError> {
         match self {
-            Self::Icu(locale) => return locale.compare(left, right, control),
+            Self::ICU(locale) => return locale.compare(left, right, control),
             Self::Libc(locale) => {
                 let order = locale.compare(left, right, control)?;
                 if !order.is_eq() {
@@ -105,8 +105,8 @@ impl CollationDefinition<&str> {
             CollationLocale::Libc { collate, ctype } => {
                 StringComparison::Libc(libc::LibcLocale::open(collate, ctype, control)?)
             }
-            CollationLocale::Icu { locale, rules } => StringComparison::Icu(
-                crate::expr::DeclaredIcu::open(locale, rules, self.deterministic, control)?,
+            CollationLocale::ICU { locale, rules } => StringComparison::ICU(
+                crate::expr::DeclaredICU::open(locale, rules, self.deterministic, control)?,
             ),
         })
     }
@@ -120,7 +120,7 @@ impl CollationDefinition<Cow<'_, str>> {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         match &mut self.locale {
-            CollationLocale::Icu { locale, .. } => {
+            CollationLocale::ICU { locale, .. } => {
                 *locale = Cow::Owned(icu_locale::standard_form(locale, notice, control)?);
             }
             CollationLocale::Libc { collate, ctype } => {
@@ -142,7 +142,7 @@ impl<S: AsRef<str>> CollationDefinition<S> {
             CollationLocale::DatabaseDefault | CollationLocale::Builtin(_) => {
                 Ok(Some(BUILTIN_PROVIDER_VERSION.into()))
             }
-            CollationLocale::Icu { locale, .. } => {
+            CollationLocale::ICU { locale, .. } => {
                 Ok(Some(icu_locale::version(locale.as_ref())?.into()))
             }
             CollationLocale::Libc { collate, .. } => libc::version(collate.as_ref(), control),

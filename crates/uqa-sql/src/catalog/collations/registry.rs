@@ -112,7 +112,7 @@ impl CollationChange {
             CollationLocale::Libc { .. } => {
                 declared.deterministic && matches!(declared.encoding, -1 | 6)
             }
-            CollationLocale::Icu { .. } => declared.encoding == -1,
+            CollationLocale::ICU { .. } => declared.encoding == -1,
         };
         if !valid {
             return Err(invalid_definition("collation provider declaration"));
@@ -172,7 +172,7 @@ impl CollationDefinitions {
                 collate: text(collate)?,
                 ctype: text(ctype)?,
             },
-            CollationLocale::Icu { locale, rules } => CollationLocale::Icu {
+            CollationLocale::ICU { locale, rules } => CollationLocale::ICU {
                 locale: text(locale)?,
                 rules: rules.map(&mut text).transpose()?,
             },

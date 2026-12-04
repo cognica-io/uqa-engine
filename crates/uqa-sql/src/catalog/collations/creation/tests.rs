@@ -93,7 +93,7 @@ fn declaration_options_preserve_argument_types_and_provider_defaults() {
             "(provider=icu,locale='und',deterministic=0)",
             -1,
             false,
-            CollationLocale::Icu {
+            CollationLocale::ICU {
                 locale: "und",
                 rules: None,
             },
@@ -102,7 +102,7 @@ fn declaration_options_preserve_argument_types_and_provider_defaults() {
             "(provider=icu,locale='und',deterministic=1)",
             -1,
             true,
-            CollationLocale::Icu {
+            CollationLocale::ICU {
                 locale: "und",
                 rules: None,
             },

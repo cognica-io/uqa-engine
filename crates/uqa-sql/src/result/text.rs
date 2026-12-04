@@ -341,7 +341,7 @@ mod tests {
         fn temporal_interval_style(
             &self,
         ) -> Result<Option<uqa_core::TemporalIntervalStyle>, SQLError> {
-            Ok(Some(uqa_core::TemporalIntervalStyle::Iso8601))
+            Ok(Some(uqa_core::TemporalIntervalStyle::ISO8601))
         }
     }
 

@@ -86,7 +86,7 @@ impl IndexBuildKeys {
                         enums: catalog
                             .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
                         states: &[],
-                        domain: crate::relational::SortComparisonDomain::SqlOrdering,
+                        domain: crate::relational::SortComparisonDomain::SQLOrdering,
                         cancellation: None,
                     }
                     .compare_by(|index| {

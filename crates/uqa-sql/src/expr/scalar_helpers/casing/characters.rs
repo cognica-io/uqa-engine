@@ -37,7 +37,7 @@ pub(super) enum FinalSigmaRule {
     /// `PostgreSQL`'s builtin `check_final_sigma`: a sigma that only case-ignorable characters precede still passes the preceding test.
     Builtin,
     /// ICU's `isFollowedByCasedLetter` in both directions: a cased letter must precede the sigma.
-    Icu,
+    ICU,
 }
 
 /// The pinned Unicode character data used by every non-ASCII case-mapping provider. ICU4X 2.0 and `PostgreSQL` 18.4 both carry Unicode 16.0 tables.
@@ -178,7 +178,7 @@ impl UnicodeCharacters {
         let after = offset + CAPITAL_SIGMA.len_utf8();
         let final_form = match self.sigma {
             FinalSigmaRule::Builtin => self.builtin_final_sigma(text, offset, after, control)?,
-            FinalSigmaRule::Icu => self.icu_final_sigma(text, offset, after, control)?,
+            FinalSigmaRule::ICU => self.icu_final_sigma(text, offset, after, control)?,
         };
         Ok(if final_form { FINAL_SIGMA } else { SMALL_SIGMA })
     }

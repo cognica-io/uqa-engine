@@ -18,8 +18,8 @@ pub enum TemporalIntervalStyle {
     #[default]
     Postgres,
     PostgresVerbose,
-    SqlStandard,
-    Iso8601,
+    SQLStandard,
+    ISO8601,
 }
 
 impl TemporalValue {
@@ -92,10 +92,10 @@ pub(super) fn format_interval(
                 clock(&mut out, time, fraction, true, control)?;
             }
         }
-        TemporalIntervalStyle::SqlStandard => {
+        TemporalIntervalStyle::SQLStandard => {
             sql_standard(&mut out, date, time, micros, control)?;
         }
-        TemporalIntervalStyle::Iso8601 => {
+        TemporalIntervalStyle::ISO8601 => {
             if months == 0 && days == 0 && micros == 0 {
                 out.push_str("PT0S")?;
             } else {

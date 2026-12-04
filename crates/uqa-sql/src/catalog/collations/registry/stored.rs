@@ -149,7 +149,7 @@ fn read_locale<'a>(
             )?;
             CollationLocale::Libc { collate, ctype }
         }
-        ("Icu", true) => {
+        ("ICU", true) => {
             let (mut locale, mut rules) = (String::new(), None);
             let token = input.next()?;
             input.closed_fields(
@@ -165,7 +165,7 @@ fn read_locale<'a>(
                     Ok(())
                 },
             )?;
-            CollationLocale::Icu { locale, rules }
+            CollationLocale::ICU { locale, rules }
         }
         _ => return Err(invalid()),
     };

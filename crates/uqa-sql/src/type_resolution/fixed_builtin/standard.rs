@@ -77,8 +77,8 @@ declarations! { pub(super) static DECLARATIONS;
             Signature::new(const { &[T::Text, T::Integer, T::Integer] }, T::Text),
             Signature::new(const { &[T::Bytea, T::Integer] }, T::Bytea),
             Signature::new(const { &[T::Bytea, T::Integer, T::Integer] }, T::Bytea),
-            Signature::new(const { &[T::Text, T::Text] }, T::Text),
-            Signature::new(const { &[T::Text, T::Text, T::Text] }, T::Text),
+            Signature::new(const { &[T::Text, T::Text] }, T::Text).with_dispatch(crate::ast::FunctionDispatch::RegexSubstring),
+            Signature::new(const { &[T::Text, T::Text, T::Text] }, T::Text).with_dispatch(crate::ast::FunctionDispatch::SimilarSubstring),
         ],
         "overlaps" => &[
             Signature::new(const { &[T::TimeTz, T::TimeTz, T::TimeTz, T::TimeTz] }, T::Boolean),
