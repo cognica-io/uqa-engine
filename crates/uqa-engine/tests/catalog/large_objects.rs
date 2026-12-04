@@ -188,10 +188,13 @@ fn serialized_large_object_descriptor_and_cursor_keep_their_opening_pages() {
     let exec = |sql| engine.sql(sql, &[]).unwrap();
     exec("SELECT lo_from_bytea(8103,decode('61','hex'))");
     exec("SELECT lo_from_bytea(-1,decode('aa','hex'))");
+    exec("CREATE VIEW public.pg_class AS SELECT lo_get(8103) AS frozen");
+    exec("SET search_path = public, pg_catalog");
     exec("BEGIN");
     exec("DECLARE holding CURSOR FOR SELECT data FROM pg_largeobject WHERE loid=8103");
     exec("DECLARE bytes CURSOR FOR SELECT pg_catalog.lo_get(8103) AS frozen");
     exec("DECLARE signed_oid CURSOR FOR SELECT lo_get(-1) AS frozen");
+    exec("DECLARE shadowed CURSOR FOR SELECT frozen FROM pg_class");
     assert_eq!(
         exec("SELECT lo_open(8103,262144) AS v").rows[0]["v"],
         Value::Int(0)
@@ -217,6 +220,10 @@ fn serialized_large_object_descriptor_and_cursor_keep_their_opening_pages() {
     assert_eq!(
         exec("FETCH ALL FROM signed_oid").rows[0]["frozen"],
         Value::Bytes(vec![0xaa])
+    );
+    assert_eq!(
+        exec("FETCH ALL FROM shadowed").rows[0]["frozen"],
+        Value::Bytes(vec![0x61])
     );
     exec("COMMIT");
 }

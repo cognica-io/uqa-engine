@@ -507,6 +507,18 @@ impl Collector<'_, '_> {
         include_descendants: bool,
         prepared: Option<&QueryPlan>,
     ) -> Result<(), SQLError> {
+        let visible = if uqa_core::RelationIdentity::borrowed_reference(name)
+            .is_some_and(|reference| reference.schema.is_none())
+        {
+            self.inputs
+                .catalog
+                .try_resolve_visible_relation_kind(name)?
+        } else {
+            None
+        };
+        let name = visible
+            .as_ref()
+            .map_or(name, |(qualified, _)| qualified.as_str());
         if let Some(table) = self
             .inputs
             .catalog

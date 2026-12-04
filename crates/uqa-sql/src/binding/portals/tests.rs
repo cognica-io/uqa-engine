@@ -203,6 +203,24 @@ fn large_object_page_dependencies_follow_reachable_reads_and_bound_oids() {
 }
 
 #[test]
+fn unqualified_catalog_name_collects_pages_from_the_visible_view() {
+    let catalog = Catalog {
+        visible: BTreeMap::from([("pg_class".into(), ("public.pg_class".into(), "view"))]),
+        views: BTreeMap::from([("public.pg_class".into(), query("SELECT lo_get(8103)"))]),
+        ..Catalog::default()
+    };
+    for (sql, expected) in [
+        ("SELECT * FROM pg_class", BTreeSet::from([8103])),
+        ("SELECT * FROM pg_catalog.pg_class", BTreeSet::new()),
+    ] {
+        let inputs =
+            dependencies::session_portal_table_dependencies(&catalog.inputs(), &query(sql))
+                .unwrap();
+        assert_eq!(inputs.large_objects, Some(expected), "{sql}");
+    }
+}
+
+#[test]
 fn dynamic_graph_arguments_retain_all_graph_dependencies_without_evaluation() {
     let catalog = Catalog::default();
     for (sql, graphs, catalog_needed) in [
