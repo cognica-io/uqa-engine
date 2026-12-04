@@ -36,7 +36,13 @@ fn scalar_range_mode_preserves_classes_in_memory_and_spill() {
                 for descending in [false, true] {
                     for reverse in [false, true] {
                         let template = AggregateAccumulatorTemplate::builtin("mode", Some(&ty))
-                            .with_ordering_types(vec![Some(ty.clone())]);
+                            .with_ordering_types(
+                                vec![crate::relational::SortKeyType {
+                                    ty: Some(ty.clone()),
+                                    ..Default::default()
+                                }],
+                                &uqa_core::memory::ProductionControl::uncontrolled(),
+                            );
                         let mut accumulator = template.instantiate(budget).unwrap();
                         let mut inputs = [0, 1, 2, 0, 1, 2, 2];
                         if reverse {
@@ -97,7 +103,13 @@ fn scalar_range_aggregate_distinct_preserves_classes_across_merge_runs() {
             .collect::<Vec<_>>();
         for budget in [1, 256, 64 * 1024] {
             let template = AggregateAccumulatorTemplate::builtin("count", Some(&ty))
-                .with_ordering_types(vec![Some(ty.clone())]);
+                .with_ordering_types(
+                    vec![crate::relational::SortKeyType {
+                        ty: Some(ty.clone()),
+                        ..Default::default()
+                    }],
+                    &uqa_core::memory::ProductionControl::uncontrolled(),
+                );
             let mut accumulator = template.instantiate(budget).unwrap();
             for _ in 0..(AGGREGATE_MERGE_FAN_IN + 1).div_ceil(values.len()) {
                 for value in values.iter().rev() {

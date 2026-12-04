@@ -7,7 +7,6 @@
 //! Bounded, ordered DISTINCT input and aggregate value comparisons.
 
 use super::{AggregateValueBuffer, SQLError, Value};
-use uqa_core::memory::ProductionControl;
 use uqa_sql::expr::enums::EnumLabelCatalog;
 
 /// Aggregate DISTINCT uses SQL ordering before eliminating adjacent equal inputs.
@@ -86,13 +85,13 @@ impl DistinctTracker {
         right: &Value,
         enums: Option<&dyn EnumLabelCatalog>,
     ) -> Result<bool, SQLError> {
-        let types = self.values.key_types.as_deref().unwrap_or_default();
-        let control = ProductionControl::uncontrolled();
+        let (types, control) =
+            super::ordering::AggregateOrderKeys::parts(self.values.key_types.as_deref());
         let Some(count) = self.argument_count else {
             return uqa_sql::expr::equal_selected_values_with_catalog(
                 left,
                 right,
-                types.last().and_then(Option::as_ref),
+                types.last().and_then(|key| key.ty.as_ref()),
                 &control,
                 enums,
             );
@@ -101,7 +100,7 @@ impl DistinctTracker {
             .get(types.len().saturating_sub(count)..)
             .filter(|types| types.len() == count)
             .ok_or_else(|| SQLError::Internal("DISTINCT argument types are missing".into()))?;
-        for ((left, right), ty) in arguments(left, count)?
+        for ((left, right), key) in arguments(left, count)?
             .iter()
             .zip(arguments(right, count)?)
             .zip(types)
@@ -109,7 +108,7 @@ impl DistinctTracker {
             if !uqa_sql::expr::equal_selected_values_with_catalog(
                 left,
                 right,
-                ty.as_ref(),
+                key.ty.as_ref(),
                 &control,
                 enums,
             )? {

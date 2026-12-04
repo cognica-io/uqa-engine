@@ -462,6 +462,17 @@ pub fn compare_typed_values_with_enum_catalog(
     enums: Option<&dyn EnumLabelCatalog>,
     state: Option<&EnumComparisonState>,
 ) -> Result<Ordering> {
+    compare_ordered_values_with_collation(left, right, collations::DEFAULT, control, enums, state)
+}
+
+pub(super) fn compare_ordered_values_with_collation(
+    left: &Value,
+    right: &Value,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    enums: Option<&dyn EnumLabelCatalog>,
+    state: Option<&EnumComparisonState>,
+) -> Result<Ordering> {
     control.check()?;
     if !matches!(left, Value::Null) && !matches!(right, Value::Null) {
         if let Some(order) =
@@ -470,7 +481,7 @@ pub fn compare_typed_values_with_enum_catalog(
             return Ok(order);
         }
     }
-    compare_typed_values_with_catalog(left, right, control, enums)
+    compare_typed_values_with_catalog_and_collation(left, right, collation, control, enums)
 }
 
 /// Order internal equality groups by physical enum identity, including nested keys. This ordering is not exposed as SQL ORDER BY and never observes an enum label merely to eliminate duplicates.

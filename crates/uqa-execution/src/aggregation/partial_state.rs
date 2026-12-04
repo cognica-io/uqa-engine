@@ -248,7 +248,7 @@ pub(super) fn merge_accumulators(
     source: AggregateAccumulator,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
 ) -> Result<(), SQLError> {
-    let comparison = target.enum_comparison.as_deref();
+    let comparison = &target.extrema;
     let merge_extreme = |left: &mut Option<Value>, right: Option<Value>, order| {
         if let Some(value) = right {
             observe_extreme(left, &value, order, enums, comparison)?;

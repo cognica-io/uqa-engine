@@ -23,6 +23,8 @@ scripts/c-bindings/licenses/sources.json text eol=lf
 crates/uqa-ffi/include/uqa/*.h text eol=lf
 scripts/fixtures/usql-release/rows.arrow binary
 crates/uqa-sql/THIRD-PARTY/POSTGRESQL-SORT-NOTICE.txt text eol=lf
+crates/uqa-sql/THIRD-PARTY/ICU-COLLATION-NOTICE.txt text eol=lf
+crates/uqa-sql/src/expr/collation/icu76.postcard binary
 crates/uqa-pg-regex/THIRD-PARTY/POSTGRESQL-REGEX-NOTICE.txt text eol=lf
 
 # Imported PostgreSQL 18 parser snapshot. Preserve upstream bytes exactly;

@@ -6,32 +6,89 @@
 
 //! Aggregate ordering preserves the selected SQL operators and their failures across runs.
 
+use crate::relational::SortKeyType;
 use std::cmp::Ordering;
 use uqa_core::{memory::ProductionControl, Value};
 use uqa_sql::expr::enums::{EnumComparisonState, EnumLabelCatalog};
 use uqa_sql::SQLError;
 
 pub fn compare_extrema(left: &Value, right: &Value) -> Result<Ordering, SQLError> {
-    compare_extrema_with_catalog(left, right, None, None)
+    ExtremaComparison::default().compare(left, right, None)
 }
 
-pub(super) fn compare_extrema_with_catalog(
-    left: &Value,
-    right: &Value,
-    enums: Option<&dyn EnumLabelCatalog>,
-    state: Option<&EnumComparisonState>,
-) -> Result<Ordering, SQLError> {
-    // PostgreSQL MIN/MAX select array_smaller/array_larger for catalog vectors, independently of oidvector's scalar operators.
-    if let (Value::LegacyVector(left), Value::LegacyVector(right)) = (left, right) {
-        return Ok(left.compare_as_array(right));
+#[derive(Clone, Default)]
+pub(super) struct ExtremaComparison(Option<std::sync::Arc<ExtremaCall>>);
+
+struct ExtremaCall {
+    collation: u32,
+    state: Option<EnumComparisonState>,
+    resources: uqa_core::memory::OwnedProductionControl,
+}
+
+impl ExtremaComparison {
+    pub(super) fn bound(
+        name: &str,
+        mut ty: Option<&uqa_sql::ColumnType>,
+        collation: u32,
+        control: &ProductionControl<'_>,
+    ) -> Self {
+        let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
+        if !name.eq_ignore_ascii_case("min") && !name.eq_ignore_ascii_case("max") {
+            return Self::default();
+        }
+        while let Some(uqa_sql::ColumnType::Domain { base, .. }) = ty {
+            ty = Some(base);
+        }
+        Self(Some(std::sync::Arc::new(ExtremaCall {
+            collation,
+            state: matches!(ty, Some(uqa_sql::ColumnType::Enum(_)))
+                .then(EnumComparisonState::default),
+            resources: control.capture(),
+        })))
     }
-    uqa_sql::expr::compare_typed_values_with_enum_catalog(
-        left,
-        right,
-        &ProductionControl::uncontrolled(),
-        enums,
-        state,
-    )
+
+    pub(super) fn compare(
+        &self,
+        left: &Value,
+        right: &Value,
+        catalog: Option<&dyn EnumLabelCatalog>,
+    ) -> Result<Ordering, SQLError> {
+        let call = self.0.as_deref();
+        let control = call.map_or_else(ProductionControl::uncontrolled, |call| {
+            call.resources.control()
+        });
+        control.check()?;
+        // PostgreSQL MIN/MAX select array_smaller/array_larger for catalog vectors, independently of oidvector's scalar operators.
+        if let (Value::LegacyVector(left), Value::LegacyVector(right)) = (left, right) {
+            return Ok(left.compare_as_array(right));
+        }
+        uqa_sql::expr::compare_selected_values_with_catalog_and_collation(
+            left,
+            right,
+            None,
+            call.map_or(
+                uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32,
+                |call| call.collation,
+            ),
+            &control,
+            catalog,
+            call.and_then(|call| call.state.as_ref()),
+        )
+    }
+}
+
+pub(super) struct AggregateOrderKeys {
+    pub(super) types: Vec<SortKeyType>,
+    pub(super) resources: uqa_core::memory::OwnedProductionControl,
+}
+
+impl AggregateOrderKeys {
+    pub(super) fn parts(keys: Option<&Self>) -> (&[SortKeyType], ProductionControl<'_>) {
+        keys.map_or_else(
+            || (&[][..], ProductionControl::uncontrolled()),
+            |keys| (&keys.types, keys.resources.control()),
+        )
+    }
 }
 
 /// One evaluated aggregate `ORDER BY` key with its direction and NULL placement.
@@ -73,7 +130,7 @@ pub(super) fn compare_sort_keys(
     left: &[AggregateSortKey],
     right: &[AggregateSortKey],
 ) -> Result<Ordering, SQLError> {
-    compare_sort_keys_with_catalog(left, right, None, &[], &[])
+    compare_sort_keys_with_catalog(left, right, None, &[], None)
 }
 
 pub(super) fn compare_sort_keys_with_catalog(
@@ -81,8 +138,10 @@ pub(super) fn compare_sort_keys_with_catalog(
     right: &[AggregateSortKey],
     enums: Option<&dyn EnumLabelCatalog>,
     states: &[EnumComparisonState],
-    types: &[Option<uqa_sql::ColumnType>],
+    keys: Option<&AggregateOrderKeys>,
 ) -> Result<Ordering, SQLError> {
+    let (types, control) = AggregateOrderKeys::parts(keys);
+    control.check()?;
     for (index, (left, right)) in left.iter().zip(right).enumerate() {
         let ordering = match (
             matches!(left.value, Value::Null),
@@ -94,11 +153,12 @@ pub(super) fn compare_sort_keys_with_catalog(
             (false, true) if left.nulls_first => Ordering::Greater,
             (false, true) => Ordering::Less,
             (false, false) => {
-                let ordering = uqa_sql::expr::compare_selected_values_with_catalog(
+                let default = SortKeyType::default();
+                let key = types.get(index).unwrap_or(&default);
+                let ordering = key.compare(
                     &left.value,
                     &right.value,
-                    types.get(index).and_then(Option::as_ref),
-                    &ProductionControl::uncontrolled(),
+                    &control,
                     enums,
                     states.get(index),
                 )?;

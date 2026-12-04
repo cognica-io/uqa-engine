@@ -11,18 +11,20 @@ mod data;
 mod elements;
 mod mapping;
 mod stream;
+mod tables;
 
 use crate::{
     catalog::collations::{builtin_collation_order, BuiltinCollationOrder},
     SQLError,
 };
 use elements::{
-    CollationElement, CE_BUFFER_SIZE, NO_CE_PRIMARY, NO_CE_SECONDARY, NO_CE_TERTIARY, TERTIARY_MASK,
+    CollationElement, CASE_MASK, CE_BUFFER_SIZE, NO_CE_PRIMARY, NO_CE_TERTIARY, TERTIARY_MASK,
 };
-use icu_collator::provider::{Baked, CollationDiacriticsV1};
-use icu_provider::{DataProvider, DataRequest};
 use std::cmp::Ordering;
 use stream::CollationElements;
+use tables::{LocaleTables, SecondaryOrder};
+
+const MERGE_SEPARATOR_PRIMARY: u32 = 0x0200_0000;
 use uqa_core::{
     compare_bytes_with_control,
     memory::{ProductionControl, ProductionSmallVec},
@@ -47,120 +49,165 @@ pub fn compare_unicode_with_control(
     right: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
+    compare_icu_with_control(left, right, "und", control)
+}
+
+pub(super) fn compare_icu_with_control(
+    left: &str,
+    right: &str,
+    sort_locale: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Ordering, SQLError> {
     let byte_order = compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)?;
     if byte_order.is_eq() {
         return Ok(byte_order);
     }
-    let diacritics =
-        <Baked as DataProvider<CollationDiacriticsV1>>::load(&Baked, DataRequest::default())
-            .map_err(|error| {
-                SQLError::Internal(format!("built-in Unicode collation data: {error}"))
-            })?
-            .payload;
-    let root = Baked::SINGLETON_COLLATION_ROOT_V1;
-    let jamo = Baked::SINGLETON_COLLATION_JAMO_V1
-        .ce32s
-        .as_ule_slice()
-        .try_into()
-        .map_err(|_| SQLError::Internal("built-in Unicode Jamo width".into()))?;
-    let decompositions = icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_DATA_V1;
-    let tables = icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_TABLES_V1;
-    let mut left = CollationElements::new(
-        left.chars(),
-        *control,
-        root,
-        jamo,
-        &diacritics.get().secondaries,
-        decompositions,
-        tables,
-    );
-    let mut right = CollationElements::new(
-        right.chars(),
-        *control,
-        root,
-        jamo,
-        &diacritics.get().secondaries,
-        decompositions,
-        tables,
-    );
+    let locale = LocaleTables::get(sort_locale)?;
+    let elements = locale.elements()?;
+    let mut left = CollationElements::new(left.chars(), *control, elements);
+    let mut right = CollationElements::new(right.chars(), *control, elements);
     left.init()?;
     right.init()?;
     let mut left_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     let mut right_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     loop {
-        control.check()?;
-        let left_primary = loop {
-            let ce = left.next()?;
-            left_ces.push(ce)?;
-            if ce.primary() != 0 {
-                break ce.primary();
-            }
-        };
-        let right_primary = loop {
-            let ce = right.next()?;
-            right_ces.push(ce)?;
-            if ce.primary() != 0 {
-                break ce.primary();
-            }
-        };
-        let order = left_primary.cmp(&right_primary);
-        if !order.is_eq() {
-            return Ok(order);
+        let left_primary = next_primary(&mut left, &mut left_ces, locale.variable_limit)?;
+        let right_primary = next_primary(&mut right, &mut right_ces, locale.variable_limit)?;
+        if left_primary != right_primary {
+            return Ok(locale
+                .primary(left_primary)
+                .cmp(&locale.primary(right_primary)));
         }
         if left_primary == NO_CE_PRIMARY {
             break;
         }
     }
-    let order = compare_secondary_and_tertiary(&left_ces, &right_ces, control)?;
+    let secondary = if locale.secondary == SecondaryOrder::Backward {
+        compare_backward_accents(&left_ces, &right_ces, control)?
+    } else {
+        compare_weights(
+            left_ces.iter(),
+            right_ces.iter(),
+            CollationElement::secondary,
+            control,
+        )?
+    };
+    if !secondary.is_eq() {
+        return Ok(secondary);
+    }
+    let order = compare_weights(
+        left_ces.iter(),
+        right_ces.iter(),
+        |ce| tertiary(ce, locale.upper_first),
+        control,
+    )?;
     control.check()?;
     Ok(order.then(byte_order))
 }
 
-fn compare_secondary_and_tertiary(
-    left_ces: &[CollationElement],
-    right_ces: &[CollationElement],
-    control: &ProductionControl<'_>,
-) -> Result<Ordering, SQLError> {
-    for (weight, sentinel) in [
-        (
-            CollationElement::secondary as fn(CollationElement) -> u16,
-            NO_CE_SECONDARY,
-        ),
-        (tertiary, NO_CE_TERTIARY),
-    ] {
-        let mut left = left_ces.iter();
-        let mut right = right_ces.iter();
-        loop {
-            control.check()?;
-            let l = loop {
-                control.check()?;
-                let value = weight(*left.next().unwrap_or_default());
-                if value != 0 {
-                    break value;
-                }
-            };
-            let r = loop {
-                control.check()?;
-                let value = weight(*right.next().unwrap_or_default());
-                if value != 0 {
-                    break value;
-                }
-            };
-            let order = l.cmp(&r);
-            if !order.is_eq() {
-                return Ok(order);
-            }
-            if l == sentinel {
-                break;
-            }
+fn next_primary<'control>(
+    elements: &mut CollationElements<'_, 'control, impl Iterator<Item = char>>,
+    buffer: &mut ProductionSmallVec<'control, [CollationElement; CE_BUFFER_SIZE]>,
+    variable_limit: u32,
+) -> Result<u32, SQLError> {
+    let mut shifted = false;
+    loop {
+        let element = elements.next()?;
+        let primary = element.primary();
+        if primary > MERGE_SEPARATOR_PRIMARY && primary < variable_limit {
+            shifted = true;
+            continue;
+        }
+        if shifted && primary == 0 {
+            continue;
+        }
+        buffer.push(element)?;
+        if primary != 0 {
+            return Ok(primary);
         }
     }
-    control.check()?;
+}
+
+fn compare_backward_accents(
+    mut left: &[CollationElement],
+    mut right: &[CollationElement],
+    control: &ProductionControl<'_>,
+) -> Result<Ordering, SQLError> {
+    while !left.is_empty() || !right.is_empty() {
+        let l = secondary_segment(&mut left, control)?;
+        let r = secondary_segment(&mut right, control)?;
+        let order = compare_weights(
+            l.iter().rev(),
+            r.iter().rev(),
+            CollationElement::secondary,
+            control,
+        )?;
+        if !order.is_eq() {
+            return Ok(order);
+        }
+    }
     Ok(Ordering::Equal)
 }
 
-fn tertiary(ce: CollationElement) -> u16 {
-    ce.non_primary().tertiary_case_quarternary(TERTIARY_MASK)
+// Canadian French reverses accents within each U+FFFE-delimited segment.
+fn secondary_segment<'a>(
+    remaining: &mut &'a [CollationElement],
+    control: &ProductionControl<'_>,
+) -> Result<&'a [CollationElement], SQLError> {
+    for (i, ce) in remaining.iter().enumerate() {
+        control.check()?;
+        if (NO_CE_PRIMARY..=MERGE_SEPARATOR_PRIMARY).contains(&ce.primary()) {
+            let (segment, rest) = remaining.split_at(i);
+            *remaining = &rest[1..];
+            return Ok(segment);
+        }
+    }
+    Ok(std::mem::take(remaining))
+}
+
+fn compare_weights<'a>(
+    mut left: impl Iterator<Item = &'a CollationElement>,
+    mut right: impl Iterator<Item = &'a CollationElement>,
+    weight: impl Fn(CollationElement) -> u16,
+    control: &ProductionControl<'_>,
+) -> Result<Ordering, SQLError> {
+    let next_weight =
+        |iter: &mut dyn Iterator<Item = &'a CollationElement>| -> Result<Option<u16>, SQLError> {
+            for element in iter {
+                control.check()?;
+                let value = weight(*element);
+                if value != 0 {
+                    return Ok(Some(value));
+                }
+            }
+            Ok(None)
+        };
+    loop {
+        let l = next_weight(&mut left)?;
+        let r = next_weight(&mut right)?;
+        let order = l.cmp(&r);
+        if !order.is_eq() || l.is_none() {
+            return Ok(order);
+        }
+    }
+}
+
+fn tertiary(ce: CollationElement, upper_first: bool) -> u16 {
+    let mask = if upper_first {
+        CASE_MASK | TERTIARY_MASK
+    } else {
+        TERTIARY_MASK
+    };
+    let value = ce.non_primary().tertiary_case_quarternary(mask);
+    if upper_first && value > NO_CE_TERTIARY {
+        if ce.secondary() == 0 {
+            value + 0x4000
+        } else {
+            value ^ CASE_MASK
+        }
+    } else {
+        value
+    }
 }
 
 #[cfg(test)]

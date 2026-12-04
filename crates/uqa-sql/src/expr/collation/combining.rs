@@ -11,7 +11,39 @@ use super::{
     stream::CollationElements,
 };
 use icu_properties::props::CanonicalCombiningClass;
-use uqa_core::{memory::ProductionSmallVec, ValueRetentionError};
+use uqa_core::{
+    memory::{ProductionControl, ProductionSmallVec},
+    ordering::sort_by_with_control,
+    ValueRetentionError,
+};
+
+/// Canonical order is stable for equal combining classes. Include the input offset in the key so the fallible in-place sorter preserves that order.
+pub(super) fn order_combining<T: Copy>(
+    values: &mut [T],
+    class: impl Fn(T) -> CanonicalCombiningClass,
+    control: ProductionControl<'_>,
+) -> Result<(), ValueRetentionError> {
+    for pair in values.windows(2) {
+        control.check()?;
+        if class(pair[0]) > class(pair[1]) {
+            let mut indexed =
+                ProductionSmallVec::<[(CanonicalCombiningClass, usize, T); 8]>::new(control);
+            indexed.reserve(values.len())?;
+            for (index, &value) in values.iter().enumerate() {
+                indexed.push((class(value), index, value))?;
+            }
+            sort_by_with_control(&mut indexed, &mut || control.check(), |a, b, _| {
+                Ok((a.0, a.1).cmp(&(b.0, b.1)))
+            })?;
+            for (dst, src) in values.iter_mut().zip(indexed.iter()) {
+                control.check()?;
+                *dst = src.2;
+            }
+            break;
+        }
+    }
+    Ok(())
+}
 
 impl<'control, I> CollationElements<'_, 'control, I>
 where
@@ -102,6 +134,9 @@ where
             for cc in combining_characters.iter_mut() {
                 self.control.check()?;
                 cc.set_ccc_from_trie_if_not_already_set(self.trie);
+            }
+            if self.tables.normalize {
+                order_combining(combining_characters, CharacterAndClass::ccc, self.control)?;
             }
         }
 

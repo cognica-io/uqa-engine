@@ -86,7 +86,7 @@ fn finalize_aggregate(
     if !buffers.distinct.is_empty() {
         let budget = buffers.distinct.values.budget_bytes;
         let mut unique = acc.replay_with_budget(budget)?;
-        unique.enum_comparison.clone_from(&acc.enum_comparison);
+        unique.extrema.clone_from(&acc.extrema);
         let result = buffers
             .distinct
             .for_each_input(inputs.distinct, enums, |value| {
@@ -109,7 +109,7 @@ fn finalize_aggregate(
     }
     if !acc.transition.plan().retains_values() && buffers.values.next_sequence != 0 {
         let mut ordered = AggregateAccumulator::from_plan(acc.transition.plan());
-        ordered.enum_comparison.clone_from(&acc.enum_comparison);
+        ordered.extrema.clone_from(&acc.extrema);
         inputs.values.for_each_ordered(enums, |record| {
             ordered.observe_with_enum_catalog(&record.value, enums)
         })?;
@@ -554,12 +554,9 @@ fn mode_value_with_catalog(
     let mut current_count = 0_u64;
     let mut best_value = Value::Null;
     let mut best_count = 0_u64;
-    let key_type = values
-        .buffer
-        .key_types
-        .as_deref()
-        .and_then(|types| types.first())
-        .and_then(Option::as_ref);
+    let (types, control) =
+        super::ordering::AggregateOrderKeys::parts(values.buffer.key_types.as_deref());
+    let key_type = types.first().and_then(|key| key.ty.as_ref());
     values.for_each_ordered(enums, |record| {
         // Group with the same equality as sorting; retain the first group on ties.
         if current_count != 0
@@ -567,7 +564,7 @@ fn mode_value_with_catalog(
                 &current_value,
                 &record.value,
                 key_type,
-                &uqa_core::memory::ProductionControl::uncontrolled(),
+                &control,
                 enums,
             )?
         {

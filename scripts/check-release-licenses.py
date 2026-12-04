@@ -51,6 +51,7 @@ NPM_PACKAGES = (
 )
 BINDING_PACKAGES = (*NPM_PACKAGES, ROOT / "python" / "uqa")
 SQL_SORT_NOTICE = "THIRD-PARTY/POSTGRESQL-SORT-NOTICE.txt"
+ICU_COLLATION_NOTICE = "THIRD-PARTY/ICU-COLLATION-NOTICE.txt"
 LIBXML2_NOTICE = "THIRD-PARTY/LIBXML2-NOTICE.txt"
 # Bindings ship the PostgreSQL regular expression engine with a notice that reproduces its upstream license files unchanged.
 POSTGRESQL_REGEX_NOTICE = "THIRD-PARTY/POSTGRESQL-REGEX-NOTICE.txt"
@@ -208,6 +209,7 @@ def binding_dictionary_payloads() -> dict[str, bytes]:
             payloads[f"THIRD-PARTY/{language.upper()}-{kind.upper()}-MANIFEST.json"] = (data / f"data/{kind}_manifest.json").read_bytes()
     payloads["THIRD-PARTY/LUCENE-SOURCE.md"] = (ROOT / "crates/uqa-analysis/THIRD-PARTY/LUCENE-SOURCE.md").read_bytes()
     payloads[SQL_SORT_NOTICE] = (ROOT / "crates/uqa-sql" / SQL_SORT_NOTICE).read_bytes()
+    payloads[ICU_COLLATION_NOTICE] = (ROOT / "crates/uqa-sql" / ICU_COLLATION_NOTICE).read_bytes()
     payloads[POSTGRESQL_REGEX_NOTICE] = postgresql_regex_notice()
     notice = (ROOT / "crates/uqa-sql" / LIBXML2_NOTICE).read_bytes()
     if (ROOT / "crates/uqa-sql/vendor/libxml2/Copyright").read_bytes() not in notice:
@@ -444,7 +446,7 @@ def check_archive(path: pathlib.Path, payloads: dict[str, bytes], require_nori: 
             if not matches or any(payload != expected for _, payload in matches):
                 raise RuntimeError(f"{path} omits or changes attribution or source-resource identity: {relative}")
     if path.name.startswith("uqa-sql-") and path.name.endswith(".crate"):
-        for relative in (SQL_SORT_NOTICE, LIBXML2_NOTICE, "vendor/libxml2/Copyright"):
+        for relative in (SQL_SORT_NOTICE, ICU_COLLATION_NOTICE, LIBXML2_NOTICE, "vendor/libxml2/Copyright"):
             matches = matching_members(members, relative)
             expected = (ROOT / "crates/uqa-sql" / relative).read_bytes()
             if len(matches) != 1 or matches[0][1] != expected:

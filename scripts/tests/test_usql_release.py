@@ -174,6 +174,7 @@ class CLIReleaseTest(unittest.TestCase):
         paths += [str(path.relative_to(ROOT)) for path in (ROOT / "scripts/usql-release/licenses").glob("*.txt")]
         paths += ["scripts/fixtures/usql-release/rows.arrow"]
         paths += ["crates/uqa-sql/THIRD-PARTY/POSTGRESQL-SORT-NOTICE.txt",
+                  "crates/uqa-sql/THIRD-PARTY/ICU-COLLATION-NOTICE.txt",
                   "crates/uqa-pg-regex/THIRD-PARTY/POSTGRESQL-REGEX-NOTICE.txt"]
         with tempfile.TemporaryDirectory() as temporary:
             destination = pathlib.Path(temporary)

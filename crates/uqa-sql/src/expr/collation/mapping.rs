@@ -48,7 +48,7 @@ where
         Ok(if let Some(c_c_tv) = self.next_internal()? {
             let mut c = c_c_tv.character();
             let mut ce32;
-            let mut data: &CollationData = self.root;
+            let mut data: &CollationData = self.tables.tailoring;
             let mut combining_characters: ProductionSmallVec<
                 'control,
                 [CharacterAndClass; COMBINING_CHARACTER_BUFFER_SIZE],
@@ -60,15 +60,15 @@ where
                 if (decomposition & !(BACKWARD_COMBINING_MARKER | NON_ROUND_TRIP_MARKER)) == 0 {
                     let jamo_index = (c as usize).wrapping_sub(HANGUL_L_BASE as usize);
 
-                    if jamo_index >= self.jamo.len() {
+                    if jamo_index >= self.tables.jamo.len() {
                         ce32 = data.ce32_for_char(c);
                         if ce32 == FALLBACK_CE32 {
-                            data = self.root;
+                            data = self.tables.root;
                             ce32 = data.ce32_for_char(c);
                         }
                     } else {
-                        data = self.root;
-                        ce32 = CollationElement32::new_from_ule(self.jamo[jamo_index]);
+                        data = self.tables.root;
+                        ce32 = CollationElement32::new_from_ule(self.tables.jamo[jamo_index]);
                     }
                     if self.is_next_decomposition_starts_with_starter() {
                         if let Some(ce) = ce32.to_ce_simple_or_long_primary() {
@@ -91,14 +91,14 @@ where
                         c = char_from_u32(decomposition & 0x7FFF);
                         ce32 = data.ce32_for_char(c);
                         if ce32 == FALLBACK_CE32 {
-                            data = self.root;
+                            data = self.tables.root;
                             ce32 = data.ce32_for_char(c);
                         }
                         let combining = char_from_u32((decomposition >> 15) & 0x7FFF);
                         if self.is_next_decomposition_starts_with_starter() {
                             let diacritic_index =
                                 (combining as usize).wrapping_sub(COMBINING_DIACRITICS_BASE);
-                            if let Some(secondary) = self.diacritics.get(diacritic_index) {
+                            if let Some(secondary) = self.tables.diacritics.get(diacritic_index) {
                                 debug_assert_ne!(combining, '\u{0344}', "Should never have COMBINING GREEK DIALYTIKA TONOS here, since it should have decomposed further.");
                                 if let Some(ce) = ce32.to_ce_simple_or_long_primary() {
                                     let ce_for_combining =
@@ -158,7 +158,7 @@ where
                         c = char_from_u16(singleton);
                         ce32 = data.ce32_for_char(c);
                         if ce32 == FALLBACK_CE32 {
-                            data = self.root;
+                            data = self.tables.root;
                             ce32 = data.ce32_for_char(c);
                         }
                         if self.is_next_decomposition_starts_with_starter() {
@@ -263,7 +263,7 @@ where
                         }
                         ce32 = data.ce32_for_char(c);
                         if ce32 == FALLBACK_CE32 {
-                            data = self.root;
+                            data = self.tables.root;
                             ce32 = data.ce32_for_char(c);
                         }
                     }
@@ -278,26 +278,28 @@ where
                 if self.is_next_decomposition_starts_with_starter() {
                     self.pending.push(
                         CollationElement32::new_from_ule(
-                            self.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
+                            self.tables.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
                         )
                         .to_ce_self_contained_or_gigo(),
                     )?;
                     if t != 0 {
                         self.pending.push(
                             CollationElement32::new_from_ule(
-                                self.jamo[(HANGUL_T_BASE - HANGUL_L_BASE + t) as usize],
+                                self.tables.jamo[(HANGUL_T_BASE - HANGUL_L_BASE + t) as usize],
                             )
                             .to_ce_self_contained_or_gigo(),
                         )?;
                     }
-                    return Ok(CollationElement32::new_from_ule(self.jamo[l as usize])
-                        .to_ce_self_contained_or_gigo());
+                    return Ok(
+                        CollationElement32::new_from_ule(self.tables.jamo[l as usize])
+                            .to_ce_self_contained_or_gigo(),
+                    );
                 }
 
                 if t != 0 {
                     self.pending.push(
                         CollationElement32::new_from_ule(
-                            self.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
+                            self.tables.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
                         )
                         .to_ce_self_contained_or_gigo(),
                     )?;
@@ -316,8 +318,10 @@ where
                     )?;
                 }
 
-                return Ok(CollationElement32::new_from_ule(self.jamo[l as usize])
-                    .to_ce_self_contained_or_gigo());
+                return Ok(
+                    CollationElement32::new_from_ule(self.tables.jamo[l as usize])
+                        .to_ce_self_contained_or_gigo(),
+                );
             }
             let mut may_have_contracted_starter = false;
             self.collect_combining(&mut combining_characters)?;
@@ -581,7 +585,16 @@ where
                         self.control.check()?;
                         c = ch;
                         let diacritic_index = (c as usize).wrapping_sub(COMBINING_DIACRITICS_BASE);
-                        if let Some(secondary) = self.diacritics.get(diacritic_index) {
+                        if let Some(secondary) = self.tables.diacritics.get(diacritic_index) {
+                            if self.tables.lithuanian_dot
+                                && c == '\u{0307}'
+                                && combining_characters.get(i + 1).is_some_and(|next| {
+                                    matches!(next.character(), '\u{0300}' | '\u{0301}' | '\u{0303}')
+                                })
+                            {
+                                i += 1;
+                                continue 'combining;
+                            }
                             self.pending
                                 .push(CollationElement::new_from_secondary(secondary))?;
                             self.mark_prefix_unmatchable();
@@ -589,10 +602,10 @@ where
                             continue 'combining;
                         }
                         combining_characters.remove_prefix(i + 1)?;
-                        data = self.root;
+                        data = self.tables.tailoring;
                         ce32 = data.ce32_for_char(c);
                         if ce32 == FALLBACK_CE32 {
-                            data = self.root;
+                            data = self.tables.root;
                             ce32 = data.ce32_for_char(c);
                         }
                         continue 'outer;

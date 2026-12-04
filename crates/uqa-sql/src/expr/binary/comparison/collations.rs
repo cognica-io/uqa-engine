@@ -54,9 +54,11 @@ pub(super) fn compare_text(
             crate::expr::compare_unicode_with_control(left, right, control)
         }
         (BuiltinCollationOrder::IcuLocale(locale), EnumKeyOrder::Declaration) => {
-            Err(crate::SQLError::Unsupported(format!(
-                "locale-specific ordering for ICU locale {locale}"
-            )))
+            let sort_locale = crate::catalog::collations::installed_icu_sort_locale(locale)
+                .ok_or_else(|| {
+                    crate::SQLError::Internal(format!("missing installed ICU locale {locale}"))
+                })?;
+            crate::expr::collation::compare_icu_with_control(left, right, sort_locale, control)
         }
         _ => uqa_core::compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)
             .map_err(Into::into),

@@ -82,6 +82,7 @@ impl IndexBuildKeys {
                     let ordering = crate::relational::SortComparison {
                         keys: &keys,
                         types: &[],
+                        control: uqa_core::memory::ProductionControl::uncontrolled(),
                         enums: catalog
                             .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
                         states: &[],

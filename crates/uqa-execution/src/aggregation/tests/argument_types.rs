@@ -74,7 +74,16 @@ fn verify_arguments(
     types.extend(arguments);
     let template = AggregateAccumulatorTemplate::registered(Arc::new(ArgumentCount::default))
         .with_distinct_arguments(2)
-        .with_ordering_types(types);
+        .with_ordering_types(
+            types
+                .into_iter()
+                .map(|ty| crate::relational::SortKeyType {
+                    ty,
+                    ..Default::default()
+                })
+                .collect(),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        );
     let mut accumulator = template.instantiate(budget).unwrap();
     let inputs = [
         (0, Some(1)),

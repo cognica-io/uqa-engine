@@ -10,19 +10,18 @@ use super::elements::{
     char_from_u16, char_from_u32, trie_value_has_ccc,
     trie_value_indicates_special_non_starter_decomposition, unwrap_or_gigo,
     CharacterAndClassAndTrieValue, CollationElement, BACKWARD_COMBINING_MARKER, FDFA_MARKER,
-    HANGUL_SYLLABLE_MARKER, HIGH_ZEROS_MASK, JAMO_COUNT, LOW_ZEROS_MASK, NON_ROUND_TRIP_MARKER,
+    HANGUL_SYLLABLE_MARKER, HIGH_ZEROS_MASK, LOW_ZEROS_MASK, NON_ROUND_TRIP_MARKER,
     PENDING_CE_BUFFER_SIZE, SINGLE_REPLACEMENT_CHARACTER_CHAR, SINGLE_REPLACEMENT_CHARACTER_U16,
     UPCOMING_CHARACTER_BUFFER_SIZE,
 };
-use icu_collator::provider::CollationData;
+use super::tables::ElementTables;
 use icu_collections::codepointtrie::CodePointTrie;
-use icu_normalizer::provider::{DecompositionData, DecompositionTables};
 use icu_properties::props::CanonicalCombiningClass;
 use uqa_core::{
     memory::{ProductionControl, ProductionSmallVec},
     ValueRetentionError,
 };
-use zerovec::{ule::AsULE, ZeroSlice};
+use zerovec::ZeroSlice;
 
 pub(crate) struct CollationElements<'data, 'control, I>
 where
@@ -37,9 +36,7 @@ where
         'control,
         [CharacterAndClassAndTrieValue; UPCOMING_CHARACTER_BUFFER_SIZE],
     >,
-    pub(super) root: &'data CollationData<'data>,
-    pub(super) jamo: &'data [<u32 as AsULE>::ULE; JAMO_COUNT],
-    pub(super) diacritics: &'data ZeroSlice<u16>,
+    pub(super) tables: ElementTables<'data>,
     pub(super) trie: &'data CodePointTrie<'data, u32>,
     pub(super) scalars16: &'data ZeroSlice<u16>,
     pub(super) scalars32: &'data ZeroSlice<char>,
@@ -57,12 +54,10 @@ where
     pub fn new(
         delegate: I,
         control: ProductionControl<'control>,
-        root: &'data CollationData,
-        jamo: &'data [<u32 as AsULE>::ULE; JAMO_COUNT],
-        diacritics: &'data ZeroSlice<u16>,
-        decompositions: &'data DecompositionData,
-        tables: &'data DecompositionTables,
+        tables: ElementTables<'data>,
     ) -> Self {
+        let decompositions = icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_DATA_V1;
+        let scalars = icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_TABLES_V1;
         CollationElements::<I> {
             iter: delegate,
             control,
@@ -70,12 +65,10 @@ where
             pending_pos: 0,
             prefix: ['\u{FFFF}'; 2],
             upcoming: ProductionSmallVec::new(control),
-            root,
-            jamo,
-            diacritics,
+            tables,
             trie: &decompositions.trie,
-            scalars16: &tables.scalars16,
-            scalars32: &tables.scalars24,
+            scalars16: &scalars.scalars16,
+            scalars32: &scalars.scalars24,
             upcoming_decomposed: false,
             #[cfg(debug_assertions)]
             iter_exhausted: false,
@@ -238,20 +231,34 @@ where
         {
             debug_assert!(!unnormalized[0].decomposition_starts_with_non_starter());
         }
+        let mut combining_start = 0;
         for (i, c) in unnormalized.iter().copied().enumerate() {
             self.control.check()?;
             if c.decomposition_starts_with_non_starter() {
                 self.push_decomposed_combining(c)?;
             } else if i == last_index {
+                self.order_combining_suffix(combining_start)?;
                 self.upcoming.push(c)?;
                 return Ok(());
             } else {
-                self.push_decomposed_starter(c)?;
+                self.order_combining_suffix(combining_start)?;
+                combining_start = self.push_decomposed_starter(c)?;
             }
         }
         #[cfg(debug_assertions)]
         debug_assert!(self.iter_exhausted);
 
+        self.order_combining_suffix(combining_start)
+    }
+
+    fn order_combining_suffix(&mut self, start: usize) -> Result<(), ValueRetentionError> {
+        if self.tables.normalize {
+            super::combining::order_combining(
+                &mut self.upcoming[start..],
+                CharacterAndClassAndTrieValue::ccc,
+                self.control,
+            )?;
+        }
         Ok(())
     }
 
@@ -347,8 +354,9 @@ where
     pub(super) fn push_decomposed_starter(
         &mut self,
         c: CharacterAndClassAndTrieValue,
-    ) -> Result<(), ValueRetentionError> {
+    ) -> Result<usize, ValueRetentionError> {
         self.control.check()?;
+        let start = self.upcoming.len();
 
         let decomposition = c.trie_val;
         if (decomposition & !(BACKWARD_COMBINING_MARKER | NON_ROUND_TRIP_MARKER))
@@ -424,7 +432,10 @@ where
                 }
             }
         }
-        Ok(())
+        let last_starter = self.upcoming[start..]
+            .iter()
+            .rposition(|ch| !ch.decomposition_starts_with_non_starter());
+        Ok(last_starter.map_or(start, |i| start + i + 1))
     }
 
     pub(super) fn push_decomposed_and_gather_combining(
@@ -432,13 +443,14 @@ where
         c: CharacterAndClassAndTrieValue,
     ) -> Result<(), ValueRetentionError> {
         self.control.check()?;
-        self.push_decomposed_starter(c)?;
+        let combining_start = self.push_decomposed_starter(c)?;
         loop {
             self.control.check()?;
             if let Some(ch) = self.iter_next()? {
                 if ch.decomposition_starts_with_non_starter() {
                     self.push_decomposed_combining(ch)?;
                 } else {
+                    self.order_combining_suffix(combining_start)?;
                     self.upcoming.push(ch)?;
                     return Ok(());
                 }
@@ -448,7 +460,7 @@ where
                     self.iter_exhausted = true;
                 }
 
-                return Ok(());
+                return self.order_combining_suffix(combining_start);
             }
         }
     }
@@ -496,7 +508,24 @@ where
         c: CharacterAndClassAndTrieValue,
     ) -> Result<(), ValueRetentionError> {
         self.control.check()?;
-        self.upcoming.insert(0, c)
+        self.upcoming.insert(0, c)?;
+        if self.tables.normalize {
+            let mut end = 1;
+            for ch in &self.upcoming[1..] {
+                self.control.check()?;
+                if !ch.decomposition_starts_with_non_starter() {
+                    break;
+                }
+                end += 1;
+            }
+            let start = usize::from(c.decomposition_starts_with_non_starter());
+            super::combining::order_combining(
+                &mut self.upcoming[start..end],
+                CharacterAndClassAndTrieValue::ccc,
+                self.control,
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) fn prefix_push(&mut self, c: char) {

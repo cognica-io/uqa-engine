@@ -6,7 +6,9 @@
 
 //! SQL window function evaluation. Window calls that partition and order their rows the same way share one sort, as the functions of one `WindowAgg` do, and each sorted partition is evaluated row by row with the frame semantics of `nodeWindowAgg.c`.
 
-use crate::scalar::plan::{PlanSubqueryArena, QueryExpressionContext};
+use crate::scalar::plan::{
+    eval_physical_scalar, PhysicalEvalContext, PlanSubqueryArena, QueryExpressionContext,
+};
 use crate::spill::BufferedIndexedSpill;
 use crate::RowSchemaExecution;
 use crate::{
@@ -286,19 +288,6 @@ fn slot_types(
         .collect()
 }
 
-/// One pass's window calls prepared for evaluation, with the frame offsets each still has to evaluate.
-struct PreparedSlot {
-    state: WindowFunctionState,
-    start_offset: Option<FrameOffset>,
-    end_offset: Option<FrameOffset>,
-}
-
-/// A frame offset expression and the type `transformFrameOffset` coerces it to.
-struct FrameOffset {
-    expression: ScalarExpr,
-    target: ColumnType,
-}
-
 fn execute_window_pass(
     context: &dyn QueryExpressionContext,
     pass: &WindowPass,
@@ -322,7 +311,16 @@ fn execute_window_pass(
         .map(|key| evaluator.expression_type(&key.expr, schema))
         .collect::<Result<Vec<_>, _>>()?;
     let (partition_types, order_types) = key_types.split_at(pass.partition_by.len());
-    let mut sorted = ExternalSort::new(scan, keys, evaluator, None, phase_budget);
+    let resources = context.aggregate_comparison_resources()?;
+    let mut sorted = ExternalSort::new_with_control(
+        scan,
+        keys.iter().map(crate::SortKey::as_key_ref),
+        evaluator,
+        None,
+        phase_budget,
+        crate::relational::SortComparisonDomain::SqlOrdering,
+        &resources.control(),
+    )?;
     sorted.open().map_err(exec_to_sql_error)?;
 
     let hook = context;
@@ -330,7 +328,6 @@ fn execute_window_pass(
     let partition_schema = sorted.row_schema().clone();
     let output_schema = RowSchema::append_internal_typed(&partition_schema, types);
     let mut output = SpillBuffer::new(phase_budget);
-    let mut offsets_evaluated = false;
 
     let execution = (|| -> Result<(), SQLError> {
         let mut partition = BufferedIndexedSpill::new(partition_schema.clone(), phase_budget);
@@ -363,7 +360,6 @@ fn execute_window_pass(
                         &mut partition,
                         (&output_schema, &mut output),
                         (params, hook, &subquery_arena),
-                        &mut offsets_evaluated,
                     )?;
                     partition = BufferedIndexedSpill::new(partition_schema.clone(), phase_budget);
                 }
@@ -371,38 +367,18 @@ fn execute_window_pass(
                 partition.push(&row).map_err(exec_to_sql_error)?;
             }
         }
-        if partition.is_empty() {
-            // `calculate_frame_offsets` runs before the first input row is read, so an invalid constant offset is reported even when there are no rows.
-            if !offsets_evaluated {
-                let empty = RowSchema::default();
-                let row = PhysicalRow::default();
-                let view = empty.view(&row);
-                let evaluation = ScalarEvalContext::from_row_lookup(&view, params)
-                    .with_function_hook(hook)
-                    .with_subquery_runner(&subquery_arena);
-                for slot in &mut slots {
-                    if slot.offsets_reference_rows() {
-                        continue;
-                    }
-                    slot.evaluate_offsets(&evaluation)?;
-                }
-            }
-        } else {
-            emit_partition(
-                pass,
-                order_types,
-                &mut slots,
-                &mut partition,
-                (&output_schema, &mut output),
-                (params, hook, &subquery_arena),
-                &mut offsets_evaluated,
-            )?;
-        }
-        Ok(())
+        emit_partition(
+            pass,
+            order_types,
+            &mut slots,
+            &mut partition,
+            (&output_schema, &mut output),
+            (params, hook, &subquery_arena),
+        )
     })();
     let mut close_states = Ok(());
     for slot in &mut slots {
-        close_states = crate::aggregation::state::with_cleanup(close_states, slot.state.close());
+        close_states = crate::aggregation::state::with_cleanup(close_states, slot.close());
     }
     let execution = crate::aggregation::state::with_cleanup(execution, close_states);
     let close = sorted.close().map_err(exec_to_sql_error);
@@ -416,7 +392,7 @@ fn prepare_slot(
     schema: &RowSchema,
     params: &[SQLParam],
     budget_bytes: usize,
-) -> Result<PreparedSlot, SQLError> {
+) -> Result<WindowFunctionState, SQLError> {
     let spec = &slot.spec;
     let (mode, start, end, exclusion) = spec.frame.as_ref().map_or(
         // Without a frame clause the frame is RANGE UNBOUNDED PRECEDING, which ends with the current row's last peer.
@@ -443,7 +419,13 @@ fn prepare_slot(
                 .map_or(order.descending, |nulls| nulls == NullsOrder::First),
         )
     });
-    let offset = |bound: Option<&ScalarFrameBound>| -> Result<Option<FrameOffset>, SQLError> {
+    // Frame bounds can reference the enclosing query, independently of this window's input rows.
+    let evaluation = PhysicalEvalContext::for_query_scope(context.enclosing_row(), params)
+        .with_function_hook(context)
+        .with_subquery_runner(context);
+    let offset = |bound: Option<&ScalarFrameBound>,
+                  which: &str|
+     -> Result<Option<Value>, SQLError> {
         let Some(ScalarFrameBound::Preceding(expression) | ScalarFrameBound::Following(expression)) =
             bound
         else {
@@ -466,29 +448,21 @@ fn prepare_slot(
         } else {
             ColumnType::BigInteger
         };
-        Ok(Some(FrameOffset {
-            expression: (**expression).clone(),
-            target,
-        }))
+        let value = eval_physical_scalar(expression, context.subquery_plans(), &evaluation)?;
+        frame_offset_value(&value, &target, mode, which).map(Some)
     };
-    let start_offset = offset(spec.frame.as_ref().map(|frame| &frame.start))?;
-    let end_offset = offset(spec.frame.as_ref().map(|frame| &frame.end))?;
     let frame = FrameSpec {
         mode,
         start,
         end,
         exclusion,
-        start_offset: None,
-        end_offset: None,
+        start_offset: offset(spec.frame.as_ref().map(|frame| &frame.start), "starting")?,
+        end_offset: offset(spec.frame.as_ref().map(|frame| &frame.end), "ending")?,
         ascending,
         nulls_first,
     };
     let function = window_function(context, slot, schema, params, budget_bytes)?;
-    Ok(PreparedSlot {
-        state: WindowFunctionState::new(function, frame),
-        start_offset,
-        end_offset,
-    })
+    Ok(WindowFunctionState::new(function, frame))
 }
 
 const fn bound_kind(bound: &ScalarFrameBound) -> BoundKind {
@@ -576,60 +550,19 @@ fn window_function(
     })
 }
 
-impl PreparedSlot {
-    fn offsets_reference_rows(&self) -> bool {
-        [&self.start_offset, &self.end_offset]
-            .into_iter()
-            .flatten()
-            .any(|offset| {
-                let mut found = false;
-                offset.expression.visit(&mut |part| {
-                    found |= matches!(
-                        part,
-                        ScalarExpr::Column(_)
-                            | ScalarExpr::QualifiedColumn { .. }
-                            | ScalarExpr::Position(_)
-                            | ScalarExpr::InternalColumn(_)
-                    );
-                });
-                found
-            })
-    }
-
-    /// `calculate_frame_offsets`: each offset is evaluated once, must not be NULL, and a `ROWS` or `GROUPS` count must not be negative.
-    fn evaluate_offsets(&mut self, context: &ScalarEvalContext<'_>) -> Result<(), SQLError> {
-        let mode = self.state.frame_mut().mode;
-        let start = self
-            .start_offset
-            .as_ref()
-            .map(|offset| frame_offset_value(offset, mode, "starting", context))
-            .transpose()?;
-        let end = self
-            .end_offset
-            .as_ref()
-            .map(|offset| frame_offset_value(offset, mode, "ending", context))
-            .transpose()?;
-        let frame = self.state.frame_mut();
-        frame.start_offset = start;
-        frame.end_offset = end;
-        Ok(())
-    }
-}
-
 fn frame_offset_value(
-    offset: &FrameOffset,
+    value: &Value,
+    target: &ColumnType,
     mode: FrameMode,
     which: &str,
-    context: &ScalarEvalContext<'_>,
 ) -> Result<Value, SQLError> {
-    let value = eval_scalar(&offset.expression, context)?;
     if matches!(value, Value::Null) {
         return Err(SQLError::Routine {
             sqlstate: "22004".into(),
             message: format!("frame {which} offset must not be null"),
         });
     }
-    let value = uqa_sql::expr::cast_value(&value, &offset.target.sql_name())?;
+    let value = uqa_sql::expr::cast_value(value, &target.sql_name())?;
     if mode != FrameMode::Range && matches!(value, Value::Int(count) if count < 0) {
         return Err(SQLError::Routine {
             sqlstate: "22013".into(),
@@ -643,7 +576,7 @@ fn frame_offset_value(
 fn emit_partition(
     pass: &WindowPass,
     order_types: &[Option<ColumnType>],
-    slots: &mut [PreparedSlot],
+    slots: &mut [WindowFunctionState],
     partition: &mut BufferedIndexedSpill,
     (schema, output): (&RowSchema, &mut SpillBuffer),
     (params, hook, subqueries): (
@@ -651,8 +584,10 @@ fn emit_partition(
         &dyn uqa_sql::expr::EngineHook,
         &dyn ScalarSubqueryRunner,
     ),
-    offsets_evaluated: &mut bool,
 ) -> Result<(), SQLError> {
+    if partition.is_empty() {
+        return Ok(());
+    }
     let mut rows = PartitionRows::new(
         partition,
         &pass.order_by,
@@ -661,31 +596,21 @@ fn emit_partition(
         hook,
         subqueries,
     )?;
-    if rows.len() == 0 {
-        return Ok(());
-    }
-    if !*offsets_evaluated {
-        // Offsets may use an enclosing query's columns, which every row of the input carries.
-        for slot in slots.iter_mut() {
-            rows.with_context(0, |context| slot.evaluate_offsets(context))?;
-        }
-        *offsets_evaluated = true;
-    }
     for slot in slots.iter_mut() {
-        slot.state.begin_partition()?;
+        slot.begin_partition()?;
     }
     let mut current = CurrentRow::new();
     let mut pending = Vec::with_capacity(crate::batch::DEFAULT_BATCH_SIZE);
     for position in 0..rows.len() {
         if position > 0 {
             for slot in slots.iter_mut() {
-                slot.state.advance();
+                slot.advance();
             }
             current.advance(&mut rows)?;
         }
         let values = slots
             .iter_mut()
-            .map(|slot| slot.state.value(&mut current, &mut rows))
+            .map(|slot| slot.value(&mut current, &mut rows))
             .collect::<Result<Vec<_>, _>>()?;
         pending.push(rows.row(position)?.append_values(values));
         if pending.len() == crate::batch::DEFAULT_BATCH_SIZE {

@@ -17,7 +17,12 @@ pub struct SystemCollation {
     pub actual_version: Option<&'static str>,
 }
 
-static ICU: LazyLock<Vec<SystemCollation>> = LazyLock::new(|| {
+struct InstalledIcu {
+    entry: SystemCollation,
+    sort_locale: &'static str,
+}
+
+static ICU: LazyLock<Vec<InstalledIcu>> = LazyLock::new(|| {
     include_str!("pg18_icu_locales.tsv")
         .lines()
         .map(|line| {
@@ -30,8 +35,9 @@ static ICU: LazyLock<Vec<SystemCollation>> = LazyLock::new(|| {
             let name = fields.next().expect("catalog name");
             let locale = fields.next().expect("ICU locale");
             let version = fields.next().expect("ICU collation version");
+            let sort_locale = fields.next().expect("ICU sort data locale");
             assert!(fields.next().is_none(), "unexpected ICU catalog field");
-            SystemCollation {
+            let entry = SystemCollation {
                 oid,
                 name,
                 definition: CollationDefinition {
@@ -44,7 +50,8 @@ static ICU: LazyLock<Vec<SystemCollation>> = LazyLock::new(|| {
                     version: Some(version),
                 },
                 actual_version: Some(version),
-            }
+            };
+            InstalledIcu { entry, sort_locale }
         })
         .collect()
 });
@@ -64,7 +71,7 @@ pub fn system_collations() -> impl Iterator<Item = SystemCollation> {
     BUILTIN_COLLATIONS
         .iter()
         .map(super::BuiltinCollation::catalog_entry)
-        .chain(ICU.iter().copied())
+        .chain(ICU.iter().map(|installed| installed.entry))
 }
 
 pub fn system_collation(oid: i64) -> Option<SystemCollation> {
@@ -75,8 +82,10 @@ pub fn system_collation(oid: i64) -> Option<SystemCollation> {
 }
 
 pub(super) fn installed_icu(oid: u32) -> Option<SystemCollation> {
-    let index = ICU.binary_search_by_key(&oid, |entry| entry.oid).ok()?;
-    Some(ICU[index])
+    let index = ICU
+        .binary_search_by_key(&oid, |installed| installed.entry.oid)
+        .ok()?;
+    Some(ICU[index].entry)
 }
 
 pub fn system_collation_named(name: &str) -> Option<SystemCollation> {
@@ -84,16 +93,26 @@ pub fn system_collation_named(name: &str) -> Option<SystemCollation> {
         return Some(fixed.catalog_entry());
     }
     let locale = name.strip_suffix("-x-icu")?;
+    installed_by_locale(locale).map(|installed| installed.entry)
+}
+
+pub(crate) fn installed_icu_sort_locale(locale: &str) -> Option<&'static str> {
+    installed_by_locale(locale).map(|installed| installed.sort_locale)
+}
+
+fn installed_by_locale(locale: &str) -> Option<&'static InstalledIcu> {
     // initdb visits the root first, then the remaining locale identifiers in byte order.
     let (root, rest) = ICU.split_first()?;
-    if name == root.name {
-        return Some(*root);
+    if locale == "und" {
+        return Some(root);
     }
     let position = rest
-        .binary_search_by_key(&locale, |entry| match entry.definition.locale {
-            CollationLocale::Icu { locale, .. } => locale,
-            _ => unreachable!("imported ICU locale"),
+        .binary_search_by_key(&locale, |installed| {
+            match installed.entry.definition.locale {
+                CollationLocale::Icu { locale, .. } => locale,
+                _ => unreachable!("imported ICU locale"),
+            }
         })
         .ok()?;
-    Some(rest[position])
+    Some(&rest[position])
 }

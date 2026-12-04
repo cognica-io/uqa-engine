@@ -48,6 +48,82 @@ fn numeric_extrema_preserve_total_order_and_nan_regardless_of_input_order() {
 }
 
 #[test]
+fn ordered_aggregates_and_extrema_keep_comparison_limits_during_replay() {
+    use crate::aggregation::ordering::AggregateSortKey;
+    use crate::relational::SortKeyType;
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    use uqa_sql::ColumnType;
+
+    let collation = uqa_sql::catalog::collations::system_collation_named("vi-x-icu")
+        .unwrap()
+        .oid;
+    let by_accent = [
+        "a".to_owned() + &"\u{301}\u{323}".repeat(512),
+        "a".to_owned() + &"\u{323}\u{301}".repeat(512),
+    ]
+    .map(Value::Str);
+    for cancelled in [None, Some(false), Some(true)] {
+        let budget = MemoryBudget::new(0);
+        let original = CancellationToken::new();
+        let invoking = CancellationToken::new();
+        let control = ProductionControl::new(&budget, &original, &invoking);
+        let template = AggregateAccumulatorTemplate::builtin_with_control(
+            "min",
+            Some(&ColumnType::Text),
+            collation,
+            &control,
+        );
+        let mut min = template.instantiate(1).unwrap();
+        min.observe(&by_accent[0]).unwrap();
+        let ordered = AggregateAccumulatorTemplate::builtin("array_agg", Some(&ColumnType::Text))
+            .with_ordering_types(
+                vec![SortKeyType {
+                    ty: Some(ColumnType::Text),
+                    collation,
+                }],
+                &control,
+            );
+        let mut array = ordered.instantiate(1).unwrap();
+        for value in &by_accent {
+            array
+                .observe_with_sort_keys(
+                    value,
+                    vec![AggregateSortKey::ascending(value.clone())],
+                    None,
+                )
+                .unwrap();
+        }
+        assert_eq!(array.buffers().values.runs.len(), 2);
+        if let Some(original_scope) = cancelled {
+            if original_scope {
+                original.cancel();
+            } else {
+                invoking.cancel();
+            }
+        }
+        let expected = if cancelled.is_some() {
+            "57014"
+        } else {
+            "53200"
+        };
+        assert_eq!(
+            min.observe(&by_accent[1]).unwrap_err().sqlstate(),
+            Some(expected)
+        );
+        assert_eq!(
+            aggregate_value("array_agg", &array, None)
+                .unwrap_err()
+                .sqlstate(),
+            Some(expected)
+        );
+        assert_eq!(budget.used(), 0);
+    }
+}
+
+#[test]
 fn aggregate_spill_record_reader_rejects_oversized_and_truncated_records() {
     let mut oversized = std::io::Cursor::new(b"12345\n".to_vec());
     let error =

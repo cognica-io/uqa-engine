@@ -46,4 +46,9 @@ impl uqa_execution::functions::AggregateFunctionRegistry for crate::Engine {
     ) -> Option<std::sync::Arc<dyn SQLAggregateFactory>> {
         self.registered_aggregate_function(name)
     }
+    fn aggregate_comparison_resources(
+        &self,
+    ) -> Result<uqa_core::memory::OwnedProductionControl, uqa_sql::SQLError> {
+        uqa_execution::query::relational::QueryExpressionFactory::production_resources(self)
+    }
 }

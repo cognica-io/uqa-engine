@@ -17,6 +17,7 @@ mod system;
 pub use ctype::BuiltinCollationCtype;
 pub use definition::{CollationDefinition, CollationLocale};
 pub use selection::CollationSelection;
+pub(crate) use system::installed_icu_sort_locale;
 pub use system::{system_collation, system_collation_named, system_collations, SystemCollation};
 
 /// `PostgreSQL` reports the operation that first needs a determinate collation.

@@ -6,6 +6,7 @@
 
 //! Ordered input buffering shared by builtin and registered aggregates.
 
+use super::ordering::AggregateOrderKeys;
 use super::ordering::{compare_sort_keys_with_catalog, sort_records, AggregateSortKey};
 pub(super) use super::retained_size::payload_bytes;
 use super::{JsonSpillRun, AGGREGATE_MERGE_FAN_IN};
@@ -16,7 +17,7 @@ use std::io::{BufReader, BufWriter, Write};
 use std::sync::Arc;
 use uqa_core::Value;
 use uqa_sql::expr::enums::{EnumComparisonState, EnumLabelCatalog};
-use uqa_sql::{ColumnType, SQLError};
+use uqa_sql::SQLError;
 use uqa_storage::temporary_file::TemporaryFile;
 
 mod codec;
@@ -56,7 +57,7 @@ pub struct OrderedSpillBuffer<R> {
     pub(super) budget_bytes: usize,
     pub(super) memory_bytes: usize,
     pub(super) comparison_states: Option<Arc<[EnumComparisonState]>>,
-    pub(super) key_types: Option<Arc<[Option<ColumnType>]>>,
+    pub(super) key_types: Option<Arc<AggregateOrderKeys>>,
 }
 
 impl<R> Default for OrderedSpillBuffer<R> {
@@ -223,19 +224,19 @@ impl<R: OrderedRecord> OrderedRows<'_, R> {
 struct RecordOrder<'a> {
     enums: Option<&'a dyn EnumLabelCatalog>,
     states: &'a [EnumComparisonState],
-    types: &'a [Option<ColumnType>],
+    types: Option<&'a AggregateOrderKeys>,
 }
 
 impl<'a> RecordOrder<'a> {
     fn new(
         enums: Option<&'a dyn EnumLabelCatalog>,
         states: Option<&'a [EnumComparisonState]>,
-        types: Option<&'a [Option<ColumnType>]>,
+        types: Option<&'a AggregateOrderKeys>,
     ) -> Self {
         Self {
             enums,
             states: states.unwrap_or_default(),
-            types: types.unwrap_or_default(),
+            types,
         }
     }
     fn compare<R: OrderedRecord>(&self, a: &R, b: &R) -> Result<Ordering, SQLError> {
