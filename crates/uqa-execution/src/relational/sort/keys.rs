@@ -30,6 +30,23 @@ impl Default for SortKeyType {
 }
 
 impl SortKeyType {
+    pub(crate) fn equal(
+        &self,
+        left: &uqa_core::Value,
+        right: &uqa_core::Value,
+        control: &ProductionControl<'_>,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    ) -> Result<bool, SQLError> {
+        uqa_sql::expr::equal_selected_values_with_catalog_and_collation(
+            left,
+            right,
+            self.ty.as_ref(),
+            self.collation,
+            control,
+            catalog,
+        )
+    }
+
     pub(crate) fn compare(
         &self,
         left: &uqa_core::Value,

@@ -1,0 +1,187 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA distinct_collations",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "create_schema"
+    },
+    {
+      "sql": "CREATE COLLATION distinct_collations.folded (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "create_collation"
+    },
+    {
+      "sql": "CREATE TABLE distinct_collations.words (s text COLLATE distinct_collations.folded, d text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "words"
+    },
+    {
+      "sql": "INSERT INTO distinct_collations.words VALUES ('A','x'),('a','x'),('a','X'),('á','X'),('B','x'),('b','x'),(NULL,'x')",
+      "command_tags": [
+        "INSERT 0 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "data"
+    },
+    {
+      "sql": "SELECT count(DISTINCT s) AS folded, count(DISTINCT s COLLATE \"C\") AS binary, count(DISTINCT d) AS delimiters, count(DISTINCT ARRAY[s] COLLATE distinct_collations.folded) AS arrays FROM distinct_collations.words",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "folded",
+            "binary",
+            "delimiters",
+            "arrays"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2",
+              "5",
+              "2",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "id": "single"
+    },
+    {
+      "sql": "SELECT length(string_agg(DISTINCT s, d ORDER BY s, d)) AS characters, length(string_agg(DISTINCT s, d COLLATE distinct_collations.folded ORDER BY s, d COLLATE distinct_collations.folded)) AS folded_delimiters FROM distinct_collations.words",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "characters",
+            "folded_delimiters"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "5",
+              "3"
+            ]
+          ]
+        }
+      ],
+      "id": "multiple"
+    },
+    {
+      "sql": "SELECT count(DISTINCT s) AS empty_count, string_agg(DISTINCT s, d) AS empty_string FROM distinct_collations.words WHERE false",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "empty_count",
+            "empty_string"
+          ],
+          "type_oids": [
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "empty"
+    },
+    {
+      "sql": "DROP SCHEMA distinct_collations CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cleanup"
+    }
+  ]
+}

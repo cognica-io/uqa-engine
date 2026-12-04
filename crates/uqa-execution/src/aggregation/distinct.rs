@@ -88,13 +88,10 @@ impl DistinctTracker {
         let (types, control) =
             super::ordering::AggregateOrderKeys::parts(self.values.key_types.as_deref());
         let Some(count) = self.argument_count else {
-            return uqa_sql::expr::equal_selected_values_with_catalog(
-                left,
-                right,
-                types.last().and_then(|key| key.ty.as_ref()),
-                &control,
-                enums,
-            );
+            return types
+                .last()
+                .unwrap_or(&crate::relational::SortKeyType::default())
+                .equal(left, right, &control, enums);
         };
         let types = types
             .get(types.len().saturating_sub(count)..)
@@ -105,13 +102,7 @@ impl DistinctTracker {
             .zip(arguments(right, count)?)
             .zip(types)
         {
-            if !uqa_sql::expr::equal_selected_values_with_catalog(
-                left,
-                right,
-                key.ty.as_ref(),
-                &control,
-                enums,
-            )? {
+            if !key.equal(left, right, &control, enums)? {
                 return Ok(false);
             }
         }

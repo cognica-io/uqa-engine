@@ -75,10 +75,29 @@ pub fn equal_selected_values_with_catalog(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<bool> {
+    equal_selected_values_with_catalog_and_collation(
+        left,
+        right,
+        ty,
+        crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        control,
+        catalog,
+    )
+}
+
+/// Equality for a bound grouping or DISTINCT key uses the key expression's type and input collation.
+pub fn equal_selected_values_with_catalog_and_collation(
+    left: &Value,
+    right: &Value,
+    ty: Option<&ColumnType>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
+) -> Result<bool> {
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order.is_eq());
     }
-    super::equal_typed_values_with_enum_catalog(left, right, control, catalog)
+    super::equal_typed_values_with_catalog_and_collation(left, right, collation, control, catalog)
 }
 
 /// Evaluate a selected SQL equality predicate with its invoking session. Unlike grouping keys, cross-type datetime operands can require the session timezone.
