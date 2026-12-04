@@ -123,8 +123,8 @@ pub(super) async fn validate_support(
     for (key, row) in d.transforms.iter() {
         let (from, to) = row.routines.oids();
         for (oid, direction) in [
-            (from, TransformDirection::FromSql),
-            (to, TransformDirection::ToSql),
+            (from, TransformDirection::FromSQL),
+            (to, TransformDirection::ToSQL),
         ] {
             control.check()?;
             work.checkpoint().await?;

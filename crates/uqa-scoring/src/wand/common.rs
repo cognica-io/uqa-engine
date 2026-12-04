@@ -139,7 +139,7 @@ pub(super) fn invalid_wand_input(message: impl Into<String>) -> StorageBackendEr
 
 /// Storage cursors carry term frequency and document length. Positional
 /// lists obtain them from the index and share one length lookup per field.
-pub(super) trait WandCursorSource {
+pub(super) trait WANDCursorSource {
     const NAME: &'static str;
     const COLLECTION: &'static str;
 
@@ -154,7 +154,7 @@ pub(super) trait WandCursorSource {
     ) -> StorageBackendResult<Option<(u64, u64)>>;
 }
 
-pub(super) fn validate_shape<C: WandCursorSource>(
+pub(super) fn validate_shape<C: WANDCursorSource>(
     count: usize,
     scorers: usize,
     fields: usize,
@@ -169,7 +169,7 @@ pub(super) fn validate_shape<C: WandCursorSource>(
     )))
 }
 
-fn check_score<C: WandCursorSource>(value: f64, name: &str) -> StorageBackendResult<()> {
+fn check_score<C: WANDCursorSource>(value: f64, name: &str) -> StorageBackendResult<()> {
     if value.is_finite() && value >= 0.0 {
         Ok(())
     } else {
@@ -180,14 +180,14 @@ fn check_score<C: WandCursorSource>(value: f64, name: &str) -> StorageBackendRes
     }
 }
 
-pub(super) struct WandTerm<C> {
+pub(super) struct WANDTerm<C> {
     source: C,
     doc_freq: u64,
     idf: f64,
     upper_bound: f64,
 }
 
-impl<C: WandCursorSource> WandTerm<C> {
+impl<C: WANDCursorSource> WANDTerm<C> {
     pub(super) fn new(source: C, doc_freq: u64, scorer: &dyn Scorer) -> StorageBackendResult<Self> {
         let (idf, upper_bound) = scorer.wand_term_constants(doc_freq);
         check_score::<C>(upper_bound, "term upper bound")?;
@@ -231,10 +231,10 @@ impl<'a> BlockBounds<'a> {
         Self { index, suffixes }
     }
 
-    fn bound<C: WandCursorSource>(
+    fn bound<C: WANDCursorSource>(
         &self,
         term: usize,
-        state: &WandTerm<C>,
+        state: &WANDTerm<C>,
     ) -> StorageBackendResult<f64> {
         let block = self.index.block_index_for(state.source.ordinal()?)?;
         // A later block can exceed the current block. Missing or zero block
@@ -247,12 +247,12 @@ impl<'a> BlockBounds<'a> {
     }
 }
 
-pub(super) struct WandSelection {
+pub(super) struct WANDSelection {
     heap: BinaryHeap<HeapEntry>,
     stats: WANDStats,
 }
 
-impl WandSelection {
+impl WANDSelection {
     pub(super) fn into_postings(self) -> WANDResult {
         let mut entries: Vec<_> = self
             .heap
@@ -280,13 +280,13 @@ impl WandSelection {
     }
 }
 
-pub(super) fn run_pivot_loop<C: WandCursorSource>(
-    terms: &mut [WandTerm<C>],
+pub(super) fn run_pivot_loop<C: WANDCursorSource>(
+    terms: &mut [WANDTerm<C>],
     scorers: &[Arc<dyn Scorer>],
     k: usize,
     field_count: usize,
     block_bounds: Option<&BlockBounds<'_>>,
-) -> StorageBackendResult<WandSelection> {
+) -> StorageBackendResult<WANDSelection> {
     let total_candidates = terms.iter().try_fold(0u64, |total, term| {
         total
             .checked_add(term.doc_freq)
@@ -300,7 +300,7 @@ pub(super) fn run_pivot_loop<C: WandCursorSource>(
     let capacity = usize::try_from(largest).unwrap_or(usize::MAX).min(k);
     let mut heap = BinaryHeap::with_capacity(capacity);
     if k == 0 || terms.is_empty() {
-        return Ok(WandSelection { heap, stats });
+        return Ok(WANDSelection { heap, stats });
     }
     let mut order: Vec<_> = terms
         .iter()
@@ -363,10 +363,10 @@ pub(super) fn run_pivot_loop<C: WandCursorSource>(
         });
         order.sort_unstable();
     }
-    Ok(WandSelection { heap, stats })
+    Ok(WANDSelection { heap, stats })
 }
 
-fn select_pivot<C: WandCursorSource>(
+fn select_pivot<C: WANDCursorSource>(
     scorer: &dyn Scorer,
     bounds: &[f64],
     threshold: f64,
