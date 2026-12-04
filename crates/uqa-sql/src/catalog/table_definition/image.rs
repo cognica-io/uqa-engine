@@ -79,3 +79,8 @@ definition_image!(
     read_table_hierarchy_image_with_footprint,
     read_table_hierarchy_image_from
 );
+definition_image!(
+    crate::catalog::row_security::TableRowSecurity,
+    read_table_row_security_image,
+    read_table_row_security_image_from
+);

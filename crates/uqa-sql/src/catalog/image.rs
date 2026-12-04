@@ -43,6 +43,8 @@ mod table_security_tests;
 mod triggers;
 
 const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR02";
+const ROW_SECURITY: [u8; 8] = *b"UQARLS01";
+pub use expressions::plans::table_row_security_image_reader;
 pub use expressions::{
     columns_image_reader, dropped_attributes_image_reader, foreign_keys_image_reader,
     table_checks_image_reader, table_hierarchy_image_reader, table_keys_image_reader,
@@ -58,6 +60,7 @@ pub use input::{
     read_table_keys_image, read_table_keys_image_from, CapturedExpressionPlan, CapturedPlan,
     CapturedQuery, CapturedScalar, CapturedStatement, CatalogImageInput,
 };
+pub(crate) use input::{read_table_row_security_image, read_table_row_security_image_from};
 pub use reader::CatalogImageReader;
 use reader::Entries;
 pub use triggers::TriggerImageReader;
