@@ -1,0 +1,884 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA coll_examples",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE ROLE coll_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "role"
+    },
+    {
+      "sql": "GRANT USAGE, CREATE ON SCHEMA coll_examples TO coll_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema_usage"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.c_copy FROM pg_catalog.\"C\"",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "copy"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.posix_copy (provider=libc, lc_collate='C', lc_ctype='POSIX')",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "libc"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.fast (provider=builtin, locale='PG_UNICODE_FAST')",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "builtin"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.ci (provider=icu, locale='und-u-ks-level2', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "icu"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.tailored (provider=icu, locale='und', rules='&z<a')",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rules"
+    },
+    {
+      "sql": "SELECT collname,collprovider,collisdeterministic,collencoding,collcollate,collctype,colllocale,collicurules,collversion FROM pg_collation WHERE collnamespace='coll_examples'::regnamespace ORDER BY collname COLLATE \"C\"",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "collname",
+            "collprovider",
+            "collisdeterministic",
+            "collencoding",
+            "collcollate",
+            "collctype",
+            "colllocale",
+            "collicurules",
+            "collversion"
+          ],
+          "type_oids": [
+            19,
+            18,
+            16,
+            23,
+            25,
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "c_copy",
+              "c",
+              "t",
+              "-1",
+              "C",
+              "C",
+              null,
+              null,
+              null
+            ],
+            [
+              "ci",
+              "i",
+              "f",
+              "-1",
+              null,
+              null,
+              "und-u-ks-level2",
+              null,
+              "153.128"
+            ],
+            [
+              "fast",
+              "b",
+              "t",
+              "6",
+              null,
+              null,
+              "PG_UNICODE_FAST",
+              null,
+              "1"
+            ],
+            [
+              "posix_copy",
+              "c",
+              "t",
+              "6",
+              "C",
+              "POSIX",
+              null,
+              null,
+              null
+            ],
+            [
+              "tailored",
+              "i",
+              "t",
+              "-1",
+              null,
+              null,
+              "und",
+              "&z<a",
+              "153.128"
+            ]
+          ]
+        }
+      ],
+      "id": "options"
+    },
+    {
+      "sql": "SELECT 'abc' = 'ABC' COLLATE coll_examples.ci AS equal,'café' = 'cafe' COLLATE coll_examples.ci AS accent,'abc' = 'ABC' COLLATE coll_examples.c_copy AS bytes",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "equal",
+            "accent",
+            "bytes"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "equal"
+    },
+    {
+      "sql": "SELECT hashtext('abc' COLLATE coll_examples.ci)=hashtext('ABC' COLLATE coll_examples.ci) AS same_hash",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "same_hash"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "hash"
+    },
+    {
+      "sql": "SELECT 'AbCd' LIKE ('a_c%' COLLATE coll_examples.ci) AS pattern,'aB' LIKE ('AB' COLLATE coll_examples.ci) AS literal",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pattern",
+            "literal"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "like"
+    },
+    {
+      "sql": "SELECT 'abc' ILIKE ('a%' COLLATE coll_examples.ci)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "nondeterministic collations are not supported for ILIKE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "ilike"
+    },
+    {
+      "sql": "SELECT 'abc' ~ ('b' COLLATE coll_examples.ci)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "nondeterministic collations are not supported for regular expressions",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "regex"
+    },
+    {
+      "sql": "SELECT count(DISTINCT v COLLATE coll_examples.ci) FROM (VALUES ('ABC'),('abc'),('abÇ')) AS q(v)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "cases"
+    },
+    {
+      "sql": "SELECT count(*) AS group_size FROM (VALUES ('ABC'),('abc'),('abb')) AS q(v) GROUP BY v COLLATE coll_examples.ci ORDER BY count(*)",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "group_size"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "1"
+            ],
+            [
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "group"
+    },
+    {
+      "sql": "SELECT 'z' < 'a' COLLATE coll_examples.tailored AS custom,'z' < 'a' COLLATE \"C\" AS bytes",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "custom",
+            "bytes"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "tailoring"
+    },
+    {
+      "sql": "CREATE TABLE coll_examples.names (v text COLLATE coll_examples.ci PRIMARY KEY)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO coll_examples.names VALUES ('Alpha')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "insert"
+    },
+    {
+      "sql": "INSERT INTO coll_examples.names VALUES ('ALPHA')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23505",
+        "message": "duplicate key value violates unique constraint \"names_pkey\"",
+        "detail": "Key (v)=(ALPHA) already exists.",
+        "hint": null
+      },
+      "results": [],
+      "id": "duplicate_key"
+    },
+    {
+      "sql": "SELECT v FROM coll_examples.names WHERE v='ALPHA'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "Alpha"
+            ]
+          ]
+        }
+      ],
+      "id": "lookup"
+    },
+    {
+      "sql": "DROP COLLATION coll_examples.ci",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "cannot drop collation coll_examples.ci because other objects depend on it",
+        "detail": "column v of table coll_examples.names depends on collation coll_examples.ci",
+        "hint": "Use DROP ... CASCADE to drop the dependent objects too."
+      },
+      "results": [],
+      "id": "depends"
+    },
+    {
+      "sql": "COMMENT ON COLLATION coll_examples.c_copy IS 'collation fixture'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "describe"
+    },
+    {
+      "sql": "SELECT obj_description('coll_examples.c_copy'::regcollation,'pg_collation') AS description",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "description"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "collation fixture"
+            ]
+          ]
+        }
+      ],
+      "id": "description"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.c_copy FROM \"C\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42710",
+        "message": "collation \"c_copy\" already exists",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "CREATE COLLATION IF NOT EXISTS coll_examples.c_copy FROM \"POSIX\"",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "if_not_exists"
+    },
+    {
+      "sql": "ALTER COLLATION coll_examples.c_copy OWNER TO coll_owner",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "owner"
+    },
+    {
+      "sql": "ALTER COLLATION coll_examples.c_copy RENAME TO byte_copy",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rename"
+    },
+    {
+      "sql": "ALTER COLLATION coll_examples.byte_copy SET SCHEMA public",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "set_schema"
+    },
+    {
+      "sql": "SELECT c.collname,n.nspname,r.rolname,obj_description(c.oid,'pg_collation') AS description FROM pg_collation c JOIN pg_namespace n ON n.oid=c.collnamespace JOIN pg_roles r ON r.oid=c.collowner WHERE c.oid='public.byte_copy'::regcollation",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "collname",
+            "nspname",
+            "rolname",
+            "description"
+          ],
+          "type_oids": [
+            19,
+            19,
+            19,
+            25
+          ],
+          "rows": [
+            [
+              "byte_copy",
+              "public",
+              "coll_owner",
+              "collation fixture"
+            ]
+          ]
+        }
+      ],
+      "id": "lookup_after_move"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "begin"
+    },
+    {
+      "sql": "ALTER COLLATION public.byte_copy RENAME TO rolled_back",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rename_rollback"
+    },
+    {
+      "sql": "SELECT to_regcollation('public.byte_copy') IS NULL AS hidden,to_regcollation('public.rolled_back') IS NOT NULL AS present",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hidden",
+            "present"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "during_rollback"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rollback"
+    },
+    {
+      "sql": "SELECT to_regcollation('public.byte_copy') IS NOT NULL AS present,to_regcollation('public.rolled_back') IS NULL AS gone",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "present",
+            "gone"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "after_rollback"
+    },
+    {
+      "sql": "ALTER COLLATION coll_examples.fast REFRESH VERSION",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "refresh"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.bad (provider=libc,locale='C',deterministic=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "nondeterministic collations not supported with this provider",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "libc_invalid"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.bad (provider=builtin,locale='POSIX')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42809",
+        "message": "invalid locale name \"POSIX\" for builtin provider",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "bad_builtin"
+    },
+    {
+      "sql": "CREATE COLLATION coll_examples.bad FROM coll_examples.nowhere",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"coll_examples.nowhere\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "missing_copy"
+    },
+    {
+      "sql": "DROP COLLATION IF EXISTS coll_examples.nowhere",
+      "command_tags": [
+        "DROP COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "missing"
+    },
+    {
+      "sql": "DROP COLLATION coll_examples.ci CASCADE",
+      "command_tags": [
+        "DROP COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cascade"
+    },
+    {
+      "sql": "SELECT attname,attisdropped FROM pg_attribute WHERE attrelid='coll_examples.names'::regclass AND attnum>0 ORDER BY attnum",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attname",
+            "attisdropped"
+          ],
+          "type_oids": [
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "........pg.dropped.1........",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "dropped_column"
+    },
+    {
+      "sql": "DROP COLLATION public.byte_copy",
+      "command_tags": [
+        "DROP COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "delete_copy"
+    },
+    {
+      "sql": "DROP SCHEMA coll_examples CASCADE",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cleanup"
+    },
+    {
+      "sql": "DROP ROLE coll_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "cleanup_role"
+    }
+  ]
+}
