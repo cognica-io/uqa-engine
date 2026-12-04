@@ -7,6 +7,7 @@
 //! Read ICU rule settings using the rule grammar, whose attribute names differ from BCP 47 keys.
 
 use super::{CollationCaseFirst, ICUOrdering, MaxVariable, ProductionControl, SQLError, Strength};
+use icu_properties::{props::PatternWhiteSpace, CodePointSetData};
 
 impl ICUOrdering {
     pub(crate) fn apply_rules(
@@ -25,31 +26,37 @@ impl ICUOrdering {
             message: format!("could not open collator for locale \"{locale}\" with rules \"{rules}\": U_INVALID_FORMAT_ERROR"),
         }
         };
+        let blanks = CodePointSetData::new::<PatternWhiteSpace>();
         let mut input = rules;
         while !input.is_empty() {
             control.check()?;
-            let ch = input.chars().next().expect("nonempty rule");
-            if ch.is_whitespace() {
-                input = &input[ch.len_utf8()..];
-                continue;
-            }
-            if let Some(comment) = input.strip_prefix('#') {
-                let mut tail = comment.char_indices();
-                for (_, ch) in tail.by_ref() {
-                    control.check()?;
-                    if matches!(
-                        ch,
-                        '\r' | '\n' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
-                    ) {
-                        break;
-                    }
+            let mut characters = input.chars();
+            let ch = characters.next().expect("nonempty rule");
+            input = characters.as_str();
+            match ch {
+                '@' => {
+                    self.backwards = Some(true);
+                    continue;
                 }
-                input = tail.as_str();
-                continue;
+                '!' => continue, // ICU retains this historical Thai/Lao modifier as a no-op.
+                ch if blanks.contains(ch) => continue,
+                '#' => {
+                    for ch in characters.by_ref() {
+                        control.check()?;
+                        if matches!(
+                            ch,
+                            '\r' | '\n' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
+                        ) {
+                            break;
+                        }
+                    }
+                    input = characters.as_str();
+                    continue;
+                }
+                '[' => {}
+                _ => return Err(invalid()),
             }
-            let Some(setting) = input.strip_prefix('[') else {
-                return Err(invalid());
-            };
+            let setting = input;
             let mut end = None;
             for (index, ch) in setting.char_indices() {
                 control.check()?;
@@ -59,7 +66,9 @@ impl ICUOrdering {
                 }
             }
             let end = end.ok_or_else(invalid)?;
-            let mut words = setting[..end].split_whitespace();
+            let mut words = setting[..end]
+                .split(|ch| blanks.contains(ch))
+                .filter(|word| !word.is_empty());
             let name = words.next().ok_or_else(invalid)?;
             let value = words.next().ok_or_else(invalid)?;
             if words.next().is_some() {
