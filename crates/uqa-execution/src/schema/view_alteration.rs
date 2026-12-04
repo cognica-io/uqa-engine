@@ -109,10 +109,7 @@ fn execute_alter_view(
                 target.kind,
                 matches!(statement.action, AlterViewAction::RenameTo(_)),
             )?;
-            target.require_kind(match statement.kind {
-                AlterViewKind::View => "view",
-                AlterViewKind::MaterializedView => "materialized view",
-            })
+            target.require_kind(statement.kind.into())
         },
     )?
     else {
@@ -127,7 +124,7 @@ fn execute_alter_view(
     })?;
     let relation = &target.relation;
     let canonical = &target.canonical;
-    let expected_kind = target.kind;
+    let expected_kind = target.kind.description();
     if let AlterViewAction::OwnerTo(owner) = &statement.action {
         return alter_view_role_owner(context, relation, canonical, expected_kind, owner);
     }
@@ -144,7 +141,7 @@ fn execute_alter_view(
             return rename_view(context, relation, new_name, expected_kind);
         }
         AlterViewAction::RenameColumn { from, to } => {
-            return columns::rename(context, relation, expected_kind, view, from, to);
+            return columns::rename(context, relation, view, from, to);
         }
         AlterViewAction::SetSchema(schema) => {
             if let Some(target) = context

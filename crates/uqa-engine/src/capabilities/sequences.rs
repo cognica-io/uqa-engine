@@ -11,6 +11,7 @@ use uqa_execution::schema::sequences::{
     creation::{SequenceCreationContext, SequenceCreationNamespace, SequenceCreationPublication},
     implicit::{ImplicitSequenceContext, ImplicitSequencePublication},
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::schema::sequences::ownership::{SequenceOwnerCatalog, SequenceOwnerColumns};
 use uqa_sql::{ast::RelationPersistence, SQLError};
 use uqa_storage::StorageBackendResult;
@@ -56,7 +57,7 @@ impl SequenceOwnerCatalog for Engine {
     fn resolve_owner_relation(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.try_resolve_visible_relation_kind(name)
     }
     fn owner_table_columns(
@@ -182,7 +183,7 @@ impl uqa_sql::schema::sequences::lifecycle::SequenceLifecycleCatalog for Engine 
             .state(relation)
             .is_some_and(|state| state.owner.is_some())
     }
-    fn relation_kind_at(&self, name: &str) -> Result<Option<&'static str>, String> {
+    fn relation_kind_at(&self, name: &str) -> Result<Option<RelationKind>, String> {
         Engine::relation_kind_at(self, name).map_err(|error| error.to_string())
     }
 }

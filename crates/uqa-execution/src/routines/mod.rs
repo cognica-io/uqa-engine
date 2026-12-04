@@ -117,6 +117,7 @@ pub struct Interpreter<'a> {
     found: Option<usize>,
     last_row_count: i64,
     is_set: bool,
+    returns_void: bool,
     /// How a name that is both a variable and a column of an embedded statement resolves in this compilation of the body.
     variable_conflict: VariableConflict,
 }

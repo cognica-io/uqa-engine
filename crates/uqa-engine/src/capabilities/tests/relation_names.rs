@@ -8,6 +8,7 @@
 
 use super::{Engine, RelationResolution, CATALOG_CAPTURES};
 use std::sync::{atomic::Ordering, Arc};
+use uqa_sql::catalog::resolution::RelationKind;
 
 #[rstest::rstest]
 #[case::memory(0)]
@@ -42,13 +43,13 @@ fn relation_kind_lookups_avoid_unrelated_catalog_captures(#[case] provider: usiz
         }
         CATALOG_CAPTURES.set(0);
         for (name, kind) in [
-            ("items", "table"),
-            ("items_pkey", "index"),
-            ("shown", "view"),
-            ("saved", "materialized view"),
-            ("seq", "sequence"),
-            ("pair", "composite type"),
-            ("remote_items", "foreign table"),
+            ("items", RelationKind::Table),
+            ("items_pkey", RelationKind::Index),
+            ("shown", RelationKind::View),
+            ("saved", RelationKind::MaterializedView),
+            ("seq", RelationKind::Sequence),
+            ("pair", RelationKind::CompositeType),
+            ("remote_items", RelationKind::ForeignTable),
         ] {
             let canonical = format!("public.{name}");
             let expected = RelationResolution::Found(canonical.clone(), kind);
@@ -67,7 +68,7 @@ fn relation_kind_lookups_avoid_unrelated_catalog_captures(#[case] provider: usiz
         }
         assert_eq!(
             engine.resolve_visible_relation_kind("pg_class").unwrap(),
-            RelationResolution::Found("pg_catalog.pg_class".into(), "table")
+            RelationResolution::Found("pg_catalog.pg_class".into(), RelationKind::Table)
         );
         assert_eq!(
             engine
@@ -113,12 +114,12 @@ fn relation_kind_lookup_retains_statement_names_and_schema_privileges() {
     for name in ["items", "app.items"] {
         assert_eq!(
             engine.resolve_loaded_visible_relation_kind(name).unwrap(),
-            RelationResolution::Found("app.items".into(), "table")
+            RelationResolution::Found("app.items".into(), RelationKind::Table)
         );
     }
     assert_eq!(
         engine.resolve_bound_relation_kind("app.shown").unwrap(),
-        RelationResolution::Found("app.shown".into(), "view")
+        RelationResolution::Found("app.shown".into(), RelationKind::View)
     );
     assert_eq!(
         engine.resolve_bound_relation_kind("app.renamed").unwrap(),
@@ -133,12 +134,12 @@ fn relation_kind_lookup_retains_statement_names_and_schema_privileges() {
         .unwrap();
     assert_eq!(
         engine.resolve_visible_relation_kind("changed").unwrap(),
-        RelationResolution::Found("app.changed".into(), "table")
+        RelationResolution::Found("app.changed".into(), RelationKind::Table)
     );
     engine.sql("ROLLBACK", &[]).unwrap();
     assert_eq!(
         engine.resolve_visible_relation_kind("app.renamed").unwrap(),
-        RelationResolution::Found("app.renamed".into(), "table")
+        RelationResolution::Found("app.renamed".into(), RelationKind::Table)
     );
     assert_eq!(
         engine.resolve_visible_relation_kind("changed").unwrap(),

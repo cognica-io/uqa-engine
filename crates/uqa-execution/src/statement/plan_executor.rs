@@ -8,6 +8,7 @@
 
 use crate::schema::ctas::CreateTableAsExecution;
 use uqa_sql::ast::{CreateForeignServer, CreateForeignTable};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::plan::{
     CommandPlan, DeletePlan, ExpressionPlan, InsertPlan, MergePlan, QueryPlan, UnifiedPlan,
@@ -596,6 +597,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             ),
             CommandPlan::CreateMaterializedView {
                 name,
+                placement,
                 column_names,
                 if_not_exists,
                 with_no_data,
@@ -606,6 +608,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     self.context.schemas.views,
                     MaterializedViewRegistration {
                         name,
+                        placement,
                         column_names,
                         plan: (**query).clone(),
                         explained: None,
@@ -737,7 +740,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             CommandPlan::Analyze { table } => {
                 let context = self.context.schemas.inputs.vacuum_execution_context();
                 let targets = if let Some(requested) = table.as_deref() {
-                    let Some((canonical, "table")) =
+                    let Some((canonical, RelationKind::Table)) =
                         context.catalog.resolve_relation_kind(requested)?
                     else {
                         return Err(SQLError::UnknownTable(requested.to_string()));
@@ -853,6 +856,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
             }
             CommandPlan::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,
@@ -864,6 +868,7 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                 self.context.schemas.tables_as,
                 CreateTableAsExecution {
                     name,
+                    placement,
                     if_not_exists: *if_not_exists,
                     column_names,
                     with_no_data: *with_no_data,

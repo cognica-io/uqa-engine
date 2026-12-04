@@ -9,6 +9,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 
 #[derive(Default)]
 struct Inputs {
@@ -45,9 +46,9 @@ impl TruncateCatalog for Inputs {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.event(format!("resolve:{name}"));
-        Ok(Some((name.into(), "table")))
+        Ok(Some((name.into(), RelationKind::Table)))
     }
     fn is_partitioned(&self, table: &str) -> Result<bool, String> {
         self.event(format!("partition:{table}"));

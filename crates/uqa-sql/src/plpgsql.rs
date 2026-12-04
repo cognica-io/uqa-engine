@@ -41,6 +41,8 @@ use crate::error::{Result, SQLError};
 #[derive(Debug, Clone)]
 pub struct PLpgSQLFunction {
     pub compilation: PLpgSQLCompilationIdentity,
+    /// Scalar result identity from the compiled signature, including the implicit void result of an anonymous block.
+    pub scalar_result_oid: Option<i64>,
     pub datums: Vec<PLpgSQLDatum>,
     pub action: PLpgSQLBlock,
     /// Datum holding the implicit `NEW` record for a trigger function.

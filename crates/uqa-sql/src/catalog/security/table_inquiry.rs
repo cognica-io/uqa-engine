@@ -15,8 +15,11 @@ use super::{
     },
     TableSecurity,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::{identity::RoleSubject, RoleReference};
+use crate::schema::columns::{is_system_attribute_number, is_system_column};
+use crate::schema::sequences::ROW_COLUMN_NAMES;
 use crate::{
     catalog::{
         resolution::RelationResolution,
@@ -64,8 +67,6 @@ enum ResolvedColumnPrivilegeTarget {
     System,
 }
 
-const POSTGRES_SYSTEM_COLUMNS: [&str; 6] = ["ctid", "xmin", "cmin", "xmax", "cmax", "tableoid"];
-
 pub struct ColumnPrivilegeRelation {
     pub relation: RelationIdentity,
     pub security: TableSecurity,
@@ -83,7 +84,7 @@ fn resolve_column_privilege_target(
         Value::Str(column) | Value::FixedChar(column) => {
             if columns.iter().any(|(_, definition)| definition == column) {
                 Ok(Some(ResolvedColumnPrivilegeTarget::User(column.clone())))
-            } else if has_system_columns && POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str()) {
+            } else if has_system_columns && is_system_column(column) {
                 Ok(Some(ResolvedColumnPrivilegeTarget::System))
             } else {
                 Err(SQLError::Routine {
@@ -99,7 +100,7 @@ fn resolve_column_privilege_target(
             .iter()
             .find(|(number, _)| i64::from(*number) == *attnum)
             .map(|(_, column)| ResolvedColumnPrivilegeTarget::User(column.clone()))),
-        Value::Int(attnum) if has_system_columns && (-6..=-1).contains(attnum) => {
+        Value::Int(attnum) if has_system_columns && is_system_attribute_number(*attnum) => {
             Ok(Some(ResolvedColumnPrivilegeTarget::System))
         }
         Value::Int(_) => Ok(None),
@@ -169,19 +170,28 @@ impl TablePrivilegeInquiry<'_> {
             return Ok(Value::Null);
         };
         let checks = checks.map_or_else(|| table_privilege_checks(privilege_value), Ok)?;
-        if let ResolvedTablePrivilegeTarget::Sequence(relation) = &target {
+        self.has_resolved_table_privileges(&target, subject, &checks)
+            .map(Value::Bool)
+    }
+
+    pub fn has_resolved_table_privileges(
+        &self,
+        target: &ResolvedTablePrivilegeTarget,
+        subject: &dyn RoleSubject,
+        checks: &[TablePrivilegeCheck],
+    ) -> Result<bool, SQLError> {
+        if let ResolvedTablePrivilegeTarget::Sequence(relation) = target {
             return self
                 .sequences
-                .sequence_table_privileges(relation, subject, &checks)
-                .map(Value::Bool);
+                .sequence_table_privileges(relation, subject, checks);
         }
         let roles = self.roles.role_definitions();
-        let security = self.catalog.table_privilege_security(&target, &roles)?;
+        let security = self.catalog.table_privilege_security(target, &roles)?;
         let memberships = self.roles.role_memberships();
-        Ok(Value::Bool(checks.into_iter().any(|check| {
+        Ok(checks.iter().copied().any(|check| {
             if let ResolvedTablePrivilegeTarget::System(relation) = target {
                 return super::system_relations::has_table_privilege(
-                    relation,
+                    *relation,
                     &security,
                     subject,
                     check,
@@ -190,7 +200,7 @@ impl TablePrivilegeInquiry<'_> {
                 );
             }
             role_has_privilege(&security, subject, check, &roles, &memberships)
-        })))
+        }))
     }
 
     pub fn has_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
@@ -292,10 +302,13 @@ impl TablePrivilegeInquiry<'_> {
     ) -> Result<Value, SQLError> {
         let valid_column = match column_value {
             Value::Str(column) | Value::FixedChar(column) => {
-                matches!(column.as_str(), "last_value" | "log_cnt" | "is_called")
-                    || POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str())
+                ROW_COLUMN_NAMES.contains(&column.as_str()) || is_system_column(column)
             }
-            Value::Int(attnum) => (1..=3).contains(attnum) || (-6..=-1).contains(attnum),
+            Value::Int(attnum) => {
+                is_system_attribute_number(*attnum)
+                    || usize::try_from(*attnum)
+                        .is_ok_and(|position| (1..=ROW_COLUMN_NAMES.len()).contains(&position))
+            }
             other => {
                 return Err(SQLError::TypeMismatch(format!(
                     "has_column_privilege column must be text or smallint, got {other:?}"
@@ -360,23 +373,23 @@ impl TablePrivilegeInquiry<'_> {
                 if let Some(relation) = crate::catalog::SystemRelation::from_qualified_name(&name) {
                     return Ok(Some(ResolvedTablePrivilegeTarget::System(relation)));
                 }
-                if !matches!(
-                    kind,
-                    "table" | "view" | "materialized view" | "foreign table" | "sequence"
-                ) {
-                    return Err(SQLError::Unsupported(format!(
-                        "has_table_privilege for {kind} is not supported"
-                    )));
-                }
                 let relation = RelationIdentity::from_legacy_name(&name).map_err(|error| {
                     SQLError::Internal(format!("resolve table `{name}`: {error}"))
                 })?;
                 Ok(Some(match kind {
-                    "table" => ResolvedTablePrivilegeTarget::Table(relation),
-                    "view" | "materialized view" => ResolvedTablePrivilegeTarget::View(relation),
-                    "foreign table" => ResolvedTablePrivilegeTarget::ForeignTable(relation),
-                    "sequence" => ResolvedTablePrivilegeTarget::Sequence(relation),
-                    _ => unreachable!("relation kind was validated above"),
+                    RelationKind::Table => ResolvedTablePrivilegeTarget::Table(relation),
+                    RelationKind::View | RelationKind::MaterializedView => {
+                        ResolvedTablePrivilegeTarget::View(relation)
+                    }
+                    RelationKind::ForeignTable => {
+                        ResolvedTablePrivilegeTarget::ForeignTable(relation)
+                    }
+                    RelationKind::Sequence => ResolvedTablePrivilegeTarget::Sequence(relation),
+                    RelationKind::Index | RelationKind::CompositeType => {
+                        return Err(SQLError::Unsupported(format!(
+                            "has_table_privilege for {kind} is not supported"
+                        )))
+                    }
                 }))
             }
             Value::Int(oid) => self.catalog.resolve_table_privilege_oid(*oid),

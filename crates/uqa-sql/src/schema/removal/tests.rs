@@ -7,6 +7,7 @@
 //! `PostgreSQL` DROP target diagnostics.
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 
 struct Catalog;
 
@@ -15,9 +16,9 @@ impl RelationDropCatalog for Catalog {
         Ok(match name {
             "absent.item" => RelationResolution::MissingSchema("absent".into()),
             "missing" | "public.missing" => RelationResolution::MissingRelation,
-            "z" | "public.z" => RelationResolution::Found("public.z".into(), "view"),
-            "a" => RelationResolution::Found("public.a".into(), "view"),
-            _ => RelationResolution::Found("public.t".into(), "table"),
+            "z" | "public.z" => RelationResolution::Found("public.z".into(), RelationKind::View),
+            "a" => RelationResolution::Found("public.a".into(), RelationKind::View),
+            _ => RelationResolution::Found("public.t".into(), RelationKind::Table),
         })
     }
     fn resolve_age_label_relation_name(&self, _: &str) -> Result<Option<String>, SQLError> {

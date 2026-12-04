@@ -19,6 +19,7 @@ use super::roles::{
     dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
     locking::RoleLockContext,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::security::acl_command::AclCommandRoles;
 use uqa_sql::{
     ast::{
@@ -160,14 +161,17 @@ impl TableGrantContext<'_> {
     ) -> Result<(), SQLError> {
         let sequence_names = targets
             .iter()
-            .filter(|target| target.kind == "sequence")
+            .filter(|target| target.kind == RelationKind::Sequence)
             .map(|target| target.name.clone())
             .collect::<Vec<_>>();
         if !sequence_names.is_empty() {
             let (sequence_privileges, has_inapplicable) =
                 table_sequence_privileges(&statement.privileges)?;
             if has_inapplicable {
-                for target in targets.iter().filter(|target| target.kind == "sequence") {
+                for target in targets
+                    .iter()
+                    .filter(|target| target.kind == RelationKind::Sequence)
+                {
                     self.notices.notice(
                         uqa_sql::SQLNotice::warning(format!(
                             "sequence \"{}\" only supports USAGE, SELECT, and UPDATE privileges",

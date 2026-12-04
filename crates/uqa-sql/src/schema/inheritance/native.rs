@@ -158,6 +158,16 @@ async fn shape(
     if hierarchy.is_partition() && hierarchy.parents.len() != 1 {
         return Err(invalid("partition parent cardinality"));
     }
+    if let Some(oid) = hierarchy.partition_access_method {
+        use crate::catalog::access_methods::{AccessMethodKind, ACCESS_METHODS};
+        if hierarchy.partition_spec.is_none()
+            || !ACCESS_METHODS
+                .iter()
+                .any(|method| method.oid.0 == oid && method.kind == AccessMethodKind::Table)
+        {
+            return Err(invalid("partition access method"));
+        }
+    }
     let numbers = &hierarchy.parent_sequence_numbers;
     if !numbers.is_empty() && numbers.len() != hierarchy.parents.len() {
         return Err(invalid("parent sequence membership"));

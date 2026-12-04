@@ -25,7 +25,8 @@ impl Engine {
         action: &str,
     ) -> StorageBackendResult<Option<String>> {
         uqa_sql::schema::removal::tables::resolved_table_ddl_target(
-            self.try_resolve_relation_kind(name)?,
+            self.try_resolve_visible_relation_kind(name)
+                .map_err(|error| StorageBackendError::backend("resolve DDL relation", error))?,
             action,
         )
         .map_err(StorageBackendError::Other)

@@ -6,6 +6,7 @@
 
 use super::*;
 use std::cell::{Cell, RefCell};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{VacuumOption, VacuumTarget},
     maintenance::{VacuumCatalog, VacuumPrivileges, VacuumRelation},
@@ -48,8 +49,8 @@ impl VacuumCatalog for Fixture {
     fn resolve_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
-        Ok((name == "t").then(|| (name.into(), "table")))
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
+        Ok((name == "t").then(|| (name.into(), RelationKind::Table)))
     }
     fn require_table(&self, _: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError> {
         Ok(Box::new(Relation))

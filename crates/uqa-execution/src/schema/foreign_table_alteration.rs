@@ -24,6 +24,7 @@ use crate::row_locks::{
 };
 use std::{collections::BTreeMap, ops::DerefMut};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{AlterForeignTableAction, AlterForeignTableStmt},
     catalog::security::ownership::OwnerChangeAuthority,
@@ -150,7 +151,7 @@ pub fn alter_foreign_table(
                     target.kind,
                     matches!(statement.action, AlterForeignTableAction::RenameTo(_)),
                 )?;
-                target.require_kind("foreign table")
+                target.require_kind(RelationKind::ForeignTable)
             },
         )?
         else {

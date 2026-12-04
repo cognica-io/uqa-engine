@@ -11,6 +11,9 @@ use super::definition::{
 };
 use super::units::ParameterUnit;
 
+pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
+pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
+
 const AUTHENTICATION: &str = "Connections and Authentication / Authentication";
 const STATEMENT_BEHAVIOR: &str = "Client Connection Defaults / Statement Behavior";
 const LOCALE_AND_FORMATTING: &str = "Client Connection Defaults / Locale and Formatting";
@@ -209,8 +212,8 @@ static PARAMETERS: &[ParameterDefinition] = &[
         ParameterFlags::LIST_INPUT.union(ParameterFlags::REPORT),
     ),
     define(
-        "default_table_access_method",
-        string("heap"),
+        DEFAULT_TABLE_ACCESS_METHOD_SETTING,
+        string(crate::catalog::access_methods::HEAP.name),
         ParameterContext::User,
         STATEMENT_BEHAVIOR,
         "Sets the default table access method for new tables.",
@@ -218,7 +221,7 @@ static PARAMETERS: &[ParameterDefinition] = &[
         ParameterFlags::IS_NAME,
     ),
     define(
-        "default_tablespace",
+        DEFAULT_TABLESPACE_SETTING,
         string(""),
         ParameterContext::User,
         STATEMENT_BEHAVIOR,

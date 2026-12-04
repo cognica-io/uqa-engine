@@ -8,6 +8,7 @@
 
 pub mod native;
 
+use crate::catalog::resolution::RelationKind;
 use crate::schema::table_creation::not_nulls::InheritedNotNull;
 use crate::semantics::partition::{
     transform_partition_bound, validate_new_partition_bound, PartitionContext,
@@ -38,27 +39,29 @@ pub fn inheritance_parent_target(
 ) -> Result<String, SQLError> {
     use crate::catalog::resolution::RelationResolution;
     match resolution {
-        RelationResolution::Found(canonical, "table") => Ok(canonical),
-        RelationResolution::Found(canonical, kind @ ("index" | "composite type")) => {
-            Err(crate::catalog::analysis::UnopenableRelation {
-                name: local_relation_name(&canonical),
-                kinds: if kind == "index" {
-                    "indexes"
-                } else {
-                    "composite types"
-                },
-            }
-            .error())
+        RelationResolution::Found(canonical, RelationKind::Table) => Ok(canonical),
+        RelationResolution::Found(
+            canonical,
+            kind @ (RelationKind::Index | RelationKind::CompositeType),
+        ) => Err(crate::catalog::analysis::UnopenableRelation {
+            name: local_relation_name(&canonical),
+            kinds: if kind == RelationKind::Index {
+                "indexes"
+            } else {
+                "composite types"
+            },
         }
-        RelationResolution::Found(canonical, "view" | "materialized view" | "sequence") => {
-            Err(SQLError::Routine {
-                sqlstate: "42809".into(),
-                message: format!(
-                    "inherited relation \"{}\" is not a table or foreign table",
-                    local_relation_name(&canonical)
-                ),
-            })
-        }
+        .error()),
+        RelationResolution::Found(
+            canonical,
+            RelationKind::View | RelationKind::MaterializedView | RelationKind::Sequence,
+        ) => Err(SQLError::Routine {
+            sqlstate: "42809".into(),
+            message: format!(
+                "inherited relation \"{}\" is not a table or foreign table",
+                local_relation_name(&canonical)
+            ),
+        }),
         RelationResolution::MissingSchema(schema) => Err(SQLError::Routine {
             sqlstate: "3F000".into(),
             message: format!("schema \"{schema}\" does not exist"),
@@ -89,45 +92,22 @@ async fn find_column<'a, W: CatalogWork + Send>(
     Ok(None)
 }
 
-/// `MergeAttributes`: the columns, CHECK constraints and partition keys a new table inherits from its parents, ahead of its own, with the notices that report each merged column. `DefineRelation` first looks up every parent, rejecting one named twice; the table's own columns cannot repeat a name. The table's partition key and bound are bound by [`bind_create_table_partitioning`] once its row type is described, as `DefineRelation` computes them after creating the relation.
-#[expect(
-    clippy::too_many_lines,
-    reason = "preserves DDL dependency and action order"
-)]
-pub fn merge_create_table_hierarchy(
+/// Resolve the parent identities in declaration order. `DefineRelation` does this before it selects the tablespace and merges inherited columns.
+pub fn resolve_create_table_parents(
     context: &InheritanceContext<'_>,
-    table: &mut CreateTable,
-    notices: &mut Vec<crate::SQLNotice>,
-) -> Result<MergedParents, SQLError> {
-    table.hierarchy.local_columns = table
-        .columns
-        .iter()
-        .map(|column| column.name.clone())
-        .collect();
-    if table.hierarchy.parents.is_empty() {
-        if table.hierarchy.partition_bound.is_some() {
-            return Err(SQLError::Internal(
-                "partition bound has no parent relation".into(),
-            ));
-        }
-        if let Some(column) = table.untyped_columns.first() {
-            return Err(SQLError::Internal(format!("column `{column}` has no type")));
-        }
-        column_merge::check_column_count(table.columns.len())?;
-        column_merge::reject_repeated_columns(&table.columns)?;
-        return Ok(MergedParents::default());
+    table: &CreateTable,
+) -> Result<Vec<String>, SQLError> {
+    if table.hierarchy.is_partition() && table.hierarchy.parents.len() != 1 {
+        return Err(SQLError::Internal(if table.hierarchy.parents.is_empty() {
+            "partition bound has no parent relation".into()
+        } else {
+            "a partition must have exactly one parent".into()
+        }));
     }
-    let is_partition = table.hierarchy.partition_bound.is_some();
-    if is_partition && table.hierarchy.parents.len() != 1 {
-        return Err(SQLError::Internal(
-            "a partition must have exactly one parent".into(),
-        ));
-    }
-    let mut canonical_parents = Vec::with_capacity(table.hierarchy.parents.len());
-    for requested_parent in &table.hierarchy.parents {
-        // A parent with the new table's own name is the relation that already has the name, which `heap_create_with_catalog` reports once the columns are described.
-        let parent = context.catalog.resolve_parent(requested_parent)?;
-        if canonical_parents.contains(&parent) {
+    let mut parents = Vec::with_capacity(table.hierarchy.parents.len());
+    for requested in &table.hierarchy.parents {
+        let parent = context.catalog.resolve_parent(requested)?;
+        if parents.contains(&parent) {
             return Err(SQLError::Routine {
                 sqlstate: "42P07".into(),
                 message: format!(
@@ -136,8 +116,45 @@ pub fn merge_create_table_hierarchy(
                 ),
             });
         }
-        canonical_parents.push(parent);
+        parents.push(parent);
     }
+    Ok(parents)
+}
+
+/// Merge the columns and constraints a relation inherits from the parents in its declaration.
+pub fn merge_create_table_hierarchy(
+    context: &InheritanceContext<'_>,
+    table: &mut CreateTable,
+    notices: &mut Vec<crate::SQLNotice>,
+) -> Result<MergedParents, SQLError> {
+    let parents = resolve_create_table_parents(context, table)?;
+    merge_bound_table_hierarchy(context, table, parents, notices)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "preserves DDL dependency and action order"
+)]
+pub(super) fn merge_bound_table_hierarchy(
+    context: &InheritanceContext<'_>,
+    table: &mut CreateTable,
+    canonical_parents: Vec<String>,
+    notices: &mut Vec<crate::SQLNotice>,
+) -> Result<MergedParents, SQLError> {
+    table.hierarchy.local_columns = table
+        .columns
+        .iter()
+        .map(|column| column.name.clone())
+        .collect();
+    if canonical_parents.is_empty() {
+        if let Some(column) = table.untyped_columns.first() {
+            return Err(SQLError::Internal(format!("column `{column}` has no type")));
+        }
+        column_merge::check_column_count(table.columns.len())?;
+        column_merge::reject_repeated_columns(&table.columns)?;
+        return Ok(MergedParents::default());
+    }
+    let is_partition = table.hierarchy.partition_bound.is_some();
     column_merge::check_column_count(table.columns.len())?;
     column_merge::reject_repeated_columns(&table.columns)?;
     let mut inherited = column_merge::InheritedColumns::default();
@@ -145,6 +162,7 @@ pub fn merge_create_table_hierarchy(
     let mut inherited_checks = Vec::new();
     let mut inherited_foreign_keys = Vec::new();
     let mut inherited_keys = Vec::new();
+    let mut parent_access_method = None;
     for parent in &canonical_parents {
         let parent_name = local_relation_name(parent);
         let parent_hierarchy = context
@@ -152,6 +170,9 @@ pub fn merge_create_table_hierarchy(
             .catalog
             .try_table_hierarchy(parent)
             .map_err(|error| SQLError::Internal(format!("read parent hierarchy: {error}")))?;
+        if is_partition {
+            parent_access_method = parent_hierarchy.partition_access_method;
+        }
         // A partition's parent that is not partitioned is reported with its bound.
         if !is_partition {
             if parent_hierarchy.partition_spec.is_some() {
@@ -295,6 +316,7 @@ pub fn merge_create_table_hierarchy(
     Ok(MergedParents {
         expressions,
         not_nulls: inherited_not_nulls,
+        parent_access_method,
     })
 }
 
@@ -303,6 +325,7 @@ pub fn merge_create_table_hierarchy(
 pub struct MergedParents {
     pub expressions: Vec<String>,
     pub not_nulls: Vec<InheritedNotNull>,
+    pub parent_access_method: Option<u32>,
 }
 
 /// `MergeAttributes` keeps a temporary relation out of a permanent hierarchy: a temporary partition of a permanent table, and a permanent child or partition of a temporary one.

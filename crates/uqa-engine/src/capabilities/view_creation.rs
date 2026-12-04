@@ -100,6 +100,14 @@ impl ViewPlanBinding for Engine {
 }
 
 impl MaterializedViewAccess for Engine {
+    fn check_table_maintenance(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError> {
+        self.table_privilege_context()
+            .check_table_maintenance(relation)
+    }
+
     fn ensure_maintenance(&self, name: &str, view: &StoredView) -> Result<(), SQLError> {
         uqa_sql::catalog::security::view_ownership::ensure_materialized_view_maintenance(
             self.view_ownership_context(),

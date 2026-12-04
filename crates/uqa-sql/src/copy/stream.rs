@@ -6,6 +6,7 @@
 
 //! COPY stream envelope validation and relation-column binding.
 use super::{CopyDirection, CopyEndpoint, CopyFormat, CopyStatement};
+use crate::catalog::resolution::RelationKind;
 use crate::{assignment::columns::ColumnCatalogError, ast::ColumnDef, SQLError};
 use std::collections::BTreeSet;
 /// Metadata from the relation generation selected before COPY column validation.
@@ -15,7 +16,7 @@ pub trait CopyRelation {
 }
 pub trait CopyCatalog {
     fn resolve_relation_kind(&self, name: &str)
-        -> Result<Option<(String, &'static str)>, SQLError>;
+        -> Result<Option<(String, RelationKind)>, SQLError>;
     fn table(&self, name: &str) -> Result<Option<Box<dyn CopyRelation + '_>>, ColumnCatalogError>;
 }
 pub fn validate_stream(copy: &CopyStatement, direction: CopyDirection) -> Result<(), SQLError> {
@@ -31,7 +32,7 @@ pub fn relation_columns(
     reject_partitioned_output: bool,
 ) -> Result<(String, Vec<String>), SQLError> {
     let canonical = match catalog.resolve_relation_kind(relation)? {
-        Some((canonical, "table")) => canonical,
+        Some((canonical, RelationKind::Table)) => canonical,
         Some(_) | None => return Err(SQLError::UnknownTable(relation.to_string())),
     };
     let table = catalog

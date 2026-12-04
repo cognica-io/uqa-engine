@@ -6,6 +6,7 @@
 
 //! TRUNCATE target expansion, partition rules and foreign-key dependency ordering.
 
+use crate::catalog::resolution::RelationKind;
 use crate::SQLError;
 use std::collections::BTreeSet;
 
@@ -14,7 +15,7 @@ pub trait TruncateCatalog {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError>;
+    ) -> Result<Option<(String, RelationKind)>, SQLError>;
     fn is_partitioned(&self, table: &str) -> Result<bool, String>;
     fn hierarchy_scan_tables(
         &self,
@@ -64,8 +65,8 @@ pub fn resolve_truncate_targets(
     let mut privilege_targets = BTreeSet::new();
     for requested in tables {
         let table = match catalog.try_resolve_visible_relation_kind(&requested.table)? {
-            Some((table, "table")) => table,
-            Some((_, "foreign table")) => {
+            Some((table, RelationKind::Table)) => table,
+            Some((_, RelationKind::ForeignTable)) => {
                 return Err(SQLError::Unsupported(format!(
                     "TRUNCATE TABLE: foreign table `{}` cannot be truncated",
                     requested.table

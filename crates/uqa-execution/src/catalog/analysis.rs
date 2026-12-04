@@ -7,6 +7,7 @@
 use super::{CatalogReadView, RelationNameResolution};
 use std::sync::Arc;
 use uqa_sql::catalog::analysis::{AnalysisCatalog, TableDefinition, ViewDefinition};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{ColumnType, SQLError};
 
 impl AnalysisCatalog for CatalogReadView {
@@ -382,7 +383,8 @@ impl AnalysisCatalog for CatalogReadView {
         SQLError,
     > {
         let selected = self.relation_kind_resolution_with_control(resolution, name, control)?;
-        let super::RelationResolution::Found(canonical, "composite type") = &*selected else {
+        let super::RelationResolution::Found(canonical, RelationKind::CompositeType) = &*selected
+        else {
             return Ok(None);
         };
         let reference =
@@ -414,7 +416,7 @@ impl AnalysisCatalog for CatalogReadView {
                 .relation_kind_resolution(resolution, name)?
                 .into_found()
             {
-                Some((canonical, "composite type")) => {
+                Some((canonical, RelationKind::CompositeType)) => {
                     let relation = uqa_core::RelationIdentity::from_legacy_name(&canonical)
                         .map_err(SQLError::Internal)?;
                     Some(uqa_sql::catalog::analysis::UnopenableRelation {

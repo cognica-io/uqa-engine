@@ -442,35 +442,23 @@ fn run_alter_table_action<S: Clone + 'static>(
                 stmt.recurse,
             )?;
         }
-        AlterTableAction::RenameColumn { from, to } => {
-            uqa_sql::schema::columns::validate_postgres_column_name(&to)?;
-            if !context
-                .addition
-                .state
-                .has_column(&stmt.table, &from)
-                .map_err(|err| ddl_storage_error("ALTER TABLE RENAME COLUMN", err))?
-            {
-                return Err(SQLError::Routine {
-                    sqlstate: "42703".into(),
-                    message: format!("column \"{from}\" does not exist"),
-                });
-            }
-            if context
-                .addition
-                .state
-                .has_column(&stmt.table, &to)
-                .map_err(|err| ddl_storage_error("ALTER TABLE RENAME COLUMN", err))?
-            {
-                let relation = uqa_core::RelationIdentity::from_legacy_name(&stmt.table)
-                    .map_err(SQLError::Internal)?;
-                return Err(SQLError::Routine {
-                    sqlstate: "42701".into(),
-                    message: format!(
-                        "column \"{to}\" of relation \"{}\" already exists",
-                        relation.name
-                    ),
-                });
-            }
+        AlterTableAction::RenameColumn { from, to, .. } => {
+            let relation = uqa_core::RelationIdentity::from_legacy_name(&stmt.table)
+                .map_err(SQLError::Internal)?;
+            let table = context
+                .binding
+                .authority
+                .registry
+                .tables()
+                .retained(&relation)
+                .ok_or_else(|| SQLError::UnknownTable(stmt.table.clone()))?;
+            uqa_sql::schema::columns::renamed_column_position(
+                &relation.name,
+                table.columns().iter().map(|column| column.name.as_str()),
+                &from,
+                &to,
+                uqa_sql::catalog::resolution::RelationKind::Table.has_system_columns(),
+            )?;
             context
                 .lifecycle
                 .rename_column(&stmt.table, &from, &to)

@@ -11,6 +11,7 @@ use super::{
     sequence_inquiry::SequencePrivilegeResolution,
     SequenceSecurity,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{
@@ -29,7 +30,7 @@ pub struct ResolvedSequenceGrantTarget {
     pub requested: String,
     pub name: String,
     pub relation: RelationIdentity,
-    pub kind: &'static str,
+    pub kind: RelationKind,
 }
 
 pub fn bind_named_sequence_grants(
@@ -75,7 +76,7 @@ pub fn sequence_grants_in_schemas<'a>(
             requested: relation.qualified_name(),
             name: relation.qualified_name(),
             relation: relation.clone(),
-            kind: "sequence",
+            kind: RelationKind::Sequence,
         })
         .collect::<Vec<_>>();
     targets.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));
@@ -176,7 +177,7 @@ pub fn validate_sequence_grant_target_kinds(
     targets: &[ResolvedSequenceGrantTarget],
 ) -> Result<(), SQLError> {
     for target in targets {
-        if target.kind == "sequence" {
+        if target.kind == RelationKind::Sequence {
             continue;
         }
         return Err(SQLError::Routine {

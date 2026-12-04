@@ -37,7 +37,7 @@ pub fn read_table_hierarchy_image_with_footprint(
     cancellation: &CancellationToken,
 ) -> Result<(Budgeted<TableHierarchy>, usize), SQLError> {
     let mut input = Input::new(reader, memory, cancellation);
-    if input.header(*b"UQATHR01")? != 1 {
+    if input.header(crate::catalog::image::TABLE_HIERARCHY_MAGIC)? != 1 {
         return Err(invalid("table hierarchy count"));
     }
     let mut reservation = memory.empty_reservation();
@@ -57,7 +57,11 @@ pub async fn read_table_hierarchy_image_from(
         binary,
         retained_children: &mut 0,
     };
-    if input.header(*b"UQATHR01").await? != 1 {
+    if input
+        .header(crate::catalog::image::TABLE_HIERARCHY_MAGIC)
+        .await?
+        != 1
+    {
         return Err(invalid("table hierarchy count"));
     }
     let mut reservation = input.binary.memory.empty_reservation();
@@ -76,6 +80,7 @@ macro_rules! hierarchy_fields {
         let parent_count = $read!($input.binary.count())?;
         let sequence_count = $read!($input.binary.count())?;
         let has_spec = $read!($input.flag())?;
+        let partition_access_method = $read!($input.optional_number())?;
         let has_bound = $read!($input.flag())?;
         let local_count = $read!($input.binary.count())?;
         let override_count = $read!($input.binary.count())?;
@@ -104,6 +109,7 @@ macro_rules! hierarchy_fields {
             parents,
             parent_sequence_numbers,
             partition_spec,
+            partition_access_method,
             partition_bound,
             local_columns,
             partition_identity_overrides,

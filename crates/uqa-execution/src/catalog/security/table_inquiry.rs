@@ -20,7 +20,7 @@ use uqa_core::{RelationIdentity, Value};
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::{
     catalog::{
-        resolution::RelationResolution,
+        resolution::{RelationKind, RelationResolution},
         roles::{guards::RoleCatalogGuards, identity::RoleSubject, RoleReferenceNames},
         security::{
             sequence_inquiry::{SequencePrivilegeInquiry, SequenceTablePrivilegeInquiry},
@@ -126,6 +126,30 @@ impl TablePrivilegeContext<'_> {
     pub fn has_table_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
         let read = self.read();
         read.inquiry().has_table_privilege_value(arguments)
+    }
+
+    pub fn check_table_maintenance(&self, relation: &RelationIdentity) -> Result<(), SQLError> {
+        let target = uqa_sql::catalog::SystemRelation::at(&relation.schema, &relation.name)
+            .map_or_else(
+                || ResolvedTablePrivilegeTarget::Table(relation.clone()),
+                ResolvedTablePrivilegeTarget::System,
+            );
+        let maintain = TablePrivilegeCheck {
+            privilege: uqa_sql::catalog::security::table::TableAclPrivilege::Maintain,
+            grant_option: false,
+        };
+        if self.read().inquiry().has_resolved_table_privileges(
+            &target,
+            &self.names.current_role(),
+            &[maintain],
+        )? {
+            Ok(())
+        } else {
+            Err(SQLError::Routine {
+                sqlstate: "42501".into(),
+                message: format!("permission denied for table {}", relation.name),
+            })
+        }
     }
 
     pub fn has_column_privilege_value(&self, arguments: &[Value]) -> Result<Value, SQLError> {
@@ -264,7 +288,7 @@ impl TablePrivilegeCatalog for InquiryRead<'_, '_> {
                 columns: uqa_sql::catalog::relation_attributes::consecutive_names(
                     relation.column_names(),
                 )?,
-                has_system_columns: relation.kind() == "table",
+                has_system_columns: relation.relation_kind().has_system_columns(),
             }),
             ResolvedTablePrivilegeTarget::Table(relation) => {
                 let table = self
@@ -302,7 +326,7 @@ impl TablePrivilegeCatalog for InquiryRead<'_, '_> {
                     relation: relation.clone(),
                     security: view.security.resolve(roles).map_err(SQLError::Internal)?,
                     columns: uqa_sql::catalog::relation_attributes::consecutive_names(columns)?,
-                    has_system_columns: false,
+                    has_system_columns: RelationKind::from(view.kind).has_system_columns(),
                 })
             }
             ResolvedTablePrivilegeTarget::ForeignTable(relation) => {

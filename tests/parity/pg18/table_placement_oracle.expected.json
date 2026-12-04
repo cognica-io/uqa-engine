@@ -1,0 +1,1742 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA placement",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "SET search_path = placement, public",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "search_path"
+    },
+    {
+      "sql": "CREATE TABLE implicit_heap(i integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary"
+    },
+    {
+      "sql": "CREATE TABLE with_heap(i integer) USING heap",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "explicit_heap"
+    },
+    {
+      "sql": "CREATE TABLE in_default(i integer) TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_space"
+    },
+    {
+      "sql": "CREATE TABLE with_both(i integer) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "both"
+    },
+    {
+      "sql": "CREATE TABLE bad_space(i integer) TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_space"
+    },
+    {
+      "sql": "CREATE TABLE bad_global(i integer) TABLESPACE pg_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "global_space"
+    },
+    {
+      "sql": "CREATE TABLE bad_method(i integer) USING missing_method",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "access method \"missing_method\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_method"
+    },
+    {
+      "sql": "CREATE TABLE wrong_method(i integer) USING btree",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "index_method"
+    },
+    {
+      "sql": "CREATE TABLE quoted_method(i integer) USING \"Heap\"",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "access method \"Heap\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "quoted_method"
+    },
+    {
+      "sql": "CREATE TABLE bad_both(i integer) USING missing_method TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "two_missing"
+    },
+    {
+      "sql": "CREATE TABLE bad_both(i integer) USING missing_method TABLESPACE pg_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "global_bad_method"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS with_both(i integer) USING missing_method TABLESPACE missing_space",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42P07",
+          "message": "relation \"with_both\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "skipped"
+    },
+    {
+      "sql": "CREATE TABLE with_both(i integer) USING missing_method TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "duplicate"
+    },
+    {
+      "sql": "CREATE TABLE simple_parent(i integer) PARTITION BY RANGE(i)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "bare_parent"
+    },
+    {
+      "sql": "CREATE TABLE heap_parent(i integer) PARTITION BY RANGE(i) USING heap",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "explicit_parent_heap"
+    },
+    {
+      "sql": "CREATE TABLE default_parent(i integer) PARTITION BY RANGE(i) TABLESPACE pg_default",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot specify default tablespace for partitioned relations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit_parent_space"
+    },
+    {
+      "sql": "CREATE TABLE global_parent(i integer) PARTITION BY RANGE(i) TABLESPACE pg_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "explicit_parent_global"
+    },
+    {
+      "sql": "CREATE TABLE implicit_child PARTITION OF simple_parent FOR VALUES FROM (1) TO (3)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child"
+    },
+    {
+      "sql": "CREATE TABLE heap_child PARTITION OF heap_parent FOR VALUES FROM (1) TO (3)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child_of_heap"
+    },
+    {
+      "sql": "CREATE TABLE explicit_child PARTITION OF simple_parent FOR VALUES FROM (3) TO (7) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child_explicit"
+    },
+    {
+      "sql": "SET default_tablespace = missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "invalid value for parameter \"default_tablespace\": \"missing_space\"",
+        "detail": "Tablespace \"missing_space\" does not exist.",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_setting"
+    },
+    {
+      "sql": "SET default_tablespace = pg_global",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "global_setting"
+    },
+    {
+      "sql": "CREATE TABLE from_global(i integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinary_global_setting"
+    },
+    {
+      "sql": "CREATE TABLE override_global(i integer) TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overridden_global_setting"
+    },
+    {
+      "sql": "CREATE TEMP TABLE temporary_implicit(i integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temp_ignores_regular_default"
+    },
+    {
+      "sql": "CREATE TEMP TABLE temporary_global(i integer) TABLESPACE pg_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "temp_global"
+    },
+    {
+      "sql": "CREATE TABLE parent_in_global(i integer) PARTITION BY RANGE(i)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "global_partition"
+    },
+    {
+      "sql": "CREATE TABLE as_global AS SELECT 7 AS i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_global"
+    },
+    {
+      "sql": "SELECT 7 AS i INTO into_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "into_global"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW mv_global AS SELECT 7 AS i WITH NO DATA",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mv_global"
+    },
+    {
+      "sql": "SET default_tablespace = pg_default",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "local_setting"
+    },
+    {
+      "sql": "CREATE TABLE local_implicit(i integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_pg_default"
+    },
+    {
+      "sql": "CREATE TABLE local_partition(i integer) PARTITION BY RANGE(i)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "cannot specify default tablespace for partitioned relations",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "partition_pg_default"
+    },
+    {
+      "sql": "RESET default_tablespace",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_setting"
+    },
+    {
+      "sql": "CREATE TABLE as_valid USING heap TABLESPACE pg_default AS SELECT 7 AS i",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ctas"
+    },
+    {
+      "sql": "CREATE TABLE as_empty USING heap TABLESPACE pg_default AS SELECT 7 AS i WITH NO DATA",
+      "command_tags": [
+        "CREATE TABLE AS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "ctas_no_data"
+    },
+    {
+      "sql": "CREATE TABLE as_wrong USING btree AS SELECT 7 AS i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_index_method"
+    },
+    {
+      "sql": "CREATE TABLE IF NOT EXISTS as_valid USING btree TABLESPACE missing_space AS SELECT 7 AS i",
+      "command_tags": [
+        "CREATE TABLE AS"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42P07",
+          "message": "relation \"as_valid\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "ctas_skip"
+    },
+    {
+      "sql": "SELECT 7 AS i INTO into_valid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "select_into"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW mv_valid USING heap TABLESPACE pg_default AS SELECT 7 AS i",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mv"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW mv_empty USING heap TABLESPACE pg_default AS SELECT 7 AS i WITH NO DATA",
+      "command_tags": [
+        "CREATE MATERIALIZED VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "mv_empty"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW mv_invalid USING btree AS SELECT 7 AS i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mv_wrong_method"
+    },
+    {
+      "sql": "SELECT relkind, relam, reltablespace, relpersistence FROM pg_catalog.pg_class WHERE relname = 'temporary_implicit'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relkind",
+            "relam",
+            "reltablespace",
+            "relpersistence"
+          ],
+          "type_oids": [
+            18,
+            26,
+            26,
+            18
+          ],
+          "rows": [
+            [
+              "r",
+              "2",
+              "0",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "temp_observed"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "begin"
+    },
+    {
+      "sql": "SET LOCAL default_tablespace = pg_global",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "txn_global"
+    },
+    {
+      "sql": "CREATE TABLE rollback_target(i integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "only shared relations can be placed in pg_global tablespace",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "rollback_fails"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "rollback"
+    },
+    {
+      "sql": "SHOW default_tablespace",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "default_tablespace"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_rollback"
+    },
+    {
+      "sql": "CREATE TABLE rollback_target(i integer) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "recreate"
+    },
+    {
+      "sql": "SELECT c.relname, c.relkind, c.relam, c.reltablespace, c.relpersistence FROM pg_catalog.pg_class AS c JOIN pg_catalog.pg_namespace AS n ON n.oid=c.relnamespace WHERE n.nspname='placement' ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 17"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "relkind",
+            "relam",
+            "reltablespace",
+            "relpersistence"
+          ],
+          "type_oids": [
+            19,
+            18,
+            26,
+            26,
+            18
+          ],
+          "rows": [
+            [
+              "as_empty",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "as_valid",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "explicit_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "heap_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "heap_parent",
+              "p",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "implicit_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "implicit_heap",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "in_default",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "into_valid",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "local_implicit",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "mv_empty",
+              "m",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "mv_valid",
+              "m",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "override_global",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "rollback_target",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "simple_parent",
+              "p",
+              "0",
+              "0",
+              "p"
+            ],
+            [
+              "with_both",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "with_heap",
+              "r",
+              "2",
+              "0",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog"
+    },
+    {
+      "sql": "SELECT i FROM as_valid ORDER BY i",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "7"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT count(*) FROM as_empty",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty_rows"
+    },
+    {
+      "sql": "CREATE TABLE nested_inherited PARTITION OF heap_parent FOR VALUES FROM (8) TO (30) PARTITION BY RANGE(i)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_inherited"
+    },
+    {
+      "sql": "CREATE TABLE nested_unspecified PARTITION OF simple_parent FOR VALUES FROM (8) TO (30) PARTITION BY RANGE(i)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_unspecified"
+    },
+    {
+      "sql": "CREATE TABLE leaf_inherited PARTITION OF nested_inherited FOR VALUES FROM (9) TO (11)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "nested_leaf"
+    },
+    {
+      "sql": "SELECT relname, relkind, relam, reltablespace FROM pg_catalog.pg_class WHERE relname IN ('nested_inherited','nested_unspecified','leaf_inherited') ORDER BY relname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "relkind",
+            "relam",
+            "reltablespace"
+          ],
+          "type_oids": [
+            19,
+            18,
+            26,
+            26
+          ],
+          "rows": [
+            [
+              "leaf_inherited",
+              "r",
+              "2",
+              "0"
+            ],
+            [
+              "nested_inherited",
+              "p",
+              "2",
+              "0"
+            ],
+            [
+              "nested_unspecified",
+              "p",
+              "0",
+              "0"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nested_catalog"
+    },
+    {
+      "sql": "CREATE TABLE missing_parent_child PARTITION OF missing_parent FOR VALUES FROM (1) TO (2) TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42P01",
+        "message": "relation \"missing_parent\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_parent_precedes_space"
+    },
+    {
+      "sql": "CREATE TABLE duplicated_columns(i integer, i integer) TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_space_duplicate_columns"
+    },
+    {
+      "sql": "CREATE TABLE duplicated_columns(i integer, i integer) USING missing_method",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"i\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_method_duplicate_columns"
+    },
+    {
+      "sql": "CREATE UNLOGGED TABLE unlogged_heap(i integer) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "unlogged"
+    },
+    {
+      "sql": "CREATE TEMP TABLE specified_temporary(i integer) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "temp_default"
+    },
+    {
+      "sql": "CREATE ROLE uqa_table_placement_probe_writer",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "GRANT USAGE, CREATE ON SCHEMA placement TO uqa_table_placement_probe_writer",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema_grant"
+    },
+    {
+      "sql": "SET ROLE uqa_table_placement_probe_writer",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "become_writer"
+    },
+    {
+      "sql": "CREATE TABLE forbidden(i integer) TABLESPACE pg_global",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for tablespace pg_global",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "global_denied"
+    },
+    {
+      "sql": "CREATE TABLE permitted(i integer) USING heap TABLESPACE pg_default",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_permitted"
+    },
+    {
+      "sql": "SET default_tablespace = pg_global",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "global_default"
+    },
+    {
+      "sql": "CREATE TABLE implicit_forbidden(i integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for tablespace pg_global",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "implicit_denied"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_role"
+    },
+    {
+      "sql": "RESET default_tablespace",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_default"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.make_table() RETURNS void LANGUAGE plpgsql AS $$ BEGIN CREATE TABLE placement.routine_dest USING heap TABLESPACE pg_default AS SELECT 9 AS i; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "routine"
+    },
+    {
+      "sql": "SELECT placement.make_table()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "make_table"
+          ],
+          "type_oids": [
+            2278
+          ],
+          "rows": [
+            [
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "call_routine"
+    },
+    {
+      "sql": "SELECT i FROM placement.routine_dest",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "i"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "routine_rows"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW IF NOT EXISTS mv_valid USING btree TABLESPACE missing_space AS SELECT 7 AS i",
+      "command_tags": [
+        "CREATE MATERIALIZED VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "NOTICE",
+          "sqlstate": "42P07",
+          "message": "relation \"mv_valid\" already exists, skipping",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "skip_view"
+    },
+    {
+      "sql": "CREATE TABLE invalid_as USING btree AS SELECT 7 AS i WITH NO DATA",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "invalid_method_no_data"
+    },
+    {
+      "sql": "CREATE TABLE bad_ctas(x,x) TABLESPACE missing_space AS SELECT 1,2",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_space_before_duplicates"
+    },
+    {
+      "sql": "CREATE TABLE bad_ctas(x,x) USING btree AS SELECT 1,2",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_duplicates_before_method"
+    },
+    {
+      "sql": "CREATE TABLE bad_ctas(xmin) USING btree AS SELECT 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_method_before_system_column"
+    },
+    {
+      "sql": "CREATE TABLE bad_ctas(xmin) TABLESPACE missing_space AS SELECT 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_space_before_system_column"
+    },
+    {
+      "sql": "CREATE TABLE bad_ctas(x,y) TABLESPACE missing_space AS SELECT 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "too many column names were specified",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ctas_extra_names_before_space"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(x,x) TABLESPACE missing_space AS SELECT 1,2 WITH NO DATA",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mv_space_before_duplicates"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(x,x) USING btree AS SELECT 1,2 WITH NO DATA",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42701",
+        "message": "column \"x\" specified more than once",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mv_duplicates_before_method"
+    },
+    {
+      "sql": "CREATE MATERIALIZED VIEW bad_mv(xmin) USING btree AS SELECT 1 WITH NO DATA",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "mv_method_before_system_column"
+    },
+    {
+      "sql": "CREATE TABLE bad_table(xmin integer) USING btree",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "55000",
+        "message": "access method \"btree\" is not of type TABLE",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "table_method_before_system_column"
+    },
+    {
+      "sql": "CREATE TABLE bad_table(xmin integer) TABLESPACE missing_space",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "tablespace \"missing_space\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "table_space_before_system_column"
+    },
+    {
+      "sql": "SELECT c.relname, c.relkind, c.relam, c.reltablespace, c.relpersistence FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='placement' ORDER BY c.relname",
+      "command_tags": [
+        "SELECT 23"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relname",
+            "relkind",
+            "relam",
+            "reltablespace",
+            "relpersistence"
+          ],
+          "type_oids": [
+            19,
+            18,
+            26,
+            26,
+            18
+          ],
+          "rows": [
+            [
+              "as_empty",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "as_valid",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "explicit_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "heap_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "heap_parent",
+              "p",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "implicit_child",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "implicit_heap",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "in_default",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "into_valid",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "leaf_inherited",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "local_implicit",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "mv_empty",
+              "m",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "mv_valid",
+              "m",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "nested_inherited",
+              "p",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "nested_unspecified",
+              "p",
+              "0",
+              "0",
+              "p"
+            ],
+            [
+              "override_global",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "permitted",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "rollback_target",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "routine_dest",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "simple_parent",
+              "p",
+              "0",
+              "0",
+              "p"
+            ],
+            [
+              "unlogged_heap",
+              "r",
+              "2",
+              "0",
+              "u"
+            ],
+            [
+              "with_both",
+              "r",
+              "2",
+              "0",
+              "p"
+            ],
+            [
+              "with_heap",
+              "r",
+              "2",
+              "0",
+              "p"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "final_catalog"
+    }
+  ]
+}

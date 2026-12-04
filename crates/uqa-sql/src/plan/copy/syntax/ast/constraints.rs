@@ -82,8 +82,13 @@ syntax_struct!(crate::ast::ColumnDef {
     references
 });
 
+syntax_struct!(crate::ast::RelationPlacement {
+    tablespace,
+    access_method,
+});
 syntax_struct!(crate::ast::CreateTable {
     name,
+    placement,
     qualifier,
     columns,
     if_not_exists,

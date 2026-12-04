@@ -12,6 +12,7 @@ use crate::row_locks::{
     RelationLockMode,
 };
 use std::collections::BTreeSet;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{AlterTableAction, PartitionBound},
     schema::constraint_changes::validation::{constraint_validation, ConstraintValidationKind},
@@ -296,7 +297,7 @@ fn bind_secondary_table(
                     false,
                 )?;
             }
-            target.require_kind("table")
+            target.require_kind(RelationKind::Table)
         },
     )?
     .ok_or_else(|| SQLError::Internal("required ALTER relation disappeared".into()))?;

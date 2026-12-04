@@ -9,6 +9,7 @@ use crate::binding::stored_relations::{
     bind_stored_query_relations, StoredQueryBindingContext, StoredQuerySequences,
     StoredRelationCatalog,
 };
+use crate::catalog::resolution::RelationKind;
 use std::cell::{Cell, RefCell};
 use uqa_core::{
     memory::{MemoryBudget, Produced, ProductionControl},
@@ -26,11 +27,15 @@ impl Catalog {
         match reference {
             "missing" => RelationResolution::MissingRelation,
             "absent.item" => RelationResolution::MissingSchema("absent".into()),
-            "counter" => RelationResolution::Found("public.counter".into(), "sequence"),
-            "composite" => RelationResolution::Found("public.composite".into(), "composite type"),
-            "temp" => RelationResolution::Found("\"pg_temp.1\".\"a\"\"b\"".into(), "table"),
-            "unqualified" => RelationResolution::Found("item".into(), "table"),
-            _ => RelationResolution::Found(format!("public.{reference}"), "table"),
+            "counter" => RelationResolution::Found("public.counter".into(), RelationKind::Sequence),
+            "composite" => {
+                RelationResolution::Found("public.composite".into(), RelationKind::CompositeType)
+            }
+            "temp" => {
+                RelationResolution::Found("\"pg_temp.1\".\"a\"\"b\"".into(), RelationKind::Table)
+            }
+            "unqualified" => RelationResolution::Found("item".into(), RelationKind::Table),
+            _ => RelationResolution::Found(format!("public.{reference}"), RelationKind::Table),
         }
     }
     fn controlled(

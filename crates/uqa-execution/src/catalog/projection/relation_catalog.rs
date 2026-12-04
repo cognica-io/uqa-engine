@@ -88,6 +88,9 @@ pub fn build_pg_class(
             true,
             &[],
         );
+        if let Some(method) = hierarchy.partition_access_method {
+            row.insert("relam".into(), int_value(i64::from(method)));
+        }
         row.insert(
             "oid".into(),
             int_value(table_relation_oid_from(catalog, resolution, &name)?),

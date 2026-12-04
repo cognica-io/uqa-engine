@@ -19,6 +19,7 @@ use uqa_execution::{
     },
     mutation::publication::DocumentVectors,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::security::table::TableAclPrivilege,
@@ -133,7 +134,7 @@ impl VacuumCatalog for Engine {
     fn resolve_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.try_resolve_visible_relation_kind(name)
     }
     fn require_table(&self, name: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError> {

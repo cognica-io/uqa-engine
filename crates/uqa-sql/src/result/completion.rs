@@ -7,7 +7,8 @@
 //! Command completion owned by the plan that executed, including delegated EXECUTE.
 
 use crate::ast::{
-    AlterRoutineKind, AlterTableAction, AlterViewKind, DiscardTarget, DropKind, TransactionStmt,
+    AlterRelationCommand, AlterRoutineKind, AlterTableAction, DiscardTarget, DropKind,
+    TransactionStmt,
 };
 use crate::plan::{CommandPlan, UnifiedPlan};
 use crate::SQLResult;
@@ -106,13 +107,13 @@ pub fn command_tag_name(command: &CommandPlan) -> &'static str {
         CommandPlan::AlterTable(statement) => match statement.actions.as_slice() {
             [AlterTableAction::RenameTrigger { .. }] => "ALTER TRIGGER",
             [AlterTableAction::RenameRule { .. }] => "ALTER RULE",
-            _ => "ALTER TABLE",
+            [AlterTableAction::RenameColumn { command, .. }] => command.command_tag(),
+            _ => AlterRelationCommand::Table.command_tag(),
         },
-        CommandPlan::AlterForeignTable(_) => "ALTER FOREIGN TABLE",
-        CommandPlan::AlterView(statement) => match statement.kind {
-            AlterViewKind::View => "ALTER VIEW",
-            AlterViewKind::MaterializedView => "ALTER MATERIALIZED VIEW",
-        },
+        CommandPlan::AlterForeignTable(_) => AlterRelationCommand::ForeignTable.command_tag(),
+        CommandPlan::AlterView(statement) => {
+            AlterRelationCommand::View(statement.kind).command_tag()
+        }
         CommandPlan::CreateView { .. } => "CREATE VIEW",
         CommandPlan::RefreshMaterializedView { .. } => "REFRESH MATERIALIZED VIEW",
         CommandPlan::CreateSchema { .. } => "CREATE SCHEMA",

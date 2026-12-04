@@ -37,7 +37,7 @@ pub fn compile_do_block(
         is_procedure: false,
         params: Vec::new(),
         returns: FunctionReturns::Scalar {
-            type_name: "void".into(),
+            type_name: crate::ColumnType::Void.catalog_name(),
         },
         return_type_reference: None,
         return_written_type: None,

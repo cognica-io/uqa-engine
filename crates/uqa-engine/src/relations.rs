@@ -7,6 +7,7 @@
 mod production;
 
 use uqa_execution::query::document_changes::DocumentChanges;
+use uqa_sql::catalog::resolution::RelationKind;
 
 use super::{
     Arc, Engine, RelationIdentity, SQLError, StorageBackendError, StorageBackendResult, TableState,
@@ -54,7 +55,7 @@ impl Engine {
     pub(crate) fn relation_kind_at(
         &self,
         canonical_name: &str,
-    ) -> StorageBackendResult<Option<&'static str>> {
+    ) -> StorageBackendResult<Option<RelationKind>> {
         self.synchronize_table_catalog()?;
         self.synchronize_catalog_registries()?;
         self.resolve_bound_relation_kind(canonical_name)
@@ -93,14 +94,14 @@ impl Engine {
     pub(crate) fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         Ok(self.resolve_visible_relation_kind(name)?.into_found())
     }
 
     /// Bind a table named as a secondary DDL relation, where `PostgreSQL` distinguishes an absent qualified schema from an absent relation.
     pub(crate) fn resolve_visible_table_reference(&self, name: &str) -> Result<String, SQLError> {
         match self.resolve_visible_relation_kind(name)? {
-            RelationResolution::Found(canonical, "table") => Ok(canonical),
+            RelationResolution::Found(canonical, RelationKind::Table) => Ok(canonical),
             RelationResolution::MissingSchema(schema) => Err(SQLError::Routine {
                 sqlstate: "3F000".into(),
                 message: format!("schema \"{schema}\" does not exist"),
@@ -116,7 +117,7 @@ impl Engine {
         name: &str,
     ) -> Result<Option<String>, SQLError> {
         Ok(match self.resolve_bound_relation_kind(name)? {
-            RelationResolution::Found(name, "table") => Some(name),
+            RelationResolution::Found(name, RelationKind::Table) => Some(name),
             RelationResolution::Found(_, _)
             | RelationResolution::MissingRelation
             | RelationResolution::MissingSchema(_) => None,
@@ -159,51 +160,6 @@ impl Engine {
         let tables = self.storage.tables.read();
         uqa_execution::catalog::relation_names::RelationNameCatalog::new(&*tables, &definitions)
             .relation_kind_resolution(resolution, name)
-    }
-
-    /// Resolve one name through the shared relation namespace, retaining its
-    /// concrete kind. `IF EXISTS` callers use this to distinguish a genuinely
-    /// absent object from an object of the wrong kind.
-    pub(crate) fn try_resolve_relation_kind(
-        &self,
-        name: &str,
-    ) -> StorageBackendResult<Option<(String, &'static str)>> {
-        self.synchronize_table_catalog()?;
-        self.synchronize_catalog_registries()?;
-        for relation in self.relation_lookup_candidates(name)? {
-            let kind = if self.storage.tables.read().contains_key(&relation) {
-                Some("table")
-            } else if let Some(view) = self.durable.views.read().get(&relation) {
-                Some(match view.kind {
-                    super::StoredViewKind::View => "view",
-                    super::StoredViewKind::Materialized => "materialized view",
-                })
-            } else if self.durable.sequences.read().contains_key(&relation) {
-                Some("sequence")
-            } else if self
-                .durable
-                .foreign_catalog
-                .tables()
-                .contains_key(&relation)
-            {
-                Some("foreign table")
-            } else if self.durable.catalog_indexes.read().contains_key(&relation) {
-                Some("index")
-            } else if self
-                .durable
-                .composites
-                .read()
-                .contains_key(&relation.qualified_name())
-            {
-                Some("composite type")
-            } else {
-                None
-            };
-            if let Some(kind) = kind {
-                return Ok(Some((relation.qualified_name(), kind)));
-            }
-        }
-        Ok(None)
     }
 
     pub(crate) fn resolved_relation_identity(name: &str) -> StorageBackendResult<RelationIdentity> {

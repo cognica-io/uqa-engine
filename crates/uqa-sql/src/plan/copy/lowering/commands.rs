@@ -398,6 +398,7 @@ impl Copying<'_> {
             }
             Statement::CreateMaterializedView {
                 name,
+                placement,
                 column_names,
                 if_not_exists,
                 with_no_data,
@@ -405,6 +406,7 @@ impl Copying<'_> {
                 body,
             } => CommandPlan::CreateMaterializedView {
                 name: self.field("name", |copying| name.copy_syntax(copying))?,
+                placement: self.field("placement", |copying| placement.copy_syntax(copying))?,
                 column_names: self
                     .field("column_names", |copying| column_names.copy_syntax(copying))?,
                 if_not_exists: *if_not_exists,
@@ -440,6 +442,7 @@ impl Copying<'_> {
             },
             Statement::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,
@@ -449,6 +452,7 @@ impl Copying<'_> {
                 body,
             } => CommandPlan::CreateTableAs {
                 name: self.field("name", |copying| name.copy_syntax(copying))?,
+                placement: self.field("placement", |copying| placement.copy_syntax(copying))?,
                 if_not_exists: *if_not_exists,
                 column_names: self
                     .field("column_names", |copying| column_names.copy_syntax(copying))?,

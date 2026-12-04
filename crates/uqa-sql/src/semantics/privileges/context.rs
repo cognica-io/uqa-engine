@@ -10,7 +10,7 @@ use super::ownership::{self, Named};
 use crate::binding::production::BindingResolution;
 use crate::catalog::roles::RoleReference;
 use crate::{
-    catalog::resolution::RelationNameResolution,
+    catalog::resolution::{RelationKind, RelationNameResolution},
     plan::{CtePlan, QueryPlan},
     SQLError,
 };
@@ -26,20 +26,20 @@ pub enum PrivilegeRelationKind {
     ForeignTable,
 }
 impl PrivilegeRelationKind {
-    pub const fn has_system_columns(self) -> bool {
+    const fn relation_kind(self) -> RelationKind {
         match self {
-            Self::System(relation) => matches!(relation.kind().as_bytes(), b"table"),
-            _ => matches!(self, Self::Table | Self::ForeignTable),
+            Self::System(relation) => relation.relation_kind(),
+            Self::Table => RelationKind::Table,
+            Self::View => RelationKind::View,
+            Self::MaterializedView => RelationKind::MaterializedView,
+            Self::ForeignTable => RelationKind::ForeignTable,
         }
     }
+    pub const fn has_system_columns(self) -> bool {
+        self.relation_kind().has_system_columns()
+    }
     pub const fn description(self) -> &'static str {
-        match self {
-            Self::System(relation) => relation.kind(),
-            Self::Table => "table",
-            Self::View => "view",
-            Self::MaterializedView => "materialized view",
-            Self::ForeignTable => "foreign table",
-        }
+        self.relation_kind().description()
     }
 }
 #[derive(Debug)]

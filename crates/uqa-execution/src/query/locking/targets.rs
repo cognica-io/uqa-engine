@@ -9,6 +9,7 @@
 use super::RowLockContext;
 use uqa_core::memory::ProductionControl;
 use uqa_sql::ast::OperatorJoinRelations;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     binding::production::BindingNameSet, catalog::resolution::RelationResolution, SQLError,
 };
@@ -29,7 +30,7 @@ pub(super) fn lock_table_function_relations<S: Clone + Send + Sync + 'static>(
             context
                 .catalog
                 .resolve_relation_with_control(relation, relations_bound, control)?;
-        let RelationResolution::Found(table, "table") = &*resolved else {
+        let RelationResolution::Found(table, RelationKind::Table) = &*resolved else {
             continue;
         };
         if locked.insert_with_control(table, control)? {

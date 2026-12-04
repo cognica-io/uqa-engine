@@ -38,6 +38,7 @@ pub(in crate::compiler) fn compile_table_hierarchy(
         parents,
         parent_sequence_numbers: Vec::new(),
         partition_spec,
+        partition_access_method: None,
         partition_bound,
         local_columns: Vec::new(),
         partition_identity_overrides: Vec::new(),

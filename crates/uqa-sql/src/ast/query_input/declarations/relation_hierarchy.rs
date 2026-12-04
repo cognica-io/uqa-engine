@@ -45,6 +45,7 @@ stored_struct!(TableHierarchy {
     parents: defaulted,
     parent_sequence_numbers: defaulted,
     partition_spec: defaulted,
+    partition_access_method: defaulted,
     partition_bound: defaulted,
     local_columns: defaulted,
     partition_identity_overrides: defaulted,

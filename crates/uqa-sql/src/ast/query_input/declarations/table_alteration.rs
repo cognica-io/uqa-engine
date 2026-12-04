@@ -5,7 +5,13 @@
 //
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
-use crate::ast::table_alteration::{AlterTableAction, AlterTableStmt};
+use crate::ast::table_alteration::{AlterRelationCommand, AlterTableAction, AlterTableStmt};
+
+stored_enum!(AlterRelationCommand {
+    Table,
+    View (value),
+    ForeignTable,
+});
 
 stored_enum!(AlterTableAction {
     AddInheritance {
@@ -68,6 +74,7 @@ stored_enum!(AlterTableAction {
     RenameColumn {
         from: required,
         to: required,
+        command: defaulted,
     },
     RenameTable {
         to: required,

@@ -11,6 +11,7 @@ use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
     RelationIdentity, RelationName, RelationReference,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     catalog::security::schema::{role_has_schema_privilege_with_control, SchemaAclPrivilege},
     SQLError,
@@ -58,7 +59,7 @@ impl RelationNameCatalog<'_> {
                 self.definitions
                     .composites
                     .contains_key(canonical.as_str())
-                    .then_some("composite type")
+                    .then_some(RelationKind::CompositeType)
             });
             if let Some(kind) = kind {
                 let (name, memory) = canonical.into_parts();
@@ -142,24 +143,21 @@ impl RelationNameCatalog<'_> {
         Ok(output.finish()?)
     }
 
-    pub(in crate::catalog) fn kind_at(&self, relation: &RelationIdentity) -> Option<&'static str> {
+    pub(in crate::catalog) fn kind_at(&self, relation: &RelationIdentity) -> Option<RelationKind> {
         if let Some(relation) =
             uqa_sql::catalog::SystemRelation::at(&relation.schema, &relation.name)
         {
-            Some(relation.kind())
+            Some(relation.relation_kind())
         } else if self.tables.contains_table(relation) {
-            Some("table")
+            Some(RelationKind::Table)
         } else if let Some(view) = self.definitions.views.get(relation) {
-            Some(match view.kind {
-                crate::catalog::view::StoredViewKind::View => "view",
-                crate::catalog::view::StoredViewKind::Materialized => "materialized view",
-            })
+            Some(view.kind.into())
         } else if self.definitions.sequences.contains_key(relation) {
-            Some("sequence")
+            Some(RelationKind::Sequence)
         } else if self.definitions.foreign_tables.contains_key(relation) {
-            Some("foreign table")
+            Some(RelationKind::ForeignTable)
         } else if self.definitions.catalog_indexes.contains_key(relation) {
-            Some("index")
+            Some(RelationKind::Index)
         } else {
             None
         }

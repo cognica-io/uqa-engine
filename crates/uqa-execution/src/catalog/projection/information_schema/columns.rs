@@ -13,6 +13,7 @@ use crate::catalog::{
 use uqa_sql::{
     ast::ColumnDef,
     catalog::{
+        resolution::RelationKind,
         security::{
             system_relations::{self, SystemRelationSecurityCatalog},
             table::{TableAclPrivilege, TablePrivilegeCheck},
@@ -61,7 +62,7 @@ pub(super) fn append_virtual_columns(
                 (relation.namespace().into(), relation.name().into()),
                 index,
                 &ColumnDef::nullable(name, ty),
-                relation.kind() == "table",
+                relation.relation_kind() == RelationKind::Table,
                 None,
             )?);
         }

@@ -6,7 +6,11 @@
 
 //! Assigning configuration parameters: `SET`, `RESET`, `RESET ALL`, `set_config` and the settings a client gives at startup, with `PostgreSQL`'s contexts, value checks and custom placeholders, and the libraries that define their parameters as a session loads them.
 
-use uqa_sql::catalog::access_methods::{access_method_kind, AccessMethodKind};
+use uqa_sql::catalog::access_methods::table_access_method;
+use uqa_sql::catalog::tablespaces::tablespace;
+use uqa_sql::semantics::parameters::catalog::{
+    DEFAULT_TABLESPACE_SETTING, DEFAULT_TABLE_ACCESS_METHOD_SETTING,
+};
 use uqa_sql::semantics::parameters::custom::{
     check_assignable_custom_name, reserved_placeholder_warning,
 };
@@ -21,9 +25,6 @@ use uqa_sql::SQLNotice;
 
 use super::{default_search_path, Engine, SQLError, StartupSource};
 use crate::capabilities::session_parameters::{setting_key, SessionParameter};
-
-/// The tablespaces of the database: its default one and the one for shared relations.
-const TABLESPACES: [&str; 2] = ["pg_default", "pg_global"];
 
 fn invalid_value(definition: &ParameterDefinition, value: &str, detail: String) -> SQLError {
     SQLError::Diagnostic {
@@ -218,8 +219,8 @@ impl Engine {
                 sqlstate: "0A000".into(),
                 message: "tables declared WITH OIDS are not supported".into(),
             }),
-            "default_tablespace" => {
-                if !setting.is_empty() && !TABLESPACES.contains(&setting.as_str()) {
+            DEFAULT_TABLESPACE_SETTING => {
+                if !setting.is_empty() && tablespace(&setting).is_none() {
                     return Err(invalid_value(
                         definition,
                         &setting,
@@ -228,17 +229,13 @@ impl Engine {
                 }
                 Ok(setting)
             }
-            "default_table_access_method" => match access_method_kind(&setting) {
-                _ if setting.is_empty() => Err(invalid_value(
+            DEFAULT_TABLE_ACCESS_METHOD_SETTING => match table_access_method(&setting)? {
+                Some(_) => Ok(setting),
+                None if setting.is_empty() => Err(invalid_value(
                     definition,
                     &setting,
-                    "\"default_table_access_method\" cannot be empty.".into(),
+                    format!("\"{}\" cannot be empty.", definition.name),
                 )),
-                Some(AccessMethodKind::Table) => Ok(setting),
-                Some(AccessMethodKind::Index) => Err(SQLError::Routine {
-                    sqlstate: "55000".into(),
-                    message: format!("access method \"{setting}\" is not of type TABLE"),
-                }),
                 None => Err(invalid_value(
                     definition,
                     &setting,

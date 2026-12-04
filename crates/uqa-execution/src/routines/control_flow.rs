@@ -215,12 +215,7 @@ impl Interpreter<'_> {
                 Some("RETURN cannot have a parameter in function returning set")
             } else if is_expression && !self.out_datums.is_empty() {
                 Some("RETURN cannot have a parameter in function with OUT parameters")
-            } else if is_expression
-                && matches!(
-                &self.def.returns,
-                FunctionReturns::Scalar { type_name } if type_name == "void"
-                )
-            {
+            } else if is_expression && self.returns_void {
                 Some("RETURN cannot have a parameter in function returning void")
             } else {
                 None
@@ -246,25 +241,27 @@ impl Interpreter<'_> {
             };
             return Ok(Flow::Return);
         }
-        // Bare RETURN (including the implicit one the parser appends
-        // at the end of every body). A plain scalar function reaching
-        // it has produced no value - PostgreSQL's runtime error.
-        let returns_void = matches!(
-            &self.def.returns,
-            FunctionReturns::Scalar { type_name } if type_name == "void"
-        );
-        let implicit_ok = self.def.is_procedure
-            || self.is_set
-            || returns_void
-            || !self.out_datums.is_empty()
-            || matches!(self.def.returns, FunctionReturns::None);
-        if !implicit_ok {
-            return Err(SQLError::Routine {
-                sqlstate: "2F005".into(),
-                message: "control reached end of function without RETURN".into(),
-            });
-        }
+        self.complete_bare_return()?;
         Ok(Flow::Return)
+    }
+
+    /// An explicit bare RETURN and the implied return at the end of a PL/pgSQL body complete the same activation.
+    pub(super) fn complete_bare_return(&mut self) -> Result<(), SQLError> {
+        if self.def.is_procedure
+            || self.is_set
+            || !self.out_datums.is_empty()
+            || matches!(self.def.returns, FunctionReturns::None)
+        {
+            return Ok(());
+        }
+        if self.returns_void {
+            self.ret = Value::Void;
+            return Ok(());
+        }
+        Err(SQLError::Routine {
+            sqlstate: "2F005".into(),
+            message: "control reached end of function without RETURN".into(),
+        })
     }
 
     pub(super) fn exec_return_next(

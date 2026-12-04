@@ -925,6 +925,43 @@ fn relation_if_not_exists_defers_definition_analysis_until_execution() {
 }
 
 #[test]
+fn relation_creation_preserves_placement_names_for_catalog_resolution() {
+    for (sql, method, space) in [
+        (
+            "CREATE TABLE spaced (id INTEGER) TABLESPACE fastspace",
+            None,
+            Some("fastspace"),
+        ),
+        (
+            "CREATE TABLE accessed (id INTEGER) USING heap",
+            Some("heap"),
+            None,
+        ),
+        (
+            r#"CREATE TABLE copied USING "ChosenMethod" TABLESPACE "FastSpace" AS SELECT 1 AS id"#,
+            Some("ChosenMethod"),
+            Some("FastSpace"),
+        ),
+        (
+            r#"CREATE MATERIALIZED VIEW snapshot USING "ChosenMethod" TABLESPACE "FastSpace" AS SELECT 1 AS id"#,
+            Some("ChosenMethod"),
+            Some("FastSpace"),
+        ),
+        ("SELECT 1 AS id INTO copied", None, None),
+    ] {
+        let statement = first(sql);
+        let placement = match &statement {
+            Statement::CreateTable(table) => &table.placement,
+            Statement::CreateTableAs { placement, .. }
+            | Statement::CreateMaterializedView { placement, .. } => placement,
+            statement => panic!("unexpected relation creation for {sql}: {statement:?}"),
+        };
+        assert_eq!(placement.access_method.as_deref(), method, "{sql}");
+        assert_eq!(placement.tablespace.as_deref(), space, "{sql}");
+    }
+}
+
+#[test]
 fn unsupported_create_ddl_never_loses_remaining_envelope_semantics() {
     assert!(matches!(
         first("CREATE SCHEMA owned AUTHORIZATION CURRENT_USER"),
@@ -938,14 +975,6 @@ fn unsupported_create_ddl_never_loses_remaining_envelope_semantics() {
         (
             "CREATE TABLE optioned (id INTEGER) WITH (fillfactor = 70)",
             "storage options",
-        ),
-        (
-            "CREATE TABLE spaced (id INTEGER) TABLESPACE fastspace",
-            "TABLESPACE",
-        ),
-        (
-            "CREATE TABLE accessed (id INTEGER) USING heap",
-            "access methods",
         ),
         (
             "CREATE SCHEMA bundled CREATE TABLE child (id INTEGER)",

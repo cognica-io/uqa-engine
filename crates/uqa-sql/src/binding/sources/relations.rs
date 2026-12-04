@@ -10,8 +10,8 @@ use super::{alias_table_schema, SchemaScope};
 use crate::binding::{non_returning_cte_error, projection::rename_schema_with_control};
 use crate::semantics::sets::placement_scope::SetPlacementScope;
 use crate::{
-    catalog::analysis::ViewDefinitionRef, plan::SourcePlan, routines::RoutineResolution,
-    ColumnType, RowSchema, SQLError, SQLParam,
+    catalog::analysis::ViewDefinitionRef, plan::SourcePlan, routines::RoutineResolution, RowSchema,
+    SQLError, SQLParam,
 };
 
 impl SchemaScope {
@@ -85,11 +85,7 @@ impl SchemaScope {
             self.record_relation_dependency(name)?;
             let schema = RowSchema::with_column_metadata_with_control(
                 Some(qualifier),
-                [
-                    ("last_value", Some(&ColumnType::BigInteger), None),
-                    ("log_cnt", Some(&ColumnType::BigInteger), None),
-                    ("is_called", Some(&ColumnType::Boolean), None),
-                ],
+                crate::schema::sequences::ROW_COLUMNS.map(|(name, ty)| (name, Some(ty), None)),
                 &control,
             )?;
             return self.alias_relation_schema(&schema, name, qualifier, column_aliases);

@@ -5,6 +5,7 @@
 //
 
 //! View target namespaces, replacement row types, and materialized-view declarations.
+use crate::catalog::resolution::RelationKind;
 use crate::{ast::RelationPersistence, RowSchema, SQLError};
 use uqa_core::RelationIdentity;
 
@@ -51,7 +52,7 @@ pub fn view_creation_target(
 /// `DefineVirtualRelation`: a relation that already has the name is a collision, or with `OR REPLACE` must be a view. Both diagnostics name the relation without its schema.
 pub fn replacement_is_view(
     name: &str,
-    kind: Option<&str>,
+    kind: Option<RelationKind>,
     or_replace: bool,
 ) -> Result<bool, SQLError> {
     let local = || {
@@ -63,7 +64,7 @@ pub fn replacement_is_view(
             sqlstate: "42P07".into(),
             message: format!("relation \"{}\" already exists", local()),
         }),
-        Some("view") => Ok(true),
+        Some(RelationKind::View) => Ok(true),
         Some(_) => Err(SQLError::Routine {
             sqlstate: "42809".into(),
             message: format!("\"{}\" is not a view", local()),

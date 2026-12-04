@@ -7,6 +7,7 @@
 use super::*;
 use crate::ast::Statement;
 use crate::catalog::events::definition::tests::fixtures::Catalog;
+use crate::catalog::resolution::RelationKind;
 
 #[derive(serde::Deserialize)]
 struct Reference {
@@ -45,7 +46,7 @@ fn trigger_condition_input_collations_match_postgresql_event_variables() {
         ..Catalog::default()
     };
     let foreign = Catalog {
-        kind: "foreign table",
+        kind: RelationKind::ForeignTable,
         columns: Some(columns.clone()),
         ..Catalog::default()
     };

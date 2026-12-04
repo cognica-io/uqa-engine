@@ -7,7 +7,7 @@
 //! `getObjectDescription`: an object named by its catalog, OID and column number, as `DROP` diagnostics and `pg_describe_object` name it. Relations, types and routines are named as their `reg*` output names them, qualified when the search path does not find them.
 
 use super::super::regtypes::collation_name_for_address;
-use super::objects::{CatalogObjects, ConstraintOwner, MemberObject, RelationKind};
+use super::objects::{CatalogObjects, ConstraintOwner, MemberObject};
 use crate::catalog::context::CatalogContext;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::catalog::dependencies::{
@@ -230,11 +230,7 @@ fn relation_description(
             let Some(relation) = system_relation(oid) else {
                 return Ok(None);
             };
-            if relation.kind() == "view" {
-                RelationKind::View
-            } else {
-                RelationKind::Table
-            }
+            relation.relation_kind()
         }
     };
     Ok(reg_output(context, &ColumnType::Regclass, oid)?

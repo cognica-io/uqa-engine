@@ -246,6 +246,10 @@ pub(in crate::compiler) fn compile_create_table(
     }
     Ok(CreateTable {
         name,
+        placement: crate::ast::RelationPlacement::from_names(
+            &stmt.tablespacename,
+            &stmt.access_method,
+        ),
         qualifier: relation.relname.clone(),
         columns,
         if_not_exists: stmt.if_not_exists,

@@ -11,6 +11,7 @@ use super::{
     table_binding::BoundTableAclEntry,
     BoundTableSecurity, TableSecurity,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{ast::RoleAttribute, catalog::SystemRelation};
@@ -130,7 +131,7 @@ fn masks_table_write(
     roles: &RoleDefinitions,
 ) -> bool {
     relation.namespace() == "pg_catalog"
-        && relation.kind() == "table"
+        && relation.relation_kind() == RelationKind::Table
         && !check.grant_option
         && matches!(
             check.privilege,

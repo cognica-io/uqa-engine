@@ -12,14 +12,14 @@ use uqa_sql::{
     ast::{ColumnType, DropKind},
     catalog::{
         index::{IndexCatalogIdentity, IndexDefinition},
-        resolution::RelationResolution,
+        resolution::{RelationKind, RelationResolution},
     },
 };
 use uqa_storage::StorageBackendResult;
 
 struct Snapshot {
     row: Option<CatalogIndexRow>,
-    kind: &'static str,
+    kind: RelationKind,
     owned: bool,
     allowed: bool,
 }
@@ -47,7 +47,7 @@ fn snapshot(id: u8, table: &str) -> Snapshot {
                 .unwrap(),
             ),
         }),
-        kind: "index",
+        kind: RelationKind::Index,
         owned: false,
         allowed: true,
     }
@@ -206,7 +206,7 @@ fn changed_kind_and_missing_targets_keep_their_sqlstate() {
     for (change, expected) in [(0, "42809"), (1, "42704")] {
         let mut replacement = snapshot(2, "public.t");
         match change {
-            0 => replacement.kind = "table",
+            0 => replacement.kind = RelationKind::Table,
             1 => replacement.row = None,
             _ => unreachable!(),
         }

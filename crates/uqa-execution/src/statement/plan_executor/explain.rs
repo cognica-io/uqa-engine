@@ -444,6 +444,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
         match destination {
             CommandPlan::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,
@@ -455,6 +456,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                 self.context.schemas.tables_as,
                 crate::schema::ctas::CreateTableAsExecution {
                     name,
+                    placement,
                     if_not_exists: *if_not_exists,
                     column_names,
                     with_no_data: *with_no_data,
@@ -470,6 +472,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                 column_names,
                 if_not_exists,
                 with_no_data,
+                placement,
                 options,
                 query,
             } => {
@@ -477,6 +480,7 @@ impl<S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'_, '_, S> {
                     self.context.schemas.views,
                     crate::schema::view_creation::MaterializedViewRegistration {
                         name,
+                        placement,
                         column_names,
                         plan: (**query).clone(),
                         explained,

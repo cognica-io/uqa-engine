@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.
 
+- Added `USING heap` and `TABLESPACE` to table and materialized-view creation. Partitioned tables retain their declared access method across reopen, full backups and incremental backups.
+
 - Added SQL large objects with sparse reads and writes, transaction-scoped descriptors and object privileges. The `pg_largeobject` and `pg_largeobject_metadata` catalogs expose pages and ownership. Full and incremental backups retain object data and ACLs across all four storage backends.
 
 - Exposed text search parsers, templates, dictionaries, configurations and ordered dictionary mappings through the five PostgreSQL `pg_ts_*` catalogs. Added configuration creation, copying and mapping changes, and dependency-aware removal of configurations and dictionaries. Full and incremental backups retain surviving identities, dictionary order and catalog deletions.
@@ -25,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Added session security label providers, `SECURITY LABEL`, and the `pg_seclabel`, `pg_shseclabel` and `pg_seclabels` catalogs. Full and incremental backups preserve durable labels and their object and column identities.
 
 - Added the PostgreSQL 18 encoding conversion catalog, including its default conversion pairs, their routines in `pg_proc`, and the `pg_encoding_to_char` and `pg_char_to_encoding` lookup functions.
+
 - Added `pg_timezone_names`, `pg_timezone_abbrevs` and the `timezone_abbreviations` session setting. Time-zone conversion and both views use the same historical transitions and abbreviation definitions.
 
 - Added `pg_catalog.pg_sequence` for reading SQL and AGE sequence definitions by their `pg_class` OIDs. The catalog exposes the integer type, start, increment, bounds, cache size and cycle flag.
@@ -47,6 +50,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Corrected `aclexplode` so repeated privileges retain a grant option attached to any occurrence.
+- Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. A successful rename returns the tag of the written ALTER command, including when `IF EXISTS` skips a missing relation. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
+
+- Fixed PL/pgSQL functions declared `RETURNS void` to produce a non-null void result on an explicit or implicit return. Strict calls with a null argument still return SQL `NULL`.
 
 - Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. Implemented PostgreSQL catalogs and views now expose their row identities in `pg_class` and `pg_type`. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.
 

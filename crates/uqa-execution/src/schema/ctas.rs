@@ -8,7 +8,7 @@
 use crate::mutation::{constraints::context::ConstraintCatalog, publication::DocumentVectors};
 use crate::query::CteScope;
 use uqa_core::DocId;
-use uqa_sql::schema::table_creation::{create_table_as_columns, validate_create_table_as_columns};
+use uqa_sql::schema::table_creation::create_table_as_columns;
 use uqa_sql::{
     ast::{ColumnDef, ColumnType, OnCommitAction, RelationPersistence},
     plan::QueryPlan,
@@ -69,6 +69,7 @@ pub struct CreateTableAsContext<'a, S: Clone> {
 }
 pub struct CreateTableAsExecution<'a> {
     pub name: &'a str,
+    pub placement: &'a uqa_sql::ast::RelationPlacement,
     pub if_not_exists: bool,
     pub column_names: &'a [String],
     pub with_no_data: bool,
@@ -118,7 +119,13 @@ pub fn run_create_table_as<S: Clone>(
         .creation
         .adjusted_persistence(&preliminary_name, execution.persistence)?;
     // create_ctas_internal describes the relation before a source tuple is read.
-    validate_create_table_as_columns(context.routines, &columns)?;
+    context.creation.prepare_query_relation(
+        context.routines,
+        &columns,
+        execution.placement,
+        persistence,
+        &owner,
+    )?;
     context.creation.retain_owner(&owner)?;
     let source = source::SelectedSource::new(context.queries, execution)?;
     // A locking source must acquire and recheck every tuple before this session promotes its deferred backend transaction. Promoting first would invert the global writer and tuple-lock order against a concurrent updater. The target is checked again after promotion so a concurrent relation create still wins atomically.

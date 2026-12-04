@@ -7,6 +7,7 @@
 //! Stored query names share catalog selection and preserve the destination's original lease.
 
 use super::{composite_relation_error, StoredQueryBindingContext};
+use crate::catalog::resolution::RelationKind;
 use crate::{
     catalog::resolution::{RelationLookupMode, RelationResolution},
     SQLError,
@@ -135,7 +136,10 @@ impl<R: super::StoredRelationCatalog + ?Sized> Names<'_, R> {
         match resolution {
             RelationResolution::Found(
                 canonical,
-                "table" | "view" | "materialized view" | "foreign table",
+                RelationKind::Table
+                | RelationKind::View
+                | RelationKind::MaterializedView
+                | RelationKind::ForeignTable,
             ) => {
                 let temporary =
                     RelationIdentity::borrowed_reference(&canonical).is_some_and(|reference| {
@@ -144,7 +148,7 @@ impl<R: super::StoredRelationCatalog + ?Sized> Names<'_, R> {
                     });
                 Ok((control.finish(canonical, memory)?, temporary))
             }
-            RelationResolution::Found(canonical, "composite type") => {
+            RelationResolution::Found(canonical, RelationKind::CompositeType) => {
                 Err(composite_relation_error(&canonical))
             }
             RelationResolution::Found(canonical, kind) => Err(SQLError::Routine {

@@ -13,7 +13,7 @@ use crate::ast::{
 use crate::catalog::index::operator_classes::{
     missing_operator_class, require_default_btree_operator_class,
 };
-use crate::schema::columns::POSTGRES_SYSTEM_COLUMNS;
+pub use crate::schema::columns::is_system_column;
 use crate::SQLError;
 
 /// `column "c" named in key does not exist`, for a key or included column that the relation lacks.
@@ -73,11 +73,6 @@ pub fn validate_overlaps_key_length(key: &TableKeyConstraint) -> Result<(), SQLE
 pub enum IndexOwner {
     Key(TableKeyConstraintKind),
     Index,
-}
-
-/// Whether `name` is a system column, which every table has beside its own columns.
-pub fn is_system_column(name: &str) -> bool {
-    POSTGRES_SYSTEM_COLUMNS.contains(&name)
 }
 
 /// A system column that is a key attribute needs an operator class of the index's access method for its type. The transaction and command identifiers of `xmin`, `xmax`, `cmin` and `cmax` have one only for a hash index, and the tuple identifier of `ctid` has one for a btree and a hash index; the object identifier of `tableoid` is ordered wherever integers are.

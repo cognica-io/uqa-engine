@@ -8,6 +8,7 @@
 
 use super::table_inquiry::TablePrivilegeContext;
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     catalog::{
         roles::{role_inherits, RoleIdentity, RoleReference},
@@ -21,16 +22,16 @@ impl TablePrivilegeContext<'_> {
     pub fn ensure_relation_owner(
         &self,
         relation: &RelationIdentity,
-        kind: &str,
+        kind: RelationKind,
     ) -> Result<(), SQLError> {
-        self.ensure_relation_owner_as(relation, kind, kind)
+        self.ensure_relation_owner_as(relation, kind, kind.description())
     }
 
     /// Some relation commands report table ownership while resolving another relation kind.
     pub fn ensure_relation_owner_as(
         &self,
         relation: &RelationIdentity,
-        kind: &str,
+        kind: RelationKind,
         diagnostic_kind: &str,
     ) -> Result<(), SQLError> {
         let owner = self.relation_owner(relation, kind)?;
@@ -47,34 +48,34 @@ impl TablePrivilegeContext<'_> {
     fn relation_owner(
         &self,
         relation: &RelationIdentity,
-        kind: &str,
+        kind: RelationKind,
     ) -> Result<RoleIdentity, SQLError> {
         if let Some(system) = SystemRelation::at(&relation.schema, &relation.name) {
             return Ok(self.registry.system_relation_security(system).role_owner);
         }
         let owner = match kind {
-            "table" => self
+            RelationKind::Table => self
                 .registry
                 .tables()
                 .get(relation)
                 .map(super::table_inquiry::TablePrivilegeState::role_owner),
-            "view" | "materialized view" => self
+            RelationKind::View | RelationKind::MaterializedView => self
                 .registry
                 .views()
                 .get(relation)
                 .map(|view| view.security.role_owner),
-            "foreign table" => self
+            RelationKind::ForeignTable => self
                 .registry
                 .foreign_security()
                 .get(relation)
                 .map(|security| security.role_owner),
-            "sequence" => self
+            RelationKind::Sequence => self
                 .sequences
                 .security
                 .security_read()
                 .get(relation)
                 .map(|security| security.role_owner),
-            "composite type" => self
+            RelationKind::CompositeType => self
                 .catalog
                 .catalog_read_view()
                 .snapshot()
@@ -82,7 +83,7 @@ impl TablePrivilegeContext<'_> {
                 .composites
                 .get(&relation.qualified_name())
                 .map(|definition| definition.owner),
-            "index" => {
+            RelationKind::Index => {
                 let catalog = self.catalog.catalog_read_view();
                 let index = catalog
                     .snapshot()
@@ -102,12 +103,14 @@ impl TablePrivilegeContext<'_> {
                     .resolve_bound_relation_kind(&index.table_name)?
                     .into_found()
                     .ok_or_else(|| missing_owner(&table))?;
-                if !matches!(parent_kind, "table" | "materialized view") {
+                if !matches!(
+                    parent_kind,
+                    RelationKind::Table | RelationKind::MaterializedView
+                ) {
                     return Err(missing_owner(&table));
                 }
                 return self.relation_owner(&table, parent_kind);
             }
-            _ => None,
         };
         owner.ok_or_else(|| missing_owner(relation))
     }

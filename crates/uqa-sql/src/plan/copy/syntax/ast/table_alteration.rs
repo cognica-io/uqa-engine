@@ -6,6 +6,12 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
+syntax_enum!(crate::ast::AlterRelationCommand {
+    Table,
+    View(kind),
+    ForeignTable
+});
+
 syntax_enum!(crate::ast::AlterTableAction {
     AddInheritance { parent },
     DropInheritance { parent },
@@ -20,7 +26,7 @@ syntax_enum!(crate::ast::AlterTableAction {
     AlterConstraint { name, enforceability, deferrability, no_inherit },
     DropConstraint { name, if_exists, cascade },
     DropColumn { name, if_exists, cascade },
-    RenameColumn { from, to },
+    RenameColumn { from, to, command },
     RenameTable { to },
     RenameTrigger { from, to },
     RenameConstraint { from, to },

@@ -16,11 +16,11 @@ mod conditions;
 struct Catalog;
 
 impl NativeEventCatalog for Catalog {
-    fn kind(&self, relation: &RelationIdentity) -> Result<Option<&'static str>, SQLError> {
+    fn kind(&self, relation: &RelationIdentity) -> Result<Option<RelationKind>, SQLError> {
         Ok(match (relation.schema.as_str(), relation.name.as_str()) {
-            ("public", "items" | "target" | "new") => Some("table"),
-            ("public", "visible") => Some("view"),
-            ("public", "remote") => Some("foreign table"),
+            ("public", "items" | "target" | "new") => Some(RelationKind::Table),
+            ("public", "visible") => Some(RelationKind::View),
+            ("public", "remote") => Some(RelationKind::ForeignTable),
             _ => None,
         })
     }
