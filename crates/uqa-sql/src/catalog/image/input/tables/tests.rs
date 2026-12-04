@@ -82,6 +82,50 @@ fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
 }
 
 #[test]
+fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
+    use crate::ast::{RowPolicyAction, Statement};
+    use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+    use uqa_core::catalog_role::RoleIdentity;
+
+    let policies = [
+        ("CREATE POLICY visible ON saved USING (EXISTS (SELECT 1 FROM allowed WHERE allowed.id = saved.id))", PolicyRoles::Public),
+        ("CREATE POLICY editable ON saved AS RESTRICTIVE FOR UPDATE USING (id > 3) WITH CHECK (id < 10)", PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP])),
+    ].into_iter().enumerate().map(|(i, (sql, roles))| {
+        let Statement::RowPolicy(policy) = crate::compile(sql).unwrap().remove(0) else { panic!("policy"); };
+        let RowPolicyAction::Create { command, permissive, clauses } = policy.action else { panic!("CREATE"); };
+        StoredRowPolicy {
+            oid: u32::try_from(18000 + i).unwrap(), name: policy.name, command, permissive,
+            roles, using: clauses.using, with_check: clauses.with_check,
+        }
+    }).collect();
+    let security = TableRowSecurity {
+        enabled: true,
+        forced: true,
+        policies,
+    };
+    let memory = MemoryBudget::new(16 << 20);
+    let token = CancellationToken::new();
+    let encoded =
+        bytes(image::table_row_security_image_reader(&security, &memory, &token).unwrap());
+    let restored =
+        TableDefinition::<TableRowSecurity>::read_image(&mut encoded.as_slice(), &memory, &token)
+            .unwrap();
+    assert_eq!(
+        serde_json::to_value(&*restored).unwrap(),
+        serde_json::to_value(&security).unwrap()
+    );
+    drop(restored);
+    assert_eq!(memory.used(), 0);
+    verify(
+        &encoded,
+        TableDefinition::<TableRowSecurity>::image_input,
+        |value, memory, token| {
+            bytes(image::table_row_security_image_reader(value, memory, token).unwrap())
+        },
+    );
+}
+
+#[test]
 fn table_metadata_input_resumes_keys_foreign_keys_and_dropped_slots() {
     let crate::Statement::CreateTable(table) = crate::compile("CREATE TABLE saved(id integer PRIMARY KEY, parent integer, FOREIGN KEY(parent) REFERENCES original(id))").unwrap().remove(0) else { panic!("table"); };
     let dropped = vec![DroppedAttribute {

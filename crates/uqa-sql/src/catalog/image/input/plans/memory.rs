@@ -19,6 +19,10 @@ pub(in super::super) struct PlanMemory {
 }
 
 impl PlanMemory {
+    pub(super) fn into_parts(self) -> (MemoryReservation, usize) {
+        (self.payload, self.retained_children)
+    }
+
     pub(super) fn new(memory: &MemoryBudget) -> Self {
         Self {
             payload: memory.empty_reservation(),
