@@ -98,6 +98,12 @@ impl DependencyBuilder<'_> {
                 continue;
             };
             let mut references = References::default();
+            if let Some(collation) = column.collation_oid.filter(|&oid| oid != 0) {
+                references.add(ObjectAddress::whole(
+                    uqa_sql::catalog::dependencies::COLLATION_CLASS,
+                    collation,
+                ));
+            }
             if let Ok(ty) = u32::try_from(uqa_sql::catalog::type_metadata::pg_type_oid(&column.ty))
             {
                 references.add_type(ty);

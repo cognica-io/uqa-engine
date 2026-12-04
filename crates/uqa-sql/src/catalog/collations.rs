@@ -6,11 +6,18 @@
 
 //! Built-in collation identities shared by declarations and OID alias input/output.
 
+pub mod creation;
 mod ctype;
 pub mod declarations;
 mod definition;
+mod icu_locale;
+pub(crate) use icu_locale::{declared_ordering, IcuOrdering};
+mod providers;
+pub(crate) use providers::with_collation;
 pub(crate) mod derivation;
 pub mod expression;
+#[allow(unsafe_code)]
+mod libc;
 pub mod registry;
 mod selection;
 mod system;

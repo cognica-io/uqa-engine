@@ -6,18 +6,15 @@
 
 //! Lower configuration and mapping syntax without resolving any catalog reference.
 
-use super::{extract_strings, NodeEnum, Result, SQLError};
+use super::{
+    extract_strings,
+    tree::{name_list_node, option_name_parts},
+    NodeEnum, Result, SQLError,
+};
 use crate::ast::{TextSearchMappingChange, TextSearchObjectKind, TextSearchOption, TextSearchStmt};
 use pg_query::protobuf::{
-    AlterTsConfigType, AlterTsConfigurationStmt, DefineStmt, DropBehavior, DropStmt, Node,
+    AlterTsConfigType, AlterTsConfigurationStmt, DefineStmt, DropBehavior, DropStmt,
 };
-
-fn object(node: &Node) -> Result<Vec<String>> {
-    match node.node.as_ref() {
-        Some(NodeEnum::List(list)) => extract_strings(&list.items),
-        _ => Err(SQLError::Internal("text search object has no name".into())),
-    }
-}
 
 pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
     let options = stmt
@@ -29,12 +26,7 @@ pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
                     "invalid text search configuration option".into(),
                 ));
             };
-            let value = match option.arg.as_deref().and_then(|n| n.node.as_ref()) {
-                Some(NodeEnum::TypeName(name)) => Some(extract_strings(&name.names)?),
-                Some(NodeEnum::String(name)) => Some(vec![name.sval.clone()]),
-                Some(NodeEnum::List(list)) => Some(extract_strings(&list.items)?),
-                _ => None,
-            };
+            let value = option_name_parts(option)?;
             Ok(TextSearchOption {
                 name: option.defname.clone(),
                 value,
@@ -49,7 +41,11 @@ pub(super) fn create(stmt: &DefineStmt) -> Result<TextSearchStmt> {
 
 pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchStmt> {
     use AlterTsConfigType as Kind;
-    let dictionaries = stmt.dicts.iter().map(object).collect::<Result<Vec<_>>>()?;
+    let dictionaries = stmt
+        .dicts
+        .iter()
+        .map(name_list_node)
+        .collect::<Result<Vec<_>>>()?;
     let change = match stmt.kind() {
         Kind::AlterTsconfigAddMapping => TextSearchMappingChange::Add(dictionaries),
         Kind::AlterTsconfigAlterMappingForToken => TextSearchMappingChange::Set(dictionaries),
@@ -78,7 +74,11 @@ pub(super) fn mapping(stmt: &AlterTsConfigurationStmt) -> Result<TextSearchStmt>
 pub(super) fn drop_objects(kind: TextSearchObjectKind, stmt: &DropStmt) -> Result<TextSearchStmt> {
     Ok(TextSearchStmt::Drop {
         kind,
-        names: stmt.objects.iter().map(object).collect::<Result<_>>()?,
+        names: stmt
+            .objects
+            .iter()
+            .map(name_list_node)
+            .collect::<Result<_>>()?,
         if_exists: stmt.missing_ok,
         cascade: stmt.behavior() == DropBehavior::DropCascade,
     })

@@ -70,7 +70,7 @@ pub(crate) fn has_legacy_table_function_binding(
     if argument_count != 2
         || !binding.builtin
         || binding.object_id.is_some()
-        || binding.name != "pg_catalog.generate_series"
+        || binding.name.as_ref() != "pg_catalog.generate_series"
         || binding.dispatch.is_some()
         || binding.invocation.is_some()
         || binding.resolution_error.is_some()

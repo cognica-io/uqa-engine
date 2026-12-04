@@ -13,6 +13,74 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE SCHEMA forms;
+                CREATE ROLE form_owner;
+                CREATE COLLATION forms.letters FROM pg_catalog."C";
+                CREATE COLLATION forms.retired FROM pg_catalog."POSIX";
+                CREATE COLLATION forms.stable (provider=builtin, locale='PG_UNICODE_FAST');
+                COMMENT ON COLLATION forms.letters IS 'before'"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    r#"ALTER COLLATION forms.letters RENAME TO renamed;
+                ALTER COLLATION forms.renamed OWNER TO form_owner;
+                COMMENT ON COLLATION forms.renamed IS 'after';
+                DROP COLLATION forms.retired;
+                CREATE COLLATION forms.fresh FROM forms.stable"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SELECT c.oid, c.collname, r.rolname, c.collprovider, c.colllocale,
+                    c.collversion, pg_collation_actual_version(c.oid) AS actual_version,
+                    obj_description(c.oid,'pg_collation') AS comment
+                 FROM pg_collation c JOIN pg_roles r ON r.oid=c.collowner
+                 WHERE c.collnamespace='forms'::regnamespace ORDER BY c.collname",
+                    &[],
+                )
+                .unwrap()
+                .rows
+        },
+    );
+    let names = |rows: &[uqa_sql::ResultRow]| {
+        rows.iter()
+            .map(|r| r["collname"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(&initial),
+        ["letters", "retired", "stable"].map(|value| Value::Str(value.into()))
+    );
+    assert_eq!(
+        names(&changed),
+        ["fresh", "renamed", "stable"].map(|value| Value::Str(value.into()))
+    );
+    assert_eq!(initial[0]["oid"], changed[1]["oid"]);
+    assert_eq!(initial[0]["comment"], Value::Str("before".into()));
+    assert_eq!(changed[1]["comment"], Value::Str("after".into()));
+    assert_eq!(changed[1]["rolname"], Value::Str("form_owner".into()));
+    assert_eq!(initial[2], changed[2]);
+    assert_eq!(changed[0]["actual_version"], Value::Str("1".into()));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn installed_icu_call_collations_survive_full_and_incremental_restore(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

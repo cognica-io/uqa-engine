@@ -372,7 +372,7 @@ fn concrete_sql_overload_wins_over_polymorphic_builtin_without_false_exact_match
     )
     .unwrap();
     assert!(!selected.binding.builtin);
-    assert_eq!(selected.binding.name, "app.mode");
+    assert_eq!(selected.binding.name.as_ref(), "app.mode");
     let selected = resolve(
         &resolver,
         "mode",

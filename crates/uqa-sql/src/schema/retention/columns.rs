@@ -210,7 +210,7 @@ impl<'a> Walker<'a> {
             resolution_error,
             input_collation: _,
         } = binding;
-        self.text(name)?;
+        self.charge(name.len())?;
         self.texts(argument_types)?;
         if let Some(invocation) = invocation {
             self.charge(size_of::<RoutineInvocationBinding>())?;

@@ -76,6 +76,7 @@ fn parse_target(
         }
         O::ObjectLanguage => Target::Language(name()?),
         O::ObjectSchema => Target::Schema(name()?),
+        O::ObjectCollation => Target::Collation(super::extract_strings(items()?)?),
         O::ObjectEventTrigger => Target::EventTrigger(name()?),
         O::ObjectPublication => Target::Publication(name()?),
         O::ObjectSubscription => Target::Subscription(name()?),

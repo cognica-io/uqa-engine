@@ -388,7 +388,7 @@ fn assert_selects_sql_signature(routine: &super::BuiltinRoutineCatalogEntry) {
         .unwrap()
         .selected;
         assert_eq!(
-            selected.binding.name,
+            selected.binding.name.as_ref(),
             format!("pg_catalog.{}", routine.name)
         );
         assert_eq!(

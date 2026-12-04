@@ -203,7 +203,7 @@ pub(super) fn validate_builtin_aggregate_arguments(
     arguments: &[crate::ScalarExpr],
     missing_signature: impl FnOnce() -> SQLError,
 ) -> Result<(), SQLError> {
-    let selected = binding.map_or(name, |binding| binding.name.as_str());
+    let selected = binding.map_or(name, |binding| binding.name.as_ref());
     if !crate::semantics::is_builtin_aggregate_call(name, binding) || is_ordered_set(selected) {
         return Ok(());
     }

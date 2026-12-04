@@ -37,7 +37,7 @@ fn value(expression: &ScalarExpr) -> Option<&Value> {
 }
 fn call(binding: FunctionBinding, args: Vec<ScalarExpr>) -> ScalarExpr {
     ScalarExpr::Func {
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args,
         distinct: false,

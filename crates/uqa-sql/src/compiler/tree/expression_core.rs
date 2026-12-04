@@ -39,7 +39,7 @@ pub(super) fn dispatched_call(dispatch: FunctionDispatch, args: Vec<Expr>) -> Ex
     let binding = FunctionBinding::dispatched(dispatch);
     Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args,
         distinct: false,

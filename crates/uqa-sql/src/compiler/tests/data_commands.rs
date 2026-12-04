@@ -300,7 +300,7 @@ fn merge_action_syntax_retains_identity_without_binding_ordinary_calls() {
         Some(crate::ast::FunctionDispatch::MergeAction)
     );
     assert!(binding.object_id.is_none());
-    assert_eq!(binding.name, "merge_action");
+    assert_eq!(binding.name.as_ref(), "merge_action");
     assert!(binding.argument_types.is_empty());
     assert!(args.is_empty());
     for (projection, expected_name) in merge.returning[1..]

@@ -345,7 +345,7 @@ fn controlled_combined_candidates_preserve_shadowing_and_release_rejected_owners
     });
     let result = result.unwrap();
     assert!(!result.binding.builtin);
-    assert_eq!(result.binding.name, "public.f");
+    assert_eq!(result.binding.name.as_ref(), "public.f");
     assert_eq!(result.return_type, ColumnType::Text);
     assert_eq!(result.reserved_bytes(), memory.used());
     assert_eq!(measured.bytes_current, memory.used() as i64);

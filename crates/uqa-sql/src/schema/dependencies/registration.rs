@@ -46,7 +46,7 @@ pub fn rewrite_schema_routine_references(
             .map_err(|error| error.to_string())?;
             for dependency in &mut generated.function_dependencies {
                 if crate::routines::function_binding_matches(dependency, target) {
-                    dependency.name = new_name.to_string();
+                    dependency.name = new_name.into();
                     changed = true;
                 }
             }

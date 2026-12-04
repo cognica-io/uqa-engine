@@ -61,13 +61,13 @@ fn unbound_stored_set_calls_select_the_catalog_declaration_and_bound_calls_keep_
     let selected = resolve("regexp_matches", None, &arguments)
         .unwrap()
         .unwrap();
-    assert_eq!(selected.name, "pg_catalog.regexp_matches");
+    assert_eq!(selected.name.as_ref(), "pg_catalog.regexp_matches");
     assert_eq!(selected.argument_types, ["text", "text", "text"]);
     assert!(selected.builtin);
     let split = resolve("regexp_split_to_table", None, &arguments[..2])
         .unwrap()
         .unwrap();
-    assert_eq!(split.name, "pg_catalog.regexp_split_to_table");
+    assert_eq!(split.name.as_ref(), "pg_catalog.regexp_split_to_table");
     assert_eq!(split.argument_types, ["text", "text"]);
     // A recorded built-in binding stays with the caller.
     assert_eq!(

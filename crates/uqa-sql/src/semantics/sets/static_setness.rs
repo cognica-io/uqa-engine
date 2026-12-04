@@ -68,7 +68,7 @@ pub fn builtin_call_returns_set(name: &str, binding: Option<&FunctionBinding>) -
     }) {
         return false;
     }
-    bound_builtin_returns_set(binding.map_or(name, |binding| binding.name.as_str()))
+    bound_builtin_returns_set(binding.map_or(name, |binding| binding.name.as_ref()))
 }
 
 /// Whether `expression` contains a call that returns a set, outside its subqueries, classified from the catalog alone: a bound call by its routine, an unbound call by every visible routine of its name.

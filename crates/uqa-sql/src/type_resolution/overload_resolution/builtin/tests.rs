@@ -230,11 +230,11 @@ fn local_resolution_borrows_rejected_declarations_and_retains_only_selected_resu
         &control,
     )
     .unwrap();
-    assert_eq!(selected.binding.name, "pg_catalog.f");
+    assert_eq!(selected.binding.name.as_ref(), "pg_catalog.f");
     assert_eq!(selected.binding.argument_types, ["integer"]);
     assert_eq!(selected.return_type, ColumnType::Text);
     assert_eq!(selected.exact_matches, 1);
-    let retained = selected.binding.name.capacity()
+    let retained = selected.binding.name.len()
         + selected.binding.argument_types.capacity() * size_of::<String>()
         + selected
             .binding

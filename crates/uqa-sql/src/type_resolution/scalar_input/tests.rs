@@ -104,7 +104,7 @@ fn selected_type_observation_keeps_regtype_without_rebinding_catalog_inputs() {
     for ty in ["enum#20001", "app.bounded_array", "composite#20003"] {
         let binding = FunctionBinding::dispatched(FunctionDispatch::TypeOf { type_oid: 20_001 });
         let mut expression = ScalarExpr::Func {
-            name: binding.name.clone(),
+            name: binding.name.to_string(),
             binding: Some(binding),
             args: vec![ScalarExpr::Cast {
                 implicit: false,

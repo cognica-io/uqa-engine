@@ -106,7 +106,7 @@ fn calibration_renames_the_call_in_its_existing_argument_storage() {
     };
     assert_eq!(name, "bayesian_match");
     assert_eq!(args.as_ptr(), arguments);
-    assert_eq!(binding.name, "text_match");
+    assert_eq!(binding.name.as_ref(), "text_match");
     assert_eq!(binding.name.as_ptr(), selected_name);
     assert_eq!(
         output.reserved_bytes(),

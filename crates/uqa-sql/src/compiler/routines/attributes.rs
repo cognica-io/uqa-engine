@@ -124,7 +124,7 @@ pub(in crate::compiler) fn compile_transform_type(
 }
 
 /// A type as `TypeNameToString` spells it in messages: its names as written joined by dots, `%TYPE` for a column's type, and `[]` once for any array bounds.
-pub(super) fn written_type_name(type_name: &TypeName) -> Result<String> {
+pub(in crate::compiler) fn written_type_name(type_name: &TypeName) -> Result<String> {
     let mut text = type_name
         .names
         .iter()

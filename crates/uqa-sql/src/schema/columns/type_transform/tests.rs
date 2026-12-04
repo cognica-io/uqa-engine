@@ -330,7 +330,7 @@ fn transform_analysis_retains_the_fixed_repeat_signature_and_rejects_other_types
         transform.plan.scalar,
         ScalarExpr::Func { binding: Some(binding), .. }
             if binding.builtin && binding.object_id.is_none()
-                && binding.name == "pg_catalog.repeat"
+                && binding.name.as_ref() == "pg_catalog.repeat"
                 && binding.argument_types == ["text", "integer"]
     ));
     for source in ["repeat('x')", "repeat(1, 3)", "repeat('x', 3::bigint)"] {

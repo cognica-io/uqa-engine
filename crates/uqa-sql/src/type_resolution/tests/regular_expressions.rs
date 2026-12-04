@@ -107,7 +107,10 @@ fn every_regular_expression_overload_selects_its_own_declaration() {
     for (name, arguments, result) in cases {
         let types = arguments.iter().cloned().map(Some).collect::<Vec<_>>();
         let resolved = positional(&format!("PG_CATALOG.{}", name.to_uppercase()), &types);
-        assert_eq!(resolved.selected.binding.name, format!("pg_catalog.{name}"));
+        assert_eq!(
+            resolved.selected.binding.name.as_ref(),
+            format!("pg_catalog.{name}")
+        );
         assert!(resolved.selected.binding.builtin);
         assert_eq!(resolved.selected.binding.dispatch, None, "{name}");
         assert_eq!(resolved.selected.return_type, result, "{name}{arguments:?}");
@@ -344,7 +347,7 @@ fn untyped_parameters_take_the_selected_declared_types() {
             panic!("{function} must remain a call");
         };
         let binding = binding.unwrap_or_else(|| panic!("{function} must be bound"));
-        assert_eq!(binding.name, format!("pg_catalog.{function}"));
+        assert_eq!(binding.name.as_ref(), format!("pg_catalog.{function}"));
         assert_eq!(binding.argument_types, expected, "{function}");
         for (position, (argument, expected)) in args.iter().zip(&expected).enumerate() {
             let declared = ColumnType::from_sql_name(expected).unwrap().catalog_name();

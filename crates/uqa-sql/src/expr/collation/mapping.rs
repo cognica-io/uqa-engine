@@ -548,6 +548,34 @@ where
                             }
                         }
                         Tag::Digit => {
+                            if let Some(lead) = self.tables.numeric_primary {
+                                let mut digits = ProductionSmallVec::<[u8; 16]>::new(self.control);
+                                digits.push(ce32.digit().expect("digit CE32"))?;
+                                if combining_characters.is_empty() {
+                                    may_have_contracted_starter = true;
+                                    self.ensure_upcoming_decomposed()?;
+                                    while let Some(upcoming) = self.look_ahead(looked_ahead)? {
+                                        looked_ahead += 1;
+                                        let ch = upcoming.character();
+                                        let mut next = self.tables.tailoring.ce32_for_char(ch);
+                                        if next == FALLBACK_CE32 {
+                                            next = self.tables.root.ce32_for_char(ch);
+                                        }
+                                        let Some(digit) = next.digit() else {
+                                            break;
+                                        };
+                                        drain_from_upcoming = looked_ahead;
+                                        digits.push(digit)?;
+                                    }
+                                }
+                                super::numeric::append(
+                                    &digits,
+                                    lead,
+                                    &mut self.pending,
+                                    self.control,
+                                )?;
+                                break 'ce32loop;
+                            }
                             ce32 = data.get_ce32(ce32.index());
                         }
                         Tag::Offset => {

@@ -66,7 +66,7 @@ fn local_fixed_binding_selects_the_same_default_cast_and_durable_signature() {
     bind_call_in_place_with_control(&mut root.call, &mut root.memory, &[], &mut infer, &control)
         .unwrap();
     let binding = root.call.binding.as_ref().unwrap();
-    assert_eq!(binding.name, "pg_catalog.jsonb_strip_nulls");
+    assert_eq!(binding.name.as_ref(), "pg_catalog.jsonb_strip_nulls");
     assert_eq!(binding.argument_types, ["jsonb", "boolean"]);
     assert!(
         matches!(&root.call.arguments[0], ScalarExpr::Cast {ty, ..} if ty == &ColumnType::JsonB.catalog_name())

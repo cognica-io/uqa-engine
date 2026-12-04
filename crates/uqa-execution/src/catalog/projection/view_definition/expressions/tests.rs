@@ -116,9 +116,10 @@ fn generated_distinct_expressions_keep_postgresql_boolean_syntax() {
     fn call(dispatch: Option<FunctionDispatch>, args: Vec<ScalarExpr>) -> ScalarExpr {
         let binding = dispatch.map(FunctionBinding::dispatched);
         ScalarExpr::Func {
-            name: binding
-                .as_ref()
-                .map_or_else(|| "IS DISTINCT FROM".into(), |binding| binding.name.clone()),
+            name: binding.as_ref().map_or_else(
+                || "IS DISTINCT FROM".into(),
+                |binding| binding.name.to_string(),
+            ),
             binding,
             args,
             distinct: false,

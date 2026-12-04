@@ -51,7 +51,7 @@ fn binding(id: Option<[u8; 16]>, name: &str) -> FunctionBinding {
 fn call(binding: FunctionBinding) -> Expr {
     Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args: Vec::new(),
         distinct: false,
@@ -249,7 +249,7 @@ fn trigger_routine_rewrites_preserve_object_ids_and_bound_when_identity() {
         panic!("expected bound WHEN call")
     };
     assert_eq!(name, "public.renamed");
-    assert_eq!(bound.name, "public.renamed");
+    assert_eq!(bound.name.as_ref(), "public.renamed");
     assert_eq!(bound.object_id, Some([1; 16]));
 }
 

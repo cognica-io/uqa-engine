@@ -17,7 +17,8 @@ pub struct FunctionBinding {
     /// Stable identity of a bound user routine. Built-ins and unbound calls leave this unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub object_id: Option<[u8; 16]>,
-    pub name: String,
+    /// Bound names are replaced as a whole when a routine is renamed.
+    pub name: Box<str>,
     pub argument_types: Vec<String>,
     #[serde(default)]
     pub builtin: bool,
@@ -559,7 +560,10 @@ impl FunctionBinding {
         dispatch: FunctionDispatch,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Self>, uqa_core::ValueRetentionError> {
-        let (name, memory) = control.copy_text(dispatch.label())?.into_parts();
+        let (name, memory) = control
+            .copy_text(dispatch.label())?
+            .into_boxed_str(control)?
+            .into_parts();
         control.finish(
             Self {
                 object_id: None,
@@ -581,7 +585,7 @@ impl FunctionBinding {
     pub fn undefined_function(name: impl Into<String>, signature: impl Into<String>) -> Self {
         Self {
             object_id: None,
-            name: name.into(),
+            name: name.into().into_boxed_str(),
             argument_types: Vec::new(),
             builtin: false,
             dispatch: None,
@@ -606,10 +610,10 @@ impl FunctionBinding {
         };
         if let Some(binding) = binding {
             binding.dispatch = Some(dispatch);
-            display_name.clone_from(&binding.name);
+            binding.name.as_ref().clone_into(display_name);
         } else {
             let upgraded = Self::dispatched(dispatch);
-            display_name.clone_from(&upgraded.name);
+            upgraded.name.as_ref().clone_into(display_name);
             *binding = Some(upgraded);
         }
         true
@@ -668,7 +672,10 @@ impl FunctionBinding {
         input_collation: Option<crate::catalog::collations::CollationSelection>,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<uqa_core::memory::Produced<Self>, crate::SQLError> {
-        let (name, memory) = control.copy_text(name)?.into_parts();
+        let (name, memory) = control
+            .copy_text(name)?
+            .into_boxed_str(control)?
+            .into_parts();
         Ok(control.finish(
             Self {
                 object_id: None,

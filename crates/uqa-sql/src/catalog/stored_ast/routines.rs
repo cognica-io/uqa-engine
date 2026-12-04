@@ -64,7 +64,7 @@ pub fn rewrite_statement_routine_identity(
         };
         if crate::routines::function_binding_matches(binding, target) {
             *name = new_name.to_string();
-            binding.name = new_name.to_string();
+            binding.name = new_name.into();
             changed = true;
         }
         Ok(())
@@ -97,7 +97,7 @@ pub fn rewrite_expression_routine_identity(
         };
         if crate::routines::function_binding_matches(binding, target) {
             *name = new_name.to_string();
-            binding.name = new_name.to_string();
+            binding.name = new_name.into();
             changed = true;
         }
         Ok(())
@@ -241,7 +241,7 @@ where
     {
         return Ok(control.finish(false, memory)?);
     }
-    let rename = !exact.builtin && name != &exact.name;
+    let rename = !exact.builtin && name != exact.name.as_ref();
     if rename {
         let (spelling, lease) = crate::catalog::work::Work::text(input.work, &exact.name, control)
             .await?

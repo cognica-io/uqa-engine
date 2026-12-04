@@ -195,7 +195,7 @@ fn selected(output: &Output) -> Vec<(usize, String)> {
             .collect(),
         Output::Source(bindings) => bindings
             .iter()
-            .map(|(index, binding)| (*index, binding.name.clone()))
+            .map(|(index, binding)| (*index, binding.name.to_string()))
             .collect(),
     }
 }

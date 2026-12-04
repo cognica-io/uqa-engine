@@ -59,6 +59,22 @@ pub struct RelationCreationContext<'a> {
 }
 
 impl RelationCreationContext<'_> {
+    /// Select and lock the creation namespace of a named catalog object.
+    pub(crate) fn named_object_target(
+        &self,
+        name: &[String],
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(String, RelationIdentity), SQLError> {
+        let (schema, local) = crate::catalog::projection::split_object_name(name, control)?;
+        let requested = schema.map_or_else(
+            || uqa_sql::expr::quote_ident(local),
+            |schema| RelationIdentity::new(schema, local).qualified_name(),
+        );
+        let (target, _) = self.relation_target(&requested, RelationPersistence::Permanent)?;
+        let identity = RelationIdentity::from_legacy_name(&target).map_err(SQLError::Internal)?;
+        Ok((target, identity))
+    }
+
     /// Publish initial `pg_class` and `pg_attribute` versions with the relation's authority. A replaced view retains its existing rows and declares the additional attributes.
     pub fn declare_table_security<'a>(
         &self,

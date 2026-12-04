@@ -26,7 +26,7 @@ impl SelectedCall {
                 binding,
                 FunctionBinding {
                     object_id: None,
-                    name: String::new(),
+                    name: Box::default(),
                     argument_types: Vec::new(),
                     builtin: true,
                     dispatch: None,
@@ -186,7 +186,7 @@ pub(super) fn bind_call_in_place_with_control(
         types.push_produced(ty.sql_name_with_control(control)?)?;
     }
     let types = types.finish()?;
-    construction.call.binding.name = construction.retain(name);
+    construction.call.binding.name = construction.retain(name.into_boxed_str(control)?);
     construction.call.binding.argument_types = construction.retain(types);
     construction.call.binding.object_id = None;
     construction.call.binding.builtin = true;

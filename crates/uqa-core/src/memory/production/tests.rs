@@ -8,6 +8,34 @@ use super::*;
 use crate::memory::MemoryError;
 
 #[test]
+fn immutable_text_transfers_exact_buffers_and_admits_shrinking_ones() {
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(32);
+    let control = ProductionControl::new(&memory, &token, &token);
+    let text = control.copy_text("unchanged").unwrap();
+    let pointer = text.as_ptr();
+    let occupied = memory.reserve(memory.available()).unwrap();
+    let text = text.into_boxed_str(&control).unwrap();
+    assert_eq!(pointer, text.as_ptr());
+    drop((text, occupied));
+
+    for reserve in [28, 27] {
+        let mut text = ProductionString::new(control);
+        text.reserve(reserve).unwrap();
+        text.push_str("short").unwrap();
+        let result = text.finish().unwrap().into_boxed_str(&control);
+        if reserve == 28 {
+            assert!(result.is_err());
+        } else {
+            let result = result.unwrap();
+            assert_eq!(&**result, "short");
+            assert_eq!(memory.used(), 5);
+        }
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
 fn shared_production_retains_payload_and_header_until_the_last_owner_drops() {
     let memory = MemoryBudget::new(4096);
     let token = CancellationToken::new();

@@ -83,6 +83,14 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
+                CatalogObject::Collation(oid) => {
+                    crate::catalog::collations::remove(context.collations, *oid)?;
+                    crate::catalog::comments::remove(
+                        context.comments,
+                        uqa_sql::catalog::dependencies::COLLATION_CLASS,
+                        &std::collections::BTreeSet::from([*oid]),
+                    )?;
+                }
                 CatalogObject::TextSearch(address) => {
                     crate::catalog::text_search::remove(context.text_search, *address)?;
                 }

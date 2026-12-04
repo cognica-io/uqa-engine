@@ -22,7 +22,7 @@ fn query(sql: &str) -> QueryPlan {
 fn symmetric(args: Vec<ScalarExpr>) -> ScalarExpr {
     let binding = FunctionBinding::dispatched(FunctionDispatch::BetweenSymmetric);
     ScalarExpr::Func {
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args,
         distinct: false,
@@ -133,7 +133,7 @@ fn restored_syntax_gives_every_subquery_occurrence_an_independent_slot() {
     let operand = Expr::ScalarSubquery(query);
     let binding = FunctionBinding::dispatched(FunctionDispatch::BetweenSymmetric);
     let mut expression = Expr::Func {
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args: vec![operand; 3],
         distinct: false,

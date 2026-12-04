@@ -20,7 +20,7 @@ fn pattern(operator: PatternOperator, collation: Option<u32>) -> ScalarExpr {
     binding.input_collation =
         collation.map(|oid| CollationSelection::from_oid(oid).expect("built-in collation"));
     ScalarExpr::Func {
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args: vec![
             ScalarExpr::Column("name".into()),

@@ -22,6 +22,43 @@ use uqa_storage::{
     StorageBackendError, StorageBackendResult,
 };
 
+mod lifecycle;
+pub use lifecycle::{CollationContext, CollationTransactions};
+
+/// Access the session's private definitions and publish their generation within the catalog transaction.
+pub trait CollationPublication {
+    fn collation_definitions(&self) -> CollationDefinitions;
+    fn collation_catalog(&self) -> Option<&dyn CatalogFacade>;
+    fn publish_collation_definitions(&self, next: CollationDefinitions);
+}
+
+fn publish(
+    publication: &dyn CollationPublication,
+    next: CollationDefinitions,
+    oid: u32,
+    temporary: bool,
+) -> Result<(), SQLError> {
+    if let Some(catalog) = publication.collation_catalog().filter(|_| !temporary) {
+        write(catalog, oid, next.get(&oid))?;
+    }
+    publication.publish_collation_definitions(next);
+    Ok(())
+}
+
+pub(crate) fn remove(publication: &dyn CollationPublication, oid: u32) -> Result<(), SQLError> {
+    let mut next = publication.collation_definitions();
+    let Some(entry) = next.collation(oid) else {
+        return Ok(());
+    };
+    let temporary = uqa_sql::catalog::temporary_namespace::is_temporary_schema_name(entry.schema);
+    if uqa_sql::catalog::collations::system_collation(i64::from(oid)).is_some() {
+        next.insert(oid, CollationChange::Removed)?;
+    } else {
+        next.remove(&oid)?;
+    }
+    publish(publication, next, oid, temporary)
+}
+
 const PREFIX: &str = "uqa.collation.v1:";
 
 fn metadata_key(oid: u32) -> String {

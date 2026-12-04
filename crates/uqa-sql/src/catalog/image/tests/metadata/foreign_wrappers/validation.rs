@@ -77,7 +77,7 @@ fn invalid_native_callback_sources_fail_and_retire_the_shared_image_cursor() {
             0 => function.oid = 0,
             1 => function.oid = 1,
             2 => function.binding.object_id = None,
-            3 => function.binding.name.clear(),
+            3 => function.binding.name = Box::default(),
             4 => {
                 function.binding.dispatch =
                     Some(crate::ast::FunctionDispatch::TypeOf { type_oid: 23 });

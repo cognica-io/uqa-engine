@@ -72,7 +72,7 @@ fn array_inspection_keeps_concrete_arguments_and_polymorphic_identity() {
             else {
                 panic!("array inspection must retain the selected identity")
             };
-            assert_eq!(binding.name, format!("pg_catalog.{name}"));
+            assert_eq!(binding.name.as_ref(), format!("pg_catalog.{name}"));
             assert_eq!(binding.argument_types[0], "anyarray");
             assert_eq!(args[0], ScalarExpr::Param(1));
             assert_eq!(

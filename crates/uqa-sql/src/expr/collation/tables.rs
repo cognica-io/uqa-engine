@@ -27,6 +27,7 @@ struct RootTables {
     root: DataPayload<CollationRootV1>,
     jamo: DataPayload<CollationJamoV1>,
     diacritics: DataPayload<CollationDiacriticsV1>,
+    special: DataPayload<CollationSpecialPrimariesV1>,
     provider: BlobDataProvider,
 }
 
@@ -41,6 +42,7 @@ impl RootTables {
                 root: data.load(request)?.payload,
                 jamo: data.load(request)?.payload,
                 diacritics: data.load(request)?.payload,
+                special: data.load(request)?.payload,
                 provider,
             })
         });
@@ -142,9 +144,8 @@ impl LocaleTables {
                 .any(|prop| prop == name)
         };
         let variable_limit = if has("shift-punctuation") {
-            let weights: DataPayload<CollationSpecialPrimariesV1> =
-                provider.load(DataRequest::default())?.payload;
-            let last = weights
+            let last = root
+                .special
                 .get()
                 .last_primaries
                 .get(MaxVariable::Punctuation as usize)
@@ -206,7 +207,22 @@ impl LocaleTables {
             jamo,
             normalize: self.normalize,
             lithuanian_dot: self.lithuanian_dot,
+            numeric_primary: None,
         })
+    }
+
+    pub fn variable_limit_for(&self, group: MaxVariable) -> Result<u32, SQLError> {
+        RootTables::get()?
+            .special
+            .get()
+            .last_primaries
+            .get(group as usize)
+            .map(|value| u32::from(value) << 16)
+            .ok_or_else(|| SQLError::Internal("missing ICU variable group limit".into()))
+    }
+
+    pub fn numeric_primary(&self) -> Result<u8, SQLError> {
+        Ok(RootTables::get()?.special.get().numeric_primary)
     }
 }
 
@@ -218,4 +234,5 @@ pub(super) struct ElementTables<'a> {
     pub diacritics: &'a ZeroSlice<u16>,
     pub normalize: bool,
     pub lithuanian_dot: bool,
+    pub numeric_primary: Option<u8>,
 }

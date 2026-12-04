@@ -79,7 +79,7 @@ fn binding() -> FunctionBinding {
 #[test]
 fn retained_call_copy_preserves_bound_identity_invocation_types_and_exact_payload_ownership() {
     let mut source = binding();
-    source.name = "call_型🦀\"".repeat(2048);
+    source.name = "call_型🦀\"".repeat(2048).into_boxed_str();
     source.argument_types.push("schema.type_é".repeat(1024));
     for variadic in [
         crate::ast::RoutineVariadicMode::None,

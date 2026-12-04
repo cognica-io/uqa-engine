@@ -90,6 +90,9 @@ pub(super) fn compile_drop(stmt: &pg_query::protobuf::DropStmt) -> Result<Statem
         ObjectType::ObjectSchema => DropKind::Schema,
         ObjectType::ObjectDomain => DropKind::Domain,
         ObjectType::ObjectType => DropKind::Type,
+        ObjectType::ObjectCollation => {
+            return super::collations::drop_objects(stmt).map(Statement::Collation)
+        }
         ObjectType::ObjectTsconfiguration => return text_search(Configuration),
         ObjectType::ObjectTsdictionary => return text_search(Dictionary),
         ObjectType::ObjectTransform => {

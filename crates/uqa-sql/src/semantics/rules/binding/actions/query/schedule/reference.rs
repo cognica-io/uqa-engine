@@ -150,7 +150,7 @@ fn original_query(
             &mut block.subqueries,
             Some(Expr::Func {
                 order_syntax: FunctionOrderSyntax::Ordinary,
-                name: binding.name.clone(),
+                name: binding.name.to_string(),
                 binding: Some(binding),
                 args: vec![expression],
                 distinct: false,

@@ -134,7 +134,7 @@ pub fn relocate_sql_routines(
             position: 0,
             binding: FunctionBinding {
                 object_id: Some(object_id),
-                name: registry_key.to_string(),
+                name: registry_key.into(),
                 argument_types: signature,
                 builtin: false,
                 dispatch: None,

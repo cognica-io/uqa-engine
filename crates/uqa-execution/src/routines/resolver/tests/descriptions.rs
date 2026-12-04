@@ -41,7 +41,7 @@ fn fixture() -> (
     }
     let function = SQLUserFunction::new(*definition, RoutineBody::Source).shared();
     let binding = FunctionBinding {
-        name: function.def.name.clone(),
+        name: function.def.name.as_str().into(),
         object_id: function.def.object_id,
         argument_types: Vec::new(),
         builtin: false,

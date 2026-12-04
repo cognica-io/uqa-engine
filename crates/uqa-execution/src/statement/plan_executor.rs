@@ -379,6 +379,13 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
         self.validate_command_target(command)?;
         match command {
             CommandPlan::Empty => Ok(SQLResult::empty()),
+            CommandPlan::Collation(statement) => {
+                self.context
+                    .schemas
+                    .collations
+                    .execute_collation(statement)?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::TextSearch(statement) => {
                 self.context
                     .schemas

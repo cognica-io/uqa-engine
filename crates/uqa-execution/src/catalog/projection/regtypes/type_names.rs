@@ -181,6 +181,22 @@ pub struct CatalogEnumLabels<'a> {
 }
 
 impl uqa_sql::expr::enums::EnumLabelCatalog for CatalogEnumLabels<'_> {
+    fn value_collations(
+        &self,
+    ) -> Option<
+        uqa_core::memory::RetainedValue<
+            uqa_sql::catalog::collations::registry::CollationDefinitions,
+        >,
+    > {
+        Some(
+            self.catalog
+                .snapshot()
+                .definitions
+                .collation_definitions
+                .clone(),
+        )
+    }
+
     fn value_range_cast_binding(
         &self,
         source: u32,

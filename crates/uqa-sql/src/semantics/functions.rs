@@ -189,7 +189,7 @@ pub fn is_builtin_aggregate_call(
     if binding.is_some_and(|binding| !binding.builtin || binding.dispatch.is_some()) {
         return false;
     }
-    let name = binding.map_or(name, |binding| binding.name.as_str());
+    let name = binding.map_or(name, |binding| binding.name.as_ref());
     crate::ast::is_builtin_aggregate_function(builtin_aggregate_dispatch_name(name))
 }
 

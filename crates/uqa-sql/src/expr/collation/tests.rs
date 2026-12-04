@@ -220,3 +220,39 @@ fn unicode_decomposition_observes_both_cancellation_scopes_during_input() {
         assert_eq!(budget.used(), 0);
     }
 }
+#[test]
+fn declared_icu_ordering_matches_postgresql() {
+    let cases: Vec<(String, String, String, i8)> =
+        serde_json::from_str(include_str!("postgresql-declared.json")).unwrap();
+    let control = ProductionControl::uncontrolled();
+    for (locale, left, right, sign) in cases {
+        let expected = sign.cmp(&0);
+        assert_eq!(
+            compare_declared_icu(&left, &right, &locale, None, false, &control).unwrap(),
+            expected,
+            "{locale}: {left:?}, {right:?}",
+        );
+        assert_eq!(
+            compare_declared_icu(&left, &right, &locale, None, true, &control).unwrap(),
+            expected.then(left.cmp(&right)),
+            "{locale}: deterministic ordering",
+        );
+    }
+}
+
+#[test]
+fn explicit_rule_settings_match_postgresql_collator_construction() {
+    let control = ProductionControl::uncontrolled();
+    for (rules, left, right, expected) in [
+        ("[strength 2] # end", "A", "a", Ordering::Greater),
+        ("[caseFirst upper]", "A", "a", Ordering::Less),
+        ("[numericOrdering on]", "2", "10", Ordering::Less),
+    ] {
+        assert_eq!(
+            compare_declared_icu(left, right, "und-u-ks-level1", Some(rules), false, &control)
+                .unwrap(),
+            expected,
+            "{rules}",
+        );
+    }
+}

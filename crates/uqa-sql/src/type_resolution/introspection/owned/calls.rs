@@ -120,7 +120,7 @@ impl OwnedBinder<'_> {
         if call.arguments().len() != 1
             || !call.binding().is_some_and(|binding| {
                 binding.builtin
-                    && binding.name == "pg_catalog.pg_typeof"
+                    && binding.name.as_ref() == "pg_catalog.pg_typeof"
                     && !matches!(binding.dispatch, Some(FunctionDispatch::TypeOf { .. }))
             })
         {

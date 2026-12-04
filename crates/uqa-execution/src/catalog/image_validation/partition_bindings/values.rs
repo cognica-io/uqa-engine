@@ -55,6 +55,22 @@ impl<'a> PartitionValues<'a> {
 }
 
 impl SQLValueCatalog for PartitionValues<'_> {
+    fn value_collations(
+        &self,
+    ) -> Option<
+        uqa_core::memory::RetainedValue<
+            uqa_sql::catalog::collations::registry::CollationDefinitions,
+        >,
+    > {
+        Some(
+            self.catalog
+                .snapshot()
+                .definitions
+                .collation_definitions
+                .clone(),
+        )
+    }
+
     fn enum_type_labels(&self, oid: u32) -> Result<Option<Arc<EnumTypeLabels>>, SQLError> {
         self.control.check()?;
         if let Some(labels) = self.enums.lock().get(&oid) {

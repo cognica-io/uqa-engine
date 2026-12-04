@@ -41,7 +41,7 @@ pub fn lookup_bound_sql_functions_by_binding(
     binding: &FunctionBinding,
 ) -> Option<Vec<crate::routines::SQLRoutine>> {
     let Some(object_id) = binding.object_id else {
-        return lookup_sql_functions_by_keys(registry, std::iter::once(binding.name.clone()));
+        return lookup_sql_functions_by_keys(registry, std::iter::once(binding.name.to_string()));
     };
     let matches = registry
         .values()
@@ -72,7 +72,7 @@ pub fn lookup_bound_sql_routine_candidates_by_binding(
     if binding.object_id.is_some() {
         lookup_bound_sql_functions_by_binding(registry, binding)
     } else {
-        lookup_sql_routine_candidates_by_keys(registry, std::iter::once(binding.name.clone()))
+        lookup_sql_routine_candidates_by_keys(registry, std::iter::once(binding.name.to_string()))
     }
 }
 
@@ -108,7 +108,7 @@ pub fn select_bound_routine_with_control<'a>(
     for function in candidates {
         control.check()?;
         let identity_matches = binding.object_id.map_or_else(
-            || function.def.name == binding.name,
+            || function.def.name == binding.name.as_ref(),
             |identity| function.def.object_id == Some(identity),
         );
         if function.def.is_procedure

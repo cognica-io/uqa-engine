@@ -20,7 +20,7 @@ impl Root {
         Self {
             binding: FunctionBinding {
                 object_id: None,
-                name,
+                name: name.into_boxed_str(),
                 argument_types: Vec::new(),
                 builtin: true,
                 dispatch: Some(FunctionDispatch::NumericOperator(operator)),
@@ -82,7 +82,7 @@ fn selected_numeric_bindings_retain_only_completed_names_and_root_payloads() {
         assert!(root.binding.resolution_error.is_none());
         assert_eq!(
             root.bytes(),
-            root.binding.name.capacity()
+            root.binding.name.len()
                 + root.binding.argument_types.capacity() * size_of::<String>()
                 + root
                     .binding
@@ -124,7 +124,7 @@ fn semantic_selection_errors_retain_their_original_diagnostic_and_box() {
     assert_eq!(error.message, expected.to_string());
     assert_eq!(
         root.bytes(),
-        root.binding.name.capacity()
+        root.binding.name.len()
             + size_of::<FunctionResolutionError>()
             + size_of::<OperatorResolutionError>()
             + error.sqlstate.capacity()

@@ -34,7 +34,8 @@ use super::{
     compile_create_index, compile_create_table, compile_insert, compile_values_lists, Node,
     NodeEnum, Result, SQLError, Statement,
 };
-use pg_query::protobuf::SelectStmt;
+use crate::ast::{AlterCollationAction, CollationStmt};
+use pg_query::protobuf::{ObjectType, SelectStmt};
 
 mod production;
 pub use production::parse_statements_with_control;
@@ -159,6 +160,13 @@ fn compile_create_foreign_table_statement(
 
 /// `ALTER TYPE | DOMAIN ... RENAME` changes a type object; other `RENAME` forms change relations, columns, constraints and routines.
 fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    if statement.rename_type() == ObjectType::ObjectCollation {
+        return super::collations::alter(
+            statement.object.as_deref(),
+            AlterCollationAction::RenameTo(statement.newname.clone()),
+        )
+        .map(Statement::Collation);
+    }
     match type_lifecycle::type_object_kind(statement.rename_type()) {
         Some(kind) => type_lifecycle::compile_type_rename(statement, kind),
         None => compile_rename(statement),
@@ -168,6 +176,13 @@ fn compile_rename_statement(statement: &pg_query::protobuf::RenameStmt) -> Resul
 fn compile_alter_object_schema_statement(
     statement: &pg_query::protobuf::AlterObjectSchemaStmt,
 ) -> Result<Statement> {
+    if statement.object_type() == ObjectType::ObjectCollation {
+        return super::collations::alter(
+            statement.object.as_deref(),
+            AlterCollationAction::SetSchema(statement.newschema.clone()),
+        )
+        .map(Statement::Collation);
+    }
     match type_lifecycle::type_object_kind(statement.object_type()) {
         Some(kind) => type_lifecycle::compile_type_set_schema(statement, kind),
         None => compile_alter_object_schema(statement),
@@ -177,7 +192,10 @@ fn compile_alter_object_schema_statement(
 fn compile_alter_owner_statement(
     statement: &pg_query::protobuf::AlterOwnerStmt,
 ) -> Result<Statement> {
-    if statement.object_type() == pg_query::protobuf::ObjectType::ObjectForeignServer {
+    if statement.object_type() == ObjectType::ObjectCollation {
+        return super::collations::owner(statement).map(Statement::Collation);
+    }
+    if statement.object_type() == ObjectType::ObjectForeignServer {
         return super::foreign_servers::compile_owner(statement);
     }
     match type_lifecycle::type_object_kind(statement.object_type()) {
@@ -257,9 +275,14 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         }
         NodeEnum::CreateForeignTableStmt(stmt) => compile_create_foreign_table_statement(stmt),
         NodeEnum::MergeStmt(stmt) => compile_merge(stmt).map(Statement::Merge),
-        NodeEnum::DefineStmt(stmt)
-            if stmt.kind() == pg_query::protobuf::ObjectType::ObjectTsconfiguration =>
-        {
+        NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectCollation => {
+            super::collations::create(stmt).map(Statement::Collation)
+        }
+        NodeEnum::AlterCollationStmt(stmt) => Ok(Statement::Collation(CollationStmt::Alter {
+            name: super::extract_strings(&stmt.collname)?,
+            action: AlterCollationAction::RefreshVersion,
+        })),
+        NodeEnum::DefineStmt(stmt) if stmt.kind() == ObjectType::ObjectTsconfiguration => {
             super::text_search::create(stmt).map(Statement::TextSearch)
         }
         NodeEnum::AlterTsconfigurationStmt(stmt) => {

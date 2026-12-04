@@ -94,6 +94,11 @@ fn configure_runtime(build: &mut cmake::Config, target: &str) {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=src/catalog/collations/libc.c");
+    cc::Build::new()
+        .file("src/catalog/collations/libc.c")
+        .flag_if_supported("-fvisibility=hidden")
+        .compile("uqa_sql_libc_collation");
     println!("cargo:rerun-if-changed=vendor/libxml2");
     println!("cargo:rerun-if-changed=src/xml/native.c");
     println!("cargo:rerun-if-changed=src/xml/native.h");

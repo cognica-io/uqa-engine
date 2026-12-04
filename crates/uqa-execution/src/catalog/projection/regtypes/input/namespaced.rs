@@ -10,6 +10,10 @@ use super::{object_name, routine, CatalogContext, QualifiedNames};
 use crate::catalog::{
     namespaces, security::schema::SchemaAclPrivilege, CatalogReadView, RelationNameResolution,
 };
+use crate::row_locks::{
+    shared_objects::{SharedCatalogLock, SharedObjectLockSession},
+    RelationLockMode,
+};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{catalog::text_search::DEFAULT_PARSER_OID, SQLError};
 
@@ -31,6 +35,54 @@ impl From<uqa_sql::ast::TextSearchObjectKind> for NamespacedObject {
 }
 
 impl NamespacedObject {
+    fn class_id(self) -> u32 {
+        use uqa_sql::catalog::dependencies::{
+            COLLATION_CLASS, TEXT_SEARCH_CONFIG_CLASS, TEXT_SEARCH_DICTIONARY_CLASS,
+            TEXT_SEARCH_PARSER_CLASS,
+        };
+        match self {
+            Self::Collation => COLLATION_CLASS,
+            Self::Parser => TEXT_SEARCH_PARSER_CLASS,
+            Self::Configuration => TEXT_SEARCH_CONFIG_CLASS,
+            Self::Dictionary => TEXT_SEARCH_DICTIONARY_CLASS,
+        }
+    }
+
+    pub(crate) fn lock(
+        self,
+        catalog: &CatalogContext<'_>,
+        locks: &dyn SharedObjectLockSession,
+        name: &[String],
+        mode: RelationLockMode,
+        control: &ProductionControl<'_>,
+    ) -> Result<u32, SQLError> {
+        loop {
+            let oid = self.require_oid(catalog, name, control)?;
+            let guard = locks.acquire_shared_catalog(
+                SharedCatalogLock::Object {
+                    class_id: self.class_id(),
+                    oid,
+                },
+                mode,
+            )?;
+            locks.refresh_shared_catalog()?;
+            if self.require_oid(catalog, name, control)? == oid {
+                guard.retain();
+                return Ok(oid);
+            }
+        }
+    }
+
+    pub(crate) fn require_oid(
+        self,
+        catalog: &CatalogContext<'_>,
+        name: &[String],
+        control: &ProductionControl<'_>,
+    ) -> Result<u32, SQLError> {
+        let oid = self.require(catalog, name, false, control)?;
+        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid namespaced catalog OID".into()))
+    }
+
     pub(crate) fn missing(self, names: &[String], control: &ProductionControl<'_>) -> SQLError {
         let name = QualifiedNames(names);
         let kind = match self {

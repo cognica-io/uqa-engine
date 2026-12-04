@@ -1,0 +1,49 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! The identical ICU level compares canonical decompositions, with U+FFFE below every other scalar.
+
+use super::{combining::order_combining, Ordering, ProductionControl, SQLError};
+use icu_normalizer::{properties::CanonicalCombiningClassMap, DecomposingNormalizer};
+use icu_properties::props::CanonicalCombiningClass;
+use uqa_core::memory::{Produced, ProductionVec};
+
+fn nfd(text: &str, control: &ProductionControl<'_>) -> Result<Produced<Vec<char>>, SQLError> {
+    let normalizer = DecomposingNormalizer::new_nfd();
+    let classes = CanonicalCombiningClassMap::new();
+    let class = |c: char| CanonicalCombiningClass::from_icu4c_value(classes.get_u8(c));
+    let mut result = ProductionVec::new(*control);
+    let mut marks = 0;
+    for scalar in text.chars() {
+        for c in normalizer.normalize_iter(std::iter::once(scalar)) {
+            if class(c) == CanonicalCombiningClass::NotReordered {
+                order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
+                marks = result.len() + 1;
+            }
+            result.push_copy(c)?;
+        }
+    }
+    order_combining(&mut result.as_mut_slice()[marks..], class, *control)?;
+    Ok(result.finish()?)
+}
+
+pub(super) fn compare(
+    left: &str,
+    right: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Ordering, SQLError> {
+    let left = nfd(left, control)?;
+    let right = nfd(right, control)?;
+    for (&l, &r) in left.iter().zip(right.iter()) {
+        control.check()?;
+        let weight = |c| (c != '\u{fffe}', c);
+        let order = weight(l).cmp(&weight(r));
+        if !order.is_eq() {
+            return Ok(order);
+        }
+    }
+    Ok(left.len().cmp(&right.len()))
+}

@@ -32,26 +32,12 @@ pub fn validate_target(
     persistence: RelationPersistence,
     temporary_schema: &str,
 ) -> Result<bool, SQLError> {
-    let temporary = |schema: &str| {
-        schema == temporary_schema
-            || schema.starts_with("pg_temp_")
-            || schema.starts_with("pg_toast_temp_")
-    };
-    if persistence == RelationPersistence::Temporary
-        || temporary(&source.schema)
-        || temporary(&target.schema)
-    {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "cannot move objects into or out of temporary schemas".into(),
-        });
-    }
-    if source.schema == "pg_toast" || target.schema == "pg_toast" {
-        return Err(SQLError::Routine {
-            sqlstate: "0A000".into(),
-            message: "cannot move objects into or out of TOAST schema".into(),
-        });
-    }
+    crate::schema::namespaces::check_set_namespace(
+        &source.schema,
+        &target.schema,
+        persistence == RelationPersistence::Temporary,
+        temporary_schema,
+    )?;
     if source == target {
         return Ok(false);
     }

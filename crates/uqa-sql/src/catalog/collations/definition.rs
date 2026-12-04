@@ -37,25 +37,25 @@ pub struct CollationDefinition<S> {
     pub version: Option<S>,
 }
 
-impl CollationDefinition<String> {
-    pub(super) fn as_borrowed(&self) -> CollationDefinition<&str> {
+impl<S: AsRef<str>> CollationDefinition<S> {
+    pub fn as_borrowed(&self) -> CollationDefinition<&str> {
         let locale = match &self.locale {
             CollationLocale::DatabaseDefault => CollationLocale::DatabaseDefault,
-            CollationLocale::Builtin(locale) => CollationLocale::Builtin(locale.as_str()),
+            CollationLocale::Builtin(locale) => CollationLocale::Builtin(locale.as_ref()),
             CollationLocale::Libc { collate, ctype } => CollationLocale::Libc {
-                collate: collate.as_str(),
-                ctype: ctype.as_str(),
+                collate: collate.as_ref(),
+                ctype: ctype.as_ref(),
             },
             CollationLocale::Icu { locale, rules } => CollationLocale::Icu {
-                locale: locale.as_str(),
-                rules: rules.as_deref(),
+                locale: locale.as_ref(),
+                rules: rules.as_ref().map(AsRef::as_ref),
             },
         };
         CollationDefinition {
             locale,
             deterministic: self.deterministic,
             encoding: self.encoding,
-            version: self.version.as_deref(),
+            version: self.version.as_ref().map(AsRef::as_ref),
         }
     }
 }

@@ -142,6 +142,58 @@ fn invalid_definition(detail: &'static str) -> SQLError {
 }
 
 impl CollationDefinitions {
+    /// Admit each declaration string into the registry's budget and publish its complete row at once.
+    pub fn define(
+        &mut self,
+        row: CollationRef<'_>,
+        cancellation: &uqa_core::CancellationToken,
+    ) -> Result<(), SQLError> {
+        use super::CollationLocale;
+        use uqa_core::memory::Budgeted;
+        let control = ProductionControl::new(self.budget(), cancellation, cancellation);
+        let mut memory = self.budget().empty_reservation();
+        let mut text = |source: &str| -> Result<String, SQLError> {
+            let value = control
+                .copy_text(source)?
+                .into_budgeted()
+                .unwrap_or_else(|_| unreachable!("registry mutation has a budget"));
+            let (value, lease) = value.into_parts();
+            memory.absorb(lease);
+            Ok(value)
+        };
+        let identity = RelationIdentity {
+            schema: text(row.schema)?,
+            name: text(row.name)?,
+        };
+        let locale = match row.definition.locale {
+            CollationLocale::DatabaseDefault => CollationLocale::DatabaseDefault,
+            CollationLocale::Builtin(locale) => CollationLocale::Builtin(text(locale)?),
+            CollationLocale::Libc { collate, ctype } => CollationLocale::Libc {
+                collate: text(collate)?,
+                ctype: text(ctype)?,
+            },
+            CollationLocale::Icu { locale, rules } => CollationLocale::Icu {
+                locale: text(locale)?,
+                rules: rules.map(&mut text).transpose()?,
+            },
+        };
+        let definition = CollationDefinition {
+            locale,
+            deterministic: row.definition.deterministic,
+            encoding: row.definition.encoding,
+            version: row.definition.version.map(text).transpose()?,
+        };
+        let value = CollationChange::Defined(StoredCollation {
+            identity,
+            owner: row.owner,
+            definition,
+        });
+        self.insert_image_entry(
+            Budgeted::new(row.oid, self.budget().empty_reservation()),
+            Budgeted::new(value, memory),
+        )
+    }
+
     pub fn collation(&self, oid: u32) -> Option<CollationRef<'_>> {
         match self.get(&oid) {
             Some(change) => change.entry(oid),

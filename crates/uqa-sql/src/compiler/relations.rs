@@ -341,31 +341,13 @@ pub(super) fn option_element(node: &Node) -> Result<&pg_query::protobuf::DefElem
 }
 
 pub(super) fn option_value(elem: &pg_query::protobuf::DefElem) -> Result<String> {
-    Ok(
-        match elem
-            .arg
-            .as_ref()
-            .and_then(|argument| argument.node.as_ref())
-        {
-            Some(NodeEnum::String(value)) => value.sval.clone(),
-            Some(NodeEnum::Integer(value)) => value.ival.to_string(),
-            Some(NodeEnum::Float(value)) => value.fval.clone(),
-            Some(NodeEnum::Boolean(value)) => value.boolval.to_string(),
-            Some(NodeEnum::TypeName(value)) => value
-                .names
-                .iter()
-                .map(extract_string)
-                .collect::<Result<Vec<_>>>()?
-                .join("."),
-            None => "true".into(),
-            other => {
-                return Err(SQLError::TypeMismatch(format!(
-                    "option `{}` expects a scalar value, got {other:?}",
-                    elem.defname
-                )));
-            }
-        },
-    )
+    use crate::ast::DefinitionOptionValue as V;
+    Ok(match super::tree::definition_value(elem)? {
+        Some(V::String(value) | V::Float(value)) => value,
+        Some(V::Integer(value)) => value.to_string(),
+        Some(V::Boolean(value)) => value.to_string(),
+        None => "true".into(),
+    })
 }
 
 fn invalid_reloption(message: impl Into<String>) -> SQLError {

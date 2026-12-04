@@ -79,6 +79,7 @@ pub(crate) use casting::negate_canonical_value;
 pub use casting::numeric::NumericCast;
 pub use casting::resolved::ResolvedCast;
 mod collation;
+pub(crate) use collation::compare_declared_icu;
 pub use collation::compare_unicode_with_control;
 mod collation_for;
 pub mod composites;

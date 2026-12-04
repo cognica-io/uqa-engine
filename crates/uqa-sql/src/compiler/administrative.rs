@@ -403,7 +403,7 @@ pub(super) fn compile_set_constraints(
 }
 
 pub(super) fn compile_explain(stmt: &pg_query::protobuf::ExplainStmt) -> Result<Statement> {
-    use crate::explain::{ExplainOption, ExplainOptionValue, ExplainOptions};
+    use crate::explain::ExplainOptions;
     let body = stmt
         .query
         .as_deref()
@@ -417,28 +417,7 @@ pub(super) fn compile_explain(stmt: &pg_query::protobuf::ExplainStmt) -> Result<
                     "EXPLAIN contains a malformed option".into(),
                 ));
             };
-            let value = match option
-                .arg
-                .as_ref()
-                .and_then(|argument| argument.node.as_ref())
-            {
-                None => None,
-                Some(NodeEnum::Boolean(value)) => Some(ExplainOptionValue::Boolean(value.boolval)),
-                Some(NodeEnum::Integer(value)) => Some(ExplainOptionValue::Integer(value.ival)),
-                Some(NodeEnum::Float(value)) => Some(ExplainOptionValue::Float(value.fval.clone())),
-                Some(NodeEnum::String(value)) => {
-                    Some(ExplainOptionValue::String(value.sval.clone()))
-                }
-                _ => {
-                    return Err(SQLError::Internal(
-                        "EXPLAIN contains a malformed option argument".into(),
-                    ))
-                }
-            };
-            Ok(ExplainOption {
-                name: option.defname.clone(),
-                value,
-            })
+            super::tree::definition_option(option)
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(Statement::Explain {

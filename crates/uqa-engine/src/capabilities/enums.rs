@@ -77,6 +77,18 @@ impl Engine {
 }
 
 impl EnumLabelCatalog for Engine {
+    fn value_collations(
+        &self,
+    ) -> Option<RetainedValue<uqa_sql::catalog::collations::registry::CollationDefinitions>> {
+        Some(
+            self.catalog_read_view()
+                .snapshot()
+                .definitions
+                .collation_definitions
+                .clone(),
+        )
+    }
+
     fn compare_range_bounds(
         &self,
         range_oid: u32,

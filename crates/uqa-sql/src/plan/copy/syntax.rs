@@ -147,6 +147,15 @@ impl SyntaxCopy for String {
         copying.text(self)
     }
 }
+impl SyntaxCopy for Box<str> {
+    fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
+        let text = copying
+            .control
+            .copy_text(self)?
+            .into_boxed_str(&copying.control)?;
+        Ok(copying.take(text))
+    }
+}
 impl<T: SyntaxCopy> SyntaxCopy for Option<T> {
     fn copy_syntax(&self, copying: &mut Copying<'_>) -> Result<Self> {
         self.as_ref()

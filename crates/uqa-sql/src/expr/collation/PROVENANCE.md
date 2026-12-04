@@ -8,6 +8,8 @@ The packaged collation tables come from the official ICU 76.1 `icuexportdata_rel
 
 The installed PostgreSQL catalog names resolve to 102 ICU sort resources. ICU4C's `ucol_getLocaleByType` and `ucol_getFunctionalEquivalent` identify the actual tailoring. The collation data locale in the catalog inventory selects its ICU4X resource ID. For example, `az-Cyrl` selects `az`, `en-US-u-va-posix` selects `en-US-posix`, and Chinese pinyin and stroke defaults select `und-Hans` and `und-Hant`. The profiles record the data requested by the ICU4X provider and ICU4C's collation attributes. All installed locales use tertiary strength. ICU enables normalization checking for 67 installed names. Canadian French compares secondary weights backwards within each U+FFFE-delimited segment. Danish and Maltese use uppercase-first precedence, Thai shifts punctuation, and Lithuanian applies its dot-above contraction.
 
+Custom collation declarations also accept legacy ICU locale names and keyword aliases. The locale importer reads the identifiers from CLDR 46.1 and obtains their language tags, collator locale and version through ICU4C 76.1. The 1,201 alias records have SHA-256 `514ee0bc629104fb8e478cbac4fa6150057b614f93d1b0fa4c4d2fbabb24039f`. The 35 locale records with distinct collation-type selections have SHA-256 `564cf1457aba2692cf8d758e861ad4ac2f9b7ea3737f1a156c3aad66e9756336`. [CLDR 46.1 source archive](https://unicode.org/Public/cldr/46.1/core.zip) · [Importer](../../../../../scripts/icu-collation-data/locale_names.py)
+
 Run the importer from the repository root with the downloaded source archive. It verifies the archive checksum before creating the output.
 
 ```sh

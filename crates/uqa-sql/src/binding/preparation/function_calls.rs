@@ -36,7 +36,7 @@ impl ObservedFunctionArguments {
         let [argument] = &self.values[..] else {
             return;
         };
-        if binding.name == "pg_catalog.pg_typeof" {
+        if binding.name.as_ref() == "pg_catalog.pg_typeof" {
             binding.dispatch = Some(crate::ast::FunctionDispatch::TypeOf {
                 type_oid: argument.ty.as_deref().map_or(705, |ty| {
                     u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty))
@@ -45,7 +45,7 @@ impl ObservedFunctionArguments {
             });
             return;
         }
-        if binding.name != "pg_catalog.pg_collation_for" {
+        if binding.name.as_ref() != "pg_catalog.pg_collation_for" {
             return;
         }
         let noncollatable_type_oid = argument.ty.as_deref().and_then(|ty| {

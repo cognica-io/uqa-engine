@@ -29,7 +29,8 @@ pub fn rewrite_trigger_routine_references(
         let invokes_target = match (trigger.function_object_id, target.object_id) {
             (Some(stored), Some(target)) => stored == target,
             (None, None) => {
-                target.argument_types.is_empty() && trigger.definition.function == target.name
+                target.argument_types.is_empty()
+                    && trigger.definition.function == target.name.as_ref()
             }
             _ => false,
         };
@@ -69,7 +70,7 @@ impl EventAnalysisContext<'_> {
                     |dependency| match (dependency.object_id, target.object_id) {
                         (Some(dependency), Some(target)) => dependency == target,
                         (None, None) => {
-                            dependency.name == target.name
+                            dependency.name == target.name.as_ref()
                                 && dependency.argument_types == target.argument_types
                         }
                         _ => false,

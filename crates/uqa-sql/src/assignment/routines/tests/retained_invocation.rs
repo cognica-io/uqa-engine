@@ -25,7 +25,7 @@ pub(super) fn bound_call() -> (crate::routines::SQLRoutine, FunctionBinding) {
     let function = SQLUserFunction::new(*definition, RoutineBody::Source).shared();
     let binding = FunctionBinding {
         object_id: function.def.object_id,
-        name: function.def.name.clone(),
+        name: function.def.name.as_str().into(),
         argument_types: vec!["integer".into(), "integer".into()],
         builtin: false,
         dispatch: None,

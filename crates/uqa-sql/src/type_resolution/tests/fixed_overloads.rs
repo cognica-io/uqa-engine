@@ -27,7 +27,10 @@ fn factorial_binds_postgresql_bigint_arguments_and_numeric_result() {
         .unwrap()
         .unwrap();
         assert_eq!(resolved.selected.return_type, numeric);
-        assert_eq!(resolved.selected.binding.name, "pg_catalog.factorial");
+        assert_eq!(
+            resolved.selected.binding.name.as_ref(),
+            "pg_catalog.factorial"
+        );
         assert_eq!(resolved.selected.binding.argument_types, ["bigint"]);
         assert!(!resolved.builtin_non_immutable);
     }
@@ -88,7 +91,10 @@ fn timestamp_zone_binding_retains_postgresql_result_types_and_volatility() {
         .unwrap()
         .unwrap();
         assert_eq!(resolved.selected.return_type, expected);
-        assert_eq!(resolved.selected.binding.name, "pg_catalog.timezone");
+        assert_eq!(
+            resolved.selected.binding.name.as_ref(),
+            "pg_catalog.timezone"
+        );
         assert_eq!(resolved.builtin_non_immutable, types.len() == 1);
         assert_eq!(
             resolved
@@ -121,7 +127,10 @@ fn current_setting_overloads_preserve_argument_types_and_session_dependence() {
         .unwrap()
         .unwrap();
         assert_eq!(resolved.selected.return_type, ColumnType::Text);
-        assert_eq!(resolved.selected.binding.name, "pg_catalog.current_setting");
+        assert_eq!(
+            resolved.selected.binding.name.as_ref(),
+            "pg_catalog.current_setting"
+        );
         assert!(resolved.builtin_non_immutable);
         assert_eq!(resolved.selected.binding.argument_types[0], "text");
         if types.len() == 2 {
@@ -206,7 +215,7 @@ fn compatibility_resolvers_accept_mixed_case_pg_catalog_qualification() {
         ),
     ] {
         let resolved = resolved.unwrap();
-        assert_eq!(resolved.binding.name, expected_binding, "{name}");
+        assert_eq!(resolved.binding.name.as_ref(), expected_binding, "{name}");
         assert_eq!(resolved.return_type, expected_return, "{name}");
         assert!(resolved.binding.builtin, "{name}");
     }
@@ -421,7 +430,7 @@ fn scalar_introspection_rejects_non_scalar_catalog_bindings() {
         let resolver = NonScalarResolver {
             binding: FunctionBinding {
                 object_id: None,
-                name: format!("application.{routine_name}"),
+                name: format!("application.{routine_name}").into_boxed_str(),
                 argument_types: vec!["integer".into()],
                 builtin: false,
                 dispatch: None,
@@ -691,7 +700,11 @@ fn fixed_builtin_binding_uses_typed_sql_parameters_across_families() {
             .map(str::to_string)
             .collect::<Vec<_>>();
         let binding = binding.unwrap_or_else(|| panic!("{function} must retain its binding"));
-        assert_eq!(binding.name, format!("pg_catalog.{function}"), "{function}");
+        assert_eq!(
+            binding.name.as_ref(),
+            format!("pg_catalog.{function}"),
+            "{function}"
+        );
         assert!(binding.builtin, "{function}");
         assert_eq!(binding.dispatch, expected_dispatch, "{function}");
         assert_eq!(binding.argument_types, expected_arguments, "{function}");

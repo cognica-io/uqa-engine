@@ -115,7 +115,10 @@ impl<'a> Input<'a, '_> {
             builtin,
             dispatch,
             input_collation,
-            name: parts.take(name.expect("required function name")),
+            name: parts.take(
+                name.expect("required function name")
+                    .into_boxed_str(&self.control)?,
+            ),
             argument_types: parts.take(argument_types.expect("required argument types")),
             invocation: invocation.and_then(|value| parts.take(value)),
             resolution_error: resolution_error.and_then(|value| parts.take(value)),

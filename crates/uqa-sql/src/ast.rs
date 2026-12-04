@@ -17,6 +17,7 @@ mod assignment_target;
 mod composites;
 mod constraints;
 mod cte;
+mod definition_option;
 mod domains;
 mod enum_functions;
 mod enums;
@@ -43,6 +44,7 @@ mod relation_lifecycle;
 mod retained_literal;
 mod retained_rows;
 pub use retained_literal::RetainedInputLiteral;
+mod collations;
 mod role_specification;
 mod routine_attributes;
 mod routine_security;
@@ -66,9 +68,11 @@ pub use assignment_target::{
     AssignmentBinding, AssignmentPathStep, AssignmentStep, AssignmentTarget, AssignmentTargets,
     MultipleAssignmentTargets,
 };
+pub use collations::{AlterCollationAction, CollationOption, CollationStmt};
 pub use composites::*;
 pub use constraints::*;
 pub use cte::*;
+pub use definition_option::{DefinitionOption, DefinitionOptionValue};
 pub use domains::*;
 pub use enum_functions::EnumFunctionOperation;
 pub use enums::*;
@@ -754,6 +758,7 @@ pub enum Statement {
     SecurityLabel(SecurityLabelStmt),
     CommentObject(ObjectComment),
     TextSearch(TextSearchStmt),
+    Collation(CollationStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -284,7 +284,7 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
                 })?;
                 engine
                     .call_bound_user_function(binding, &call_args)
-                    .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.clone())))
+                    .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.to_string())))
             } else {
                 eval_function_call(name, call_args, ctx)
             }

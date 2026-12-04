@@ -579,7 +579,7 @@ fn rewrite_source_plan_routine_identity(
                 return false;
             }
             *name = new_name.to_string();
-            binding.name = new_name.to_string();
+            binding.name = new_name.into();
             true
         }
         SourcePlan::FunctionGroup { functions, .. } => {
@@ -590,7 +590,7 @@ fn rewrite_source_plan_routine_identity(
                 };
                 if function_binding_matches(binding, target) {
                     function.name = new_name.to_string();
-                    binding.name = new_name.to_string();
+                    binding.name = new_name.into();
                     changed = true;
                 }
             }
@@ -666,7 +666,7 @@ pub fn rewrite_query_plan_routine_identity(
         };
         if function_binding_matches(binding, target) {
             *name = new_name.to_string();
-            binding.name = new_name.to_string();
+            binding.name = new_name.into();
             changed = true;
         }
     });

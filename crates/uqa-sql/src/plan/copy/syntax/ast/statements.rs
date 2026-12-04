@@ -367,6 +367,7 @@ syntax_enum!(crate::ast::Statement {
     Empty,
     CreateTransform(value0),
     TextSearch(value0),
+    Collation(value0),
     DropTransform(value0),
     SecurityLabel(value0),
     CommentObject(value0)

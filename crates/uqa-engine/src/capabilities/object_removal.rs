@@ -15,6 +15,7 @@ impl CatalogRemovalInputs for Engine {
             large_objects: self.large_object_context(),
             transforms: self,
             text_search: self,
+            collations: self,
             default_acls: self,
             comments: self,
             security_labels: self,

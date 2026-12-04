@@ -219,6 +219,29 @@ pub(super) fn object(
             AnnotatedObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
         }
         Target::Schema(name) => schema(context.catalog, name),
+        Target::Collation(name) if context.command == "COMMENT" => {
+            let control = uqa_core::memory::ProductionControl::uncontrolled();
+            let kind = projection::NamespacedObject::Collation;
+            let oid = kind.require_oid(context.catalog, name, &control)?;
+            let catalog = context.catalog.catalog_read_view();
+            let entry = catalog
+                .snapshot()
+                .definitions
+                .collation_definitions
+                .collation(oid)
+                .ok_or_else(|| kind.missing(name, &control))?;
+            let mut object = AnnotatedObject::new(
+                uqa_sql::catalog::dependencies::COLLATION_CLASS,
+                i64::from(oid),
+                "collation",
+                entry.name,
+                entry.owner.oid,
+            )?;
+            if is_temporary_schema_name(entry.schema) {
+                object.persistence = RelationPersistence::Temporary;
+            }
+            Ok(object)
+        }
         Target::Database(name) => named(
             context.catalog,
             DATABASE_CLASS,

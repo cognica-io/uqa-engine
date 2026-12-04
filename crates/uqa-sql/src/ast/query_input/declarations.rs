@@ -8,6 +8,7 @@
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 
+mod collations;
 mod composites;
 mod constraints;
 mod definitions;

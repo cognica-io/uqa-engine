@@ -149,7 +149,7 @@ impl Fields<'_> {
         Ok(Budgeted::new(
             FunctionBinding {
                 object_id,
-                name,
+                name: name.into_boxed_str(),
                 argument_types,
                 builtin,
                 input_collation,

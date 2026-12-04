@@ -29,6 +29,15 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
+        for (&oid, change) in definitions.collation_definitions.iter() {
+            if let uqa_sql::catalog::collations::registry::CollationChange::Defined(entry) = change
+            {
+                let address =
+                    ObjectAddress::whole(uqa_sql::catalog::dependencies::COLLATION_CLASS, oid);
+                self.record_namespace(address, &entry.identity.schema);
+                self.record_owned((database, address), entry.owner, std::iter::empty());
+            }
+        }
         for (&oid, object) in definitions.large_objects.iter() {
             let address =
                 ObjectAddress::whole(uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS, oid);

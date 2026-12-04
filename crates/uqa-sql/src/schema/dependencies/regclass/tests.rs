@@ -52,7 +52,7 @@ fn call(name: &str, argument: Expr) -> Expr {
         name: name.into(),
         binding: Some(FunctionBinding {
             object_id: None,
-            name: format!("pg_catalog.{name}"),
+            name: format!("pg_catalog.{name}").into_boxed_str(),
             argument_types: vec!["text".into()],
             builtin: true,
             dispatch: None,

@@ -93,6 +93,19 @@ pub(super) fn format_regcollation(
 }
 
 /// Reconstruct a selected collation using only namespace visibility, without building unrelated type metadata.
+pub(in crate::catalog::projection) fn collation_name_for_address(
+    context: &CatalogContext<'_>,
+    definitions: &CollationDefinitions,
+    oid: u32,
+) -> Result<Option<String>, SQLError> {
+    Ok(format_regcollation(
+        definitions,
+        &OutputVisibility::from_context(context)?,
+        i64::from(oid),
+    ))
+}
+
+/// Reconstruct a collation clause from the same catalog snapshot used to bind its stored expression.
 pub(crate) fn format_expression_collation(
     catalog: &crate::catalog::CatalogReadView,
     resolution: &crate::catalog::RelationNameResolution,

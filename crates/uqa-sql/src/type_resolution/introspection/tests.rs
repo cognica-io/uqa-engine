@@ -105,7 +105,7 @@ fn typeof_distinguishes_unknown_literals_from_resolved_text_inputs() {
             binding.dispatch,
             Some(crate::ast::FunctionDispatch::TypeOf { type_oid: expected })
         );
-        assert_eq!(binding.name, "pg_catalog.pg_typeof");
+        assert_eq!(binding.name.as_ref(), "pg_catalog.pg_typeof");
         assert_eq!(binding.argument_types, ["any"]);
         let restored: ScalarExpr =
             serde_json::from_str(&serde_json::to_string(&bound).unwrap()).unwrap();
@@ -373,7 +373,7 @@ fn nested_collated_call_binding_fits_an_ordinary_thread_stack() {
             for _ in 0..32 {
                 expression = ScalarExpr::Collated {
                     expr: Box::new(ScalarExpr::Func {
-                        name: binding.name.clone(),
+                        name: binding.name.to_string(),
                         binding: Some(binding.clone()),
                         args: vec![expression, ScalarExpr::Literal(Value::Str("a".into()))],
                         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,

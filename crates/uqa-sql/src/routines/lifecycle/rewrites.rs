@@ -62,7 +62,7 @@ pub fn routine_column_alias_drop_candidates(
     for function in registry.values().flatten() {
         if removed_routines.iter().any(|target| {
             target.object_id == function.def.object_id
-                && target.name == function.def.name
+                && target.name.as_ref() == function.def.name
                 && target.argument_types == routine_signature_types(&function.def)
         }) {
             continue;

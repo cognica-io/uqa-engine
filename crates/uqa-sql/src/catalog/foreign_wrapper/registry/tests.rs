@@ -110,7 +110,8 @@ fn selected_wrapper_publication_shares_unrelated_options_and_callback_payloads()
         .unwrap();
         let mut large = wrapper(9000);
         large.options[0].1 = "large".repeat(1 << 15);
-        large.validator.as_mut().unwrap().binding.name = "callback".repeat(1 << 14);
+        large.validator.as_mut().unwrap().binding.name =
+            "callback".repeat(1 << 14).into_boxed_str();
         wrappers.insert(large.name.clone(), large).unwrap();
         let original = wrappers.clone();
         let allocations = allocation_counter::measure(|| {
