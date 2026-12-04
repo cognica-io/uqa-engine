@@ -6,6 +6,7 @@
 
 //! Streaming aggregate state and registered aggregate adapters.
 
+use super::ordering::ExtremaComparison;
 use super::state::{with_cleanup, RegisteredAggregateState};
 use super::transitions::{increment, observe_extreme, GenericState, StatisticsState, SumState};
 use super::{
@@ -13,12 +14,12 @@ use super::{
     SQLAggregateState, SQLError, Value,
 };
 use std::{cmp::Ordering, num::NonZeroUsize, sync::LazyLock};
-use uqa_sql::expr::enums::{EnumComparisonState, EnumLabelCatalog};
+use uqa_sql::expr::enums::EnumLabelCatalog;
 
 /// One group's active transition and its optional ordered or DISTINCT inputs.
 pub struct AggregateAccumulator {
     pub(super) transition: Transition,
-    pub(super) enum_comparison: Option<Arc<EnumComparisonState>>,
+    pub(super) extrema: ExtremaComparison,
     component_budget: Option<NonZeroUsize>,
     buffers: Option<Box<AggregateBuffers>>,
 }
@@ -223,7 +224,7 @@ impl AggregateAccumulator {
         Self {
             transition,
             component_budget,
-            enum_comparison: None,
+            extrema: ExtremaComparison::default(),
             buffers: None,
         }
     }
@@ -243,7 +244,12 @@ impl AggregateAccumulator {
         let mut accumulator = Self::from_plan(AggregateStatePlan::builtin_with_input_type(
             name, input_type,
         ));
-        accumulator.enum_comparison = super::template::enum_extrema_state(name, input_type);
+        accumulator.extrema = ExtremaComparison::bound(
+            name,
+            input_type,
+            uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        );
         accumulator
     }
 
@@ -481,7 +487,7 @@ impl AggregateAccumulator {
         } else {
             value
         };
-        let comparison = self.enum_comparison.as_deref();
+        let comparison = &self.extrema;
         match &mut self.transition {
             Transition::Generic(generic) => generic.observe(value, enums, comparison),
             Transition::Count(count) => increment(count),

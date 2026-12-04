@@ -1,0 +1,102 @@
+af	tailoring
+am	reordering
+ar	tailoring reordering
+as	tailoring reordering normalization
+az	tailoring reordering
+be	tailoring reordering
+bg	reordering
+bn	tailoring reordering normalization
+bo	tailoring reordering normalization
+br	tailoring
+bs	tailoring reordering
+bs-Cyrl	tailoring reordering
+ceb	tailoring
+chr	reordering
+cs	tailoring
+cy	tailoring
+da	tailoring upper-first
+dsb	tailoring
+ee	tailoring diacritics
+el	reordering normalization
+en-US-posix	tailoring
+eo	tailoring
+es	tailoring
+et	tailoring
+fa	tailoring reordering normalization
+fa-AF	tailoring reordering normalization
+ff-Adlm	tailoring
+fi	tailoring
+fil	tailoring
+fo	tailoring
+fr-CA	backward-secondary
+fy	tailoring
+gl	tailoring
+gu	tailoring reordering normalization
+ha	tailoring
+haw	tailoring
+he	reordering normalization
+hi	tailoring reordering normalization
+hr	tailoring reordering
+hsb	tailoring
+hu	tailoring
+hy	tailoring reordering
+ig	tailoring normalization
+is	tailoring
+ja	tailoring reordering
+ka	reordering
+kk	tailoring reordering
+kl	tailoring
+km	tailoring reordering normalization
+kn	tailoring reordering normalization
+ko	tailoring reordering
+kok	tailoring reordering normalization
+ku	tailoring reordering
+ky	tailoring reordering
+lkt	tailoring
+ln	tailoring
+lo	reordering
+lt	tailoring lithuanian-dot
+lv	tailoring
+mk	tailoring reordering
+ml	tailoring reordering
+mn	reordering
+mr	tailoring reordering normalization
+mt	tailoring upper-first
+my	tailoring reordering normalization
+ne	reordering
+no	tailoring
+nso	tailoring
+om	tailoring
+or	tailoring reordering normalization
+pa	tailoring reordering normalization
+pl	tailoring
+ps	tailoring reordering normalization
+ro	tailoring
+ru	reordering
+se	tailoring
+si	tailoring reordering normalization
+sk	tailoring
+sl	tailoring
+smn	tailoring
+sq	tailoring
+sr	tailoring reordering
+sr-Latn	tailoring reordering
+sv	tailoring
+ta	tailoring reordering normalization
+te	tailoring reordering normalization
+th	tailoring reordering normalization shift-punctuation
+tk	tailoring
+tn	tailoring
+to	tailoring
+tr	tailoring
+ug	tailoring reordering
+uk	tailoring reordering
+und
+und-Hans	tailoring reordering
+und-Hant	tailoring reordering
+ur	tailoring reordering
+uz	tailoring
+vi	tailoring diacritics normalization
+wo	tailoring normalization
+yi	tailoring reordering normalization
+yo	tailoring normalization

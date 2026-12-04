@@ -97,6 +97,11 @@ impl uqa_execution::functions::AggregateFunctionRegistry for ScopedEngineHook<'_
     ) -> Option<Arc<dyn crate::SQLAggregateFactory>> {
         self.engine.registered_aggregate_function(name)
     }
+    fn aggregate_comparison_resources(
+        &self,
+    ) -> Result<uqa_core::memory::OwnedProductionControl, uqa_sql::SQLError> {
+        uqa_execution::query::relational::QueryExpressionFactory::production_resources(self.engine)
+    }
 }
 
 impl uqa_execution::scalar::plan::QueryExpressionContext for ScopedEngineHook<'_> {

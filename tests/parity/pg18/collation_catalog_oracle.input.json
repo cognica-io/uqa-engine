@@ -75,6 +75,42 @@
     {
       "id": "installed_expression_collations",
       "sql": "SELECT length('i' COLLATE \"tr-x-icu\") AS n, lower('Iİ' COLLATE \"tr-x-icu\") AS lower_tr, upper('iı' COLLATE \"tr-x-icu\") AS upper_tr, casefold('Iİ' COLLATE \"tr-x-icu\") AS fold_tr, initcap('istanbul ıhlamur' COLLATE \"tr-x-icu\") AS title_tr, initcap('ijssel' COLLATE \"nl-x-icu\") AS title_nl, 'I' ~* ('i' COLLATE \"tr-x-icu\") AS re, COLLATION FOR (lower('I' COLLATE \"tr-x-icu\")) AS coll, ('Ö' COLLATE \"und-x-icu\") < 'Z' AS root_order, ('Ö' COLLATE \"tr-x-icu\") = 'O' AS same"
+    },
+    {
+      "id": "icu_radical_stroke",
+      "sql": "SELECT ('𠀀' COLLATE unicode) < '中' AS builtin, ('𠀀' COLLATE \"und-x-icu\") < '中' AS root, ('Ö' COLLATE \"tr-x-icu\") < 'Z' AS turkish"
+    },
+    {
+      "id": "icu_normalization",
+      "sql": "SELECT ('ạ́' COLLATE \"en-x-icu\") < 'ạ' AS english, ('ạ́' COLLATE \"vi-x-icu\") < 'ạ' AS vietnamese, ('i̇́' COLLATE \"lt-x-icu\") < 'í' AS lithuanian"
+    },
+    {
+      "id": "icu_tailored_levels",
+      "sql": "SELECT ('A' COLLATE \"da-x-icu\") < 'a' AS upper_first, ('côte' COLLATE \"fr-CA-x-icu\") < 'coté' AS reverse_accents, ('A-a' COLLATE \"th-x-icu\") < 'Aa' AS punctuation, ('阿' COLLATE \"zh-x-icu\") < '各' AS pinyin"
+    },
+    {
+      "id": "icu_order_by",
+      "sql": "SELECT id, lower(name COLLATE \"tr-x-icu\") AS folded, (name COLLATE \"tr-x-icu\") < 'Z' AS before_z FROM (VALUES (1,'I'),(3,'Z'),(4,'Ö')) AS words(id,name) ORDER BY folded"
+    },
+    {
+      "id": "icu_changed_order",
+      "sql": "SELECT id, lower(name COLLATE \"tr-x-icu\") AS folded, (name COLLATE \"tr-x-icu\") < 'Z' AS before_z FROM (VALUES (1,'I'),(3,'A'),(2,'İstanbul')) AS words(id,name) ORDER BY folded"
+    },
+    {
+      "id": "icu_aggregate_sort",
+      "sql": "SELECT string_agg(name, ',' ORDER BY name COLLATE \"tr-x-icu\") AS turkish, string_agg(name, ',' ORDER BY name COLLATE \"C\") AS binary, min(name COLLATE \"tr-x-icu\") AS lo, max(name COLLATE \"tr-x-icu\") AS hi FROM (VALUES ('Ö'),('Z'),('I')) AS words(name)"
+    },
+    {
+      "id": "icu_ordered_set",
+      "sql": "SELECT mode() WITHIN GROUP (ORDER BY name COLLATE \"tr-x-icu\") AS most, percentile_disc(0.5) WITHIN GROUP (ORDER BY name COLLATE \"tr-x-icu\") AS middle FROM (VALUES ('Ö'),('Z'),('I')) AS words(name)"
+    },
+    {
+      "id": "icu_top_and_ties",
+      "sql": "SELECT name FROM (VALUES ('Ö'),('Z'),('Ö'),('Ü'),(NULL)) AS words(name) ORDER BY name COLLATE \"tr-x-icu\" FETCH FIRST 1 ROW WITH TIES"
+    },
+    {
+      "id": "icu_window_sort",
+      "sql": "SELECT id, row_number() OVER (ORDER BY name COLLATE \"tr-x-icu\") AS pos FROM (VALUES (1,'Z'),(2,'I'),(3,'Ö')) AS words(id,name) ORDER BY id"
     }
   ]
 }

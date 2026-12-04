@@ -953,6 +953,292 @@
         }
       ],
       "id": "installed_expression_collations"
+    },
+    {
+      "sql": "SELECT ('𠀀' COLLATE unicode) < '中' AS builtin, ('𠀀' COLLATE \"und-x-icu\") < '中' AS root, ('Ö' COLLATE \"tr-x-icu\") < 'Z' AS turkish",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "builtin",
+            "root",
+            "turkish"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_radical_stroke"
+    },
+    {
+      "sql": "SELECT ('ạ́' COLLATE \"en-x-icu\") < 'ạ' AS english, ('ạ́' COLLATE \"vi-x-icu\") < 'ạ' AS vietnamese, ('i̇́' COLLATE \"lt-x-icu\") < 'í' AS lithuanian",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "english",
+            "vietnamese",
+            "lithuanian"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_normalization"
+    },
+    {
+      "sql": "SELECT ('A' COLLATE \"da-x-icu\") < 'a' AS upper_first, ('côte' COLLATE \"fr-CA-x-icu\") < 'coté' AS reverse_accents, ('A-a' COLLATE \"th-x-icu\") < 'Aa' AS punctuation, ('阿' COLLATE \"zh-x-icu\") < '各' AS pinyin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "upper_first",
+            "reverse_accents",
+            "punctuation",
+            "pinyin"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_tailored_levels"
+    },
+    {
+      "sql": "SELECT id, lower(name COLLATE \"tr-x-icu\") AS folded, (name COLLATE \"tr-x-icu\") < 'Z' AS before_z FROM (VALUES (1,'I'),(3,'Z'),(4,'Ö')) AS words(id,name) ORDER BY folded",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "folded",
+            "before_z"
+          ],
+          "type_oids": [
+            23,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "ı",
+              "t"
+            ],
+            [
+              "4",
+              "ö",
+              "t"
+            ],
+            [
+              "3",
+              "z",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_order_by"
+    },
+    {
+      "sql": "SELECT id, lower(name COLLATE \"tr-x-icu\") AS folded, (name COLLATE \"tr-x-icu\") < 'Z' AS before_z FROM (VALUES (1,'I'),(3,'A'),(2,'İstanbul')) AS words(id,name) ORDER BY folded",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "folded",
+            "before_z"
+          ],
+          "type_oids": [
+            23,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "3",
+              "a",
+              "t"
+            ],
+            [
+              "1",
+              "ı",
+              "t"
+            ],
+            [
+              "2",
+              "istanbul",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_changed_order"
+    },
+    {
+      "sql": "SELECT string_agg(name, ',' ORDER BY name COLLATE \"tr-x-icu\") AS turkish, string_agg(name, ',' ORDER BY name COLLATE \"C\") AS binary, min(name COLLATE \"tr-x-icu\") AS lo, max(name COLLATE \"tr-x-icu\") AS hi FROM (VALUES ('Ö'),('Z'),('I')) AS words(name)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "turkish",
+            "binary",
+            "lo",
+            "hi"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "I,Ö,Z",
+              "I,Z,Ö",
+              "I",
+              "Z"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_aggregate_sort"
+    },
+    {
+      "sql": "SELECT mode() WITHIN GROUP (ORDER BY name COLLATE \"tr-x-icu\") AS most, percentile_disc(0.5) WITHIN GROUP (ORDER BY name COLLATE \"tr-x-icu\") AS middle FROM (VALUES ('Ö'),('Z'),('I')) AS words(name)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "most",
+            "middle"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "I",
+              "Ö"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_ordered_set"
+    },
+    {
+      "sql": "SELECT name FROM (VALUES ('Ö'),('Z'),('Ö'),('Ü'),(NULL)) AS words(name) ORDER BY name COLLATE \"tr-x-icu\" FETCH FIRST 1 ROW WITH TIES",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "name"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "Ö"
+            ],
+            [
+              "Ö"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_top_and_ties"
+    },
+    {
+      "sql": "SELECT id, row_number() OVER (ORDER BY name COLLATE \"tr-x-icu\") AS pos FROM (VALUES (1,'Z'),(2,'I'),(3,'Ö')) AS words(id,name) ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "pos"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "3"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "id": "icu_window_sort"
     }
   ]
 }

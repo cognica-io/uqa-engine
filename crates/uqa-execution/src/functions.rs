@@ -293,4 +293,11 @@ pub trait AggregateFunctionRegistry:
         &self,
         name: &str,
     ) -> Option<std::sync::Arc<dyn SQLAggregateFactory>>;
+
+    /// Retain the statement's memory allowance and cancellation scopes for comparisons during grouping, replay and merge.
+    fn aggregate_comparison_resources(
+        &self,
+    ) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
+    }
 }

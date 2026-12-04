@@ -802,6 +802,7 @@ mod tests {
             &SortComparison {
                 keys: &keys,
                 types: &[],
+                control: uqa_core::memory::ProductionControl::uncontrolled(),
                 enums: None,
                 states: &[],
                 domain: SortComparisonDomain::SqlOrdering,
@@ -836,6 +837,61 @@ mod tests {
         assert!(error
             .to_string()
             .contains("invalid external sort run key count"));
+    }
+
+    #[test]
+    fn collated_column_keeps_its_order_across_runs_and_top_k() {
+        let turkish = uqa_sql::catalog::collations::system_collation_named("tr-x-icu")
+            .unwrap()
+            .oid;
+        let schema = RowSchema::with_types(
+            vec!["key".into(), "input".into()],
+            vec![
+                Some(uqa_sql::ColumnType::Text),
+                Some(uqa_sql::ColumnType::BigInteger),
+            ],
+        )
+        .with_column_collations([Some(turkish), None]);
+        for budget in [1, 1_000_000] {
+            for keep in [None, Some(3)] {
+                let rows = (0..40)
+                    .map(|id| {
+                        PhysicalRow::from_values(vec![
+                            Value::Str(if id % 2 == 0 { "Z" } else { "Ö" }.into()),
+                            Value::Int(id),
+                        ])
+                    })
+                    .collect();
+                let scan = PhysicalRowsScan {
+                    schema: schema.clone(),
+                    rows: Some(rows),
+                };
+                let mut operator = ExternalSort::new(
+                    Box::new(scan),
+                    vec![SortKey {
+                        expr: ScalarExpr::Column("key".into()),
+                        descending: false,
+                        nulls_first: None,
+                    }],
+                    Arc::new(Columns),
+                    keep,
+                    budget,
+                );
+                let (_, rows) = run_to_rows(&mut operator).unwrap();
+                let expected: Vec<_> = (1..40)
+                    .step_by(2)
+                    .chain((0..40).step_by(2))
+                    .take(keep.unwrap_or(40))
+                    .collect();
+                assert_eq!(int_column(&rows, "input"), expected);
+                if budget == 1 {
+                    assert!(operator.initial_run_count() > EXTERNAL_SORT_MERGE_FAN_IN);
+                    assert!(operator.merge_pass_count() > 1);
+                } else {
+                    assert_eq!(operator.initial_run_count(), 1);
+                }
+            }
+        }
     }
 
     #[test]

@@ -17,29 +17,38 @@ fn installed_icu_call_collations_survive_full_and_incremental_restore(#[case] pr
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
         |engine| {
-            engine.sql(r#"CREATE TABLE source_text (id int, name text COLLATE "tr-x-icu"); CREATE VIEW lowered_text AS SELECT id, lower(name) AS folded FROM source_text; INSERT INTO source_text VALUES (1,'I')"#, &[]).unwrap();
+            engine.sql(r#"CREATE TABLE source_text (id int, name text COLLATE "tr-x-icu");
+                CREATE VIEW lowered_text AS SELECT id, lower(name) AS folded, name < 'Z' AS before_z FROM source_text;
+                INSERT INTO source_text VALUES (1,'I'),(3,'Z'),(4,'Ö')"#, &[]).unwrap();
         },
         |engine| {
             engine
-                .sql("INSERT INTO source_text VALUES (2,'İstanbul')", &[])
+                .sql("UPDATE source_text SET name='A' WHERE id=3; DELETE FROM source_text WHERE id=4; INSERT INTO source_text VALUES (2,'İstanbul')", &[])
                 .unwrap();
         },
         |engine| {
             engine
                 .sql(
-                    "SELECT folded, COLLATION FOR (folded) AS locale FROM lowered_text ORDER BY id",
+                    "SELECT id, folded, before_z, COLLATION FOR (folded) AS locale FROM lowered_text ORDER BY folded",
                     &[],
                 )
                 .unwrap()
                 .rows
         },
     );
-    assert_eq!(initial.len(), 1);
-    assert_eq!(changed.len(), 2);
-    assert_eq!(initial[0], changed[0]);
-    assert_eq!(changed[0]["folded"], Value::Str("ı".into()));
-    assert_eq!(changed[1]["folded"], Value::Str("istanbul".into()));
-    for row in &changed {
-        assert_eq!(row["locale"], Value::Str("\"tr-x-icu\"".into()));
+    for (rows, expected) in [
+        (&initial, [(1, "ı", true), (4, "ö", true), (3, "z", false)]),
+        (
+            &changed,
+            [(3, "a", true), (1, "ı", true), (2, "istanbul", true)],
+        ),
+    ] {
+        assert_eq!(rows.len(), expected.len());
+        for (row, (id, text, before_z)) in rows.iter().zip(expected) {
+            assert_eq!(row["id"], Value::Int(id));
+            assert_eq!(row["folded"], Value::Str(text.into()));
+            assert_eq!(row["before_z"], Value::Bool(before_z));
+            assert_eq!(row["locale"], Value::Str("\"tr-x-icu\"".into()));
+        }
     }
 }

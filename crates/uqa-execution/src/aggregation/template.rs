@@ -6,17 +6,20 @@
 
 //! Aggregate call metadata and comparison support retained across groups, frames and spill restoration.
 
+use super::ordering::{AggregateOrderKeys, ExtremaComparison};
 use super::{AggregateAccumulator, AggregateStatePlan, SQLAggregateFactory};
+use crate::relational::SortKeyType;
 use std::sync::Arc;
+use uqa_core::memory::ProductionControl;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::expr::enums::EnumComparisonState;
 
 #[derive(Clone)]
 pub struct AggregateAccumulatorTemplate {
     kind: AggregateKind,
-    extrema: Option<Arc<EnumComparisonState>>,
+    extrema: ExtremaComparison,
     ordering: Option<Arc<[EnumComparisonState]>>,
-    ordering_types: Option<Arc<[Option<ColumnType>]>>,
+    ordering_types: Option<Arc<AggregateOrderKeys>>,
     distinct_arguments: Option<usize>,
 }
 
@@ -27,12 +30,27 @@ enum AggregateKind {
 }
 
 impl AggregateAccumulatorTemplate {
+    #[cfg(test)]
     pub(crate) fn builtin(name: &str, input_type: Option<&ColumnType>) -> Self {
+        Self::builtin_with_control(
+            name,
+            input_type,
+            uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32,
+            &ProductionControl::uncontrolled(),
+        )
+    }
+
+    pub(super) fn builtin_with_control(
+        name: &str,
+        input_type: Option<&ColumnType>,
+        collation: u32,
+        control: &ProductionControl<'_>,
+    ) -> Self {
         Self {
             kind: AggregateKind::Builtin(AggregateStatePlan::builtin_with_input_type(
                 name, input_type,
             )),
-            extrema: enum_extrema_state(name, input_type),
+            extrema: ExtremaComparison::bound(name, input_type, collation, control),
             ordering: None,
             ordering_types: None,
             distinct_arguments: None,
@@ -42,7 +60,7 @@ impl AggregateAccumulatorTemplate {
     pub(super) fn generic() -> Self {
         Self {
             kind: AggregateKind::Builtin(AggregateStatePlan::Generic),
-            extrema: None,
+            extrema: ExtremaComparison::default(),
             ordering: None,
             ordering_types: None,
             distinct_arguments: None,
@@ -52,7 +70,7 @@ impl AggregateAccumulatorTemplate {
     pub(super) fn registered(function: Arc<dyn SQLAggregateFactory>) -> Self {
         Self {
             kind: AggregateKind::Registered(function),
-            extrema: None,
+            extrema: ExtremaComparison::default(),
             ordering: None,
             ordering_types: None,
             distinct_arguments: None,
@@ -66,9 +84,16 @@ impl AggregateAccumulatorTemplate {
         self
     }
 
-    pub(super) fn with_ordering_types(mut self, types: Vec<Option<ColumnType>>) -> Self {
+    pub(super) fn with_ordering_types(
+        mut self,
+        types: Vec<SortKeyType>,
+        control: &ProductionControl<'_>,
+    ) -> Self {
         if !types.is_empty() {
-            self.ordering_types = Some(types.into());
+            self.ordering_types = Some(Arc::new(AggregateOrderKeys {
+                types,
+                resources: control.capture(),
+            }));
         }
         self
     }
@@ -102,7 +127,7 @@ impl AggregateAccumulatorTemplate {
     }
 
     pub(super) fn restore_comparison(&self, accumulator: &mut AggregateAccumulator) {
-        accumulator.enum_comparison.clone_from(&self.extrema);
+        accumulator.extrema.clone_from(&self.extrema);
         if self.distinct_arguments.is_none()
             && self.ordering_types.is_none()
             && self.ordering.is_none()
@@ -133,17 +158,4 @@ impl AggregateAccumulatorTemplate {
             .comparison_states
             .clone_from(&self.ordering);
     }
-}
-
-pub(super) fn enum_extrema_state(
-    name: &str,
-    input_type: Option<&ColumnType>,
-) -> Option<Arc<EnumComparisonState>> {
-    let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-    if let Some(ColumnType::Domain { base, .. }) = input_type {
-        return enum_extrema_state(name, Some(base));
-    }
-    ((name.eq_ignore_ascii_case("min") || name.eq_ignore_ascii_case("max"))
-        && matches!(input_type, Some(ColumnType::Enum(_))))
-    .then(|| Arc::new(EnumComparisonState::default()))
 }

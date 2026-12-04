@@ -37,6 +37,7 @@ impl ExternalSort<'_> {
         SortComparison {
             keys: &self.keys,
             types: self.key_types.as_slice(),
+            control: self.key_types.control(),
             enums: self.evaluator.enum_labels(),
             states: &self.comparison_states,
             domain: self.comparison_domain,

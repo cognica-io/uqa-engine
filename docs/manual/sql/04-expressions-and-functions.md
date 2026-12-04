@@ -517,7 +517,7 @@ SELECT '"C"'::regcollation AS collation_name,
        to_regcollation('pg_catalog."POSIX"')::oid AS collation_oid;
 ```
 
-`pg_catalog.pg_collation` lists installed collations with their OID, provider, encoding, locale and stored version. Use `pg_collation_actual_version(oid)` to read the provider's version for a collation. Function arguments retain the selected collation. For example, `lower('I' COLLATE "tr-x-icu")` returns `ı`, and `COLLATION FOR` on that result reports `"tr-x-icu"`. The installed `und-x-icu` uses the same ordering as `unicode`.
+`pg_catalog.pg_collation` lists installed collations with their OID, provider, encoding, locale and stored version. Use `pg_collation_actual_version(oid)` to read the provider's version for a collation. Function arguments retain the selected collation. For example, `lower('I' COLLATE "tr-x-icu")` returns `ı`, and `COLLATION FOR` on that result reports `"tr-x-icu"`. The installed `und-x-icu` uses the same ordering as `unicode`. Comparisons and `ORDER BY` use the selected locale. Swedish sorts `ä` after `z`, while German sorts it before `z`. Deterministic ICU collations break ties using the original UTF-8 bytes.
 
 ```sql execute
 SELECT collname, colllocale, collversion, pg_collation_actual_version(oid)

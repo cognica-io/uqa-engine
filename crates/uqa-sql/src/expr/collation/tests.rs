@@ -24,6 +24,76 @@ fn controlled_unicode_preserves_postgresql_normalization_mode() {
 }
 
 #[test]
+fn supplementary_han_uses_postgresql_radical_stroke_order() {
+    let control = ProductionControl::uncontrolled();
+    assert_eq!(
+        compare_unicode_with_control("𠀀", "中", &control).unwrap(),
+        Ordering::Less
+    );
+}
+
+#[test]
+fn installed_locales_match_postgresql_ordering() {
+    #[derive(serde::Deserialize)]
+    struct Reference {
+        strings: Vec<String>,
+        orders: Vec<LocaleOrder>,
+    }
+    #[derive(serde::Deserialize)]
+    struct LocaleOrder {
+        locales: Vec<String>,
+        order: Vec<usize>,
+    }
+    let fixture: Reference = serde_json::from_str(include_str!("pg18-icu-orders.json")).unwrap();
+    let values: Vec<_> = fixture
+        .strings
+        .into_iter()
+        .map(uqa_core::Value::Str)
+        .collect();
+    let mut checked = std::collections::BTreeSet::new();
+    let mut differences = Vec::new();
+    for group in fixture.orders {
+        assert_eq!(
+            group
+                .order
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>(),
+            (0..values.len()).collect()
+        );
+        for name in group.locales {
+            let installed =
+                crate::catalog::collations::system_collation_named(&format!("{name}-x-icu"))
+                    .unwrap();
+            assert!(checked.insert(installed.oid));
+            for adjacent in group.order.windows(2) {
+                let left = &values[adjacent[0]];
+                let right = &values[adjacent[1]];
+                let order = crate::expr::compare_typed_values_with_catalog_and_collation(
+                    left,
+                    right,
+                    installed.oid,
+                    &ProductionControl::uncontrolled(),
+                    None,
+                )
+                .unwrap();
+                if order != Ordering::Less {
+                    differences.push(format!("{name}: {left:?} {order:?} {right:?}"));
+                    break;
+                }
+            }
+        }
+    }
+    assert_eq!(checked.len(), 870);
+    assert!(
+        differences.is_empty(),
+        "{} locale orders differed, first differences {:#?}",
+        differences.len(),
+        differences.iter().take(12).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn controlled_unicode_matches_postgresql_root_order() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!("postgresql.json")).unwrap();
     let values = fixture["values"].as_array().unwrap();
@@ -54,6 +124,12 @@ fn controlled_unicode_matches_postgresql_root_order() {
 
 #[test]
 fn unicode_comparison_admits_scratch_and_releases_every_lease() {
+    for locale in ["und", "vi"] {
+        verify_comparison_controls(locale);
+    }
+}
+
+fn verify_comparison_controls(locale: &str) {
     use uqa_core::{memory::MemoryBudget, CancellationToken};
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
@@ -63,7 +139,7 @@ fn unicode_comparison_admits_scratch_and_releases_every_lease() {
     let control = ProductionControl::new(&budget, &original, &invoking);
     let expected = Ordering::Less;
     assert_eq!(
-        compare_unicode_with_control(&text, &other, &control).unwrap(),
+        compare_icu_with_control(&text, &other, locale, &control).unwrap(),
         expected
     );
     assert!(budget.peak() > 0);
@@ -71,15 +147,15 @@ fn unicode_comparison_admits_scratch_and_releases_every_lease() {
     let budget = MemoryBudget::new(0);
     let control = ProductionControl::new(&budget, &original, &invoking);
     assert_eq!(
-        compare_unicode_with_control("B", "a", &control).unwrap(),
+        compare_icu_with_control("B", "a", locale, &control).unwrap(),
         Ordering::Greater
     );
     assert_eq!(
-        compare_unicode_with_control(&text, &text, &control).unwrap(),
+        compare_icu_with_control(&text, &text, locale, &control).unwrap(),
         Ordering::Equal
     );
     assert_eq!(
-        compare_unicode_with_control(&text, &other, &control)
+        compare_icu_with_control(&text, &other, locale, &control)
             .unwrap_err()
             .sqlstate(),
         Some("53200")
@@ -97,7 +173,7 @@ fn unicode_comparison_admits_scratch_and_releases_every_lease() {
         let control = ProductionControl::new(&budget, &original, &invoking);
         for (left, right) in [("", ""), ("B", "a"), (&text, &other)] {
             assert_eq!(
-                compare_unicode_with_control(left, right, &control)
+                compare_icu_with_control(left, right, locale, &control)
                     .unwrap_err()
                     .sqlstate(),
                 Some("57014")
@@ -128,25 +204,11 @@ fn unicode_decomposition_observes_both_cancellation_scopes_during_input() {
                     }
                 }
             });
-        let diacritics =
-            <Baked as DataProvider<CollationDiacriticsV1>>::load(&Baked, DataRequest::default())
-                .unwrap()
-                .payload;
-        let root = Baked::SINGLETON_COLLATION_ROOT_V1;
-        let jamo = Baked::SINGLETON_COLLATION_JAMO_V1
-            .ce32s
-            .as_ule_slice()
-            .try_into()
+        let tables = tables::LocaleTables::get("und")
+            .unwrap()
+            .elements()
             .unwrap();
-        let mut elements = CollationElements::new(
-            input,
-            control,
-            root,
-            jamo,
-            &diacritics.get().secondaries,
-            icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_DATA_V1,
-            icu_normalizer::provider::Baked::SINGLETON_NORMALIZER_NFD_TABLES_V1,
-        );
+        let mut elements = CollationElements::new(input, control, tables);
         elements.init().unwrap();
         assert_eq!(
             SQLError::from(elements.next().unwrap_err()).sqlstate(),

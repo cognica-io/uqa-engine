@@ -107,6 +107,8 @@ pub fn aggregate_accumulator_templates(
     input_schema: &crate::RowSchema,
     params: &[uqa_sql::SQLParam],
 ) -> Result<Vec<AggregateAccumulatorTemplate>, SQLError> {
+    let resources = context.aggregate_comparison_resources()?;
+    let control = resources.control();
     let has_enums = context
         .enum_labels()
         .is_some_and(uqa_sql::expr::enums::EnumLabelCatalog::has_enum_types);
@@ -120,70 +122,60 @@ pub fn aggregate_accumulator_templates(
                 order_by,
                 ..
             } => {
+                let resolve_key = |expr: &ScalarExpr| -> Result<_, SQLError> {
+                    let ty = crate::scalar_type_with_resolver(expr, input_schema, params, context)?;
+                    Ok(crate::relational::SortKeyType::bound(
+                        ty,
+                        expr,
+                        input_schema,
+                    ))
+                };
                 let mut ordering_types = order_by
                     .iter()
-                    .map(|key| {
-                        crate::scalar_type_with_resolver(&key.expr, input_schema, params, context)
-                    })
+                    .map(|key| resolve_key(&key.expr))
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(function) = context.registered_aggregate_function(name) {
                     let mut template = AggregateAccumulatorTemplate::registered(function);
                     if *distinct {
-                        ordering_types.extend(
-                            args.iter()
-                                .map(|argument| {
-                                    crate::scalar_type_with_resolver(
-                                        argument,
-                                        input_schema,
-                                        params,
-                                        context,
-                                    )
-                                })
-                                .collect::<Result<Vec<_>, _>>()?,
-                        );
+                        for arg in args {
+                            ordering_types.push(resolve_key(arg)?);
+                        }
                         template = template.with_distinct_arguments(args.len());
                     }
                     return Ok(template
                         .with_ordering(if has_enums { ordering_types.len() } else { 0 })
-                        .with_ordering_types(ordering_types));
+                        .with_ordering_types(ordering_types, &control));
                 }
                 let name = uqa_sql::semantics::builtin_aggregate_dispatch_name(name);
-                let input_type = args
+                let input = args
                     .first()
-                    .map(|argument| {
-                        crate::scalar_type_with_resolver(argument, input_schema, params, context)
-                    })
+                    .map(resolve_key)
                     .transpose()?
-                    .flatten();
-                let mut template = AggregateAccumulatorTemplate::builtin(name, input_type.as_ref());
+                    .unwrap_or_default();
+                let mut template = AggregateAccumulatorTemplate::builtin_with_control(
+                    name,
+                    input.ty.as_ref(),
+                    input.collation,
+                    &control,
+                );
                 if *distinct {
                     if is_json_object_aggregate(name) || name.eq_ignore_ascii_case("string_agg") {
-                        ordering_types.push(input_type.clone());
-                        ordering_types.extend(
-                            args.iter()
-                                .skip(1)
-                                .map(|argument| {
-                                    crate::scalar_type_with_resolver(
-                                        argument,
-                                        input_schema,
-                                        params,
-                                        context,
-                                    )
-                                })
-                                .collect::<Result<Vec<_>, _>>()?,
-                        );
+                        ordering_types.push(input);
+                        for arg in args.iter().skip(1) {
+                            ordering_types.push(resolve_key(arg)?);
+                        }
                         template = template.with_distinct_arguments(args.len());
                     } else {
                         ordering_types.push(if is_ordered_set_aggregate(name) {
-                            ordering_types.first().cloned().flatten()
+                            ordering_types.first().cloned().unwrap_or_default()
                         } else {
-                            input_type.clone()
+                            input
                         });
                     }
                 }
                 Ok(template
                     .with_ordering(if has_enums { ordering_types.len() } else { 0 })
-                    .with_ordering_types(ordering_types))
+                    .with_ordering_types(ordering_types, &control))
             }
             _ => Ok(AggregateAccumulatorTemplate::generic()),
         })

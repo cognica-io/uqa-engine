@@ -6,12 +6,10 @@
 
 //! Transition data shared by grouped, projected and partial aggregates.
 
+use super::ordering::ExtremaComparison;
 use super::{value_as_f64, DecimalValue, NumericInputKind, SQLError, Value};
 use uqa_core::TemporalInfinity;
-use uqa_sql::expr::{
-    enums::{EnumComparisonState, EnumLabelCatalog},
-    IntervalFields,
-};
+use uqa_sql::expr::{enums::EnumLabelCatalog, IntervalFields};
 
 #[derive(Default)]
 pub(super) struct SumState {
@@ -205,7 +203,7 @@ impl GenericState {
         &mut self,
         value: &Value,
         enums: Option<&dyn EnumLabelCatalog>,
-        comparison: Option<&EnumComparisonState>,
+        comparison: &ExtremaComparison,
     ) -> Result<(), SQLError> {
         increment(&mut self.sum.count)?;
         if matches!(value, Value::Int(_) | Value::Float(_) | Value::Decimal(_)) {
@@ -238,12 +236,10 @@ pub(super) fn observe_extreme(
     value: &Value,
     replace_on: std::cmp::Ordering,
     enums: Option<&dyn EnumLabelCatalog>,
-    comparison: Option<&EnumComparisonState>,
+    comparison: &ExtremaComparison,
 ) -> Result<(), SQLError> {
     if let Some(current) = retained {
-        if super::ordering::compare_extrema_with_catalog(current, value, enums, comparison)?
-            != replace_on
-        {
+        if comparison.compare(current, value, enums)? != replace_on {
             return Ok(());
         }
     }

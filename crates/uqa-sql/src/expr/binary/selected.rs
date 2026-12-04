@@ -24,10 +24,33 @@ pub fn compare_selected_values_with_catalog(
     catalog: Option<&dyn SQLValueCatalog>,
     state: Option<&EnumComparisonState>,
 ) -> Result<Ordering> {
+    compare_selected_values_with_catalog_and_collation(
+        left,
+        right,
+        ty,
+        crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        control,
+        catalog,
+        state,
+    )
+}
+
+/// Order a selected relational key with its expression's collation and retained enum call state.
+pub fn compare_selected_values_with_catalog_and_collation(
+    left: &Value,
+    right: &Value,
+    ty: Option<&ColumnType>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
+    state: Option<&EnumComparisonState>,
+) -> Result<Ordering> {
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order);
     }
-    super::compare_typed_values_with_enum_catalog(left, right, control, catalog, state)
+    super::comparison::compare_ordered_values_with_collation(
+        left, right, collation, control, catalog, state,
+    )
 }
 
 /// Preserve selected scalar types in internal equality grouping, retaining enum identity order rather than observing labels.

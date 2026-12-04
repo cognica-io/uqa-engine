@@ -322,7 +322,16 @@ fn execute_window_pass(
         .map(|key| evaluator.expression_type(&key.expr, schema))
         .collect::<Result<Vec<_>, _>>()?;
     let (partition_types, order_types) = key_types.split_at(pass.partition_by.len());
-    let mut sorted = ExternalSort::new(scan, keys, evaluator, None, phase_budget);
+    let resources = context.aggregate_comparison_resources()?;
+    let mut sorted = ExternalSort::new_with_control(
+        scan,
+        keys.iter().map(crate::SortKey::as_key_ref),
+        evaluator,
+        None,
+        phase_budget,
+        crate::relational::SortComparisonDomain::SqlOrdering,
+        &resources.control(),
+    )?;
     sorted.open().map_err(exec_to_sql_error)?;
 
     let hook = context;

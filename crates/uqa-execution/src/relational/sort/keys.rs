@@ -14,9 +14,58 @@ use uqa_sql::{ColumnType, SQLError};
 
 pub(crate) type PreparedSortKeys = crate::scalar::PreparedExpressions<Produced<Vec<SortKey>>>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SortKeyType {
+    pub(crate) ty: Option<ColumnType>,
+    pub(crate) collation: u32,
+}
+
+impl Default for SortKeyType {
+    fn default() -> Self {
+        Self {
+            ty: None,
+            collation: uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        }
+    }
+}
+
+impl SortKeyType {
+    pub(crate) fn compare(
+        &self,
+        left: &uqa_core::Value,
+        right: &uqa_core::Value,
+        control: &ProductionControl<'_>,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+        state: Option<&uqa_sql::expr::enums::EnumComparisonState>,
+    ) -> Result<std::cmp::Ordering, SQLError> {
+        uqa_sql::expr::compare_selected_values_with_catalog_and_collation(
+            left,
+            right,
+            self.ty.as_ref(),
+            self.collation,
+            control,
+            catalog,
+            state,
+        )
+    }
+
+    pub(crate) fn bound(
+        ty: Option<ColumnType>,
+        expression: &ScalarExpr,
+        schema: &RowSchema,
+    ) -> Self {
+        Self {
+            ty,
+            collation: schema
+                .input_collation(expression)
+                .unwrap_or(uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32),
+        }
+    }
+}
+
 /// The operator resolves key types when opened against its effective schema and evaluator.
 pub(crate) struct SortKeyTypes {
-    values: Option<Produced<Vec<Option<ColumnType>>>>,
+    values: Option<Produced<Vec<SortKeyType>>>,
     resources: OwnedProductionControl,
 }
 
@@ -49,7 +98,10 @@ impl SortKeyTypes {
             } else {
                 control.finish(None, control.empty_reservation())?
             };
-            types.push_produced(ty)?;
+            let (ty, memory) = ty.into_parts();
+            types.push_produced(
+                control.finish(SortKeyType::bound(ty, &key.expr, schema), memory)?,
+            )?;
         }
         self.values = Some(types.finish()?);
         Ok(())
@@ -59,8 +111,27 @@ impl SortKeyTypes {
         self.values = None;
     }
 
-    pub(crate) fn as_slice(&self) -> &[Option<ColumnType>] {
+    pub(crate) fn as_slice(&self) -> &[SortKeyType] {
         self.values.as_ref().map_or(&[], |types| types.as_slice())
+    }
+
+    pub(crate) fn control(&self) -> ProductionControl<'_> {
+        self.resources.control()
+    }
+
+    pub(crate) fn equal(
+        &self,
+        left: &[uqa_core::Value],
+        right: &[uqa_core::Value],
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    ) -> crate::ExecResult<bool> {
+        super::equal_sort_keys_by(
+            left,
+            right,
+            |i| self.as_slice().get(i).and_then(|key| key.ty.as_ref()),
+            &self.control(),
+            catalog,
+        )
     }
 }
 
@@ -162,7 +233,13 @@ mod tests {
         let large = MemoryBudget::new(1 << 20);
         let resolve = |types: &mut SortKeyTypes| {
             types.resolve(&keys, &schema, evaluator.as_ref()).unwrap();
-            assert_eq!(types.as_slice(), [Some(ColumnType::Text)]);
+            assert_eq!(
+                types.as_slice(),
+                [SortKeyType {
+                    ty: Some(ColumnType::Text),
+                    ..SortKeyType::default()
+                }]
+            );
         };
         let mut first = SortKeyTypes::new(&ProductionControl::new(&large, &original, &invoking));
         resolve(&mut first);

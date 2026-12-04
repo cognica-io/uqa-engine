@@ -7,8 +7,8 @@
 //! Streaming LIMIT/OFFSET, including ordered `FETCH ... WITH TIES`.
 
 use super::{
-    equal_typed_sort_key_values, BackwardScanSupport, Batch, ExecError, ExecResult,
-    PhysicalOperator, PhysicalScanDirection, RowSchema, SharedExpressionEvaluator, SortKey, Value,
+    BackwardScanSupport, Batch, ExecError, ExecResult, PhysicalOperator, PhysicalScanDirection,
+    RowSchema, SharedExpressionEvaluator, SortKey, Value,
 };
 use crate::relational::{PreparedSortKeys, SortKeyRef};
 use crate::PhysicalRow;
@@ -218,12 +218,9 @@ impl<'a> Limit<'a> {
             .boundary
             .as_ref()
             .ok_or_else(|| ExecError::Other("LIMIT tie boundary is absent".into()))?;
-        equal_typed_sort_key_values(
-            boundary,
-            &values,
-            with_ties.types.as_slice(),
-            with_ties.evaluator.enum_labels(),
-        )
+        with_ties
+            .types
+            .equal(boundary, &values, with_ties.evaluator.enum_labels())
     }
 
     fn directional_batch(&self, row: PhysicalRow) -> Batch {
@@ -524,10 +521,9 @@ impl Limit<'_> {
                                 "WITH TIES boundary was not captured".to_string(),
                             )
                         })?;
-                        if !equal_typed_sort_key_values(
+                        if !with_ties.types.equal(
                             boundary,
                             &values,
-                            with_ties.types.as_slice(),
                             with_ties.evaluator.enum_labels(),
                         )? {
                             with_ties.finished = true;

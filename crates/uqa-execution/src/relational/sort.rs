@@ -12,7 +12,7 @@ use super::{
 };
 
 mod keys;
-pub(crate) use keys::{PreparedSortKeys, SortKeyRef, SortKeyTypes, SortTerm};
+pub(crate) use keys::{PreparedSortKeys, SortKeyRef, SortKeyType, SortKeyTypes, SortTerm};
 
 #[derive(Debug, Clone)]
 pub struct SortKey {
@@ -136,6 +136,7 @@ pub(crate) fn compare_sort_key_values_by<'a>(
     SortComparison {
         keys,
         types: &[],
+        control: uqa_core::memory::ProductionControl::uncontrolled(),
         enums: None,
         states: &[],
         domain: SortComparisonDomain::SqlOrdering,
@@ -155,7 +156,8 @@ pub(crate) enum SortComparisonDomain {
 #[derive(Clone, Copy)]
 pub(crate) struct SortComparison<'a> {
     pub(crate) keys: &'a [SortKey],
-    pub(crate) types: &'a [Option<uqa_sql::ColumnType>],
+    pub(crate) types: &'a [SortKeyType],
+    pub(crate) control: uqa_core::memory::ProductionControl<'a>,
     pub(crate) enums: Option<&'a dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     pub(crate) states: &'a [uqa_sql::expr::enums::EnumComparisonState],
     pub(crate) domain: SortComparisonDomain,
@@ -202,23 +204,18 @@ impl SortComparison<'_> {
                 }
                 continue;
             }
+            let default = SortKeyType::default();
+            let key = self.types.get(i).unwrap_or(&default);
             let ord = if self.domain == SortComparisonDomain::Grouping {
                 uqa_sql::expr::compare_selected_grouping_values_with_catalog(
                     a,
                     b,
-                    self.types.get(i).and_then(Option::as_ref),
-                    &uqa_core::memory::ProductionControl::uncontrolled(),
+                    key.ty.as_ref(),
+                    &self.control,
                     self.enums,
                 )?
             } else {
-                uqa_sql::expr::compare_selected_values_with_catalog(
-                    a,
-                    b,
-                    self.types.get(i).and_then(Option::as_ref),
-                    &uqa_core::memory::ProductionControl::uncontrolled(),
-                    self.enums,
-                    self.states.get(i),
-                )?
+                key.compare(a, b, &self.control, self.enums, self.states.get(i))?
             };
             let ord = if k.descending { ord.reverse() } else { ord };
             if ord != Ordering::Equal {
@@ -236,6 +233,22 @@ pub(crate) fn equal_typed_sort_key_values(
     types: &[Option<uqa_sql::ColumnType>],
     enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<bool> {
+    equal_sort_keys_by(
+        left,
+        right,
+        |index| types.get(index).and_then(Option::as_ref),
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+        enums,
+    )
+}
+
+fn equal_sort_keys_by<'ty>(
+    left: &[Value],
+    right: &[Value],
+    ty: impl Fn(usize) -> Option<&'ty uqa_sql::ColumnType>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<bool> {
     if left.len() != right.len() {
         return Ok(false);
     }
@@ -243,8 +256,8 @@ pub(crate) fn equal_typed_sort_key_values(
         if !uqa_sql::expr::equal_selected_values_with_catalog(
             left,
             right,
-            types.get(index).and_then(Option::as_ref),
-            &uqa_core::memory::ProductionControl::uncontrolled(),
+            ty(index),
+            control,
             enums,
         )? {
             return Ok(false);
