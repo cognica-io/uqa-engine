@@ -170,6 +170,8 @@ unused_must_use = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
+# Project-defined identifiers preserve the established capitalization of initialisms.
+upper_case_acronyms = "allow"
 # Pedantic lints that fight with idiomatic numerics-heavy code or impose
 # documentation overhead disproportionate to early-stage code.
 cast_possible_truncation = "allow"

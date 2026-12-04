@@ -11,7 +11,7 @@ use super::{
     compile_null_test, compile_select, compile_type_cast, extract_strings, Expr, Node, NodeEnum,
     Result, SQLError, Value,
 };
-use crate::ast::{FunctionBinding, FunctionDispatch};
+use crate::ast::{ConditionalExpression, FunctionBinding, FunctionDispatch};
 
 pub(super) fn compile_collation_name(parts: &[Node]) -> Result<String> {
     Ok(extract_strings(parts)?
@@ -22,11 +22,13 @@ pub(super) fn compile_collation_name(parts: &[Node]) -> Result<String> {
 }
 
 /// Mark a dedicated `PostgreSQL` syntax expression as a polymorphic built-in call; the empty argument signature is inferred from the expression operands instead of representing a fixed overload.
-pub(super) fn builtin_syntax_call(name: &str, args: Vec<Expr>) -> Expr {
+pub(super) fn builtin_syntax_call(kind: ConditionalExpression, args: Vec<Expr>) -> Expr {
     Expr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        binding: Some(FunctionBinding::polymorphic_builtin_syntax(name)),
-        name: name.into(),
+        binding: Some(FunctionBinding::dispatched(FunctionDispatch::Conditional(
+            kind,
+        ))),
+        name: kind.name().into(),
         args,
         distinct: false,
         order_by: Vec::new(),
@@ -130,13 +132,13 @@ pub(in crate::compiler) fn compile_expr(node: &Node) -> Result<Expr> {
                 .iter()
                 .map(compile_expr)
                 .collect::<Result<Vec<_>>>()?;
-            Ok(builtin_syntax_call("coalesce", args))
+            Ok(builtin_syntax_call(ConditionalExpression::Coalesce, args))
         }
         NodeEnum::MinMaxExpr(me) => {
             use pg_query::protobuf::MinMaxOp;
-            let name = match me.op() {
-                MinMaxOp::IsGreatest => "greatest",
-                MinMaxOp::IsLeast => "least",
+            let kind = match me.op() {
+                MinMaxOp::IsGreatest => ConditionalExpression::Greatest,
+                MinMaxOp::IsLeast => ConditionalExpression::Least,
                 _ => {
                     return Err(SQLError::Unsupported(format!(
                         "MinMaxExpr op {:?}",
@@ -152,10 +154,10 @@ pub(in crate::compiler) fn compile_expr(node: &Node) -> Result<Expr> {
             if args.is_empty() {
                 return Err(SQLError::Internal(format!(
                     "{} without arguments",
-                    name.to_ascii_uppercase()
+                    kind.name().to_ascii_uppercase()
                 )));
             }
-            Ok(builtin_syntax_call(name, args))
+            Ok(builtin_syntax_call(kind, args))
         }
         NodeEnum::SubLink(sl) => compile_sublink(sl),
         NodeEnum::RowExpr(row) => {

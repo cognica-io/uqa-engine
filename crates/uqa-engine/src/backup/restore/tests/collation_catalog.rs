@@ -252,19 +252,23 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
         |engine| {
             engine.sql(r#"CREATE SCHEMA observers;
                 CREATE FUNCTION observers.pg_typeof(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'user'::text $$;
+                CREATE FUNCTION observers."coalesce"(integer,integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 + $2 $$;
                 CREATE TABLE observations(id int PRIMARY KEY, value text COLLATE "C");
-                INSERT INTO observations VALUES (1,'a'),(2,'b');
+                INSERT INTO observations VALUES (1,'a'),(2,'b'),(4,'same');
                 CREATE VIEW observed AS SELECT id, value,
                     observers.pg_typeof(id) AS custom, pg_catalog.pg_typeof(id)::text AS kind,
-                    pg_catalog.pg_collation_for(value) AS locale FROM observations"#, &[]).unwrap();
+                    pg_catalog.pg_collation_for(value) AS locale, COALESCE(value,'absent') AS picked,
+                    observers."coalesce"(id,2) AS added, GREATEST(id,2) AS greatest,
+                    LEAST(id,2) AS least, NULLIF(id,2) AS unequal FROM observations"#, &[]).unwrap();
         },
         |engine| {
             engine
                 .sql(
-                    "ALTER FUNCTION observers.pg_typeof(integer) RENAME TO selected_type;
+                    r#"ALTER FUNCTION observers.pg_typeof(integer) RENAME TO selected_type;
+                ALTER FUNCTION observers."coalesce"(integer,integer) RENAME TO added_pair;
                 UPDATE observations SET value='changed' WHERE id=2;
                 DELETE FROM observations WHERE id=1;
-                INSERT INTO observations VALUES (3,NULL)",
+                INSERT INTO observations VALUES (3,NULL)"#,
                     &[],
                 )
                 .unwrap();
@@ -277,8 +281,14 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
         },
     );
     for (rows, values) in [
-        (&initial, [(1, Some("a")), (2, Some("b"))]),
-        (&changed, [(2, Some("changed")), (3, None)]),
+        (
+            &initial,
+            [(1, Some("a")), (2, Some("b")), (4, Some("same"))],
+        ),
+        (
+            &changed,
+            [(2, Some("changed")), (3, None), (4, Some("same"))],
+        ),
     ] {
         assert_eq!(rows.len(), values.len());
         for (row, (id, value)) in rows.iter().zip(values) {
@@ -286,6 +296,14 @@ fn restored_views_keep_the_selected_argument_observers(#[case] provider: Provide
             assert_eq!(
                 row["value"],
                 value.map_or(Value::Null, |s| Value::Str(s.into()))
+            );
+            assert_eq!(row["picked"], Value::Str(value.unwrap_or("absent").into()));
+            assert_eq!(row["added"], Value::Int(id + 2));
+            assert_eq!(row["greatest"], Value::Int(id.max(2)));
+            assert_eq!(row["least"], Value::Int(id.min(2)));
+            assert_eq!(
+                row["unequal"],
+                if id == 2 { Value::Null } else { Value::Int(id) }
             );
             assert_eq!(row["kind"], Value::Str("integer".into()));
             assert_eq!(row["custom"], Value::Str("user".into()));

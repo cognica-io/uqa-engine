@@ -5,9 +5,10 @@
 //
 
 use crate::ast::{
-    AssignmentBinding, AssignmentPathStep, BooleanTest, CompositeFieldBinding, FunctionDispatch,
-    FunctionResolutionError, FunctionValueBinding, NumericOperator, OperatorResolutionError,
-    RangeFunctionOperation, RoutineInvocationBinding, RoutineVariadicMode,
+    AssignmentBinding, AssignmentPathStep, BooleanTest, CompositeFieldBinding,
+    ConditionalExpression, FunctionDispatch, FunctionResolutionError, FunctionValueBinding,
+    NumericOperator, OperatorResolutionError, RangeFunctionOperation, RoutineInvocationBinding,
+    RoutineVariadicMode,
 };
 
 projected_enum!(FunctionValueBinding {
@@ -79,7 +80,15 @@ projected_enum!(FunctionDispatch {
     JsonExtract { as_text: required, path: required },
     Range { operation: required, subtype: required, multirange: required },
     Enum { operation: required, type_oid: required },
-    MergeAction
+    MergeAction,
+    Conditional(value)
+});
+
+projected_enum!(ConditionalExpression {
+    Coalesce,
+    Greatest,
+    Least,
+    NullIf
 });
 
 projected_enum!(BooleanTest {

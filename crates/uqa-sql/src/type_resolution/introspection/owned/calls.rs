@@ -102,7 +102,7 @@ impl OwnedBinder<'_> {
                 control,
             )?;
         }
-        if super::super::helpers::is_common_type_function(call.name()) {
+        if super::super::helpers::is_common_type_function(call.name(), call.binding()) {
             if let Some(target) = self.context.common_type(call.arguments().iter())? {
                 call =
                     call.map_arguments(control, |_, argument| self.common_cast(argument, &target))?;

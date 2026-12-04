@@ -86,9 +86,16 @@ pub(super) fn eval_core_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    if let Some(kind) = crate::ast::ConditionalExpression::from_name(name) {
+        return Some(selection_with_context(
+            kind,
+            args,
+            control,
+            &EvalContext::new(None, &[]),
+        ));
+    }
     let evaluate = match name {
         "concat" | "concat_ws" => concat,
-        "coalesce" | "nullif" | "greatest" | "least" => selection,
         "abs" | "round" | "ceil" | "ceiling" | "floor" | "power" | "pow" | "sqrt" | "mod"
         | "div" | "gcd" | "lcm" => numeric::evaluate,
         "length" | "char_length" | "character_length" | "octet_length" | "trim" | "btrim"
@@ -114,22 +121,16 @@ fn string(value: Produced<String>, control: &ProductionControl<'_>) -> Result<Pr
     Ok(control.finish(Value::Str(value), memory)?)
 }
 
-fn selection(
-    name: &str,
-    args: &[Value],
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Value>> {
-    selection_with_context(name, args, control, &EvalContext::new(None, &[]))
-}
-
 pub(super) fn selection_with_context(
-    name: &str,
+    kind: crate::ast::ConditionalExpression,
     args: &[Value],
     control: &ProductionControl<'_>,
     context: &EvalContext<'_>,
 ) -> Result<Produced<Value>> {
-    let selected = match name {
-        "coalesce" => {
+    use crate::ast::ConditionalExpression as C;
+    control.check()?;
+    let selected = match kind {
+        C::Coalesce => {
             let mut selected = &Value::Null;
             for value in args {
                 control.check()?;
@@ -140,7 +141,7 @@ pub(super) fn selection_with_context(
             }
             selected
         }
-        "nullif" => {
+        C::NullIf => {
             if args.len() != 2 {
                 return Err(SQLError::TypeMismatch("nullif takes 2 args".into()));
             }
@@ -158,7 +159,7 @@ pub(super) fn selection_with_context(
                 &args[0]
             }
         }
-        "greatest" | "least" => {
+        C::Greatest | C::Least => {
             let mut selected: Option<&Value> = None;
             for value in args {
                 control.check()?;
@@ -168,7 +169,7 @@ pub(super) fn selection_with_context(
                 selected = Some(match selected {
                     None => value,
                     Some(previous) => {
-                        let op = if name == "greatest" {
+                        let op = if kind == C::Greatest {
                             BinaryOp::Less
                         } else {
                             BinaryOp::Greater
@@ -191,7 +192,6 @@ pub(super) fn selection_with_context(
             }
             selected.unwrap_or(&Value::Null)
         }
-        _ => unreachable!("selection family membership was checked"),
     };
     Ok(control.copy_value(selected)?)
 }

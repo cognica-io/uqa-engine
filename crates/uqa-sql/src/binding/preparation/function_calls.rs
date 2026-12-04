@@ -489,8 +489,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         {
             return self.coerce_numeric_arguments(operator, &types, arguments);
         }
-        if binding.is_some_and(FunctionBinding::is_polymorphic_builtin_syntax) {
-            if name == "nullif" {
+        if let Some(kind) = binding.and_then(FunctionBinding::conditional_expression) {
+            if kind == crate::ast::ConditionalExpression::NullIf {
                 if let [left, right] = &mut arguments.values[..] {
                     let original = left.ty.clone();
                     let deferred = left.is_deferred() || right.is_deferred();
@@ -505,8 +505,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
             } else {
                 let result = self.common(
-                    crate::type_resolution::CommonTypeContext::function(name)
-                        .unwrap_or(crate::type_resolution::CommonTypeContext::Coalesce),
+                    crate::type_resolution::CommonTypeContext::conditional(kind)
+                        .expect("common-type conditional"),
                     &mut arguments.values,
                 )?;
                 return Ok(FunctionResult::Selected(result));
