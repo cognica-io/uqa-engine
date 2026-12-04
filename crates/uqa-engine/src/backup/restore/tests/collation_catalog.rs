@@ -237,9 +237,11 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
         |engine| {
             engine.sql(
                 "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@', deterministic=false);
                  CREATE TABLE words (id int, word text COLLATE word_order);
                  CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
-                        hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded FROM words;
+                        hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded,
+                        hashtext(word COLLATE display_order) AS display_hash FROM words;
                  INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'cafe\u{301}')",
                 &[],
             ).unwrap();
@@ -248,6 +250,7 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
             engine
                 .sql(
                     "ALTER COLLATION word_order RENAME TO renamed_word_order;
+                 ALTER COLLATION display_order RENAME TO renamed_display_order;
                  DELETE FROM words WHERE id=1;
                  UPDATE words SET word='Straße' WHERE id=2;
                  INSERT INTO words VALUES (5,'Strasse')",
@@ -257,28 +260,39 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
         },
         |engine| {
             engine
-                .sql("SELECT id, h, seeded FROM word_hashes ORDER BY id", &[])
+                .sql(
+                    "SELECT id, h, seeded, display_hash FROM word_hashes ORDER BY id",
+                    &[],
+                )
                 .unwrap()
                 .rows
                 .into_iter()
-                .map(|row| (row["id"].clone(), row["h"].clone(), row["seeded"].clone()))
+                .map(|row| ["id", "h", "seeded", "display_hash"].map(|name| row[name].clone()))
                 .collect::<Vec<_>>()
         },
     );
-    let row = |id, h, seeded| (Value::Int(id), Value::Int(h), Value::Int(seeded));
-    let null = (Value::Int(3), Value::Null, Value::Null);
-    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286);
-    let street = |id| row(id, -1_933_859_117, 2_934_430_262_855_649_543);
+    let row = |id, h, seeded, display| [id, h, seeded, display].map(Value::Int);
+    let null = [Value::Int(3), Value::Null, Value::Null, Value::Null];
+    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, -981_697_522);
+    let street = |id, display| row(id, -1_933_859_117, 2_934_430_262_855_649_543, display);
     assert_eq!(
         initial,
         [
             accent(1),
-            row(2, -972_553_683, 7_747_063_909_395_449_762),
+            row(2, -972_553_683, 7_747_063_909_395_449_762, -1_770_530_801),
             null.clone(),
             accent(4)
         ]
     );
-    assert_eq!(changed, [street(2), null, accent(4), street(5)]);
+    assert_eq!(
+        changed,
+        [
+            street(2, 1_949_627_026),
+            null,
+            accent(4),
+            street(5, -1_239_863_148)
+        ]
+    );
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
