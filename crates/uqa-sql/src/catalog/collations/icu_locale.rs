@@ -327,7 +327,7 @@ impl ICUOrdering {
                         Some("shifted") => true,
                         Some("noignore") => false,
                         _ => return Err(invalid(locale)),
-                    })
+                    });
                 }
                 "kv" => {
                     self.max_variable = Some(
