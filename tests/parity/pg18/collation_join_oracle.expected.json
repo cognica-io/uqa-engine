@@ -1,0 +1,629 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "fold"
+    },
+    {
+      "sql": "CREATE TABLE left_words(id int PRIMARY KEY, k text COLLATE folded, t text COLLATE \"C\"); CREATE TABLE right_words(id int PRIMARY KEY, k text COLLATE folded, t text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "tables"
+    },
+    {
+      "sql": "INSERT INTO left_words VALUES (1,'Été','B'),(2,'Île','A'),(3,'ILE','a'),(4,'Seul','s'),(5,NULL,'a'); INSERT INTO right_words VALUES (11,'ETE','b'),(12,'ile','A'),(13,'ÎLE','a'),(14,'autre','s'),(15,NULL,'a')",
+      "command_tags": [
+        "INSERT 0 5",
+        "INSERT 0 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "data"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON l.k=r.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "direct"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM right_words r JOIN left_words l ON r.k=l.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "reversed"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r USING(k) ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "same_column_name"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON l.t=r.t AND l.k=r.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "independent_fields"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON ROW(l.k,l.t)=ROW(r.k,r.t) ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "2",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "tuple"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON (l.k COLLATE \"C\")=r.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": []
+        }
+      ],
+      "id": "explicit_binary"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON l.t=(r.t COLLATE folded) AND l.k=r.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "explicit_nondeterministic"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON (l.k || '!')=(r.k || '!') ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ]
+          ]
+        }
+      ],
+      "id": "computed"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l LEFT JOIN right_words r ON l.k=r.k AND l.id+10<=r.id ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "13"
+            ],
+            [
+              "4",
+              null
+            ],
+            [
+              "5",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "left_outer"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l FULL JOIN right_words r ON l.k=r.k ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 9"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ],
+            [
+              "4",
+              null
+            ],
+            [
+              "5",
+              null
+            ],
+            [
+              null,
+              "14"
+            ],
+            [
+              null,
+              "15"
+            ]
+          ]
+        }
+      ],
+      "id": "full_outer"
+    },
+    {
+      "sql": "SELECT l.id,r.id FROM left_words l JOIN right_words r ON ARRAY[l.k]=ARRAY[r.k] ORDER BY l.id,r.id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "id"
+          ],
+          "type_oids": [
+            23,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "11"
+            ],
+            [
+              "2",
+              "12"
+            ],
+            [
+              "2",
+              "13"
+            ],
+            [
+              "3",
+              "12"
+            ],
+            [
+              "3",
+              "13"
+            ],
+            [
+              "5",
+              "15"
+            ]
+          ]
+        }
+      ],
+      "id": "arrays"
+    },
+    {
+      "sql": "CREATE TABLE merge_words(id int PRIMARY KEY, k text COLLATE folded, matches int); INSERT INTO merge_words VALUES (1,'Noël',0); MERGE INTO merge_words m USING (VALUES ('NOEL'::text COLLATE folded)) s(k) ON m.k=s.k WHEN MATCHED THEN UPDATE SET matches=1 WHEN NOT MATCHED THEN INSERT VALUES (2,s.k,0); SELECT id,k,matches FROM merge_words ORDER BY id",
+      "command_tags": [
+        "CREATE TABLE",
+        "INSERT 0 1",
+        "MERGE 1",
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [
+            "id",
+            "k",
+            "matches"
+          ],
+          "type_oids": [
+            23,
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "1",
+              "Noël",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "merge"
+    },
+    {
+      "sql": "SET work_mem='64kB'; CREATE TABLE spill_left AS SELECT i, ('Été-'||i::text) COLLATE folded AS k FROM generate_series(1,2048) g(i); CREATE TABLE spill_right AS SELECT i, ('ETE-'||i::text) COLLATE folded AS k FROM generate_series(1,2048) g(i)",
+      "command_tags": [
+        "SET",
+        "SELECT 2048",
+        "SELECT 2048"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "spill_tables"
+    },
+    {
+      "sql": "SELECT count(*),sum(l.i),sum(r.i) FROM spill_left l INNER JOIN spill_right r ON l.k=r.k",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "count",
+            "sum",
+            "sum"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2048",
+              "2098176",
+              "2098176"
+            ]
+          ]
+        }
+      ],
+      "id": "spill"
+    }
+  ]
+}

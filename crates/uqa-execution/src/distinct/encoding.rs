@@ -333,17 +333,60 @@ impl<O: KeyOutput> KeyOutput for CatalogKeyOutput<'_, O> {
     }
 }
 
+/// The comparison operator selects one collation for both inputs. Hashes, spill keys and collision checks borrow that selection and the invoking statement's resources.
+#[derive(Clone, Copy)]
+pub(crate) struct JoinKeyContext<'a> {
+    pub collations: &'a [Option<u32>],
+    pub catalog: Option<&'a dyn uqa_sql::expr::SQLValueCatalog>,
+    pub control: ProductionControl<'a>,
+}
+
+impl Default for JoinKeyContext<'_> {
+    fn default() -> Self {
+        Self {
+            collations: &[],
+            catalog: None,
+            control: ProductionControl::uncontrolled(),
+        }
+    }
+}
+
+impl JoinKeyContext<'_> {
+    fn collation(self, index: usize) -> Option<u32> {
+        self.collations.get(index).copied().flatten()
+    }
+
+    pub(crate) fn equal(
+        self,
+        index: usize,
+        left: &Value,
+        right: &Value,
+        ty: Option<&uqa_sql::ColumnType>,
+    ) -> ExecResult<bool> {
+        Ok(
+            uqa_sql::expr::equal_selected_values_with_catalog_and_collation(
+                left,
+                right,
+                ty,
+                self.collation(index)
+                    .unwrap_or(uqa_sql::catalog::collations::DEFAULT_COLLATION_OID as u32),
+                &self.control,
+                self.catalog,
+            )?,
+        )
+    }
+}
+
 pub(crate) fn hash_typed_non_null_key<'a, S: BuildHasher>(
     build_hasher: &S,
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
-    indeterminate: &[usize],
-    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    context: JoinKeyContext<'_>,
 ) -> ExecResult<Option<u64>> {
     let mut hasher = build_hasher.build_hasher();
     let complete = write_join_key(
         values.map(Ok),
-        indeterminate,
-        &mut HasherOutput(&mut hasher, catalog),
+        context,
+        &mut HasherOutput(&mut hasher, context.catalog),
     )?;
     Ok(complete.then(|| hasher.finish()))
 }
@@ -353,23 +396,21 @@ pub(crate) fn hash_typed_non_null_key<'a, S: BuildHasher>(
 /// the SQL equality key without allocating or cloning a `Value`.
 pub(crate) fn encode_typed_non_null_key<'a>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
-    indeterminate: &[usize],
-    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    context: JoinKeyContext<'_>,
 ) -> ExecResult<Option<EncodedKey>> {
-    encode_evaluated_join_key(values.map(Ok), indeterminate, enums)
+    encode_evaluated_join_key(values.map(Ok), context)
 }
 
 pub(crate) fn encode_evaluated_join_key<'a, V: Borrow<Value>>(
     values: impl ExactSizeIterator<Item = ExecResult<(Option<V>, Option<&'a uqa_sql::ColumnType>)>>,
-    indeterminate: &[usize],
-    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    context: JoinKeyContext<'_>,
 ) -> ExecResult<Option<EncodedKey>> {
     let mut output = CatalogKeyOutput {
         values: EncodedKey::with_capacity(encoded_key_capacity(values.len())?),
-        enums,
+        enums: context.catalog,
         sql_hash: true,
     };
-    let complete = write_join_key(values, indeterminate, &mut output)?;
+    let complete = write_join_key(values, context, &mut output)?;
     Ok(complete.then_some(output.values))
 }
 
@@ -377,11 +418,10 @@ pub(crate) fn encode_evaluated_join_key<'a, V: Borrow<Value>>(
 /// A strict NULL skips the remaining components after any earlier diagnostic.
 fn write_join_key<'a, V: Borrow<Value>>(
     values: impl ExactSizeIterator<Item = ExecResult<(Option<V>, Option<&'a uqa_sql::ColumnType>)>>,
-    indeterminate: &[usize],
+    context: JoinKeyContext<'_>,
     output: &mut impl KeyOutput,
 ) -> ExecResult<bool> {
     encode_len(values.len(), output)?;
-    let control = ProductionControl::uncontrolled();
     for (index, component) in values.enumerate() {
         let (value, ty) = component?;
         let value = match value.as_ref().map(Borrow::borrow) {
@@ -391,9 +431,9 @@ fn write_join_key<'a, V: Borrow<Value>>(
         encode_selected_value(
             value,
             ty,
-            indeterminate.binary_search(&index).is_ok().then_some(0),
+            context.collation(index),
             output,
-            &control,
+            &context.control,
         )?;
     }
     Ok(true)

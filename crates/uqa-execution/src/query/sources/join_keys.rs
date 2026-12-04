@@ -17,7 +17,7 @@ use binding::KeyBinding;
 pub(crate) struct HashJoinKeys {
     pub left: Produced<Vec<ScalarExpr>>,
     pub right: Produced<Vec<ScalarExpr>>,
-    pub indeterminate: Produced<Vec<usize>>,
+    pub collations: Produced<Vec<Option<u32>>>,
     pub residual: Option<Produced<ScalarExpr>>,
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn join_keys(
     };
     let mut left_keys = ProductionVec::new(*control);
     let mut right_keys = ProductionVec::new(*control);
-    let mut indeterminate = ProductionVec::new(*control);
+    let mut collations = ProductionVec::new(*control);
     let mut residual = ProductionVec::new(*control);
     let mut merge_supported = true;
     visit_join_conjuncts_with_control(predicate, control, &mut |conjunct| {
@@ -60,8 +60,11 @@ pub(crate) fn join_keys(
                 let selected = binding.select(op, lhs, rhs)?;
                 merge_supported &= selected.merge_supported;
                 if let Some([left, right]) = selected.keys {
-                    if selected.indeterminate {
-                        indeterminate.push_copy(left_keys.len())?;
+                    if let Some(oid) = selected.collation {
+                        while collations.len() < left_keys.len() {
+                            collations.push_copy(None)?;
+                        }
+                        collations.push_copy(Some(oid))?;
                     }
                     left_keys.push_produced(left)?;
                     right_keys.push_produced(right)?;
@@ -133,7 +136,7 @@ pub(crate) fn join_keys(
     Ok(Some(HashJoinKeys {
         left: left_keys.finish()?,
         right: right_keys.finish()?,
-        indeterminate: indeterminate.finish()?,
+        collations: collations.finish()?,
         residual,
     }))
 }

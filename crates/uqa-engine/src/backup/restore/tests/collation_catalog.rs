@@ -40,11 +40,11 @@ fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider
         },
         |engine| {
             let rows = engine
-                .sql("SELECT k FROM child_words ORDER BY id", &[])
+                .sql("SELECT c.k AS child, p.k AS parent FROM child_words c JOIN parent_words p ON c.k=p.k ORDER BY c.id", &[])
                 .unwrap()
                 .rows
                 .into_iter()
-                .map(|row| row["k"].clone())
+                .map(|row| (row["child"].clone(), row["parent"].clone()))
                 .collect::<Vec<_>>();
             let accepted = ["café", "fall", "noël", "STABLE", "absent"].map(|key| {
                 engine.sql("BEGIN", &[]).unwrap();
@@ -63,12 +63,14 @@ fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider
     );
     assert_eq!(
         initial.0,
-        ["CAFE", "ETE", "stable"].map(|key| Value::Str(key.into()))
+        [("CAFE", "Café"), ("ETE", "Été"), ("stable", "stable")]
+            .map(|(child, parent)| (Value::Str(child.into()), Value::Str(parent.into())))
     );
     assert_eq!(initial.1, [true, false, false, true, false]);
     assert_eq!(
         changed.0,
-        ["FALL", "stable", "NOEL"].map(|key| Value::Str(key.into()))
+        [("FALL", "FALL"), ("stable", "stable"), ("NOEL", "Noël")]
+            .map(|(child, parent)| (Value::Str(child.into()), Value::Str(parent.into())))
     );
     assert_eq!(changed.1, [false, true, true, true, false]);
 }

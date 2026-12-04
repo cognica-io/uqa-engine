@@ -183,6 +183,13 @@ pub fn comparison_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<
     }
 }
 
+/// A key needs its selected collation when equality consults a declared provider or a reached text value must report an indeterminate selection.
+pub fn equality_key_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<u32> {
+    comparison_collation(ty, oid).filter(|oid| {
+        !system_collation(i64::from(*oid)).is_some_and(|entry| entry.definition.deterministic)
+    })
+}
+
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
     if let Some(fixed) = builtin_collation(i64::from(oid)) {
         return Some(fixed.order);

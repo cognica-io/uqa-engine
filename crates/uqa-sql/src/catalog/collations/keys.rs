@@ -13,14 +13,9 @@ pub struct KeyCollations(Vec<Option<u32>>);
 impl KeyCollations {
     /// Add the next key attribute in declaration order. Only collations whose equality needs a provider occupy a slot.
     pub(crate) fn select(&mut self, position: usize, ty: Option<&ColumnType>, oid: Option<u32>) {
-        let Some(oid) = oid.and_then(|oid| super::comparison_collation(ty, oid)) else {
+        let Some(oid) = oid.and_then(|oid| super::equality_key_collation(ty, oid)) else {
             return;
         };
-        if super::system_collation(i64::from(oid))
-            .is_some_and(|entry| entry.definition.deterministic)
-        {
-            return;
-        }
         self.0.resize(position, None);
         self.0.push(Some(oid));
     }

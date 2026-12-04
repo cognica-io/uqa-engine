@@ -85,6 +85,16 @@ fn foreign_keys_use_the_referenced_collation(#[values(0, 1, 2, 3)] provider: usi
 }
 
 #[rstest::rstest]
+fn hash_joins_use_the_equality_operators_collation(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/collation_join_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn index_builds_compare_each_declared_key(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &directory.path().join("source"));
