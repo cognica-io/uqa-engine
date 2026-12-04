@@ -454,14 +454,14 @@ pub struct DeleteStmt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename = "SetConstraintName")]
-pub struct CatalogObjectName {
+pub struct SetConstraintName {
     pub catalog: Option<String>,
     pub schema: Option<String>,
     pub name: String,
 }
 
-pub use CatalogObjectName as SetConstraintName;
+/// The qualified catalog name shared by constraint selection and policy commands. Its stored representation and decoding diagnostics use the original public declaration.
+pub use SetConstraintName as CatalogObjectName;
 
 impl CatalogObjectName {
     /// Resolve the database component when the statement opens its target relation.
