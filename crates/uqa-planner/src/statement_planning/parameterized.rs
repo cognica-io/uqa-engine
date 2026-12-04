@@ -10,7 +10,6 @@ use crate::{
     AccessParadigm, CardinalityEstimator, CostEstimator, LocalAccessEstimate, OperatorKind,
     RelationStats, SourceStatistics,
 };
-use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::{ast::BinaryOp, SQLError, ScalarExpr};
 pub(super) fn parameterized_access(
     statistics: &CatalogSourceStatistics<'_, '_>,
@@ -26,7 +25,7 @@ pub(super) fn parameterized_access(
     let mut fields = std::collections::BTreeSet::new();
     for index in indexes.iter() {
         if Some(&index.table_name) != resolved.as_ref()
-            || stored_index_method(&index.index_type) != Some(&BTREE)
+            || !index.index_type.eq_ignore_ascii_case("btree")
         {
             continue;
         }

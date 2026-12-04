@@ -287,24 +287,12 @@ impl Engine {
     }
 
     pub(crate) fn try_table(&self, name: &str) -> StorageBackendResult<Option<Arc<TableState>>> {
-        Ok(self.try_table_with_name(name)?.map(|(_, table)| table))
-    }
-
-    pub(crate) fn try_table_with_name(
-        &self,
-        name: &str,
-    ) -> StorageBackendResult<Option<(String, Arc<TableState>)>> {
         let Some(resolved) = self.try_resolve_table_name(name)? else {
             return Ok(None);
         };
-        let relation = Self::resolved_relation_identity(&resolved)?;
-        Ok(self
-            .storage
-            .tables
-            .read()
-            .get(&relation)
-            .cloned()
-            .map(|table| (resolved, table)))
+        let relation =
+            RelationIdentity::from_legacy_name(&resolved).map_err(StorageBackendError::Other)?;
+        Ok(self.storage.tables.read().get(&relation).cloned())
     }
 
     pub(crate) fn try_query_table(

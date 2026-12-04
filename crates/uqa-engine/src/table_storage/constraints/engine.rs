@@ -8,21 +8,9 @@ use super::{
     table_not_found, DocId, Engine, RelationIdentity, SQLError, StorageBackendError,
     StorageBackendResult, TableState,
 };
-use uqa_sql::ast::{ColumnDef, TableKeyConstraint};
 use uqa_storage::document_store::identifiers::{
     load_legacy_document_id_watermark, restored_document_id_watermark, DocumentIdAllocator,
 };
-
-impl TableState {
-    pub(crate) fn declared_key_constraints(
-        &self,
-        columns: &[ColumnDef],
-    ) -> Vec<TableKeyConstraint> {
-        let mut constraints = self.key_constraints.read().clone();
-        uqa_sql::schema::constraint_views::append_column_keys(columns, &mut constraints);
-        constraints
-    }
-}
 
 impl Engine {
     pub fn set_column_default(
@@ -330,11 +318,13 @@ impl Engine {
     pub(crate) fn key_constraints_in_execution(
         &self,
         table: &str,
-    ) -> StorageBackendResult<Vec<TableKeyConstraint>> {
+    ) -> StorageBackendResult<Vec<uqa_sql::ast::TableKeyConstraint>> {
         let t = self
             .try_table(table)?
             .ok_or_else(|| table_not_found(table))?;
-        Ok(t.declared_key_constraints(&t.columns.snapshot()))
+        let mut constraints = t.key_constraints.read().clone();
+        uqa_sql::schema::constraint_views::append_column_keys(&t.columns.read(), &mut constraints);
+        Ok(constraints)
     }
 
     pub(crate) fn table_identifier_allocator(

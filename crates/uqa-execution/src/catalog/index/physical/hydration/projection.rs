@@ -42,8 +42,7 @@ impl ValueIndexHydration<'_> {
                 return Err(invalid("invalid captured index document"));
             };
             let mut values = self.definitions.document_values(
-                self.expressions
-                    .with_control(self.control.production_control()),
+                self.expressions,
                 self.table,
                 std::slice::from_ref(self.field),
                 &document,

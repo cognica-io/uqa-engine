@@ -87,7 +87,6 @@ fn values(definitions: &PhysicalIndexDefinitions, key: &ValueIndexKey) -> Result
     definitions
         .document_values(
             IndexExpressionContext {
-                control: uqa_core::memory::ProductionControl::uncontrolled(),
                 values: None,
                 catalog: &context,
                 expressions: &context,
@@ -191,7 +190,6 @@ fn legacy_partition_namespaces_are_scoped_to_their_physical_tables() {
     let child = prepared
         .document_values(
             IndexExpressionContext {
-                control: uqa_core::memory::ProductionControl::uncontrolled(),
                 values: None,
                 catalog: &Context,
                 expressions: &Context,
@@ -312,7 +310,6 @@ fn composite_unique_keys_retain_the_same_complete_tuple_in_storage_and_commands(
             .search_fields("public.t", &[], &[])
             .contains(&physical));
         let context = IndexExpressionContext {
-            control: uqa_core::memory::ProductionControl::uncontrolled(),
             values: None,
             catalog: &Context,
             expressions: &Context,

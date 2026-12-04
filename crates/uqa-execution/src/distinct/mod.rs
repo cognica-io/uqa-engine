@@ -33,7 +33,7 @@ pub use encoding::{
 };
 pub(crate) use encoding::{
     btree_input_key_with_collation_and_control, canonical_constraint_key,
-    canonical_row_lock_keys_with_catalog, index_equality_values,
+    canonical_row_lock_keys_with_catalog,
 };
 pub(crate) use encoding::{
     encode_evaluated_join_key, encode_sql_key_with_collations,

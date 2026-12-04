@@ -11,7 +11,7 @@ use crate::mutation::{
     candidate_ids::{visit_identity_pages, CandidateIds, CapturedCandidateIds},
     row_membership::PhysicalRowBuffer,
 };
-use uqa_sql::catalog::index::{EnforcedKey, IndexKeyCollations};
+use uqa_sql::catalog::index::EnforcedKey;
 
 use uqa_core::{DocId, Value};
 use uqa_sql::{ast::Expr, SQLError};
@@ -22,7 +22,6 @@ pub struct IndexExpressionContext<'a> {
     pub catalog: &'a dyn uqa_sql::semantics::conflict::ConflictCatalog,
     pub values: Option<&'a (dyn uqa_sql::expr::SQLValueCatalog + Send + Sync)>,
     pub expressions: &'a dyn uqa_sql::semantics::partition::PartitionExpressions,
-    pub control: uqa_core::memory::ProductionControl<'a>,
 }
 impl<'a> ConstraintContext<'a> {
     pub fn index_expressions(self) -> IndexExpressionContext<'a> {
@@ -30,16 +29,7 @@ impl<'a> ConstraintContext<'a> {
             catalog: self.catalog,
             values: Some(self.values),
             expressions: self.partitions.expressions,
-            control: uqa_core::memory::ProductionControl::uncontrolled(),
         }
-    }
-}
-
-impl<'a> IndexExpressionContext<'a> {
-    #[must_use]
-    pub fn with_control(mut self, control: uqa_core::memory::ProductionControl<'a>) -> Self {
-        self.control = control;
-        self
     }
 }
 
@@ -109,11 +99,6 @@ pub fn index_key_values(
 }
 
 pub trait EnforcedKeyExecution {
-    fn comparison_values<'v>(
-        &self,
-        context: ConstraintContext<'_>,
-        values: &'v [Value],
-    ) -> Result<std::borrow::Cow<'v, [Value]>, SQLError>;
     fn values(
         &self,
         context: ConstraintContext<'_>,
@@ -129,22 +114,6 @@ pub trait EnforcedKeyExecution {
     ) -> Result<Option<DocId>, SQLError>;
 }
 impl EnforcedKeyExecution for EnforcedKey {
-    fn comparison_values<'v>(
-        &self,
-        context: ConstraintContext<'_>,
-        values: &'v [Value],
-    ) -> Result<std::borrow::Cow<'v, [Value]>, SQLError> {
-        if self.equality_collations.is_empty() {
-            return Ok(std::borrow::Cow::Borrowed(values));
-        }
-        crate::distinct::index_equality_values(
-            values,
-            &self.equality_collations,
-            Some(context.values),
-            &context.indexes.index_key_control()?.control(),
-        )
-    }
-
     fn values(
         &self,
         context: ConstraintContext<'_>,
@@ -179,18 +148,13 @@ impl EnforcedKeyExecution for EnforcedKey {
         if let Some(ignored) =
             ignored.filter(|_| values.iter().any(uqa_sql::expr::value_comparison_can_fail))
         {
-            return find_conflict_by_comparison(self, context, table, values, Some(ignored));
+            return find_conflict_excluding(self, context, table, values, ignored);
         }
         // A catalog-backed composite key has its complete tuple in both the stored index and the command cache. Column-only probes would repeatedly read every row sharing a prefix. Descriptors not yet attached to an index retain the evaluated column path.
         if self.keys.iter().any(|key| key.column().is_none())
-            || (self.index_catalog.is_some()
-                && (self.keys.len() > 1 || !self.equality_collations.is_empty()))
+            || (self.keys.len() > 1 && self.index_catalog.is_some())
         {
-            let selected = self.comparison_values(context, values)?;
-            return find_physical_conflict(self, context, table, &selected, ignored);
-        }
-        if !self.equality_collations.is_empty() {
-            return find_conflict_by_comparison(self, context, table, values, ignored);
+            return find_physical_conflict(self, context, table, values, ignored);
         }
         if self.predicate.is_none() {
             return context
@@ -326,15 +290,14 @@ fn find_partial_conflict(
     Ok(found)
 }
 
-fn find_conflict_by_comparison(
+fn find_conflict_excluding(
     key: &EnforcedKey,
     context: ConstraintContext<'_>,
     table: &str,
     values: &[Value],
-    ignored: Option<DocId>,
+    ignored: DocId,
 ) -> Result<Option<DocId>, SQLError> {
     // A probe would compare the excluded row with its own key before applying its identity filter. Only other visible rows participate in this uniqueness check; rewrite validation separately compares any retained old index entry.
-    let production = context.indexes.index_key_control()?;
     let ids = crate::mutation::candidate_ids::CandidateIds::from_pages(
         context.memory.work_mem_bytes()?,
         context.cancellation,
@@ -346,20 +309,14 @@ fn find_conflict_by_comparison(
     )?;
     for row in ids.read_rows()? {
         let (_, id) = row?;
-        if Some(id) == ignored {
+        if id == ignored {
             continue;
         }
         let Some(document) = context.reads.get_document(table, id)? else {
             continue;
         };
         if let Some(actual) = key.values(context, table, &document)? {
-            if key_values_equal_with_collations(
-                &actual,
-                values,
-                &key.equality_collations,
-                context.values,
-                &production.control(),
-            )? {
+            if key_values_equal(&actual, values, context.values)? {
                 return Ok(Some(id));
             }
         }
@@ -372,41 +329,16 @@ pub(crate) fn key_values_equal(
     right: &[Value],
     catalog: &dyn uqa_sql::expr::SQLValueCatalog,
 ) -> Result<bool, SQLError> {
-    key_values_equal_with_collations(
-        left,
-        right,
-        &IndexKeyCollations::default(),
-        catalog,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-    )
-}
-
-pub(crate) fn key_values_equal_with_collations(
-    left: &[Value],
-    right: &[Value],
-    collations: &IndexKeyCollations,
-    catalog: &dyn uqa_sql::expr::SQLValueCatalog,
-    control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<bool, SQLError> {
-    for (position, (left, right)) in left.iter().zip(right).enumerate() {
-        let ordering = if let Some(oid) = collations.get(position) {
-            uqa_sql::expr::compare_typed_values_with_catalog_and_collation(
-                left,
-                right,
-                oid,
-                control,
-                Some(catalog),
-            )?
-        } else {
-            uqa_sql::expr::compare_typed_values_with_enum_catalog(
-                left,
-                right,
-                control,
-                Some(catalog),
-                None,
-            )?
-        };
-        if !ordering.is_eq() {
+    for (left, right) in left.iter().zip(right) {
+        if !uqa_sql::expr::compare_typed_values_with_enum_catalog(
+            left,
+            right,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+            Some(catalog),
+            None,
+        )?
+        .is_eq()
+        {
             return Ok(false);
         }
     }

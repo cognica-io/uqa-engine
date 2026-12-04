@@ -48,17 +48,16 @@ impl CatalogIndexRelation {
         )
     }
 
-    pub(in crate::catalog::projection) fn key_metadata<'a>(
-        &'a self,
+    pub(in crate::catalog::projection) fn key_collation(
+        &self,
         position: usize,
-        columns: &'a [uqa_sql::ast::ColumnDef],
-    ) -> uqa_sql::catalog::index::IndexKeyMetadata<'a> {
-        uqa_sql::catalog::index::IndexKeyMetadata::from_declaration(
-            self.columns[position].column(),
-            self.definition.key_types.get(position),
-            self.definition.column_order.get(position),
-            columns,
-        )
+        source: Option<&uqa_sql::ast::ColumnDef>,
+    ) -> Option<u32> {
+        self.definition
+            .column_order
+            .get(position)
+            .and_then(|order| order.collation_oid)
+            .or_else(|| source.and_then(|column| column.collation_oid))
     }
 
     /// Stored key types and included-column types define both `pg_attribute` and storage dependencies.
@@ -70,7 +69,9 @@ impl CatalogIndexRelation {
         let mut columns =
             Vec::with_capacity(self.columns.len() + self.definition.included_columns.len());
         for (position, key) in self.columns.iter().enumerate() {
-            let metadata = self.key_metadata(position, table_columns);
+            let source = key
+                .column()
+                .and_then(|name| table_columns.iter().find(|column| column.name == name));
             let name = self
                 .definition
                 .key_names
@@ -78,8 +79,11 @@ impl CatalogIndexRelation {
                 .map(String::as_str)
                 .or_else(|| key.column())
                 .unwrap_or("expr");
-            let ty = metadata
-                .ty
+            let ty = self
+                .definition
+                .key_types
+                .get(position)
+                .or_else(|| source.map(|column| &column.ty))
                 // Document tables have no declared row schema. Their plain fields
                 // use the same text catalog type as SQL index binding; predecessor
                 // and direct-API declarations need not store key_types.
@@ -92,7 +96,7 @@ impl CatalogIndexRelation {
                     SQLError::Internal("missing expression index attribute type".into())
                 })?;
             let mut attribute = uqa_sql::ast::ColumnDef::nullable(name, ty);
-            attribute.collation_oid = metadata.collation_oid;
+            attribute.collation_oid = self.key_collation(position, source);
             columns.push(attribute);
         }
         for (position, name) in self.definition.included_columns.iter().enumerate() {
@@ -356,14 +360,23 @@ fn index_collations(
     table_cols: &[uqa_sql::ast::ColumnDef],
 ) -> Result<Value, SQLError> {
     catalog_oidvector(
-        (0..index.columns.len())
-            .map(|position| {
-                let metadata = index.key_metadata(position, table_cols);
-                let oid = metadata.collation_oid.map(i64::from).unwrap_or_else(|| {
-                    metadata
-                        .ty
-                        .map_or(0, uqa_sql::catalog::type_metadata::pg_type_collation_oid)
-                });
+        index
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(position, key)| {
+                let column = key
+                    .column()
+                    .and_then(|name| table_cols.iter().find(|col| col.name == name));
+                let oid = index
+                    .key_collation(position, column)
+                    .map(i64::from)
+                    .unwrap_or_else(|| {
+                        column
+                            .map(|col| &col.ty)
+                            .or_else(|| index.definition.key_types.get(position))
+                            .map_or(0, uqa_sql::catalog::type_metadata::pg_type_collation_oid)
+                    });
                 Value::Int(oid)
             })
             .collect(),

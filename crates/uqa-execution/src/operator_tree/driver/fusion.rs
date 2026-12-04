@@ -6,8 +6,6 @@
 
 //! Probability, evidence, staged, progressive, and deep-fusion execution.
 
-use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
-
 use super::{
     collect_graph_names, combine_signal_priors, deep_runtime_gating, fuse_signal_batches_with,
     lower_deep_batch_norm, lower_deep_conv, lower_deep_dense, lower_deep_dropout, lower_deep_pool,
@@ -268,7 +266,7 @@ impl PhysicalRetrievalDriver<'_> {
                 index.table_name, self.table
             )));
         }
-        if stored_index_method(&index.index_type) != Some(&BTREE) {
+        if !index.index_type.eq_ignore_ascii_case("btree") {
             return Err(SQLError::TypeMismatch(format!(
                 "IndexScan requires a btree index, but {index_name:?} is {:?}",
                 index.index_type

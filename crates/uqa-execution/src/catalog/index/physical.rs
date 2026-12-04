@@ -18,10 +18,6 @@ use uqa_core::memory::RetainedValue;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnDef, IndexKey, TableKeyConstraint},
-    catalog::{
-        access_methods::{stored_index_method, AccessMethodOid, BTREE},
-        index::IndexKeyCollations,
-    },
     SQLError,
 };
 use uqa_storage::{
@@ -36,61 +32,9 @@ pub fn column_value<'a>(document: &'a Document, column: &str) -> &'a Value {
 
 struct PreparedIndex {
     table: String,
-    method: Option<AccessMethodOid>,
+    method: String,
     keys: Vec<IndexKey>,
     definition: super::IndexDefinition,
-}
-
-impl PreparedIndex {
-    fn collations(&self, columns: &[ColumnDef]) -> IndexKeyCollations {
-        IndexKeyCollations::from_declaration(
-            &self.keys,
-            &self.definition.key_types,
-            &self.definition.column_order,
-            columns,
-        )
-    }
-
-    fn bound_collations(
-        &self,
-        context: IndexExpressionContext<'_>,
-        columns: &mut Option<
-            uqa_sql::catalog::table_definition::SharedTableDefinition<Vec<ColumnDef>>,
-        >,
-    ) -> Result<IndexKeyCollations, SQLError> {
-        let needs_columns = self.keys.iter().enumerate().any(|(position, key)| {
-            key.column().is_some()
-                && self
-                    .definition
-                    .column_order
-                    .get(position)
-                    .and_then(|order| order.collation_oid)
-                    .is_none()
-                && self
-                    .definition
-                    .key_types
-                    .get(position)
-                    .is_none_or(uqa_sql::schema::composites::type_is_collatable)
-        });
-        if !needs_columns {
-            return Ok(self.collations(&[]));
-        }
-        let columns = match columns {
-            Some(columns) => columns,
-            None => columns.insert(
-                context
-                    .catalog
-                    .index_key_columns(&self.table, &context.control)?
-                    .ok_or_else(|| SQLError::UnknownTable(self.table.clone()))?,
-            ),
-        };
-        Ok(self.collations(columns))
-    }
-
-    fn stores_tuple(&self, collations: &IndexKeyCollations) -> bool {
-        self.keys.iter().any(|key| key.column().is_none())
-            || (self.definition.unique && (self.keys.len() > 1 || !collations.is_empty()))
-    }
 }
 
 #[derive(Default)]
@@ -158,7 +102,7 @@ impl PhysicalIndexDefinitions {
                     (row.table_name.clone(), identity.physical_key.clone()),
                     PreparedIndex {
                         table: row.table_name.clone(),
-                        method: stored_index_method(&row.index_type).map(|method| method.oid),
+                        method: row.index_type.clone(),
                         keys: IndexKey::read_stored_uncontrolled(&row.columns_json).map_err(
                             |error| StorageBackendError::backend("physical index keys", error),
                         )?,
@@ -211,7 +155,9 @@ impl PhysicalIndexDefinitions {
             );
         }
         for (physical_key, index) in self.btree_indexes(table) {
-            if index.stores_tuple(&index.collations(columns)) {
+            if index.keys.iter().any(|key| key.column().is_none())
+                || (index.definition.unique && index.keys.len() > 1)
+            {
                 fields.insert(ValueIndexKey::Index(physical_key.clone()));
             }
             fields.extend(
@@ -244,7 +190,9 @@ impl PhysicalIndexDefinitions {
     ) -> impl Iterator<Item = (&'a String, &'a PreparedIndex)> + 'a {
         self.indexes
             .iter()
-            .filter(move |(_, index)| index.method == Some(BTREE.oid) && index.table == table)
+            .filter(move |(_, index)| {
+                index.method.eq_ignore_ascii_case("btree") && index.table == table
+            })
             .map(|((_, physical_key), index)| (physical_key, index))
     }
 
@@ -266,7 +214,6 @@ impl PhysicalIndexDefinitions {
         fields: &[ValueIndexKey],
         document: &Document,
     ) -> Result<BTreeMap<ValueIndexKey, Value>, SQLError> {
-        let mut columns = None;
         fields
             .iter()
             .map(|field| {
@@ -281,8 +228,7 @@ impl PhysicalIndexDefinitions {
                                     "missing physical index definition {key}"
                                 ))
                             })?;
-                        let collations = index.bound_collations(expressions, &mut columns)?;
-                        expression_value(index, expressions, &collations, table, document)?
+                        expression_value(index, expressions, table, document)?
                     }
                 };
                 Ok((field.clone(), value))
@@ -297,28 +243,22 @@ impl PhysicalIndexDefinitions {
         table: &str,
         document: &Document,
     ) -> Result<Document, SQLError> {
-        let mut values = Document::new();
-        let mut columns = None;
-        for (key, index) in self
-            .btree_indexes(table)
-            .filter(|(_, index)| index.definition.unique)
-        {
-            let collations = index.bound_collations(expressions, &mut columns)?;
-            if index.stores_tuple(&collations) {
-                values.insert(
-                    key.clone(),
-                    expression_value(index, expressions, &collations, table, document)?,
-                );
-            }
-        }
-        Ok(values)
+        self.btree_indexes(table)
+            .filter(|(_, index)| {
+                index.definition.unique
+                    && (index.keys.len() > 1 || index.keys.iter().any(|key| key.column().is_none()))
+            })
+            .map(|(key, index)| {
+                expression_value(index, expressions, table, document)
+                    .map(|value| (key.clone(), value))
+            })
+            .collect()
     }
 }
 
 fn expression_value(
     index: &PreparedIndex,
     expressions: IndexExpressionContext<'_>,
-    collations: &IndexKeyCollations,
     table: &str,
     document: &Document,
 ) -> Result<Value, SQLError> {
@@ -328,20 +268,9 @@ fn expression_value(
         index.definition.predicate.as_deref(),
         document,
     )? {
-        let values = index_key_values(expressions, table, &index.keys, document)?;
-        let selected = crate::distinct::index_equality_values(
-            &values,
-            collations,
-            expressions
-                .values
-                .map(|catalog| catalog as &dyn uqa_sql::expr::SQLValueCatalog),
-            &expressions.control,
-        )?;
-        let tuple = match selected {
-            std::borrow::Cow::Borrowed(_) => values,
-            std::borrow::Cow::Owned(selected) => selected,
-        };
-        Ok(Value::Row(tuple.into()))
+        Ok(Value::Row(
+            index_key_values(expressions, table, &index.keys, document)?.into(),
+        ))
     } else {
         Ok(Value::Null)
     }

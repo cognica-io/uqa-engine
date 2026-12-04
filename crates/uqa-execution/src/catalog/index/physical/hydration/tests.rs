@@ -27,7 +27,6 @@ fn hydration<'a>(
         documents,
         definitions,
         expressions: IndexExpressionContext {
-            control: uqa_core::memory::ProductionControl::uncontrolled(),
             catalog: documents,
             values: None,
             expressions: documents,

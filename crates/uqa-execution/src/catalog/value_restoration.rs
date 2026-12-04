@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 use uqa_core::memory::{MemoryBudget, ProductionControl};
-use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::{
     assignment::conversion::{
         contains_legacy_vectors, normalize_legacy_vector_carrier_with_control,
@@ -103,7 +102,7 @@ pub fn normalize_legacy_vectors(
 fn expression_index_tables(indexes: &[CatalogIndexRow]) -> StorageBackendResult<BTreeSet<String>> {
     let mut tables = BTreeSet::new();
     for row in indexes {
-        if stored_index_method(&row.index_type) != Some(&BTREE) {
+        if !row.index_type.eq_ignore_ascii_case("btree") {
             continue;
         }
         let definition = super::index::index_definition(row)?;

@@ -22,11 +22,6 @@ impl<'a> InputCollation<'a> {
         Self { oid, catalog }
     }
 
-    /// Whether distinct byte strings remain distinct under this collation's equality.
-    pub fn is_deterministic(self, operation: &str) -> Result<bool, SQLError> {
-        self.with_definition(operation, |definition| Ok(definition.deterministic))
-    }
-
     /// Bytes identifying a text equality class. A deterministic collation borrows the input and an ICU key retains its statement memory while in use.
     pub fn equality_bytes<'text>(
         self,

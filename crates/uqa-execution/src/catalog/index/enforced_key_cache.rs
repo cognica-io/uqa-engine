@@ -9,10 +9,7 @@
 use uqa_core::memory::RetainedValue;
 
 use parking_lot::Mutex;
-use uqa_sql::{
-    ast::{ColumnDef, TableKeyConstraint},
-    catalog::{index::EnforcedKey, table_definition::SharedTableDefinition},
-};
+use uqa_sql::{ast::TableKeyConstraint, catalog::index::EnforcedKey};
 use uqa_storage::StorageBackendResult;
 
 type IndexRows = crate::catalog::index::registry::CatalogIndexes;
@@ -23,19 +20,17 @@ const TABLES: usize = 8;
 struct Entry {
     table: String,
     constraints: Vec<TableKeyConstraint>,
-    columns: Option<SharedTableDefinition<Vec<ColumnDef>>>,
     indexes: RetainedValue<IndexRows>,
     keys: Vec<EnforcedKey>,
 }
 
-/// A constraint inherits the collation of each indexed column unless the index overrides it. Retain its bound keys for the same column generation, constraints and index registry. Partition index ancestry depends on other tables and is resolved for each lookup.
+/// Every written row asks for its table's enforced keys twice, and finding them decodes each index definition of the catalog. The keys of a table depend on its declared constraints and on the index rows, so they are kept for the same constraints and the same index rows. Arc identity follows copy-on-write catalog publication, refresh and rollback; no independent invalidation counter can omit a mutation path. The keys of a partition's index also name its ancestors, which other tables' definitions decide, and are not kept.
 #[derive(Default)]
 pub struct EnforcedKeyCache {
     entries: Mutex<Vec<Entry>>,
 }
 
 impl EnforcedKeyCache {
-    /// For callers whose key descriptors depend only on constraints and index rows.
     pub fn keys(
         &self,
         table: &str,
@@ -43,36 +38,9 @@ impl EnforcedKeyCache {
         indexes: &RetainedValue<IndexRows>,
         find: impl FnOnce(Vec<TableKeyConstraint>) -> StorageBackendResult<Vec<EnforcedKey>>,
     ) -> StorageBackendResult<Vec<EnforcedKey>> {
-        self.lookup(table, constraints, None, indexes, find)
-    }
-
-    pub fn keys_for_columns(
-        &self,
-        table: &str,
-        constraints: Vec<TableKeyConstraint>,
-        columns: &SharedTableDefinition<Vec<ColumnDef>>,
-        indexes: &RetainedValue<IndexRows>,
-        find: impl FnOnce(Vec<TableKeyConstraint>) -> StorageBackendResult<Vec<EnforcedKey>>,
-    ) -> StorageBackendResult<Vec<EnforcedKey>> {
-        self.lookup(table, constraints, Some(columns), indexes, find)
-    }
-
-    fn lookup(
-        &self,
-        table: &str,
-        constraints: Vec<TableKeyConstraint>,
-        columns: Option<&SharedTableDefinition<Vec<ColumnDef>>>,
-        indexes: &RetainedValue<IndexRows>,
-        find: impl FnOnce(Vec<TableKeyConstraint>) -> StorageBackendResult<Vec<EnforcedKey>>,
-    ) -> StorageBackendResult<Vec<EnforcedKey>> {
         if let Some(entry) = self.entries.lock().iter().find(|entry| {
             entry.table == table
                 && RetainedValue::ptr_eq(&entry.indexes, indexes)
-                && match (&entry.columns, columns) {
-                    (None, None) => true,
-                    (Some(retained), Some(current)) => retained.shares_definition(current),
-                    _ => false,
-                }
                 && entry.constraints == constraints
         }) {
             return Ok(entry.keys.clone());
@@ -87,7 +55,6 @@ impl EnforcedKeyCache {
             entries.push(Entry {
                 table: table.to_owned(),
                 constraints,
-                columns: columns.cloned(),
                 indexes: RetainedValue::clone(indexes),
                 keys: keys.clone(),
             });

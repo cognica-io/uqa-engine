@@ -11,7 +11,6 @@ use crate::{query_optimizer::IndexScanCandidate, CostEstimator, OperatorKind};
 use std::collections::BTreeMap;
 use uqa_core::memory::ProductionSmallVec;
 use uqa_operators::OperatorTree;
-use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::SQLError;
 
 pub(super) fn index_candidates(
@@ -36,9 +35,7 @@ pub(super) fn index_candidates(
         .list_catalog_indexes()
         .map_err(|error| operator_execution_error("list index candidates", error))?;
     for index in indexes.iter() {
-        if index.table_name != resolved_table
-            || stored_index_method(&index.index_type) != Some(&BTREE)
-        {
+        if index.table_name != resolved_table || !index.index_type.eq_ignore_ascii_case("btree") {
             continue;
         }
         let columns = uqa_sql::ast::IndexKey::read_stored_uncontrolled(&index.columns_json)

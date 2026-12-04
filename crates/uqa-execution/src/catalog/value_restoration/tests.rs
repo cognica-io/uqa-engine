@@ -163,7 +163,6 @@ impl ValueRestorationSession for Rebuild<'_> {
             catalog: self.fixture,
             reads: self.fixture,
             expressions: crate::mutation::constraints::index_keys::IndexExpressionContext {
-                control: uqa_core::memory::ProductionControl::uncontrolled(),
                 values: None,
                 catalog: self.fixture,
                 expressions: self.fixture,

@@ -45,10 +45,6 @@ pub trait MutationRead {
     ) -> Result<Option<crate::query::document_changes::DocumentChanges>, SQLError>;
 }
 pub trait MutationIndexRead {
-    /// Retain the statement's allowance while comparing and encoding index keys.
-    fn index_key_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
-        Ok(uqa_core::memory::ProductionControl::uncontrolled().capture())
-    }
     fn index_definitions(
         &self,
     ) -> Result<std::sync::Arc<crate::catalog::index::physical::PhysicalIndexDefinitions>, SQLError>;

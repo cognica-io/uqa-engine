@@ -23,21 +23,6 @@ pub trait ConflictCatalog {
     /// Namespace and routines used to recover analysis metadata from an older index expression.
     fn inference_context(&self) -> InferenceContext<'_>;
     fn try_describe_table(&self, table: &str) -> Result<Option<Vec<ColumnDef>>, String>;
-    /// Read the declarations that supply inherited index collations without evaluating column defaults.
-    fn index_key_columns(
-        &self,
-        table: &str,
-        control: &ProductionControl<'_>,
-    ) -> Result<
-        Option<crate::catalog::table_definition::SharedTableDefinition<Vec<ColumnDef>>>,
-        SQLError,
-    > {
-        control.check()?;
-        Ok(self
-            .try_describe_table(table)
-            .map_err(SQLError::Internal)?
-            .map(Into::into))
-    }
     /// The selected relation's named row type; catalogs without a type identity retain an anonymous row.
     fn relation_row_type(&self, _table: &str) -> Result<Option<crate::ColumnType>, SQLError> {
         Ok(None)

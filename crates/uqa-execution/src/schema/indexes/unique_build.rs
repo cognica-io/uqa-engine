@@ -58,7 +58,6 @@ pub struct UniqueIndexBuild<'a> {
     pub keys: &'a [IndexKey],
     /// The output type of each key, which prints a repeated key.
     pub key_types: &'a [ColumnType],
-    pub order: &'a [uqa_sql::ast::IndexColumnOrder],
     pub predicate: Option<&'a Expr>,
     pub nulls_not_distinct: bool,
 }
@@ -81,14 +80,7 @@ pub fn validate_unique_index_build(
     context: UniqueBuildContext<'_>,
     build: &UniqueIndexBuild<'_>,
 ) -> Result<(), SQLError> {
-    let mut keys = IndexBuildKeys::for_index(
-        context.expressions.catalog,
-        build.table,
-        build.keys.iter().map(IndexKey::column),
-        build.key_types,
-        build.order,
-        context.memory.work_mem_bytes()?,
-    )?;
+    let mut keys = IndexBuildKeys::new(build.keys.len(), context.memory.work_mem_bytes()?);
     for id in context.reads.live_table_doc_ids(build.table)? {
         let document = context
             .reads
