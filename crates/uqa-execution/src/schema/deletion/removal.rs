@@ -42,7 +42,7 @@ impl DeletionPlan {
                     name,
                 } => remove_column(context, relation, *kind, name)?,
                 CatalogObject::Type(oid) => {
-                    remove_types(&context.domains, &BTreeSet::from([*oid]))?;
+                    remove_types(&context.domains, &BTreeSet::from([*oid]))?
                 }
                 CatalogObject::RelationConstraint {
                     relation,
@@ -83,14 +83,7 @@ impl DeletionPlan {
                         cascade: false,
                     })?;
                 }
-                CatalogObject::Collation(oid) => {
-                    crate::catalog::collations::remove(context.collations, *oid)?;
-                    crate::catalog::comments::remove(
-                        context.comments,
-                        uqa_sql::catalog::dependencies::COLLATION_CLASS,
-                        &std::collections::BTreeSet::from([*oid]),
-                    )?;
-                }
+                CatalogObject::Collation(oid) => remove_collation(context, *oid)?,
                 CatalogObject::TextSearch(address) => {
                     crate::catalog::text_search::remove(context.text_search, *address)?;
                 }
@@ -164,6 +157,16 @@ fn publish_routine_rewrites(
         rewritten,
     )?;
     crate::routines::rewrites::refresh_stored_merge_target_plans(&context.tables.routines.bodies)
+}
+
+fn remove_collation(context: &CatalogRemovalContext<'_>, oid: u32) -> Result<(), SQLError> {
+    crate::catalog::collations::remove(context.collations, oid)?;
+    crate::catalog::comments::remove(
+        context.comments,
+        uqa_sql::catalog::dependencies::COLLATION_CLASS,
+        &BTreeSet::from([oid]),
+    )?;
+    Ok(())
 }
 
 fn remove_relation(

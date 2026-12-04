@@ -9,6 +9,16 @@ use crate::catalog::{
     RelationLookupMode, RelationNameResolution,
 };
 
+fn public_search_path() -> RelationNameResolution {
+    RelationNameResolution {
+        search_path: vec!["public".into()],
+        temporary_schema: "pg_temp_1".into(),
+        temporary_namespace_allocated: false,
+        current_user: "uqa".into(),
+        lookup_mode: RelationLookupMode::Dynamic,
+    }
+}
+
 #[test]
 fn retained_literals_keep_the_original_sql_rendering() {
     use super::super::{Deparser, Scope};
@@ -18,13 +28,7 @@ fn retained_literals_keep_the_original_sql_rendering() {
     };
 
     let catalog = empty_catalog();
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        current_user: "uqa".into(),
-        lookup_mode: RelationLookupMode::Dynamic,
-    };
+    let resolution = public_search_path();
     let storage = crate::scalar::RetainedConstants::new(64);
     for declaration in [None, Some("\"pg_catalog\".\"text\"".to_owned())] {
         let retained = RetainedScalarLiteral::new(
@@ -67,13 +71,7 @@ fn native_operator_index_keys_preserve_postgresql_parentheses() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("prefix_indexes.json")).unwrap();
     let catalog = empty_catalog();
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        current_user: "uqa".into(),
-        lookup_mode: RelationLookupMode::Dynamic,
-    };
+    let resolution = public_search_path();
     for case in reference["cases"].as_array().unwrap() {
         let input = case["input"].as_str().unwrap();
         let uqa_sql::Statement::CreateIndex(index) =
@@ -180,13 +178,7 @@ fn generated_distinct_expressions_keep_postgresql_boolean_syntax() {
         ),
     ];
     let catalog = empty_catalog();
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        current_user: "uqa".into(),
-        lookup_mode: RelationLookupMode::Dynamic,
-    };
+    let resolution = public_search_path();
     let scope = Scope {
         column_names_visible: true,
         ..Scope::default()
@@ -217,13 +209,7 @@ fn generated_distinct_expressions_keep_postgresql_boolean_syntax() {
 #[test]
 fn named_call_reconstruction_preserves_notation_and_keyword_quoting() {
     let catalog = empty_catalog();
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        current_user: "uqa".into(),
-        lookup_mode: RelationLookupMode::Dynamic,
-    };
+    let resolution = public_search_path();
     for (input, expected) in [
         (
             "array_sort(descending => true, \"array\" => ARRAY[2,1])",
@@ -258,13 +244,7 @@ fn retained_collation_metadata_preserves_projection_column_names() {
     use uqa_sql::plan::{RelationalPlan, UnifiedPlan};
 
     let catalog = empty_catalog();
-    let resolution = RelationNameResolution {
-        search_path: vec!["public".into()],
-        temporary_schema: "pg_temp_1".into(),
-        temporary_namespace_allocated: false,
-        current_user: "uqa".into(),
-        lookup_mode: RelationLookupMode::Dynamic,
-    };
+    let resolution = public_search_path();
     let collation: ResultCollation = serde_json::from_value(serde_json::json!({
         "derivation": {"Implicit": 100}, "initial_oid": 100,
     }))

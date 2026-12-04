@@ -6,14 +6,15 @@
 
 //! `getObjectDescription`: an object named by its catalog, OID and column number, as `DROP` diagnostics and `pg_describe_object` name it. Relations, types and routines are named as their `reg*` output names them, qualified when the search path does not find them.
 
+use super::super::regtypes::collation_name_for_address;
 use super::objects::{CatalogObjects, ConstraintOwner, MemberObject, RelationKind};
 use crate::catalog::context::CatalogContext;
 use uqa_sql::ast::ColumnType;
 use uqa_sql::catalog::dependencies::{
-    ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS, EXTENSION_CLASS,
-    FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS,
-    RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS, TRIGGER_CLASS, TYPE_CLASS,
-    USER_MAPPING_CLASS,
+    ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, COLLATION_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS,
+    EXTENSION_CLASS, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS,
+    PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
+    TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
@@ -45,13 +46,9 @@ pub(super) fn describe(
         TYPE_CLASS => {
             type_name(context, objects, object.object_id)?.map(|name| format!("type {name}"))
         }
-        uqa_sql::catalog::dependencies::COLLATION_CLASS => {
-            super::super::regtypes::collation_name_for_address(
-                context,
-                &objects.collations,
-                object.object_id,
-            )?
-            .map(|name| format!("collation {name}"))
+        COLLATION_CLASS => {
+            collation_name_for_address(context, &objects.collations, object.object_id)?
+                .map(|name| format!("collation {name}"))
         }
         NAMESPACE_CLASS => objects
             .namespace_name(object.object_id)
