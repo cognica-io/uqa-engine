@@ -4,7 +4,31 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::ast::Expr;
+use crate::ast::{ColumnDef, ColumnType, Expr, IndexColumnOrder};
+
+/// The SQL type and collation selected for one index attribute.
+#[derive(Clone, Copy)]
+pub struct IndexKeyMetadata<'a> {
+    pub ty: Option<&'a ColumnType>,
+    pub collation_oid: Option<u32>,
+}
+
+impl<'a> IndexKeyMetadata<'a> {
+    pub fn from_declaration(
+        source_name: Option<&str>,
+        key_type: Option<&'a ColumnType>,
+        order: Option<&IndexColumnOrder>,
+        columns: &'a [ColumnDef],
+    ) -> Self {
+        let source = source_name.and_then(|name| columns.iter().find(|column| column.name == name));
+        Self {
+            ty: key_type.or_else(|| source.map(|column| &column.ty)),
+            collation_oid: order
+                .and_then(|order| order.collation_oid)
+                .or_else(|| source.and_then(|column| column.collation_oid)),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]

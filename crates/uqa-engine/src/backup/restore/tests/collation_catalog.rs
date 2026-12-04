@@ -13,6 +13,74 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_index_builds_use_the_declared_key_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    r#"CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                       CREATE TABLE words(id integer, v text COLLATE folded);
+                       INSERT INTO words VALUES (1,'Résumé'),(2,'RESUME');
+                       CREATE UNIQUE INDEX binary_words ON words(v COLLATE "C")"#,
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO folded_words;
+                     DELETE FROM words WHERE id=2;
+                     UPDATE words SET v='Café' WHERE id=1;
+                     INSERT INTO words VALUES (3,'Delta');
+                     DROP INDEX binary_words;
+                     CREATE UNIQUE INDEX current_words ON words(v)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let indexes = engine
+                .sql(
+                    "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND tablename='words' ORDER BY indexname",
+                    &[],
+                )
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["indexname"].clone())
+                .collect::<Vec<_>>();
+            engine.sql("BEGIN", &[]).unwrap();
+            let duplicate = engine
+                .sql("CREATE UNIQUE INDEX probe_words ON words(v)", &[])
+                .err()
+                .map(|error| {
+                    (
+                        error.sqlstate().map(str::to_owned),
+                        error.detail().map(str::to_owned),
+                    )
+                });
+            engine.sql("ROLLBACK", &[]).unwrap();
+            (indexes, duplicate)
+        },
+    );
+    assert_eq!(initial.0, [Value::Str("binary_words".into())]);
+    assert_eq!(
+        initial.1,
+        Some((
+            Some("23505".into()),
+            Some("Key (v)=(Résumé) is duplicated.".into())
+        ))
+    );
+    assert_eq!(changed, (vec![Value::Str("current_words".into())], None));
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_grouping_uses_the_bound_key_collations(#[case] provider: Provider) {
     let (original, updated) = compare_full_and_incremental_restores(
         provider,

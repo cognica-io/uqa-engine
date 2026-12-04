@@ -63,6 +63,16 @@ fn distinct_aggregate_arguments_use_their_bound_collations(#[values(0, 1, 2, 3)]
 }
 
 #[rstest::rstest]
+fn index_builds_compare_each_declared_key(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/collation_index_build_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn grouping_keys_use_the_bound_expression_collations(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &directory.path().join("source"));

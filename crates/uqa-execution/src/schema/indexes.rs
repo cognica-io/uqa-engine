@@ -89,8 +89,14 @@ pub(super) fn validate_index_rows(
     } else {
         vec![statement.table.clone()]
     };
-    let mut keys =
-        build_keys::IndexBuildKeys::new(statement.columns.len(), context.memory.work_mem_bytes()?);
+    let mut keys = build_keys::IndexBuildKeys::for_index(
+        context.expressions.catalog,
+        &statement.table,
+        statement.columns.iter().map(uqa_sql::ast::IndexKey::column),
+        key_types,
+        &statement.column_order,
+        context.memory.work_mem_bytes()?,
+    )?;
     for table in tables {
         for id in context.reads.live_table_doc_ids(&table)? {
             let document = context
@@ -164,6 +170,7 @@ pub(super) fn validate_partition_index_rows(
                 name,
                 keys: &statement.columns,
                 key_types,
+                order: &statement.column_order,
                 predicate: statement.predicate.as_deref(),
                 nulls_not_distinct: statement.nulls_not_distinct,
             },
