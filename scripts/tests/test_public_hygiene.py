@@ -87,6 +87,31 @@ class PublicHygieneTest(unittest.TestCase):
                 "example.rs:3:pub struct FreshQzWriter;", "example.rs:4:pub struct ReadQz;",
             ])
 
+    def test_declared_wire_names_apply_only_to_complete_rust_literals(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text("XY readers\n")
+            (root / "types.rs").write_text(
+                "// Unified Query Algebra\npub struct XYReader;\npub enum Record {\n"
+                '    #[serde(rename(serialize = "DiskXyTag", deserialize = r#"ReadXyTag"#), alias = "OldXyTag")]\n'
+                "    Current,\n}\n"
+                '// #[serde(rename = "FakeXyTag")]\n'
+            )
+            source = (
+                "// Unified Query Algebra\n"
+                'const DATA: &[&str] = &["DiskXyTag", r#"ReadXyTag"#, "OldXyTag"];\n'
+                "pub struct DiskXyTag;\n"
+                '// "OldXyTag" is prose here.\n'
+                'const DESCRIPTION: &str = "ReadXyTag entries";\n'
+                'const OTHER: &str = "FakeXyTag";\n'
+            )
+            (root / "reader.rs").write_text(source)
+            self.assertEqual(
+                [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
+                [["reader.rs", "3"], ["reader.rs", "4"], ["reader.rs", "5"], ["reader.rs", "6"], ["types.rs", "7"]],
+            )
+
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):
         host = "node." + "local"
         field = "value." + "internal"
