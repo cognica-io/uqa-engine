@@ -84,6 +84,12 @@ impl DefaultRights {
             maintain: self.has(MAINTAIN),
         }
     }
+    pub(super) fn large_object(self) -> super::super::large_objects::LargeObjectPrivileges {
+        super::super::large_objects::LargeObjectPrivileges {
+            select: self.has(SELECT),
+            update: self.has(UPDATE),
+        }
+    }
     pub(super) fn sequence(self) -> SequencePrivileges {
         SequencePrivileges {
             select: self.has(SELECT),
@@ -96,6 +102,12 @@ impl DefaultRights {
             create: self.has(CREATE),
             usage: self.has(USAGE),
         }
+    }
+}
+
+impl From<super::super::large_objects::LargeObjectPrivileges> for DefaultRights {
+    fn from(value: super::super::large_objects::LargeObjectPrivileges) -> Self {
+        Self((u16::from(value.select) * SELECT) | (u16::from(value.update) * UPDATE))
     }
 }
 

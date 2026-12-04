@@ -8,6 +8,7 @@
 
 use super::fields::{Field, Fields};
 use crate::catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultRights};
+use crate::catalog::security::large_objects::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::{
     ast::{ColumnType, FunctionBinding, ObjectAclEntry},
     catalog::{
@@ -64,6 +65,7 @@ pub(super) enum Entries<'a> {
     Database(Option<&'a BoundDatabaseSecurity>),
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
     DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
+    LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
     TextSearchDefinitions(
         CapturedDefinitionIter<
@@ -93,6 +95,7 @@ enum Acl<'a> {
     Schema(Iter<'a, BoundAclEntry<SchemaPrivileges>>),
     Database(Iter<'a, BoundAclEntry<DatabasePrivileges>>),
     Default(Iter<'a, BoundAclEntry<DefaultRights>>),
+    LargeObject(Iter<'a, BoundAclEntry<LargeObjectPrivileges>>),
     Object(Iter<'a, ObjectAclEntry>),
     Table(Iter<'a, BoundAclEntry<TablePrivileges>>),
     Sequence(Iter<'a, BoundAclEntry<SequencePrivileges>>),
@@ -151,6 +154,12 @@ impl<'a> CatalogImageReader<'a> {
     }
     fn next_acl(&mut self) -> bool {
         match &mut self.acl {
+            Acl::LargeObject(acl) => {
+                if let Some(entry) = acl.next() {
+                    self.fields.acl(entry);
+                    return true;
+                }
+            }
             Acl::Sequence(acl) => {
                 if let Some(entry) = acl.next() {
                     self.fields.acl(entry);
@@ -400,6 +409,18 @@ impl<'a> CatalogImageReader<'a> {
                     return Ok(false);
                 };
                 self.default_acl(key, row);
+            }
+            Entries::LargeObjects(entries) => {
+                let Some((&oid, metadata)) = entries.next() else {
+                    return Ok(false);
+                };
+                self.fields.scalar(oid.to_le_bytes());
+                self.fields.identity(metadata.owner);
+                self.fields.flag(metadata.acl.is_some());
+                if let Some(acl) = &metadata.acl {
+                    self.fields.count(acl.len());
+                    self.acl = Acl::LargeObject(acl.iter());
+                }
             }
             Entries::BuiltinRoutines(entries) => {
                 let Some((oid, value)) = entries.next() else {

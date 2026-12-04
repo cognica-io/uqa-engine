@@ -134,33 +134,6 @@ impl<'a> Input<'a, '_> {
         &mut self,
         first: JsonToken<'a>,
     ) -> Result<Produced<BoundAclEntry<DefaultRights>>, InputError> {
-        let (mut role, mut grantor, mut rights, mut options) =
-            (None, RoleIdentity::BOOTSTRAP, 0, 0);
-        self.closed_fields(
-            first,
-            &["role", "grantor", "privileges", "grant_options"],
-            [15, 15],
-            |input, pos, token| {
-                match pos {
-                    0 if token != JsonToken::Null => {
-                        role = Some(input.stored_role_identity(token)?);
-                    }
-                    0 => (),
-                    1 => grantor = input.stored_role_identity(token)?,
-                    2 => rights = number(token)?,
-                    _ => options = number(token)?,
-                }
-                Ok(())
-            },
-        )?;
-        Ok(self.control.finish(
-            BoundAclEntry {
-                role,
-                grantor,
-                privileges: DefaultRights(rights),
-                grant_options: DefaultRights(options),
-            },
-            self.control.empty_reservation(),
-        )?)
+        self.bound_acl_entry(first, |_, token| number(token).map(DefaultRights))
     }
 }

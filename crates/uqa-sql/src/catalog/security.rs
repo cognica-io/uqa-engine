@@ -108,6 +108,7 @@ pub mod view_ownership;
 
 pub mod builtin_routines;
 pub mod grants;
+pub mod large_objects;
 #[cfg(test)]
 mod native_authority_tests;
 pub mod object_acl;

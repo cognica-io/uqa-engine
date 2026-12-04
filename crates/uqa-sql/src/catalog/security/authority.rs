@@ -200,6 +200,39 @@ impl<'a> AuthorityCatalog<'a> {
         inline(self.database_with_work(value, &mut ()))
     }
 
+    pub async fn large_object_with_work(
+        &self,
+        value: &super::large_objects::LargeObjectMetadata,
+        work: &mut impl Work,
+    ) -> Result<(), SQLError> {
+        self.grants(
+            value.owner,
+            acl(value.acl.as_deref(), |rights| u16::from(rights.mask())),
+            std::iter::empty(),
+            work,
+        )
+        .await
+    }
+
+    pub fn large_objects(
+        &self,
+        objects: &super::large_objects::LargeObjects,
+    ) -> Result<(), SQLError> {
+        inline(self.large_objects_with_work(objects, &mut ()))
+    }
+
+    pub async fn large_objects_with_work(
+        &self,
+        objects: &super::large_objects::LargeObjects,
+        work: &mut impl Work,
+    ) -> Result<(), SQLError> {
+        for object in objects.values() {
+            self.checkpoint(work).await?;
+            self.large_object_with_work(object, work).await?;
+        }
+        Ok(())
+    }
+
     pub async fn database_with_work(
         &self,
         value: &BoundDatabaseSecurity,

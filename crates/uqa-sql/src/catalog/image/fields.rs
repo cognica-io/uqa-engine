@@ -283,6 +283,17 @@ pub(super) trait Privileges: Sized {
     fn bits(&self) -> u8;
     fn from_bits(bits: u8) -> Option<Self>;
 }
+impl Privileges for crate::catalog::security::large_objects::LargeObjectPrivileges {
+    fn bits(&self) -> u8 {
+        self.mask()
+    }
+    fn from_bits(bits: u8) -> Option<Self> {
+        (bits & !3 == 0).then_some(Self {
+            select: bits & 1 != 0,
+            update: bits & 2 != 0,
+        })
+    }
+}
 impl Privileges for SequencePrivileges {
     fn bits(&self) -> u8 {
         let Self {
