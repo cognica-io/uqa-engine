@@ -175,6 +175,34 @@
     {
       "id": "period_build",
       "sql": "ALTER TABLE period_build ADD PRIMARY KEY(k, t WITHOUT OVERLAPS)"
+    },
+    {
+      "id": "binary_reference_with_folded_index",
+      "sql": "CREATE TABLE binary_key_word(k text COLLATE \"C\"); CREATE UNIQUE INDEX folded_binary_key ON binary_key_word(k COLLATE folded); CREATE TABLE exact_child(k text COLLATE \"C\" REFERENCES binary_key_word(k)); INSERT INTO binary_key_word VALUES ('Hôtel')"
+    },
+    {
+      "id": "binary_reference_miss",
+      "sql": "INSERT INTO exact_child VALUES ('HOTEL')"
+    },
+    {
+      "id": "binary_reference_match",
+      "sql": "INSERT INTO exact_child VALUES ('Hôtel')"
+    },
+    {
+      "id": "restrict_update_child",
+      "sql": "CREATE TABLE restrict_words(k text COLLATE folded PRIMARY KEY); INSERT INTO restrict_words VALUES ('FÁLL'); CREATE TABLE strict_child(k text COLLATE folded REFERENCES restrict_words ON UPDATE RESTRICT); INSERT INTO strict_child VALUES ('FALL')"
+    },
+    {
+      "id": "restrict_update_equal",
+      "sql": "UPDATE restrict_words SET k='Fâll' WHERE k='fall'"
+    },
+    {
+      "id": "restrict_update_distinct",
+      "sql": "UPDATE restrict_words SET k='winter' WHERE k='fall'"
+    },
+    {
+      "id": "restrict_after",
+      "sql": "SELECT p.k,s.k FROM restrict_words p JOIN strict_child s ON p.k=s.k"
     }
   ]
 }

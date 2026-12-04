@@ -110,13 +110,21 @@ pub(crate) fn comparison_type(
     local: &ColumnDef,
     parent: &ColumnDef,
 ) -> Result<ColumnType, SQLError> {
-    crate::type_resolution::foreign_key_operand_type(&local.ty, &parent.ty).map_err(|_| {
+    let comparison = crate::type_resolution::matching_foreign_key_operand_type(
+        &local.ty,
+        &parent.ty,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?
+    .ok_or_else(|| {
         let detail = format!(
             "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table are of incompatible types: {} and {}.",
             local.name, parent.name, local.ty.display_name(), parent.ty.display_name(),
         );
         incompatible_columns(key, "42804", detail)
-    })
+    })?;
+    Ok(comparison
+        .into_uncontrolled()
+        .expect("uncontrolled foreign-key type"))
 }
 
 pub(crate) fn incompatible_columns(key: &ForeignKey, sqlstate: &str, detail: String) -> SQLError {

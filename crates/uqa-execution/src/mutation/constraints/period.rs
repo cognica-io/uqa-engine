@@ -138,11 +138,16 @@ fn period_parents(
 ) -> Result<Option<PeriodParents>, SQLError> {
     super::authorize_foreign_key_parent_namespace(context, foreign_key)?;
     let key = PeriodKey::bind(context, &foreign_key.ref_table, &foreign_key.ref_columns)?;
-    let Some(child_period) = local_values.last() else {
+    let Some((child_period, ordinary_values)) = local_values.split_last() else {
         return Err(SQLError::Internal(
             "PERIOD foreign key has no local period value".into(),
         ));
     };
+    if ordinary_values.len() != key.ordinary.len() {
+        return Err(SQLError::Internal(
+            "PERIOD foreign key has a different number of local and referenced columns".into(),
+        ));
+    }
     let (subtype, children) = period_ranges(child_period, &key.ty)?;
     if children.is_empty() {
         return Ok(None);
@@ -161,7 +166,7 @@ fn period_parents(
         control: production.control(),
         context,
         subtype,
-        ordinary_values: &local_values[..local_values.len() - 1],
+        ordinary_values,
         excluded_parents,
         replacement_parent,
     };

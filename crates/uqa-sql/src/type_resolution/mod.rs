@@ -134,11 +134,11 @@ pub use common::{
     function_call_argument_signature_with_control, select_common_input_type, values_column_types,
     CommonTypeContext, FunctionCallArgumentSignature,
 };
-pub(crate) use equality::foreign_key_operand_type_with_work;
 pub use equality::{
     equality_operand_type, equality_operand_type_with_control, foreign_key_operand_type,
     foreign_key_operand_type_with_control,
 };
+pub(crate) use equality::{foreign_key_operand_type_with_work, matching_foreign_key_operand_type};
 pub(crate) use fixed_builtin::resolve_syntax_binding_with_control as resolve_fixed_syntax_binding_with_control;
 #[doc(hidden)]
 pub use fixed_builtin::{

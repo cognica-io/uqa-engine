@@ -316,7 +316,6 @@ pub fn validate_altered_constraint_column_types(
         .referrers
         .try_referrers_to(table)
         .map_err(|error| ddl_storage_error("ALTER COLUMN TYPE", error))?
-        .into_iter()
     {
         let child_columns = if child_table == table {
             candidate_columns.to_vec()

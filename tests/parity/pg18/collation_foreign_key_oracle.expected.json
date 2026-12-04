@@ -811,6 +811,149 @@
       },
       "results": [],
       "id": "period_build"
+    },
+    {
+      "sql": "CREATE TABLE binary_key_word(k text COLLATE \"C\"); CREATE UNIQUE INDEX folded_binary_key ON binary_key_word(k COLLATE folded); CREATE TABLE exact_child(k text COLLATE \"C\" REFERENCES binary_key_word(k)); INSERT INTO binary_key_word VALUES ('Hôtel')",
+      "command_tags": [
+        "CREATE TABLE",
+        "CREATE INDEX",
+        "CREATE TABLE",
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "binary_reference_with_folded_index"
+    },
+    {
+      "sql": "INSERT INTO exact_child VALUES ('HOTEL')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23503",
+        "message": "insert or update on table \"exact_child\" violates foreign key constraint \"exact_child_k_fkey\"",
+        "detail": "Key (k)=(HOTEL) is not present in table \"binary_key_word\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "binary_reference_miss"
+    },
+    {
+      "sql": "INSERT INTO exact_child VALUES ('Hôtel')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "binary_reference_match"
+    },
+    {
+      "sql": "CREATE TABLE restrict_words(k text COLLATE folded PRIMARY KEY); INSERT INTO restrict_words VALUES ('FÁLL'); CREATE TABLE strict_child(k text COLLATE folded REFERENCES restrict_words ON UPDATE RESTRICT); INSERT INTO strict_child VALUES ('FALL')",
+      "command_tags": [
+        "CREATE TABLE",
+        "INSERT 0 1",
+        "CREATE TABLE",
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        },
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "restrict_update_child"
+    },
+    {
+      "sql": "UPDATE restrict_words SET k='Fâll' WHERE k='fall'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23001",
+        "message": "update or delete on table \"restrict_words\" violates RESTRICT setting of foreign key constraint \"strict_child_k_fkey\" on table \"strict_child\"",
+        "detail": "Key (k)=(FÁLL) is referenced from table \"strict_child\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "restrict_update_equal"
+    },
+    {
+      "sql": "UPDATE restrict_words SET k='winter' WHERE k='fall'",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "23001",
+        "message": "update or delete on table \"restrict_words\" violates RESTRICT setting of foreign key constraint \"strict_child_k_fkey\" on table \"strict_child\"",
+        "detail": "Key (k)=(FÁLL) is referenced from table \"strict_child\".",
+        "hint": null
+      },
+      "results": [],
+      "id": "restrict_update_distinct"
+    },
+    {
+      "sql": "SELECT p.k,s.k FROM restrict_words p JOIN strict_child s ON p.k=s.k",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "k",
+            "k"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "FÁLL",
+              "FALL"
+            ]
+          ]
+        }
+      ],
+      "id": "restrict_after"
     }
   ]
 }

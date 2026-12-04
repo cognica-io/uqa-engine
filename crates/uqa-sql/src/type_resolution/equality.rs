@@ -106,6 +106,16 @@ pub fn foreign_key_operand_type_with_control(
     referenced: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ColumnType>, SQLError> {
+    matching_foreign_key_operand_type(referencing, referenced, control)?
+        .ok_or_else(|| undefined_equality_operator(base_type(referencing), base_type(referenced)))
+}
+
+/// A missing operator is a type mismatch. Errors from binding and admitting its operands propagate separately.
+pub(crate) fn matching_foreign_key_operand_type(
+    referencing: &ColumnType,
+    referenced: &ColumnType,
+    control: &ProductionControl<'_>,
+) -> Result<Option<Produced<ColumnType>>, SQLError> {
     inline(foreign_key_operand_type_with_work(
         referencing,
         referenced,
@@ -114,8 +124,7 @@ pub fn foreign_key_operand_type_with_control(
             control,
             work: &mut (),
         },
-    ))?
-    .ok_or_else(|| undefined_equality_operator(base_type(referencing), base_type(referenced)))
+    ))
 }
 
 pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Error = SQLError>>(
