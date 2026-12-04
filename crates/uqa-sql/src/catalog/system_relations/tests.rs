@@ -228,7 +228,7 @@ fn metadata_and_statistics_catalog_descriptors_match_postgresql_18() {
                 (index + 1).to_string(),
                 name,
                 crate::catalog::type_metadata::pg_type_oid(&ty).to_string(),
-                if index < descriptor.required_columns {
+                if descriptor.attribute_is_required(index) {
                     "t"
                 } else {
                     "f"
@@ -294,6 +294,42 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                 ),
                 expected,
                 "{relation:?} {privilege:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn projected_row_descriptors_match_postgresql() {
+    let reference = include_str!("../../../../../tests/parity/pg18/catalog_row_types.tsv");
+    let expected: std::collections::BTreeMap<_, _> = reference
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let fields: [&str; 5] = line.split('\t').collect::<Vec<_>>().try_into().unwrap();
+            (fields[0], fields)
+        })
+        .collect();
+    for descriptor in crate::catalog::catalog_descriptors() {
+        let name = descriptor.relation.name();
+        let [_, relation, row, array, required] = expected[name];
+        assert_eq!(
+            descriptor.relation.oid(),
+            relation.parse::<i64>().unwrap(),
+            "{name}"
+        );
+        assert_eq!(descriptor.row_type, row.parse::<u32>().unwrap(), "{name}");
+        assert_eq!(
+            descriptor.array_type,
+            array.parse::<u32>().unwrap(),
+            "{name}"
+        );
+        for (index, flag) in required.bytes().enumerate() {
+            assert_eq!(
+                descriptor.attribute_is_required(index),
+                flag == b't',
+                "{name} attribute {}",
+                index + 1
             );
         }
     }

@@ -15,24 +15,11 @@ use crate::ColumnType;
 pub use super::SystemCatalogDescriptor as ForeignCatalogDescriptor;
 
 pub const FOREIGN_CATALOGS: &[ForeignCatalogDescriptor] = &[
-    ForeignCatalogDescriptor {
-        relation: VirtualRelation::PgForeignServer,
-        row_type: 10_078,
-        array_type: 10_077,
-        required_columns: 4,
-    },
-    ForeignCatalogDescriptor {
-        relation: VirtualRelation::PgForeignDataWrapper,
-        row_type: 10_076,
-        array_type: 10_075,
-        required_columns: 5,
-    },
-    ForeignCatalogDescriptor {
-        relation: VirtualRelation::PgForeignTable,
-        row_type: 10_082,
-        array_type: 10_081,
-        required_columns: 2,
-    },
+    *VirtualRelation::PgForeignServer.row_descriptor().unwrap(),
+    *VirtualRelation::PgForeignDataWrapper
+        .row_descriptor()
+        .unwrap(),
+    *VirtualRelation::PgForeignTable.row_descriptor().unwrap(),
 ];
 
 pub(super) fn visit_columns(
@@ -96,7 +83,7 @@ mod tests {
                     (index + 1).to_string(),
                     name,
                     crate::catalog::type_metadata::pg_type_oid(&ty).to_string(),
-                    if index < descriptor.required_columns {
+                    if descriptor.attribute_is_required(index) {
                         "t"
                     } else {
                         "f"

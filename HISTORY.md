@@ -42,7 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.
+- Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. Implemented PostgreSQL catalogs and views now expose their row identities in `pg_class` and `pg_type`. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.
 
 - Reduced query planning memory by removing the allocation for empty column lookup indexes.
 

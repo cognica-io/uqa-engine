@@ -7,7 +7,7 @@
 //! Shared names and OIDs for implemented virtual catalog relations.
 
 macro_rules! virtual_relations {
-    ($($variant:ident => ($schema:literal, $name:literal, $oid:expr, $row:literal, $attributes:literal)),* $(,)?) => {
+    ($($variant:ident => ($schema:literal, $name:literal, $oid:expr, $row:literal, $attributes:literal $(; $row_type:literal, $array_type:literal, $required:literal)?)),* $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum VirtualRelation { $($variant),* }
 
@@ -16,6 +16,28 @@ macro_rules! virtual_relations {
 
             pub(crate) const fn bootstrap_heap_offsets(self) -> (u16, u16) {
                 match self { $(Self::$variant => ($row, $attributes)),* }
+            }
+
+            pub(super) const fn row_descriptor(self) -> Option<&'static SystemCatalogDescriptor> {
+                match self {
+                    $($(Self::$variant => {
+                        static DESCRIPTOR: SystemCatalogDescriptor = SystemCatalogDescriptor {
+                            relation: VirtualRelation::$variant,
+                            row_type: $row_type,
+                            array_type: $array_type,
+                            required_columns: u64::trailing_ones($required) as usize,
+                        };
+                        Some(&DESCRIPTOR)
+                    },)?)*
+                    _ => None,
+                }
+            }
+
+            const fn required_attribute_mask(self) -> Option<u64> {
+                match self {
+                    $($(Self::$variant => Some($required),)?)*
+                    _ => None,
+                }
             }
 
             pub const fn namespace(self) -> &'static str {
@@ -38,6 +60,7 @@ macro_rules! virtual_relations {
     };
 }
 
+// Catalog row types, array types and attribute nullability come from PostgreSQL 18.4. Bit zero describes attribute one. Relations with dedicated metadata projectors retain their own descriptors.
 virtual_relations! {
     InformationSchemaCatalogName => ("information_schema", "information_schema_catalog_name", 13313, 1, 1),
     InformationSchemata => ("information_schema", "schemata", 13467, 2, 17),
@@ -54,85 +77,86 @@ virtual_relations! {
     InformationConstraintColumnUsage => ("information_schema", "constraint_column_usage", 13386, 13, 345),
     InformationConstraintTableUsage => ("information_schema", "constraint_table_usage", 13391, 14, 361),
     InformationKeyColumnUsage => ("information_schema", "key_column_usage", 13414, 15, 377),
-    PgNamespace => ("pg_catalog", "pg_namespace", 2615, 16, 401),
-    PgClass => ("pg_catalog", "pg_class", 1259, 17, 417),
-    PgInherits => ("pg_catalog", "pg_inherits", 2611, 18, 465),
-    PgPartitionedTable => ("pg_catalog", "pg_partitioned_table", 3350, 19, 481),
-    PgAttribute => ("pg_catalog", "pg_attribute", 1249, 20, 497),
-    PgAttrdef => ("pg_catalog", "pg_attrdef", 2604, 21, 537),
-    PgConstraint => ("pg_catalog", "pg_constraint", 2606, 22, 553),
-    PgIndex => ("pg_catalog", "pg_index", 2610, 23, 593),
-    PgTrigger => ("pg_catalog", "pg_trigger", 2620, 24, 625),
-    PgRewrite => ("pg_catalog", "pg_rewrite", 2618, 25, 657),
-    PgRules => ("pg_catalog", "pg_rules", 12023, 26, 673),
-    PgTables => ("pg_catalog", "pg_tables", 12033, 27, 689),
-    PgViews => ("pg_catalog", "pg_views", 12028, 28, 705),
-    PgIndexes => ("pg_catalog", "pg_indexes", 12043, 29, 721),
-    PgType => ("pg_catalog", "pg_type", 1247, 30, 737),
-    PgCast => ("pg_catalog", "pg_cast", 2605, 31, 777),
-    PgConversion => ("pg_catalog", "pg_conversion", 2607, 32, 793),
-    PgTransform => ("pg_catalog", "pg_transform", 3576, 33, 809),
-    PgOperator => ("pg_catalog", "pg_operator", 2617, 34, 825),
-    PgAmop => ("pg_catalog", "pg_amop", 2602, 35, 849),
-    PgAmproc => ("pg_catalog", "pg_amproc", 2603, 36, 873),
-    PgOpclass => ("pg_catalog", "pg_opclass", 2616, 37, 889),
-    PgOpfamily => ("pg_catalog", "pg_opfamily", 2753, 38, 913),
-    PgAm => ("pg_catalog", "pg_am", 2601, 39, 929),
-    PgRange => ("pg_catalog", "pg_range", 3541, 40, 945),
-    PgEnum => ("pg_catalog", "pg_enum", 3501, 41, 961),
-    PgProc => ("pg_catalog", "pg_proc", 1255, 42, 977),
-    PgAggregate => ("pg_catalog", "pg_aggregate", 2600, 43, 1017),
+    PgNamespace => ("pg_catalog", "pg_namespace", 2615, 16, 401; 10_047, 10_046, 0x7),
+    PgClass => ("pg_catalog", "pg_class", 1259, 17, 417; 83, 273, 0x7FFF_FFFF),
+    PgInherits => ("pg_catalog", "pg_inherits", 2611, 18, 465; 10_005, 10_004, 0xF),
+    PgPartitionedTable => ("pg_catalog", "pg_partitioned_table", 3350, 19, 481; 10_099, 10_098, 0x7F),
+    PgAttribute => ("pg_catalog", "pg_attribute", 1249, 20, 497; 75, 270, 0x000F_FFFF),
+    PgAttrdef => ("pg_catalog", "pg_attrdef", 2604, 21, 537; 10_001, 10_000, 0xF),
+    PgConstraint => ("pg_catalog", "pg_constraint", 2606, 22, 553; 10_003, 10_002, 0x000F_FFFF),
+    PgIndex => ("pg_catalog", "pg_index", 2610, 23, 593; 10_007, 10_006, 0x0007_FFFF),
+    PgTrigger => ("pg_catalog", "pg_trigger", 2620, 24, 625; 10_037, 10_036, 0xFFFF),
+    PgRewrite => ("pg_catalog", "pg_rewrite", 2618, 25, 657; 10_035, 10_034, 0xFF),
+    PgRules => ("pg_catalog", "pg_rules", 12023, 26, 673; 12_025, 12_024, 0x0),
+    PgTables => ("pg_catalog", "pg_tables", 12033, 27, 689; 12_035, 12_034, 0x0),
+    PgViews => ("pg_catalog", "pg_views", 12028, 28, 705; 12_030, 12_029, 0x0),
+    PgIndexes => ("pg_catalog", "pg_indexes", 12043, 29, 721; 12_045, 12_044, 0x0),
+    PgType => ("pg_catalog", "pg_type", 1247, 30, 737; 71, 210, 0x1FFF_FFFF),
+    PgCast => ("pg_catalog", "pg_cast", 2605, 31, 777; 10_043, 10_042, 0x3F),
+    PgConversion => ("pg_catalog", "pg_conversion", 2607, 32, 793; 10_049, 10_048, 0xFF),
+    PgTransform => ("pg_catalog", "pg_transform", 3576, 33, 809; 10_103, 10_102, 0x1F),
+    PgOperator => ("pg_catalog", "pg_operator", 2617, 34, 825; 10_009, 10_008, 0x7FFF),
+    PgAmop => ("pg_catalog", "pg_amop", 2602, 35, 849; 10_017, 10_016, 0x1FF),
+    PgAmproc => ("pg_catalog", "pg_amproc", 2603, 36, 873; 10_019, 10_018, 0x3F),
+    PgOpclass => ("pg_catalog", "pg_opclass", 2616, 37, 889; 10_013, 10_012, 0x1FF),
+    PgOpfamily => ("pg_catalog", "pg_opfamily", 2753, 38, 913; 10_011, 10_010, 0x1F),
+    PgAm => ("pg_catalog", "pg_am", 2601, 39, 929; 10_015, 10_014, 0xF),
+    PgRange => ("pg_catalog", "pg_range", 3541, 40, 945; 10_101, 10_100, 0x7F),
+    PgEnum => ("pg_catalog", "pg_enum", 3501, 41, 961; 10_045, 10_044, 0xF),
+    PgProc => ("pg_catalog", "pg_proc", 1255, 42, 977; 81, 272, 0x020F_FFFF),
+    PgAggregate => ("pg_catalog", "pg_aggregate", 2600, 43, 1017; 10_027, 10_026, 0x000F_FFFF),
     PgLanguage => ("pg_catalog", "pg_language", 2612, 44, 1049),
     PgExtension => ("pg_catalog", "pg_extension", 3079, 45, 1073),
-    PgAvailableExtensions => ("pg_catalog", "pg_available_extensions", 12081, 46, 1089),
-    PgAvailableExtensionVersions => ("pg_catalog", "pg_available_extension_versions", 12085, 47, 1105),
-    PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328, 48, 1129),
-    PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417, 49, 1145),
-    PgUserMapping => ("pg_catalog", "pg_user_mapping", 1418, 50, 1161),
-    PgUserMappings => ("pg_catalog", "pg_user_mappings", 12338, 51, 1177),
-    PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118, 52, 1193),
-    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, 53, 1209),
-    PgDatabase => ("pg_catalog", "pg_database", 1262, 54, 1225),
-    PgAuthid => ("pg_catalog", "pg_authid", 1260, 55, 1257),
-    PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261, 56, 1281),
-    PgDefaultAcl => ("pg_catalog", "pg_default_acl", 826, 57, 1297),
-    PgInitPrivs => ("pg_catalog", "pg_init_privs", 3394, 58, 1313),
-    PgSecLabel => ("pg_catalog", "pg_seclabel", 3596, 59, 1329),
-    PgShSecLabel => ("pg_catalog", "pg_shseclabel", 3592, 60, 1345),
-    PgSecLabels => ("pg_catalog", "pg_seclabels", 12099, 61, 1361),
-    PgRoles => ("pg_catalog", "pg_roles", 12000, 62, 1377),
-    PgUser => ("pg_catalog", "pg_user", 12014, 63, 1401),
-    PgShadow => ("pg_catalog", "pg_shadow", 12005, 64, 1425),
-    PgGroup => ("pg_catalog", "pg_group", 12010, 65, 1449),
-    PgStatistic => ("pg_catalog", "pg_statistic", 2619, 66, 1465),
-    PgStats => ("pg_catalog", "pg_stats", 12053, 67, 1505),
-    PgSettings => ("pg_catalog", "pg_settings", 12104, 68, 1537),
-    PgTimezoneAbbrevs => ("pg_catalog", "pg_timezone_abbrevs", 12122, 69, 1569),
-    PgTimezoneNames => ("pg_catalog", "pg_timezone_names", 12126, 70, 1585),
-    PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095, 71, 1601),
-    PgLocks => ("pg_catalog", "pg_locks", 12073, 72, 1617),
-    PgWaitEvents => ("pg_catalog", "pg_wait_events", 12351, 73, 1641),
-    PgCursors => ("pg_catalog", "pg_cursors", 12077, 74, 1657),
-    PgDescription => ("pg_catalog", "pg_description", 2609, 75, 1673),
-    PgShDescription => ("pg_catalog", "pg_shdescription", 2396, 76, 1689),
-    PgTablespace => ("pg_catalog", "pg_tablespace", 1213, 77, 1705),
-    PgDepend => ("pg_catalog", "pg_depend", 2608, 78, 1721),
-    PgShdepend => ("pg_catalog", "pg_shdepend", 1214, 79, 1737),
-    PgMatviews => ("pg_catalog", "pg_matviews", 12038, 80, 1753),
-    PgCollation => ("pg_catalog", "pg_collation", 3456, 81, 1769),
-    PgSequence => ("pg_catalog", "pg_sequence", 2224, 82, 1793),
-    PgSequences => ("pg_catalog", "pg_sequences", 12048, 83, 1809),
+    PgAvailableExtensions => ("pg_catalog", "pg_available_extensions", 12081, 46, 1089; 12_083, 12_082, 0x0),
+    PgAvailableExtensionVersions => ("pg_catalog", "pg_available_extension_versions", 12085, 47, 1105; 12_087, 12_086, 0x0),
+    PgForeignDataWrapper => ("pg_catalog", "pg_foreign_data_wrapper", 2328, 48, 1129; 10_076, 10_075, 0x1F),
+    PgForeignServer => ("pg_catalog", "pg_foreign_server", 1417, 49, 1145; 10_078, 10_077, 0xF),
+    PgUserMapping => ("pg_catalog", "pg_user_mapping", 1418, 50, 1161; 10_080, 10_079, 0x7),
+    PgUserMappings => ("pg_catalog", "pg_user_mappings", 12338, 51, 1177; 12_340, 12_339, 0x0),
+    PgForeignTable => ("pg_catalog", "pg_foreign_table", 3118, 52, 1193; 10_082, 10_081, 0x3),
+    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", 2964, 53, 1209; 10_054, 10_053, 0x3),
+    PgDatabase => ("pg_catalog", "pg_database", 1262, 54, 1225; 1_248, 10_052, 0x3FFF),
+    PgAuthid => ("pg_catalog", "pg_authid", 1260, 55, 1257; 2_842, 10_057, 0x3FF),
+    PgAuthMembers => ("pg_catalog", "pg_auth_members", 1261, 56, 1281; 2_843, 10_058, 0x7F),
+    PgDefaultAcl => ("pg_catalog", "pg_default_acl", 826, 57, 1297; 10_088, 10_087, 0x1F),
+    PgInitPrivs => ("pg_catalog", "pg_init_privs", 3394, 58, 1313; 10_090, 10_089, 0x1F),
+    PgSecLabel => ("pg_catalog", "pg_seclabel", 3596, 59, 1329; 10_092, 10_091, 0x1F),
+    PgShSecLabel => ("pg_catalog", "pg_shseclabel", 3592, 60, 1345; 4_066, 10_093, 0xF),
+    PgSecLabels => ("pg_catalog", "pg_seclabels", 12099, 61, 1361; 12_101, 12_100, 0x0),
+    PgRoles => ("pg_catalog", "pg_roles", 12000, 62, 1377; 12_002, 12_001, 0x0),
+    PgUser => ("pg_catalog", "pg_user", 12014, 63, 1401; 12_016, 12_015, 0x0),
+    PgShadow => ("pg_catalog", "pg_shadow", 12005, 64, 1425; 12_007, 12_006, 0x0),
+    PgGroup => ("pg_catalog", "pg_group", 12010, 65, 1449; 12_012, 12_011, 0x0),
+    PgStatistic => ("pg_catalog", "pg_statistic", 2619, 66, 1465; 10_029, 10_028, 0x001F_FFFF),
+    PgStats => ("pg_catalog", "pg_stats", 12053, 67, 1505; 12_055, 12_054, 0x0),
+    PgSettings => ("pg_catalog", "pg_settings", 12104, 68, 1537; 12_106, 12_105, 0x0),
+    PgTimezoneAbbrevs => ("pg_catalog", "pg_timezone_abbrevs", 12122, 69, 1569; 12_124, 12_123, 0x0),
+    PgTimezoneNames => ("pg_catalog", "pg_timezone_names", 12126, 70, 1585; 12_128, 12_127, 0x0),
+    PgPreparedStatements => ("pg_catalog", "pg_prepared_statements", 12095, 71, 1601; 12_097, 12_096, 0x0),
+    PgLocks => ("pg_catalog", "pg_locks", 12073, 72, 1617; 12_075, 12_074, 0x0),
+    PgWaitEvents => ("pg_catalog", "pg_wait_events", 12351, 73, 1641; 12_353, 12_352, 0x0),
+    PgCursors => ("pg_catalog", "pg_cursors", 12077, 74, 1657; 12_079, 12_078, 0x0),
+    PgDescription => ("pg_catalog", "pg_description", 2609, 75, 1673; 10_041, 10_040, 0xF),
+    PgShDescription => ("pg_catalog", "pg_shdescription", 2396, 76, 1689; 10_062, 10_061, 0x7),
+    PgTablespace => ("pg_catalog", "pg_tablespace", 1213, 77, 1705; 10_056, 10_055, 0x7),
+    PgDepend => ("pg_catalog", "pg_depend", 2608, 78, 1721; 10_051, 10_050, 0x7F),
+    PgShdepend => ("pg_catalog", "pg_shdepend", 1214, 79, 1737; 10_060, 10_059, 0x7F),
+    PgMatviews => ("pg_catalog", "pg_matviews", 12038, 80, 1753; 12_040, 12_039, 0x0),
+    PgCollation => ("pg_catalog", "pg_collation", 3456, 81, 1769; 10_095, 10_094, 0x7F),
+    PgSequence => ("pg_catalog", "pg_sequence", 2224, 82, 1793; 10_105, 10_104, 0xFF),
+    PgSequences => ("pg_catalog", "pg_sequences", 12048, 83, 1809; 12_050, 12_049, 0x0),
     AgGraph => ("ag_catalog", "ag_graph", super::oids::relation_oid("relation", "ag_catalog", "ag_graph"), 84, 1833),
     AgLabel => ("ag_catalog", "ag_label", super::oids::relation_oid("relation", "ag_catalog", "ag_label"), 85, 1857),
-    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, 87, 1897),
-    PgTsConfig => ("pg_catalog", "pg_ts_config", 3602, 102, 2161),
-    PgTsConfigMap => ("pg_catalog", "pg_ts_config_map", 3603, 103, 2177),
-    PgTsDict => ("pg_catalog", "pg_ts_dict", 3600, 104, 2193),
-    PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209),
-    PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225),
-    PgLargeObject => ("pg_catalog", "pg_largeobject", 2613, 116, 2385),
+    PgLargeObjectMetadata => ("pg_catalog", "pg_largeobject_metadata", 2995, 87, 1897; 10_023, 10_022, 0x3),
+    PgTsConfig => ("pg_catalog", "pg_ts_config", 3602, 102, 2161; 10_064, 10_063, 0x1F),
+    PgTsConfigMap => ("pg_catalog", "pg_ts_config_map", 3603, 103, 2177; 10_066, 10_065, 0xF),
+    PgTsDict => ("pg_catalog", "pg_ts_dict", 3600, 104, 2193; 10_068, 10_067, 0x1F),
+    PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209; 10_070, 10_069, 0xFF),
+    PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225; 10_072, 10_071, 0x1F),
+    PgLargeObject => ("pg_catalog", "pg_largeobject", 2613, 116, 2385; 10_025, 10_024, 0x7),
 }
 
+#[derive(Clone, Copy)]
 pub struct SystemCatalogDescriptor {
     pub relation: VirtualRelation,
     pub row_type: u32,
@@ -141,267 +165,22 @@ pub struct SystemCatalogDescriptor {
 }
 
 impl SystemCatalogDescriptor {
-    const SYSTEM_CATALOGS: &'static [Self] = &[
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgLargeObject,
-            row_type: 10_025,
-            array_type: 10_024,
-            required_columns: 3,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgLargeObjectMetadata,
-            row_type: 10_023,
-            array_type: 10_022,
-            required_columns: 2,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTsConfig,
-            row_type: 10_064,
-            array_type: 10_063,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTsConfigMap,
-            row_type: 10_066,
-            array_type: 10_065,
-            required_columns: 4,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTsDict,
-            row_type: 10_068,
-            array_type: 10_067,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTsParser,
-            row_type: 10_070,
-            array_type: 10_069,
-            required_columns: 8,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTsTemplate,
-            row_type: 10_072,
-            array_type: 10_071,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgNamespace,
-            row_type: 10_047,
-            array_type: 10_046,
-            required_columns: 3,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgClass,
-            row_type: 83,
-            array_type: 273,
-            required_columns: 31,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAttribute,
-            row_type: 75,
-            array_type: 270,
-            required_columns: 20,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgCast,
-            row_type: 10_043,
-            array_type: 10_042,
-            required_columns: 6,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgConversion,
-            row_type: 10_049,
-            array_type: 10_048,
-            required_columns: 8,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTransform,
-            row_type: 10_103,
-            array_type: 10_102,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOperator,
-            row_type: 10_009,
-            array_type: 10_008,
-            required_columns: 15,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAmop,
-            row_type: 10_017,
-            array_type: 10_016,
-            required_columns: 9,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAmproc,
-            row_type: 10_019,
-            array_type: 10_018,
-            required_columns: 6,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOpclass,
-            row_type: 10_013,
-            array_type: 10_012,
-            required_columns: 9,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgOpfamily,
-            row_type: 10_011,
-            array_type: 10_010,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAm,
-            row_type: 10_015,
-            array_type: 10_014,
-            required_columns: 4,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgDefaultAcl,
-            row_type: 10_088,
-            array_type: 10_087,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAggregate,
-            row_type: 10_027,
-            array_type: 10_026,
-            required_columns: 20,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgCollation,
-            row_type: 10_095,
-            array_type: 10_094,
-            required_columns: 7,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgSequence,
-            row_type: 10_105,
-            array_type: 10_104,
-            required_columns: 8,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgStatistic,
-            row_type: 10_029,
-            array_type: 10_028,
-            required_columns: 21,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgInitPrivs,
-            row_type: 10_090,
-            array_type: 10_089,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgDbRoleSetting,
-            row_type: 10_054,
-            array_type: 10_053,
-            required_columns: 2,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTablespace,
-            row_type: 10_056,
-            array_type: 10_055,
-            required_columns: 3,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgShDescription,
-            row_type: 10_062,
-            array_type: 10_061,
-            required_columns: 3,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgSecLabel,
-            row_type: 10_092,
-            array_type: 10_091,
-            required_columns: 5,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgShSecLabel,
-            row_type: 4066,
-            array_type: 10_093,
-            required_columns: 4,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgSecLabels,
-            row_type: 12_101,
-            array_type: 12_100,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgShadow,
-            row_type: 12_007,
-            array_type: 12_006,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgGroup,
-            row_type: 12_012,
-            array_type: 12_011,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgStats,
-            row_type: 12_055,
-            array_type: 12_054,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAvailableExtensions,
-            row_type: 12_083,
-            array_type: 12_082,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgAvailableExtensionVersions,
-            row_type: 12_087,
-            array_type: 12_086,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgUserMapping,
-            row_type: 10_080,
-            array_type: 10_079,
-            required_columns: 3,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgUserMappings,
-            row_type: 12_340,
-            array_type: 12_339,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgLocks,
-            row_type: 12_075,
-            array_type: 12_074,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgWaitEvents,
-            row_type: 12_353,
-            array_type: 12_352,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTimezoneAbbrevs,
-            row_type: 12_124,
-            array_type: 12_123,
-            required_columns: 0,
-        },
-        SystemCatalogDescriptor {
-            relation: VirtualRelation::PgTimezoneNames,
-            row_type: 12_128,
-            array_type: 12_127,
-            required_columns: 0,
-        },
-    ];
+    /// Whether a zero-based attribute is declared NOT NULL, including required attributes that follow a nullable one.
+    #[must_use]
+    pub fn attribute_is_required(&self, index: usize) -> bool {
+        self.relation
+            .required_attribute_mask()
+            .map_or(index < self.required_columns, |mask| {
+                index < u64::BITS as usize && mask & (1_u64 << index) != 0
+            })
+    }
 }
 
-/// Bootstrap relations with non-null leading attributes and a named composite row type.
+/// Catalog row descriptors from the same declarations that expose the virtual relations.
 pub fn catalog_descriptors() -> impl Iterator<Item = &'static SystemCatalogDescriptor> {
-    super::foreign_relations::FOREIGN_CATALOGS
+    VirtualRelation::ALL
         .iter()
-        .chain(SystemCatalogDescriptor::SYSTEM_CATALOGS)
+        .filter_map(|relation| relation.row_descriptor())
 }
 
 impl VirtualRelation {

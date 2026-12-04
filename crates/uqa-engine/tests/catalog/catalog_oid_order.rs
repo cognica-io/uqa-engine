@@ -267,3 +267,29 @@ fn oids_survive_reopening_sqlite_key_value() {
 fn oids_survive_reopening_redb() {
     oids_survive_reopening(open_redb, "oids.redb");
 }
+
+#[test]
+fn every_exposed_pg_catalog_relation_has_one_pg_class_row() {
+    let engine = Engine::new();
+    let result = engine.sql(
+        "SELECT oid, relname FROM pg_catalog.pg_class WHERE relnamespace = 'pg_catalog'::regnamespace",
+        &[],
+    ).unwrap();
+    let mut identities = std::collections::BTreeMap::<_, Vec<_>>::new();
+    for row in &result.rows {
+        let (Value::Int(oid), Value::Str(name)) = (&row["oid"], &row["relname"]) else {
+            panic!("invalid pg_class identity {row:?}");
+        };
+        identities.entry(*oid).or_default().push(name.as_str());
+    }
+    for relation in uqa_sql::catalog::VirtualRelation::ALL {
+        if relation.namespace() == "pg_catalog" {
+            assert_eq!(
+                identities.get(&relation.oid()).map(Vec::as_slice),
+                Some([relation.name()].as_slice()),
+                "{}",
+                relation.name()
+            );
+        }
+    }
+}
