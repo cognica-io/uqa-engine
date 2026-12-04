@@ -12,6 +12,7 @@ fn foreign_key_normalization_preserves_declared_byte_values() {
         comparison_types: vec![ColumnType::InternalChar, ColumnType::BigInteger],
         local_types: vec![ColumnType::InternalChar, ColumnType::SmallInteger],
         referenced_types: vec![ColumnType::InternalChar, ColumnType::BigInteger],
+        equality_collations: KeyCollations::default(),
         exact_reference_lookup: true,
         exact_local_lookup: false,
     };

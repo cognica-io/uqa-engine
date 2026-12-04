@@ -7,6 +7,7 @@
 //! Revalidate affected B-tree declarations after all column types have changed and before rewriting their rows.
 
 use super::registry::IndexRegistryContext;
+use uqa_sql::catalog::access_methods::{stored_index_method, BTREE};
 use uqa_sql::{
     catalog::index::stored, schema::dependencies::registration::SchemaDependencyBindingContext,
     SQLError,
@@ -20,10 +21,9 @@ pub(crate) fn validate(
     changed_columns: &[&str],
 ) -> Result<(), SQLError> {
     let catalog = context.identities.catalog.current_catalog_snapshot();
-    for row in catalog
-        .catalog_indexes()
-        .filter(|row| row.table_name == table && matches!(row.index_type.as_str(), "" | "btree"))
-    {
+    for row in catalog.catalog_indexes().filter(|row| {
+        row.table_name == table && stored_index_method(&row.index_type) == Some(&BTREE)
+    }) {
         let mut affected = false;
         for column in changed_columns {
             affected |= stored::references_column(

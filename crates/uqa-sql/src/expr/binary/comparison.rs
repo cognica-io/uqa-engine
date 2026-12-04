@@ -20,7 +20,7 @@ pub use collations::{
 mod image;
 mod records;
 mod rows;
-pub use rows::eval_row_comparison_with_control;
+pub use rows::{eval_row_comparison_with_control, eval_typed_row_comparison_with_control};
 mod support;
 mod temporal;
 pub use image::{compare_record_images_with_catalog, visit_record_image_fields_with_catalog};
@@ -297,9 +297,12 @@ fn values_equal_nullable_with_catalog(
             Some(compare_fixed_text(x, y, control)?.is_eq())
         }
         (Value::Row(xs), Value::Row(ys)) if xs.len() != ys.len() => Some(false),
-        (Value::Row(xs), Value::Row(ys)) => {
-            rows::equal_fields(rows::value_pairs(xs, ys), control, enums, engine)?
-        }
+        (Value::Row(xs), Value::Row(ys)) => rows::equal_fields(
+            rows::value_pairs(xs, ys, control, enums),
+            control,
+            enums,
+            engine,
+        )?,
         _ => Some(equal_values(
             a,
             b,
@@ -411,7 +414,7 @@ fn compare_nullable_with_catalog(
             .ok_or_else(|| SQLError::TypeMismatch(format!("cannot compare {a:?} with {b:?}"))),
         // Ordering is lexicographic; reaching NULL before a definite comparison leaves it unknown.
         (Value::Row(xs), Value::Row(ys)) => rows::compare_fields(
-            rows::value_pairs(xs, ys),
+            rows::value_pairs(xs, ys, control, enums),
             xs.len().cmp(&ys.len()),
             control,
             enums,

@@ -74,12 +74,19 @@ impl ReferenceTableSnapshot<'_> {
     pub fn indexed_doc_ids(
         &self,
         columns: &[String],
+        collations: &uqa_sql::catalog::collations::KeyCollations,
         values: &[Value],
         bytes: usize,
         cancellation: &CancellationToken,
     ) -> Result<Option<PhysicalRows>, SQLError> {
         let buffer = || PhysicalRowBuffer::new(bytes, cancellation.clone(), "reference candidates");
-        for (column, value) in columns.iter().zip(values) {
+        for (position, (column, value)) in columns.iter().zip(values).enumerate() {
+            // A raw column index may narrow the child scan only for byte-distinguishing equality.
+            if collations.get(position).is_some() {
+                continue;
+            }
+            let columns = std::slice::from_ref(column);
+            let values = std::slice::from_ref(value);
             let key = uqa_storage::ValueIndexKey::Column(column.clone());
             let mut current = buffer();
             if !self

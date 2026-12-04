@@ -9,6 +9,7 @@
 use super::*;
 use std::sync::Arc;
 use uqa_core::{Payload, PostingEntry, PostingList, Predicate};
+use uqa_sql::catalog::collations::KeyCollations;
 use uqa_storage::{read_control::StorageReadControl, DocumentMetadata, ValueIndexKey};
 
 #[derive(Default)]
@@ -324,6 +325,7 @@ fn selected(table: &ReferenceTableSnapshot<'_>) -> Result<Option<Vec<DocId>>, SQ
     table
         .indexed_doc_ids(
             &["parent_id".into()],
+            &KeyCollations::default(),
             &[Value::Str("wanted".into())],
             64 * 1024,
             &CancellationToken::new(),
@@ -358,6 +360,7 @@ fn indexed_reference_candidates_spill_without_copying_complete_postings() {
         let ids = table
             .indexed_doc_ids(
                 &["parent_id".into()],
+                &KeyCollations::default(),
                 &[Value::Int(1)],
                 64 * 1024,
                 &CancellationToken::new(),

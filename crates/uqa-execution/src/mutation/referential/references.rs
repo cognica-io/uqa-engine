@@ -99,10 +99,15 @@ pub fn lock_referencing_child<S: Clone + 'static>(
         .map(|column| child_doc.get(column).cloned().unwrap_or(Value::Null))
         .collect();
     let actual = comparison.normalize_local(actual)?;
-    Ok(
-        normalized_keys_equal(context.constraints.values, &actual, expected)?
-            .then_some((identity, child_doc)),
-    )
+    Ok(comparison
+        .equality_collations
+        .values_equal(
+            &actual,
+            expected,
+            context.constraints.values,
+            &context.constraints.indexes.index_key_control()?.control(),
+        )?
+        .then_some((identity, child_doc)))
 }
 
 pub fn referencing_rows<S: Clone + 'static>(
@@ -129,11 +134,13 @@ pub fn referencing_rows<S: Clone + 'static>(
         context.constraints.partitions.catalog,
         table,
     )?;
+    let production = context.constraints.indexes.index_key_control()?;
     for (table_index, physical_table) in tables.iter().enumerate() {
         let rows = snapshot.table(physical_table)?;
         let indexed = if comparison.exact_local_lookup {
             rows.indexed_doc_ids(
                 &fk.local_columns,
+                &comparison.equality_collations,
                 expected,
                 context.constraints.memory.work_mem_bytes()?,
                 context.triggers.runtime.cancellation,
@@ -155,10 +162,11 @@ pub fn referencing_rows<S: Clone + 'static>(
                 .iter()
                 .map(|column| doc.get(column).cloned().unwrap_or(Value::Null))
                 .collect();
-            if normalized_keys_equal(
-                context.constraints.values,
+            if comparison.equality_collations.values_equal(
                 &comparison.normalize_local(values)?,
                 expected,
+                context.constraints.values,
+                &production.control(),
             )? {
                 if matches!(
                     action,
@@ -185,31 +193,6 @@ pub fn referencing_rows<S: Clone + 'static>(
         tables,
         rows: Some(out.finish()?),
     })
-}
-
-/// Recheck already-coerced FK columns with their SQL field operators, including nested records and arrays.
-pub(super) fn normalized_keys_equal(
-    catalog: &dyn uqa_sql::expr::SQLValueCatalog,
-    actual: &[Value],
-    expected: &[Value],
-) -> Result<bool, SQLError> {
-    if actual.len() != expected.len() {
-        return Err(SQLError::Internal(
-            "foreign-key comparison widths differ after normalization".into(),
-        ));
-    }
-    let control = uqa_core::memory::ProductionControl::uncontrolled();
-    for (actual, expected) in actual.iter().zip(expected) {
-        if !uqa_sql::expr::equal_typed_values_with_enum_catalog(
-            actual,
-            expected,
-            &control,
-            Some(catalog),
-        )? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 pub fn apply_set_action_to_child<S: Clone + 'static>(

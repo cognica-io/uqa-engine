@@ -232,9 +232,10 @@ pub fn materialize_constraint_metadata_with_names(
     }
     for column in columns.iter_mut() {
         if let Some(reference) = &mut column.references {
-            changed |= assign_constraint_name(
+            changed |= assign_foreign_key_name(
+                relation,
                 &mut reference.name,
-                (&relation.name, &column.name, "fkey"),
+                std::slice::from_ref(&column.name),
                 &mut used,
             )?;
             changed |= materialize_foreign_key_identity(
@@ -246,10 +247,10 @@ pub fn materialize_constraint_metadata_with_names(
     }
     changed |= synchronize_partition_inherited_foreign_key_ids(constraints);
     for constraint in &mut constraints.foreign_keys {
-        let component = constraint_column_component(&constraint.local_columns, relation)?;
-        changed |= assign_constraint_name(
+        changed |= assign_foreign_key_name(
+            relation,
             &mut constraint.name,
-            (&relation.name, &component, "fkey"),
+            &constraint.local_columns,
             &mut used,
         )?;
         changed |= materialize_foreign_key_identity(
@@ -539,6 +540,16 @@ pub(super) fn assign_check_name(
         _ => "",
     };
     assign_constraint_name(target, (relation, component, "check"), used)
+}
+
+pub(super) fn assign_foreign_key_name(
+    relation: &RelationIdentity,
+    name: &mut Option<String>,
+    columns: &[String],
+    used: &mut BTreeSet<String>,
+) -> ConstraintMetadataResult<bool> {
+    let component = constraint_column_component(columns, relation)?;
+    assign_constraint_name(name, (&relation.name, &component, "fkey"), used)
 }
 
 pub(super) fn assign_constraint_name(

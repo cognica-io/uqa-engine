@@ -286,6 +286,7 @@ impl Binder<'_, '_> {
                 let operands = self
                     .semantic(self.binary_operand_types(op, &lhs, &rhs))?
                     .flatten();
+                let op = self.comparison_operator(op, &lhs, &rhs, operands.as_deref())?;
                 let real_inputs = operands.as_deref().map_or([false; 2], |types| {
                     [
                         matches!(types[0], ColumnType::Real),

@@ -57,7 +57,7 @@ static ICU: LazyLock<Vec<InstalledICU>> = LazyLock::new(|| {
 });
 
 impl super::BuiltinCollation {
-    fn catalog_entry(&self) -> SystemCollation {
+    pub(super) fn catalog_entry(&self) -> SystemCollation {
         SystemCollation {
             oid: self.oid,
             name: self.name,

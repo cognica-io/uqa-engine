@@ -249,6 +249,7 @@ fn build_leaf_index(
             name: &row.relation.name,
             keys,
             key_types: &definition.key_types,
+            order: &definition.column_order,
             predicate: definition.predicate.as_deref(),
             nulls_not_distinct: definition.nulls_not_distinct,
         },

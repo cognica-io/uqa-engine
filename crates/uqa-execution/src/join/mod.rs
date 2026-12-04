@@ -23,7 +23,9 @@ use uqa_sql::ast::JoinKind;
 use uqa_sql::expr::truthy;
 use uqa_sql::ResultRow;
 
-use crate::distinct::{encode_evaluated_join_key, encode_typed_non_null_key, EncodedKey};
+use crate::distinct::{
+    encode_evaluated_join_key, encode_typed_non_null_key, EncodedKey, JoinKeyContext,
+};
 use crate::{
     Batch, ExecError, ExecResult, PhysicalOperator, PhysicalRow, ProjectedPredicate, RowSchema,
     ScalarExpr, SharedExpressionEvaluator,
@@ -69,7 +71,8 @@ pub struct HashJoin<'a> {
     right_keys: crate::scalar::PreparedExpressions<Produced<Vec<ScalarExpr>>>,
     left_key_types: Vec<Option<uqa_sql::ColumnType>>,
     right_key_types: Vec<Option<uqa_sql::ColumnType>>,
-    indeterminate_keys: Option<Produced<Vec<usize>>>,
+    key_collations: Option<Produced<Vec<Option<u32>>>>,
+    resources: uqa_core::memory::OwnedProductionControl,
     left_key_positions: Option<Produced<Vec<usize>>>,
     right_key_positions: Option<Produced<Vec<usize>>>,
     predicate: Option<crate::scalar::PreparedExpressions<Produced<ScalarExpr>>>,
@@ -381,8 +384,7 @@ impl<'a> HashJoin<'a> {
                             index.hasher(),
                             batch.schema.view(&row),
                             positions,
-                            self.indeterminate_keys(),
-                            self.evaluator.enum_labels(),
+                            self.key_context(),
                         )? {
                             index.insert(hash, rows.len());
                         }
@@ -417,7 +419,7 @@ impl<'a> HashJoin<'a> {
                 &rows,
                 &rows.schema,
                 self.positional_keys(build_left)?,
-                self.evaluator.enum_labels(),
+                self.key_context(),
             )?,
             JoinHashIndex::Encoded(index) => {
                 simple_inner && !rows.has_spilled() && index.is_memory_unique()
@@ -460,8 +462,7 @@ impl<'a> HashJoin<'a> {
                         types.get(index).and_then(Option::as_ref),
                     )
                 }),
-                self.indeterminate_keys(),
-                self.evaluator.enum_labels(),
+                self.key_context(),
             );
         }
         encode_evaluated_join_key(
@@ -474,8 +475,7 @@ impl<'a> HashJoin<'a> {
                 )?;
                 Ok((Some(value), types.get(index).and_then(Option::as_ref)))
             }),
-            self.indeterminate_keys(),
-            self.evaluator.enum_labels(),
+            self.key_context(),
         )
     }
 
@@ -516,21 +516,14 @@ impl<'a> HashJoin<'a> {
                         let build_positions = self.positional_keys(state.build_left)?;
                         let probe_positions = self.positional_keys(!state.build_left)?;
                         let probe = batch.schema.view(&probe_row);
-                        let catalog = self.evaluator.enum_labels();
-                        DirectMatches::for_probe(
-                            index,
-                            probe,
-                            probe_positions,
-                            self.indeterminate_keys(),
-                            catalog,
-                        )?
-                        .next(
+                        let context = self.key_context();
+                        DirectMatches::for_probe(index, probe, probe_positions, context)?.next(
                             index,
                             &state.build_rows,
                             build_positions,
                             probe,
                             probe_positions,
-                            catalog,
+                            context,
                         )?
                     }
                     JoinHashIndex::Encoded(index) => {

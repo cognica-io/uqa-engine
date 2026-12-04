@@ -147,13 +147,13 @@ fn operand_type(
     })
 }
 
-fn row_field_type(
+fn row_expression_field(
     item: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
-) -> Result<Option<uqa_core::RecordFieldType>, SQLError> {
+) -> Result<Option<uqa_sql::type_resolution::RowExpressionField>, SQLError> {
     context.with_type_schema(|schema| {
-        uqa_sql::type_resolution::scalar_record_field_type_with_control(
+        uqa_sql::type_resolution::scalar_row_expression_field_with_control(
             item,
             schema,
             context.params(),
@@ -171,7 +171,7 @@ pub(super) fn binary(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     if let (Some(op), ScalarExpr::Row(left), ScalarExpr::Row(right)) = (op.comparison(), lhs, rhs) {
-        let truth = uqa_sql::expr::eval_row_comparison_with_control(
+        let truth = uqa_sql::expr::eval_typed_row_comparison_with_control(
             op,
             left,
             right,
@@ -179,11 +179,8 @@ pub(super) fn binary(
             context.function_hook(),
             context.enum_binary_comparison_state(lhs),
             |item| {
-                let field = row_field_type(item, context, control)?;
-                Ok((
-                    eval_scalar_inner(item, context, control)?,
-                    field.map(|field| field.oid),
-                ))
+                let field = row_expression_field(item, context, control)?;
+                Ok((eval_scalar_inner(item, context, control)?, field))
             },
         )?;
         return plain(truth.map_or(Value::Null, Value::Bool), control);

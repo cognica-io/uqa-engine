@@ -12,9 +12,8 @@ use std::hash::BuildHasher;
 
 use smallvec::SmallVec;
 
-use crate::distinct::hash_typed_non_null_key;
+use crate::distinct::{hash_typed_non_null_key, JoinKeyContext};
 use crate::{ExecResult, PhysicalRowView, RowSchema};
-use uqa_sql::expr::enums::EnumLabelCatalog;
 
 use super::row_store::HybridRowStore;
 
@@ -80,7 +79,7 @@ impl DirectHashIndex {
         rows: &HybridRowStore,
         schema: &RowSchema,
         positions: &[usize],
-        catalog: Option<&dyn EnumLabelCatalog>,
+        context: JoinKeyContext<'_>,
     ) -> ExecResult<bool> {
         if !self.is_available() {
             return Ok(false);
@@ -98,7 +97,7 @@ impl DirectHashIndex {
                         positions,
                         schema.view(right),
                         positions,
-                        catalog,
+                        context,
                     )? {
                         return Ok(false);
                     }
@@ -113,16 +112,14 @@ pub(super) fn positional_key_hash<S: BuildHasher>(
     build_hasher: &S,
     view: PhysicalRowView<'_>,
     positions: &[usize],
-    indeterminate: &[usize],
-    catalog: Option<&dyn EnumLabelCatalog>,
+    context: JoinKeyContext<'_>,
 ) -> ExecResult<Option<u64>> {
     hash_typed_non_null_key(
         build_hasher,
         positions
             .iter()
             .map(|position| (view.value_at(*position), view.column_type(*position))),
-        indeterminate,
-        catalog,
+        context,
     )
 }
 
@@ -131,25 +128,26 @@ fn positional_keys_equal(
     left_positions: &[usize],
     right: PhysicalRowView<'_>,
     right_positions: &[usize],
-    catalog: Option<&dyn EnumLabelCatalog>,
+    context: JoinKeyContext<'_>,
 ) -> ExecResult<bool> {
     if left_positions.len() != right_positions.len() {
         return Ok(false);
     }
-    for (left_position, right_position) in left_positions.iter().zip(right_positions) {
+    for (index, (left_position, right_position)) in
+        left_positions.iter().zip(right_positions).enumerate()
+    {
         let (Some(left_value), Some(right_value)) = (
             left.value_at(*left_position),
             right.value_at(*right_position),
         ) else {
             return Ok(false);
         };
-        if !uqa_sql::expr::equal_selected_values_with_catalog(
+        if !context.equal(
+            index,
             left_value,
             right_value,
             left.column_type(*left_position)
                 .or_else(|| right.column_type(*right_position)),
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-            catalog,
         )? {
             return Ok(false);
         }
@@ -169,10 +167,9 @@ impl DirectMatches {
         index: &DirectHashIndex,
         probe: PhysicalRowView<'_>,
         positions: &[usize],
-        indeterminate: &[usize],
-        catalog: Option<&dyn EnumLabelCatalog>,
+        context: JoinKeyContext<'_>,
     ) -> ExecResult<Self> {
-        let hash = positional_key_hash(index.hasher(), probe, positions, indeterminate, catalog)?;
+        let hash = positional_key_hash(index.hasher(), probe, positions, context)?;
         Ok(Self { hash, offset: 0 })
     }
 
@@ -183,7 +180,7 @@ impl DirectMatches {
         build_positions: &[usize],
         probe: PhysicalRowView<'_>,
         probe_positions: &[usize],
-        catalog: Option<&dyn EnumLabelCatalog>,
+        context: JoinKeyContext<'_>,
     ) -> ExecResult<Option<u64>> {
         let Some(hash) = self.hash else {
             return Ok(None);
@@ -197,7 +194,7 @@ impl DirectMatches {
                     build_positions,
                     probe,
                     probe_positions,
-                    catalog,
+                    context,
                 )? {
                     return Ok(Some(position));
                 }
@@ -220,7 +217,8 @@ mod tests {
         let mut index = DirectHashIndex::new(usize::MAX);
         let probe = PhysicalRow::from_values(vec![Value::Int(7)]);
         let probe = schema.view(&probe);
-        let mut matches = DirectMatches::for_probe(&index, probe, &[0], &[], None).unwrap();
+        let mut matches =
+            DirectMatches::for_probe(&index, probe, &[0], JoinKeyContext::default()).unwrap();
         let hash = matches.hash.unwrap();
         for value in [7, 8, 7, 9, 7] {
             index.insert(hash, rows.len());
@@ -230,16 +228,19 @@ mod tests {
         for expected in [Some(0), Some(2), Some(4), None, None] {
             assert_eq!(
                 matches
-                    .next(&index, &rows, &[0], probe, &[0], None)
+                    .next(&index, &rows, &[0], probe, &[0], JoinKeyContext::default())
                     .unwrap(),
                 expected
             );
         }
         let null = PhysicalRow::from_values(vec![Value::Null]);
         let null = schema.view(&null);
-        let mut absent = DirectMatches::for_probe(&index, null, &[0], &[], None).unwrap();
+        let mut absent =
+            DirectMatches::for_probe(&index, null, &[0], JoinKeyContext::default()).unwrap();
         assert_eq!(
-            absent.next(&index, &rows, &[0], null, &[0], None).unwrap(),
+            absent
+                .next(&index, &rows, &[0], null, &[0], JoinKeyContext::default())
+                .unwrap(),
             None
         );
     }
@@ -257,10 +258,14 @@ mod tests {
         let fresh = PhysicalRow::from_values(vec![Value::Record(
             vec![("a".into(), Value::Bytes(b"x".to_vec()))].into(),
         )]);
-        assert!(
-            positional_keys_equal(schema.view(&old), &[0], schema.view(&fresh), &[0], None)
-                .unwrap()
-        );
+        assert!(positional_keys_equal(
+            schema.view(&old),
+            &[0],
+            schema.view(&fresh),
+            &[0],
+            JoinKeyContext::default()
+        )
+        .unwrap());
         let bad = PhysicalRow::from_values(vec![Value::Record(
             vec![(
                 "a".into(),
@@ -272,11 +277,15 @@ mod tests {
             )]
             .into(),
         )]);
-        assert!(
-            positional_keys_equal(schema.view(&bad), &[0], schema.view(&bad), &[0], None)
-                .unwrap_err()
-                .to_string()
-                .contains("compressed pglz data is corrupt")
-        );
+        assert!(positional_keys_equal(
+            schema.view(&bad),
+            &[0],
+            schema.view(&bad),
+            &[0],
+            JoinKeyContext::default()
+        )
+        .unwrap_err()
+        .to_string()
+        .contains("compressed pglz data is corrupt"));
     }
 }

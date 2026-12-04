@@ -21,6 +21,8 @@ pub trait ForeignKeyDefinitionCatalog {
 pub struct ForeignKeyDefinitionContext<'a> {
     pub catalog: &'a dyn ForeignKeyDefinitionCatalog,
     pub columns: &'a dyn AssignmentColumnCatalog,
+    pub values: &'a dyn crate::expr::SQLValueCatalog,
+    pub names: &'a dyn super::indexes::names::IndexNameCatalog,
 }
 fn ddl_storage_error(action: &str, error: ColumnCatalogError) -> SQLError {
     crate::catalog::errors::storage_error(action, error.as_ref())
@@ -46,6 +48,19 @@ pub fn validate_foreign_key_definition_with_local_state(
     local_keys: Option<&[crate::ast::TableKeyConstraint]>,
     foreign_key: &mut crate::ast::ForeignKey,
 ) -> Result<(), SQLError> {
+    if foreign_key.name.is_none() {
+        let relation =
+            uqa_core::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
+        let mut used = context.names.automatic_constraint_names(table)?;
+        used.extend(context.names.existing_constraint_names(table)?);
+        super::constraint_metadata::assign_foreign_key_name(
+            &relation,
+            &mut foreign_key.name,
+            &foreign_key.local_columns,
+            &mut used,
+        )
+        .map_err(super::constraint_metadata::ConstraintMetadataError::into_sql_error)?;
+    }
     foreign_key.ref_table = context
         .catalog
         .resolve_table_reference(&foreign_key.ref_table)?;
@@ -80,11 +95,7 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
             .ok_or_else(|| SQLError::UnknownTable(table.to_string()))?;
         &stored_columns
     };
-    for column in &foreign_key.local_columns {
-        if !columns.iter().any(|definition| definition.name == *column) {
-            return Err(missing_foreign_key_column(column));
-        }
-    }
+    let local_key = key_columns(columns, &foreign_key.local_columns)?;
     let referenced = context
         .catalog
         .bound_table_name(&foreign_key.ref_table)?
@@ -135,40 +146,12 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
             })?;
         foreign_key.ref_columns.clone_from(&primary_key.columns);
     }
+    let parent_key = key_columns(&referenced_columns, &foreign_key.ref_columns)?;
     if foreign_key.local_columns.len() != foreign_key.ref_columns.len() {
         return Err(constraint_error(
             "42830",
             "number of referencing and referenced columns for foreign key disagree",
         ));
-    }
-    for (local_column, referenced_column) in foreign_key
-        .local_columns
-        .iter()
-        .zip(&foreign_key.ref_columns)
-    {
-        let local_definition = columns
-            .iter()
-            .find(|definition| definition.name == *local_column)
-            .ok_or_else(|| missing_foreign_key_column(local_column))?;
-        let referenced_definition = referenced_columns
-            .iter()
-            .find(|definition| definition.name == *referenced_column)
-            .ok_or_else(|| missing_foreign_key_column(referenced_column))?;
-        if crate::type_resolution::foreign_key_operand_type(
-            &local_definition.ty,
-            &referenced_definition.ty,
-        )
-        .is_err()
-        {
-            return Err(constraint_error(
-                "42804",
-                format!(
-                    "foreign key constraint cannot be implemented: key columns \"{local_column}\" and \"{referenced_column}\" are of incompatible types: {} and {}",
-                    local_definition.ty.sql_name(),
-                    referenced_definition.ty.sql_name()
-                ),
-            ));
-        }
     }
     if foreign_key.period {
         super::constraints::validate_foreign_key_definition(
@@ -207,6 +190,7 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
             .catalog
             .ensure_reference_privilege(&referenced, column)?;
     }
+    validate_key_columns(context, &local_key, &parent_key, foreign_key)?;
     foreign_key.referenced_key = referenced_keys
         .iter()
         .find(|key| {
@@ -220,6 +204,89 @@ pub fn validate_bound_foreign_key_definition_with_local_state(
         .and_then(|key| key.name.clone());
     foreign_key.ref_table = referenced;
     Ok(())
+}
+
+pub(super) fn validate_column_pairs(
+    context: &ForeignKeyDefinitionContext<'_>,
+    columns: &[crate::ast::ColumnDef],
+    referenced_columns: &[crate::ast::ColumnDef],
+    foreign_key: &crate::ast::ForeignKey,
+) -> Result<(), SQLError> {
+    validate_key_columns(
+        context,
+        &key_columns(columns, &foreign_key.local_columns)?,
+        &key_columns(referenced_columns, &foreign_key.ref_columns)?,
+        foreign_key,
+    )
+}
+
+fn key_columns<'a>(
+    columns: &'a [crate::ast::ColumnDef],
+    names: &[String],
+) -> Result<Vec<&'a crate::ast::ColumnDef>, SQLError> {
+    names
+        .iter()
+        .map(|name| {
+            columns
+                .iter()
+                .find(|column| &column.name == name)
+                .ok_or_else(|| missing_foreign_key_column(name))
+        })
+        .collect()
+}
+
+fn validate_key_columns(
+    context: &ForeignKeyDefinitionContext<'_>,
+    local: &[&crate::ast::ColumnDef],
+    parent: &[&crate::ast::ColumnDef],
+    foreign_key: &crate::ast::ForeignKey,
+) -> Result<(), SQLError> {
+    for (local_definition, referenced_definition) in local.iter().zip(parent) {
+        crate::semantics::foreign_keys::comparison_type(
+            foreign_key,
+            local_definition,
+            referenced_definition,
+        )?;
+        validate_column_collations(
+            context.values,
+            foreign_key,
+            local_definition,
+            referenced_definition,
+        )?;
+    }
+    Ok(())
+}
+
+fn validate_column_collations(
+    catalog: &dyn crate::expr::SQLValueCatalog,
+    foreign_key: &crate::ast::ForeignKey,
+    local: &crate::ast::ColumnDef,
+    parent: &crate::ast::ColumnDef,
+) -> Result<(), SQLError> {
+    use crate::catalog::collations::{declarations::column_oid, InputCollation};
+
+    let oid = |column| u32::try_from(column_oid(column)).expect("column collation is an OID");
+    let (local_oid, parent_oid) = (oid(local), oid(parent));
+    if local_oid == parent_oid {
+        return Ok(());
+    }
+    if local_oid == 0 || parent_oid == 0 {
+        return Err(SQLError::Internal(
+            "key columns are not both collatable".into(),
+        ));
+    }
+    InputCollation::new(local_oid, Some(catalog)).with_entry("foreign key", |local_entry| {
+        InputCollation::new(parent_oid, Some(catalog)).with_entry("foreign key", |parent_entry| {
+            if local_entry.definition.deterministic && parent_entry.definition.deterministic {
+                return Ok(());
+            }
+            let detail = format!(
+                "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table have incompatible collations: \"{}\" and \"{}\".  If either collation is nondeterministic, then both collations have to be the same.",
+                local.name, parent.name, local_entry.name, parent_entry.name,
+            );
+            Err(crate::semantics::foreign_keys::incompatible_columns(foreign_key, "42P21", detail))
+        })
+    })
 }
 
 pub fn column_foreign_key(

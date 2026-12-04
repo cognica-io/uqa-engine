@@ -266,6 +266,33 @@ impl BinderContext<'_> {
         self.operator_types(op, left, left_type, right, right_type)
     }
 
+    /// Bind the input collation of a newly constructed scalar comparison before inserting casts or separating its operands. A previously selected operator keeps its identity.
+    pub(super) fn comparison_operator(
+        &self,
+        op: BinaryOp,
+        left: &ScalarExpr,
+        right: &ScalarExpr,
+        types: Option<&[ColumnType; 3]>,
+    ) -> Result<BinaryOp, SQLError> {
+        use crate::catalog::collations::{expression::operand_derivation, CollationSelection};
+        let Some(types) = types else { return Ok(op) };
+        if op.comparison().is_none()
+            || op.input_collation().is_some()
+            || !crate::schema::composites::type_is_collatable(&types[0])
+        {
+            return Ok(op);
+        }
+        let selection = (|| {
+            let lhs =
+                operand_derivation(left, &types[0], self.schema, self.resolver, &self.control)?;
+            let rhs =
+                operand_derivation(right, &types[1], self.schema, self.resolver, &self.control)?;
+            let oid = u32::try_from(lhs.merge(rhs)?.oid()).expect("comparison collation identity");
+            Ok(CollationSelection::from_oid(oid))
+        })();
+        Ok(op.with_input_collation(self.semantic(selection)?.flatten()))
+    }
+
     pub(super) fn operator_types(
         &self,
         op: BinaryOp,

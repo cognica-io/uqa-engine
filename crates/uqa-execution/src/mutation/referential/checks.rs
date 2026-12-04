@@ -88,28 +88,23 @@ impl ForeignKeyCheck {
 }
 
 fn referencing_key_changed(
+    context: ConstraintContext<'_>,
+    definitions: &[uqa_sql::ast::ColumnDef],
     columns: &[String],
     old: &Document,
     new: &Document,
-    catalog: &dyn uqa_sql::expr::SQLValueCatalog,
 ) -> Result<bool, SQLError> {
-    for column in columns {
-        let left = old.get(column).unwrap_or(&Value::Null);
-        let right = new.get(column).unwrap_or(&Value::Null);
-        if matches!((left, right), (Value::Null, Value::Null)) {
-            continue;
-        }
-        if matches!(left, Value::Null)
-            || matches!(right, Value::Null)
-            || !uqa_sql::expr::compare_typed_values_with_enum_catalog(
-                left,
-                right,
-                &uqa_core::memory::ProductionControl::uncontrolled(),
-                Some(catalog),
-                None,
-            )?
-            .is_eq()
-        {
+    let collations =
+        uqa_sql::catalog::collations::KeyCollations::from_columns(columns, definitions)?;
+    let production = context.indexes.index_key_control()?;
+    for (position, column) in columns.iter().enumerate() {
+        if !collations.equal_at(
+            position,
+            old.get(column).unwrap_or(&Value::Null),
+            new.get(column).unwrap_or(&Value::Null),
+            context.values,
+            &production.control(),
+        )? {
             return Ok(true);
         }
     }
@@ -140,12 +135,28 @@ pub fn referencing_checks(
         .catalog
         .try_foreign_keys(table)
         .map_err(|error| SQLError::Internal(format!("read foreign keys of `{table}`: {error}")))?;
+    let definitions = if old.is_some() && foreign_keys.iter().any(|key| key.enforced) {
+        context
+            .partitions
+            .catalog
+            .try_describe_table(table)
+            .map_err(SQLError::Internal)?
+            .ok_or_else(|| SQLError::UnknownTable(table.into()))?
+    } else {
+        Vec::new()
+    };
     let mut checks = Vec::new();
     for (ordinal, foreign_key) in foreign_keys.into_iter().enumerate() {
         if !foreign_key.enforced
             || old
                 .map(|old| {
-                    referencing_key_changed(&foreign_key.local_columns, old, new, context.values)
+                    referencing_key_changed(
+                        context,
+                        &definitions,
+                        &foreign_key.local_columns,
+                        old,
+                        new,
+                    )
                 })
                 .transpose()?
                 == Some(false)
@@ -379,22 +390,23 @@ fn check_referenced_key<S: Clone + 'static>(
         &key.constraint_table,
         crate::row_locks::RelationLockMode::RowShare,
     )?;
+    let comparison = foreign_key_comparison_types(
+        context.constraints.partitions.catalog,
+        &key.constraint_table,
+        foreign_key,
+    )?;
     if !key.restrict
         && !foreign_key.period
         && crate::mutation::constraints::find_exact_foreign_key_parent(
             context.constraints,
             foreign_key,
+            &comparison.equality_collations,
             &key.key,
         )?
         .is_some()
     {
         return Ok(());
     }
-    let comparison = foreign_key_comparison_types(
-        context.constraints.partitions.catalog,
-        &key.constraint_table,
-        foreign_key,
-    )?;
     let expected = comparison.normalize_referenced(key.key.clone())?;
     let referenced = if foreign_key.period {
         period_key_referenced(context, key, &expected)?
@@ -427,6 +439,7 @@ fn period_key_referenced<S: Clone + 'static>(
 ) -> Result<bool, SQLError> {
     let foreign_key = key.foreign_key.as_ref();
     let ordinary = expected.len().saturating_sub(1);
+    let production = context.constraints.indexes.index_key_control()?;
     let snapshot = super::snapshots::ReferenceSnapshot::new(context)?;
     for table in uqa_sql::semantics::partition::foreign_key_scan_tables(
         context.constraints.partitions.catalog,
@@ -450,10 +463,11 @@ fn period_key_referenced<S: Clone + 'static>(
                 else {
                     return Ok(true);
                 };
-                if !super::references::normalized_keys_equal(
-                    context.constraints.values,
+                if !lookup.comparison.equality_collations.values_equal(
                     &lookup.values[..ordinary],
                     &expected[..ordinary],
+                    context.constraints.values,
+                    &production.control(),
                 )? {
                     return Ok(true);
                 }
