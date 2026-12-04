@@ -8,8 +8,8 @@
 
 use super::{
     cast_value_from, coercion_type_name, BTreeSet, ColumnType, CreateFunction, DatumResolver, Flow,
-    FunctionReturns, HashMap, Interpreter, PLpgSQLBlock, PLpgSQLExpression, PLpgSQLFunction,
-    PLpgSQLStatement, RoutineContext, RoutineOutcome, SQLError, SQLResult, Value,
+    HashMap, Interpreter, PLpgSQLBlock, PLpgSQLExpression, PLpgSQLFunction, PLpgSQLStatement,
+    RoutineContext, RoutineOutcome, SQLError, SQLResult, Value,
 };
 
 impl<'a> Interpreter<'a> {
@@ -91,6 +91,10 @@ impl<'a> Interpreter<'a> {
             // Trigger activation returns one event row even when its catalog declaration retains SETOF.
             is_set: def.returns_set()
                 && !uqa_sql::routines::declaration::routine_returns_trigger(def),
+            returns_void: parsed.scalar_result_oid
+                == Some(uqa_sql::catalog::type_metadata::pg_type_oid(
+                    &ColumnType::Void,
+                )),
             variable_conflict: parsed.variable_conflict,
         });
         interpreter.bind_arguments(bound)?;
@@ -208,25 +212,7 @@ impl<'a> Interpreter<'a> {
     pub fn run(&mut self, action: &PLpgSQLBlock) -> Result<(), SQLError> {
         match self.exec_block(action)? {
             Flow::Return => Ok(()),
-            Flow::Normal => {
-                let returns_void = matches!(
-                    &self.def.returns,
-                    FunctionReturns::Scalar { type_name } if type_name == "void"
-                );
-                if self.def.is_procedure
-                    || self.is_set
-                    || returns_void
-                    || !self.out_datums.is_empty()
-                    || matches!(self.def.returns, FunctionReturns::None)
-                {
-                    Ok(())
-                } else {
-                    Err(SQLError::Routine {
-                        sqlstate: "2F005".into(),
-                        message: "control reached end of function without RETURN".into(),
-                    })
-                }
-            }
+            Flow::Normal => self.complete_bare_return(),
             Flow::Exit(_) => Err(SQLError::Internal(
                 "EXIT escaped every enclosing loop and block".into(),
             )),

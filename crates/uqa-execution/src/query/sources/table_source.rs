@@ -263,17 +263,15 @@ pub(super) fn build_table_source_operator<'a, S: Clone + Send + Sync + 'static>(
                         ),
                     });
                 }
-                let columns = vec!["last_value".into(), "log_cnt".into(), "is_called".into()];
-                let types = vec![
-                    Some(uqa_sql::ast::ColumnType::BigInteger),
-                    Some(uqa_sql::ast::ColumnType::BigInteger),
-                    Some(uqa_sql::ast::ColumnType::Boolean),
+                let fields = uqa_sql::schema::sequences::ROW_COLUMNS;
+                let columns: Vec<String> = fields.map(|(name, _)| name.to_owned()).into();
+                let types = fields.map(|(_, ty)| Some(ty.clone())).into();
+                let values = [
+                    Value::Int(sequence.state.current),
+                    Value::Int(sequence.state.log_count),
+                    Value::Bool(sequence.state.called),
                 ];
-                let rows = vec![std::collections::BTreeMap::from([
-                    ("last_value".into(), Value::Int(sequence.state.current)),
-                    ("log_cnt".into(), Value::Int(sequence.state.log_count)),
-                    ("is_called".into(), Value::Bool(sequence.state.called)),
-                ])];
+                let rows = vec![columns.iter().cloned().zip(values).collect()];
                 let scan: Box<dyn PhysicalOperator + 'a> = Box::new(
                     crate::TableScan::from_typed_rows(columns.clone(), types, rows),
                 );

@@ -24,6 +24,9 @@ pub struct TableHierarchy {
     /// Partition key owned by a partitioned relation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partition_spec: Option<PartitionSpec>,
+    /// The table access method this partitioned relation supplies to new partitions. An unspecified method leaves the selection to the child.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partition_access_method: Option<u32>,
     /// Bound owned by a child declared with `PARTITION OF`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partition_bound: Option<PartitionBound>,

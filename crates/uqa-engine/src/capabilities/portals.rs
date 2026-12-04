@@ -13,6 +13,7 @@ use uqa_execution::statement::{
         context::PortalExecutionContext, SessionPortalCommandDeclaration, SessionPortalDeclaration,
     },
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{ast::FetchCursorStmt, SQLError, SQLResult};
 
 impl Engine {
@@ -93,7 +94,7 @@ impl uqa_sql::binding::portals::PortalRelationCatalog for Engine {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         Engine::try_resolve_visible_relation_kind(self, name)
     }
     fn resolve_age_label_relation_name(&self, name: &str) -> Result<Option<String>, SQLError> {

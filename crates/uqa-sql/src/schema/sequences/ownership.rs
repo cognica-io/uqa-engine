@@ -6,6 +6,7 @@
 
 //! Bind sequence ownership to stable table and column identities.
 use crate::ast::{ColumnDef, SequenceOwnership};
+use crate::catalog::resolution::RelationKind;
 use crate::SQLError;
 use uqa_core::RelationIdentity;
 
@@ -15,7 +16,7 @@ pub trait SequenceOwnerCatalog {
     fn resolve_owner_relation(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError>;
+    ) -> Result<Option<(String, RelationKind)>, SQLError>;
     fn owner_table_columns(
         &self,
         canonical: &str,
@@ -32,19 +33,21 @@ pub struct SequenceOwnerColumnIdentity {
 pub fn sequence_owner_column_identity(
     catalog: &dyn SequenceOwnerCatalog,
     canonical: &str,
-    relation_kind: &str,
+    relation_kind: RelationKind,
     column_name: &str,
 ) -> Result<Option<SequenceOwnerColumnIdentity>, SQLError> {
     let relation = RelationIdentity::from_legacy_name(canonical).map_err(|error| {
         SQLError::Internal(format!("resolve sequence owner `{canonical}`: {error}"))
     })?;
     let columns = match relation_kind {
-        "table" => catalog
+        RelationKind::Table => catalog
             .owner_table_columns(canonical)?
             .ok_or_else(|| SQLError::Internal(format!("table `{canonical}` disappeared")))?,
-        "foreign table" => catalog.owner_foreign_columns(&relation).ok_or_else(|| {
-            SQLError::Internal(format!("foreign table `{canonical}` disappeared"))
-        })?,
+        RelationKind::ForeignTable => {
+            catalog.owner_foreign_columns(&relation).ok_or_else(|| {
+                SQLError::Internal(format!("foreign table `{canonical}` disappeared"))
+            })?
+        }
         _ => return Ok(None),
     };
     let column_object_id = columns
@@ -92,7 +95,7 @@ pub fn bind_sequence_owner(
         return Err(SQLError::Diagnostic {
             sqlstate: "42809".into(),
             message: format!("sequence cannot be owned by relation \"{}\"", relation.name),
-            detail: crate::catalog::analysis::relkind_not_supported_detail(kind),
+            detail: crate::catalog::analysis::relkind_not_supported_detail(kind.description()),
             hint: None,
         });
     };

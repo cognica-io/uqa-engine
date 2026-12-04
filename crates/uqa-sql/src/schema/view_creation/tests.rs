@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::ast::ColumnType;
+use crate::catalog::resolution::RelationKind;
 use std::cell::RefCell;
 
 struct Namespace {
@@ -68,17 +69,22 @@ fn a_view_over_temporary_relations_is_placed_as_a_temporary_relation() {
 
 #[test]
 fn view_collision_diagnostics_precede_replacement_kind_checks() {
-    for kind in ["view", "table", "materialized view", "composite type"] {
+    for kind in [
+        RelationKind::View,
+        RelationKind::Table,
+        RelationKind::MaterializedView,
+        RelationKind::CompositeType,
+    ] {
         let error = replacement_is_view("public.v", Some(kind), false).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42P07"));
         assert_eq!(error.to_string(), "relation \"v\" already exists");
     }
-    for kind in ["table", "composite type"] {
+    for kind in [RelationKind::Table, RelationKind::CompositeType] {
         let error = replacement_is_view("public.v", Some(kind), true).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42809"));
         assert_eq!(error.to_string(), "\"v\" is not a view");
     }
-    assert!(replacement_is_view("public.v", Some("view"), true).unwrap());
+    assert!(replacement_is_view("public.v", Some(RelationKind::View), true).unwrap());
     assert!(!replacement_is_view("public.v", None, false).unwrap());
 }
 

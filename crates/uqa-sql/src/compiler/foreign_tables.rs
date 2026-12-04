@@ -51,9 +51,19 @@ pub fn resolve_deferred_create_foreign_table(
         ));
     }
     super::validate_create_table_envelope(base, "CREATE FOREIGN TABLE")?;
+    if !base.tablespacename.is_empty() {
+        return Err(SQLError::Unsupported(
+            "CREATE FOREIGN TABLE: TABLESPACE is not supported".into(),
+        ));
+    }
+    if !base.access_method.is_empty() {
+        return Err(SQLError::Unsupported(
+            "CREATE FOREIGN TABLE: USING access methods are not supported".into(),
+        ));
+    }
     let column_types = analyze_elements(base, types, &relation.relname)?;
     // The supported declaration is lowered only after its ordered checks; ordinary-table key lowering must never preempt a foreign-table diagnostic.
-    let mut table = super::relations::compile_create_foreign_table(statement)?;
+    let mut table = super::relations::compile_create_foreign_table(statement, base)?;
     if column_types.len() != table.columns.len() {
         return Err(SQLError::Internal(
             "foreign-table declaration lost an analyzed column".into(),

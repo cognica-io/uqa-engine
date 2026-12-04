@@ -16,6 +16,7 @@ use crate::{
         relation_alteration::validate_relation_alter_authority,
     },
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{AlterTableAction, AlterTableStmt},
     schema::{
@@ -52,7 +53,7 @@ pub(super) fn bind_alteration(
     let binding = bind_relation_with_mode(
         context.locks,
         |binding: &RelationBinding<uqa_sql::schema::relation_alteration::RelationAlterTarget>| {
-            if index_rename && binding.value.kind == "index" {
+            if index_rename && binding.value.kind == RelationKind::Index {
                 crate::row_locks::RelationLockMode::ShareUpdateExclusive
             } else {
                 table_alter_lock_mode(&statement).into()

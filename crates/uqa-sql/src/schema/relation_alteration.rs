@@ -5,6 +5,7 @@
 //
 
 //! Native view and foreign-table alteration targets and relation rename declarations.
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{
         AlterForeignTableAction, AlterForeignTableStmt, AlterViewAction, AlterViewKind,
@@ -17,13 +18,13 @@ use uqa_core::RelationIdentity;
 
 pub trait RelationAlterNames {
     fn resolve_relation_kind(&self, name: &str) -> Result<RelationResolution, SQLError>;
-    fn relation_kind_at(&self, name: &str) -> Result<Option<&'static str>, String>;
+    fn relation_kind_at(&self, name: &str) -> Result<Option<RelationKind>, String>;
 }
 
 pub struct RelationAlterTarget {
     pub canonical: String,
     pub relation: RelationIdentity,
-    pub kind: &'static str,
+    pub kind: RelationKind,
 }
 
 impl RelationAlterTarget {
@@ -38,7 +39,7 @@ impl RelationAlterTarget {
             .transpose()
     }
 
-    pub(crate) fn from_name(canonical: String, kind: &'static str) -> Result<Self, SQLError> {
+    pub(crate) fn from_name(canonical: String, kind: RelationKind) -> Result<Self, SQLError> {
         let relation = RelationIdentity::from_legacy_name(&canonical).map_err(|error| {
             SQLError::Internal(format!(
                 "invalid relation ALTER target `{canonical}`: {error}"
@@ -52,7 +53,7 @@ impl RelationAlterTarget {
     }
 
     /// Execution checks actual ownership and namespace authority before applying the requested kind.
-    pub fn require_kind(&self, expected: &str) -> Result<(), SQLError> {
+    pub fn require_kind(&self, expected: RelationKind) -> Result<(), SQLError> {
         if self.kind == expected {
             Ok(())
         } else {

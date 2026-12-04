@@ -104,12 +104,12 @@ pub fn alter_sequence_from_table_syntax(
 pub fn alter_view_from_table_syntax(
     canonical: &str,
     local_name: &str,
-    kind: &str,
+    kind: crate::ast::AlterViewKind,
     stmt: &AlterTableStmt,
 ) -> Result<Option<crate::ast::AlterViewStmt>, SQLError> {
     views::validate_actions(local_name, kind, &stmt.actions)?;
     let action = match stmt.actions.as_slice() {
-        [AlterTableAction::RenameColumn { from, to }] => {
+        [AlterTableAction::RenameColumn { from, to, .. }] => {
             Some(crate::ast::AlterViewAction::RenameColumn {
                 from: from.clone(),
                 to: to.clone(),
@@ -129,16 +129,12 @@ pub fn alter_view_from_table_syntax(
     if let Some(action) = action {
         return Ok(Some(crate::ast::AlterViewStmt {
             name: canonical.to_string(),
-            kind: if kind == "view" {
-                crate::ast::AlterViewKind::View
-            } else {
-                crate::ast::AlterViewKind::MaterializedView
-            },
+            kind,
             if_exists: stmt.if_exists,
             action,
         }));
     }
-    if kind == "view"
+    if kind == crate::ast::AlterViewKind::View
         && stmt.actions.iter().all(|action| {
             matches!(
                 action,
@@ -150,7 +146,10 @@ pub fn alter_view_from_table_syntax(
     }
     Err(SQLError::Routine {
         sqlstate: "42809".into(),
-        message: format!("ALTER TABLE: relation `{canonical}` is a {kind}, not a table"),
+        message: format!(
+            "ALTER TABLE: relation `{canonical}` is a {}, not a table",
+            crate::catalog::resolution::RelationKind::from(kind)
+        ),
     })
 }
 

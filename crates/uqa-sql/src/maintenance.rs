@@ -5,6 +5,7 @@
 //
 
 //! Interpret VACUUM options and bind target relation metadata before storage maintenance.
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{VacuumOption, VacuumOptionValue, VacuumStmt},
     SQLError,
@@ -23,7 +24,7 @@ pub trait VacuumRelation {
 }
 pub trait VacuumCatalog {
     fn resolve_relation_kind(&self, name: &str)
-        -> Result<Option<(String, &'static str)>, SQLError>;
+        -> Result<Option<(String, RelationKind)>, SQLError>;
     fn require_table(&self, name: &str) -> Result<Box<dyn VacuumRelation + '_>, SQLError>;
 }
 pub trait VacuumPrivileges {
@@ -315,7 +316,7 @@ pub fn bind_vacuum_targets(
         if target
             .catalog
             .as_deref()
-            .is_some_and(|catalog| catalog != "uqa")
+            .is_some_and(|catalog| catalog != crate::catalog::DATABASE_NAME)
         {
             let qualified = format!(
                 "{}.{}",
@@ -328,7 +329,7 @@ pub fn bind_vacuum_targets(
             });
         }
         let canonical = match catalog.resolve_relation_kind(&target.table)? {
-            Some((canonical, "table")) => canonical,
+            Some((canonical, RelationKind::Table)) => canonical,
             Some(_) | None => return Err(SQLError::UnknownTable(target.table.clone())),
         };
         let table = catalog.require_table(&canonical)?;

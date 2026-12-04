@@ -11,6 +11,7 @@ use uqa_execution::schema::truncate::{
     TruncateAccess, TruncateContext, TruncateStorage, TruncateTransactions, TruncateTriggers,
     TruncateWrite,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{TriggerEvent, TriggerTiming},
     catalog::security::table::TableAclPrivilege,
@@ -34,7 +35,7 @@ impl TruncateCatalog for Engine {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         Engine::try_resolve_visible_relation_kind(self, name)
     }
     fn is_partitioned(&self, table: &str) -> Result<bool, String> {

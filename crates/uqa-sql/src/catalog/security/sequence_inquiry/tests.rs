@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::ast::RelationPersistence;
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::{
     guards::{RoleDefinitionRead, RoleMembershipRead},
     RoleDefinition, RoleReference,
@@ -96,8 +97,8 @@ impl SequencePrivilegeResolution for Catalog {
     fn visible_relation_kind(&self, reference: &str) -> Result<RelationResolution, SQLError> {
         self.lookups.set(self.lookups.get() + 1);
         Ok(match reference {
-            "ids" => RelationResolution::Found("public.ids".into(), "sequence"),
-            "ordinary" => RelationResolution::Found("public.ordinary".into(), "table"),
+            "ids" => RelationResolution::Found("public.ids".into(), RelationKind::Sequence),
+            "ordinary" => RelationResolution::Found("public.ordinary".into(), RelationKind::Table),
             "missing.ids" => RelationResolution::MissingSchema("missing".into()),
             _ => RelationResolution::MissingRelation,
         })

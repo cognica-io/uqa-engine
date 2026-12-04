@@ -45,6 +45,10 @@ pub(in crate::ast::query_input) const STATEMENTS: &[&str] = &[
     "CREATE ROLE reader LOGIN CREATEDB", "ALTER ROLE reader NOLOGIN", "ALTER ROLE reader RENAME TO r2", "DROP ROLE reader",
     "CREATE TRIGGER tr AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION f()", "DROP TRIGGER tr ON t",
     "CREATE RULE r AS ON INSERT TO t DO ALSO NOTIFY channel", "DROP RULE r ON t", "DO $$BEGIN NULL; END$$", "CALL p()", ";",
+    "ALTER TABLE t RENAME COLUMN a TO b",
+    "ALTER FOREIGN TABLE ft RENAME COLUMN a TO b",
+    "ALTER VIEW v RENAME COLUMN a TO b",
+    "ALTER MATERIALIZED VIEW mv RENAME COLUMN a TO b",
 ];
 
 fn compare<T: Stored + DeserializeOwned + Serialize + std::fmt::Debug>(text: &str) -> bool {

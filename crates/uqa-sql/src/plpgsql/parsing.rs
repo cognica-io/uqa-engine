@@ -24,7 +24,11 @@ pub fn parse_function(def: &CreateFunction) -> Result<PLpgSQLFunction> {
         ));
     };
     let text = synthesize_create_text(def, body, &|type_name| Ok(type_name.to_string()))?;
-    Ok(with_compile_options(parse_plpgsql_text(&text)?, body))
+    Ok(bind_compilation(
+        parse_plpgsql_text(&text)?,
+        body,
+        scalar_result_oid(def),
+    ))
 }
 
 /// Parse a stored routine using the engine's catalog type snapshot.
@@ -48,12 +52,13 @@ pub fn parse_function_with_catalog_mode(
     let text = synthesize_create_text(def, body, &|type_name| {
         catalog_type_spelling(catalog, type_name)
     })?;
-    Ok(with_compile_options(
+    Ok(bind_compilation(
         lower_plpgsql_json(
             &crate::parser::parse_plpgsql_mode(&text, Some(catalog), mode)?,
             mode,
         )?,
         body,
+        scalar_result_oid(def),
     ))
 }
 
@@ -86,24 +91,32 @@ pub fn parse_do_block_with_catalog(
     body: &str,
     catalog: &pg_query::PlpgsqlCatalog,
 ) -> Result<PLpgSQLFunction> {
-    let tag = fresh_dollar_tag(body);
-    Ok(with_compile_options(
-        lower_plpgsql_json(
-            &crate::parser::parse_plpgsql(
-                &format!("DO {tag}{body}{tag} LANGUAGE plpgsql;"),
-                Some(catalog),
-            )?,
-            PLpgSQLCompileMode::Validate,
-        )?,
-        body,
-    ))
+    parse_anonymous_block(body, Some(catalog))
 }
 
 /// Parse a `DO $$ ... $$` body through `PostgreSQL`'s native inline-code path.
 pub fn parse_do_block(body: &str) -> Result<PLpgSQLFunction> {
+    parse_anonymous_block(body, None)
+}
+
+fn parse_anonymous_block(
+    body: &str,
+    catalog: Option<&pg_query::PlpgsqlCatalog>,
+) -> Result<PLpgSQLFunction> {
     let tag = fresh_dollar_tag(body);
-    let text = format!("DO {tag}{body}{tag} LANGUAGE plpgsql;");
-    Ok(with_compile_options(parse_plpgsql_text(&text)?, body))
+    Ok(bind_compilation(
+        lower_plpgsql_json(
+            &crate::parser::parse_plpgsql(
+                &format!("DO {tag}{body}{tag} LANGUAGE plpgsql;"),
+                catalog,
+            )?,
+            PLpgSQLCompileMode::Validate,
+        )?,
+        body,
+        Some(crate::catalog::type_metadata::pg_type_oid(
+            &crate::ColumnType::Void,
+        )),
+    ))
 }
 
 /// Canonical `CREATE FUNCTION` / `CREATE PROCEDURE` text used solely
@@ -283,6 +296,7 @@ pub(super) fn lower_function(
     let action = lower_block(action, &datums, mode)?;
     Ok(PLpgSQLFunction {
         compilation: PLpgSQLCompilationIdentity::default(),
+        scalar_result_oid: None,
         datums,
         action,
         new_datum,
@@ -293,8 +307,22 @@ pub(super) fn lower_function(
     })
 }
 
-/// The function a body compiles to, with the options the body declares.
-fn with_compile_options(mut function: PLpgSQLFunction, body: &str) -> PLpgSQLFunction {
+fn scalar_result_oid(def: &CreateFunction) -> Option<i64> {
+    match &def.returns {
+        FunctionReturns::Scalar { type_name } => {
+            Some(crate::catalog::type_metadata::routine_type_oid(type_name))
+        }
+        _ => None,
+    }
+}
+
+/// Attach the resolved declaration and the body's compile options to the lowered syntax.
+fn bind_compilation(
+    mut function: PLpgSQLFunction,
+    body: &str,
+    scalar_result_oid: Option<i64>,
+) -> PLpgSQLFunction {
+    function.scalar_result_oid = scalar_result_oid;
     function.options = compile_options(body);
     function.variable_conflict = function.options.variable_conflict.unwrap_or_default();
     function

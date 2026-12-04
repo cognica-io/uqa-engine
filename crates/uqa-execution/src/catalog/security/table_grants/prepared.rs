@@ -17,6 +17,7 @@ use super::{
 use crate::catalog::security::{
     roles::dependencies::RoleDependencyCandidate, system_relations::SystemPrivilegeUpdate,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
 use uqa_sql::{
@@ -92,7 +93,10 @@ pub(super) fn prepare<'a>(
     let has_table_relations = targets.iter().any(|target| {
         matches!(
             target.kind,
-            "table" | "view" | "materialized view" | "foreign table"
+            RelationKind::Table
+                | RelationKind::View
+                | RelationKind::MaterializedView
+                | RelationKind::ForeignTable
         )
     });
     let requested_privileges = if has_table_relations

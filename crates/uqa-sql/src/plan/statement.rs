@@ -254,6 +254,7 @@ impl UnifiedPlan {
             }
             Statement::CreateMaterializedView {
                 name,
+                placement,
                 column_names,
                 if_not_exists,
                 with_no_data,
@@ -261,6 +262,7 @@ impl UnifiedPlan {
                 body,
             } => Self::Command(Box::new(CommandPlan::CreateMaterializedView {
                 name,
+                placement,
                 column_names,
                 if_not_exists,
                 with_no_data,
@@ -410,6 +412,7 @@ impl UnifiedPlan {
             }
             Statement::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,
@@ -419,6 +422,7 @@ impl UnifiedPlan {
                 body,
             } => Self::Command(Box::new(CommandPlan::CreateTableAs {
                 name,
+                placement,
                 if_not_exists,
                 column_names,
                 with_no_data,

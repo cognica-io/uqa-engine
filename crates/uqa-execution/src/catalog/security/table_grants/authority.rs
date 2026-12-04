@@ -7,6 +7,7 @@
 //! Read live ACL tuples after catalog waits without retaining obsolete registry guards.
 
 use super::{context::TableGrantContext, targets::system_target};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     catalog::{
         relation_attributes,
@@ -57,7 +58,7 @@ pub(super) fn security(
     }
     let missing = || SQLError::Internal(format!("GRANT target `{}` disappeared", target.name));
     match target.kind {
-        "table" => {
+        RelationKind::Table => {
             let tables = context.tables.tables();
             let table = tables.retained(&target.relation).ok_or_else(missing)?;
             Ok(GrantRelation {
@@ -65,7 +66,7 @@ pub(super) fn security(
                 security: table.security(),
             })
         }
-        "view" | "materialized view" => {
+        RelationKind::View | RelationKind::MaterializedView => {
             let views = context.registry.views();
             let view = views.get(&target.relation).ok_or_else(missing)?;
             let names = view
@@ -77,7 +78,7 @@ pub(super) fn security(
                 security: view.security(),
             })
         }
-        "foreign table" => {
+        RelationKind::ForeignTable => {
             let catalog = context.registry.foreign_catalog();
             let table = catalog.tables().get(&target.relation).ok_or_else(missing)?;
             let security = catalog

@@ -116,16 +116,23 @@ fn declared_fields(
         });
     }
     let name = match (outputs.next(), &definition.returns) {
-        (Some(parameter), _) => parameter.type_name.as_str(),
+        (Some(parameter), _) => Some(parameter.type_name.as_str()),
         (None, FunctionReturns::Scalar { type_name } | FunctionReturns::SetOf { type_name }) => {
-            type_name
+            Some(type_name.as_str())
         }
-        (None, FunctionReturns::None | FunctionReturns::Table) => "void",
+        (None, FunctionReturns::None | FunctionReturns::Table) => None,
     };
-    let declared_type = match canonical_routine_type_name_with_control(name, control)?.as_str() {
-        "void" => control.finish(ColumnType::Void, control.empty_reservation())?,
-        "record" => control.finish(ColumnType::Record, control.empty_reservation())?,
-        _ => types.resolve_catalog_column_type_name_with_control(name, control)?,
+    let declared_type = match name {
+        Some(name) => {
+            let canonical = canonical_routine_type_name_with_control(name, control)?;
+            match crate::catalog::type_metadata::builtin_scalar_type_by_name(&canonical) {
+                Some(ty @ (ColumnType::Void | ColumnType::Record)) => {
+                    control.finish(ty.clone(), control.empty_reservation())?
+                }
+                _ => types.resolve_catalog_column_type_name_with_control(name, control)?,
+            }
+        }
+        None => control.finish(ColumnType::Void, control.empty_reservation())?,
     };
     let (kind, columns) = match &*declared_type {
         ColumnType::Void => (SQLFunctionResultKind::Void, None),

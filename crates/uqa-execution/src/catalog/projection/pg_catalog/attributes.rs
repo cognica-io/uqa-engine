@@ -176,11 +176,14 @@ pub fn build_pg_attribute(
     }
     for (_, _, object_id, _) in catalog.sequences()? {
         let relid = catalog.sequence_catalog_oid(&object_id);
-        for (idx, column) in sequence_attribute_columns().iter().enumerate() {
+        for (idx, (name, ty)) in uqa_sql::schema::sequences::ROW_COLUMNS
+            .into_iter()
+            .enumerate()
+        {
             out.push(pg_attribute_row(
                 relid,
                 catalog_ordinal(idx, "pg_attribute sequence column")?,
-                column,
+                &attribute_column(name, ty.clone(), true),
             ));
         }
     }
@@ -191,18 +194,6 @@ pub fn build_pg_attribute(
     out.extend(index_attributes(catalog, resolution)?);
     out.extend(super::super::ag_catalog::age_pg_attribute_rows(catalog)?);
     Ok(out)
-}
-
-fn sequence_attribute_columns() -> [SQLColumnDef; 3] {
-    [
-        sequence_attribute_column("last_value", ColumnType::BigInteger),
-        sequence_attribute_column("log_cnt", ColumnType::BigInteger),
-        sequence_attribute_column("is_called", ColumnType::Boolean),
-    ]
-}
-
-fn sequence_attribute_column(name: &str, ty: ColumnType) -> SQLColumnDef {
-    attribute_column(name, ty, true)
 }
 
 /// A column that has only a name, a type and its nullability, as the attributes of sequences and composite types have.

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added `USING heap` and `TABLESPACE` to table and materialized-view creation. Partitioned tables retain their declared access method across reopen, full backups and incremental backups.
+
 - Added SQL large objects with sparse reads and writes, transaction-scoped descriptors and object privileges. The `pg_largeobject` and `pg_largeobject_metadata` catalogs expose pages and ownership. Full and incremental backups retain object data and ACLs across all four storage backends.
 
 - Exposed text search parsers, templates, dictionaries, configurations and ordered dictionary mappings through the five PostgreSQL `pg_ts_*` catalogs. Added configuration creation, copying and mapping changes, and dependency-aware removal of configurations and dictionaries. Full and incremental backups retain surviving identities, dictionary order and catalog deletions.
@@ -41,6 +43,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 
 ### Fixed
+
+- Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. A successful rename returns the tag of the written ALTER command, including when `IF EXISTS` skips a missing relation. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
+
+- Fixed PL/pgSQL functions declared `RETURNS void` to produce a non-null void result on an explicit or implicit return. Strict calls with a null argument still return SQL `NULL`.
 
 - Fixed sorting and record comparisons for PostgreSQL’s noncollatable one-byte `"char"` type, including catalog queries used after restoring backups. Implemented PostgreSQL catalogs and views now expose their row identities in `pg_class` and `pg_type`. `pg_sequences.data_type` now returns a `regtype` OID. Use `data_type::text` to read its SQL name.
 

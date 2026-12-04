@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::RoleReference;
 use crate::{
@@ -37,7 +38,7 @@ use std::sync::{Arc, Mutex};
 
 pub(in crate::catalog::events::definition) struct Catalog {
     pub events: Mutex<Vec<String>>,
-    pub kind: &'static str,
+    pub kind: RelationKind,
     pub allow_owner: bool,
     pub allow_trigger: bool,
     pub routines: Vec<crate::routines::SQLRoutine>,
@@ -47,7 +48,7 @@ impl Default for Catalog {
     fn default() -> Self {
         Self {
             events: Mutex::new(Vec::new()),
-            kind: "table",
+            kind: RelationKind::Table,
             allow_owner: true,
             allow_trigger: true,
             routines: vec![routine()],
@@ -132,14 +133,14 @@ impl EventRelationCatalog for Catalog {
                 oid: 42,
                 object_id: [42; 16],
             },
-            self.kind,
+            self.kind.description(),
         ))
     }
     fn view_kind(&self, _: &RelationIdentity) -> Option<StoredViewKind> {
         self.record("view-kind");
         match self.kind {
-            "view" => Some(StoredViewKind::View),
-            "materialized view" => Some(StoredViewKind::Materialized),
+            RelationKind::View => Some(StoredViewKind::View),
+            RelationKind::MaterializedView => Some(StoredViewKind::Materialized),
             _ => None,
         }
     }
@@ -147,7 +148,11 @@ impl EventRelationCatalog for Catalog {
         panic!("unexpected view entry read")
     }
     fn foreign_columns(&self, _: &RelationIdentity) -> Option<Vec<ColumnDef>> {
-        assert_eq!(self.kind, "foreign table", "unexpected foreign entry read");
+        assert_eq!(
+            self.kind,
+            RelationKind::ForeignTable,
+            "unexpected foreign entry read"
+        );
         Some(self.columns.clone().expect("unexpected foreign entry read"))
     }
     fn restored_catalog_view_definition(&self, _: &str) -> Result<Option<StoredView>, SQLError> {

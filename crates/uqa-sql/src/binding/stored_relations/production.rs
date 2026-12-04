@@ -7,6 +7,7 @@
 //! Canonical row-relation references preserve namespace and kind diagnostics while admitting each selected name.
 
 use super::{RelationLookupMode, RelationResolution, StoredRelationCatalog};
+use crate::catalog::resolution::RelationKind;
 use crate::SQLError;
 use uqa_core::{
     memory::{Produced, ProductionControl},
@@ -41,9 +42,13 @@ pub(crate) fn canonical_catalog_relation_with_control(
     let canonical = match resolution {
         RelationResolution::Found(
             name,
-            "table" | "view" | "materialized view" | "foreign table" | "sequence",
+            RelationKind::Table
+            | RelationKind::View
+            | RelationKind::MaterializedView
+            | RelationKind::ForeignTable
+            | RelationKind::Sequence,
         ) => control.finish(name, memory)?,
-        RelationResolution::Found(name, "composite type") => {
+        RelationResolution::Found(name, RelationKind::CompositeType) => {
             return Err(super::query::composite_relation_error(&name))
         }
         RelationResolution::Found(name, kind) => {

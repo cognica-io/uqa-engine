@@ -5,6 +5,7 @@
 //
 
 //! Sequence rename and schema-move declaration rules.
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{RelationPersistence, SequenceBound, SequenceLifecycle, SequenceOwnership},
     SQLError,
@@ -14,7 +15,7 @@ use uqa_core::RelationIdentity;
 pub trait SequenceLifecycleCatalog {
     fn temporary_schema_name(&self) -> String;
     fn sequence_is_owned(&self, relation: &RelationIdentity) -> bool;
-    fn relation_kind_at(&self, name: &str) -> Result<Option<&'static str>, String>;
+    fn relation_kind_at(&self, name: &str) -> Result<Option<RelationKind>, String>;
 }
 pub fn validate_sequence_lifecycle_shape(
     alter: &crate::ast::AlterSequence,
@@ -147,7 +148,7 @@ use crate::catalog::resolution::RelationResolution;
 pub fn sequence_alter_relation(
     resolution: crate::catalog::resolution::RelationResolution,
     alter: &crate::ast::AlterSequence,
-) -> Result<Option<(String, &'static str)>, SQLError> {
+) -> Result<Option<(String, RelationKind)>, SQLError> {
     match resolution {
         RelationResolution::Found(name, kind) => Ok(Some((name, kind))),
         RelationResolution::MissingRelation | RelationResolution::MissingSchema(_)
@@ -168,10 +169,10 @@ pub fn sequence_alter_relation(
 
 pub fn validate_sequence_alter_kind(
     alter: &crate::ast::AlterSequence,
-    kind: &str,
+    kind: RelationKind,
     local_name: &str,
 ) -> Result<(), SQLError> {
-    if kind == "sequence" {
+    if kind == RelationKind::Sequence {
         return Ok(());
     }
     let definition = alter.lifecycle == SequenceLifecycle::Unchanged

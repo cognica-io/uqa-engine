@@ -17,6 +17,7 @@ use crate::catalog::{
     test_support::{empty_catalog, NoRoutines},
     CatalogReadView, RelationLookupMode, RelationNameResolution,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleDefinition;
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::{
@@ -166,7 +167,10 @@ impl SequencePrivilegeResolution for Fixture {
         if let Some(next) = self.after_resolution.borrow_mut().take() {
             *self.current.borrow_mut() = next;
         }
-        Ok(RelationResolution::Found("public.ids".into(), "sequence"))
+        Ok(RelationResolution::Found(
+            "public.ids".into(),
+            RelationKind::Sequence,
+        ))
     }
     fn sequence_privilege_oid(
         &self,

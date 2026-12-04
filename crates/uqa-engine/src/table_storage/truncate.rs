@@ -8,6 +8,7 @@
 
 use crate::table_storage::document_store_write_error;
 use crate::{DocId, Engine, SQLError};
+use uqa_sql::catalog::resolution::RelationKind;
 
 impl Engine {
     pub fn truncate_table(&self, name: &str) -> Result<(), SQLError> {
@@ -52,7 +53,9 @@ impl Engine {
         let mut ordered = Vec::new();
         let mut lock_order = std::collections::BTreeSet::new();
         for name in names {
-            let Some((table_name, "table")) = self.try_resolve_visible_relation_kind(name)? else {
+            let Some((table_name, RelationKind::Table)) =
+                self.try_resolve_visible_relation_kind(name)?
+            else {
                 return Err(SQLError::UnknownTable(name.clone()));
             };
             if lock_order.insert(table_name.clone()) {

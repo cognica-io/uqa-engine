@@ -11,6 +11,7 @@ use super::{
     RoleCatalogGuards, RoleReferenceNames, RoleSubject, SQLError, SequencePrivilegeResolution,
     SequenceSecurityCatalog, Value,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleReference;
 use uqa_core::catalog_acl::AclGrantee;
 
@@ -141,7 +142,7 @@ impl SequencePrivilegeTarget<'_> {
             Self::Oid(oid) => resolution.sequence_privilege_oid(oid),
             Self::Name(reference) => {
                 let name = match resolution.visible_relation_kind(reference)? {
-                    RelationResolution::Found(name, "sequence") => name,
+                    RelationResolution::Found(name, RelationKind::Sequence) => name,
                     RelationResolution::Found(_, _) => {
                         return Err(SQLError::Routine {
                             sqlstate: "42809".into(),

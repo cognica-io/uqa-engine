@@ -13,6 +13,7 @@ use std::{
     sync::Arc,
 };
 use uqa_core::{catalog_sequence::SequencePrivileges, RelationIdentity};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::{
     ast::{RelationPersistence, SequenceDataType},
@@ -124,7 +125,10 @@ impl SequencePrivilegeResolution for Catalog {
         if let Some(next) = self.after_resolution.borrow_mut().take() {
             *self.current.borrow_mut() = next;
         }
-        Ok(RelationResolution::Found("public.ids".into(), "sequence"))
+        Ok(RelationResolution::Found(
+            "public.ids".into(),
+            RelationKind::Sequence,
+        ))
     }
     fn sequence_privilege_oid(
         &self,

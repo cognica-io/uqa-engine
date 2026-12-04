@@ -532,6 +532,8 @@ pub enum Statement {
     /// `CREATE MATERIALIZED VIEW ... AS SELECT ... [WITH [NO] DATA]`.
     CreateMaterializedView {
         name: String,
+        #[serde(default, skip_serializing_if = "RelationPlacement::is_unspecified")]
+        placement: RelationPlacement,
         #[serde(default)]
         column_names: Vec<String>,
         #[serde(default)]
@@ -658,6 +660,8 @@ pub enum Statement {
     /// `CREATE TABLE name AS SELECT ...`.
     CreateTableAs {
         name: String,
+        #[serde(default, skip_serializing_if = "RelationPlacement::is_unspecified")]
+        placement: RelationPlacement,
         if_not_exists: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         column_names: Vec<String>,

@@ -14,6 +14,26 @@ use super::{
     RelationPersistence, RoleSpecification, SequenceDeclaration, TableCheck, TableKeyConstraint,
 };
 
+/// The written relation command determines the completion tag even when the catalog resolves a different kind.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AlterRelationCommand {
+    #[default]
+    Table,
+    View(super::AlterViewKind),
+    ForeignTable,
+}
+
+impl AlterRelationCommand {
+    pub const fn command_tag(self) -> &'static str {
+        match self {
+            Self::Table => "ALTER TABLE",
+            Self::View(super::AlterViewKind::View) => "ALTER VIEW",
+            Self::View(super::AlterViewKind::MaterializedView) => "ALTER MATERIALIZED VIEW",
+            Self::ForeignTable => "ALTER FOREIGN TABLE",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AlterTableStmt {
     pub table: String,
@@ -97,6 +117,8 @@ pub enum AlterTableAction {
     RenameColumn {
         from: String,
         to: String,
+        #[serde(default)]
+        command: AlterRelationCommand,
     },
     RenameTable {
         to: String,

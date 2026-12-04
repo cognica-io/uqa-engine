@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 use crate::catalog::resolution::RelationResolution;
 use std::cell::Cell;
 
@@ -19,9 +20,9 @@ impl RelationAlterNames for Names {
         unreachable!("a schema move already holds its source identity")
     }
 
-    fn relation_kind_at(&self, _: &str) -> Result<Option<&'static str>, String> {
+    fn relation_kind_at(&self, _: &str) -> Result<Option<RelationKind>, String> {
         self.reads.set(self.reads.get() + 1);
-        Ok(self.occupied.then_some("table"))
+        Ok(self.occupied.then_some(RelationKind::Table))
     }
 }
 

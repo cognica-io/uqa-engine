@@ -5,30 +5,34 @@
 //
 
 use super::*;
+use crate::catalog::resolution::RelationKind;
 
 #[test]
 fn view_targets_keep_the_actual_kind_until_authority_has_been_checked() {
     for (sql, expected) in [
-        ("ALTER VIEW s.target RENAME TO renamed", "view"),
-        ("ALTER VIEW s.target SET (security_barrier=true)", "view"),
+        ("ALTER VIEW s.target RENAME TO renamed", RelationKind::View),
+        (
+            "ALTER VIEW s.target SET (security_barrier=true)",
+            RelationKind::View,
+        ),
         (
             "ALTER MATERIALIZED VIEW s.target OWNER TO reader",
-            "materialized view",
+            RelationKind::MaterializedView,
         ),
     ] {
         let crate::Statement::AlterView(statement) = crate::compile(sql).unwrap().remove(0) else {
             panic!("expected ALTER VIEW: {sql}");
         };
         let target = view_alter_target(
-            RelationResolution::Found("s.target".into(), "table"),
+            RelationResolution::Found("s.target".into(), RelationKind::Table),
             &statement,
             &mut |_| panic!("an existing relation emits no missing-target notice"),
         )
         .unwrap()
         .unwrap();
         assert_eq!(target.canonical, "s.target");
-        assert_eq!(target.kind, "table");
-        target.require_kind("table").unwrap();
+        assert_eq!(target.kind, RelationKind::Table);
+        target.require_kind(RelationKind::Table).unwrap();
         let error = target.require_kind(expected).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42809"));
         assert!(error
@@ -47,14 +51,14 @@ fn foreign_targets_keep_the_actual_kind_and_report_the_local_name() {
         panic!("expected ALTER FOREIGN TABLE");
     };
     let target = foreign_table_alter_target(
-        RelationResolution::Found("s.target".into(), "view"),
+        RelationResolution::Found("s.target".into(), RelationKind::View),
         &statement,
         &mut |_| panic!("an existing relation emits no missing-target notice"),
     )
     .unwrap()
     .unwrap();
-    assert_eq!(target.kind, "view");
-    let error = target.require_kind("foreign table").unwrap_err();
+    assert_eq!(target.kind, RelationKind::View);
+    let error = target.require_kind(RelationKind::ForeignTable).unwrap_err();
     assert_eq!(error.sqlstate(), Some("42809"));
     assert!(error
         .to_string()

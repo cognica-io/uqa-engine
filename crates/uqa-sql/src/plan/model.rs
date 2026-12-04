@@ -722,6 +722,11 @@ pub enum CommandPlan {
     },
     CreateMaterializedView {
         name: String,
+        #[serde(
+            default,
+            skip_serializing_if = "crate::ast::RelationPlacement::is_unspecified"
+        )]
+        placement: crate::ast::RelationPlacement,
         column_names: Vec<String>,
         if_not_exists: bool,
         with_no_data: bool,
@@ -826,6 +831,11 @@ pub enum CommandPlan {
     AlterSequence(crate::ast::AlterSequence),
     CreateTableAs {
         name: String,
+        #[serde(
+            default,
+            skip_serializing_if = "crate::ast::RelationPlacement::is_unspecified"
+        )]
+        placement: crate::ast::RelationPlacement,
         if_not_exists: bool,
         column_names: Vec<String>,
         with_no_data: bool,

@@ -1,0 +1,256 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA viewkind"
+    },
+    {
+      "id": "other_schema",
+      "sql": "CREATE SCHEMA view_shadow"
+    },
+    {
+      "id": "ordinary",
+      "sql": "CREATE TABLE viewkind.ordinary (n integer)"
+    },
+    {
+      "id": "source",
+      "sql": "INSERT INTO viewkind.ordinary VALUES (3)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW viewkind.snapshot AS SELECT n FROM viewkind.ordinary"
+    },
+    {
+      "id": "materialized",
+      "sql": "CREATE MATERIALIZED VIEW view_shadow.snapshot USING heap AS SELECT n FROM viewkind.ordinary"
+    },
+    {
+      "id": "begin_empty",
+      "sql": "REFRESH MATERIALIZED VIEW view_shadow.snapshot WITH NO DATA"
+    },
+    {
+      "id": "repopulate",
+      "sql": "REFRESH MATERIALIZED VIEW view_shadow.snapshot"
+    },
+    {
+      "id": "populated",
+      "sql": "SELECT n FROM view_shadow.snapshot"
+    },
+    {
+      "id": "table_as_snapshot",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.ordinary"
+    },
+    {
+      "id": "view_as_snapshot",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.snapshot"
+    },
+    {
+      "id": "shadow",
+      "sql": "SET search_path = viewkind, view_shadow, public"
+    },
+    {
+      "id": "unqualified_view",
+      "sql": "REFRESH MATERIALIZED VIEW snapshot"
+    },
+    {
+      "id": "choose_materialized",
+      "sql": "SET search_path = view_shadow, viewkind, public"
+    },
+    {
+      "id": "unqualified_snapshot",
+      "sql": "REFRESH MATERIALIZED VIEW snapshot"
+    },
+    {
+      "id": "rename_reserved_materialized_column",
+      "sql": "ALTER MATERIALIZED VIEW view_shadow.snapshot RENAME COLUMN n TO xmin"
+    },
+    {
+      "id": "rename_view_column",
+      "sql": "ALTER VIEW viewkind.snapshot RENAME COLUMN n TO xmin"
+    },
+    {
+      "id": "renamed_view",
+      "sql": "SELECT xmin FROM viewkind.snapshot"
+    },
+    {
+      "id": "regular_as_materialized_rename",
+      "sql": "ALTER MATERIALIZED VIEW viewkind.snapshot RENAME COLUMN xmin TO changed"
+    },
+    {
+      "id": "missing",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.absent"
+    },
+    {
+      "id": "qualified_ambiguity",
+      "sql": "CREATE TABLE viewkind.\"Qualified.Name\"(v integer)"
+    },
+    {
+      "id": "qualified_error",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.\"Qualified.Name\""
+    },
+    {
+      "id": "regular_as_materialized_read",
+      "sql": "SELECT changed FROM viewkind.snapshot"
+    },
+    {
+      "id": "table_column_through_view_syntax",
+      "sql": "ALTER VIEW viewkind.ordinary RENAME COLUMN n TO source_value"
+    },
+    {
+      "id": "table_column_through_view_read",
+      "sql": "SELECT source_value FROM viewkind.ordinary"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE view_reader"
+    },
+    {
+      "id": "namespaces",
+      "sql": "GRANT USAGE ON SCHEMA viewkind, view_shadow TO view_reader"
+    },
+    {
+      "id": "as_reader",
+      "sql": "SET ROLE view_reader"
+    },
+    {
+      "id": "table_denied",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.ordinary"
+    },
+    {
+      "id": "view_wrong_kind_before_privilege",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.snapshot"
+    },
+    {
+      "id": "snapshot_denied",
+      "sql": "REFRESH MATERIALIZED VIEW view_shadow.snapshot"
+    },
+    {
+      "id": "system_table_denied",
+      "sql": "REFRESH MATERIALIZED VIEW pg_catalog.pg_class"
+    },
+    {
+      "id": "reset",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "allow_table_maintenance",
+      "sql": "GRANT MAINTAIN ON viewkind.ordinary TO view_reader"
+    },
+    {
+      "id": "allow_snapshot_maintenance",
+      "sql": "GRANT MAINTAIN ON view_shadow.snapshot TO view_reader"
+    },
+    {
+      "id": "as_maintainer",
+      "sql": "SET ROLE view_reader"
+    },
+    {
+      "id": "table_wrong_after_grant",
+      "sql": "REFRESH MATERIALIZED VIEW viewkind.ordinary"
+    },
+    {
+      "id": "snapshot_allowed",
+      "sql": "REFRESH MATERIALIZED VIEW view_shadow.snapshot"
+    },
+    {
+      "id": "reset_maintainer",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "system_table_wrong_after_privilege",
+      "sql": "REFRESH MATERIALIZED VIEW pg_catalog.pg_class"
+    },
+    {
+      "id": "explicit_other_spelling_reserved",
+      "sql": "ALTER VIEW view_shadow.snapshot RENAME COLUMN n TO xmax"
+    },
+    {
+      "id": "table_column_through_table_syntax",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN source_value TO n"
+    },
+    {
+      "id": "after_rename",
+      "sql": "SELECT changed FROM viewkind.snapshot"
+    },
+    {
+      "id": "materialized_system_name",
+      "sql": "SELECT has_column_privilege('view_shadow.snapshot', 'xmin', 'SELECT')"
+    },
+    {
+      "id": "materialized_system_number",
+      "sql": "SELECT has_column_privilege('view_shadow.snapshot'::regclass::oid, -2::smallint, 'SELECT')"
+    },
+    {
+      "id": "ordinary_view_system_name",
+      "sql": "SELECT has_column_privilege('viewkind.snapshot', 'xmin', 'SELECT')"
+    },
+    {
+      "id": "ordinary_view_system_number",
+      "sql": "SELECT has_column_privilege('viewkind.snapshot'::regclass::oid, -2::smallint, 'SELECT')"
+    },
+    {
+      "id": "materialized_attribute_without_select",
+      "sql": "SELECT has_column_privilege('view_reader', 'view_shadow.snapshot', 'ctid', 'SELECT')"
+    },
+    {
+      "id": "grant_materialized_column",
+      "sql": "GRANT SELECT(n) ON view_shadow.snapshot TO view_reader"
+    },
+    {
+      "id": "column_grant_excludes_system_attribute",
+      "sql": "SELECT has_column_privilege('view_reader', 'view_shadow.snapshot', 'ctid', 'SELECT'), has_column_privilege('view_reader', 'view_shadow.snapshot', 'n', 'SELECT')"
+    },
+    {
+      "id": "grant_materialized_select",
+      "sql": "GRANT SELECT ON view_shadow.snapshot TO view_reader"
+    },
+    {
+      "id": "table_grant_includes_system_attribute",
+      "sql": "SELECT has_column_privilege('view_reader', 'view_shadow.snapshot', 'ctid', 'SELECT')"
+    },
+    {
+      "id": "table_system_source",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN xmin TO changed"
+    },
+    {
+      "id": "materialized_system_source",
+      "sql": "ALTER VIEW view_shadow.snapshot RENAME COLUMN ctid TO n"
+    },
+    {
+      "id": "view_absent_system_source",
+      "sql": "ALTER MATERIALIZED VIEW viewkind.snapshot RENAME COLUMN ctid TO changed"
+    },
+    {
+      "id": "table_missing_reserved_destination",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN missing TO ctid"
+    },
+    {
+      "id": "table_missing_existing_destination",
+      "sql": "ALTER TABLE viewkind.ordinary RENAME COLUMN missing TO n"
+    },
+    {
+      "id": "view_missing_if_exists",
+      "sql": "ALTER VIEW IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "materialized_missing_if_exists",
+      "sql": "ALTER MATERIALIZED VIEW IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "foreign_missing_if_exists",
+      "sql": "ALTER FOREIGN TABLE IF EXISTS viewkind.absent RENAME COLUMN n TO changed"
+    },
+    {
+      "id": "foreign_syntax_regular_target",
+      "sql": "ALTER FOREIGN TABLE viewkind.ordinary RENAME COLUMN n TO next_value"
+    },
+    {
+      "id": "foreign_syntax_regular_read",
+      "sql": "SELECT next_value FROM viewkind.ordinary"
+    }
+  ]
+}

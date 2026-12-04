@@ -164,17 +164,49 @@ pub fn prepare_create_table_declaration(
     c: &mut CreateTable,
     notices: &mut Vec<crate::SQLNotice>,
 ) -> Result<InheritedDefinitions, SQLError> {
+    let parents =
+        crate::schema::inheritance::resolve_create_table_parents(&context.inheritance, c)?;
+    prepare_create_table_with_parents(
+        context,
+        c,
+        parents,
+        crate::catalog::access_methods::HEAP.name,
+        notices,
+    )
+}
+
+pub fn prepare_create_table_with_parents(
+    context: &CreateTableAnalysisContext<'_>,
+    c: &mut CreateTable,
+    parents: Vec<String>,
+    default_method: &str,
+    notices: &mut Vec<crate::SQLNotice>,
+) -> Result<InheritedDefinitions, SQLError> {
     let declared = c.key_constraints.len();
     let declared_foreign_keys = c.foreign_keys.len();
-    let parents =
-        super::super::inheritance::merge_create_table_hierarchy(&context.inheritance, c, notices)?;
+    let parents = crate::schema::inheritance::merge_bound_table_hierarchy(
+        &context.inheritance,
+        c,
+        parents,
+        notices,
+    )?;
     let keys = c.key_constraints.len() - declared;
     let foreign_keys = c.foreign_keys.len() - declared_foreign_keys;
     super::keys::declare_primary_key_not_null(&mut c.columns, &c.key_constraints[keys..]);
-    for column in &c.columns {
-        context.types.require_type_usage(&column.ty)?;
+    let partitioned = c.hierarchy.partition_spec.is_some();
+    let method = super::placement::finish_descriptor(
+        context.types,
+        &c.columns,
+        &c.placement,
+        partitioned,
+        parents
+            .parent_access_method
+            .map(crate::catalog::access_methods::AccessMethodOid),
+        default_method,
+    )?;
+    if partitioned {
+        c.hierarchy.partition_access_method = method.map(|method| method.0);
     }
-    super::validate_create_table_columns(c)?;
     let unique_indexes = match c.hierarchy.parents.first() {
         Some(parent) if c.hierarchy.is_partition() && c.hierarchy.partition_spec.is_some() => {
             context

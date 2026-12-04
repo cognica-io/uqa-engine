@@ -41,6 +41,8 @@ mod reader;
 #[cfg(test)]
 mod table_security_tests;
 mod triggers;
+
+const TABLE_HIERARCHY_MAGIC: [u8; 8] = *b"UQATHR02";
 pub use expressions::{
     columns_image_reader, dropped_attributes_image_reader, foreign_keys_image_reader,
     table_checks_image_reader, table_hierarchy_image_reader, table_keys_image_reader,

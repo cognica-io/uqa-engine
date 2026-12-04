@@ -15,6 +15,7 @@ use crate::schema::{
 };
 use std::ops::DerefMut;
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::DeferredCreateForeignTable,
     schema::foreign_tables::{validate_foreign_table_schema_envelope, ForeignSchemaContext},
@@ -45,7 +46,7 @@ pub trait ForeignCreationRegistry: ForeignRegistryReads {
 }
 pub trait ForeignCreationNamespace {
     fn synchronize_catalog_registries(&self) -> StorageBackendResult<()>;
-    fn relation_kind_at(&self, name: &str) -> StorageBackendResult<Option<&'static str>>;
+    fn relation_kind_at(&self, name: &str) -> StorageBackendResult<Option<RelationKind>>;
 }
 pub struct ForeignCreationContext<'a> {
     pub identities: crate::catalog::identity::CatalogIdentityReservationContext<'a>,

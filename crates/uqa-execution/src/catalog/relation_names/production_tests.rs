@@ -9,6 +9,7 @@ use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::catalog::{roles::RoleDefinition, security::BoundSchemaSecurity};
 
@@ -68,7 +69,7 @@ fn admitted_relation_resolution_preserves_namespace_usage_and_bound_identity_ord
     for (name, expected) in [
         (
             "items",
-            RelationResolution::Found("public.items".into(), "table"),
+            RelationResolution::Found("public.items".into(), RelationKind::Table),
         ),
         (
             "missing.items",
@@ -81,7 +82,10 @@ fn admitted_relation_resolution_preserves_namespace_usage_and_bound_identity_ord
         ("public.absent", RelationResolution::MissingRelation),
         (
             "\"odd.schema\".\"odd\"\"table\"",
-            RelationResolution::Found("\"odd.schema\".\"odd\"\"table\"".into(), "table"),
+            RelationResolution::Found(
+                "\"odd.schema\".\"odd\"\"table\"".into(),
+                RelationKind::Table,
+            ),
         ),
     ] {
         let result = catalog
@@ -103,7 +107,7 @@ fn admitted_relation_resolution_preserves_namespace_usage_and_bound_identity_ord
         .unwrap();
     assert_eq!(
         *result,
-        RelationResolution::Found("private.items".into(), "table")
+        RelationResolution::Found("private.items".into(), RelationKind::Table)
     );
     drop(result);
     assert_eq!(
@@ -137,7 +141,7 @@ fn relation_output_retains_only_its_exact_selected_name_buffer() {
         );
     });
     let output = output.unwrap();
-    let RelationResolution::Found(name, "table") = &*output else {
+    let RelationResolution::Found(name, RelationKind::Table) = &*output else {
         panic!("selected table");
     };
     assert_eq!(output.reserved_bytes(), name.capacity());

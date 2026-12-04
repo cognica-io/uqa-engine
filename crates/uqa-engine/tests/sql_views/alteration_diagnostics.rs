@@ -55,3 +55,15 @@ fn view_alterations_match_postgresql_and_preserve_durable_views(#[case] provider
     assert_eq!(restored["cases"].as_array().unwrap().len(), 5);
     crate::pg18_oracle::verify(&engine, &restored.to_string());
 }
+
+#[rstest::rstest]
+fn view_maintenance_and_column_renames_use_the_resolved_relation_kind(
+    #[values(0, 1, 2, 3)] provider: usize,
+) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("views"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/view_maintenance_oracle.expected.json"),
+    );
+}

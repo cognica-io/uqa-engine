@@ -33,7 +33,7 @@ pub fn table_hierarchy_image_reader<'a>(
 ) -> Result<DefinitionImageReader<'a>, SQLError> {
     DefinitionImageReader::start(
         Frame::Table(TablePart::Hierarchy(Part::Definition(value))),
-        *b"UQATHR01",
+        crate::catalog::image::TABLE_HIERARCHY_MAGIC,
         1,
         memory,
         cancellation,
@@ -94,6 +94,7 @@ impl<'a> DefinitionImageReader<'a> {
             parents,
             parent_sequence_numbers,
             partition_spec,
+            partition_access_method,
             partition_bound,
             local_columns,
             partition_identity_overrides,
@@ -103,6 +104,10 @@ impl<'a> DefinitionImageReader<'a> {
         self.fields.count(parents.len());
         self.fields.count(parent_sequence_numbers.len());
         self.fields.flag(partition_spec.is_some());
+        self.fields.flag(partition_access_method.is_some());
+        if let Some(method) = partition_access_method {
+            self.fields.scalar(method.to_le_bytes());
+        }
         self.fields.flag(partition_bound.is_some());
         self.fields.count(local_columns.len());
         self.fields.count(partition_identity_overrides.len());

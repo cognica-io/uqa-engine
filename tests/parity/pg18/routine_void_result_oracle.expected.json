@@ -1,0 +1,308 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA placement",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.explicit_void(integer) RETURNS pg_catalog.void LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "explicit_void"
+    },
+    {
+      "sql": "SELECT placement.explicit_void(1) IS NULL AS bare_null, placement.explicit_void(NULL) IS NULL AS strict_null, placement.explicit_void(1)::text AS bare_text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "bare_null",
+            "strict_null",
+            "bare_text"
+          ],
+          "type_oids": [
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "explicit_void_results"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.fallthrough_void() RETURNS pg_catalog.void LANGUAGE plpgsql AS $$ BEGIN NULL; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "fallthrough_void"
+    },
+    {
+      "sql": "SELECT placement.fallthrough_void() IS NULL AS fallthrough_null, placement.fallthrough_void()::text AS fallthrough_text",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "fallthrough_null",
+            "fallthrough_text"
+          ],
+          "type_oids": [
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "f",
+              ""
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fallthrough_void_result"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.sql_result_void() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT 1'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sql_result_void"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.sql_void_expression() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT pg_catalog.pg_sleep(0)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sql_void_expression"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.sql_null_void() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT NULL::pg_catalog.void'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sql_null_void"
+    },
+    {
+      "sql": "SELECT placement.sql_result_void() IS NULL AS discarded, placement.sql_void_expression() IS NULL AS nonnull_result, placement.sql_null_void() IS NULL AS null_result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "discarded",
+            "nonnull_result",
+            "null_result"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sql_void_results"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.sql_void_noninline() RETURNS pg_catalog.void SET search_path TO pg_catalog LANGUAGE sql AS 'SELECT pg_catalog.pg_sleep(0)'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sql_void_noninline"
+    },
+    {
+      "sql": "SELECT placement.sql_void_noninline() IS NULL AS noninline_null",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "noninline_null"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sql_void_noninline_result"
+    },
+    {
+      "sql": "CREATE DOMAIN placement.\"void\" AS integer",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "same_type_name"
+    },
+    {
+      "sql": "CREATE FUNCTION placement.int_result() RETURNS placement.\"void\" LANGUAGE plpgsql AS $$ BEGIN RETURN 42; END $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "different_return_type"
+    },
+    {
+      "sql": "SELECT placement.int_result()::integer AS domain_value",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "domain_value"
+          ],
+          "type_oids": [
+            23
+          ],
+          "rows": [
+            [
+              "42"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "different_return_result"
+    }
+  ]
+}

@@ -18,7 +18,9 @@ use uqa_sql::{
 };
 use uqa_storage::StorageBackendResult;
 
-pub trait ViewCreationCatalog: ViewIdentityAllocation {
+pub trait ViewCreationCatalog:
+    ViewIdentityAllocation + crate::row_locks::binding::RelationLockCatalog
+{
     fn synchronize(&self) -> StorageBackendResult<()>;
 }
 pub trait ViewPlanBinding {
@@ -35,6 +37,10 @@ pub trait ViewPlanBinding {
     fn assign_input_collations(&self, plan: &mut QueryPlan) -> Result<(), SQLError>;
 }
 pub trait MaterializedViewAccess {
+    fn check_table_maintenance(
+        &self,
+        relation: &uqa_core::RelationIdentity,
+    ) -> Result<(), SQLError>;
     fn ensure_maintenance(&self, name: &str, view: &StoredView) -> Result<(), SQLError>;
 }
 pub type ViewOwnerQuery<'a> =

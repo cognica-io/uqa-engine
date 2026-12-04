@@ -27,6 +27,7 @@ pub struct ViewRegistration<'a> {
 
 pub struct MaterializedViewRegistration<'a> {
     pub name: &'a str,
+    pub placement: &'a uqa_sql::ast::RelationPlacement,
     pub column_names: &'a [String],
     pub plan: QueryPlan,
     /// EXPLAIN's selected executable; the unoptimized definition remains the stored view body.

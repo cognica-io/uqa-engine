@@ -8,6 +8,7 @@
 use crate::{Engine, TableState};
 use std::sync::Arc;
 use uqa_execution::copy::{CopyExecutionContext, CopyPrivileges, CopyStatements};
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     assignment::columns::ColumnCatalogError,
     ast::{ColumnDef, Statement},
@@ -40,7 +41,7 @@ impl CopyCatalog for Engine {
     fn resolve_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.try_resolve_visible_relation_kind(name)
     }
     fn table(&self, name: &str) -> Result<Option<Box<dyn CopyRelation + '_>>, ColumnCatalogError> {

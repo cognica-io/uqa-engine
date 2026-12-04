@@ -9,6 +9,7 @@ use super::syntax::{
     alter_foreign_table_from_table_syntax, alter_sequence_from_table_syntax,
     alter_view_from_table_syntax,
 };
+use crate::catalog::resolution::RelationKind;
 use crate::{
     ast::{AlterForeignTableStmt, AlterSequence, AlterTableAction, AlterTableStmt, AlterViewStmt},
     catalog::resolution::RelationResolution,
@@ -53,7 +54,7 @@ pub fn bind_table_alteration(
         kind,
     } = target;
     let bound = match kind {
-        "index"
+        RelationKind::Index
             if matches!(
                 statement.actions.as_slice(),
                 [AlterTableAction::RenameTable { .. }]
@@ -67,22 +68,29 @@ pub fn bind_table_alteration(
                 new_name: to.clone(),
             }
         }
-        "table" => {
+        RelationKind::Table => {
             statement.table = canonical;
             BoundTableAlteration::Table(statement)
         }
-        "sequence" => BoundTableAlteration::Sequence(alter_sequence_from_table_syntax(
+        RelationKind::Sequence => BoundTableAlteration::Sequence(alter_sequence_from_table_syntax(
             &canonical, &statement,
         )?),
-        "foreign table" => match alter_foreign_table_from_table_syntax(&canonical, &statement)? {
-            Some(change) => BoundTableAlteration::ForeignTable(change),
-            None => BoundTableAlteration::ForeignTableEvents {
-                name: canonical,
-                actions: statement.actions,
-            },
-        },
-        "view" | "materialized view" => {
-            match alter_view_from_table_syntax(&canonical, &relation.name, kind, &statement)? {
+        RelationKind::ForeignTable => {
+            match alter_foreign_table_from_table_syntax(&canonical, &statement)? {
+                Some(change) => BoundTableAlteration::ForeignTable(change),
+                None => BoundTableAlteration::ForeignTableEvents {
+                    name: canonical,
+                    actions: statement.actions,
+                },
+            }
+        }
+        RelationKind::View | RelationKind::MaterializedView => {
+            let view_kind = if kind == RelationKind::View {
+                crate::ast::AlterViewKind::View
+            } else {
+                crate::ast::AlterViewKind::MaterializedView
+            };
+            match alter_view_from_table_syntax(&canonical, &relation.name, view_kind, &statement)? {
                 Some(change) => BoundTableAlteration::View(change),
                 None => BoundTableAlteration::ViewEvents {
                     name: canonical,
@@ -91,7 +99,7 @@ pub fn bind_table_alteration(
             }
         }
         // `RangeVarCallbackForAlterRelation` wants composite types altered through ALTER TYPE.
-        "composite type" => {
+        RelationKind::CompositeType => {
             let local = uqa_core::RelationIdentity::from_legacy_name(&canonical)
                 .map_or_else(|_| canonical.clone(), |relation| relation.name);
             return Err(SQLError::Diagnostic {

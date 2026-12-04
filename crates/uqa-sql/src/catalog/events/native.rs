@@ -9,7 +9,10 @@
 use super::{definition::EventAnalysisContext, RuleCatalog, StoredRule, TriggerCatalog};
 use crate::{
     binding::view_dependencies::visit_stored_plan_relation_references_with_work,
-    catalog::{resolution::bound_relation_identity_with_control, work::Work},
+    catalog::{
+        resolution::{bound_relation_identity_with_control, RelationKind},
+        work::Work,
+    },
     plan::{ExpressionPlan, PlanRef, UnifiedPlan},
     SQLError,
 };
@@ -20,7 +23,7 @@ pub mod dependencies;
 
 /// Read the selected immutable catalog. Implementations supply existing native layouts and the ordinary virtual/graph metadata; they do not compile stored SQL or resolve a new search path.
 pub trait NativeEventCatalog {
-    fn kind(&self, relation: &RelationIdentity) -> Result<Option<&'static str>, SQLError>;
+    fn kind(&self, relation: &RelationIdentity) -> Result<Option<RelationKind>, SQLError>;
     fn contains_column(
         &self,
         relation: &RelationIdentity,
@@ -64,7 +67,7 @@ pub async fn validate_with_work<W: Work + Send>(
             EventAnalysisContext::validate_trigger_relation_kind(definition, owner, kind)?;
             if let Some(reference) = &definition.referenced_table {
                 let referenced = bound_relation_identity_with_control(reference, control)?;
-                if relation(catalog, &referenced, control)? != "table" {
+                if relation(catalog, &referenced, control)? != RelationKind::Table {
                     return Err(invalid("constraint-trigger referenced relation kind"));
                 }
             }
@@ -86,7 +89,10 @@ pub async fn validate_with_work<W: Work + Send>(
                 &rule.definition.name,
                 control,
             )?;
-            if !matches!(relation(catalog, owner, control)?, "table" | "view") {
+            if !matches!(
+                relation(catalog, owner, control)?,
+                RelationKind::Table | RelationKind::View
+            ) {
                 return Err(invalid("rule owning relation kind"));
             }
             condition(rule, owner, catalog, control, work).await?;
@@ -129,7 +135,7 @@ fn relation(
     catalog: &impl NativeEventCatalog,
     reference: &RelationIdentity,
     control: &ProductionControl<'_>,
-) -> Result<&'static str, SQLError> {
+) -> Result<RelationKind, SQLError> {
     control.check()?;
     catalog
         .kind(reference)?

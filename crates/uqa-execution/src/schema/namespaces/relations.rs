@@ -32,6 +32,9 @@ use uqa_sql::{
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
 pub trait RelationCreationRuntime {
+    fn placement_defaults(
+        &self,
+    ) -> uqa_sql::schema::table_creation::placement::RelationPlacementDefaults;
     fn relation_array_name(&self, relation: &RelationIdentity, array_oid: u32) -> Option<String>;
     fn displace_generated_array(&self, identity: &RelationIdentity) -> Result<bool, SQLError>;
     fn displace_relation_array(&self, identity: &RelationIdentity) -> Result<bool, SQLError>;
@@ -59,6 +62,42 @@ pub struct RelationCreationContext<'a> {
 }
 
 impl RelationCreationContext<'_> {
+    /// Validate the destination of CTAS, SELECT INTO and a materialized view after resolving the target and before reading the first source tuple.
+    pub(crate) fn prepare_query_relation(
+        &self,
+        types: &dyn uqa_sql::type_resolution::FunctionTypeResolver,
+        columns: &[uqa_sql::ast::ColumnDef],
+        placement: &uqa_sql::ast::RelationPlacement,
+        persistence: RelationPersistence,
+        owner: &RoleBinding,
+    ) -> Result<(), SQLError> {
+        let defaults = self.runtime.placement_defaults();
+        defaults.select_tablespace(placement, persistence, false, |space| {
+            self.can_create_in_tablespace(owner, space)
+        })?;
+        uqa_sql::schema::table_creation::validate_query_relation_definition(
+            types,
+            columns,
+            placement,
+            &defaults.access_method,
+        )
+    }
+
+    pub(crate) fn can_create_in_tablespace(
+        &self,
+        role: &RoleBinding,
+        space: uqa_sql::catalog::tablespaces::Tablespace,
+    ) -> bool {
+        let roles = self.roles.role_definitions();
+        let memberships = self.roles.role_memberships();
+        uqa_sql::catalog::roles::memberships::role_inherits(
+            &roles,
+            &memberships,
+            role,
+            &space.owner,
+        )
+    }
+
     /// Select and lock the creation namespace of a named catalog object.
     pub(crate) fn named_object_target(
         &self,

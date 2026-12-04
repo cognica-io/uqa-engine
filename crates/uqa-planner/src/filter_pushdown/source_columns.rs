@@ -252,7 +252,7 @@ fn relation_source_columns(
     } = scope;
     if catalog.sequence_exists_with_control(resolution, name, control)? {
         let mut columns = ProductionVec::new(*control);
-        for name in ["last_value", "log_cnt", "is_called"] {
+        for name in uqa_sql::schema::sequences::ROW_COLUMN_NAMES {
             columns.push_produced(control.copy_text(name)?)?;
         }
         return Ok(Some(columns.finish()?));

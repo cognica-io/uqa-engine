@@ -12,6 +12,7 @@ use super::{
 use crate::catalog::security::table_inquiry::TablePrivilegeContext;
 use crate::row_locks::binding::{bind_relation, RelationBinding};
 use uqa_core::RelationIdentity;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{AlterSequence, RelationPersistence},
     catalog::resolution::RelationResolution,
@@ -68,7 +69,7 @@ pub fn alter_sequence(
 
 struct SequenceAlterTarget {
     relation: RelationIdentity,
-    kind: &'static str,
+    kind: RelationKind,
 }
 
 fn bind_alter_sequence(

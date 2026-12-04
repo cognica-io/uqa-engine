@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::ast::TruncateTarget;
+use crate::catalog::resolution::RelationKind;
 use std::{cell::RefCell, collections::BTreeMap};
 
 #[derive(Default)]
@@ -21,12 +22,12 @@ impl TruncateCatalog for Catalog {
     fn try_resolve_visible_relation_kind(
         &self,
         name: &str,
-    ) -> Result<Option<(String, &'static str)>, SQLError> {
+    ) -> Result<Option<(String, RelationKind)>, SQLError> {
         self.events.borrow_mut().push(format!("resolve:{name}"));
         Ok(self
             .hierarchy
             .contains_key(name)
-            .then(|| (name.into(), "table")))
+            .then(|| (name.into(), RelationKind::Table)))
     }
     fn is_partitioned(&self, table: &str) -> Result<bool, String> {
         self.events.borrow_mut().push(format!("partition:{table}"));

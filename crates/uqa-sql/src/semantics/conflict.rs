@@ -457,10 +457,7 @@ fn validate_conflict_columns(
         .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
     for name in names {
         if !columns.iter().any(|column| column.name == *name)
-            && !matches!(
-                name.as_str(),
-                "ctid" | "tableoid" | "xmin" | "xmax" | "cmin" | "cmax"
-            )
+            && !crate::schema::columns::is_system_column(name)
         {
             return Err(SQLError::UnknownColumn(name.clone()));
         }

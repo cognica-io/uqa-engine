@@ -6,7 +6,8 @@
 
 //! Resolve table grant targets and validate retained relation metadata in catalog order.
 use super::context::{TableGrantContext, TableGrantState};
-use crate::catalog::view::{StoredView, StoredViewKind};
+use crate::catalog::view::StoredView;
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::SystemRelation;
 use uqa_sql::{
     catalog::security::{
@@ -35,7 +36,7 @@ pub(super) fn validated_table_grant_targets<'a, 'scope>(
     let tables = context.tables.tables();
     targets
         .iter()
-        .filter(|target| target.kind == "table" && system_target(target).is_none())
+        .filter(|target| target.kind == RelationKind::Table && system_target(target).is_none())
         .map(|target| {
             let table = tables.retained(&target.relation).ok_or_else(|| {
                 SQLError::Internal(format!("table `{}` disappeared", target.name))
@@ -55,7 +56,10 @@ pub(super) fn validated_view_grant_targets<'a>(
     let selected = targets
         .iter()
         .filter(|target| {
-            matches!(target.kind, "view" | "materialized view") && system_target(target).is_none()
+            matches!(
+                target.kind,
+                RelationKind::View | RelationKind::MaterializedView
+            ) && system_target(target).is_none()
         })
         .map(|target| {
             let view = views
@@ -87,7 +91,7 @@ pub(super) fn validated_foreign_table_grant_targets<'a>(
     let securities = catalog.security();
     targets
         .iter()
-        .filter(|target| target.kind == "foreign table")
+        .filter(|target| target.kind == RelationKind::ForeignTable)
         .map(|target| {
             let table = tables.get(&target.relation).ok_or_else(|| {
                 SQLError::Internal(format!("foreign table `{}` disappeared", target.name))
@@ -129,7 +133,7 @@ impl TableGrantContext<'_> {
                 requested: relation.qualified_name(),
                 name: relation.qualified_name(),
                 relation: relation.clone(),
-                kind: "table",
+                kind: RelationKind::Table,
             })
             .collect::<Vec<_>>();
         drop(tables);
@@ -143,10 +147,7 @@ impl TableGrantContext<'_> {
                     requested: relation.qualified_name(),
                     name: relation.qualified_name(),
                     relation: relation.clone(),
-                    kind: match view.kind {
-                        StoredViewKind::View => "view",
-                        StoredViewKind::Materialized => "materialized view",
-                    },
+                    kind: view.kind.into(),
                 }),
         );
         targets.extend(
@@ -159,7 +160,7 @@ impl TableGrantContext<'_> {
                     requested: relation.qualified_name(),
                     name: relation.qualified_name(),
                     relation: relation.clone(),
-                    kind: "foreign table",
+                    kind: RelationKind::ForeignTable,
                 }),
         );
         targets.extend(
@@ -177,7 +178,7 @@ impl TableGrantContext<'_> {
                         relation.namespace(),
                         relation.name(),
                     ),
-                    kind: relation.kind(),
+                    kind: relation.relation_kind(),
                 }),
         );
         targets.sort_unstable_by(|left, right| left.relation.cmp(&right.relation));

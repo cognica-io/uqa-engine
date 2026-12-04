@@ -18,7 +18,7 @@ use crate::catalog::CatalogReadView;
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 use uqa_sql::{
     catalog::{
-        catalog_descriptors, relation_oids::RelationCatalogOids,
+        catalog_descriptors, relation_oids::RelationCatalogOids, resolution::RelationKind,
         security::system_relations::SystemRelationSecurityCatalog, SystemRelation, VirtualRelation,
     },
     ResultRow, SQLError,
@@ -28,7 +28,7 @@ pub fn class_rows(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError>
     catalog_descriptors()
         .map(|descriptor| {
             let relation = descriptor.relation;
-            let is_table = relation.accepts_row_lock();
+            let is_table = relation.relation_kind() == RelationKind::Table;
             let mut row = pg_class_catalog_row(
                 catalog,
                 relation.oid(),

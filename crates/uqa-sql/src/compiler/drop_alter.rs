@@ -863,6 +863,7 @@ pub(super) fn compile_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<St
 }
 
 fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Statement> {
+    use crate::ast::AlterRelationCommand;
     use pg_query::protobuf::ObjectType;
 
     let relation = stmt
@@ -874,25 +875,18 @@ fn compile_relation_rename(stmt: &pg_query::protobuf::RenameStmt) -> Result<Stat
         ObjectType::ObjectAttribute => {
             return Ok(super::composites::compile_attribute_rename(stmt, table));
         }
-        ObjectType::ObjectColumn
-            if matches!(
-                stmt.relation_type(),
-                ObjectType::ObjectView | ObjectType::ObjectMatview
-            ) =>
-        {
-            return Ok(compile_view_rename(
-                stmt,
-                table,
-                stmt.relation_type(),
-                AlterViewAction::RenameColumn {
-                    from: stmt.subname.clone(),
-                    to: stmt.newname.clone(),
-                },
-            ));
-        }
         ObjectType::ObjectColumn => AlterTableAction::RenameColumn {
             from: stmt.subname.clone(),
             to: stmt.newname.clone(),
+            command: match stmt.relation_type() {
+                ObjectType::ObjectTable => AlterRelationCommand::Table,
+                ObjectType::ObjectForeignTable => AlterRelationCommand::ForeignTable,
+                ObjectType::ObjectView => AlterRelationCommand::View(AlterViewKind::View),
+                ObjectType::ObjectMatview => {
+                    AlterRelationCommand::View(AlterViewKind::MaterializedView)
+                }
+                other => return Err(SQLError::Unsupported(format!("RENAME COLUMN on {other:?}"))),
+            },
         },
         ObjectType::ObjectTable => AlterTableAction::RenameTable {
             to: render_relation_component(&stmt.newname),

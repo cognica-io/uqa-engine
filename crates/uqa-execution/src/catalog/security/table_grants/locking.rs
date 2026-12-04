@@ -11,6 +11,7 @@ use crate::row_locks::{
     binding::{acquire_relation, bind_relation, RelationBinding},
     LockAcquire, RelationLockMode,
 };
+use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::{GrantTableStmt, LockStrength, LockWait},
     catalog::security::table_grants::{
@@ -49,7 +50,7 @@ pub(super) fn lock_targets(
             },
         )?
         .ok_or_else(|| SQLError::Internal("GRANT binding unexpectedly disappeared".into()))?;
-        if current.value.kind != "sequence" {
+        if current.value.kind != RelationKind::Sequence {
             {
                 let roles = context.roles.role_definitions();
                 super::prepared::resolve_roles(context, statement, command_roles, &roles)?;
