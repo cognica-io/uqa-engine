@@ -30,7 +30,7 @@ enum Component {
     Checks(Vec<TableCheck>),
     Keys(Vec<TableKeyConstraint>),
     Foreign(Vec<ForeignKey>),
-    Hierarchy(TableHierarchy),
+    Hierarchy(Box<TableHierarchy>),
     Dropped(Vec<DroppedAttribute>),
 }
 
@@ -77,7 +77,7 @@ impl Component {
             ),
             Self::Hierarchy(_) => wrap(
                 image::read_table_hierarchy_image(reader, memory, token)?,
-                Self::Hierarchy,
+                |value| Self::Hierarchy(Box::new(value)),
             ),
             Self::Dropped(_) => wrap(
                 image::read_dropped_attributes_image(reader, memory, token)?,
@@ -254,7 +254,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
         (Component::Keys(vec![key()]), keyed),
         (Component::Foreign(vec![foreign()]), referenced),
         (
-            Component::Hierarchy(TableHierarchy {
+            Component::Hierarchy(Box::new(TableHierarchy {
                 parents: vec!["p".into()],
                 parent_sequence_numbers: vec![7],
                 partition_access_method: Some(crate::catalog::access_methods::HEAP.oid.0),
@@ -267,7 +267,7 @@ fn native_table_metadata_images_match_independent_wire_records() {
                     remainder: 3,
                 }),
                 ..TableHierarchy::default()
-            }),
+            })),
             hierarchy,
         ),
         (Component::Dropped(vec![dropped()]), removed),
@@ -341,7 +341,7 @@ fn complete_components() -> Vec<Component> {
         Component::Checks(vec![checked]),
         Component::Keys(vec![keyed]),
         Component::Foreign(vec![referenced]),
-        Component::Hierarchy(hierarchy),
+        Component::Hierarchy(Box::new(hierarchy)),
         Component::Dropped(vec![dropped()]),
     ]
 }
@@ -355,7 +355,7 @@ fn native_table_metadata_images_preserve_constraints_and_partition_variants() {
         Component::Checks(vec![]),
         Component::Keys(vec![]),
         Component::Foreign(vec![]),
-        Component::Hierarchy(TableHierarchy::default()),
+        Component::Hierarchy(Box::default()),
         Component::Dropped(vec![]),
     ] {
         component.round_trip();
@@ -377,14 +377,14 @@ fn native_table_metadata_images_preserve_constraints_and_partition_variants() {
                 remainder: 8,
             },
         ] {
-            Component::Hierarchy(TableHierarchy {
+            Component::Hierarchy(Box::new(TableHierarchy {
                 partition_spec: Some(PartitionSpec {
                     strategy,
                     keys: vec![],
                 }),
                 partition_bound: Some(bound),
                 ..TableHierarchy::default()
-            })
+            }))
             .round_trip();
         }
     }

@@ -23,7 +23,7 @@ use uqa_sql::{
     plan::QueryPlan,
     schema::table_creation::{create_table_as_columns, existing_create_as_target},
     semantics::sets::placement_scope::SetPlacementScope,
-    SQLError, SQLParam,
+    RowSchema, SQLError, SQLParam,
 };
 
 fn materialized_rows(
@@ -132,6 +132,24 @@ fn execute_materialized_source(
     materialized_rows(&result, output_columns)
 }
 
+fn bind_materialized_view_query(
+    context: &ViewCreationContext<'_>,
+    plan: &mut QueryPlan,
+    params: &[SQLParam],
+) -> Result<RowSchema, SQLError> {
+    context.bindings.lock_relations(plan)?;
+    if context.bindings.bind_relations(plan)? {
+        return Err(SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "materialized views must not use temporary tables or views".into(),
+        });
+    }
+    let schema = context.bindings.bind_routines(plan, params)?;
+    context.bindings.bind_type_identities(plan)?;
+    reject_regrole_constants(context, plan)?;
+    Ok(schema)
+}
+
 pub fn register_materialized_view_plan(
     transactions: &dyn ViewCreationTransactions,
     registration: MaterializedViewRegistration<'_>,
@@ -152,16 +170,7 @@ pub fn register_materialized_view_plan(
             SQLError::Internal(format!("refresh materialized-view catalog: {error}"))
         })?;
         let owner = context.namespace.bind_owner()?;
-        context.bindings.lock_relations(&plan)?;
-        if context.bindings.bind_relations(&mut plan)? {
-            return Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: "materialized views must not use temporary tables or views".into(),
-            });
-        }
-        let query_schema = context.bindings.bind_routines(&mut plan, params)?;
-        context.bindings.bind_type_identities(&mut plan)?;
-        reject_regrole_constants(context, &mut plan)?;
+        let query_schema = bind_materialized_view_query(context, &mut plan, params)?;
         // PostgreSQL analyzes the source before CreateTableAsRelExists, then builds the column list before DefineRelation checks schema CREATE and column validity.
         if skip_existing_materialized_view(context, name, if_not_exists)? {
             return Ok(None);

@@ -173,10 +173,10 @@ fn native_table_metadata_input_owns_deep_partition_scalars() {
             for _ in 0..10000 {
                 expression = Expr::Not(Box::new(expression));
             }
-            let component = Component::Hierarchy(TableHierarchy {
+            let component = Component::Hierarchy(Box::new(TableHierarchy {
                 partition_bound: Some(PartitionBound::List(vec![expression])),
                 ..TableHierarchy::default()
-            });
+            }));
             let bytes = component.encode(127);
             let memory = MemoryBudget::new(64 << 20);
             let token = CancellationToken::new();
@@ -204,10 +204,10 @@ fn native_table_metadata_input_resumes_deep_partition_scalars_on_small_stacks() 
             for _ in 0..10000 {
                 expression = Expr::Not(Box::new(expression));
             }
-            let component = Component::Hierarchy(TableHierarchy {
+            let component = Component::Hierarchy(Box::new(TableHierarchy {
                 partition_bound: Some(PartitionBound::List(vec![expression])),
                 ..TableHierarchy::default()
-            });
+            }));
             let bytes = component.encode(127);
             drop(component);
             let memory = MemoryBudget::new(64 << 20);

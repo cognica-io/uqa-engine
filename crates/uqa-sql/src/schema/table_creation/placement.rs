@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Select storage for a relation at creation, using PostgreSQL's order for explicit clauses, partition inheritance and session settings.
+//! Select storage for a relation at creation in the order `PostgreSQL` applies explicit clauses, partition inheritance and session settings.
 
 use crate::{
     ast::{ColumnDef, RelationPersistence, RelationPlacement},
