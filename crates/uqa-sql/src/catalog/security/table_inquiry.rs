@@ -18,6 +18,8 @@ use super::{
 use crate::catalog::resolution::RelationKind;
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::{identity::RoleSubject, RoleReference};
+use crate::schema::columns::{is_system_attribute_number, is_system_column};
+use crate::schema::sequences::ROW_COLUMN_NAMES;
 use crate::{
     catalog::{
         resolution::RelationResolution,
@@ -65,8 +67,6 @@ enum ResolvedColumnPrivilegeTarget {
     System,
 }
 
-const POSTGRES_SYSTEM_COLUMNS: [&str; 6] = ["ctid", "xmin", "cmin", "xmax", "cmax", "tableoid"];
-
 pub struct ColumnPrivilegeRelation {
     pub relation: RelationIdentity,
     pub security: TableSecurity,
@@ -84,7 +84,7 @@ fn resolve_column_privilege_target(
         Value::Str(column) | Value::FixedChar(column) => {
             if columns.iter().any(|(_, definition)| definition == column) {
                 Ok(Some(ResolvedColumnPrivilegeTarget::User(column.clone())))
-            } else if has_system_columns && POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str()) {
+            } else if has_system_columns && is_system_column(column) {
                 Ok(Some(ResolvedColumnPrivilegeTarget::System))
             } else {
                 Err(SQLError::Routine {
@@ -100,7 +100,7 @@ fn resolve_column_privilege_target(
             .iter()
             .find(|(number, _)| i64::from(*number) == *attnum)
             .map(|(_, column)| ResolvedColumnPrivilegeTarget::User(column.clone()))),
-        Value::Int(attnum) if has_system_columns && (-6..=-1).contains(attnum) => {
+        Value::Int(attnum) if has_system_columns && is_system_attribute_number(*attnum) => {
             Ok(Some(ResolvedColumnPrivilegeTarget::System))
         }
         Value::Int(_) => Ok(None),
@@ -302,10 +302,13 @@ impl TablePrivilegeInquiry<'_> {
     ) -> Result<Value, SQLError> {
         let valid_column = match column_value {
             Value::Str(column) | Value::FixedChar(column) => {
-                matches!(column.as_str(), "last_value" | "log_cnt" | "is_called")
-                    || POSTGRES_SYSTEM_COLUMNS.contains(&column.as_str())
+                ROW_COLUMN_NAMES.contains(&column.as_str()) || is_system_column(column)
             }
-            Value::Int(attnum) => (1..=3).contains(attnum) || (-6..=-1).contains(attnum),
+            Value::Int(attnum) => {
+                is_system_attribute_number(*attnum)
+                    || usize::try_from(*attnum)
+                        .is_ok_and(|position| (1..=ROW_COLUMN_NAMES.len()).contains(&position))
+            }
             other => {
                 return Err(SQLError::TypeMismatch(format!(
                     "has_column_privilege column must be text or smallint, got {other:?}"

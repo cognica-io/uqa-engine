@@ -315,14 +315,10 @@ impl CatalogObjects {
                 ),
             )?;
             // A sequence's row has the columns `pg_attribute` lists for it.
-            let columns = [
-                ("last_value", ColumnType::BigInteger),
-                ("log_cnt", ColumnType::BigInteger),
-                ("is_called", ColumnType::Boolean),
-            ]
-            .into_iter()
-            .map(|(name, ty)| ColumnDef::nullable(name, ty))
-            .collect();
+            let columns = uqa_sql::schema::sequences::ROW_COLUMNS
+                .into_iter()
+                .map(|(name, ty)| ColumnDef::nullable(name, ty.clone()))
+                .collect();
             self.add_relation(oid, identity.clone(), RelationKind::Sequence, columns);
         }
         for index in super::super::pg_catalog::catalog_index_relations(catalog, resolution)? {

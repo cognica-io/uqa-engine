@@ -10,8 +10,17 @@ use crate::{ColumnType, SQLError};
 
 pub const POSTGRES_SYSTEM_COLUMNS: [&str; 6] = ["tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
 
+pub fn is_system_column(name: &str) -> bool {
+    POSTGRES_SYSTEM_COLUMNS.contains(&name)
+}
+
+/// System attributes occupy the consecutive negative attribute numbers immediately below zero.
+pub fn is_system_attribute_number(number: i64) -> bool {
+    number < 0 && number.unsigned_abs() <= POSTGRES_SYSTEM_COLUMNS.len() as u64
+}
+
 pub fn validate_postgres_column_name(name: &str) -> Result<(), SQLError> {
-    if POSTGRES_SYSTEM_COLUMNS.contains(&name) {
+    if is_system_column(name) {
         return Err(SQLError::Routine {
             sqlstate: "42701".into(),
             message: format!("column name \"{name}\" conflicts with a system column name"),
@@ -116,7 +125,7 @@ pub fn validate_drop_column(
     column: &str,
     if_exists: bool,
 ) -> Result<bool, SQLError> {
-    if POSTGRES_SYSTEM_COLUMNS.contains(&column) {
+    if is_system_column(column) {
         return Err(SQLError::Routine {
             sqlstate: "0A000".into(),
             message: format!("cannot drop system column \"{column}\""),
@@ -153,7 +162,7 @@ pub fn altered_column<'a>(
 
 /// The error for an `ALTER COLUMN` target that is not a column of the relation: every relation has the system columns, which cannot be altered, and any other name does not exist.
 pub fn missing_altered_column(table: &str, column: &str) -> SQLError {
-    if POSTGRES_SYSTEM_COLUMNS.contains(&column) {
+    if is_system_column(column) {
         return SQLError::Routine {
             sqlstate: "0A000".into(),
             message: format!("cannot alter system column \"{column}\""),

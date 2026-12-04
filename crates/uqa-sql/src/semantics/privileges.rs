@@ -33,12 +33,7 @@ use lineage::{
 use ownership::{insert_set, require, scopes, Required, SourceLineage};
 use uqa_core::memory::{OwnedSet, ProductionControl};
 
-fn is_system_column(column: &str) -> bool {
-    matches!(
-        column,
-        "ctid" | "xmin" | "cmin" | "xmax" | "cmax" | "tableoid"
-    )
-}
+use crate::schema::columns::is_system_column;
 
 fn collect_column(
     qualifier: Option<&str>,
