@@ -84,7 +84,9 @@ impl DefaultRights {
             maintain: self.has(MAINTAIN),
         }
     }
-    pub(super) fn large_object(self) -> super::super::large_objects::LargeObjectPrivileges {
+    pub(in crate::catalog::security) fn large_object(
+        self,
+    ) -> super::super::large_objects::LargeObjectPrivileges {
         super::super::large_objects::LargeObjectPrivileges {
             select: self.has(SELECT),
             update: self.has(UPDATE),

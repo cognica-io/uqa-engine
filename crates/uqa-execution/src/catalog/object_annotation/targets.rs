@@ -307,27 +307,19 @@ fn schema(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, S
 }
 
 fn large_object(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {
-    let oid = name.parse::<u32>().map_err(|_| {
-        error(
-            "22003",
-            format!("value \"{name}\" is out of range for type oid"),
-        )
-    })?;
-    let oid = i64::from(oid);
-    let row = object_rows(
-        context,
-        "pg_catalog.pg_largeobject_metadata",
-        &["oid", "lomowner"],
-    )?
-    .into_iter()
-    .find(|row| integer(row, "oid") == Some(oid))
-    .ok_or_else(|| error("42704", format!("large object {oid} does not exist")))?;
+    let oid = uqa_sql::catalog::security::large_objects::object_oid(name)?;
+    let catalog = context.catalog_read_view();
+    let object = catalog
+        .snapshot()
+        .definitions
+        .large_objects
+        .require_object(oid)?;
     AnnotatedObject::new(
         LARGE_OBJECT_CLASS,
-        oid,
+        i64::from(oid),
         "large object",
         name,
-        property(&row, "lomowner")?,
+        object.owner.oid,
     )
 }
 

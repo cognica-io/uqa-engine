@@ -206,7 +206,17 @@ pub fn role_reaches(
     role: RoleIdentity,
     usable: impl Fn(&RoleMembership) -> bool,
 ) -> bool {
-    if member == role {
+    visit_reachable_roles(memberships, member, usable, |candidate| candidate == role)
+}
+
+/// Visit each role in membership order, stopping once the caller has its answer.
+pub(crate) fn visit_reachable_roles(
+    memberships: &RoleMemberships,
+    member: RoleIdentity,
+    usable: impl Fn(&RoleMembership) -> bool,
+    mut visit: impl FnMut(RoleIdentity) -> bool,
+) -> bool {
+    if visit(member) {
         return true;
     }
     let mut queue = VecDeque::from([member]);
@@ -216,11 +226,12 @@ pub fn role_reaches(
             .values()
             .filter(|membership| membership.member.identity() == current && usable(membership))
         {
-            if membership.role.identity() == role {
-                return true;
-            }
-            if visited.insert(membership.role.identity()) {
-                queue.push_back(membership.role.identity());
+            let inherited = membership.role.identity();
+            if visited.insert(inherited) {
+                if visit(inherited) {
+                    return true;
+                }
+                queue.push_back(inherited);
             }
         }
     }

@@ -24,9 +24,20 @@ pub type LargeObjects = DefinitionRegistry<u32, LargeObjectMetadata>;
 pub type CapturedLargeObjects = CapturedDefinitions<u32, LargeObjectMetadata>;
 
 mod access;
+mod grants;
 mod inquiry;
 mod stored;
 pub use access::LargeObjectPrivilege;
+
+pub fn object_oid(input: &str) -> Result<u32, SQLError> {
+    let value = crate::expr::cast_value(&uqa_core::Value::Str(input.to_owned()), "oid")?;
+    let uqa_core::Value::Int(oid) = value else {
+        return Err(SQLError::Internal(
+            "oid input produced a non-integer".into(),
+        ));
+    };
+    u32::try_from(oid).map_err(|_| SQLError::Internal("oid input exceeded its width".into()))
+}
 #[cfg(test)]
 mod tests;
 

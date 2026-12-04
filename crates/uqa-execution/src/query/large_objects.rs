@@ -7,6 +7,7 @@
 //! Large object calls use the session's transactional page stores and descriptor directory.
 
 mod context;
+mod grants;
 pub use context::{DefinitionOperation, LargeObjectContext, LargeObjectSession};
 mod descriptors;
 pub use descriptors::{LargeObjectDescriptors, PageStore, PageView};

@@ -155,19 +155,14 @@ impl UsagePrivilegeObject<'_> {
         }
         for &grantee in subjects.grantees {
             if statement.is_grant && statement.grant_option {
-                let recipient = grantee
-                    .ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
-                if let Some(grantor) = grantor.filter(|role| *role != owner) {
-                    let independent =
-                        grant_option_roles_except(owner, next.as_deref(), Some(recipient));
-                    if !independent.iter().any(|role| {
-                        role_inherits(subjects.roles, subjects.memberships, &grantor, role)
-                    }) {
-                        return Err(invalid_grant(
-                            "grant options cannot be granted back to your own grantor",
-                        ));
-                    }
-                }
+                check_grant_option_recipient(
+                    owner,
+                    next.as_deref(),
+                    grantee,
+                    grantor,
+                    subjects.roles,
+                    subjects.memberships,
+                )?;
             }
             if let Some(grantor) = grantor {
                 if statement.is_grant {
@@ -193,6 +188,30 @@ fn invalid_grant(message: &str) -> SQLError {
         sqlstate: "0LP01".into(),
         message: message.into(),
     }
+}
+
+pub(super) fn check_grant_option_recipient(
+    owner: RoleIdentity,
+    acl: Option<&[ObjectAclEntry]>,
+    grantee: Option<RoleIdentity>,
+    grantor: Option<RoleIdentity>,
+    roles: &RoleDefinitions,
+    memberships: &RoleMemberships,
+) -> Result<(), SQLError> {
+    let recipient =
+        grantee.ok_or_else(|| invalid_grant("grant options can only be granted to roles"))?;
+    if let Some(grantor) = grantor.filter(|role| *role != owner) {
+        let independent = grant_option_roles_except(owner, acl, Some(recipient));
+        if !independent
+            .iter()
+            .any(|role| role_inherits(roles, memberships, &grantor, role))
+        {
+            return Err(invalid_grant(
+                "grant options cannot be granted back to your own grantor",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Whether a role holding `has_role` memberships may use the object, or grant it when `grant_option` is set.

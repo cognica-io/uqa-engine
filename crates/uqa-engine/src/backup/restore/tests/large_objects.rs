@@ -6,90 +6,7 @@
 
 use super::providers::compare_full_and_incremental_restores;
 use crate::{tests::providers::Provider, Engine};
-use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
-    Value,
-};
-use uqa_sql::catalog::security::large_objects::{LargeObjectMetadata, LargeObjectPrivileges};
-use uqa_storage::{
-    large_object::{truncate, write, LargeObjectError},
-    read_control::StorageReadControl,
-    DocumentStore,
-};
-
-fn write_metadata(engine: &Engine, rows: &[(u32, Option<LargeObjectMetadata>)]) {
-    engine
-        .with_implicit_definition_transaction(|engine| {
-            let mut objects = engine.durable.large_objects.write();
-            for (oid, metadata) in rows {
-                if let Some(catalog) = engine.storage.catalog.as_deref() {
-                    uqa_execution::catalog::large_objects::persist(
-                        catalog,
-                        *oid,
-                        metadata.as_ref(),
-                    )?;
-                }
-                match metadata {
-                    Some(value) => objects.insert(*oid, value.clone())?,
-                    None => {
-                        assert!(objects.remove(oid)?);
-                    }
-                }
-            }
-            drop(objects);
-            engine.note_catalog_registry_changed();
-            Ok(())
-        })
-        .unwrap();
-}
-
-fn identity(engine: &Engine, name: &str) -> RoleIdentity {
-    engine.durable.roles.read().get(name).unwrap().identity()
-}
-
-fn reader_acl(engine: &Engine, grant_option: bool) -> LargeObjectMetadata {
-    let owner = identity(engine, "lo_owner");
-    LargeObjectMetadata {
-        owner,
-        acl: Some(vec![BoundAclEntry {
-            role: Some(identity(engine, "lo_reader")),
-            grantor: owner,
-            privileges: LargeObjectPrivileges {
-                select: true,
-                update: grant_option,
-            },
-            grant_options: LargeObjectPrivileges {
-                select: false,
-                update: grant_option,
-            },
-        }]),
-    }
-}
-
-fn edit_pages(
-    engine: &Engine,
-    oid: u32,
-    operation: impl FnOnce(&mut dyn DocumentStore, &StorageReadControl) -> Result<(), LargeObjectError>,
-) {
-    engine
-        .with_implicit_definition_transaction(|engine| {
-            let control = engine.query_retention_control()?;
-            if let Some(backend) = engine.storage.backend.as_ref() {
-                let mut store = backend
-                    .document_store(&uqa_execution::catalog::large_objects::page_store_name(oid));
-                operation(store.as_mut(), &control)
-            } else {
-                engine
-                    .durable
-                    .large_object_pages
-                    .write()
-                    .edit(oid, |store| operation(store, &control))
-            }
-            .unwrap();
-            Ok(())
-        })
-        .unwrap();
-}
+use uqa_core::Value;
 
 fn page_values(engine: &Engine) -> Vec<(Value, Value, Value)> {
     engine
@@ -119,16 +36,8 @@ fn page_catalog_privileges_and_cursor_snapshot(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let engine = provider.open(&directory.path().join("source"));
     engine
-        .sql("CREATE ROLE lo_owner; CREATE ROLE lo_reader", &[])
+        .sql("CREATE ROLE lo_owner; CREATE ROLE lo_reader; SET ROLE lo_owner; SELECT lo_from_bytea(73, decode('7f','hex')); RESET ROLE", &[])
         .unwrap();
-    let object = LargeObjectMetadata {
-        owner: identity(&engine, "lo_owner"),
-        acl: None,
-    };
-    write_metadata(&engine, &[(73, Some(object))]);
-    edit_pages(&engine, 73, |store, control| {
-        write(store, 0, &[0x7f], control)
-    });
     for role in ["lo_owner", "lo_reader"] {
         engine
             .sql(&format!("BEGIN; SET LOCAL ROLE {role}"), &[])
@@ -150,10 +59,12 @@ fn page_catalog_privileges_and_cursor_snapshot(#[case] provider: Provider) {
         [(Value::Int(73), Value::Int(0), Value::Bytes(vec![0x7f]))]
     );
     engine.sql("ROLLBACK; BEGIN; DECLARE saved_pages NO SCROLL CURSOR FOR SELECT pageno,data FROM pg_largeobject WHERE loid=73 ORDER BY pageno", &[]).unwrap();
-    edit_pages(&engine, 73, |store, control| {
-        write(store, 0, &[0x80], control)?;
-        write(store, 4096, &[0xff], control)
-    });
+    engine
+        .sql(
+            "SELECT lo_put(73, 0, decode('80','hex')); SELECT lo_put(73, 4096, decode('ff','hex'))",
+            &[],
+        )
+        .unwrap();
     assert_eq!(page_values(&engine).len(), 2);
     let retained = engine.sql("FETCH ALL FROM saved_pages", &[]).unwrap().rows;
     assert_eq!(retained.len(), 1);
@@ -172,59 +83,52 @@ fn page_catalog_privileges_and_cursor_snapshot(#[case] provider: Provider) {
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider) {
-    let implicit = |engine: &Engine| LargeObjectMetadata {
-        owner: identity(engine, "lo_owner"),
-        acl: None,
-    };
     let ((before, initial_pages), (after, changed_pages)) = compare_full_and_incremental_restores(
         provider,
         |engine| {
             engine
-                .sql("CREATE ROLE lo_owner; CREATE ROLE lo_reader", &[])
+                .sql(
+                    "CREATE ROLE lo_owner;
+                 CREATE ROLE lo_reader;
+                 SET ROLE lo_owner;
+                 SELECT lo_from_bytea(1, decode('ff','hex'));
+                 SELECT lo_from_bytea(2, decode('0080','hex'));
+                 SELECT lo_put(2, 8193, decode('aa','hex'));
+                 SELECT lo_create(3);
+                 SELECT lo_put(3, 4096, decode('fc','hex'));
+                 REVOKE ALL ON LARGE OBJECT 2 FROM lo_owner;
+                 GRANT SELECT ON LARGE OBJECT 2 TO lo_reader;
+                 RESET ROLE",
+                    &[],
+                )
                 .unwrap();
-            write_metadata(
-                engine,
-                &[
-                    (1, Some(implicit(engine))),
-                    (2, Some(reader_acl(engine, false))),
-                    (3, Some(implicit(engine))),
-                ],
-            );
-            edit_pages(engine, 1, |store, control| {
-                write(store, 0, &[0xff], control)
-            });
-            edit_pages(engine, 2, |store, control| {
-                write(store, 0, &[0, 0x80], control)?;
-                write(store, 8193, &[0xaa], control)
-            });
-            edit_pages(engine, 3, |store, control| {
-                write(store, 4096, &[0xfc], control)
-            });
         },
         |engine| {
-            edit_pages(engine, 1, |store, _control| Ok(store.clear()?));
-            edit_pages(engine, 2, |store, control| {
-                truncate(store, 2048, control)?;
-                write(store, 4099, &[0xbb], control)
-            });
-            write_metadata(
-                engine,
-                &[
-                    (1, None),
-                    (2, Some(reader_acl(engine, true))),
-                    (
-                        4,
-                        Some(LargeObjectMetadata {
-                            acl: Some(vec![]),
-                            ..implicit(engine)
-                        }),
-                    ),
-                ],
-            );
+            engine
+                .sql(
+                    "BEGIN;
+                 SELECT lo_unlink(1);
+                 SELECT lo_truncate64(lo_open(2, 131072), 2048);
+                 SELECT lo_put(2, 4099, decode('bb','hex'));
+                 GRANT UPDATE ON LARGE OBJECT 2 TO lo_reader WITH GRANT OPTION;
+                 SET LOCAL ROLE lo_owner;
+                 SELECT lo_create(4);
+                 REVOKE ALL ON LARGE OBJECT 4 FROM lo_owner;
+                 COMMIT",
+                    &[],
+                )
+                .unwrap();
         },
         |engine| {
+            assert_eq!(
+                engine
+                    .sql("SELECT lo_get(3, 4096, 1) AS data", &[])
+                    .unwrap()
+                    .rows[0]["data"],
+                Value::Bytes(vec![0xfc])
+            );
             let metadata = engine.sql(
-            "SELECT oid, lomowner::regrole::text AS owner, lomacl::text AS acl FROM pg_catalog.pg_largeobject_metadata ORDER BY oid", &[],
+            "SELECT oid, lomowner::regrole::text AS owner, lomacl::text AS acl, has_largeobject_privilege('lo_reader', oid, 'SELECT') AS can_read, has_largeobject_privilege('lo_reader', oid, 'UPDATE WITH GRANT OPTION') AS can_delegate_write FROM pg_catalog.pg_largeobject_metadata ORDER BY oid", &[],
         ).unwrap().rows;
             (metadata, page_values(engine))
         },
@@ -262,6 +166,11 @@ fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider
         before[1]["acl"],
         Value::Str("{lo_reader=r/lo_owner}".into())
     );
+    assert_eq!(before[1]["can_read"], Value::Bool(true));
+    assert_eq!(before[1]["can_delegate_write"], Value::Bool(false));
+    assert_eq!(after[0]["can_read"], Value::Bool(true));
+    assert_eq!(after[0]["can_delegate_write"], Value::Bool(true));
+    assert_eq!(after[2]["can_read"], Value::Bool(false));
     assert_eq!(before[2], after[1]);
     assert_eq!(after[0]["oid"], Value::Int(2));
     assert_eq!(

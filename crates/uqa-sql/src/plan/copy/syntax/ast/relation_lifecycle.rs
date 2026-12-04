@@ -145,7 +145,8 @@ syntax_struct!(crate::ast::GrantTableStmt {
 
 syntax_enum!(crate::ast::GrantTableTarget {
     Relations { names },
-    AllTablesInSchemas { schemas }
+    AllTablesInSchemas { schemas },
+    LargeObjects { oid_literals }
 });
 
 syntax_enum!(crate::ast::OnCommitAction {
