@@ -272,6 +272,7 @@ impl Engine {
             transforms: durable.transforms.clone(),
             large_objects: durable.large_objects.clone(),
             text_search_definitions: durable.text_search_definitions.clone(),
+            collation_definitions: durable.collation_definitions.clone(),
             schemas: durable.schemas.clone(),
             sequences: durable.sequences.clone(),
             graph_catalog_oids: durable.graph_catalog_oids.clone(),

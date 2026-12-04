@@ -208,7 +208,7 @@ fn imported_native_binding_retains_exact_payload_and_box_admission() {
     drop(value);
     drop(bytes);
     assert_eq!(exact.used(), retained);
-    assert_eq!(restored.name, "\"original.schema\".\"f\"");
+    assert_eq!(restored.name.as_ref(), "\"original.schema\".\"f\"");
     assert_eq!(
         restored
             .resolution_error
@@ -225,7 +225,7 @@ fn imported_native_binding_retains_exact_payload_and_box_admission() {
 #[test]
 fn native_binding_output_bounds_large_fields_without_allocation() {
     let mut value = retained_binding();
-    value.name = "original-α".repeat(32768);
+    value.name = "original-α".repeat(32768).into_boxed_str();
     value.argument_types = vec![String::new(); 16384];
     value.resolution_error = Some(Box::new(FunctionResolutionError::UndefinedFunction {
         signature: "large-α".repeat(32768),

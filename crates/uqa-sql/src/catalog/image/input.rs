@@ -21,6 +21,7 @@ mod grammar;
 
 mod authorities;
 mod callbacks;
+mod collation_definitions;
 mod collections;
 mod column_types;
 mod continuation;
@@ -54,6 +55,7 @@ mod views;
 pub(super) mod window_tests;
 pub(super) use authorities::{builtin_routines, system_relations};
 mod default_acl;
+pub(super) use collation_definitions::collation_definitions;
 pub use continuation::CatalogImageInput;
 pub(super) use default_acl::default_acls;
 pub(super) use domains::domains;

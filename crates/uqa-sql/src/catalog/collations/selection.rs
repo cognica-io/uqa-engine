@@ -4,32 +4,40 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use std::num::NonZeroU16;
+use std::num::NonZeroU32;
 
-/// An installed collation selected for a call, including `PostgreSQL`'s indeterminate OID zero. The installed OIDs fit in sixteen bits. Encoding OID + 1 keeps an optional selection within the call binding's two-byte budget. The serialized identity is the `PostgreSQL` OID.
+/// A bound collation OID. OID 1 is below the user allocation range and does not identify an installed collation. Keeping the indeterminate selection there leaves the full user OID range and a niche for an absent selection. The wire format always uses the original OID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CollationSelection(NonZeroU16);
+pub struct CollationSelection(NonZeroU32);
 
 impl CollationSelection {
-    pub const INDETERMINATE: Self = Self(NonZeroU16::MIN);
+    pub const INDETERMINATE: Self = Self(NonZeroU32::MIN);
 
-    /// A selection for an installed collation, or the indeterminate selection for zero.
+    /// Decode an identity before binding it against the statement's catalog snapshot.
     #[must_use]
     pub fn from_oid(oid: u32) -> Option<Self> {
         if oid == 0 {
             return Some(Self::INDETERMINATE);
         }
-        super::system_collation(i64::from(oid))?;
-        u16::try_from(oid)
-            .ok()?
-            .checked_add(1)
-            .and_then(NonZeroU16::new)
-            .map(Self)
+        if oid < crate::catalog::oids::FIRST_NORMAL_OBJECT_ID {
+            super::system_collation(i64::from(oid))?;
+        }
+        NonZeroU32::new(oid).map(Self)
     }
 
     #[must_use]
     pub fn oid(self) -> u32 {
-        u32::from(self.0.get() - 1)
+        if self == Self::INDETERMINATE {
+            0
+        } else {
+            self.0.get()
+        }
+    }
+
+    /// User-created providers resolve through the statement's transactional catalog.
+    #[must_use]
+    pub const fn requires_catalog(self) -> bool {
+        self.0.get() >= crate::catalog::oids::FIRST_NORMAL_OBJECT_ID
     }
 }
 
@@ -42,9 +50,8 @@ impl serde::Serialize for CollationSelection {
 impl<'de> serde::Deserialize<'de> for CollationSelection {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let oid = <u32 as serde::Deserialize>::deserialize(deserializer)?;
-        Self::from_oid(oid).ok_or_else(|| {
-            serde::de::Error::custom(format!("collation {oid} is not a built-in collation"))
-        })
+        Self::from_oid(oid)
+            .ok_or_else(|| serde::de::Error::custom(format!("invalid collation OID {oid}")))
     }
 }
 

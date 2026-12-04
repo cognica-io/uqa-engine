@@ -9,6 +9,7 @@
 use crate::{RowSchema, ScalarExpr};
 use uqa_sql::{
     ast::{BinaryOp, FunctionDispatch, FunctionVolatility},
+    catalog::collations::CollationSelection,
     ColumnType, SQLError, SQLParam,
 };
 
@@ -19,6 +20,16 @@ pub(super) fn required(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
+    let selection = match expression {
+        ScalarExpr::Binary { op, .. } => op.input_collation(),
+        ScalarExpr::Func { binding, .. } => {
+            binding.as_ref().and_then(|binding| binding.input_collation)
+        }
+        _ => None,
+    };
+    if selection.is_some_and(CollationSelection::requires_catalog) {
+        return Ok(true);
+    }
     let pair = |op, left, right| {
         let left = uqa_sql::scalar_type_with_control(left, schema, params, control)?;
         let right = uqa_sql::scalar_type_with_control(right, schema, params, control)?;

@@ -10,7 +10,7 @@ use crate::catalog::image::input::window_tests::{assert_retirement, read_windowe
 #[test]
 fn function_binding_input_bounds_original_dispatch_and_deferred_diagnostics() {
     let mut source = retained_binding();
-    source.name = "한🙂".repeat(1025);
+    source.name = "한🙂".repeat(1025).into_boxed_str();
     for error in [
         source.resolution_error.clone(),
         Some(Box::new(FunctionResolutionError::UndefinedFunction {

@@ -17,6 +17,7 @@ use uqa_execution::catalog::{
     range_type::RangeRegistry, shell_type::ShellRegistry,
 };
 use uqa_sql::catalog::{
+    collations::registry::CollationDefinitions,
     events::{RuleCatalog, TriggerCatalog},
     foreign_server::ForeignServers,
     foreign_user_mapping::UserMappings,
@@ -56,6 +57,7 @@ pub(super) enum DefinitionInput {
     SecurityLabels(CatalogImageInput<SecurityLabels>),
     Transforms(CatalogImageInput<Transforms>),
     TextSearchDefinitions(CatalogImageInput<TextSearchDefinitions>),
+    CollationDefinitions(CatalogImageInput<CollationDefinitions>),
     LargeObjects(CatalogImageInput<LargeObjects>),
     BuiltinRoutines(CatalogImageInput<BuiltinRoutineSecurities>),
     SystemRelations(CatalogImageInput<SystemRelationSecurities>),
@@ -126,6 +128,7 @@ impl DefinitionInput {
             26 => input!(Transforms, Transforms),
             30 => input!(TextSearchDefinitions, TextSearchDefinitions),
             31 => input!(LargeObjects, LargeObjects),
+            32 => input!(CollationDefinitions, CollationDefinitions),
             27 => input!(RoleSettings, RoleSettings),
             28 => input!(UserMappings, UserMappings),
             29 => input!(SecurityLabels, SecurityLabels),
@@ -194,6 +197,9 @@ impl DefinitionInput {
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),
             Self::Transforms(input) => publish!(input, transforms, Transforms),
             Self::LargeObjects(input) => publish!(input, large_objects, LargeObjects),
+            Self::CollationDefinitions(input) => {
+                publish!(input, collation_definitions, CollationDefinitions);
+            }
             Self::TextSearchDefinitions(input) => {
                 publish!(input, text_search_definitions, TextSearchDefinitions);
             }

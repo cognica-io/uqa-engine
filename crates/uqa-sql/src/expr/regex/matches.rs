@@ -11,6 +11,7 @@ use super::{
     flags::ReFlags,
     match_set::{MatchSet, Search},
 };
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl},
@@ -30,9 +31,9 @@ impl RegexMatches {
     /// # Errors
     ///
     /// Reports `PostgreSQL`'s diagnostics for an invalid flag, collation or pattern and for a failed search, an exhausted allowance and cancellation.
-    pub fn new(
+    pub fn new<'locale>(
         arguments: &[Value],
-        collation: u32,
+        collation: impl Into<InputCollation<'locale>>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>> {
         control.check()?;
@@ -52,7 +53,7 @@ impl RegexMatches {
             subexpressions: true,
             ignore_degenerate: false,
         };
-        let matches = MatchSet::find(&input, &pattern, flags, collation, search, control)?;
+        let matches = MatchSet::find(&input, &pattern, flags, collation.into(), search, control)?;
         Ok(Some(Self { matches, next: 0 }))
     }
 

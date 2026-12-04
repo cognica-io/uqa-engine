@@ -228,6 +228,9 @@ impl Copying<'_> {
             Statement::CreateTransform(value) => CommandPlan::CreateTransform(
                 self.field("value0", |copying| value.copy_syntax(copying))?,
             ),
+            Statement::Collation(value) => {
+                CommandPlan::Collation(self.field("value0", |copying| value.copy_syntax(copying))?)
+            }
             Statement::TextSearch(value) => {
                 CommandPlan::TextSearch(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

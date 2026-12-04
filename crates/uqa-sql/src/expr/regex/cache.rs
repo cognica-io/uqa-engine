@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use uqa_core::memory::{BudgetedString, BudgetedVec, MemoryBudget, MemoryError, MemoryReservation};
-use uqa_pg_regex::{CompileFlags, RegexResources, RetainedRegex};
+use uqa_pg_regex::{CompileFlags, RegexCollation, RegexResources, RetainedRegex};
 
 const CAPACITY: usize = 32;
 
@@ -36,8 +36,34 @@ impl RegexResources for RetainedAllowance {
     }
 }
 
+/// A catalog OID can acquire a different ctype after rollback. Only the provider properties that affect regex matching belong in this key.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ProviderKey<S> {
+    Fixed(RegexCollation),
+    Libc { collate: S, ctype: S },
+}
+
+/// A single admitted buffer holds the pattern and the two operating-system locale names. The lengths preserve their boundaries, including empty names.
+pub(super) struct PatternKey {
+    bytes: BudgetedString,
+    lengths: ProviderKey<usize>,
+}
+
+impl PatternKey {
+    fn parts(&self) -> (&str, ProviderKey<&str>) {
+        match self.lengths {
+            ProviderKey::Fixed(strategy) => (&self.bytes, ProviderKey::Fixed(strategy)),
+            ProviderKey::Libc { collate, ctype } => {
+                let (prefix, ctype) = self.bytes.split_at(self.bytes.len() - ctype);
+                let (pattern, collate) = prefix.split_at(prefix.len() - collate);
+                (pattern, ProviderKey::Libc { collate, ctype })
+            }
+        }
+    }
+}
+
 pub(super) struct Entry {
-    pub(super) pattern: BudgetedString,
+    pub(super) key: PatternKey,
     pub(super) flags: CompileFlags,
     pub(super) collation: u32,
     pub(super) generation: u64,
@@ -45,14 +71,26 @@ pub(super) struct Entry {
 }
 
 pub(super) struct Admission {
-    pub(super) pattern: BudgetedString,
+    pub(super) key: PatternKey,
     pub(super) generation: u64,
     pub(super) memory: Option<MemoryReservation>,
 }
 
 impl Entry {
-    fn matches(&self, pattern: &str, flags: CompileFlags, collation: u32) -> bool {
-        &*self.pattern == pattern && self.flags == flags && self.collation == collation
+    fn reserved_bytes(&self) -> usize {
+        self.key.bytes.capacity() + self.regex.reserved_bytes()
+    }
+
+    fn matches(
+        &self,
+        pattern: &str,
+        flags: CompileFlags,
+        collation: u32,
+        provider: ProviderKey<&str>,
+    ) -> bool {
+        self.flags == flags
+            && self.collation == collation
+            && self.key.parts() == (pattern, provider)
     }
 }
 
@@ -93,7 +131,7 @@ impl RegexCache {
             + entries
                 .values
                 .iter()
-                .map(|entry| entry.pattern.capacity() + entry.regex.reserved_bytes())
+                .map(Entry::reserved_bytes)
                 .sum::<usize>()
     }
 
@@ -109,7 +147,13 @@ impl RegexCache {
         };
     }
 
-    pub(super) fn take(&self, pattern: &str, flags: CompileFlags, collation: u32) -> Option<Entry> {
+    pub(super) fn take(
+        &self,
+        pattern: &str,
+        flags: CompileFlags,
+        collation: u32,
+        provider: ProviderKey<&str>,
+    ) -> Option<Entry> {
         let mut entries = self
             .entries
             .lock()
@@ -117,7 +161,7 @@ impl RegexCache {
         let index = entries
             .values
             .iter()
-            .position(|entry| entry.matches(pattern, flags, collation))?;
+            .position(|entry| entry.matches(pattern, flags, collation, provider))?;
         Some(entries.values.remove(index))
     }
 
@@ -132,6 +176,7 @@ impl RegexCache {
     pub(super) fn admit(
         &self,
         pattern: &str,
+        provider: ProviderKey<&str>,
         bytes: usize,
         original: Option<&MemoryBudget>,
         generation: u64,
@@ -141,14 +186,7 @@ impl RegexCache {
         }
         let shared = original.is_some_and(|budget| self.budget.shares_allowance(budget));
         let additional_state = if shared { 0 } else { bytes };
-        let mut key = BudgetedString::new(&self.budget);
-        loop {
-            match key.push_str(pattern) {
-                Ok(()) => break,
-                Err(ref error) if self.evict_for(error, additional_state) => {}
-                Err(_) => return None,
-            }
-        }
+        let key = self.retain_key(pattern, provider, additional_state)?;
         let memory = if shared {
             None
         } else {
@@ -161,10 +199,45 @@ impl RegexCache {
             }
         };
         Some(Admission {
-            pattern: key,
+            key,
             generation,
             memory,
         })
+    }
+
+    fn retain_key(
+        &self,
+        pattern: &str,
+        provider: ProviderKey<&str>,
+        pending: usize,
+    ) -> Option<PatternKey> {
+        let (lengths, collate, ctype) = match provider {
+            ProviderKey::Fixed(strategy) => (ProviderKey::Fixed(strategy), "", ""),
+            ProviderKey::Libc { collate, ctype } => (
+                ProviderKey::Libc {
+                    collate: collate.len(),
+                    ctype: ctype.len(),
+                },
+                collate,
+                ctype,
+            ),
+        };
+        let size = pattern
+            .len()
+            .checked_add(collate.len())?
+            .checked_add(ctype.len())?;
+        let mut bytes = BudgetedString::new(&self.budget);
+        loop {
+            match bytes.reserve(size) {
+                Ok(()) => break,
+                Err(ref error) if self.evict_for(error, pending) => {}
+                Err(_) => return None,
+            }
+        }
+        for part in [pattern, collate, ctype] {
+            bytes.push_str(part).ok()?;
+        }
+        Some(PatternKey { bytes, lengths })
     }
 
     pub(super) fn prepare(&self) -> Result<u64, MemoryError> {
@@ -201,9 +274,7 @@ impl RegexCache {
             .unwrap_or_else(|error| error.into_inner());
         // The refusal includes the actual key allocation and any limiting ancestor. Both the key and still-unadmitted compiled state must fit after reclaiming idle entries; active calls and unrelated retained owners cannot be evicted.
         let reclaimable = entries.values.iter().try_fold(0usize, |bytes, entry| {
-            bytes
-                .checked_add(entry.pattern.capacity())?
-                .checked_add(entry.regex.reserved_bytes())
+            bytes.checked_add(entry.reserved_bytes())
         });
         if entries.values.is_empty() || reclaimable.is_none_or(|bytes| bytes < missing) {
             return false;
@@ -217,12 +288,13 @@ impl RegexCache {
             .entries
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        let (pattern, provider) = entry.key.parts();
         if entry.generation != entries.generation
             || entries.memory.is_none()
             || entries
                 .values
                 .iter()
-                .any(|old| old.matches(&entry.pattern, entry.flags, entry.collation))
+                .any(|old| old.matches(pattern, entry.flags, entry.collation, provider))
         {
             return;
         }

@@ -343,7 +343,7 @@ fn syntax_calls_preserve_polymorphic_builtin_identity() {
             panic!("expected syntax call for {expected_name}");
         };
         assert_eq!(name, expected_name);
-        assert_eq!(binding.name, expected_name);
+        assert_eq!(binding.name.as_ref(), expected_name);
         assert!(binding.builtin);
         assert_eq!(binding.argument_types.len(), 0);
     }

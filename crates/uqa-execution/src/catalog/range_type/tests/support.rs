@@ -606,6 +606,15 @@ fn range_support_rejects_missing_or_incompatible_selections_without_changing_obs
             .range_bound_equality_key(oid, &value, &control)
             .unwrap_err();
         assert_eq!(order_error.to_string(), key_error.to_string());
+        if fault == 2 {
+            for error in [order_error, key_error] {
+                assert_eq!(error.sqlstate(), Some("XX000"));
+                assert_eq!(
+                    error.to_string(),
+                    "cache lookup failed for collation 4294967295"
+                );
+            }
+        }
         assert_eq!(memory.used(), 0);
     }
 }

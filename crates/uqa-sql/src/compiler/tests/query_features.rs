@@ -211,6 +211,6 @@ fn sql_value_syntax_retains_the_selected_catalog_signature() {
     }
     assert!(matches!(
         &select.projections[3].expr,
-        Expr::Func { binding: Some(binding), .. } if binding.builtin && binding.name == "current_user"
+        Expr::Func { binding: Some(binding), .. } if binding.builtin && binding.name.as_ref() == "current_user"
     ));
 }

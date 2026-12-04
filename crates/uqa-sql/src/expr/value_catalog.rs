@@ -52,6 +52,15 @@ impl super::composites::CompositeTypeCatalog for ValueCompositeCatalog<'_> {
 
 /// Type metadata and enum support used to observe already admitted SQL values. Implementations borrow one statement catalog generation and never invoke type input.
 pub trait SQLValueCatalog {
+    /// Retain the statement's collation declarations while an operator uses a database-local OID.
+    fn value_collations(
+        &self,
+    ) -> Option<
+        uqa_core::memory::RetainedValue<crate::catalog::collations::registry::CollationDefinitions>,
+    > {
+        None
+    }
+
     /// The selected endpoint layout of a range or multirange in this statement generation. Observation does not execute input, domain checks or a canonical support function.
     /// The selected ordinary SQL function for a range-to-multirange cast, when this catalog publishes one.
     fn value_range_cast_binding(
@@ -179,6 +188,14 @@ pub trait SQLValueCatalog {
 pub struct EngineValueCatalog<'a>(pub &'a dyn super::EngineHook);
 
 impl SQLValueCatalog for EngineValueCatalog<'_> {
+    fn value_collations(
+        &self,
+    ) -> Option<
+        uqa_core::memory::RetainedValue<crate::catalog::collations::registry::CollationDefinitions>,
+    > {
+        self.0.enum_labels()?.value_collations()
+    }
+
     fn compare_range_bounds(
         &self,
         range_oid: u32,

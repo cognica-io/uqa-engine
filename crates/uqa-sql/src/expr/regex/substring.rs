@@ -7,6 +7,7 @@
 //! `PostgreSQL` `substring` pattern forms. The POSIX form is `textregexsubstr`; the SQL form is defined as `substring($1, similar_to_escape($2, $3))`, so it shares the same extraction after the existing escape translation.
 
 use super::{argument_text, engine, plain, string};
+use crate::catalog::collations::InputCollation;
 use crate::{
     ast::FunctionDispatch,
     error::{Result, SQLError},
@@ -21,14 +22,14 @@ use uqa_pg_regex::{MatchSpan, REG_ADVANCED};
 pub(in crate::expr) fn evaluate_dispatched(
     dispatch: FunctionDispatch,
     arguments: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     let (similar, collation) = match dispatch {
         FunctionDispatch::RegexSubstring => (false, collation),
         FunctionDispatch::SimilarSubstring => (
             true,
-            crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+            (crate::catalog::collations::DEFAULT_COLLATION_OID as u32).into(),
         ),
         _ => return None,
     };
@@ -38,7 +39,7 @@ pub(in crate::expr) fn evaluate_dispatched(
 fn evaluate(
     similar: bool,
     arguments: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     control.check()?;
@@ -98,7 +99,7 @@ fn translate(
 fn extract(
     input: &str,
     pattern: &str,
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let call = engine::RegexCall::new(control);

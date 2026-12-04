@@ -7,7 +7,7 @@
 //! A selected collation is observed only when a non-NULL string comparison reaches it.
 
 use super::{EnumKeyOrder, Ordering, ProductionControl, Result, Value};
-use crate::{catalog::collations::BuiltinCollationOrder, expr::SQLValueCatalog};
+use crate::{catalog::collations::InputCollation, expr::SQLValueCatalog};
 
 pub(super) const DEFAULT: u32 = crate::catalog::collations::DEFAULT_COLLATION_OID as u32;
 
@@ -46,24 +46,15 @@ pub(super) fn compare_text(
     collation: Option<u32>,
     purpose: EnumKeyOrder,
     control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<Ordering> {
     control.check()?;
-    let selected = collation
-        .map(crate::expr::collation::string_comparison_order)
-        .transpose()?
-        .unwrap_or(BuiltinCollationOrder::Bytes);
-    match (selected, purpose) {
-        (BuiltinCollationOrder::Unicode, EnumKeyOrder::Declaration) => {
-            crate::expr::compare_unicode_with_control(left, right, control)
-        }
-        (BuiltinCollationOrder::ICULocale(locale), EnumKeyOrder::Declaration) => {
-            let sort_locale = crate::catalog::collations::installed_icu_sort_locale(locale)
-                .ok_or_else(|| {
-                    crate::SQLError::Internal(format!("missing installed ICU locale {locale}"))
-                })?;
-            crate::expr::collation::compare_icu_with_control(left, right, sort_locale, control)
-        }
-        _ => uqa_core::compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)
-            .map_err(Into::into),
-    }
+    let comparison = match collation {
+        Some(oid) => InputCollation::new(oid, catalog)
+            .with_definition("string comparison", |provider| {
+                provider.comparison(matches!(purpose, EnumKeyOrder::Identity), control)
+            })?,
+        None => crate::catalog::collations::StringComparison::Bytes,
+    };
+    comparison.compare(left, right, control)
 }

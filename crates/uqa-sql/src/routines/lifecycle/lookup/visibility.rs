@@ -159,7 +159,7 @@ pub fn bound_routine_volatility_with_control(
     let Some(identity) = binding.object_id else {
         return routine_volatility_by_keys_with_control(
             registry,
-            std::iter::once(binding.name.as_str()),
+            std::iter::once(binding.name.as_ref()),
             control,
         );
     };

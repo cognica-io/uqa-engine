@@ -266,11 +266,11 @@ fn input_collation_round_trips_as_an_oid_and_legacy_bindings_select_the_default(
         );
     }
     assert!(serde_json::from_str::<FunctionBinding>(
-        r#"{"name":"lower","argument_types":[],"input_collation":16384}"#
+        r#"{"name":"lower","argument_types":[],"input_collation":1}"#
     )
     .unwrap_err()
     .to_string()
-    .starts_with("collation 16384 is not a built-in collation"));
+    .starts_with("invalid collation OID 1"));
 }
 
 #[test]

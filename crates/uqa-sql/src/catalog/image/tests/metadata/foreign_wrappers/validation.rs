@@ -51,7 +51,7 @@ fn wrapper_images_reject_corrupt_callback_identities_flags_collations_and_contra
     value[92..108].fill(0);
     rejects::<ForeignWrapperDefinition>(&value);
     value = bytes.clone();
-    value[123..127].fill(255);
+    value[123..127].copy_from_slice(&1_u32.to_le_bytes());
     rejects::<ForeignWrapperDefinition>(&value);
     value = bytes.clone();
     value[127..135].fill(255);
@@ -77,7 +77,7 @@ fn invalid_native_callback_sources_fail_and_retire_the_shared_image_cursor() {
             0 => function.oid = 0,
             1 => function.oid = 1,
             2 => function.binding.object_id = None,
-            3 => function.binding.name.clear(),
+            3 => function.binding.name = Box::default(),
             4 => {
                 function.binding.dispatch =
                     Some(crate::ast::FunctionDispatch::TypeOf { type_oid: 23 });

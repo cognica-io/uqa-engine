@@ -179,7 +179,7 @@ fn insert_routine_dependency(
     if !binding.builtin {
         dependencies.routines.insert(RuleRoutineDependency {
             object_id: binding.object_id,
-            name: binding.name.clone(),
+            name: binding.name.to_string(),
             argument_types: binding.argument_types.clone(),
         });
     }

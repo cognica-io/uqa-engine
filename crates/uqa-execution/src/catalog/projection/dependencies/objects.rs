@@ -126,6 +126,9 @@ pub(super) struct CatalogObjects {
     namespaces: BTreeMap<String, u32>,
     members: BTreeMap<(u32, u32), MemberObject>,
     roles: BTreeMap<u32, String>,
+    pub(super) collations: uqa_core::memory::RetainedValue<
+        uqa_sql::catalog::collations::registry::CollationDefinitions,
+    >,
     pub(super) transforms: BTreeMap<u32, uqa_sql::catalog::transforms::TransformKey>,
     pub(super) text_search_definitions:
         uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
@@ -150,7 +153,10 @@ impl CatalogObjects {
         catalog: &CatalogReadView,
         resolution: &RelationNameResolution,
     ) -> Result<Self, SQLError> {
-        let mut objects = Self::default();
+        let mut objects = Self {
+            collations: catalog.snapshot().definitions.collation_definitions.clone(),
+            ..Self::default()
+        };
         objects.collect_namespaces(catalog);
         objects.collect_text_search(catalog);
         for &oid in catalog.snapshot().definitions.large_objects.keys() {
@@ -503,10 +509,6 @@ impl CatalogObjects {
         self.unpin(ObjectAddress::whole(class_id, oid));
     }
 
-    pub(super) const fn unpinned(&self) -> &BTreeSet<(u32, u32)> {
-        &self.unpinned
-    }
-
     pub(super) fn relation(&self, oid: u32) -> Option<&RelationObject> {
         self.relations.get(&oid)
     }
@@ -589,6 +591,11 @@ impl CatalogObjects {
 
     /// Whether a dependency on `object` would be recorded.
     pub(super) fn is_unpinned(&self, object: ObjectAddress) -> bool {
+        if object.class_id == uqa_sql::catalog::dependencies::COLLATION_CLASS {
+            return uqa_sql::catalog::collations::builtin_collation(i64::from(object.object_id))
+                .is_none()
+                && self.collations.collation(object.object_id).is_some();
+        }
         self.unpinned.contains(&(object.class_id, object.object_id))
     }
 }

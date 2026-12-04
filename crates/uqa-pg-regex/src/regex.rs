@@ -12,7 +12,7 @@ use std::ffi::{c_int, c_long};
 use std::panic::{self, AssertUnwindSafe};
 use std::ptr::{self, NonNull};
 
-use crate::collation::RegexCollation;
+use crate::collation::{NativeCtype, RegexCollation, RegexProvider};
 use crate::error::RegexError;
 use crate::ffi::{self, RegexT, Thrown};
 use crate::flags::{CompileFlags, REG_ETOOBIG, REG_INVARG, REG_NOMATCH, REG_OKAY};
@@ -29,6 +29,7 @@ use crate::stack::{self, Attempt};
 /// An expression borrows its resources mutably for its whole life and is used by one thread at a time; it is neither `Send` nor `Sync`. Expressions on different threads are independent.
 pub struct Regex<'r, R: RegexResources + ?Sized = dyn RegexResources + 'r> {
     expression: NonNull<RegexT>,
+    native: Option<Box<dyn NativeCtype>>,
     context: Option<OwnedContext>,
     resources: &'r mut R,
     subexpressions: usize,
@@ -70,9 +71,10 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
     pub fn compile_with_resources(
         pattern: &str,
         flags: CompileFlags,
-        collation: RegexCollation,
+        collation: impl Into<RegexProvider>,
         resources: &'r mut R,
     ) -> Result<Self, RegexError> {
+        let collation = collation.into();
         let bytes = code_point_buffer_bytes(pattern.len())?;
         let Some(context) = OwnedContext::new(&mut &mut *resources) else {
             return Err(RegexError::OutOfMemory);
@@ -85,7 +87,7 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
                     pattern,
                     bytes,
                     flags,
-                    collation,
+                    &collation,
                     &mut &mut *resources,
                     depth_limit,
                 )
@@ -101,6 +103,10 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
                     unsafe { ffi::uqa_pg_regex_subexpressions(expression.as_ptr()) };
                 Ok(Self {
                     expression,
+                    native: match collation {
+                        RegexProvider::Fixed(_) => None,
+                        RegexProvider::Libc(locale) => Some(locale),
+                    },
                     context: Some(context),
                     resources,
                     subexpressions,
@@ -136,6 +142,7 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
     ) -> Result<bool, RegexError> {
         exec_expression(
             self.expression,
+            self.native.as_deref(),
             &mut &mut *self.resources,
             input,
             search_start,
@@ -151,6 +158,7 @@ impl<'r, R: RegexResources + ?Sized> Regex<'r, R> {
         let resources = transfer(self.resources);
         RetainedRegex {
             expression: self.expression,
+            native: self.native.take(),
             context: self.context.take(),
             resources,
             subexpressions: self.subexpressions,
@@ -179,6 +187,7 @@ impl<R: RegexResources + ?Sized> Drop for Regex<'_, R> {
 /// A compiled expression with its owned resource reservation. Matching uses only the invoking call's hooks; dropping the expression releases the original reservation. A retained expression may move between threads but is never executed concurrently.
 pub struct RetainedRegex<R: RegexResources> {
     expression: NonNull<RegexT>,
+    native: Option<Box<dyn NativeCtype>>,
     context: Option<OwnedContext>,
     resources: R,
     subexpressions: usize,
@@ -208,7 +217,14 @@ impl<R: RegexResources> RetainedRegex<R> {
         matches: &mut [MatchSpan],
         resources: &mut dyn RegexResources,
     ) -> Result<bool, RegexError> {
-        exec_expression(self.expression, resources, input, search_start, matches)
+        exec_expression(
+            self.expression,
+            self.native.as_deref(),
+            resources,
+            input,
+            search_start,
+            matches,
+        )
     }
 }
 
@@ -229,6 +245,7 @@ impl<R: RegexResources> Drop for RetainedRegex<R> {
 
 fn exec_expression(
     expression: NonNull<RegexT>,
+    native: Option<&dyn NativeCtype>,
     resources: &mut dyn RegexResources,
     input: &[u32],
     search_start: usize,
@@ -240,6 +257,7 @@ fn exec_expression(
     let outcome = stack::run(|depth_limit| {
         execute(
             expression,
+            native,
             &mut *resources,
             input,
             search_start,
@@ -280,7 +298,7 @@ fn compile_into(
     pattern: &str,
     bytes: usize,
     flags: CompileFlags,
-    collation: RegexCollation,
+    collation: &RegexProvider,
     resources: &mut dyn RegexResources,
     depth_limit: usize,
 ) -> Attempt<Result<NonNull<RegexT>, Stop>> {
@@ -298,7 +316,8 @@ fn compile_into(
     }
     let mut thrown = Thrown::default();
     let mut result: *mut RegexT = ptr::null_mut();
-    let mut operation = Operation::new(context.as_ptr(), resources, depth_limit);
+    let mut operation =
+        Operation::new(context.as_ptr(), resources, depth_limit, collation.native());
     // SAFETY: the buffer holds `length` code points; `result` and `thrown` are valid for writes.
     let code = unsafe {
         ffi::uqa_pg_regex_compile(
@@ -333,6 +352,7 @@ fn compile_into(
 /// One attempt at `pg_regexec`, with working memory in a context of its own that is empty again when the attempt returns.
 fn execute(
     expression: NonNull<RegexT>,
+    native: Option<&dyn NativeCtype>,
     resources: &mut dyn RegexResources,
     input: &[u32],
     search_start: usize,
@@ -356,7 +376,7 @@ fn execute(
     // SAFETY: the context stays at this address until it is freed below.
     unsafe { MemoryContext::initialize(&raw mut context) };
     let mut thrown = Thrown::default();
-    let mut operation = Operation::new(&raw mut context, resources, depth_limit);
+    let mut operation = Operation::new(&raw mut context, resources, depth_limit, native);
     // SAFETY: the expression is live, `data` holds `input.len()` code points and `pmatch` holds `matches.len()` slots for the duration of the call.
     let code = unsafe {
         ffi::uqa_pg_regex_execute(

@@ -166,3 +166,43 @@ impl uqa_execution::catalog::text_search::TextSearchTransactions for Engine {
         self.with_definition_publication(|engine| engine.text_search_context().execute(stmt))
     }
 }
+
+impl uqa_execution::catalog::collations::CollationPublication for Engine {
+    fn collation_definitions(
+        &self,
+    ) -> uqa_sql::catalog::collations::registry::CollationDefinitions {
+        self.durable.collation_definitions.read().clone()
+    }
+    fn collation_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
+        self.storage.catalog.as_deref()
+    }
+    fn publish_collation_definitions(
+        &self,
+        next: uqa_sql::catalog::collations::registry::CollationDefinitions,
+    ) {
+        *self.durable.collation_definitions.write() = next;
+        self.note_catalog_registry_changed();
+    }
+}
+
+impl Engine {
+    pub(crate) fn collation_context(
+        &self,
+    ) -> uqa_execution::catalog::collations::CollationContext<'_> {
+        uqa_execution::catalog::collations::CollationContext {
+            catalog: self.catalog_execution(),
+            creation: self.relation_creation_context(),
+            writer: self,
+            publication: self,
+            deletion: self,
+            notices: self,
+            cancellation: &self.runtime.cancellation,
+        }
+    }
+}
+
+impl uqa_execution::catalog::collations::CollationTransactions for Engine {
+    fn execute_collation(&self, stmt: &uqa_sql::ast::CollationStmt) -> Result<(), SQLError> {
+        self.with_definition_publication(|engine| engine.collation_context().execute(stmt))
+    }
+}

@@ -16,7 +16,7 @@ fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!("tests/postgresql.json")).unwrap()
 }
 
-fn apply(mapping: CaseMapping, function: &str, text: &str) -> String {
+fn apply(mapping: CaseMapping<'_>, function: &str, text: &str) -> String {
     let control = ProductionControl::uncontrolled();
     let mapped = match function {
         "lower" => mapping.lowercase(text, &control),
@@ -74,7 +74,7 @@ fn each_builtin_collation_selects_its_provider() {
     }
     assert_eq!(
         CaseMapping::select(16_384, "LIKE").unwrap_err().to_string(),
-        crate::SQLError::Internal("cache lookup failed for collation 16384".into()).to_string()
+        "cache lookup failed for collation 16384"
     );
 }
 

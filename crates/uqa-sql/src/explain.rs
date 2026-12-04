@@ -7,23 +7,12 @@
 //! Ordered EXPLAIN syntax, result descriptions and execution option interpretation.
 
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
 
 use crate::{ColumnType, RowSchema, SQLError};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ExplainOptionValue {
-    Boolean(bool),
-    Integer(i32),
-    Float(String),
-    String(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ExplainOption {
-    pub name: String,
-    pub value: Option<ExplainOptionValue>,
-}
+pub use crate::ast::{
+    DefinitionOption as ExplainOption, DefinitionOptionValue as ExplainOptionValue,
+};
 
 /// Retain every occurrence in parser order. Describing a result reads FORMAT; executing the command interprets all options before planning its body.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -277,46 +266,6 @@ impl ExplainOptions {
 }
 
 impl ExplainOption {
-    fn text(&self) -> Result<Cow<'_, str>, SQLError> {
-        Ok(match &self.value {
-            Some(ExplainOptionValue::String(value) | ExplainOptionValue::Float(value)) => {
-                value.as_str().into()
-            }
-            Some(ExplainOptionValue::Integer(value)) => value.to_string().into(),
-            Some(ExplainOptionValue::Boolean(value)) => {
-                if *value { "true" } else { "false" }.into()
-            }
-            None => {
-                return Err(diagnostic(
-                    "42601",
-                    format!("{} requires a parameter", self.name),
-                ))
-            }
-        })
-    }
-
-    fn boolean(&self) -> Result<bool, SQLError> {
-        match &self.value {
-            None => return Ok(true),
-            Some(ExplainOptionValue::Boolean(value)) => return Ok(*value),
-            Some(ExplainOptionValue::Integer(0)) => return Ok(false),
-            Some(ExplainOptionValue::Integer(1)) => return Ok(true),
-            Some(ExplainOptionValue::String(value)) => {
-                if value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("on") {
-                    return Ok(true);
-                }
-                if value.eq_ignore_ascii_case("false") || value.eq_ignore_ascii_case("off") {
-                    return Ok(false);
-                }
-            }
-            _ => {}
-        }
-        Err(diagnostic(
-            "42601",
-            format!("{} requires a Boolean value", self.name),
-        ))
-    }
-
     fn unrecognized_value(&self, value: &str) -> SQLError {
         diagnostic(
             "22023",

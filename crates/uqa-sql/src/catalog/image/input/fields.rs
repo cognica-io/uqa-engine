@@ -33,6 +33,18 @@ impl Fields<'_> {
         Ok(text)
     }
 
+    pub(super) async fn optional_text_without_nul(
+        &mut self,
+    ) -> Result<Budgeted<Option<String>>, SQLError> {
+        if self.flag().await? {
+            self.text_without_nul()
+                .await?
+                .try_map(|value| Ok(Some(value)))
+        } else {
+            Ok(Budgeted::new(None, self.binary.memory.empty_reservation()))
+        }
+    }
+
     pub(super) async fn header(&mut self, magic: [u8; 8]) -> Result<usize, SQLError> {
         if self.binary.array::<8>().await? != magic {
             return Err(invalid("version header"));

@@ -11,6 +11,7 @@ mod collations;
 mod format_type;
 pub(super) mod input;
 pub(crate) use alias_constants::AliasConstantOutput;
+pub(super) use collations::collation_name_for_address;
 pub(crate) use collations::format_expression_collation;
 pub use collations::{
     resolve_expression_collation_oid, resolve_expression_collation_oid_with_control,
@@ -471,6 +472,9 @@ thread_local! {
 /// One immutable catalog snapshot shared by every `reg*` value formatted until catalog state changes.
 #[derive(Debug)]
 pub struct RegtypeOutputCatalog {
+    collations: uqa_core::memory::RetainedValue<
+        uqa_sql::catalog::collations::registry::CollationDefinitions,
+    >,
     namespaces: BTreeMap<i64, String>,
     classes: BTreeMap<i64, RegtypeCatalogEntry>,
     procs: BTreeMap<i64, RegtypeCatalogEntry>,
@@ -593,6 +597,7 @@ impl RegtypeOutputCatalog {
             })
             .collect();
         Ok(Self {
+            collations: catalog.snapshot().definitions.collation_definitions.clone(),
             namespaces,
             classes,
             procs,
@@ -615,17 +620,20 @@ impl RegtypeOutputCatalog {
 /// The namespaces the output functions treat as visible: `current_schemas(true)` for routine names, as `regprocout` and `regprocedureout` test a function's visibility, and the search path for type names, as `format_type` tests a type's.
 pub(crate) struct OutputVisibility {
     schemas: Vec<String>,
+    temporary_schema: String,
 }
 
 impl OutputVisibility {
     fn from_context(context: &CatalogContext<'_>) -> Result<Self, SQLError> {
         Ok(Self {
             schemas: context.current_schema_names(true)?,
+            temporary_schema: context.session.temporary_schema_name(),
         })
     }
 
     fn from_resolution(catalog: &CatalogReadView, resolution: &RelationNameResolution) -> Self {
         Self {
+            temporary_schema: resolution.temporary_schema.clone(),
             schemas: crate::catalog::namespaces::current_schema_names(
                 catalog,
                 resolution,
@@ -863,7 +871,11 @@ pub fn resolve_regtype_output(
         ColumnType::Regproc => Ok(format_regproc(&visibility, &catalog, oid)),
         ColumnType::Regprocedure => Ok(format_regprocedure(&visibility, &catalog, oid)),
         ColumnType::Regclass => format_regclass(context, &catalog, oid),
-        ColumnType::Regcollation => Ok(collations::format_regcollation(&visibility, oid)),
+        ColumnType::Regcollation => Ok(collations::format_regcollation(
+            &catalog.collations,
+            &visibility,
+            oid,
+        )),
         ColumnType::Regnamespace => {
             Ok(namespace_name(&catalog, oid).map(uqa_sql::expr::quote_ident))
         }

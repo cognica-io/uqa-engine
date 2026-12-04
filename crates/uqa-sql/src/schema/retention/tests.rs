@@ -222,7 +222,7 @@ fn generated_dependencies_retain_invocation_and_resolution_error_payloads() {
         variadic_mode: RoutineVariadicMode::None,
     };
     let mut expected = size_of::<FunctionResolutionError>()
-        + binding.name.capacity()
+        + binding.name.len()
         + match binding.resolution_error.as_deref().unwrap() {
             FunctionResolutionError::UndefinedFunction { signature } => signature.capacity(),
             FunctionResolutionError::Operator(_) => unreachable!(),

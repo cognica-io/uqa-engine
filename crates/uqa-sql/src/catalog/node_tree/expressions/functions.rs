@@ -79,7 +79,7 @@ impl ExpressionContext<'_> {
         };
         let name = helper
             .as_ref()
-            .map_or(name, |binding| binding.name.as_str());
+            .map_or(name, |binding| binding.name.as_ref());
         let routine = self.routines.resolve(
             name,
             helper.as_ref().or(binding),

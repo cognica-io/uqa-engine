@@ -115,7 +115,7 @@ fn analyzed_fixed_calls_retain_their_declaration_before_optimization() {
                 if let ScalarExpr::Func { name, binding, .. } = expression {
                     if name == "lower" {
                         let binding = binding.as_ref().expect("analyzed fixed declaration");
-                        assert_eq!(binding.name, "pg_catalog.lower");
+                        assert_eq!(binding.name.as_ref(), "pg_catalog.lower");
                         assert_eq!(binding.argument_types, ["text"]);
                         observed = true;
                     }

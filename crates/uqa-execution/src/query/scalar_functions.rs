@@ -292,7 +292,9 @@ fn catalog_scalar_value_with_control(
         }
         "pg_get_indexdef" => projection::pg_get_indexdef_value(&context.catalog, arguments),
         "pg_get_serial_sequence" => context.sequences.pg_get_serial_sequence_value(arguments),
-        "pg_collation_actual_version" => projection::pg_collation_actual_version(arguments),
+        "pg_collation_actual_version" => {
+            projection::pg_collation_actual_version(&context.catalog, arguments, control)
+        }
         "pg_get_sequence_data" => context.sequences.pg_get_sequence_data_value(arguments),
         "pg_sequence_last_value" => context.sequences.pg_sequence_last_value_value(arguments),
         "pg_sequence_parameters" => context.sequences.pg_sequence_parameters_value(arguments),

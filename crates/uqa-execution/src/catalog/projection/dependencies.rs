@@ -91,7 +91,7 @@ impl CatalogDependencies {
             shared,
             ..
         } = builder;
-        let mut edges = recorder.finish(objects.unpinned());
+        let mut edges = recorder.finish(&objects);
         // Rows are stored as their objects are created, in OID order.
         edges.sort_by_key(|edge| edge.dependent.object_id);
         Ok(Self {

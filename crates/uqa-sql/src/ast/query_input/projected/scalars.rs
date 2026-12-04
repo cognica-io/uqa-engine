@@ -46,6 +46,21 @@ impl Projected for String {
         })
     }
 }
+impl Projected for Box<str> {
+    fn read_value<'i, 'a>(
+        input: Input<'i>,
+        work: &'a mut crate::ast::query_input::projected::Work<'i>,
+    ) -> Result<Read<'a, Self>> {
+        frame(input.control, async move {
+            let text = uqa_core::memory::Produced::from(input.read::<String>(work).await?);
+            native(
+                text.into_boxed_str(&input.control)
+                    .map_err(JsonReadError::from)?,
+                input.control,
+            )
+        })
+    }
+}
 impl Projected for bool {
     fn read_value<'i, 'a>(
         input: Input<'i>,

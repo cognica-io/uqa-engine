@@ -12,6 +12,7 @@ use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::table_definition::SharedTableDefinition;
 use uqa_sql::catalog::table_metadata::SharedTableMetadata;
 pub mod analyzers;
+pub mod collations;
 pub mod comments;
 pub mod composite_type;
 pub mod domain;
@@ -196,6 +197,8 @@ pub struct CatalogDefinitionSnapshot {
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,
+    pub collation_definitions:
+        RetainedValue<uqa_sql::catalog::collations::registry::CollationDefinitions>,
     pub schemas: RetainedValue<SchemaRegistry>,
     pub sequences: RetainedValue<sequence::registry::SequenceCatalog>,
     /// The OIDs graphs and their labels recorded when they were created, by graph name.

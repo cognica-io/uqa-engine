@@ -42,6 +42,7 @@ pub(super) fn compile_type_statement(node: &NodeEnum) -> Result<Statement> {
             if matches!(
                 stmt.objtype(),
                 ObjectType::ObjectRole
+                    | ObjectType::ObjectCollation
                     | ObjectType::ObjectLargeobject
                     | ObjectType::ObjectDatabase
                     | ObjectType::ObjectTablespace

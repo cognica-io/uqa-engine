@@ -61,7 +61,7 @@ impl FunctionBindingParts {
         let mut memory = control.reserve(bytes)?;
         let binding = FunctionBinding {
             object_id: self.object_id,
-            name: take(self.name, &mut memory, control),
+            name: take(self.name.into_boxed_str(control)?, &mut memory, control),
             argument_types: take(self.argument_types, &mut memory, control),
             builtin: self.builtin,
             dispatch: self.dispatch,

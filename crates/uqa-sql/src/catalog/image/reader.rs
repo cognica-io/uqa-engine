@@ -7,6 +7,7 @@
 //! One bounded cursor covers native catalog images.
 
 use super::fields::{Field, Fields};
+use crate::catalog::collations::registry::CollationChange;
 use crate::catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultRights};
 use crate::catalog::security::large_objects::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::{
@@ -67,6 +68,7 @@ pub(super) enum Entries<'a> {
     DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
+    CollationDefinitions(CapturedDefinitionIter<'a, u32, CollationChange>),
     TextSearchDefinitions(
         CapturedDefinitionIter<
             'a,
@@ -449,6 +451,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::RoleSettings(_)
             | Entries::SecurityLabels(_)
             | Entries::Transforms(_)
+            | Entries::CollationDefinitions(_)
             | Entries::TextSearchDefinitions(_)
             | Entries::Composites(_)
             | Entries::Ranges(_)

@@ -7,7 +7,7 @@
 //! Collation namespace selection and the OID-input and soft-error boundaries of `regcollation`.
 
 use super::{parse_dash_or_oid, CatalogContext, OutputVisibility, SQLError};
-use uqa_sql::catalog::collations::builtin_collation_name;
+use uqa_sql::catalog::collations::registry::CollationDefinitions;
 mod production;
 pub use production::resolve_expression_collation_oid_with_control;
 
@@ -69,28 +69,50 @@ pub(super) fn lookup_regcollation_oid(
     }
 }
 
-pub(super) fn format_regcollation(visibility: &OutputVisibility, oid: i64) -> Option<String> {
-    let name = builtin_collation_name(oid)?;
-    Some(
-        if visibility
-            .schemas
-            .iter()
-            .any(|schema| schema == "pg_catalog")
-        {
-            uqa_sql::expr::quote_ident(name)
-        } else {
-            super::qualified_name("pg_catalog", name)
-        },
+pub(super) fn format_regcollation(
+    definitions: &CollationDefinitions,
+    visibility: &OutputVisibility,
+    oid: i64,
+) -> Option<String> {
+    let entry = definitions.collation(u32::try_from(oid).ok()?)?;
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let visible = super::input::namespaced::object_search_path(
+        &visibility.schemas,
+        &visibility.temporary_schema,
     )
+    .find_map(|schema| {
+        definitions
+            .collation_named(schema, entry.name, &control)
+            .expect("an uncontrolled name lookup cannot be cancelled")
+    });
+    Some(if visible.is_some_and(|first| first.oid == entry.oid) {
+        uqa_sql::expr::quote_ident(entry.name)
+    } else {
+        super::qualified_name(entry.schema, entry.name)
+    })
 }
 
 /// Reconstruct a selected collation using only namespace visibility, without building unrelated type metadata.
+pub(in crate::catalog::projection) fn collation_name_for_address(
+    context: &CatalogContext<'_>,
+    definitions: &CollationDefinitions,
+    oid: u32,
+) -> Result<Option<String>, SQLError> {
+    Ok(format_regcollation(
+        definitions,
+        &OutputVisibility::from_context(context)?,
+        i64::from(oid),
+    ))
+}
+
+/// Reconstruct a collation clause from the same catalog snapshot used to bind its stored expression.
 pub(crate) fn format_expression_collation(
     catalog: &crate::catalog::CatalogReadView,
     resolution: &crate::catalog::RelationNameResolution,
     oid: u32,
 ) -> Option<String> {
     format_regcollation(
+        &catalog.snapshot().definitions.collation_definitions,
         &OutputVisibility::from_resolution(catalog, resolution),
         i64::from(oid),
     )
@@ -117,18 +139,20 @@ mod tests {
             .find(|case| case["id"] == "known_oids")
             .unwrap();
         let visibility = OutputVisibility {
+            temporary_schema: String::new(),
             schemas: vec!["pg_catalog".into(), "public".into()],
         };
+        let catalog = CollationDefinitions::new();
         for (oid, expected) in [950, 951, 100, 811, 962, 963, 6411]
             .into_iter()
             .zip(case["results"][0]["rows"][0].as_array().unwrap())
         {
             assert_eq!(
-                format_regcollation(&visibility, oid).as_deref(),
+                format_regcollation(&catalog, &visibility, oid).as_deref(),
                 expected.as_str()
             );
         }
-        assert_eq!(format_regcollation(&visibility, 0), None);
-        assert_eq!(format_regcollation(&visibility, 123_456), None);
+        assert_eq!(format_regcollation(&catalog, &visibility, 0), None);
+        assert_eq!(format_regcollation(&catalog, &visibility, 123_456), None);
     }
 }

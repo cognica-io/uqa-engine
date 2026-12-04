@@ -7,6 +7,7 @@
 //! `PostgreSQL`'s `setup_regexp_matches` and `build_regexp_match_result`: every match of one search, found before any result is returned, and the `text[]` value of one match.
 
 use super::{engine, flags::ReFlags, plain, string};
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use std::ops::Range;
 use uqa_core::{
@@ -43,7 +44,7 @@ impl MatchSet {
         input: &str,
         pattern: &str,
         flags: ReFlags,
-        collation: u32,
+        collation: InputCollation<'_>,
         search: Search,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {

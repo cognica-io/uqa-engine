@@ -39,6 +39,7 @@ pub enum CatalogObjectTarget {
     Tablespace(String),
     Role(String),
     Unsupported,
+    Collation(Vec<String>),
 }
 
 pub use CatalogObjectTarget as SecurityLabelTarget;

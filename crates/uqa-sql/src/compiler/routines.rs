@@ -16,7 +16,7 @@ use crate::ast::SQLBodyForm;
 mod attributes;
 mod roles;
 
-pub(super) use attributes::compile_transform_type;
+pub(super) use attributes::{compile_transform_type, written_type_name};
 pub(super) use roles::{
     compile_acl_role_specification, compile_alter_role, compile_alter_routine_owner,
     compile_create_role, compile_default_privileges, compile_drop_owned, compile_drop_role,

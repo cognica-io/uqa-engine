@@ -45,7 +45,7 @@ pub(super) fn resolve_overload_with_control(
         types.push_produced(ty.sql_name_with_control(control)?)?;
     }
     let types = types.finish()?;
-    let (name, name_memory) = name.into_parts();
+    let (name, name_memory) = name.into_boxed_str(control)?.into_parts();
     let (return_type, return_memory) = return_type.into_parts();
     let (types, types_memory) = types.into_parts();
     // No fallible work separates the transferred payloads from their next value-first owner.

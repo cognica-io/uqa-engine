@@ -42,6 +42,7 @@ struct Found {
     types: Vec<String>,
     routines: Vec<FunctionBinding>,
     constants: Vec<(String, i64)>,
+    collations: BTreeSet<u32>,
     composite_field: bool,
 }
 
@@ -61,16 +62,31 @@ impl ExpressionReferences<'_> {
                     .columns
                     .push((Some(qualifier.clone()), column.to_string())),
                 Expr::TypedLiteral {
-                    value: Value::Int(oid),
+                    value,
                     ty,
+                    collation_oid,
                     ..
-                } => found.constants.push((ty.clone(), *oid)),
+                } => {
+                    found.collations.extend(*collation_oid);
+                    if let Value::Int(oid) = value {
+                        found.constants.push((ty.clone(), *oid));
+                    }
+                }
+                Expr::RetainedLiteral(literal) => {
+                    found.collations.extend(literal.0.collation_oid);
+                }
                 Expr::Func {
                     binding: Some(binding),
                     ..
-                } if binding.dispatch == Some(uqa_sql::ast::FunctionDispatch::FieldSelect) => {
-                    found.composite_field = true;
-                }
+                } => match binding.dispatch.as_ref() {
+                    Some(uqa_sql::ast::FunctionDispatch::Collate { oid }) => {
+                        found.collations.extend(*oid);
+                    }
+                    Some(uqa_sql::ast::FunctionDispatch::FieldSelect) => {
+                        found.composite_field = true;
+                    }
+                    _ => {}
+                },
                 _ => {}
             }
             Ok(())
@@ -188,6 +204,9 @@ impl ExpressionReferences<'_> {
             if let Some(oid) = self.routine_oid(binding) {
                 references.add_routine(oid);
             }
+        }
+        for oid in found.collations {
+            references.add(ObjectAddress::whole(COLLATION_CLASS, oid));
         }
         for (ty, oid) in found.constants {
             add_constant_reference(&ty, oid, references);

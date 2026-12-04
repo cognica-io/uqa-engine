@@ -211,7 +211,7 @@ mod tests {
                         .unwrap();
                     let binding = FunctionBinding {
                         object_id: None,
-                        name: qualified.clone(),
+                        name: qualified.as_str().into(),
                         argument_types: arguments,
                         builtin: true,
                         dispatch: None,

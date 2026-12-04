@@ -42,6 +42,60 @@ pub(super) fn extract_strings(nodes: &[Node]) -> Result<Vec<String>> {
     nodes.iter().map(extract_string).collect()
 }
 
+/// Interpret a scalar `DefElem` while preserving the distinction between a number and a quoted word.
+pub(super) fn definition_value(
+    element: &pg_query::protobuf::DefElem,
+) -> Result<Option<crate::ast::DefinitionOptionValue>> {
+    use crate::ast::DefinitionOptionValue as V;
+
+    let value = match element.arg.as_deref().and_then(|node| node.node.as_ref()) {
+        None => return Ok(None),
+        Some(NodeEnum::Boolean(value)) => V::Boolean(value.boolval),
+        Some(NodeEnum::Integer(value)) => V::Integer(value.ival),
+        Some(NodeEnum::Float(value)) => V::Float(value.fval.clone()),
+        Some(NodeEnum::String(value)) => V::String(value.sval.clone()),
+        Some(NodeEnum::TypeName(name)) => V::String(super::routines::written_type_name(name)?),
+        Some(NodeEnum::List(list)) => V::String(extract_strings(&list.items)?.join(".")),
+        Some(NodeEnum::AStar(_)) => V::String("*".into()),
+        other => {
+            return Err(SQLError::TypeMismatch(format!(
+                "option `{}` expects a scalar value, got {other:?}",
+                element.defname
+            )))
+        }
+    };
+    Ok(Some(value))
+}
+
+pub(super) fn definition_option(
+    element: &pg_query::protobuf::DefElem,
+) -> Result<crate::ast::DefinitionOption> {
+    Ok(crate::ast::DefinitionOption {
+        name: element.defname.clone(),
+        value: definition_value(element)?,
+    })
+}
+
+/// The separate identifiers of a namespaced object in a parsed DDL target.
+pub(super) fn name_list_node(node: &Node) -> Result<Vec<String>> {
+    match node.node.as_ref() {
+        Some(NodeEnum::List(list)) => extract_strings(&list.items),
+        _ => Err(SQLError::Internal("catalog object has no name".into())),
+    }
+}
+
+/// Object-valued options can carry a type name, an identifier list or one quoted string.
+pub(super) fn option_name_parts(
+    option: &pg_query::protobuf::DefElem,
+) -> Result<Option<Vec<String>>> {
+    match option.arg.as_deref().and_then(|node| node.node.as_ref()) {
+        Some(NodeEnum::TypeName(name)) => extract_strings(&name.names).map(Some),
+        Some(NodeEnum::String(name)) => Ok(Some(vec![name.sval.clone()])),
+        Some(NodeEnum::List(list)) => extract_strings(&list.items).map(Some),
+        _ => Ok(None),
+    }
+}
+
 /// A large object address uses a numeric literal. The parser retains values above `i32::MAX` in its `Float` node.
 pub(super) fn large_object_literal(node: &Node, command: &str) -> Result<String> {
     match node.node.as_ref() {

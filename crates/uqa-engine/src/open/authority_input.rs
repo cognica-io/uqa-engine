@@ -11,7 +11,8 @@ use std::sync::Arc;
 use uqa_execution::catalog::large_objects::LargeObjectCatalogInput;
 use uqa_execution::{
     catalog::{
-        domain::DomainRestoreState, security::builtin_routines::input::BuiltinRoutineCatalogInput,
+        collations::CollationCatalogInput, domain::DomainRestoreState,
+        security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultAclInput,
         security::role_settings::persistence::RoleSettingsInput,
@@ -60,6 +61,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     TextSearchDefinitions {
         input: TextSearchCatalogInput,
+        domains: DomainRestoreState,
+    },
+    CollationDefinitions {
+        input: CollationCatalogInput,
         domains: DomainRestoreState,
     },
     LargeObjects {
@@ -129,6 +134,33 @@ impl PersistentAuthorityInput {
         })
     }
 
+    fn read_role_settings(
+        mut input: RoleSettingsInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(settings) = input.advance(1)? else {
+            return Ok(Self::RoleSettings { input, domains });
+        };
+        engine
+            .durable
+            .role_settings
+            .write()
+            .replace_durable(settings);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::SecurityLabels {
+            input: SecurityLabelInput::new(
+                Arc::clone(catalog),
+                limits,
+                engine.durable.security_labels.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
     fn read_security_labels(
         mut input: SecurityLabelInput,
         domains: DomainRestoreState,
@@ -190,6 +222,34 @@ impl PersistentAuthorityInput {
             return Ok(Self::TextSearchDefinitions { input, domains });
         };
         engine.install_restored_text_search_definitions(configurations)?;
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::CollationDefinitions {
+            input: CollationCatalogInput::new(
+                Arc::clone(catalog),
+                limits,
+                engine.durable.collation_definitions.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
+    fn read_collation_definitions(
+        mut input: CollationCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(definitions) = input.advance(1)? else {
+            return Ok(Self::CollationDefinitions { input, domains });
+        };
+        // The private candidate checks the restored namespace and owner in its resumable relationship pass.
+        engine
+            .durable
+            .collation_definitions
+            .write()
+            .replace_durable(definitions);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         Ok(Self::LargeObjects {
             input: LargeObjectCatalogInput::new(
@@ -284,21 +344,9 @@ impl PersistentAuthorityInput {
                     }
                 }
             },
-            Self::RoleSettings { mut input, domains } => match input.advance(1)? {
-                None => Self::RoleSettings { input, domains },
-                Some(settings) => {
-                    durable.role_settings.write().replace_durable(settings);
-                    Self::SecurityLabels {
-                        input: SecurityLabelInput::new(
-                            Arc::clone(catalog),
-                            limits,
-                            durable.security_labels.read().budget(),
-                            control,
-                        )?,
-                        domains,
-                    }
-                }
-            },
+            Self::RoleSettings { input, domains } => {
+                Self::read_role_settings(input, domains, engine, limits, control)?
+            }
             Self::SecurityLabels { input, domains } => {
                 Self::read_security_labels(input, domains, engine, limits, control)?
             }
@@ -307,6 +355,9 @@ impl PersistentAuthorityInput {
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?
+            }
+            Self::CollationDefinitions { input, domains } => {
+                Self::read_collation_definitions(input, domains, engine, limits, control)?
             }
             Self::LargeObjects { input, domains } => {
                 Self::read_large_objects(input, domains, engine, limits, control)?

@@ -104,6 +104,7 @@ impl Engine {
             &self.runtime.cancellation,
         )?;
         self.install_restored_text_search_definitions(configurations)?;
+        self.restore_collation_definitions(catalog)?;
         let objects = uqa_execution::catalog::large_objects::restore(
             catalog,
             &self.durable.roles.read(),
@@ -205,28 +206,58 @@ impl Engine {
         definitions: uqa_sql::catalog::text_search::definitions::TextSearchDefinitions,
     ) -> StorageBackendResult<()> {
         if !definitions.is_empty() {
-            let cancellation = &self.runtime.cancellation;
-            let control = uqa_core::memory::ProductionControl::new(
-                definitions.budget(),
-                cancellation,
-                cancellation,
-            );
-            let catalog = self
-                .restored_catalog_read_view_with_control(&control)
-                .map_err(|error| StorageBackendError::Other(error.to_string()))?;
-            uqa_execution::catalog::image_validation::validate_text_search_definitions(
-                &catalog,
+            self.validate_restored_declarations(
                 &definitions,
                 definitions.budget(),
-                cancellation,
-            )
-            .map_err(|error| StorageBackendError::Other(error.to_string()))?;
+                uqa_execution::catalog::image_validation::validate_text_search_definitions,
+            )?;
         }
         self.durable
             .text_search_definitions
             .write()
             .replace_durable(definitions);
         Ok(())
+    }
+
+    fn restore_collation_definitions(
+        &self,
+        catalog: &dyn CatalogFacade,
+    ) -> StorageBackendResult<()> {
+        let definitions = uqa_execution::catalog::collations::restore(
+            catalog,
+            self.durable.collation_definitions.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        if !definitions.is_empty() {
+            self.validate_restored_declarations(
+                &definitions,
+                definitions.budget(),
+                uqa_execution::catalog::image_validation::validate_collation_definitions,
+            )?;
+        }
+        self.durable
+            .collation_definitions
+            .write()
+            .replace_durable(definitions);
+        Ok(())
+    }
+
+    fn validate_restored_declarations<T>(
+        &self,
+        definitions: &T,
+        memory: &uqa_core::memory::MemoryBudget,
+        validate: impl FnOnce(
+            &uqa_execution::catalog::CatalogReadView,
+            &T,
+            &uqa_core::memory::MemoryBudget,
+            &uqa_core::CancellationToken,
+        ) -> Result<(), uqa_sql::SQLError>,
+    ) -> StorageBackendResult<()> {
+        let cancellation = &self.runtime.cancellation;
+        let control = uqa_core::memory::ProductionControl::new(memory, cancellation, cancellation);
+        self.restored_catalog_read_view_with_control(&control)
+            .and_then(|view| validate(&view, definitions, memory, cancellation))
+            .map_err(|error| StorageBackendError::Other(error.to_string()))
     }
 
     fn restore_foreign_registries_from_catalog(

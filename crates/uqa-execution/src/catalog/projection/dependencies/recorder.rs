@@ -7,7 +7,6 @@
 //! `pg_depend` rows in the order the catalog records them. Dependencies on pinned objects are recorded here and removed once every object that can be referenced is known, as `recordMultipleDependencies` never stores them.
 
 use super::References;
-use std::collections::BTreeSet;
 use uqa_sql::catalog::dependencies::{Dependency, DependencyKind, ObjectAddress, RELATION_CLASS};
 
 #[derive(Debug, Default)]
@@ -72,12 +71,10 @@ impl DependencyRecorder {
     }
 
     /// The recorded rows whose referenced objects are not pinned.
-    pub(super) fn finish(self, unpinned: &BTreeSet<(u32, u32)>) -> Vec<Dependency> {
+    pub(super) fn finish(self, objects: &super::CatalogObjects) -> Vec<Dependency> {
         self.edges
             .into_iter()
-            .filter(|edge| {
-                unpinned.contains(&(edge.referenced.class_id, edge.referenced.object_id))
-            })
+            .filter(|edge| objects.is_unpinned(edge.referenced))
             .collect()
     }
 }

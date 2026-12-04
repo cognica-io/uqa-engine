@@ -253,7 +253,7 @@ fn prepared_scalar_calls_reuse_invocation_metadata_and_clones_start_fresh() {
     let catalog = Catalog::new();
     let binding = catalog.binding();
     let prepared = PreparedExpressions::scalar(ScalarExpr::Func {
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args: vec![ScalarExpr::Column("value".into())],
         distinct: false,

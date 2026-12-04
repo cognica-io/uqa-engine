@@ -6,6 +6,7 @@
 
 //! Namespace declaration rules independent of catalog storage.
 
+pub mod creation;
 pub mod removal;
 
 pub fn validate_schema_name(name: &str) -> Result<(), String> {
@@ -25,6 +26,32 @@ pub fn validate_stored_schema_name(name: &str) -> Result<(), String> {
     }
 }
 
+/// `PostgreSQL`'s `CheckSetNamespace` restricts the schemas an existing object can leave or enter.
+pub fn check_set_namespace(
+    source: &str,
+    target: &str,
+    source_is_temporary: bool,
+    temporary_schema: &str,
+) -> Result<(), crate::SQLError> {
+    let temporary = |schema: &str| {
+        schema == temporary_schema
+            || crate::catalog::temporary_namespace::is_temporary_schema_name(schema)
+    };
+    if source_is_temporary || temporary(source) || temporary(target) {
+        return Err(crate::SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "cannot move objects into or out of temporary schemas".into(),
+        });
+    }
+    if source == "pg_toast" || target == "pg_toast" {
+        return Err(crate::SQLError::Routine {
+            sqlstate: "0A000".into(),
+            message: "cannot move objects into or out of TOAST schema".into(),
+        });
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +68,3 @@ mod tests {
         }
     }
 }
-
-pub mod creation;

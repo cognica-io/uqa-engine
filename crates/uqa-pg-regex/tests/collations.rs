@@ -120,3 +120,49 @@ fn icu_classes_reject_nul_surrogates_and_out_of_range_codes() {
         );
     }
 }
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn retained_native_classes_keep_their_low_and_high_character_rules_across_workers() {
+    use crate::support::Budget;
+    use uqa_pg_regex::{CtypeOperation, NativeCtype, Regex, RegexProvider, REG_ADVANCED};
+
+    struct Letters(u32, u32);
+    impl NativeCtype for Letters {
+        fn apply(&self, operation: CtypeOperation, code: u32) -> u32 {
+            match operation {
+                CtypeOperation::Alpha => u32::from(code == self.0 || code == self.1),
+                CtypeOperation::ToUpper | CtypeOperation::ToLower => code,
+                _ => 0,
+            }
+        }
+    }
+    let first = [u32::from('é'), u32::from('界')];
+    let second = [u32::from('ñ'), u32::from('文')];
+    let mut patterns = Vec::new();
+    for pair in [first, second] {
+        let mut budget = Budget::default();
+        let locale = RegexProvider::Libc(Box::new(Letters(pair[0], pair[1])));
+        let compiled =
+            Regex::compile_with_resources("^[[:alpha:]]+$", REG_ADVANCED, locale, &mut budget)
+                .unwrap();
+        patterns.push(compiled.into_retained(std::mem::take));
+        assert_eq!(budget.live, 0);
+    }
+    std::thread::spawn(move || {
+        let mut scratch = Budget::default();
+        for (pattern, accepted, rejected) in [(0, first, second), (1, second, first)] {
+            assert!(patterns[pattern]
+                .exec(&accepted, 0, &mut [], &mut scratch)
+                .unwrap());
+            for code in rejected {
+                assert!(!patterns[pattern]
+                    .exec(&[code], 0, &mut [], &mut scratch)
+                    .unwrap());
+            }
+            assert_eq!(scratch.live, 0);
+        }
+    })
+    .join()
+    .unwrap();
+}

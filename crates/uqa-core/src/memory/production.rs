@@ -256,6 +256,23 @@ impl<T> Produced<T> {
     }
 }
 
+impl Produced<String> {
+    /// Freeze an immutable string. An exact buffer transfers its existing allocation. A growing producer can leave spare capacity, in which case both buffers must fit until the replacement is complete.
+    pub fn into_boxed_str(
+        self,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Box<str>>, ValueRetentionError> {
+        control.check()?;
+        control.assert_owner(self.memory.as_ref());
+        if self.memory.is_none() || self.value.len() == self.value.capacity() {
+            return control.finish(self.value.into_boxed_str(), self.memory);
+        }
+        let (copy, memory) = control.copy_text(&self.value)?.into_parts();
+        drop(self);
+        control.finish(copy.into_boxed_str(), memory)
+    }
+}
+
 impl<T: Copy> Produced<Vec<T>> {
     /// Mutate fixed-length scratch slots without changing capacity or introducing owned payloads. The Copy bound excludes allocation-owning values and the slice cannot grow the admitted container.
     pub fn as_mut_slice(&mut self) -> &mut [T] {

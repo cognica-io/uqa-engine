@@ -48,9 +48,7 @@ pub fn indexdef(
                 let name = crate::catalog::projection::regtypes::format_expression_collation(
                     catalog, resolution, oid,
                 )
-                .ok_or_else(|| {
-                    SQLError::Internal(format!("cache lookup failed for collation {oid}"))
-                })?;
+                .ok_or_else(|| uqa_sql::catalog::collations::missing_error(oid))?;
                 column.push_str(" COLLATE ");
                 column.push_str(&name);
             }

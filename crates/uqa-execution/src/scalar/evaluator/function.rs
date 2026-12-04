@@ -113,7 +113,7 @@ fn evaluate_function(
     };
     let arguments = if !call.positional && binding.is_none_or(|binding| binding.builtin) {
         match super::super::call_arguments::expand_variadic_any_arguments(
-            binding.map_or(name, |binding| binding.name.as_str()),
+            binding.map_or(name, |binding| binding.name.as_ref()),
             args,
             arguments,
             control,
@@ -129,7 +129,7 @@ fn evaluate_function(
             if !binding.builtin {
                 return hook
                     .call_bound_user_function_with_control(binding, &arguments, control)
-                    .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.clone())));
+                    .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.to_string())));
             }
             if let Some(result) =
                 hook.call_bound_builtin_function_with_control(binding, &arguments, control)
@@ -202,7 +202,7 @@ fn bound_user_function(
                 )
             },
         )
-        .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.clone())))
+        .unwrap_or_else(|| Err(SQLError::UnknownFunction(binding.name.to_string())))
 }
 
 fn array_access(

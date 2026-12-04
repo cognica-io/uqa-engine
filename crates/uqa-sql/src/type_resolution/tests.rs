@@ -18,7 +18,7 @@ fn dispatched(dispatch: FunctionDispatch, args: Vec<ScalarExpr>) -> ScalarExpr {
     let binding = FunctionBinding::dispatched(dispatch);
     ScalarExpr::Func {
         order_syntax: crate::ast::FunctionOrderSyntax::Ordinary,
-        name: binding.name.clone(),
+        name: binding.name.to_string(),
         binding: Some(binding),
         args,
         distinct: false,
@@ -176,7 +176,7 @@ fn gamma_binding_preserves_the_float8_signature_and_function_identity() {
     let resolved =
         resolve_gamma_overload("gamma", None, &[None], &[Some(ColumnType::Integer)], None).unwrap();
     assert_eq!(resolved.return_type, ColumnType::DoublePrecision);
-    assert_eq!(resolved.binding.name, "pg_catalog.gamma");
+    assert_eq!(resolved.binding.name.as_ref(), "pg_catalog.gamma");
     assert_eq!(resolved.binding.argument_types, ["double precision"]);
     assert!(resolved.binding.builtin);
 
@@ -217,7 +217,10 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
     )
     .unwrap();
     assert_eq!(resolved.return_type, ColumnType::Json);
-    assert_eq!(resolved.binding.name, "pg_catalog.json_strip_nulls");
+    assert_eq!(
+        resolved.binding.name.as_ref(),
+        "pg_catalog.json_strip_nulls"
+    );
     assert_eq!(resolved.binding.argument_types, ["json", "boolean"]);
     assert!(resolved.binding.builtin);
     let json_domain = ColumnType::Domain {
@@ -278,7 +281,7 @@ fn json_strip_binding_preserves_defaults_named_slots_and_declared_types() {
     else {
         panic!("jsonb_strip_nulls must retain a bound scalar call");
     };
-    assert_eq!(binding.name, "pg_catalog.jsonb_strip_nulls");
+    assert_eq!(binding.name.as_ref(), "pg_catalog.jsonb_strip_nulls");
     assert_eq!(binding.argument_types, ["jsonb", "boolean"]);
     assert!(matches!(
         &args[0],
@@ -560,7 +563,7 @@ fn type_introspection_binds_before_integer_width_is_erased() {
         binding.dispatch,
         Some(FunctionDispatch::TypeOf { type_oid: 21 })
     );
-    assert_eq!(binding.name, "pg_catalog.pg_typeof");
+    assert_eq!(binding.name.as_ref(), "pg_catalog.pg_typeof");
     assert_eq!(binding.argument_types, ["any"]);
     assert_eq!(args, [ScalarExpr::Column("v".into())]);
 }
@@ -698,7 +701,7 @@ fn qualified_type_introspection_binds_inside_an_expression() {
         binding.dispatch,
         Some(FunctionDispatch::TypeOf { type_oid: 700 })
     );
-    assert_eq!(binding.name, "pg_catalog.pg_typeof");
+    assert_eq!(binding.name.as_ref(), "pg_catalog.pg_typeof");
     assert_eq!(binding.argument_types, ["any"]);
     assert_eq!(args, [ScalarExpr::Column("v".into())]);
 }

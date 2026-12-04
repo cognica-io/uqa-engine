@@ -16,18 +16,18 @@ use uqa_sql::{
 };
 
 /// Stream `regexp_matches(string, pattern [, flags])` as one `text[]` column under the call's input collation.
-pub(super) fn regexp_matches_row_stream(
+pub(super) fn regexp_matches_row_stream<'locale>(
     evaluated: &[Value],
-    collation: u32,
+    collation: impl Into<uqa_sql::catalog::collations::InputCollation<'locale>>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     let cursor = RegexMatches::new(evaluated, collation, &ProductionControl::uncontrolled())?;
     Ok(one_column_rows(cursor))
 }
 
 /// Stream `regexp_split_to_table(string, pattern [, flags])` as one `text` column under the call's input collation.
-pub(super) fn regexp_split_to_table_row_stream(
+pub(super) fn regexp_split_to_table_row_stream<'locale>(
     evaluated: &[Value],
-    collation: u32,
+    collation: impl Into<uqa_sql::catalog::collations::InputCollation<'locale>>,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
     let cursor = RegexSplit::new(
         "regexp_split_to_table",

@@ -40,10 +40,12 @@ impl Lowering<'_> {
             resolution_error,
             input_collation,
         } = binding;
+        let control = self.production();
+        let name = work.text(name, &control).await?.into_boxed_str(&control)?;
         Ok(FunctionBinding {
             object_id: *object_id,
             input_collation: *input_collation,
-            name: self.text_from(name, work).await?,
+            name: self.take_input(name),
             argument_types: map_from!(self, argument_types.iter(), work, |text| self
                 .text_from(text, work)
                 .await?),

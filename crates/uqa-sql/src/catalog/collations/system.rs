@@ -93,7 +93,11 @@ pub fn system_collation_named(name: &str) -> Option<SystemCollation> {
         return Some(fixed.catalog_entry());
     }
     let locale = name.strip_suffix("-x-icu")?;
-    installed_by_locale(locale).map(|installed| installed.entry)
+    installed_entry_for_locale(locale)
+}
+
+pub(super) fn installed_entry_for_locale(locale: &str) -> Option<SystemCollation> {
+    installed_by_locale(locale).map(|entry| entry.entry)
 }
 
 pub(crate) fn installed_icu_sort_locale(locale: &str) -> Option<&'static str> {

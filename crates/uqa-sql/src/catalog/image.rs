@@ -7,6 +7,7 @@
 //! Versioned native catalog images retain identities and evaluated authority without executing SQL.
 
 use super::{
+    collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     composite_type::StoredComposite,
     enum_type::StoredEnum,
     foreign_server::{CapturedForeignServers, ForeignServers},
@@ -71,6 +72,7 @@ const BUILTIN_ROUTINES: [u8; 8] = *b"UQABRA01";
 const DEFAULT_ACLS: [u8; 8] = *b"UQADAC01";
 const TRANSFORMS: [u8; 8] = *b"UQATRF01";
 const TEXT_SEARCH_DEFINITIONS: [u8; 8] = *b"UQATSC01";
+const COLLATION_DEFINITIONS: [u8; 8] = *b"UQACLD01";
 const LARGE_OBJECTS: [u8; 8] = *b"UQALOM01";
 const SYSTEM_RELATIONS: [u8; 8] = *b"UQASRA02";
 const COMPOSITES: [u8; 8] = *b"UQACMP01";
@@ -286,6 +288,13 @@ catalog_image!(
     TextSearchDefinitions,
     TEXT_SEARCH_DEFINITIONS,
     text_search_definitions
+);
+catalog_image!(
+    CapturedCollationDefinitions,
+    CollationDefinitions,
+    CollationDefinitions,
+    COLLATION_DEFINITIONS,
+    collation_definitions
 );
 catalog_image!(
     CapturedBuiltinRoutineSecurities,

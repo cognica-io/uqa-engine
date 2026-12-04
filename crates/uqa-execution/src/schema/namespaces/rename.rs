@@ -82,6 +82,7 @@ pub trait SchemaRenamePersistence {
 pub struct SchemaRenameContext<'a> {
     pub tuples: locking::SchemaLockContext<'a>,
     pub text_search: crate::catalog::text_search::TextSearchContext<'a>,
+    pub collations: crate::catalog::collations::CollationContext<'a>,
     pub writer: &'a dyn SchemaStatementWriter,
     pub refresh: &'a dyn NamespaceCatalogRefresh,
     pub session: &'a dyn RoleReferenceNames,
@@ -180,18 +181,7 @@ pub fn rename_schema(
         .schemas_write()
         .insert(new_name.to_string(), staged.clone())?;
     context.persistence.save_schema_row(new_name, &staged)?;
-    for relation in &relations {
-        context.relocation.relocate_relation(relation, new_name)?;
-    }
-    for routine in context.members.routines(name) {
-        context.relocation.relocate_routine(&routine, new_name)?;
-    }
-    for (type_name, kind) in context.members.types(name) {
-        context
-            .relocation
-            .relocate_type(&type_name, kind, new_name)?;
-    }
-    context.text_search.relocate_schema(name, new_name)?;
+    relocate_members(context, &relations, name, new_name)?;
     let mut current = current;
     current.tuple = Some(super::identity::replace_tuple(
         context.catalog,
@@ -208,6 +198,27 @@ pub fn rename_schema(
     context.persistence.save_schema_row(new_name, &current)?;
     context.changes.namespace_catalog_changed();
     Ok(())
+}
+
+fn relocate_members(
+    context: &SchemaRenameContext<'_>,
+    relations: &[SchemaRelation],
+    name: &str,
+    new_name: &str,
+) -> Result<(), SQLError> {
+    for relation in relations {
+        context.relocation.relocate_relation(relation, new_name)?;
+    }
+    for routine in context.members.routines(name) {
+        context.relocation.relocate_routine(&routine, new_name)?;
+    }
+    for (type_name, kind) in context.members.types(name) {
+        context
+            .relocation
+            .relocate_type(&type_name, kind, new_name)?;
+    }
+    context.text_search.relocate_schema(name, new_name)?;
+    context.collations.relocate_schema(name, new_name)
 }
 
 fn lock_members(

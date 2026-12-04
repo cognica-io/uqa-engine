@@ -7,9 +7,11 @@
 //! Load the immutable ICU 76.1 collation tables with Unihan primary weights.
 
 use super::elements::JAMO_COUNT;
+use crate::catalog::collations::ICUOrdering;
 use crate::SQLError;
 use icu_collator::{
-    options::MaxVariable,
+    options::{MaxVariable, Strength},
+    preferences::CollationCaseFirst,
     provider::{
         CollationData, CollationDiacriticsV1, CollationJamoV1, CollationReorderingV1,
         CollationRootV1, CollationSpecialPrimariesV1, CollationTailoringV1,
@@ -27,6 +29,7 @@ struct RootTables {
     root: DataPayload<CollationRootV1>,
     jamo: DataPayload<CollationJamoV1>,
     diacritics: DataPayload<CollationDiacriticsV1>,
+    special: DataPayload<CollationSpecialPrimariesV1>,
     provider: BlobDataProvider,
 }
 
@@ -41,6 +44,7 @@ impl RootTables {
                 root: data.load(request)?.payload,
                 jamo: data.load(request)?.payload,
                 diacritics: data.load(request)?.payload,
+                special: data.load(request)?.payload,
                 provider,
             })
         });
@@ -142,9 +146,8 @@ impl LocaleTables {
                 .any(|prop| prop == name)
         };
         let variable_limit = if has("shift-punctuation") {
-            let weights: DataPayload<CollationSpecialPrimariesV1> =
-                provider.load(DataRequest::default())?.payload;
-            let last = weights
+            let last = root
+                .special
                 .get()
                 .last_primaries
                 .get(MaxVariable::Punctuation as usize)
@@ -206,8 +209,68 @@ impl LocaleTables {
             jamo,
             normalize: self.normalize,
             lithuanian_dot: self.lithuanian_dot,
+            numeric_primary: None,
         })
     }
+
+    /// Resolve declarative overrides against the installed locale and Unicode tables before walking the two strings.
+    pub(super) fn levels(
+        &self,
+        options: Option<&ICUOrdering>,
+    ) -> Result<ComparisonLevels<'_>, SQLError> {
+        let strength = options
+            .and_then(|o| o.strength)
+            .unwrap_or(Strength::Tertiary);
+        let case_first = options
+            .and_then(|o| o.case_first)
+            .unwrap_or(if self.upper_first {
+                CollationCaseFirst::Upper
+            } else {
+                CollationCaseFirst::False
+            });
+        let variable_limit = match options.and_then(|o| o.alternate_shifted) {
+            Some(false) => 0,
+            shifted if shifted == Some(true) || self.variable_limit != 0 => {
+                let group = options
+                    .and_then(|o| o.max_variable)
+                    .unwrap_or(MaxVariable::Punctuation);
+                RootTables::get()?
+                    .special
+                    .get()
+                    .last_primaries
+                    .get(group as usize)
+                    .map(|value| u32::from(value) << 16)
+                    .ok_or_else(|| SQLError::Internal("missing ICU variable group limit".into()))?
+            }
+            _ => 0,
+        };
+        let mut elements = self.elements()?;
+        if let Some(normalize) = options.and_then(|o| o.normalization) {
+            elements.normalize = normalize;
+        }
+        if options.and_then(|o| o.numeric) == Some(true) {
+            elements.numeric_primary = Some(RootTables::get()?.special.get().numeric_primary);
+        }
+        Ok(ComparisonLevels {
+            elements,
+            variable_limit,
+            strength,
+            case_first,
+            case_level: options.and_then(|o| o.case_level).unwrap_or(false),
+            backwards: options
+                .and_then(|o| o.backwards)
+                .unwrap_or(self.secondary == SecondaryOrder::Backward),
+        })
+    }
+}
+
+pub(super) struct ComparisonLevels<'a> {
+    pub elements: ElementTables<'a>,
+    pub variable_limit: u32,
+    pub strength: Strength,
+    pub case_first: CollationCaseFirst,
+    pub case_level: bool,
+    pub backwards: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -218,4 +281,5 @@ pub(super) struct ElementTables<'a> {
     pub diacritics: &'a ZeroSlice<u16>,
     pub normalize: bool,
     pub lithuanian_dot: bool,
+    pub numeric_primary: Option<u8>,
 }

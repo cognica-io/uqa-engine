@@ -11,7 +11,7 @@ use crate::catalog::projection::pg_catalog::catalog_index_relations;
 use uqa_core::RelationIdentity;
 use uqa_sql::ast::IndexKey;
 use uqa_sql::catalog::dependencies::{
-    DependencyKind, ObjectAddress, CONSTRAINT_CLASS, RELATION_CLASS,
+    DependencyKind, ObjectAddress, COLLATION_CLASS, CONSTRAINT_CLASS, RELATION_CLASS,
 };
 use uqa_sql::SQLError;
 
@@ -80,7 +80,13 @@ impl DependencyBuilder<'_> {
             }
             let scope = ColumnScope::Relation(table_oid, &table);
             let mut expressions = References::default();
-            for key in &index.columns {
+            for (position, key) in index.columns.iter().enumerate() {
+                let source = key
+                    .column()
+                    .and_then(|name| table.columns.iter().find(|column| column.name == name));
+                if let Some(oid) = index.key_collation(position, source) {
+                    expressions.add(ObjectAddress::whole(COLLATION_CLASS, oid));
+                }
                 if let IndexKey::Expression(expression) = key {
                     self.expressions()
                         .collect(expression, scope, &mut expressions)?;

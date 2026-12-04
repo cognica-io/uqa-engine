@@ -77,7 +77,7 @@ fn repeated_sql_body_inputs_keep_all_parameter_positions_and_current_values() {
     definition.params[1].type_name = "public.input_value".into();
     let function = SQLUserFunction::new(definition, RoutineBody::Source).shared();
     let binding = FunctionBinding {
-        name: function.def.name.clone(),
+        name: function.def.name.as_str().into(),
         object_id: function.def.object_id,
         argument_types: vec!["public.input_value".into()],
         builtin: false,

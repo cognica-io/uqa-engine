@@ -86,6 +86,7 @@ impl CommandPlan {
             | Self::CreateRange(_)
             | Self::CreateTransform(_)
             | Self::TextSearch(_)
+            | Self::Collation(_)
             | Self::DropTransform(_)
             | Self::SecurityLabel(_)
             | Self::CommentObject(_)

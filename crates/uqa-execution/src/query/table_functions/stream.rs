@@ -401,6 +401,8 @@ fn builtin_value_rows(
     evaluated: Vec<Value>,
     collation: u32,
 ) -> Result<crate::PhysicalProjectRows, SQLError> {
+    let catalog = uqa_sql::expr::EngineValueCatalog(context.eval_hook);
+    let collation = uqa_sql::catalog::collations::InputCollation::new(collation, Some(&catalog));
     let values: Box<dyn Iterator<Item = Value> + Send> = match lower {
         "pg_lock_status" => {
             uqa_sql::semantics::table_function_arguments::require_no_arguments(lower, &evaluated)?;

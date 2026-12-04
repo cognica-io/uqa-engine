@@ -18,6 +18,7 @@ use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjec
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
+    collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     composite_type::StoredComposite,
     domain::StoredDomain,
     enum_type::StoredEnum,
@@ -84,6 +85,7 @@ catalog_sources! {
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
+    collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;
     default_acls: uqa_sql::catalog::security::default_acl::DefaultAcls => uqa_sql::catalog::security::default_acl::CapturedDefaultAcls, uqa_sql::catalog::security::default_acl::DefaultAcls::capture;
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;
     system_relation_security: uqa_sql::catalog::security::system_relations::SystemRelationSecurities => uqa_sql::catalog::security::system_relations::CapturedSystemRelationSecurities, uqa_sql::catalog::security::system_relations::SystemRelationSecurities::capture;

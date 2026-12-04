@@ -587,7 +587,7 @@ impl StaticFunctionMatch {
     pub fn binding(&self) -> FunctionBinding {
         FunctionBinding {
             object_id: self.function.def.object_id,
-            name: self.function.def.name.clone(),
+            name: self.function.def.name.as_str().into(),
             argument_types: routine_signature_types(&self.function.def),
             builtin: false,
             dispatch: None,

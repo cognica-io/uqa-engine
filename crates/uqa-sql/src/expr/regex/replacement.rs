@@ -7,6 +7,7 @@
 //! `regexp_replace`: `PostgreSQL`'s `replace_text_regexp` and its replacement escapes, writing into one admitted output string.
 
 use super::{argument_text, engine, flags::ReFlags, parameter, plain, string};
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use crate::expr::text_size::TextBuffer;
 use uqa_core::{
@@ -21,7 +22,7 @@ const REPLACEMENT_SLOTS: usize = 10;
 pub(super) fn evaluate(
     _: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     if !(3..=6).contains(&args.len()) {
@@ -134,7 +135,7 @@ fn replace(
     pattern: &str,
     replacement: &str,
     cflags: CompileFlags,
-    collation: u32,
+    collation: InputCollation<'_>,
     search_start: usize,
     occurrence: usize,
     control: &ProductionControl<'_>,

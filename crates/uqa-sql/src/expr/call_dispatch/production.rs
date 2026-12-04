@@ -104,7 +104,7 @@ fn evaluate(
             }
         }
     }
-    let name = binding.map_or(name, |binding| binding.name.as_str());
+    let name = binding.map_or(name, |binding| binding.name.as_ref());
     let metadata = binding.and_then(|binding| context.builtin_metadata(binding));
     let _interval_style = if evaluation == BuiltinEvaluation::Admitted {
         if metadata.map_or_else(

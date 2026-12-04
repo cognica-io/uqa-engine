@@ -199,11 +199,12 @@ pub(super) fn object(
     context: &ObjectAnnotationContext<'_>,
     target: &Target,
 ) -> Result<AnnotatedObject, SQLError> {
-    let catalog = context.catalog.catalog_read_view();
-    let defs = &catalog.snapshot().definitions;
     match target {
         Target::Role(name) => {
-            let role = defs
+            let catalog = context.catalog.catalog_read_view();
+            let role = catalog
+                .snapshot()
+                .definitions
                 .roles
                 .get(name)
                 .ok_or_else(|| missing("42704", "role", name))?;
@@ -219,6 +220,7 @@ pub(super) fn object(
             AnnotatedObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
         }
         Target::Schema(name) => schema(context.catalog, name),
+        Target::Collation(name) if context.command == "COMMENT" => collation(context.catalog, name),
         Target::Database(name) => named(
             context.catalog,
             DATABASE_CLASS,
@@ -287,6 +289,30 @@ pub(super) fn object(
 
 fn missing(state: &str, kind: &str, name: &str) -> SQLError {
     error(state, format!("{kind} \"{name}\" does not exist"))
+}
+
+fn collation(context: &CatalogContext<'_>, name: &[String]) -> Result<AnnotatedObject, SQLError> {
+    let control = uqa_core::memory::ProductionControl::uncontrolled();
+    let kind = projection::NamespacedObject::Collation;
+    let oid = kind.require_oid(context, name, &control)?;
+    let catalog = context.catalog_read_view();
+    let entry = catalog
+        .snapshot()
+        .definitions
+        .collation_definitions
+        .collation(oid)
+        .ok_or_else(|| kind.missing(name, &control))?;
+    let mut object = AnnotatedObject::new(
+        uqa_sql::catalog::dependencies::COLLATION_CLASS,
+        i64::from(oid),
+        "collation",
+        entry.name,
+        entry.owner.oid,
+    )?;
+    if is_temporary_schema_name(entry.schema) {
+        object.persistence = RelationPersistence::Temporary;
+    }
+    Ok(object)
 }
 
 fn schema(context: &CatalogContext<'_>, name: &str) -> Result<AnnotatedObject, SQLError> {

@@ -9,10 +9,13 @@
 mod combining;
 mod data;
 mod elements;
+mod identical;
 mod mapping;
+mod numeric;
 mod stream;
 mod tables;
 
+use crate::catalog::collations::{declared_ordering, ICUOrdering};
 use crate::{
     catalog::collations::{builtin_collation_order, BuiltinCollationOrder},
     SQLError,
@@ -20,9 +23,10 @@ use crate::{
 use elements::{
     CollationElement, CASE_MASK, CE_BUFFER_SIZE, NO_CE_PRIMARY, NO_CE_TERTIARY, TERTIARY_MASK,
 };
+use icu_collator::{options::Strength, preferences::CollationCaseFirst};
 use std::cmp::Ordering;
 use stream::CollationElements;
-use tables::{LocaleTables, SecondaryOrder};
+use tables::LocaleTables;
 
 const MERGE_SEPARATOR_PRIMARY: u32 = 0x0200_0000;
 use uqa_core::{
@@ -40,7 +44,7 @@ pub(in crate::expr) fn string_comparison_order(
         ));
     }
     builtin_collation_order(collation)
-        .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for collation {collation}")))
+        .ok_or_else(|| crate::catalog::collations::missing_error(collation))
 }
 
 /// Compare the deterministic `PostgreSQL` `unicode` built-in (root ICU, tertiary strength, normalization checking off). Byte-distinct strings retain distinct equality classes even when their Unicode weights match.
@@ -58,21 +62,97 @@ pub(super) fn compare_icu_with_control(
     sort_locale: &str,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
+    compare_levels(
+        left,
+        right,
+        LocaleTables::get(sort_locale)?,
+        None,
+        true,
+        control,
+    )
+}
+
+pub(crate) struct DeclaredICU {
+    tables: &'static LocaleTables,
+    settings: ICUOrdering,
+    deterministic: bool,
+}
+
+impl DeclaredICU {
+    pub(crate) fn open(
+        locale: &str,
+        rules: Option<&str>,
+        deterministic: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        let mut settings = declared_ordering(locale)?;
+        if let Some(rules) = rules {
+            settings.apply_rules(locale, rules, control)?;
+        }
+        Ok(Self {
+            tables: LocaleTables::get(settings.data_locale)?,
+            settings,
+            deterministic,
+        })
+    }
+
+    pub(crate) fn compare(
+        &self,
+        left: &str,
+        right: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Ordering, SQLError> {
+        compare_levels(
+            left,
+            right,
+            self.tables,
+            Some(&self.settings),
+            self.deterministic,
+            control,
+        )
+    }
+}
+
+fn compare_levels(
+    left_text: &str,
+    right_text: &str,
+    locale: &LocaleTables,
+    options: Option<&ICUOrdering>,
+    deterministic: bool,
+    control: &ProductionControl<'_>,
+) -> Result<Ordering, SQLError> {
+    let (left, right) = (left_text, right_text);
     let byte_order = compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)?;
     if byte_order.is_eq() {
         return Ok(byte_order);
     }
-    let locale = LocaleTables::get(sort_locale)?;
-    let elements = locale.elements()?;
-    let mut left = CollationElements::new(left.chars(), *control, elements);
-    let mut right = CollationElements::new(right.chars(), *control, elements);
+    let tie = if deterministic {
+        byte_order
+    } else {
+        Ordering::Equal
+    };
+    let levels = locale.levels(options)?;
+    let upper_first = levels.case_first == CollationCaseFirst::Upper;
+    let mut left = CollationElements::new(left.chars(), *control, levels.elements);
+    let mut right = CollationElements::new(right.chars(), *control, levels.elements);
     left.init()?;
     right.init()?;
     let mut left_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     let mut right_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     loop {
-        let left_primary = next_primary(&mut left, &mut left_ces, locale.variable_limit)?;
-        let right_primary = next_primary(&mut right, &mut right_ces, locale.variable_limit)?;
+        let left_primary = next_primary(
+            &mut left,
+            &mut left_ces,
+            levels.variable_limit,
+            levels.strength >= Strength::Quaternary,
+        )?;
+        let right_primary = next_primary(
+            &mut right,
+            &mut right_ces,
+            levels.variable_limit,
+            levels.strength >= Strength::Quaternary,
+        )?;
         if left_primary != right_primary {
             return Ok(locale
                 .primary(left_primary)
@@ -82,7 +162,9 @@ pub(super) fn compare_icu_with_control(
             break;
         }
     }
-    let secondary = if locale.secondary == SecondaryOrder::Backward {
+    let secondary = if levels.strength < Strength::Secondary {
+        Ordering::Equal
+    } else if levels.backwards {
         compare_backward_accents(&left_ces, &right_ces, control)?
     } else {
         compare_weights(
@@ -95,20 +177,56 @@ pub(super) fn compare_icu_with_control(
     if !secondary.is_eq() {
         return Ok(secondary);
     }
+    if levels.case_level {
+        let order = compare_weights(
+            left_ces.iter(),
+            right_ces.iter(),
+            |ce| {
+                ce.case_weight(levels.strength == Strength::Primary)
+                    .map_or(0, |bits| if upper_first { 4 - bits } else { 1 + bits })
+            },
+            control,
+        )?;
+        if !order.is_eq() {
+            return Ok(order);
+        }
+    }
+    if levels.strength < Strength::Tertiary {
+        return Ok(tie);
+    }
+    let include_case = !levels.case_level && levels.case_first != CollationCaseFirst::False;
     let order = compare_weights(
         left_ces.iter(),
         right_ces.iter(),
-        |ce| tertiary(ce, locale.upper_first),
+        |ce| tertiary(ce, include_case, upper_first),
         control,
     )?;
     control.check()?;
-    Ok(order.then(byte_order))
+    if !order.is_eq() {
+        return Ok(order);
+    }
+    if levels.strength >= Strength::Quaternary {
+        let order = compare_weights(
+            left_ces.iter(),
+            right_ces.iter(),
+            |ce| locale.primary(ce.quaternary_weight()),
+            control,
+        )?;
+        if !order.is_eq() {
+            return Ok(order);
+        }
+    }
+    if levels.strength == Strength::Identical {
+        return Ok(identical::compare(left_text, right_text, control)?.then(tie));
+    }
+    Ok(tie)
 }
 
 fn next_primary<'control>(
     elements: &mut CollationElements<'_, 'control, impl Iterator<Item = char>>,
     buffer: &mut ProductionSmallVec<'control, [CollationElement; CE_BUFFER_SIZE]>,
     variable_limit: u32,
+    retain_shifted: bool,
 ) -> Result<u32, SQLError> {
     let mut shifted = false;
     loop {
@@ -116,6 +234,9 @@ fn next_primary<'control>(
         let primary = element.primary();
         if primary > MERGE_SEPARATOR_PRIMARY && primary < variable_limit {
             shifted = true;
+            if retain_shifted {
+                buffer.push(element.shifted())?;
+            }
             continue;
         }
         if shifted && primary == 0 {
@@ -165,18 +286,18 @@ fn secondary_segment<'a>(
     Ok(std::mem::take(remaining))
 }
 
-fn compare_weights<'a>(
+fn compare_weights<'a, W: Copy + Ord + Default>(
     mut left: impl Iterator<Item = &'a CollationElement>,
     mut right: impl Iterator<Item = &'a CollationElement>,
-    weight: impl Fn(CollationElement) -> u16,
+    weight: impl Fn(CollationElement) -> W,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
     let next_weight =
-        |iter: &mut dyn Iterator<Item = &'a CollationElement>| -> Result<Option<u16>, SQLError> {
+        |iter: &mut dyn Iterator<Item = &'a CollationElement>| -> Result<Option<W>, SQLError> {
             for element in iter {
                 control.check()?;
                 let value = weight(*element);
-                if value != 0 {
+                if value != W::default() {
                     return Ok(Some(value));
                 }
             }
@@ -192,8 +313,8 @@ fn compare_weights<'a>(
     }
 }
 
-fn tertiary(ce: CollationElement, upper_first: bool) -> u16 {
-    let mask = if upper_first {
+fn tertiary(ce: CollationElement, include_case: bool, upper_first: bool) -> u16 {
+    let mask = if include_case {
         CASE_MASK | TERTIARY_MASK
     } else {
         TERTIARY_MASK

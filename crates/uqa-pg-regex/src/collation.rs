@@ -21,6 +21,56 @@ pub enum RegexCollation {
     ICU,
 }
 
+/// The wide-character operation selected by the regular expression engine for a libc collation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum CtypeOperation {
+    Digit,
+    Alpha,
+    Alnum,
+    Upper,
+    Lower,
+    Graph,
+    Print,
+    Punct,
+    Space,
+    ToUpper,
+    ToLower,
+}
+
+/// An owned character locale. Predicates return zero or a nonzero value, and case mappings return a code point. An expression retains the locale across executions, including when it moves to another worker.
+pub trait NativeCtype: Send {
+    fn apply(&self, operation: CtypeOperation, code: u32) -> u32;
+}
+
+/// The provider used to compile and execute one expression.
+pub enum RegexProvider {
+    Fixed(RegexCollation),
+    Libc(Box<dyn NativeCtype>),
+}
+
+impl RegexProvider {
+    pub(crate) fn token(&self) -> u32 {
+        match self {
+            Self::Fixed(strategy) => strategy.token(),
+            Self::Libc(_) => 5,
+        }
+    }
+
+    pub(crate) fn native(&self) -> Option<&dyn NativeCtype> {
+        match self {
+            Self::Fixed(_) => None,
+            Self::Libc(locale) => Some(locale.as_ref()),
+        }
+    }
+}
+
+impl From<RegexCollation> for RegexProvider {
+    fn from(strategy: RegexCollation) -> Self {
+        Self::Fixed(strategy)
+    }
+}
+
 /// How a collation defines its ctype, as `pg_set_regex_collation` distinguishes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CollationCtype {

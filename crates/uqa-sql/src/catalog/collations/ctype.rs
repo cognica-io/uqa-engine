@@ -6,7 +6,7 @@
 
 /// Character classification and case mapping of an installed collation, as `PostgreSQL` derives them from the collation's provider and locale (`pg_locale_t`). The database default is UQA's builtin `PG_UNICODE_FAST`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BuiltinCollationCtype {
+pub enum CollationCtype<'a> {
     /// `ctype_is_c`: libc `C` and `POSIX` and builtin `C` (`ucs_basic`) classify and map only ASCII letters.
     Ascii,
     /// Builtin `C.UTF-8` (`pg_c_utf8`): Unicode properties with POSIX-compatible digits and simple case mappings.
@@ -15,6 +15,32 @@ pub enum BuiltinCollationCtype {
     UnicodeFull,
     /// ICU root locale `und` (`unicode`): ICU case mappings and word boundaries.
     ICURoot,
-    /// An installed ICU language with locale-sensitive case mappings.
-    ICULocale(&'static str),
+    /// An ICU language with locale-sensitive case mappings.
+    ICULocale(&'a str),
+    /// A system locale using the platform's wide character functions.
+    Libc { collate: &'a str, ctype: &'a str },
+}
+
+pub type BuiltinCollationCtype = CollationCtype<'static>;
+
+impl<'a> super::CollationLocale<&'a str> {
+    pub(crate) fn ctype(self) -> Result<CollationCtype<'a>, crate::SQLError> {
+        Ok(match self {
+            Self::DatabaseDefault | Self::Builtin("PG_UNICODE_FAST") => CollationCtype::UnicodeFull,
+            Self::Builtin("C")
+            | Self::Libc {
+                ctype: "C" | "POSIX",
+                ..
+            } => CollationCtype::Ascii,
+            Self::Builtin("C.UTF-8") => CollationCtype::UnicodeSimple,
+            Self::Builtin(name) => {
+                return Err(crate::SQLError::Internal(format!(
+                    "unknown builtin locale {name}"
+                )))
+            }
+            Self::ICU { locale: "und", .. } => CollationCtype::ICURoot,
+            Self::ICU { locale, .. } => CollationCtype::ICULocale(locale),
+            Self::Libc { collate, ctype } => CollationCtype::Libc { collate, ctype },
+        })
+    }
 }

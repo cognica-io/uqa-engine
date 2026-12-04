@@ -153,6 +153,10 @@ pub(crate) enum Tag {
 pub(crate) struct CollationElement32(u32);
 
 impl CollationElement32 {
+    pub fn digit(self) -> Option<u8> {
+        (self.low_byte() >= SPECIAL_CE32_LOW_BYTE && self.tag() == Tag::Digit)
+            .then_some(((self.0 >> 8) & 0xf) as u8)
+    }
     pub fn new(bits: u32) -> Self {
         CollationElement32(bits)
     }
@@ -293,6 +297,29 @@ impl CollationElement {
 
     pub fn secondary(self) -> u16 {
         self.non_primary().secondary()
+    }
+
+    /// Shift variable primaries out of the first three levels.
+    pub fn shifted(self) -> Self {
+        Self(self.0 & 0xffff_ffff_0000_0000)
+    }
+
+    pub fn case_weight(self, primary_strength: bool) -> Option<u16> {
+        let non_primary = self.0 as u32;
+        let present = if primary_strength {
+            self.primary() != 0 && non_primary != 0
+        } else {
+            self.secondary() != 0
+        };
+        present.then_some((non_primary as u16 & CASE_MASK) >> 14)
+    }
+
+    pub fn quaternary_weight(self) -> u32 {
+        if self.0 as u16 <= NO_CE_TERTIARY {
+            self.primary()
+        } else {
+            self.0 as u32 | !u32::from(QUATERNARY_MASK)
+        }
     }
 
     pub const fn default() -> CollationElement {

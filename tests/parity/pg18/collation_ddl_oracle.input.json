@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA coll_examples"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE coll_owner"
+    },
+    {
+      "id": "schema_usage",
+      "sql": "GRANT USAGE, CREATE ON SCHEMA coll_examples TO coll_owner"
+    },
+    {
+      "id": "copy",
+      "sql": "CREATE COLLATION coll_examples.c_copy FROM pg_catalog.\"C\""
+    },
+    {
+      "id": "libc",
+      "sql": "CREATE COLLATION coll_examples.posix_copy (provider=libc, lc_collate='C', lc_ctype='POSIX')"
+    },
+    {
+      "id": "builtin",
+      "sql": "CREATE COLLATION coll_examples.fast (provider=builtin, locale='PG_UNICODE_FAST')"
+    },
+    {
+      "id": "icu",
+      "sql": "CREATE COLLATION coll_examples.ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "rules",
+      "sql": "CREATE COLLATION coll_examples.tailored (provider=icu, locale='und', rules='&z<a')"
+    },
+    {
+      "id": "options",
+      "sql": "SELECT collname,collprovider,collisdeterministic,collencoding,collcollate,collctype,colllocale,collicurules,collversion FROM pg_collation WHERE collnamespace='coll_examples'::regnamespace ORDER BY collname COLLATE \"C\""
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE coll_examples.names (v text COLLATE coll_examples.ci PRIMARY KEY)"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO coll_examples.names VALUES ('Alpha')"
+    },
+    {
+      "id": "depends",
+      "sql": "DROP COLLATION coll_examples.ci"
+    },
+    {
+      "id": "describe",
+      "sql": "COMMENT ON COLLATION coll_examples.c_copy IS 'collation fixture'"
+    },
+    {
+      "id": "description",
+      "sql": "SELECT obj_description('coll_examples.c_copy'::regcollation,'pg_collation') AS description"
+    },
+    {
+      "id": "duplicate",
+      "sql": "CREATE COLLATION coll_examples.c_copy FROM \"C\""
+    },
+    {
+      "id": "if_not_exists",
+      "sql": "CREATE COLLATION IF NOT EXISTS coll_examples.c_copy FROM \"POSIX\""
+    },
+    {
+      "id": "owner",
+      "sql": "ALTER COLLATION coll_examples.c_copy OWNER TO coll_owner"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER COLLATION coll_examples.c_copy RENAME TO byte_copy"
+    },
+    {
+      "id": "set_schema",
+      "sql": "ALTER COLLATION coll_examples.byte_copy SET SCHEMA public"
+    },
+    {
+      "id": "lookup_after_move",
+      "sql": "SELECT c.collname,n.nspname,r.rolname,obj_description(c.oid,'pg_collation') AS description FROM pg_collation c JOIN pg_namespace n ON n.oid=c.collnamespace JOIN pg_roles r ON r.oid=c.collowner WHERE c.oid='public.byte_copy'::regcollation"
+    },
+    {
+      "id": "begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "rename_rollback",
+      "sql": "ALTER COLLATION public.byte_copy RENAME TO rolled_back"
+    },
+    {
+      "id": "during_rollback",
+      "sql": "SELECT to_regcollation('public.byte_copy') IS NULL AS hidden,to_regcollation('public.rolled_back') IS NOT NULL AS present"
+    },
+    {
+      "id": "rollback",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT to_regcollation('public.byte_copy') IS NOT NULL AS present,to_regcollation('public.rolled_back') IS NULL AS gone"
+    },
+    {
+      "id": "refresh",
+      "sql": "ALTER COLLATION coll_examples.fast REFRESH VERSION"
+    },
+    {
+      "id": "libc_invalid",
+      "sql": "CREATE COLLATION coll_examples.bad (provider=libc,locale='C',deterministic=false)"
+    },
+    {
+      "id": "bad_builtin",
+      "sql": "CREATE COLLATION coll_examples.bad (provider=builtin,locale='POSIX')"
+    },
+    {
+      "id": "missing_copy",
+      "sql": "CREATE COLLATION coll_examples.bad FROM coll_examples.nowhere"
+    },
+    {
+      "id": "missing",
+      "sql": "DROP COLLATION IF EXISTS coll_examples.nowhere"
+    },
+    {
+      "id": "cascade",
+      "sql": "DROP COLLATION coll_examples.ci CASCADE"
+    },
+    {
+      "id": "dropped_column",
+      "sql": "SELECT attname,attisdropped FROM pg_attribute WHERE attrelid='coll_examples.names'::regclass AND attnum>0 ORDER BY attnum"
+    },
+    {
+      "id": "delete_copy",
+      "sql": "DROP COLLATION public.byte_copy"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA coll_examples CASCADE"
+    },
+    {
+      "id": "cleanup_role",
+      "sql": "DROP ROLE coll_owner"
+    }
+  ]
+}

@@ -43,12 +43,13 @@ pub(crate) fn binds_input_collation_by_name(name: &str) -> bool {
 }
 
 /// Built-ins whose results or diagnostics depend on the call's input collation (`PostgreSQL`'s `inputcollid`). `collation` is zero when analysis found the input collation indeterminate.
-pub(super) fn eval_collated_functions_with_control(
+pub(super) fn eval_collated_functions_with_control<'a>(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: impl Into<crate::catalog::collations::InputCollation<'a>>,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
+    let collation = collation.into();
     if matches!(
         name,
         "upper"

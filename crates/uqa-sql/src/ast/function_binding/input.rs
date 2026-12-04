@@ -31,7 +31,7 @@ mod value_binding;
 pub(super) struct StoredBinding {
     #[serde(default)]
     object_id: Option<[u8; 16]>,
-    name: String,
+    name: Box<str>,
     argument_types: Vec<String>,
     #[serde(default)]
     builtin: bool,
@@ -137,7 +137,10 @@ impl<'a> Input<'a, '_> {
             builtin,
             dispatch,
             input_collation,
-            name: parts.take(name.expect("required function name")),
+            name: parts.take(
+                name.expect("required function name")
+                    .into_boxed_str(&self.control)?,
+            ),
             argument_types: parts.take(argument_types.expect("required argument types")),
             invocation: invocation.and_then(|value| parts.take(value)),
             resolution_error: resolution_error.and_then(|value| parts.take(value)),

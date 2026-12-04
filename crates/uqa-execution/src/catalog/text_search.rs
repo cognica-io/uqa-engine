@@ -28,7 +28,7 @@ use uqa_core::{
     CancellationToken, RelationIdentity,
 };
 use uqa_sql::{
-    ast::{RelationPersistence, TextSearchObjectKind, TextSearchOption, TextSearchStmt},
+    ast::{TextSearchObjectKind, TextSearchOption, TextSearchStmt},
     catalog::{
         dependencies::{ObjectAddress, TEXT_SEARCH_CONFIG_CLASS},
         roles::memberships::role_inherits_with_control,
@@ -106,8 +106,7 @@ impl TextSearchContext<'_> {
         name: &[String],
         control: &ProductionControl<'_>,
     ) -> Result<u32, SQLError> {
-        let oid = NamespacedObject::from(kind).require(&self.catalog, name, false, control)?;
-        u32::try_from(oid).map_err(|_| SQLError::Internal("invalid text search object OID".into()))
+        NamespacedObject::from(kind).require_oid(&self.catalog, name, control)
     }
 
     fn lock_object(
@@ -117,22 +116,7 @@ impl TextSearchContext<'_> {
         mode: RelationLockMode,
         control: &ProductionControl<'_>,
     ) -> Result<u32, SQLError> {
-        let resolve = || self.resolve_object(kind, name, control);
-        loop {
-            let oid = resolve()?;
-            let guard = self.creation.locks.acquire_shared_catalog(
-                SharedCatalogLock::Object {
-                    class_id: kind.class_id(),
-                    oid,
-                },
-                mode,
-            )?;
-            self.creation.locks.refresh_shared_catalog()?;
-            if resolve()? == oid {
-                guard.retain();
-                return Ok(oid);
-            }
-        }
+        NamespacedObject::from(kind).lock(&self.catalog, self.creation.locks, name, mode, control)
     }
 
     fn require_owner(
@@ -225,15 +209,7 @@ impl TextSearchContext<'_> {
         options: &[TextSearchOption],
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        let (schema, local) = projection::split_object_name(name, control)?;
-        let requested = schema.map_or_else(
-            || uqa_sql::expr::quote_ident(local),
-            |schema| RelationIdentity::new(schema, local).qualified_name(),
-        );
-        let (target, _) = self
-            .creation
-            .relation_target(&requested, RelationPersistence::Permanent)?;
-        let identity = RelationIdentity::from_legacy_name(&target).map_err(SQLError::Internal)?;
+        let (target, identity) = self.creation.named_object_target(name, control)?;
         let source = self.sources(options, control)?;
         let roles = RoleLockContext {
             roles: self.creation.roles,

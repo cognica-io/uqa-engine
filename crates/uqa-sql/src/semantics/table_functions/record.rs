@@ -20,7 +20,7 @@ pub(crate) struct FixedRecordOutput {
 impl FixedRecordOutput {
     pub(crate) fn for_call(name: &str, binding: Option<&FunctionBinding>) -> Option<Self> {
         let name = match binding {
-            Some(binding) if binding.builtin => binding.name.as_str(),
+            Some(binding) if binding.builtin => binding.name.as_ref(),
             Some(_) => return None,
             None => name,
         };

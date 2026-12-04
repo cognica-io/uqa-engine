@@ -206,7 +206,7 @@ impl<'a, 'control> References<'a, 'control> {
             self.routines
                 .get(&(
                     binding.object_id,
-                    binding.name.as_str(),
+                    binding.name.as_ref(),
                     binding.argument_types.as_slice(),
                 ))
                 .copied(),

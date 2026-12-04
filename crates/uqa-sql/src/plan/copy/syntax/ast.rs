@@ -8,6 +8,7 @@ use super::{Copying, Result, SyntaxCopy};
 
 mod acl_role_specification;
 mod assignment_target;
+mod collations;
 mod composites;
 mod constraints;
 mod cte;

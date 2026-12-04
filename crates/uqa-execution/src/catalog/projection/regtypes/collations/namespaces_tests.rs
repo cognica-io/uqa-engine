@@ -106,3 +106,64 @@ fn collation_namespace_selection_matches_postgresql_expression_and_regtype_rules
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn regcollation_input_and_output_agree_when_local_names_shadow_installed_collations() {
+    use uqa_core::{catalog_role::RoleIdentity, memory::RetainedValue, RelationIdentity};
+    use uqa_sql::catalog::collations::{
+        registry::{CollationChange, CollationDefinitions, StoredCollation},
+        CollationDefinition, CollationLocale,
+    };
+
+    let mut snapshot = catalog(false).snapshot().clone();
+    let mut definitions = CollationDefinitions::new();
+    for (oid, schema) in [(40_000, "public"), (40_001, "pg_temp_1")] {
+        definitions
+            .insert(
+                oid,
+                CollationChange::Defined(StoredCollation {
+                    identity: RelationIdentity::new(schema, "C"),
+                    owner: RoleIdentity::BOOTSTRAP,
+                    definition: CollationDefinition {
+                        locale: CollationLocale::Libc {
+                            collate: "C".into(),
+                            ctype: "C".into(),
+                        },
+                        deterministic: true,
+                        encoding: -1,
+                        version: None,
+                    },
+                }),
+            )
+            .unwrap();
+    }
+    snapshot.definitions.collation_definitions = RetainedValue::new(definitions);
+    let catalog = CatalogReadView::new(snapshot);
+    let mut services = CatalogServices::default();
+    services.resolution.temporary_namespace_allocated = true;
+    services.resolution.search_path = vec!["public".into(), "pg_catalog".into()];
+    let cache = RegtypeOutputCache::default();
+    let context = services.context(&catalog, &cache);
+    let definitions = &catalog.snapshot().definitions.collation_definitions;
+    let visibility = OutputVisibility::from_resolution(&catalog, &services.resolution);
+    for (oid, spelling) in [
+        (950, r#"pg_catalog."C""#),
+        (40_000, r#""C""#),
+        (40_001, r#"pg_temp_1."C""#),
+    ] {
+        assert_eq!(
+            format_regcollation(definitions, &visibility, oid).as_deref(),
+            Some(spelling)
+        );
+        assert_eq!(
+            resolve_regcollation_oid(&context, spelling).unwrap(),
+            Some(oid)
+        );
+        assert_eq!(
+            resolve_expression_collation_oid(&context, spelling)
+                .map(i64::from)
+                .unwrap(),
+            oid
+        );
+    }
+}

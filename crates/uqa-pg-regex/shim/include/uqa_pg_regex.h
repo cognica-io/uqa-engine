@@ -32,6 +32,16 @@
 #define UQA_PG_REGEX_LOCALE_BUILTIN_C_UTF8	2	/* builtin, casemap_full off */
 #define UQA_PG_REGEX_LOCALE_BUILTIN_UNICODE 3	/* builtin, casemap_full on */
 #define UQA_PG_REGEX_LOCALE_ICU				4	/* ICU provider */
+#define UQA_PG_REGEX_LOCALE_LIBC			5	/* caller's owned wide-character locale */
+
+/* The discriminants of Rust's CtypeOperation. */
+enum UQAPgRegexCtype {
+	UQA_REGEX_DIGIT, UQA_REGEX_ALPHA, UQA_REGEX_ALNUM, UQA_REGEX_UPPER,
+	UQA_REGEX_LOWER, UQA_REGEX_GRAPH, UQA_REGEX_PRINT, UQA_REGEX_PUNCT,
+	UQA_REGEX_SPACE, UQA_REGEX_TO_UPPER, UQA_REGEX_TO_LOWER
+};
+extern uint32 uqa_pg_regex_native_ctype(uint32 property, pg_wchar code);
+extern void **uqa_pg_regex_native_class_storage(void);
 
 /* Result of an operation that left the engine through its error frame. */
 #define UQA_PG_REGEX_THROWN (-1000)
@@ -78,6 +88,8 @@ extern int	uqa_pg_regex_callback_reallocate(void *operation, void *pointer,
 											 size_t size, void **result);
 extern int	uqa_pg_regex_callback_free(void *operation, void *pointer);
 extern int	uqa_pg_regex_callback_interrupt(void *operation);
+extern int	uqa_pg_regex_callback_ctype(void *operation, uint32 property,
+										pg_wchar code, uint32 *result);
 extern int	uqa_pg_regex_callback_stack(void *operation, size_t measure);
 
 /* Locale state of the current operation, used by regc_pg_locale.c. */

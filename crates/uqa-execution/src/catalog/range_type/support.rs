@@ -87,10 +87,9 @@ pub fn bound_equality_key(
         && selected.class().comparison_kind() != operator_classes::BuiltinBTreeComparison::Pattern
         && uqa_sql::catalog::collations::builtin_collation_order(definition.collation_oid).is_none()
     {
-        return Err(SQLError::Internal(format!(
-            "cache lookup failed for collation {}",
-            definition.collation_oid
-        )));
+        return Err(uqa_sql::catalog::collations::missing_error(
+            definition.collation_oid,
+        ));
     }
     crate::distinct::btree_input_binary_key_with_catalog_and_control(
         selected,

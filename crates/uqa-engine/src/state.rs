@@ -17,6 +17,7 @@ use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjec
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
+    collations::registry::{CapturedCollationDefinitions, CollationDefinitions},
     events::{RuleCatalog, StoredTrigger, TriggerCatalog},
     text_search::definitions::{CapturedTextSearchDefinitions, TextSearchDefinitions},
     transforms::{CapturedTransforms, Transforms},
@@ -215,6 +216,8 @@ pub(super) struct DurableCatalogState {
     pub(super) large_object_pages: CatalogCell<MemoryLargeObjectPages, CapturedLargeObjectPages>,
     pub(super) text_search_definitions:
         CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
+    pub(super) collation_definitions:
+        CatalogCell<CollationDefinitions, CapturedCollationDefinitions>,
     pub(super) default_acls: CatalogCell<
         uqa_sql::catalog::security::default_acl::DefaultAcls,
         uqa_sql::catalog::security::default_acl::CapturedDefaultAcls,
@@ -305,6 +308,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
     pub(super) large_object_pages: CatalogGeneration<MemoryLargeObjectPages>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
+    pub(super) collation_definitions: CatalogGeneration<CollationDefinitions>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
     pub(super) schemas: CatalogGeneration<SchemaRegistry>,
@@ -358,6 +362,7 @@ impl DurableCatalogState {
             large_objects: CatalogCell::new(LargeObjects::new()),
             large_object_pages: CatalogCell::new(MemoryLargeObjectPages::default()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
+            collation_definitions: CatalogCell::new(CollationDefinitions::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
             ),
@@ -432,6 +437,8 @@ impl DurableCatalogState {
         self.large_objects.track_view_revision(&self.view_revision);
         self.text_search_definitions
             .track_view_revision(&self.view_revision);
+        self.collation_definitions
+            .track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
         self.sequences.track_view_revision(&self.view_revision);
         self.graph_catalog_oids
@@ -468,6 +475,7 @@ impl DurableCatalogState {
             large_objects: self.large_objects.snapshot(),
             large_object_pages: self.large_object_pages.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
+            collation_definitions: self.collation_definitions.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
             sequences: self.sequences.snapshot(),
@@ -513,6 +521,8 @@ impl DurableCatalogState {
             .restore(&snapshot.large_object_pages);
         self.text_search_definitions
             .restore(&snapshot.text_search_definitions);
+        self.collation_definitions
+            .restore(&snapshot.collation_definitions);
         self.schemas.restore(&snapshot.schemas);
         self.path_indexes.restore(&snapshot.path_indexes);
         self.sequences.restore(&snapshot.sequences);

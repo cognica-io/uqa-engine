@@ -13,6 +13,7 @@ use super::{
     match_set::{MatchSet, Search},
     parameter, plain, string, SingleResult,
 };
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use crate::expr::out_of_range;
 use std::borrow::Cow;
@@ -25,7 +26,7 @@ use uqa_pg_regex::{CompileFlags, REG_ADVANCED, REG_ICASE, REG_NOSUB};
 /// `regexp_match`: the capture array of the first match, or NULL. `regexp_matches` returns rows through [`super::RegexMatches`].
 pub(super) fn captures(
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     if !(2..=3).contains(&args.len()) {
@@ -57,7 +58,7 @@ pub(super) fn captures(
 pub(super) fn evaluate(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     if name == "similar_to" {
@@ -111,7 +112,7 @@ fn matches_anywhere(
     input: &str,
     pattern: &str,
     cflags: CompileFlags,
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let call = engine::RegexCall::new(control);
@@ -128,7 +129,7 @@ fn count(
     input: &str,
     pattern: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let start = parameter(args.get(2), 1, 1, "start", control)?;
@@ -151,7 +152,7 @@ fn selected(
     input: &str,
     pattern: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let position = name == "regexp_instr";
@@ -221,7 +222,7 @@ fn selected(
 /// `SIMILAR TO`: `textregexeq(input, similar_to_escape(pattern, escape))`. The strict translation runs, and can fail, before a NULL input yields NULL.
 fn similar(
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     if !matches!(args.len(), 2 | 3) {

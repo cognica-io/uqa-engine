@@ -11,6 +11,35 @@ use uqa_pg_regex::{REG_ADVANCED, REG_ICASE};
 const DEFAULT_COLLATION: u32 = crate::catalog::collations::DEFAULT_COLLATION_OID as u32;
 
 #[test]
+fn a_reused_catalog_oid_selects_the_current_provider_in_the_session_cache() {
+    use crate::expr::regex::cache::RegexCacheScope;
+    let cache = Arc::new(RegexCache::new(MemoryBudget::new(1 << 20)));
+    let _scope = RegexCacheScope::enter(Some(cache));
+    let call = RegexCall::new(&ProductionControl::uncontrolled());
+    for (strategy, expected) in [
+        (RegexCollation::C, false),
+        (RegexCollation::ICU, true),
+        (RegexCollation::C, false),
+    ] {
+        let mut allowance = call.allowance();
+        let mut regex = call
+            .compile_provider(
+                "^[[:alpha:]]$",
+                REG_ADVANCED,
+                17_500,
+                ProviderKey::Fixed(strategy),
+                &mut allowance,
+            )
+            .unwrap();
+        assert_eq!(
+            call.execute(&mut regex, &[u32::from('é')], 0, &mut [])
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
 fn compiled_expressions_charge_and_return_every_engine_byte() {
     let budget = MemoryBudget::new(1024 * 1024);
     let token = CancellationToken::new();

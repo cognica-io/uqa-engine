@@ -48,7 +48,7 @@ impl CatalogIndexRelation {
         )
     }
 
-    fn key_collation(
+    pub(in crate::catalog::projection) fn key_collation(
         &self,
         position: usize,
         source: Option<&uqa_sql::ast::ColumnDef>,

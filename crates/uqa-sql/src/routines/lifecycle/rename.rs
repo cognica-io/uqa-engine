@@ -74,7 +74,7 @@ pub fn finish_routine_rename_target(
         position,
         binding: FunctionBinding {
             object_id: Some(object_id),
-            name: old_name,
+            name: old_name.into_boxed_str(),
             argument_types: signature,
             builtin: false,
             dispatch: None,

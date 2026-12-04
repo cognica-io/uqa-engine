@@ -8,18 +8,31 @@
 
 use super::Fields;
 use crate::catalog::{
+    collations::{
+        registry::{CollationChange, StoredCollation},
+        CollationDefinition, CollationLocale,
+    },
     enum_type::{StoredEnum, StoredEnumLabel},
     foreign_server::{ForeignServerDefinition, ForeignServerMetadata},
     foreign_user_mapping::{UserMapping, UserMappingKey},
     foreign_wrapper::ForeignWrapperReference,
     graph_oids::{EndpointIndexOids, GraphCatalogOids, IndexConstraintOids, LabelCatalogOids},
     relation_oids::RelationCatalogOids,
+    security_labels::{SecurityLabel, SecurityLabelKey},
     shell_type::StoredShellType,
     text_search::definitions::TextSearchChange,
 };
 use uqa_core::RelationIdentity;
 
 impl<'a> Fields<'a> {
+    pub fn security_label(&mut self, key: &'a SecurityLabelKey, label: &'a SecurityLabel) {
+        self.scalar(key.object.class_id.to_le_bytes());
+        self.scalar(key.object.object_id.to_le_bytes());
+        self.scalar(key.object.sub_id.to_le_bytes());
+        self.text(&key.provider);
+        self.text(&label.text);
+    }
+
     pub(super) fn relation_identity(&mut self, identity: &'a RelationIdentity) {
         let RelationIdentity { schema, name } = identity;
         self.text(schema);
@@ -42,6 +55,43 @@ impl<'a> Fields<'a> {
         self.scalar(config.parser.to_le_bytes());
         self.count(config.mappings.len());
         &config.mappings
+    }
+
+    pub fn collation_definition(&mut self, oid: u32, change: &'a CollationChange) {
+        self.scalar(oid.to_le_bytes());
+        self.flag(matches!(change, CollationChange::Defined(_)));
+        let CollationChange::Defined(StoredCollation {
+            identity,
+            owner,
+            definition,
+        }) = change
+        else {
+            return;
+        };
+        self.relation_identity(identity);
+        self.identity(*owner);
+        let CollationDefinition {
+            locale,
+            deterministic,
+            encoding,
+            version,
+        } = definition;
+        self.bytes(locale.provider_code().as_bytes());
+        match locale {
+            CollationLocale::DatabaseDefault => {}
+            CollationLocale::Builtin(name) => self.text(name),
+            CollationLocale::Libc { collate, ctype } => {
+                self.text(collate);
+                self.text(ctype);
+            }
+            CollationLocale::ICU { locale, rules } => {
+                self.text(locale);
+                self.optional_text(rules.as_deref());
+            }
+        }
+        self.flag(*deterministic);
+        self.scalar(encoding.to_le_bytes());
+        self.optional_text(version.as_deref());
     }
 
     pub fn user_mapping(&mut self, key: &UserMappingKey, row: &UserMapping) {

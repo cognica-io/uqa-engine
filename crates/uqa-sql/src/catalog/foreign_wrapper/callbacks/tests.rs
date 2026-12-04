@@ -38,7 +38,7 @@ fn catalogs() -> (ForeignWrappers, RoutineRegistry) {
     let callback = wrapper.validator.as_mut().unwrap();
     callback.oid = last.catalog_oid.unwrap();
     callback.binding.object_id = last.object_id;
-    callback.binding.name.clone_from(&last.name);
+    callback.binding.name = last.name.as_str().into();
     let mut wrappers = ForeignWrappers::new();
     for index in 1..=WRAPPERS {
         wrapper.name = format!("w{index:03}");

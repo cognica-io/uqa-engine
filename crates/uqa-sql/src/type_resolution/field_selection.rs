@@ -359,7 +359,7 @@ mod tests {
         let binding = FunctionBinding::dispatched(FunctionDispatch::FieldSelect);
         for field in ["f1", "f2", "f0", "f01", "f3", "missing"] {
             let call = |base| ScalarExpr::Func {
-                name: binding.name.clone(),
+                name: binding.name.to_string(),
                 binding: Some(binding.clone()),
                 args: vec![base, ScalarExpr::Literal(Value::Str(field.into()))],
                 distinct: false,

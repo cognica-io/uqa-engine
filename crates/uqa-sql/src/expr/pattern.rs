@@ -20,7 +20,7 @@ use uqa_core::{
 pub(super) fn evaluate(
     operator: PatternOperator,
     arguments: &[Value],
-    collation: u32,
+    collation: crate::catalog::collations::InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
     let name = match operator {

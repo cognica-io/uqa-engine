@@ -68,9 +68,9 @@ impl ObservedFunctionArguments {
         });
         if merged != Derivation::None {
             let oid = u32::try_from(merged.oid()).expect("collation identity");
-            return CollationSelection::from_oid(oid).map(Some).ok_or_else(|| {
-                SQLError::Internal(format!("cache lookup failed for collation {oid}"))
-            });
+            return CollationSelection::from_oid(oid)
+                .map(Some)
+                .ok_or_else(|| crate::catalog::collations::missing_error(oid));
         }
         Ok(contributing
             .iter()

@@ -76,9 +76,9 @@ impl Projected for CollationSelection {
             Err(JsonDiagnostic::retained_message(
                 &const {
                     uqa_core::json::JsonMessageFormat::new(
-                        "collation ",
-                        " is not a built-in collation",
-                        "collation is not a built-in collation",
+                        "invalid collation OID ",
+                        "",
+                        "invalid collation OID",
                     )
                 },
                 text.finish().map_err(JsonReadError::from)?,

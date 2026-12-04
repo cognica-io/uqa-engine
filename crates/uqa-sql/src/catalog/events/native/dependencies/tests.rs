@@ -390,7 +390,7 @@ fn native_rule_dependencies_match_selected_routine_identity_name_and_signature()
             let mut rule = rule.clone();
             let mut dependency = crate::catalog::events::RuleRoutineDependency {
                 object_id: binding.object_id,
-                name: binding.name.clone(),
+                name: binding.name.to_string(),
                 argument_types: binding.argument_types.clone(),
             };
             match damage {

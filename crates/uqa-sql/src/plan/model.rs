@@ -896,6 +896,7 @@ pub enum CommandPlan {
     SecurityLabel(crate::ast::SecurityLabelStmt),
     CommentObject(crate::ast::ObjectComment),
     TextSearch(crate::ast::TextSearchStmt),
+    Collation(crate::ast::CollationStmt),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in

@@ -6,10 +6,13 @@
 
 //! LIKE compilation and wildcard matching share admitted and ordinary owners.
 
+mod nondeterministic;
+
 use super::casing::CaseMapping;
+use crate::catalog::collations::InputCollation;
 use crate::{
     error::{Result, SQLError},
-    expr::conversion::value_to_string_with_control,
+    expr::conversion::{argument_text, value_to_string_with_control},
 };
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -17,8 +20,8 @@ use uqa_core::{
 };
 
 /// A LIKE/ILIKE pattern compiled once for repeated evaluation. ASCII values use a byte matcher; Unicode retains character-oriented `_` semantics. ILIKE matches the input collation's lowercase forms of the input and of the whole pattern, as `PostgreSQL`'s `Generic_Text_IC_like` does.
-pub struct CompiledLikePattern {
-    lowercase: Option<CaseMapping>,
+pub struct CompiledLikePattern<'locale> {
+    lowercase: Option<CaseMapping<'locale>>,
     binary: bool,
     pattern_chars: Produced<Vec<LikePatternToken<char>>>,
     pattern_ascii: Option<Produced<Vec<LikePatternToken<u8>>>>,
@@ -32,7 +35,7 @@ enum LikePatternToken<T> {
     DanglingEscape,
 }
 
-impl CompiledLikePattern {
+impl CompiledLikePattern<'static> {
     /// Compile the selected text or bytea pattern without converting binary data to display text. `collation` is the call's input collation: a text pattern requires a determinate one, and ILIKE maps case through its provider. Bytea patterns have no collation.
     pub fn from_value_with_escape_with_control(
         pattern: &Value,
@@ -41,6 +44,20 @@ impl CompiledLikePattern {
         collation: u32,
         control: &ProductionControl<'_>,
     ) -> Result<Self> {
+        if let Some(binary) = Self::binary(pattern, case_insensitive, escape, control)? {
+            return Ok(binary);
+        }
+        with_text_pattern(pattern, escape, control, |pattern, escape| {
+            Self::with_escape_with_control(pattern, case_insensitive, escape, collation, control)
+        })
+    }
+
+    fn binary(
+        pattern: &Value,
+        case_insensitive: bool,
+        escape: Option<&Value>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Self>> {
         if let Some(pattern) = crate::expr::datums::binary_payload(pattern, control)? {
             if case_insensitive {
                 return Err(SQLError::Internal("bytea has no ILIKE operator".into()));
@@ -78,24 +95,52 @@ impl CompiledLikePattern {
                 };
                 tokens.push_copy(token)?;
             }
-            return Ok(Self {
+            return Ok(Some(Self {
                 lowercase: None,
                 binary: true,
                 pattern_chars: ProductionVec::new(*control).finish()?,
                 pattern_ascii: Some(tokens.finish()?),
-            });
+            }));
         }
-        let pattern = value_to_string_with_control(pattern, control)?;
-        let escape = escape
-            .map(|value| value_to_string_with_control(value, control))
-            .transpose()?;
-        Self::with_escape_with_control(
-            &pattern,
-            case_insensitive,
-            escape.as_deref().map(String::as_str),
-            collation,
-            control,
-        )
+        Ok(None)
+    }
+
+    pub(in crate::expr) fn match_values(
+        source: &Value,
+        pattern: &Value,
+        insensitive: bool,
+        escape: Option<&Value>,
+        collation: InputCollation<'_>,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool> {
+        if let Some(binary) = Self::binary(pattern, insensitive, escape, control)? {
+            return binary.try_matches_value_with_control(source, control);
+        }
+        with_text_pattern(pattern, escape, control, |pattern, escape| {
+            collation.with_definition(if insensitive { "ILIKE" } else { "LIKE" }, |definition| {
+                let escape = escape_character(escape)?;
+                if !definition.deterministic {
+                    if insensitive {
+                        return Err(SQLError::Routine {
+                            sqlstate: "0A000".into(),
+                            message: "nondeterministic collations are not supported for ILIKE"
+                                .into(),
+                        });
+                    }
+                    return with_text_source(source, control, |text| {
+                        nondeterministic::matches(text, pattern, escape, definition, control)
+                    });
+                }
+                let mapping = if insensitive {
+                    Some(CaseMapping::new(definition.locale.ctype()?))
+                } else {
+                    None
+                };
+                let compiled =
+                    CompiledLikePattern::compile_text(pattern, escape, mapping, control)?;
+                compiled.try_matches_value_with_control(source, control)
+            })
+        })
     }
 
     /// Report an escape that is neither empty nor one character (one byte for bytea) without compiling the pattern.
@@ -144,7 +189,22 @@ impl CompiledLikePattern {
         let mapping =
             CaseMapping::select(collation, if case_insensitive { "ILIKE" } else { "LIKE" })?;
         let escape = escape_character(escape)?;
-        let lowercase = case_insensitive.then_some(mapping);
+        Self::compile_text(
+            pattern,
+            escape,
+            case_insensitive.then_some(mapping),
+            control,
+        )
+    }
+}
+
+impl<'locale> CompiledLikePattern<'locale> {
+    fn compile_text(
+        pattern: &str,
+        escape: Option<char>,
+        lowercase: Option<CaseMapping<'locale>>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
         let pattern_chars = match lowercase {
             Some(mapping) => {
                 let normalized = if escape == Some('\\') {
@@ -244,19 +304,41 @@ impl CompiledLikePattern {
                 control,
             );
         }
-        match haystack {
-            Value::Datum(datum) => self.try_matches_value_with_control(
-                &*crate::expr::datums::read_with_control(datum, control)?,
-                control,
-            ),
-            Value::Str(text) | Value::FixedChar(text) => {
-                self.try_is_match_with_control(text, control)
-            }
-            Value::Null => self.try_is_match_with_control("", control),
-            other => self
-                .try_is_match_with_control(&value_to_string_with_control(other, control)?, control),
-        }
+        with_text_source(haystack, control, |text| {
+            self.try_is_match_with_control(text, control)
+        })
     }
+}
+
+/// The `bpchar` LIKE operator reads its source with its trailing spaces. Its pattern is a text argument and follows the ordinary cast rules.
+fn with_text_source<T>(
+    source: &Value,
+    control: &ProductionControl<'_>,
+    matches: impl FnOnce(&str) -> Result<T>,
+) -> Result<T> {
+    match source {
+        Value::Datum(datum) => with_text_source(
+            &*crate::expr::datums::read_with_control(datum, control)?,
+            control,
+            matches,
+        ),
+        Value::Str(text) | Value::FixedChar(text) => matches(text),
+        Value::Null => matches(""),
+        other => matches(&value_to_string_with_control(other, control)?),
+    }
+}
+
+fn with_text_pattern<T>(
+    pattern: &Value,
+    escape: Option<&Value>,
+    control: &ProductionControl<'_>,
+    f: impl FnOnce(&str, Option<&str>) -> Result<T>,
+) -> Result<T> {
+    let pattern = argument_text(pattern, control)?;
+    let escape = escape
+        .map(|value| argument_text(value, control))
+        .transpose()?;
+    f(&pattern, escape.as_deref().map(AsRef::as_ref))
 }
 
 pub(in crate::expr) fn escape_character(escape: Option<&str>) -> Result<Option<char>> {
@@ -269,6 +351,13 @@ pub(in crate::expr) fn escape_character(escape: Option<&str>) -> Result<Option<c
         return Err(invalid_escape());
     }
     Ok(first)
+}
+
+fn dangling_escape() -> SQLError {
+    SQLError::Routine {
+        sqlstate: "22025".into(),
+        message: "LIKE pattern must not end with escape character".into(),
+    }
 }
 
 pub(in crate::expr) fn invalid_escape() -> SQLError {
@@ -329,12 +418,7 @@ fn wildcard_match<T: Copy + Eq>(
                 star = Some((pattern_index, haystack_index));
                 pattern_index += 1;
             }
-            Some(LikePatternToken::DanglingEscape) => {
-                return Err(SQLError::Routine {
-                    sqlstate: "22025".into(),
-                    message: "LIKE pattern must not end with escape character".into(),
-                });
-            }
+            Some(LikePatternToken::DanglingEscape) => return Err(dangling_escape()),
             _ => {
                 if let Some((star_pattern, star_haystack)) = star {
                     pattern_index = star_pattern + 1;

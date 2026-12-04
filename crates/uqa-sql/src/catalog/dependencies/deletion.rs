@@ -375,8 +375,11 @@ fn reject_pinned_object(
     object: ObjectAddress,
     describe: super::Describe<'_>,
 ) -> Result<(), SQLError> {
-    if crate::ast::TextSearchObjectKind::from_address(object)
-        .is_some_and(|kind| object.object_id == kind.pinned_oid())
+    let pinned_collation = object.class_id == super::COLLATION_CLASS
+        && crate::catalog::collations::builtin_collation(i64::from(object.object_id)).is_some();
+    if pinned_collation
+        || crate::ast::TextSearchObjectKind::from_address(object)
+            .is_some_and(|kind| object.object_id == kind.pinned_oid())
     {
         let description = describe_or_address(describe, object)?;
         return Err(SQLError::Routine {

@@ -619,12 +619,12 @@ fn compare_typed_values_for_purpose(
             );
         }
         (Value::Str(left), Value::Str(right)) => {
-            return collations::compare_text(left, right, collation, enum_order, control);
+            return collations::compare_text(left, right, collation, enum_order, control, enums);
         }
         (Value::FixedChar(left), Value::FixedChar(right)) => {
             let left = uqa_core::fixed_char_comparison_text_with_control(left, control)?;
             let right = uqa_core::fixed_char_comparison_text_with_control(right, control)?;
-            return collations::compare_text(left, right, collation, enum_order, control);
+            return collations::compare_text(left, right, collation, enum_order, control, enums);
         }
         // Enum operators are declared on one enum type; binding coerces every other operand to it.
         (Value::Enum(left), Value::Enum(right)) if left.type_oid() == right.type_oid() => {
@@ -769,19 +769,27 @@ fn equal_values(
         (Value::List(left), Value::List(right)) => {
             equal_sequence(left.iter(), right.iter(), control, enums, typed, collation)
         }
-        (Value::Str(left), Value::Str(right)) => {
-            Ok(
-                collations::compare_text(left, right, collation, EnumKeyOrder::Identity, control)?
-                    .is_eq(),
-            )
-        }
+        (Value::Str(left), Value::Str(right)) => Ok(collations::compare_text(
+            left,
+            right,
+            collation,
+            EnumKeyOrder::Identity,
+            control,
+            enums,
+        )?
+        .is_eq()),
         (Value::FixedChar(left), Value::FixedChar(right)) => {
             let left = uqa_core::fixed_char_comparison_text_with_control(left, control)?;
             let right = uqa_core::fixed_char_comparison_text_with_control(right, control)?;
-            Ok(
-                collations::compare_text(left, right, collation, EnumKeyOrder::Identity, control)?
-                    .is_eq(),
-            )
+            Ok(collations::compare_text(
+                left,
+                right,
+                collation,
+                EnumKeyOrder::Identity,
+                control,
+                enums,
+            )?
+            .is_eq())
         }
         (Value::Json(_), Value::Json(_)) => {
             Err(ComparisonSupport::Equality.error("42883", "json".into()))

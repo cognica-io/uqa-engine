@@ -114,7 +114,7 @@ pub(super) fn callback_fixture() -> (ForeignWrapperDefinition, crate::routines::
     definition.object_id = Some([5; 16]);
     definition.catalog_oid = Some(20_000);
     let binding = crate::ast::FunctionBinding {
-        name: definition.name.clone(),
+        name: definition.name.as_str().into(),
         object_id: definition.object_id,
         argument_types: crate::routines::routine_signature_types(&definition),
         builtin: false,

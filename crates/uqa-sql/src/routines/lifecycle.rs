@@ -62,7 +62,7 @@ impl RoutineDropTarget {
     pub fn binding(&self) -> FunctionBinding {
         FunctionBinding {
             object_id: self.object_id,
-            name: self.name.clone(),
+            name: self.name.as_str().into(),
             argument_types: self.argument_types.clone(),
             builtin: false,
             dispatch: None,

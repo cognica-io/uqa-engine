@@ -53,7 +53,7 @@ macro_rules! pattern_node {
             fn native(dispatch: FunctionDispatch, args: Vec<Self>) -> Self {
                 let binding = FunctionBinding::dispatched(dispatch);
                 Self::Func {
-                    name: binding.name.clone(),
+                    name: binding.name.to_string(),
                     binding: Some(binding),
                     args,
                     order_syntax: crate::ast::FunctionCallSyntax::Ordinary,
@@ -145,7 +145,7 @@ fn restore_call<T: PatternNode>(
         operator,
         oid: None,
     });
-    name.clone_from(&restored.name);
+    restored.name.as_ref().clone_into(name);
     FunctionBinding::rebind(binding, restored);
     true
 }
