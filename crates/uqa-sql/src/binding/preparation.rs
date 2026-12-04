@@ -299,6 +299,21 @@ pub(crate) fn analyze_table_check(
     )
 }
 
+pub(crate) fn analyze_row_policy(
+    catalog: &dyn crate::schema::SchemaExpressionCatalog,
+    expression: &mut crate::plan::ExpressionPlan,
+    input: &RowSchema,
+    binding: &BindingContext<'_>,
+) -> Result<Option<ColumnType>, SQLError> {
+    analyze_schema_expression(
+        catalog,
+        expression,
+        input,
+        binding,
+        SchemaExpressionKind::RowPolicy,
+    )
+}
+
 fn analyze_schema_expression(
     catalog: &dyn crate::schema::SchemaExpressionCatalog,
     expression: &mut crate::plan::ExpressionPlan,

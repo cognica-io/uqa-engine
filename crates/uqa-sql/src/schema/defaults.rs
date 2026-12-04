@@ -206,6 +206,23 @@ impl crate::binding::stored_routines::StoredCallOrigin {
         typed_expression: Expr,
         schema: &RowSchema,
     ) -> Result<bool, SQLError> {
+        self.bind_expression_in_scope(
+            context,
+            expression,
+            typed_expression,
+            schema,
+            crate::schema::dependencies::oid_alias::StoredExpressionScope::ScalarDeclaration,
+        )
+    }
+
+    pub(super) fn bind_expression_in_scope(
+        self,
+        context: &SchemaBindingContext<'_, '_>,
+        expression: &mut Expr,
+        typed_expression: Expr,
+        schema: &RowSchema,
+        scope: crate::schema::dependencies::oid_alias::StoredExpressionScope,
+    ) -> Result<bool, SQLError> {
         let lowered = crate::plan::ExpressionPlan::lower_with(typed_expression, &|name: &str| {
             context.catalog.has_registered_aggregate_function(name)
         });
@@ -227,12 +244,8 @@ impl crate::binding::stored_routines::StoredCallOrigin {
         let changed = self.bind_expression_sites(expression, &sites)?;
         // Function binding can introduce regclass casts in CHECK expressions too.
         // Read those inputs before publication so refresh never repairs a new schema.
-        let before_inputs = expression.clone();
-        crate::schema::dependencies::oid_alias::read_oid_alias_constants(
-            context.catalog,
-            expression,
-        )?;
-        Ok(changed || *expression != before_inputs)
+        let inputs_changed = scope.read_aliases(context.catalog, expression)?;
+        Ok(changed || inputs_changed)
     }
 }
 
