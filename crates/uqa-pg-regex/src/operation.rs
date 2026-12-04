@@ -14,6 +14,7 @@ use std::ffi::{c_int, c_void};
 use std::panic::{self, AssertUnwindSafe};
 use std::ptr::{self, NonNull};
 
+use crate::collation::{CtypeOperation, NativeCtype};
 use crate::ffi::{CALLBACK_OK, CALLBACK_PANICKED, CALLBACK_REFUSED, CALLBACK_RESTART};
 use crate::memory::MemoryContext;
 use crate::resources::RegexResources;
@@ -22,6 +23,7 @@ use crate::stack::{self, MAX_STACK_DEPTH};
 pub(crate) struct Operation<'a> {
     context: *mut MemoryContext,
     resources: &'a mut dyn RegexResources,
+    native: Option<&'a dyn NativeCtype>,
     depth_limit: usize,
     panic: Option<Box<dyn Any + Send + 'static>>,
 }
@@ -36,10 +38,12 @@ impl<'a> Operation<'a> {
         context: *mut MemoryContext,
         resources: &'a mut dyn RegexResources,
         depth_limit: usize,
+        native: Option<&'a dyn NativeCtype>,
     ) -> Self {
         Self {
             context,
             resources,
+            native,
             depth_limit,
             panic: None,
         }
@@ -66,6 +70,31 @@ impl<'a> Operation<'a> {
     /// `operation` must be the pointer from [`Operation::as_raw`] of an operation that is still running a C operation function.
     unsafe fn from_raw<'b>(operation: *mut c_void) -> &'b mut Operation<'b> {
         &mut *operation.cast::<Operation<'b>>()
+    }
+}
+
+#[no_mangle]
+extern "C" fn uqa_pg_regex_callback_ctype(
+    operation: *mut c_void,
+    property: CtypeOperation,
+    code: u32,
+    result: *mut u32,
+) -> c_int {
+    // SAFETY: C passes its live operation and a writable result slot. Only the native locale strategy calls this hook.
+    let operation = unsafe { Operation::from_raw(operation) };
+    let outcome = operation.guard(|operation| {
+        operation
+            .native
+            .expect("native character locale")
+            .apply(property, code)
+    });
+    match outcome {
+        Ok(value) => {
+            // SAFETY: the result slot belongs to the active C call.
+            unsafe { result.write(value) };
+            CALLBACK_OK
+        }
+        Err(Panicked) => CALLBACK_PANICKED,
     }
 }
 

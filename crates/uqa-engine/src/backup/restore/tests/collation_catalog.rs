@@ -8,6 +8,53 @@ use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
 
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn libc_regex_view_restores_its_character_locale(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            let locale = if cfg!(windows) {
+                ".UTF-8"
+            } else if cfg!(target_os = "macos") {
+                "en_US.UTF-8"
+            } else {
+                "C.UTF-8"
+            };
+            engine.sql(&format!("CREATE COLLATION regex_words (provider=libc, locale='{locale}');
+                CREATE TABLE words (id int, word text COLLATE regex_words);
+                CREATE VIEW letters AS SELECT id FROM words WHERE regexp_like(word, '^[[:alpha:]]+$');
+                INSERT INTO words VALUES (1,'é'),(2,'7'),(3,'界'),(4,'!')"), &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION regex_words RENAME TO renamed_words;
+                DELETE FROM words WHERE id=1;
+                UPDATE words SET word='Ω' WHERE id=2;
+                INSERT INTO words VALUES (5,'ñ'),(6,'_')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id FROM letters ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["id"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(3)]);
+    assert_eq!(changed, [Value::Int(2), Value::Int(3), Value::Int(5)]);
+}
+
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
 #[case::sqlite_native(Provider::SQLiteNative)]
@@ -27,8 +74,8 @@ fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] pr
                 CREATE COLLATION forms.stable (provider=builtin, locale='PG_UNICODE_FAST');
                 COMMENT ON COLLATION forms.letters IS 'before';
                 CREATE TABLE forms.words (id int, word text COLLATE forms.letters);
-                CREATE VIEW forms.matching AS SELECT id FROM forms.words WHERE word LIKE 'stras%';
-                INSERT INTO forms.words VALUES (1,'Straße'),(2,'Other'),(3,'STRASSE')"#,
+                CREATE VIEW forms.matching AS SELECT id FROM forms.words WHERE word LIKE 'stras%' AND (word COLLATE forms.stable) ~ '^[[:alpha:]]+$';
+                INSERT INTO forms.words VALUES (1,'Straße'),(2,'Other'),(3,'STRASSE'),(5,'STRASSE7')"#,
                     &[],
                 )
                 .unwrap();
@@ -43,7 +90,7 @@ fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] pr
                 CREATE COLLATION forms.fresh FROM forms.stable;
                 UPDATE forms.words SET word='strasse' WHERE id=2;
                 DELETE FROM forms.words WHERE id=3;
-                INSERT INTO forms.words VALUES (4,'Strasbourg')",
+                INSERT INTO forms.words VALUES (4,'Strasbourg'),(6,'stras0')",
                         &[],
                     )
                     .unwrap();

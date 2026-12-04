@@ -78,6 +78,7 @@ typedef struct UQAPgRegexFrame
 	uintptr_t	stack_base;		/* stack position at operation entry */
 	Oid			locale;			/* token set by pg_set_regex_collation */
 	struct UQAPgRegexFrame *previous;	/* enclosing operation, if any */
+	void       *native_class;		/* transient cvec used only during compilation */
 #if defined(__EMSCRIPTEN__)
 	size_t		engine_frames;	/* live engine frames at operation entry */
 	bool		engine_frames_lost; /* their overflow state at entry */
@@ -166,6 +167,7 @@ enter_frame(UQAPgRegexFrame *frame, void *operation,
 	frame->thrown = thrown;
 	frame->stack_base = (uintptr_t) frame;
 	frame->locale = InvalidOid;
+	frame->native_class = NULL;
 	frame->previous = current_frame;
 #if defined(__EMSCRIPTEN__)
 	frame->engine_frames = engine_frame_count;
@@ -235,6 +237,8 @@ uqa_pg_regex_compile(void *operation, const pg_wchar *pattern, size_t length,
 	{
 		/* on failure, pg_regcomp leaves nothing for pg_regfree */
 		code = pg_regcomp(re, pattern, length, cflags, locale);
+		if (frame.native_class != NULL)
+			pfree(frame.native_class);
 		if (code == REG_OKAY)
 			*result = re;
 		else
@@ -443,6 +447,7 @@ uqa_pg_regex_select_locale(Oid locale)
 		case UQA_PG_REGEX_LOCALE_BUILTIN_C_UTF8:
 		case UQA_PG_REGEX_LOCALE_BUILTIN_UNICODE:
 		case UQA_PG_REGEX_LOCALE_ICU:
+		case UQA_PG_REGEX_LOCALE_LIBC:
 			frame->locale = locale;
 			return;
 	}
@@ -453,6 +458,20 @@ Oid
 uqa_pg_regex_current_locale(void)
 {
 	return require_frame()->locale;
+}
+
+uint32
+uqa_pg_regex_native_ctype(uint32 property, pg_wchar code)
+{
+	uint32 value = 0;
+	check_callback(uqa_pg_regex_callback_ctype(require_frame()->operation, property, code, &value));
+	return value;
+}
+
+void **
+uqa_pg_regex_native_class_storage(void)
+{
+	return &require_frame()->native_class;
 }
 
 /*

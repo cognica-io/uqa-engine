@@ -116,13 +116,29 @@ uint32_t uqa_sql_libc_case(void *locale, uint32_t character, int upper)
 #endif
 }
 
-int uqa_sql_libc_isalnum(void *locale, uint32_t character)
+/* Predicate values follow uqa_pg_regex::CtypeOperation. */
+int uqa_sql_libc_classify(void *locale, uint32_t character, uint32_t operation)
 {
 #ifdef _WIN32
-    return character <= UINT16_MAX && _iswalnum_l((wint_t) character, (_locale_t) locale);
+    if (character > UINT16_MAX)
+        return 0;
+#define UQA_ISW(name) _isw##name##_l((wint_t) character, (_locale_t) locale)
 #else
-    return iswalnum_l((wint_t) character, (locale_t) locale);
+#define UQA_ISW(name) isw##name##_l((wint_t) character, (locale_t) locale)
 #endif
+    switch (operation) {
+        case 0: return UQA_ISW(digit);
+        case 1: return UQA_ISW(alpha);
+        case 2: return UQA_ISW(alnum);
+        case 3: return UQA_ISW(upper);
+        case 4: return UQA_ISW(lower);
+        case 5: return UQA_ISW(graph);
+        case 6: return UQA_ISW(print);
+        case 7: return UQA_ISW(punct);
+        case 8: return UQA_ISW(space);
+        default: return 0;
+    }
+#undef UQA_ISW
 }
 
 #ifdef _WIN32

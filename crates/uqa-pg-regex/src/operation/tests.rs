@@ -35,7 +35,7 @@ fn stack_callback_refuses_the_hard_limit_before_consulting_the_resource_hook() {
     let mut context = MemoryContext::unlinked();
     let mut resources = Observer::default();
     let limit = MAX_STACK_DEPTH / 2;
-    let mut operation = Operation::new(&raw mut context, &mut resources, limit);
+    let mut operation = Operation::new(&raw mut context, &mut resources, limit, None);
     let pointer = operation.as_raw();
     assert_eq!(
         uqa_pg_regex_callback_stack(pointer, MAX_STACK_DEPTH + 1),

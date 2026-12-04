@@ -101,6 +101,65 @@ fn custom_collations_drive_pattern_calls_and_predicates(#[values(0, 1, 2, 3)] pr
     );
 }
 
+#[rstest::rstest]
+fn declared_regex_collations_match_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    engine
+        .sql(
+            r#"CREATE COLLATION rx_c FROM pg_catalog."C";
+        CREATE COLLATION rx_icu (provider=icu, locale='tr');
+        CREATE COLLATION rx_ci (provider=icu, locale='und-u-ks-level2', deterministic=false)"#,
+            &[],
+        )
+        .unwrap();
+    let result = engine.sql("SELECT regexp_like('é' COLLATE rx_c, '[[:alpha:]]') AS c_alpha,
+        '٢' COLLATE rx_icu ~ '[[:digit:]]' AS icu_digit,
+        'I' COLLATE rx_icu ~* 'ı' AS mapped, substring('é2' COLLATE rx_icu FROM '([[:alpha:]])') AS captured,
+        regexp_replace('é2' COLLATE rx_icu, '[[:alpha:]]', 'X') AS replaced,
+        regexp_like(NULL::text COLLATE rx_ci, '(') AS strict", &[]).unwrap();
+    let row = &result.rows[0];
+    assert_eq!(row["c_alpha"], Value::Bool(false));
+    assert_eq!(row["icu_digit"], Value::Bool(true));
+    assert_eq!(row["mapped"], Value::Bool(true));
+    assert_eq!(row["captured"], Value::Str("é".into()));
+    assert_eq!(row["replaced"], Value::Str("X2".into()));
+    assert_eq!(row["strict"], Value::Null);
+    let found = engine
+        .sql(
+            "SELECT count(*) AS n FROM regexp_matches('é 2' COLLATE rx_icu, '([[:alpha:]])', 'g')",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(found.rows[0]["n"], Value::Int(1));
+    let split = engine.sql("SELECT part FROM regexp_split_to_table('1é2' COLLATE rx_icu, '[[:alpha:]]') AS m(part)", &[]).unwrap();
+    assert_eq!(
+        split
+            .rows
+            .iter()
+            .map(|row| &row["part"])
+            .collect::<Vec<_>>(),
+        [&Value::Str("1".into()), &Value::Str("2".into())]
+    );
+    for sql in [
+        "SELECT 'a' COLLATE rx_ci ~ '('",
+        "SELECT * FROM regexp_matches('é' COLLATE rx_ci, '(')",
+        "SELECT * FROM regexp_split_to_table('é' COLLATE rx_ci, '(')",
+    ] {
+        let error = engine.sql(sql, &[]).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("0A000"), "{sql}");
+        assert_eq!(
+            error.primary().to_string(),
+            "nondeterministic collations are not supported for regular expressions"
+        );
+    }
+    let error = engine
+        .sql("SELECT regexp_like('a' COLLATE rx_ci, '(', 'z')", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("22023"));
+}
+
 fn open(provider: usize, path: &Path) -> Engine {
     match provider {
         0 => Engine::new(),

@@ -6,13 +6,16 @@
 
 //! One call's use of the `PostgreSQL` engine: compilation and execution with `PostgreSQL`'s diagnostics, and the code-point form of text the engine searches.
 
-use super::cache::{current_regex_cache, Entry, RegexCache};
+use super::cache::{current_regex_cache, Entry, ProviderKey, RegexCache};
+use crate::catalog::collations::{libc::LibcLocale, CollationCtype, InputCollation};
 use crate::error::{Result, SQLError};
 use std::cell::Cell;
 use std::ops::Range;
 use std::sync::Arc;
 use uqa_core::memory::{MemoryError, Produced, ProductionControl, ProductionString, ProductionVec};
-use uqa_pg_regex::{CompileFlags, MatchSpan, Regex, RegexCollation, RegexError, REG_ESPACE};
+use uqa_pg_regex::{
+    CompileFlags, MatchSpan, Regex, RegexCollation, RegexError, RegexProvider, REG_ESPACE,
+};
 
 mod allowance;
 pub(super) use allowance::Allowance;
@@ -37,26 +40,47 @@ impl<'c> RegexCall<'c> {
     }
 
     /// Compile `pattern` as `RE_compile_and_cache` does: the collation is applied first, as `pg_regcomp` calls `pg_set_regex_collation` before parsing, and a failure is `invalid regular expression: <explanation>`.
-    pub(super) fn compile<'r, 'a>(
+    pub(super) fn compile<'r, 'a, 'locale>(
         &self,
         pattern: &str,
         flags: CompileFlags,
-        collation: u32,
+        collation: impl Into<InputCollation<'locale>>,
         allowance: &'r mut Allowance<'a, 'c>,
     ) -> Result<Invocation<'r, 'a, 'c>> {
         self.check()?;
         // `RE_compile_and_cache` converts the pattern before `pg_regcomp` applies the collation.
         code_point_buffer_bytes(pattern.len())?;
-        let collation_oid = collation;
-        let collation = if crate::catalog::collations::installed_icu_locale(collation).is_some() {
-            RegexCollation::Icu
-        } else {
-            RegexCollation::from_oid(collation)
-                .map_err(|error| self.failure(error, "invalid regular expression"))?
-        };
+        let collation = collation.into();
+        collation.with_definition("regular expression", |definition| {
+            if !definition.deterministic {
+                return Err(diagnostic(RegexError::NondeterministicCollation));
+            }
+            let provider = match definition.locale.ctype()? {
+                CollationCtype::Ascii => ProviderKey::Fixed(RegexCollation::C),
+                CollationCtype::UnicodeSimple => ProviderKey::Fixed(RegexCollation::BuiltinCUtf8),
+                CollationCtype::UnicodeFull => {
+                    ProviderKey::Fixed(RegexCollation::BuiltinUnicodeFast)
+                }
+                CollationCtype::IcuRoot | CollationCtype::IcuLocale(_) => {
+                    ProviderKey::Fixed(RegexCollation::Icu)
+                }
+                CollationCtype::Libc { collate, ctype } => ProviderKey::Libc { collate, ctype },
+            };
+            self.compile_provider(pattern, flags, collation.oid, provider, allowance)
+        })
+    }
+
+    fn compile_provider<'r, 'a>(
+        &self,
+        pattern: &str,
+        flags: CompileFlags,
+        collation_oid: u32,
+        provider: ProviderKey<&str>,
+        allowance: &'r mut Allowance<'a, 'c>,
+    ) -> Result<Invocation<'r, 'a, 'c>> {
         let cache = current_regex_cache();
         if let Some(cache) = &cache {
-            if let Some(entry) = cache.take(pattern, flags, collation_oid) {
+            if let Some(entry) = cache.take(pattern, flags, collation_oid, provider) {
                 return Ok(Invocation::Cached {
                     entry: Some(entry),
                     cache: cache.clone(),
@@ -64,6 +88,12 @@ impl<'c> RegexCall<'c> {
             }
         }
         let generation = cache.as_ref().map(|cache| cache.generation());
+        let collation = match provider {
+            ProviderKey::Fixed(strategy) => RegexProvider::Fixed(strategy),
+            ProviderKey::Libc { collate, ctype } => {
+                RegexProvider::Libc(Box::new(LibcLocale::open(collate, ctype, &self.control)?))
+            }
+        };
         // Compilation scratch belongs to this invocation. Cache capacity must not change valid patterns or PostgreSQL's compilation diagnostics.
         let compiled = Regex::compile_with_resources(pattern, flags, collation, allowance)
             .map_err(|error| self.failure(error, "invalid regular expression"))?;
@@ -72,6 +102,7 @@ impl<'c> RegexCall<'c> {
             super::cache::tests::compiled();
             if let Some(admission) = cache.admit(
                 pattern,
+                provider,
                 compiled.reserved_bytes(),
                 self.control.budget(),
                 generation.expect("cache generation captured before compilation"),
@@ -79,7 +110,7 @@ impl<'c> RegexCall<'c> {
                 let regex = compiled.into_retained(|allowance| allowance.retain(admission.memory));
                 return Ok(Invocation::Cached {
                     entry: Some(Entry {
-                        pattern: admission.pattern,
+                        key: admission.key,
                         flags,
                         collation: collation_oid,
                         generation: admission.generation,

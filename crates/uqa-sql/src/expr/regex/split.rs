@@ -12,6 +12,7 @@ use super::{
     match_set::{MatchSet, Search},
     plain, string, SingleResult,
 };
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -32,10 +33,10 @@ impl RegexSplit {
     /// # Errors
     ///
     /// Reports `PostgreSQL`'s diagnostics for an invalid flag, the `g` flag, an invalid collation or pattern and a failed search, an exhausted allowance and cancellation.
-    pub fn new(
+    pub fn new<'locale>(
         function: &'static str,
         arguments: &[Value],
-        collation: u32,
+        collation: impl Into<InputCollation<'locale>>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>> {
         control.check()?;
@@ -57,7 +58,7 @@ impl RegexSplit {
             subexpressions: false,
             ignore_degenerate: true,
         };
-        let matches = MatchSet::find(&input, &pattern, flags, collation, search, control)?;
+        let matches = MatchSet::find(&input, &pattern, flags, collation.into(), search, control)?;
         Ok(Some(Self { matches, next: 0 }))
     }
 
@@ -99,7 +100,7 @@ impl RegexSplit {
 /// `regexp_split_to_array`: every piece of the split as one `text[]` value, or NULL for a NULL argument. The cursor's code points and spans are released before the array is returned.
 pub(super) fn array(
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let Some(mut split) = RegexSplit::new("regexp_split_to_array", args, collation, control)?

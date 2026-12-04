@@ -72,7 +72,7 @@ pub(super) fn eval_collated_functions_with_control<'a>(
                 .and_then(|()| text::evaluate_collated(name, args, collation, control)),
         );
     }
-    super::regex::evaluate(name, args, collation.oid, control)
+    super::regex::evaluate(name, args, collation, control)
 }
 
 pub(super) fn eval_core_functions_with_control(

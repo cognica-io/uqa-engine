@@ -85,6 +85,25 @@ fn keys_distinguish_pattern_flags_and_collation_and_keep_postgresql_results() {
 }
 
 #[test]
+fn native_keys_preserve_the_boundaries_of_both_locale_names_and_the_pattern() {
+    let cache = RegexCache::new(MemoryBudget::new(1 << 20));
+    for (pattern, collate, ctype) in [
+        ("x", "ab", "c"),
+        ("xa", "b", "c"),
+        ("x", "a", "bc"),
+        ("xabc", "", ""),
+    ] {
+        let provider = ProviderKey::Libc { collate, ctype };
+        let key = cache
+            .admit(pattern, provider, 0, None, cache.generation())
+            .unwrap()
+            .key;
+        assert_eq!(&*key.bytes, "xabc");
+        assert!(key.parts() == (pattern, provider));
+    }
+}
+
+#[test]
 fn the_thirty_two_entry_limit_evicts_the_least_recently_used_pattern() {
     let budget = MemoryBudget::new(4 << 20);
     let cache = Arc::new(RegexCache::new(budget.clone()));
@@ -323,7 +342,7 @@ fn cleared_active_patterns_cannot_repopulate_a_new_cache_generation() {
     drop(active);
     let entries = cache.entries.lock().unwrap();
     assert_eq!(entries.values.len(), 1);
-    assert_eq!(&*entries.values[0].pattern, "new");
+    assert_eq!(entries.values[0].key.parts().0, "new");
     drop(entries);
     cache.clear();
     assert_eq!(budget.used(), 0);
@@ -459,6 +478,7 @@ fn impossible_admission_preserves_idle_patterns_under_shared_and_parent_pressure
             assert!(cache
                 .admit(
                     &pattern,
+                    ProviderKey::Fixed(RegexCollation::C),
                     if shared { 64 } else { 1 << 19 },
                     shared.then_some(&budget),
                     cache.generation()
@@ -504,7 +524,15 @@ fn admission_reclaims_only_useful_idle_entries() {
         .unwrap();
     }
     let other_owner = budget.reserve(budget.available()).unwrap();
-    let admission = cache.admit("next", 64, None, cache.generation()).unwrap();
+    let admission = cache
+        .admit(
+            "next",
+            ProviderKey::Fixed(RegexCollation::C),
+            64,
+            None,
+            cache.generation(),
+        )
+        .unwrap();
     assert_eq!(cache.entries.lock().unwrap().values.len(), 1);
     drop(admission);
     drop(other_owner);
@@ -587,8 +615,15 @@ fn retained_observation_excludes_entries_owned_by_active_calls() {
     let before = budget.used();
     let observed = allocation_counter::measure(|| assert_eq!(cache.reserved_bytes(), before));
     assert_eq!(observed.count_total, 0);
-    let active = cache.take("^(a|ab)+$", REG_ADVANCED, 950).unwrap();
-    let active_bytes = active.pattern.capacity() + active.regex.reserved_bytes();
+    let active = cache
+        .take(
+            "^(a|ab)+$",
+            REG_ADVANCED,
+            950,
+            ProviderKey::Fixed(RegexCollation::C),
+        )
+        .unwrap();
+    let active_bytes = active.reserved_bytes();
     assert_eq!(cache.reserved_bytes(), before - active_bytes);
     assert_eq!(budget.used(), before);
     drop(active);

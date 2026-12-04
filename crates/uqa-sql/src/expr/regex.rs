@@ -6,6 +6,7 @@
 
 //! SQL regular expressions, evaluated by `PostgreSQL` 18.4's Advanced Regular Expression engine as `src/backend/utils/adt/regexp.c` calls it. Compiled expressions may remain in the session’s bounded, admitted cache. Each search uses the invoking call’s scratch and cancellation; only admitted `Value` payloads cross the result boundary.
 
+use crate::catalog::collations::InputCollation;
 use crate::error::{Result, SQLError};
 use std::borrow::Cow;
 use uqa_core::{
@@ -45,13 +46,14 @@ impl SingleResult {
 }
 
 /// A scalar regular-expression kernel, selected by function name, with the call's input collation.
-type Kernel = fn(&str, &[Value], u32, &ProductionControl<'_>) -> Result<Produced<Value>>;
+type Kernel =
+    fn(&str, &[Value], InputCollation<'_>, &ProductionControl<'_>) -> Result<Produced<Value>>;
 
 /// Evaluate a scalar regular-expression function or operator. `collation` is the call's input collation, `PostgreSQL`'s `inputcollid`: the selected collation OID, or zero when it is indeterminate.
-pub(super) fn evaluate(
+pub(super) fn evaluate<'locale>(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: impl Into<InputCollation<'locale>>,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
     let evaluate: Kernel = match name {
@@ -68,7 +70,7 @@ pub(super) fn evaluate(
         control
             .check()
             .map_err(SQLError::from)
-            .and_then(|()| evaluate(name, args, collation, control)),
+            .and_then(|()| evaluate(name, args, collation.into(), control)),
     )
 }
 

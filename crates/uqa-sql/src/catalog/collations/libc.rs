@@ -11,6 +11,7 @@ use std::cmp::Ordering;
 use std::ffi::{c_char, c_int, c_ulong, c_void, CStr};
 use std::ptr::NonNull;
 use uqa_core::memory::{Produced, ProductionControl, ProductionString};
+use uqa_pg_regex::{CtypeOperation, NativeCtype};
 
 extern "C" {
     fn uqa_sql_libc_codeset(name: *const c_char, output: *mut c_char, capacity: usize);
@@ -24,7 +25,7 @@ extern "C" {
     ) -> *mut c_void;
     fn uqa_sql_libc_close(locale: *mut c_void);
     fn uqa_sql_libc_case(locale: *mut c_void, character: u32, upper: c_int) -> u32;
-    fn uqa_sql_libc_isalnum(locale: *mut c_void, character: u32) -> c_int;
+    fn uqa_sql_libc_classify(locale: *mut c_void, character: u32, property: u32) -> c_int;
     #[cfg(not(windows))]
     fn uqa_sql_libc_compare(
         locale: *mut c_void,
@@ -93,6 +94,26 @@ pub(super) fn check_encoding(
 
 pub(crate) struct LibcLocale(NonNull<c_void>);
 
+// SAFETY: the owned locale is immutable after creation and the explicit-locale APIs accept its handle on any thread. Only its owner frees it.
+unsafe impl Send for LibcLocale {}
+
+impl NativeCtype for LibcLocale {
+    fn apply(&self, operation: CtypeOperation, code: u32) -> u32 {
+        use CtypeOperation::{ToLower, ToUpper};
+        // SAFETY: the handle stays live for this call. The platform adapter checks the width of its wide-character type.
+        unsafe {
+            match operation {
+                ToLower | ToUpper => {
+                    uqa_sql_libc_case(self.0.as_ptr(), code, c_int::from(operation == ToUpper))
+                }
+                property => {
+                    u32::from(uqa_sql_libc_classify(self.0.as_ptr(), code, property as u32) != 0)
+                }
+            }
+        }
+    }
+}
+
 impl LibcLocale {
     pub(crate) fn open(
         collate: &str,
@@ -133,15 +154,16 @@ impl LibcLocale {
     }
 
     pub(crate) fn map_case(&self, character: char, upper: bool) -> char {
-        // SAFETY: the locale is live and the argument is a Unicode scalar.
-        let mapped =
-            unsafe { uqa_sql_libc_case(self.0.as_ptr(), u32::from(character), c_int::from(upper)) };
-        char::from_u32(mapped).unwrap_or(character)
+        let operation = if upper {
+            CtypeOperation::ToUpper
+        } else {
+            CtypeOperation::ToLower
+        };
+        char::from_u32(self.apply(operation, u32::from(character))).unwrap_or(character)
     }
 
     pub(crate) fn is_alphanumeric(&self, character: char) -> bool {
-        // SAFETY: the locale is live and the argument is a Unicode scalar.
-        unsafe { uqa_sql_libc_isalnum(self.0.as_ptr(), u32::from(character)) != 0 }
+        self.apply(CtypeOperation::Alnum, u32::from(character)) != 0
     }
 
     pub(super) fn compare(

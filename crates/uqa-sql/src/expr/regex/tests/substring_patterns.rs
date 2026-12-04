@@ -27,7 +27,7 @@ fn evaluate(
     } else {
         FunctionDispatch::RegexSubstring
     };
-    eval_dispatched_substring(dispatch, args, DEFAULT_COLLATION, control)
+    eval_dispatched_substring(dispatch, args, DEFAULT_COLLATION.into(), control)
         .expect("substring pattern dispatch")
 }
 
@@ -84,7 +84,7 @@ fn substring_pattern_forms_match_the_postgresql_reference() {
         assert!(eval_dispatched_substring(
             dispatch,
             &[text("Thomas")],
-            DEFAULT_COLLATION,
+            DEFAULT_COLLATION.into(),
             &control
         )
         .is_none());

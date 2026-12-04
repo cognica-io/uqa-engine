@@ -23,22 +23,17 @@
  *
  * - pg_set_regex_collation() receives a locale token that the Rust wrapper
  *	 chose after applying PostgreSQL's collation checks, including the
- *	 rejection of invalid and nondeterministic collations.  A value that is
- *	 not one of the four tokens is an internal error, raised through the
- *	 operation's error frame.
- *
- * - The C, builtin and ICU strategies are provided.  UQA defines no libc
- *	 collation other than C and POSIX, which use the C strategy, so the
- *	 PG_REGEX_STRATEGY_LIBC_WIDE and PG_REGEX_STRATEGY_LIBC_1BYTE strategies
- *	 have no counterpart.  The builtin strategy calls PostgreSQL's
+ *	 rejection of invalid and nondeterministic collations. The libc strategy
+ *	 uses the owned locale passed in the operation frame for the database's
+ *	 UTF-8 encoding. The builtin strategy calls PostgreSQL's
  *	 unicode_category.c and unicode_case.c unchanged.  The ICU strategy uses
  *	 ICU4C's character class definitions and the same Unicode 16 category
  *	 and simple case tables.
  *
  * - PostgreSQL caches the cvec of each ctype class per backend in malloc'd
- *	 memory.  Here the Rust wrapper keeps each complete cvec once per process
- *	 in immutable storage, so a class reference allocates nothing, as on a
- *	 hit in PostgreSQL's cache.
+ *	 memory.  The fixed strategies share immutable process-wide cvecs. A native
+ *	 locale uses one transient low-character cvec per compilation and its
+ *	 live locale for high characters during execution.
  *
  *-------------------------------------------------------------------------
  */
@@ -261,6 +256,8 @@ pg_wc_isdigit(pg_wchar c)
 
 	switch (locale)
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_DIGIT, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISDIGIT));
@@ -278,6 +275,8 @@ pg_wc_isalpha(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_ALPHA, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISALPHA));
@@ -297,6 +296,8 @@ pg_wc_isalnum(pg_wchar c)
 
 	switch (locale)
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_ALNUM, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISALNUM));
@@ -327,6 +328,8 @@ pg_wc_isupper(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_UPPER, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISUPPER));
@@ -344,6 +347,8 @@ pg_wc_islower(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_LOWER, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISLOWER));
@@ -361,6 +366,8 @@ pg_wc_isgraph(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_GRAPH, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISGRAPH));
@@ -383,6 +390,8 @@ pg_wc_isprint(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_PRINT, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISPRINT));
@@ -402,6 +411,8 @@ pg_wc_ispunct(pg_wchar c)
 
 	switch (locale)
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_PUNCT, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISPUNCT));
@@ -419,6 +430,8 @@ pg_wc_isspace(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_SPACE, c) != 0;
 		case UQA_PG_REGEX_LOCALE_C:
 			return (c <= (pg_wchar) 127 &&
 					(pg_char_properties[c] & PG_ISSPACE));
@@ -437,6 +450,8 @@ pg_wc_toupper(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_TO_UPPER, c);
 		case UQA_PG_REGEX_LOCALE_C:
 			if (c <= (pg_wchar) 127)
 				return pg_ascii_toupper((unsigned char) c);
@@ -454,6 +469,8 @@ pg_wc_tolower(pg_wchar c)
 {
 	switch (uqa_pg_regex_current_locale())
 	{
+		case UQA_PG_REGEX_LOCALE_LIBC:
+			return uqa_pg_regex_native_ctype(UQA_REGEX_TO_LOWER, c);
 		case UQA_PG_REGEX_LOCALE_C:
 			if (c <= (pg_wchar) 127)
 				return pg_ascii_tolower((unsigned char) c);
@@ -467,21 +484,12 @@ pg_wc_tolower(pg_wchar c)
 }
 
 
-/*
- * These functions provide the results of probing the ctype behavior for all
- * character codes of interest in the active locale, as a "struct cvec" that
- * the Rust wrapper keeps in immutable process-wide storage.  Callers must not
- * free or modify the result.
- */
-
 typedef int (*pg_wc_probefunc) (pg_wchar c);
 
 /*
- * Given a probe function (e.g., pg_wc_isalpha) get a struct cvec for all
- * chrs satisfying the probe function.  The active collation is the one
- * previously set by pg_set_regex_collation.  The lists are built once per
- * process, in storage outside any operation's memory context, as PostgreSQL
- * builds its cache with malloc.
+ * Return the low characters in this class for the active collation. Fixed
+ * strategies share immutable lists. A libc compilation owns its scratch
+ * vector until the next class lookup. Callers only read the result.
  */
 static struct cvec *
 pg_ctype_get_cache(pg_wc_probefunc probefunc, int cclasscode)
@@ -489,6 +497,33 @@ pg_ctype_get_cache(pg_wc_probefunc probefunc, int cclasscode)
 	Oid			locale = uqa_pg_regex_current_locale();
 	pg_wchar	max_chr;
 	int			result_cclasscode = cclasscode;
+
+	/* The runtime ctype belongs to this expression. A transient vector has the
+	 * lifetime of getcvec(): callers finish reading it before the next class.
+	 * The compilation context owns its allocation, including error exits. */
+	if (locale == UQA_PG_REGEX_LOCALE_LIBC)
+	{
+		void **slot = uqa_pg_regex_native_class_storage();
+		struct cvec *cv = *slot;
+
+		if (cv == NULL)
+		{
+			cv = newcvec(MAX_SIMPLE_CHR + 1, 0);
+			if (cv == NULL)
+				return NULL;
+			*slot = cv;
+		}
+		clearcvec(cv);
+		cv->cclasscode = cclasscode;
+		for (pg_wchar c = 0; c <= MAX_SIMPLE_CHR; c++)
+		{
+			if ((c & 255) == 0)
+				CHECK_FOR_INTERRUPTS();
+			if (probefunc(c))
+				addchr(cv, c);
+		}
+		return cv;
+	}
 
 	/*
 	 * Decide how many character codes we ought to look through.  In general
