@@ -25,6 +25,12 @@ use icu_provider_blob::BlobDataProvider;
 use std::sync::{LazyLock, OnceLock};
 use zerovec::{ule::AsULE, ZeroSlice};
 
+/// ICU selects primary compression using the original lead byte before script reordering.
+pub(super) fn primary_is_compressible(primary: u32) -> bool {
+    const FLAGS: &[u8; 256] = include_bytes!("icu76-primary-compression.bin");
+    FLAGS[usize::from(primary.to_be_bytes()[0])] != 0
+}
+
 struct RootTables {
     root: DataPayload<CollationRootV1>,
     jamo: DataPayload<CollationJamoV1>,

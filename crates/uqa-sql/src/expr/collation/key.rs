@@ -85,8 +85,7 @@ impl<'a> Key<'a> {
         reordered: u32,
         previous: &mut u32,
     ) -> Result<(), SQLError> {
-        // The ICU 76.1 root data marks these lead bytes compressible before script reordering.
-        let compressible = matches!(original.to_be_bytes()[0], 0x61..=0x80 | 0xfe);
+        let compressible = super::tables::primary_is_compressible(original);
         let [lead, rest @ ..] = reordered.to_be_bytes();
         if !compressible || lead != previous.to_be_bytes()[0] {
             if *previous != 0 {
