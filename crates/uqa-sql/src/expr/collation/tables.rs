@@ -36,10 +36,11 @@ impl RootTables {
             let provider =
                 BlobDataProvider::try_new_from_static_blob(include_bytes!("icu76.postcard"))?;
             let data = provider.as_deserializing();
+            let request = DataRequest::default();
             Ok(RootTables {
-                root: data.load(Default::default())?.payload,
-                jamo: data.load(Default::default())?.payload,
-                diacritics: data.load(Default::default())?.payload,
+                root: data.load(request)?.payload,
+                jamo: data.load(request)?.payload,
+                diacritics: data.load(request)?.payload,
                 provider,
             })
         });
@@ -142,7 +143,7 @@ impl LocaleTables {
         };
         let variable_limit = if has("shift-punctuation") {
             let weights: DataPayload<CollationSpecialPrimariesV1> =
-                provider.load(Default::default())?.payload;
+                provider.load(DataRequest::default())?.payload;
             let last = weights
                 .get()
                 .last_primaries
