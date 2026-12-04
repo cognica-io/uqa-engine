@@ -11,6 +11,14 @@ use super::*;
 // ---------------------------------------------------------------------
 
 #[test]
+fn void_routine_results_match_postgresql() {
+    crate::pg18_oracle::verify(
+        &engine(),
+        include_str!("../../../../tests/parity/pg18/routine_void_result_oracle.expected.json"),
+    );
+}
+
+#[test]
 fn plpgsql_scalar_arithmetic() {
     let eng = engine();
     exec(

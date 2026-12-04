@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA placement"
+    },
+    {
+      "id": "explicit_void",
+      "sql": "CREATE FUNCTION placement.explicit_void(integer) RETURNS pg_catalog.void LANGUAGE plpgsql STRICT AS $$ BEGIN RETURN; END $$"
+    },
+    {
+      "id": "explicit_void_results",
+      "sql": "SELECT placement.explicit_void(1) IS NULL AS bare_null, placement.explicit_void(NULL) IS NULL AS strict_null, placement.explicit_void(1)::text AS bare_text"
+    },
+    {
+      "id": "fallthrough_void",
+      "sql": "CREATE FUNCTION placement.fallthrough_void() RETURNS pg_catalog.void LANGUAGE plpgsql AS $$ BEGIN NULL; END $$"
+    },
+    {
+      "id": "fallthrough_void_result",
+      "sql": "SELECT placement.fallthrough_void() IS NULL AS fallthrough_null, placement.fallthrough_void()::text AS fallthrough_text"
+    },
+    {
+      "id": "sql_result_void",
+      "sql": "CREATE FUNCTION placement.sql_result_void() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT 1'"
+    },
+    {
+      "id": "sql_void_expression",
+      "sql": "CREATE FUNCTION placement.sql_void_expression() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT pg_catalog.pg_sleep(0)'"
+    },
+    {
+      "id": "sql_null_void",
+      "sql": "CREATE FUNCTION placement.sql_null_void() RETURNS pg_catalog.void LANGUAGE sql AS 'SELECT NULL::pg_catalog.void'"
+    },
+    {
+      "id": "sql_void_results",
+      "sql": "SELECT placement.sql_result_void() IS NULL AS discarded, placement.sql_void_expression() IS NULL AS nonnull_result, placement.sql_null_void() IS NULL AS null_result"
+    },
+    {
+      "id": "sql_void_noninline",
+      "sql": "CREATE FUNCTION placement.sql_void_noninline() RETURNS pg_catalog.void SET search_path TO pg_catalog LANGUAGE sql AS 'SELECT pg_catalog.pg_sleep(0)'"
+    },
+    {
+      "id": "sql_void_noninline_result",
+      "sql": "SELECT placement.sql_void_noninline() IS NULL AS noninline_null"
+    },
+    {
+      "id": "same_type_name",
+      "sql": "CREATE DOMAIN placement.\"void\" AS integer"
+    },
+    {
+      "id": "different_return_type",
+      "sql": "CREATE FUNCTION placement.int_result() RETURNS placement.\"void\" LANGUAGE plpgsql AS $$ BEGIN RETURN 42; END $$"
+    },
+    {
+      "id": "different_return_result",
+      "sql": "SELECT placement.int_result()::integer AS domain_value"
+    }
+  ]
+}
