@@ -80,6 +80,21 @@ impl<'a> SQLRecordFields<'a> {
         }
     }
 
+    /// Select the descriptor's collation, falling back to the type's default when a legacy field has no stored selection.
+    pub fn comparison_collation(&self, index: usize, type_oid: Option<u32>) -> u32 {
+        self.field_collation_oid(index).unwrap_or_else(|| {
+            type_oid
+                .and_then(crate::catalog::type_metadata::builtin_scalar_type)
+                .map_or(
+                    crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+                    |ty| {
+                        u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty))
+                            .expect("builtin type collation identity")
+                    },
+                )
+        })
+    }
+
     pub fn field_type_oid(&self, index: usize) -> Option<u32> {
         if let Some(ty) = self.declared_field_type(index) {
             return Some(pg_type_oid(ty) as u32);

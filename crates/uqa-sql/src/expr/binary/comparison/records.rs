@@ -70,8 +70,8 @@ pub(super) fn compare<T>(
                 }
             }
         }
-        let left_collation = field_collation(&left, index, left_oid);
-        let right_collation = field_collation(&right, index, right_oid);
+        let left_collation = left.comparison_collation(index, left_oid);
+        let right_collation = right.comparison_collation(index, right_oid);
         let collation = if left_collation == right_collation {
             left_collation
         } else {
@@ -136,16 +136,6 @@ pub(super) fn equal_typed(
             Ok((!equal).then_some(false))
         },
     )
-}
-
-fn field_collation(record: &SQLRecordFields<'_>, index: usize, oid: Option<u32>) -> u32 {
-    record.field_collation_oid(index).unwrap_or_else(|| {
-        oid.and_then(crate::catalog::type_metadata::builtin_scalar_type)
-            .map_or(super::collations::DEFAULT, |ty| {
-                u32::try_from(crate::catalog::type_metadata::pg_type_collation_oid(ty))
-                    .expect("builtin type collation identity")
-            })
-    })
 }
 
 #[cfg(test)]

@@ -31,7 +31,10 @@ pub use encoding::{
     hash_canonical_row, hash_canonical_row_with_enum_catalog,
     record_image_key_with_catalog_and_control, try_pack_compact_text_pair,
 };
-pub(crate) use encoding::{canonical_constraint_key, canonical_row_lock_keys_with_catalog};
+pub(crate) use encoding::{
+    btree_input_key_with_collation_and_control, canonical_constraint_key,
+    canonical_row_lock_keys_with_catalog,
+};
 pub(crate) use encoding::{
     encode_evaluated_join_key, encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
     hash_typed_non_null_key, hash_typed_row_with_catalog,

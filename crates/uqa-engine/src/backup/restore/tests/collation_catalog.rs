@@ -13,6 +13,49 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_range_groups_use_the_subtype_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TYPE word_span AS RANGE (subtype=text, collation=word_order);
+                 CREATE TABLE spans (id int, span word_span);
+                 CREATE VIEW sizes AS SELECT count(*) AS n FROM spans GROUP BY span;
+                 INSERT INTO spans VALUES (1,word_span('a','c')),(2,word_span('Á','C')),(3,'empty'),(4,word_span('b','d'))",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION word_order RENAME TO comparison_order;
+                 DELETE FROM spans WHERE id=3;
+                 UPDATE spans SET span=word_span('A','c') WHERE id=4;
+                 INSERT INTO spans VALUES (5,'empty')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT n FROM sizes ORDER BY n", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["n"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(1), Value::Int(2)]);
+    assert_eq!(changed, [Value::Int(1), Value::Int(3)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

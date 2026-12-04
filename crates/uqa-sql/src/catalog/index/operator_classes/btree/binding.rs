@@ -48,6 +48,16 @@ impl BuiltinBTreeOperatorClass {
 }
 
 impl<'a> BoundBTreeOperatorClass<'a> {
+    /// Pattern ordering uses the C collation for both comparisons and exact equality keys.
+    #[must_use]
+    pub fn comparison_collation(self, invoking: u32) -> u32 {
+        if self.class.comparison_kind() == super::BuiltinBTreeComparison::Pattern {
+            crate::catalog::collations::C_COLLATION_OID
+        } else {
+            invoking
+        }
+    }
+
     #[must_use]
     pub const fn class(self) -> &'static BuiltinBTreeOperatorClass {
         self.class

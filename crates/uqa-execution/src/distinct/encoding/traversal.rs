@@ -9,29 +9,53 @@
 use super::{output::resource_error, BudgetedVec, ExecResult, Value};
 use uqa_core::memory::MemoryBudget;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct KeyField {
+    pub type_oid: Option<u32>,
+    pub collation: Option<u32>,
+}
+
 pub(super) enum Children<'a> {
-    Values(std::slice::Iter<'a, Value>),
-    Array(std::slice::Iter<'a, Value>, Option<u32>),
+    Values(std::slice::Iter<'a, Value>, KeyField),
     Record(uqa_core::RecordIter<'a>),
     SQLRecord(uqa_sql::expr::SQLRecordFields<'a>, usize),
     Map(std::collections::btree_map::Iter<'a, String, Value>),
 }
 
 impl<'a> Children<'a> {
-    pub(super) fn next(&mut self) -> Option<(Option<&'a str>, &'a Value, Option<u32>)> {
+    pub(super) fn array(array: &'a uqa_core::ArrayValue, collation: Option<u32>) -> Self {
+        Self::Values(
+            array.elements().iter(),
+            KeyField {
+                type_oid: array.element_type_oid(),
+                collation,
+            },
+        )
+    }
+
+    pub(super) fn next(&mut self) -> Option<(Option<&'a str>, &'a Value, KeyField)> {
         match self {
-            Self::Values(values) => values.next().map(|value| (None, value, None)),
-            Self::Array(values, oid) => values.next().map(|value| (None, value, *oid)),
-            Self::Record(fields) => fields.next().map(|(_, value)| (None, value, None)),
+            Self::Values(values, field) => values.next().map(|value| (None, value, *field)),
+            Self::Record(fields) => fields
+                .next()
+                .map(|(_, value)| (None, value, KeyField::default())),
             Self::SQLRecord(fields, index) => {
                 let value = fields.value(*index)?;
-                let oid = fields.field_type_oid(*index);
+                let type_oid = fields.field_type_oid(*index);
+                let collation = Some(fields.comparison_collation(*index, type_oid));
                 *index += 1;
-                Some((None, value, oid))
+                Some((
+                    None,
+                    value,
+                    KeyField {
+                        type_oid,
+                        collation,
+                    },
+                ))
             }
             Self::Map(fields) => fields
                 .next()
-                .map(|(name, value)| (Some(name.as_str()), value, None)),
+                .map(|(name, value)| (Some(name.as_str()), value, KeyField::default())),
         }
     }
 }

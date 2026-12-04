@@ -7,7 +7,7 @@
 use super::{icu_locale, libc, CollationDefinition, CollationLocale, BUILTIN_PROVIDER_VERSION};
 use crate::{SQLError, SQLNotice};
 use std::borrow::Cow;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 
 /// An operator's input collation and the statement catalog that owns its definition.
 #[derive(Clone, Copy)]
@@ -22,20 +22,25 @@ impl<'a> InputCollation<'a> {
         Self { oid, catalog }
     }
 
-    /// Visit the exact bytes that identify a text equality class under the selected collation. An ICU sort key retains its statement memory until the visitor returns.
-    pub fn with_equality_bytes<T>(
+    /// Bytes identifying a text equality class. A deterministic collation borrows the input and an ICU key retains its statement memory while in use.
+    pub fn equality_bytes<'text>(
         self,
         operation: &str,
-        text: &str,
+        text: &'text str,
         control: &ProductionControl<'_>,
-        visit: impl FnOnce(&[u8]) -> Result<T, SQLError>,
-    ) -> Result<T, SQLError> {
+    ) -> Result<Produced<Cow<'text, [u8]>>, SQLError> {
         control.check()?;
         self.with_definition(operation, |definition| {
-            match definition.comparison(true, control)? {
-                StringComparison::Icu(locale) => visit(&locale.sort_key(text, control)?),
-                StringComparison::Bytes | StringComparison::Libc(_) => visit(text.as_bytes()),
-            }
+            let (bytes, memory) = match definition.comparison(true, control)? {
+                StringComparison::Icu(locale) => {
+                    let (key, memory) = locale.sort_key(text, control)?.into_parts();
+                    (Cow::Owned(key), memory)
+                }
+                StringComparison::Bytes | StringComparison::Libc(_) => {
+                    (Cow::Borrowed(text.as_bytes()), control.empty_reservation())
+                }
+            };
+            Ok(control.finish(bytes, memory)?)
         })
     }
 

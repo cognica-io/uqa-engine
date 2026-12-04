@@ -72,7 +72,7 @@ pub(crate) fn compare_definition_bounds(
     )
 }
 
-/// Produce the exact key under the same selected binary interpretation. Declared fixed built-in collations preserve byte equality; any future nondeterministic collation requires its own equality normalization before this boundary.
+/// Encode a finite bound under the range's selected subtype class and collation.
 pub fn bound_equality_key(
     view: &CatalogReadView,
     values: &dyn SQLValueCatalog,
@@ -83,17 +83,10 @@ pub fn bound_equality_key(
     control.check()?;
     let definition = definition(view, range_oid)?;
     let selected = selected(definition, control)?;
-    if definition.collation_oid != 0
-        && selected.class().comparison_kind() != operator_classes::BuiltinBTreeComparison::Pattern
-        && uqa_sql::catalog::collations::builtin_collation_order(definition.collation_oid).is_none()
-    {
-        return Err(uqa_sql::catalog::collations::missing_error(
-            definition.collation_oid,
-        ));
-    }
-    crate::distinct::btree_input_binary_key_with_catalog_and_control(
+    crate::distinct::btree_input_key_with_collation_and_control(
         selected,
         value,
+        definition.collation_oid,
         Some(values),
         control,
     )

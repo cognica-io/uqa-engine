@@ -43,9 +43,8 @@ pub(super) fn text_hash(
     } else {
         text
     };
-    let hash = collation.with_equality_bytes("string hashing", text, control, |bytes| {
-        Ok(hash_bytes_with_check(bytes, seed, || control.check())?)
-    })?;
+    let bytes = collation.equality_bytes("string hashing", text, control)?;
+    let hash = hash_bytes_with_check(&bytes, seed, || control.check())?;
     let signed = if extended {
         hash as i64
     } else {

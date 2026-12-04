@@ -106,7 +106,7 @@ fn encode_range(
         output.push_byte(u8::from(inclusive))?;
         output.push_byte(u8::from(bound.is_some()))?;
         if let Some(bound) = bound {
-            encode_leaf(bound, output, control)?;
+            encode_leaf(bound, None, output, control)?;
         }
     }
     Ok(())
