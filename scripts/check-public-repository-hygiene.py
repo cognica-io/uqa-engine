@@ -32,6 +32,7 @@ RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<chara
 BLOCK_TOKEN = re.compile(r"/\*|\*/")
 STRING_TOKEN = re.compile(r'\\[\s\S]|"')
 SCANNERS = {"scripts/check-public-repository-hygiene.sh", "scripts/check-public-repository-hygiene.py"}
+PROJECT_HEADER = "Unified Query Algebra"
 GENERATED = ("benchmarks/nori/evidence/**", "benchmarks/nori/*-evidence/**", "benchmarks/nori/*followup-evidence.json")
 
 
@@ -92,7 +93,7 @@ def rust_names(source: str):
                     yield name + "::" + variant[1], public
 
 
-def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]) -> dict[str, set[str]]:
+def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     declarations = []
     spellings = collections.defaultdict(set)
     terms, public_words, documented = set(), set(), set()
@@ -105,7 +106,7 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]) ->
         if manual:
             documented.update(DOCUMENTED_TERM.findall(source))
             continue
-        owned = name not in imported and "Unified Query Algebra" in source[:200]
+        owned = name not in imported and PROJECT_HEADER in source[:200]
         scopes = collections.defaultdict(set)
         for spelling, public in rust_names(source):
             spellings[spelling.lower()].add(spelling)
@@ -136,21 +137,33 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]) ->
                 checked.setdefault(key, set()).add(prefix + expected)
             elif re.search(r"[A-Z]{2}", leaf) and (owner or not leaf.isupper()):
                 checked.setdefault(key, set()).update(spellings[key])
-    return checked
+    alternatives = "|".join(re.escape(term.title()) for term in sorted(unambiguous))
+    components = re.compile(r"(?:" + alternatives + r")(?=[A-Z0-9_]|$)") if alternatives else None
+    return checked, components
 
 
-def violating_lines(name: str, source: str, names=None) -> list[int]:
+def violating_lines(name: str, source: str, names=None, components=None) -> list[int]:
     positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL)
                  for match in pattern.finditer(source)}
-    if names:
+    if names or components:
+        names = names or {}
         for match in NAME.finditer(source):
             spelling = match.group()
-            member = NAME.match(source, match.end() + 2) if source.startswith("::", match.end()) else None
-            for reference in (spelling, spelling + "::" + member[0]) if member else (spelling,):
-                accepted = names.get(reference.lower())
-                if accepted and reference not in accepted and not reference.isupper():
+            accepted = names.get(spelling.lower())
+            follows_owner = source[max(0, match.start() - 2):match.start()] == "::"
+            has_member = source.startswith("::", match.end())
+            if accepted:
+                if spelling not in accepted and not spelling.isupper():
                     positions.add(match.start())
-                    break
+            elif components and not follows_owner and not has_member:
+                component = components.search(spelling)
+                if component and component[0] != spelling:
+                    positions.add(match.start())
+            if has_member and (member := NAME.match(source, match.end() + 2)):
+                reference = spelling + "::" + member[0]
+                accepted = names.get(reference.lower())
+                if accepted and reference not in accepted:
+                    positions.add(match.start())
     hosts = list(PRIVATE_HOST.finditer(source))
     spans = rust_text_ranges(source) if hosts and name.endswith(".rs") else None
     starts = [start for start, _ in spans] if spans is not None else []
@@ -165,13 +178,14 @@ def violating_lines(name: str, source: str, names=None) -> list[int]:
 
 def check_repository(root: pathlib.Path) -> list[str]:
     ls_files = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+
     def paths(*patterns):
         output = subprocess.check_output([*ls_files, "--", *patterns], cwd=root)
         return {os.fsdecode(path) for path in output.split(b"\0") if path}
 
     files = sorted(paths())
     imported = paths(":(attr:linguist-vendored)", ":(attr:linguist-generated)")
-    names = canonical_names(root, files, imported)
+    names, components = canonical_names(root, files, imported)
     violations = []
     for name in files:
         path = root / name
@@ -193,9 +207,11 @@ def check_repository(root: pathlib.Path) -> list[str]:
             source = content.decode("utf-8", errors="replace")
             source_name = name
         lines = source.split("\n")
-        references = names if name not in imported and not path.is_symlink() else None
+        authored = name not in imported and not path.is_symlink()
+        identifiers = name.endswith((".rs", ".md")) or PROJECT_HEADER in source[:200]
         violations.extend(f"{name}:{line}:{lines[line - 1]}"
-                          for line in violating_lines(source_name, source, references))
+                          for line in violating_lines(source_name, source, names if authored else None,
+                                                      components if authored and identifiers else None))
     return violations
 
 

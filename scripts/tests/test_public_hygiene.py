@@ -72,15 +72,17 @@ class PublicHygieneTest(unittest.TestCase):
             (root / ".gitattributes").write_text("imported.h linguist-vendored\n")
             (root / "imported.h").write_text("BlockXyReader\n")
             (root / "consumer.py").write_text("reader = BlockXyReader()\n")
+            (root / "catalog.tsv").write_text("UnknownQzEvent\tWaiting for input\n")
             (root / "README.md").write_text(
                 "BlockXyReader\nSource::Xy\nBlockXYReader Source::XY\n"
                 "DecoderXy DecoderXY\nFakeXy AnotherXy\nsource_xy BLOCK_XY_READER\nQZ streams\n"
+                "UndeclaredQzBuffer\nupstream::OtherQzType\n"
             )
             (root / "example.rs").write_text(
                 "// Unified Query Algebra\n// Source::Xy\nstruct FreshQzWriter;\nstruct ReadQz;\n"
             )
             self.assertEqual(HYGIENE.check_repository(root), [
-                "README.md:1:BlockXyReader", "README.md:2:Source::Xy",
+                "README.md:1:BlockXyReader", "README.md:2:Source::Xy", "README.md:8:UndeclaredQzBuffer",
                 "consumer.py:1:reader = BlockXyReader()", "example.rs:2:// Source::Xy",
                 "example.rs:3:struct FreshQzWriter;", "example.rs:4:struct ReadQz;",
             ])
