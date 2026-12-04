@@ -13,8 +13,15 @@ mod identical;
 mod key;
 mod mapping;
 mod numeric;
+mod profiles;
+mod root_elements;
 mod stream;
 mod tables;
+mod tailoring;
+mod tailoring_weights;
+mod weight_allocation;
+
+pub(crate) use identical::nfc_boundary_before;
 
 use crate::catalog::collations::{declared_ordering, ICUOrdering};
 use crate::{
@@ -77,6 +84,7 @@ pub(crate) struct DeclaredICU {
     tables: &'static LocaleTables,
     settings: ICUOrdering,
     deterministic: bool,
+    tailoring: Option<tailoring::Tailoring>,
 }
 
 impl DeclaredICU {
@@ -88,13 +96,16 @@ impl DeclaredICU {
     ) -> Result<Self, SQLError> {
         control.check()?;
         let mut settings = declared_ordering(locale, control)?;
-        if let Some(rules) = rules {
-            settings.apply_rules(locale, rules, control)?;
-        }
+        let tailoring = if let Some(rules) = rules {
+            tailoring::Builder::compile(&mut settings, locale, rules, *control)?
+        } else {
+            None
+        };
         Ok(Self {
             tables: LocaleTables::get(settings.data_locale)?,
             settings,
             deterministic,
+            tailoring,
         })
     }
 
@@ -108,7 +119,7 @@ impl DeclaredICU {
             left,
             right,
             self.tables,
-            Some(&self.settings),
+            Some(self),
             self.deterministic,
             control,
         )
@@ -119,7 +130,7 @@ fn compare_levels(
     left_text: &str,
     right_text: &str,
     locale: &LocaleTables,
-    options: Option<&ICUOrdering>,
+    declared: Option<&DeclaredICU>,
     deterministic: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
@@ -133,12 +144,11 @@ fn compare_levels(
     } else {
         Ordering::Equal
     };
-    let levels = locale.levels(options)?;
+    let levels = locale.levels(declared.map(|icu| &icu.settings))?;
     let upper_first = levels.case_first == CollationCaseFirst::Upper;
-    let mut left = CollationElements::new(left.chars(), *control, levels.elements);
-    let mut right = CollationElements::new(right.chars(), *control, levels.elements);
-    left.init()?;
-    right.init()?;
+    let tailoring = declared.and_then(|icu| icu.tailoring.as_ref());
+    let mut left = CollationElements::for_text(left, *control, levels.elements, tailoring)?;
+    let mut right = CollationElements::for_text(right, *control, levels.elements, tailoring)?;
     let mut left_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     let mut right_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     loop {

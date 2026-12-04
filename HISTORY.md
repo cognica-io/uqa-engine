@@ -27,7 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Added `pg_catalog.pg_sequence` for reading SQL and AGE sequence definitions by their `pg_class` OIDs. The catalog exposes the integer type, start, increment, bounds, cache size and cycle flag.
 
-- Added `pg_catalog.pg_collation` and `pg_collation_actual_version(oid)` for looking up built-in collations and the PostgreSQL 18 ICU locale inventory. The 870 installed ICU collations apply their locale-specific ordering, and the root collation uses Unihan radical-stroke order for Han characters.
+- Added `pg_catalog.pg_collation` and `pg_collation_actual_version(oid)` for looking up built-in collations and the PostgreSQL 18 ICU locale inventory. The 870 installed ICU collations apply their locale-specific ordering, and the root collation uses Unihan radical-stroke order for Han characters. SQL validates ICU reset and relation rules when creating a collation. Text comparison and hashing use the resulting weights, including after full and incremental restores.
 
 - Exposed PostgreSQL 18 operators, access methods, operator classes and families through `pg_operator`, `pg_am`, `pg_opclass`, `pg_opfamily`, `pg_amop` and `pg_amproc`. These catalogs link operators to their operand types, strategy numbers and support functions in `pg_proc`. Indexes report their method through `pg_class.relam`, including IVF, HNSW and DiskANN.
 

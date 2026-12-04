@@ -7,6 +7,7 @@
 //! Load the immutable ICU 76.1 collation tables with Unihan primary weights.
 
 use super::elements::JAMO_COUNT;
+use super::profiles::CollationProfile;
 use crate::catalog::collations::ICUOrdering;
 use crate::SQLError;
 use icu_collator::{
@@ -18,8 +19,7 @@ use icu_collator::{
     },
 };
 use icu_provider::{
-    buf::AsDeserializingBufferProvider, DataError, DataIdentifierBorrowed, DataLocale, DataPayload,
-    DataProvider, DataRequest,
+    buf::AsDeserializingBufferProvider, DataError, DataPayload, DataProvider, DataRequest,
 };
 use icu_provider_blob::BlobDataProvider;
 use std::sync::{LazyLock, OnceLock};
@@ -78,21 +78,15 @@ pub(super) struct LocaleTables {
 }
 
 struct Profile {
-    locale: &'static str,
-    properties: &'static str,
+    source: CollationProfile,
     tables: OnceLock<Result<LocaleTables, DataError>>,
 }
 
 static PROFILES: LazyLock<Vec<Profile>> = LazyLock::new(|| {
-    include_str!("icu76-profiles.tsv")
-        .lines()
-        .map(|line| {
-            let (locale, properties) = line.split_once('\t').unwrap_or((line, ""));
-            Profile {
-                locale,
-                properties,
-                tables: OnceLock::new(),
-            }
+    CollationProfile::all()
+        .map(|source| Profile {
+            source,
+            tables: OnceLock::new(),
         })
         .collect()
 });
@@ -100,13 +94,13 @@ static PROFILES: LazyLock<Vec<Profile>> = LazyLock::new(|| {
 impl LocaleTables {
     pub fn get(locale: &str) -> Result<&'static Self, SQLError> {
         let index = PROFILES
-            .binary_search_by_key(&locale, |profile| profile.locale)
+            .binary_search_by_key(&locale, |profile| profile.source.locale)
             .map_err(|_| SQLError::Internal(format!("missing ICU sort data for {locale}")))?;
         let profile = &PROFILES[index];
         let root = RootTables::get()?;
         profile
             .tables
-            .get_or_init(|| Self::load(root, profile))
+            .get_or_init(|| Self::load(root, &profile.source))
             .as_ref()
             .map_err(|error| {
                 SQLError::Internal(format!(
@@ -115,14 +109,11 @@ impl LocaleTables {
             })
     }
 
-    fn load(root: &RootTables, profile: &Profile) -> Result<Self, DataError> {
+    fn load(root: &RootTables, profile: &CollationProfile) -> Result<Self, DataError> {
         let provider = root.provider.as_deserializing();
-        let locale: DataLocale = profile
-            .locale
-            .parse()
-            .map_err(|_| DataError::custom("invalid packaged ICU sort locale"))?;
+        let id = profile.data_id()?;
         let request = DataRequest {
-            id: DataIdentifierBorrowed::for_locale(&locale),
+            id: id.as_borrowed(),
             ..Default::default()
         };
         let has = |name| {
@@ -220,13 +211,7 @@ impl LocaleTables {
                 let group = options
                     .and_then(|o| o.max_variable)
                     .unwrap_or(MaxVariable::Punctuation);
-                RootTables::get()?
-                    .special
-                    .get()
-                    .last_primaries
-                    .get(group as usize)
-                    .map(|value| u32::from(value) << 16)
-                    .ok_or_else(|| SQLError::Internal("missing ICU variable group limit".into()))?
+                variable_limit(group)?
             }
             _ => 0,
         };
@@ -261,6 +246,16 @@ pub(super) struct ComparisonLevels<'a> {
     pub case_first: CollationCaseFirst,
     pub case_level: bool,
     pub backwards: bool,
+}
+
+pub(super) fn variable_limit(group: MaxVariable) -> Result<u32, SQLError> {
+    RootTables::get()?
+        .special
+        .get()
+        .last_primaries
+        .get(group as usize)
+        .map(|value| u32::from(value) << 16)
+        .ok_or_else(|| SQLError::Internal("missing ICU variable group limit".into()))
 }
 
 impl ComparisonLevels<'_> {

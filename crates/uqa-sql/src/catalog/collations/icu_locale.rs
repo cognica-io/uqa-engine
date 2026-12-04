@@ -16,6 +16,11 @@ use std::sync::LazyLock;
 use uqa_core::memory::{Produced, ProductionControl};
 
 mod reordering;
+pub(crate) use reordering::script_first_primary;
+mod rule_reader;
+mod rule_relations;
+mod rule_sources;
+pub(crate) use rule_relations::{CollationRule, PositionGroup, ResetPosition};
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -114,7 +119,7 @@ fn invalid(locale: &str) -> SQLError {
     collator_error(locale, None, "U_ILLEGAL_ARGUMENT_ERROR")
 }
 
-fn collator_error(locale: &str, rules: Option<&str>, reason: &str) -> SQLError {
+pub(crate) fn collator_error(locale: &str, rules: Option<&str>, reason: &str) -> SQLError {
     let message = match rules {
         Some(rules) => format!(
             "could not open collator for locale \"{locale}\" with rules \"{rules}\": {reason}"
@@ -195,7 +200,7 @@ fn ancestors(mut name: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn locale_data(locale: &str, parsed: Option<&Locale>) -> (&'static str, &'static str) {
+fn locale_data(locale: &str, parsed: Option<&Locale>) -> (ICUOrdering, &'static str) {
     let base = parsed.map_or_else(
         || raw_language(locale).to_ascii_lowercase(),
         |tag| {
@@ -229,18 +234,23 @@ fn locale_data(locale: &str, parsed: Option<&Locale>) -> (&'static str, &'static
                     })
                 {
                     let resource = super::installed_icu_sort_locale(selected).unwrap_or(selected);
-                    return (resource, version);
+                    return (ICUOrdering::for_resource(resource, selected), version);
                 }
             }
         }
     }
     let selected = ancestors(&base).find_map(|name| {
         Some((
-            super::installed_icu_sort_locale(name)?,
+            ICUOrdering::for_resource(super::installed_icu_sort_locale(name)?, name),
             installed_entry_for_locale(name)?.actual_version?,
         ))
     });
-    selected.unwrap_or(("und", super::ICU_ROOT_VERSION))
+    selected.unwrap_or_else(|| {
+        (
+            ICUOrdering::for_resource("und", "und"),
+            super::ICU_ROOT_VERSION,
+        )
+    })
 }
 
 /// ICU versions the locale's collator independently of SQL-supplied rules and the recorded version.
@@ -254,6 +264,7 @@ pub(super) fn version(
 /// Overrides on the locale's own ICU ordering. Absent attributes retain the data provider's setting.
 pub(crate) struct ICUOrdering {
     pub data_locale: &'static str,
+    pub base_rules: &'static str,
     pub reordering: Option<Produced<CollationReordering<'static>>>,
     pub strength: Option<Strength>,
     pub case_level: Option<bool>,
@@ -266,9 +277,23 @@ pub(crate) struct ICUOrdering {
 }
 
 impl ICUOrdering {
-    pub(crate) fn for_resource(data_locale: &'static str) -> Self {
+    /// The base rule sequence runs against root before the SQL declaration's own settings.
+    pub(crate) fn inherit_rule_settings(&mut self, base: Self) {
+        self.data_locale = base.data_locale;
+        self.reordering = self.reordering.take().or(base.reordering);
+        self.case_first = self.case_first.or(base.case_first);
+        self.case_level = self.case_level.or(base.case_level);
+        self.backwards = self.backwards.or(base.backwards);
+        self.normalization = self.normalization.or(base.normalization);
+        self.alternate_shifted = self.alternate_shifted.or(base.alternate_shifted);
+        self.max_variable = self.max_variable.or(base.max_variable);
+        self.numeric = self.numeric.or(base.numeric);
+    }
+
+    pub(crate) fn for_resource(data_locale: &'static str, locale: &str) -> Self {
         Self {
             data_locale,
+            base_rules: rule_sources::base_rules(locale),
             reordering: None,
             strength: None,
             case_level: None,
@@ -348,8 +373,7 @@ fn resolve(
     parsed: Option<&Locale>,
     control: &ProductionControl<'_>,
 ) -> Result<(ICUOrdering, &'static str), SQLError> {
-    let (resource, version) = locale_data(locale, parsed);
-    let mut settings = ICUOrdering::for_resource(resource);
+    let (mut settings, version) = locale_data(locale, parsed);
     if let Some(tag) = parsed {
         settings.apply_keywords(locale, tag, control)?;
     }
@@ -361,7 +385,7 @@ pub(crate) fn declared_ordering(
     control: &ProductionControl<'_>,
 ) -> Result<ICUOrdering, SQLError> {
     if let Some(resource) = super::installed_icu_sort_locale(locale) {
-        return Ok(ICUOrdering::for_resource(resource));
+        return Ok(ICUOrdering::for_resource(resource, locale));
     }
     let (settings, _) = resolve(locale, language_tag(locale).as_ref(), control)?;
     Ok(settings)

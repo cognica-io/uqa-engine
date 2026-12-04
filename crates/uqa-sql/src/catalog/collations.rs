@@ -11,7 +11,10 @@ mod ctype;
 pub mod declarations;
 mod definition;
 mod icu_locale;
-pub(crate) use icu_locale::{declared_ordering, ICUOrdering};
+pub(crate) use icu_locale::{
+    collator_error, declared_ordering, script_first_primary, CollationRule, ICUOrdering,
+    PositionGroup, ResetPosition,
+};
 mod keys;
 pub use keys::KeyCollations;
 mod providers;

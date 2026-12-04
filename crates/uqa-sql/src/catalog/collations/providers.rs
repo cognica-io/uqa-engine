@@ -191,8 +191,19 @@ impl<S: AsRef<str>> CollationDefinition<S> {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
-        if let CollationLocale::Libc { collate, ctype } = &self.locale {
-            libc::LibcLocale::open(collate.as_ref(), ctype.as_ref(), control)?;
+        match &self.locale {
+            CollationLocale::Libc { collate, ctype } => {
+                libc::LibcLocale::open(collate.as_ref(), ctype.as_ref(), control)?;
+            }
+            CollationLocale::ICU { locale, rules } => {
+                crate::expr::DeclaredICU::open(
+                    locale.as_ref(),
+                    rules.as_ref().map(AsRef::as_ref),
+                    self.deterministic,
+                    control,
+                )?;
+            }
+            _ => {}
         }
         if let Some(recorded) = self.version.as_ref().map(AsRef::as_ref) {
             let Some(actual) = self.actual_version(control)? else {
