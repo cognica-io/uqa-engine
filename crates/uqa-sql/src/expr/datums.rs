@@ -404,6 +404,18 @@ fn read_payload(
     }
 }
 
+/// Recognize bytea without reading or decompressing its stored payload.
+pub(super) fn is_bytea(value: &Value) -> bool {
+    match value {
+        Value::Bytes(_) => true,
+        Value::Datum(datum) => {
+            i64::from(datum.type_oid())
+                == crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::Bytea)
+        }
+        _ => false,
+    }
+}
+
 /// Borrow ordinary and inline physical bytea payloads; compressed input retains its admitted decompression buffer through consumption.
 pub(super) fn binary_payload<'a>(
     value: &'a Value,
@@ -412,7 +424,7 @@ pub(super) fn binary_payload<'a>(
     control.check()?;
     match value {
         Value::Bytes(bytes) => Ok(Some(Payload::Borrowed(bytes))),
-        Value::Datum(datum) if datum.type_oid() == 17 => payload(datum, control).map(Some),
+        Value::Datum(datum) if is_bytea(value) => payload(datum, control).map(Some),
         _ => Ok(None),
     }
 }
@@ -425,7 +437,7 @@ pub(super) fn binary_length(
     control.check()?;
     let datum = match value {
         Value::Bytes(bytes) => return Ok(Some(bytes.len() as i64)),
-        Value::Datum(datum) if datum.type_oid() == 17 => datum,
+        Value::Datum(datum) if is_bytea(value) => datum,
         _ => return Ok(None),
     };
     let bytes = datum

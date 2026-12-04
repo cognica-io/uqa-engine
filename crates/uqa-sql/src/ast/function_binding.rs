@@ -122,7 +122,7 @@ impl FunctionResolutionError {
     }
 }
 
-/// SQL conditional expressions represented by dedicated PostgreSQL parser nodes.
+/// SQL conditional expressions represented by dedicated `PostgreSQL` parser nodes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConditionalExpression {
     Coalesce,
