@@ -172,6 +172,32 @@ fn sequence_errors_precede_dependency_capture_and_preserve_context() {
 }
 
 #[test]
+fn large_object_page_dependencies_follow_reachable_reads_and_bound_oids() {
+    let catalog = Catalog::default();
+    for (sql, expected) in [
+        (
+            "SELECT lo_get(1), pg_catalog.lo_open(2, 262144), lo_get(1)",
+            Some(BTreeSet::from([1, 2])),
+        ),
+        ("SELECT lo_get($1)", None),
+        ("SELECT * FROM pg_largeobject", None),
+        (
+            "SELECT * FROM pg_largeobject_metadata",
+            Some(BTreeSet::new()),
+        ),
+        (
+            "WITH unused AS (SELECT lo_get($1)) SELECT 1",
+            Some(BTreeSet::new()),
+        ),
+    ] {
+        let selected =
+            dependencies::session_portal_table_dependencies(&catalog.inputs(), &query(sql))
+                .unwrap();
+        assert_eq!(selected.large_objects, expected, "{sql}");
+    }
+}
+
+#[test]
 fn dynamic_graph_arguments_retain_all_graph_dependencies_without_evaluation() {
     let catalog = Catalog::default();
     for (sql, graphs, catalog_needed) in [

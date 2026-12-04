@@ -31,7 +31,24 @@ fn collect_builtin_function_dependencies(
         LargeObjectFunction::named(&name),
         Some(LargeObjectFunction::Get | LargeObjectFunction::Open)
     ) {
-        dependencies.large_object_pages = true;
+        if let Some(objects) = &mut dependencies.large_objects {
+            match args.first() {
+                Some(
+                    crate::ScalarExpr::Literal(uqa_core::Value::Int(oid))
+                    | crate::ScalarExpr::TypedLiteral {
+                        value: uqa_core::Value::Int(oid),
+                        parameter_index: None,
+                        ..
+                    },
+                ) => {
+                    if let Ok(oid) = u32::try_from(*oid) {
+                        objects.insert(oid);
+                    }
+                }
+                _ => dependencies.large_objects = None,
+            }
+        }
+        return;
     }
     let argument = match crate::registry::lookup(&name) {
         Some(
@@ -506,8 +523,9 @@ impl Collector<'_, '_> {
         if let Some(relation) = crate::catalog::resolve_virtual_relation(&[], name) {
             self.dependencies.tables = None;
             self.dependencies.graph_catalog = true;
-            self.dependencies.large_object_pages |=
-                relation == crate::catalog::VirtualRelation::PgLargeObject;
+            if relation == crate::catalog::VirtualRelation::PgLargeObject {
+                self.dependencies.large_objects = None;
+            }
             return Ok(());
         }
         if let Some(relation) = self.inputs.catalog.resolve_age_label_relation_name(name)? {

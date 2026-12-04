@@ -7,6 +7,7 @@
 //! Durable metadata and transaction-private changes for large objects.
 
 use super::text_records;
+use crate::query::document_changes::DocumentChanges;
 use std::sync::Arc;
 use uqa_core::{
     image_io::{ImageDecodeWindow, ImageDecoder},
@@ -51,13 +52,14 @@ pub type CapturedPageStores = BudgetedMap<u32, Arc<dyn DocumentStore>>;
 
 /// Physical pages read by a catalog scan or a large object descriptor.
 #[derive(Clone, Copy)]
-pub enum PageSelection {
+pub enum PageSelection<'a> {
     None,
     Object(u32),
+    Objects(&'a std::collections::BTreeSet<u32>),
     All,
 }
 
-impl PageSelection {
+impl PageSelection<'_> {
     /// Serialized sessions hold their statement view only during capture. Copy its selected stores under the same retention allowance as a materialized table.
     pub fn capture(
         self,
@@ -70,7 +72,7 @@ impl PageSelection {
             let source = backend.document_store(&page_store_name(oid));
             let rows = crate::query::table_snapshot::capture_documents(
                 source.as_ref(),
-                &Default::default(),
+                &DocumentChanges::default(),
                 control,
             )?;
             stores
@@ -82,6 +84,13 @@ impl PageSelection {
             Self::None => return Ok(None),
             Self::Object(oid) if objects.contains_key(&oid) => copy(oid)?,
             Self::Object(_) => (),
+            Self::Objects(selected) => {
+                for &oid in selected {
+                    if objects.contains_key(&oid) {
+                        copy(oid)?;
+                    }
+                }
+            }
             Self::All => {
                 for (&oid, _) in objects.iter() {
                     copy(oid)?;

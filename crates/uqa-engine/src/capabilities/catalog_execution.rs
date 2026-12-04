@@ -57,7 +57,7 @@ impl Engine {
     pub(crate) fn retain_catalog_rows_at(
         &self,
         snapshot: uqa_execution::catalog::CatalogReadView,
-        selection: uqa_execution::catalog::large_objects::PageSelection,
+        selection: uqa_execution::catalog::large_objects::PageSelection<'_>,
         memory_pages: Option<
             &crate::state::CatalogGeneration<uqa_storage::large_object::MemoryLargeObjectPages>,
         >,
@@ -251,7 +251,7 @@ impl uqa_execution::catalog::services::CatalogSnapshotSource for Engine {
     fn retain_catalog_rows(
         &self,
         snapshot: uqa_execution::catalog::CatalogReadView,
-        pages: uqa_execution::catalog::large_objects::PageSelection,
+        pages: uqa_execution::catalog::large_objects::PageSelection<'_>,
     ) -> Result<uqa_execution::catalog::CatalogReadView, SQLError> {
         self.retain_catalog_rows_at(
             snapshot,

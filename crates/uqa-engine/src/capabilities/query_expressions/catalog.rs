@@ -56,7 +56,7 @@ impl CatalogSnapshotSource for ScopedEngineHook<'_> {
     fn retain_catalog_rows(
         &self,
         snapshot: CatalogReadView,
-        pages: uqa_execution::catalog::large_objects::PageSelection,
+        pages: uqa_execution::catalog::large_objects::PageSelection<'_>,
     ) -> Result<CatalogReadView, SQLError> {
         self.engine.retain_catalog_rows(snapshot, pages)
     }
