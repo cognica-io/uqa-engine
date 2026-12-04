@@ -45,7 +45,7 @@ pub(in crate::expr) fn string_comparison_order(
         ));
     }
     builtin_collation_order(collation)
-        .ok_or_else(|| SQLError::Internal(format!("cache lookup failed for collation {collation}")))
+        .ok_or_else(|| crate::catalog::collations::missing_error(collation))
 }
 
 /// Compare the deterministic `PostgreSQL` `unicode` built-in (root ICU, tertiary strength, normalization checking off). Byte-distinct strings retain distinct equality classes even when their Unicode weights match.

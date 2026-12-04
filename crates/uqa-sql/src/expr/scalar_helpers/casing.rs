@@ -37,9 +37,8 @@ impl CaseMapping<'static> {
         if collation == 0 {
             return Err(crate::catalog::collations::indeterminate_error(subject));
         }
-        let ctype = builtin_collation_ctype(collation).ok_or_else(|| {
-            SQLError::Internal(format!("cache lookup failed for collation {collation}"))
-        })?;
+        let ctype = builtin_collation_ctype(collation)
+            .ok_or_else(|| crate::catalog::collations::missing_error(collation))?;
         Ok(Self { ctype })
     }
 }

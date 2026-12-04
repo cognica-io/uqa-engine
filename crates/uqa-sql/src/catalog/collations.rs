@@ -39,6 +39,14 @@ pub fn indeterminate_error(operation: &str) -> crate::SQLError {
     }
 }
 
+/// A catalog lookup reached a collation OID that has no definition.
+pub fn missing_error(oid: u32) -> crate::SQLError {
+    crate::SQLError::Routine {
+        sqlstate: "XX000".into(),
+        message: format!("cache lookup failed for collation {oid}"),
+    }
+}
+
 /// The database-default collation's predefined `PostgreSQL` catalog identity.
 pub const DEFAULT_COLLATION_OID: i64 = 100;
 pub const C_COLLATION_OID: u32 = 950;
