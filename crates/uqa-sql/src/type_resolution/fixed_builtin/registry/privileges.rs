@@ -20,9 +20,10 @@ macro_rules! declaration {
         Declaration {
             names: &[$function.name()],
             overloads: || {
-                static TYPES: LazyLock<[Vec<ColumnType>; 3]> = LazyLock::new(|| {
-                    $function.overloads().map(|overload| {
-                        overload
+                const COUNT: usize = $function.overloads().len();
+                static TYPES: LazyLock<[Vec<ColumnType>; COUNT]> = LazyLock::new(|| {
+                    std::array::from_fn(|index| {
+                        $function.overloads()[index]
                             .argument_oids
                             .iter()
                             .map(|&oid| {
@@ -33,13 +34,13 @@ macro_rules! declaration {
                             .collect()
                     })
                 });
-                static SIGNATURES: LazyLock<[Signature; 3]> = LazyLock::new(|| {
+                static SIGNATURES: LazyLock<[Signature; COUNT]> = LazyLock::new(|| {
                     std::array::from_fn(|index| {
                         Signature::new(&TYPES[index], ColumnType::Boolean)
                             .with_dispatch(FunctionDispatch::ObjectPrivilege($function))
                     })
                 });
-                overloads!(&*SIGNATURES, 3)
+                overloads!(&*SIGNATURES, COUNT)
             },
         }
     };

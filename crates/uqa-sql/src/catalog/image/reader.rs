@@ -350,12 +350,28 @@ impl<'a> CatalogImageReader<'a> {
         self.fields.scalar(key.namespace.to_le_bytes());
         self.fields
             .scalar([u8::try_from(key.object.code()).expect("ASCII catalog class")]);
-        self.fields.scalar(row.oid.to_le_bytes());
-        self.fields.count(row.acl.len());
+        self.object_rights_row(row.oid, &row.acl, false);
+    }
+
+    fn object_rights_row(
+        &mut self,
+        oid: u32,
+        acl: &'a [BoundAclEntry<ObjectRights>],
+        explicit_grantor: bool,
+    ) {
+        self.fields.scalar(oid.to_le_bytes());
+        self.fields.count(acl.len());
         self.acl = Acl::Rights {
-            entries: row.acl.iter(),
-            explicit_grantor: false,
+            entries: acl.iter(),
+            explicit_grantor,
         };
+    }
+
+    fn builtin_routine_security(&mut self, oid: u32, value: &'a BuiltinRoutineSecurity) {
+        self.fields.scalar(oid.to_le_bytes());
+        self.fields.scalar(value.revision);
+        self.fields.count(value.execute_acl.len());
+        self.acl = Acl::Object(value.execute_acl.iter());
     }
 
     fn system_relation_security(
@@ -432,12 +448,7 @@ impl<'a> CatalogImageReader<'a> {
                     return Ok(false);
                 };
                 self.fields.text(name);
-                self.fields.scalar(row.oid.to_le_bytes());
-                self.fields.count(row.acl.len());
-                self.acl = Acl::Rights {
-                    entries: row.acl.iter(),
-                    explicit_grantor: true,
-                };
+                self.object_rights_row(row.oid, &row.acl, true);
             }
             Entries::DefaultAcls(entries) => {
                 let Some((key, row)) = entries.next() else {
@@ -455,14 +466,7 @@ impl<'a> CatalogImageReader<'a> {
                 let Some((oid, value)) = entries.next() else {
                     return Ok(false);
                 };
-                let BuiltinRoutineSecurity {
-                    revision,
-                    execute_acl,
-                } = value;
-                self.fields.scalar(oid.to_le_bytes());
-                self.fields.scalar(*revision);
-                self.fields.count(execute_acl.len());
-                self.acl = Acl::Object(execute_acl.iter());
+                self.builtin_routine_security(*oid, value);
             }
             Entries::SystemRelations(entries) => {
                 let Some((relation, security)) = entries.next() else {

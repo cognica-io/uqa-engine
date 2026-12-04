@@ -16,6 +16,7 @@ use uqa_sql::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
     languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
+    security::privilege_inquiries::ObjectPrivilegeFunction::{LargeObject, Parameter},
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -386,13 +387,22 @@ const fn json_path_entry(entry: JsonPathFunction) -> BuiltinRoutineCatalogEntry 
     }
 }
 
+// Each nonempty family declares its overloads in SQL. Map those declarations into the static pg_proc catalog.
+macro_rules! routine_entries {
+    ($family:expr, $entry:path $(, $argument:expr)*) => {{
+        let family = $family;
+        let mut rows = [$entry($($argument,)* family[0]); $family.len()];
+        let mut index = 1;
+        while index < rows.len() {
+            rows[index] = $entry($($argument,)* family[index]);
+            index += 1;
+        }
+        rows
+    }};
+}
+
 pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
-    &[
-        json_path_entry(JSON_PATH_FUNCTIONS[0]),
-        json_path_entry(JSON_PATH_FUNCTIONS[1]),
-        json_path_entry(JSON_PATH_FUNCTIONS[2]),
-        json_path_entry(JSON_PATH_FUNCTIONS[3]),
-    ],
+    &routine_entries!(JSON_PATH_FUNCTIONS, json_path_entry),
     support::ROUTINES,
     pattern::ROUTINES,
     regular_expressions::ROUTINES,
@@ -412,8 +422,12 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     enums::ROUTINES,
     introspection::ROUTINES,
     large_objects::ROUTINES,
-    &privilege_inquiries::LARGE_OBJECT,
-    &privilege_inquiries::PARAMETER,
+    &routine_entries!(
+        LargeObject.overloads(),
+        privilege_inquiries::entry,
+        LargeObject
+    ),
+    &routine_entries!(Parameter.overloads(), privilege_inquiries::entry, Parameter),
     definitions::ROUTINES,
     namespaces::ROUTINES,
     records::ROUTINES,

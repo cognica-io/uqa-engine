@@ -9,7 +9,7 @@
 use super::{strict_scalar, BuiltinRoutineCatalogEntry};
 use uqa_sql::catalog::security::privilege_inquiries::{InquiryOverload, ObjectPrivilegeFunction};
 
-const fn entry(
+pub(super) const fn entry(
     function: ObjectPrivilegeFunction,
     overload: InquiryOverload,
 ) -> BuiltinRoutineCatalogEntry {
@@ -25,19 +25,3 @@ const fn entry(
         )
     }
 }
-
-const fn entries(function: ObjectPrivilegeFunction) -> [BuiltinRoutineCatalogEntry; 3] {
-    let overloads = function.overloads();
-    let mut rows = [entry(function, overloads[0]); 3];
-    let mut index = 1;
-    while index < rows.len() {
-        rows[index] = entry(function, overloads[index]);
-        index += 1;
-    }
-    rows
-}
-
-pub(super) const LARGE_OBJECT: [BuiltinRoutineCatalogEntry; 3] =
-    entries(ObjectPrivilegeFunction::LargeObject);
-pub(super) const PARAMETER: [BuiltinRoutineCatalogEntry; 3] =
-    entries(ObjectPrivilegeFunction::Parameter);

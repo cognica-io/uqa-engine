@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Signatures and catalog identities of PostgreSQL privilege inquiries backed by object ACLs.
+//! Signatures and catalog identities of `PostgreSQL` privilege inquiries backed by object ACLs.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub enum ObjectPrivilegeFunction {
@@ -34,7 +34,7 @@ impl ObjectPrivilegeFunction {
             .find(|function| function.name() == name)
     }
 
-    pub const fn overloads(self) -> &'static [InquiryOverload; 3] {
+    pub const fn overloads(self) -> &'static [InquiryOverload] {
         match self {
             Self::LargeObject => &[
                 InquiryOverload {
