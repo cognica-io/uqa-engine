@@ -214,6 +214,7 @@ fn select_relation_rows(
         | VirtualRelation::PgDbRoleSetting
         | VirtualRelation::PgAuthMembers
         | VirtualRelation::PgDefaultAcl
+        | VirtualRelation::PgParameterACL
         | VirtualRelation::PgInitPrivs
         | VirtualRelation::PgSecLabel
         | VirtualRelation::PgShSecLabel
@@ -338,6 +339,7 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
         VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,
+        VirtualRelation::PgParameterACL => pg_catalog::parameter_acl::rows(catalog)?,
         VirtualRelation::PgInitPrivs => pg_catalog::init_privs::rows(catalog)?,
         VirtualRelation::PgSecLabel => security_labels::storage_rows(catalog, false),
         VirtualRelation::PgShSecLabel => security_labels::storage_rows(catalog, true),

@@ -50,6 +50,20 @@ SECURITY LABEL FOR classification ON COLUMN invoices.amount IS NULL;
 
 `IS NULL` removes that provider's label. A provider can accept an empty string as a label. `pg_seclabel` stores database-local object and column labels, and `pg_shseclabel` stores labels on shared objects such as roles. The `pg_seclabels` view resolves each address to its current name. Renames preserve the label, rollback restores its previous value, and dropping the object removes its labels. Full and incremental backups retain durable label rows. A restored session can query them before registering a provider.
 
+## Configuration parameter privileges
+
+`GRANT SET ON PARAMETER` lets a role change a setting that normally requires a superuser. Grant options let the recipient delegate the privilege. `ALTER SYSTEM` is a separate grant. Use `has_parameter_privilege` to test either grant for a role. The function checks the ACL even for a setting that any user can already change.
+
+```sql execute
+CREATE ROLE parameter_reader_example;
+GRANT SET ON PARAMETER lo_compat_privileges TO parameter_reader_example WITH GRANT OPTION;
+SELECT has_parameter_privilege('parameter_reader_example', 'lo_compat_privileges', 'SET WITH GRANT OPTION');
+REVOKE SET ON PARAMETER lo_compat_privileges FROM parameter_reader_example;
+DROP ROLE parameter_reader_example;
+```
+
+`pg_catalog.pg_parameter_acl` contains one row per setting whose ACL differs from the default. Restoring the default removes the row. The grants participate in transactions, `DROP OWNED`, full backups and incremental backups.
+
 ## Default privileges
 
 `ALTER DEFAULT PRIVILEGES` grants or revokes privileges for objects created later by a specified role. Omit `FOR ROLE` to use the current role. To change another role’s defaults, the current role must have that role’s privileges. An object uses its creator’s defaults at creation time. Changing role membership or a default leaves the ACLs of existing objects intact.

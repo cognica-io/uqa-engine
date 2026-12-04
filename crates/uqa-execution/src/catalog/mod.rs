@@ -192,6 +192,7 @@ pub struct CatalogDefinitionSnapshot {
     pub database_security: RetainedValue<uqa_sql::catalog::security::database::DatabaseAuthority>,
     pub default_acls: RetainedValue<uqa_sql::catalog::security::default_acl::DefaultAcls>,
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
+    pub parameter_grants: RetainedValue<uqa_sql::catalog::security::parameters::ParameterGrants>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
     pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,

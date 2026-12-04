@@ -125,6 +125,19 @@ fn evaluate(
     if let Some((binding, dispatch)) =
         binding.and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
     {
+        if let FunctionDispatch::ObjectPrivilege(function) = dispatch {
+            return context
+                .engine
+                .and_then(|hook| {
+                    hook.call_bound_builtin_function_with_control(binding, &arguments, control)
+                })
+                .unwrap_or_else(|| {
+                    Err(SQLError::Unsupported(format!(
+                        "{} requires a logical engine session",
+                        function.name()
+                    )))
+                });
+        }
         if evaluation == BuiltinEvaluation::Session {
             if let Some(result) =
                 super::super::random::eval_dispatched_random_function(dispatch, &arguments, context)

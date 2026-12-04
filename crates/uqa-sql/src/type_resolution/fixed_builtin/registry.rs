@@ -48,6 +48,7 @@ enum Implementation {
 }
 
 mod index;
+mod privileges;
 pub(super) use index::Overloads;
 
 pub(super) struct Signature {
@@ -265,11 +266,6 @@ declarations! { static LOCAL;
         "lo_lseek64" => &[Signature::new(const { &[ColumnType::Integer, ColumnType::BigInteger, ColumnType::Integer] }, ColumnType::BigInteger)],
         "lo_truncate" => &[Signature::new(const { &[ColumnType::Integer, ColumnType::Integer] }, ColumnType::Integer)],
         "lo_truncate64" => &[Signature::new(const { &[ColumnType::Integer, ColumnType::BigInteger] }, ColumnType::Integer)],
-        "has_largeobject_privilege" => &[
-            Signature::new(const { &[ColumnType::Oid, ColumnType::Text] }, ColumnType::Boolean),
-            Signature::new(const { &[ColumnType::Name, ColumnType::Oid, ColumnType::Text] }, ColumnType::Boolean),
-            Signature::new(const { &[ColumnType::Oid, ColumnType::Oid, ColumnType::Text] }, ColumnType::Boolean),
-        ],
         "nextval" | "currval" => &[Signature::new(const { &[ColumnType::Regclass] }, ColumnType::BigInteger)],
         "setval" => &[
             Signature::new(const { &[ColumnType::Regclass, ColumnType::BigInteger] }, ColumnType::BigInteger),

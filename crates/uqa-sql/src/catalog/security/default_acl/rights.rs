@@ -5,7 +5,7 @@
 //
 
 use super::{invalid_grant, DefaultAclObject, DefaultRights, SQLError};
-use crate::ast::{TablePrivilege, TablePrivilegeSpec};
+use crate::ast::TablePrivilegeSpec;
 use crate::catalog::security::rights::Privilege;
 use uqa_core::{
     catalog_acl::TablePrivileges, catalog_schema::SchemaPrivileges,
@@ -23,14 +23,6 @@ impl DefaultRights {
             references: self.contains(Privilege::References),
             trigger: self.contains(Privilege::Trigger),
             maintain: self.contains(Privilege::Maintain),
-        }
-    }
-    pub(in crate::catalog::security) fn large_object(
-        self,
-    ) -> super::super::large_objects::LargeObjectPrivileges {
-        super::super::large_objects::LargeObjectPrivileges {
-            select: self.contains(Privilege::Select),
-            update: self.contains(Privilege::Update),
         }
     }
     pub(super) fn sequence(self) -> SequencePrivileges {
@@ -95,32 +87,11 @@ impl DefaultAclObject {
         })
     }
     pub fn requested(self, input: &[TablePrivilegeSpec]) -> Result<DefaultRights, SQLError> {
-        if input.is_empty() {
-            return Ok(self.rights());
-        }
-        let mut rights = DefaultRights::default();
-        for item in input {
-            if !item.columns.is_empty() {
-                return Err(invalid_grant(
-                    "default privileges cannot be set for columns",
-                ));
-            }
-            if let TablePrivilege::Unrecognized(name) = &item.privilege {
-                return Err(super::super::table::unrecognized_privilege(name));
-            }
-            let name = super::super::table::table_privilege_name(&item.privilege);
-            let right = Privilege::for_grant_name(name).ok_or_else(|| {
-                super::super::table::unrecognized_privilege(&name.to_ascii_lowercase())
-            })?;
-            if !self.rights().contains(right) {
-                return Err(invalid_grant(format!(
-                    "invalid privilege type {name} for {}",
-                    self.noun()
-                )));
-            }
-            rights.0 |= right as u16;
-        }
-        Ok(rights)
+        self.rights().requested(
+            input,
+            self.noun(),
+            "default privileges cannot be set for columns",
+        )
     }
     pub fn check_namespace(self, namespace: u32) -> Result<(), SQLError> {
         let name = match self {

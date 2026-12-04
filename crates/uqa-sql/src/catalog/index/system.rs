@@ -323,6 +323,28 @@ impl SystemKey {
                 SystemKeyColumn::required("pageno", 10_164, "pg_largeobject_pageno_not_null"),
             ],
         },
+        Self {
+            relation: VirtualRelation::PgParameterACL,
+            name: "pg_parameter_acl_parname_index",
+            bootstrap_heap_offsets: (120, 2449),
+            index_oid: 6246,
+            constraint_oid: 10_279,
+            primary: false,
+            columns: &[SystemKeyColumn::new("parname")],
+        },
+        Self {
+            relation: VirtualRelation::PgParameterACL,
+            name: "pg_parameter_acl_oid_index",
+            bootstrap_heap_offsets: (121, 2465),
+            index_oid: 6247,
+            constraint_oid: 10_281,
+            primary: true,
+            columns: &[SystemKeyColumn::required(
+                "oid",
+                10_280,
+                "pg_parameter_acl_oid_not_null",
+            )],
+        },
     ];
 
     pub fn named(schema: &str, name: &str) -> Option<&'static Self> {

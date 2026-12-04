@@ -154,6 +154,7 @@ virtual_relations! {
     PgTsParser => ("pg_catalog", "pg_ts_parser", 3601, 105, 2209; 10_070, 10_069, 0xFF),
     PgTsTemplate => ("pg_catalog", "pg_ts_template", 3764, 106, 2225; 10_072, 10_071, 0x1F),
     PgLargeObject => ("pg_catalog", "pg_largeobject", 2613, 116, 2385; 10_025, 10_024, 0x7),
+    PgParameterACL => ("pg_catalog", "pg_parameter_acl", i64::from(super::dependencies::PARAMETER_ACL_CLASS), 119, 2433; 10_097, 10_096, 0x3),
 }
 
 #[derive(Clone, Copy)]
@@ -196,6 +197,7 @@ impl VirtualRelation {
                 | Self::PgAuthid
                 | Self::PgAuthMembers
                 | Self::PgShdepend
+                | Self::PgParameterACL
         )
     }
 
@@ -269,6 +271,7 @@ impl VirtualRelation {
             | Self::PgAuthid
             | Self::PgAuthMembers
             | Self::PgDefaultAcl
+            | Self::PgParameterACL
             | Self::PgLargeObjectMetadata
             | Self::PgCollation => Some(&["oid"]),
             Self::PgLargeObject => Some(&["loid", "pageno"]),

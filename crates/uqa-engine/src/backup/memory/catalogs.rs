@@ -94,6 +94,7 @@ pub(super) fn image(
         30 => sql_catalog!(&source.catalogs.text_search_definitions),
         31 => sql_catalog!(&source.catalogs.large_objects),
         32 => sql_catalog!(&source.catalogs.collation_definitions),
+        33 => sql_catalog!(&source.catalogs.parameter_grants),
         _ => return Ok(None),
     };
     source.cut.check()?;

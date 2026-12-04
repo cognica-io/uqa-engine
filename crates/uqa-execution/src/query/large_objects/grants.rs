@@ -23,9 +23,9 @@ use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::{
     ast::GrantTableStmt,
     catalog::{
-        roles::{identity::RoleSubject, resolve_role_specification},
+        roles::identity::RoleSubject,
         security::{
-            acl_command::{validate_grantor, AclCommandRoles},
+            acl_command::{validate_requested_grantor, AclCommandRoles},
             large_objects::{LargeObjectMetadata, LargeObjectPrivileges},
             object_acl::{bind_grantees, UsageGrantRoles},
             table_grants::validate_table_acl_roles,
@@ -66,8 +66,7 @@ impl LargeObjectContext<'_> {
     ) -> Result<(), SQLError> {
         if let Some(grantor) = &statement.grantor {
             let roles = self.roles.roles.role_definitions();
-            let name = resolve_role_specification(self.names, grantor).catalog_name(&roles)?;
-            validate_grantor(Some(&name), &self.names.current_role(), &roles)?;
+            validate_requested_grantor(self.names, &roles, grantor)?;
         }
         let mut oids = Vec::with_capacity(oid_literals.len());
         for literal in oid_literals {
@@ -163,11 +162,5 @@ impl LargeObjectContext<'_> {
 }
 
 fn referenced_roles(object: &LargeObjectMetadata) -> BTreeSet<RoleIdentity> {
-    object
-        .acl
-        .iter()
-        .flatten()
-        .flat_map(|entry| entry.role.into_iter().chain(std::iter::once(entry.grantor)))
-        .filter(|role| *role != object.owner)
-        .collect()
+    crate::catalog::security::referenced_acl_roles(object.owner, object.acl.as_deref())
 }

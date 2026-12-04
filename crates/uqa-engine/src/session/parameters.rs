@@ -115,6 +115,25 @@ impl Engine {
         }
     }
 
+    fn may_set_parameter(&self, name: &str) -> Result<bool, SQLError> {
+        let storage = self.query_retention_control()?;
+        let control = uqa_core::memory::ProductionControl::new(
+            storage.memory(),
+            storage.cancellation(),
+            storage.cancellation(),
+        );
+        let current = self.current_role();
+        let roles = self.durable.roles.read();
+        let memberships = self.durable.role_memberships.read();
+        self.durable.parameter_grants.read().permits_set(
+            name,
+            &roles,
+            &memberships,
+            &current,
+            &control,
+        )
+    }
+
     /// Whether the current role may change `definition` (`set_config_option`'s context checks).
     fn check_parameter_change(&self, definition: &ParameterDefinition) -> Result<(), SQLError> {
         match definition.context {
@@ -122,7 +141,7 @@ impl Engine {
                 sqlstate: "55P02".into(),
                 message: format!("parameter \"{}\" cannot be changed", definition.name),
             }),
-            ParameterContext::Superuser if !self.current_user_is_superuser() => {
+            ParameterContext::Superuser if !self.may_set_parameter(definition.name)? => {
                 Err(SQLError::Routine {
                     sqlstate: "42501".into(),
                     message: format!("permission denied to set parameter \"{}\"", definition.name),
@@ -159,7 +178,7 @@ impl Engine {
                 name.to_owned()
             }
         };
-        if !self.current_user_is_superuser() {
+        if !self.may_set_parameter(&placeholder)? {
             return Err(SQLError::Routine {
                 sqlstate: "42501".into(),
                 message: format!("permission denied to set parameter \"{placeholder}\""),

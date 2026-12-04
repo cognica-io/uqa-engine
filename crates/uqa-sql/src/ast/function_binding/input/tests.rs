@@ -130,6 +130,8 @@ fn stored_call_input_preserves_all_native_dispatch_shapes() {
         ),
         ("Pattern", r#"{"operator":"Like","oid":1209}"#),
         ("Pattern", r#"["Like",null]"#),
+        ("ObjectPrivilege", r#""Parameter""#),
+        ("ObjectPrivilege", r#""LargeObject""#),
         ("PatternEscape", r#"{"similar":true}"#),
         ("ValueNullTest", "[false]"),
         ("Collate", "{}"),

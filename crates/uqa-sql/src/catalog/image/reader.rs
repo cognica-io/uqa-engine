@@ -8,8 +8,9 @@
 
 use super::fields::{Field, Fields};
 use crate::catalog::collations::registry::CollationChange;
-use crate::catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultRights};
+use crate::catalog::security::default_acl::{DefaultAclKey, DefaultAclRow};
 use crate::catalog::security::large_objects::{LargeObjectMetadata, LargeObjectPrivileges};
+use crate::catalog::security::{parameters::ParameterPermissions, rights::ObjectRights};
 use crate::{
     ast::{ColumnType, FunctionBinding, ObjectAclEntry},
     catalog::{
@@ -66,6 +67,7 @@ pub(super) enum Entries<'a> {
     Database(Option<&'a BoundDatabaseSecurity>),
     BuiltinRoutines(CapturedDefinitionIter<'a, u32, BuiltinRoutineSecurity>),
     DefaultAcls(CapturedDefinitionIter<'a, DefaultAclKey, DefaultAclRow>),
+    ParameterGrants(CapturedDefinitionIter<'a, String, ParameterPermissions>),
     LargeObjects(CapturedDefinitionIter<'a, u32, LargeObjectMetadata>),
     Transforms(CapturedDefinitionIter<'a, TransformKey, Transform>),
     CollationDefinitions(CapturedDefinitionIter<'a, u32, CollationChange>),
@@ -96,7 +98,10 @@ enum Acl<'a> {
     None,
     Schema(Iter<'a, BoundAclEntry<SchemaPrivileges>>),
     Database(Iter<'a, BoundAclEntry<DatabasePrivileges>>),
-    Default(Iter<'a, BoundAclEntry<DefaultRights>>),
+    Rights {
+        entries: Iter<'a, BoundAclEntry<ObjectRights>>,
+        explicit_grantor: bool,
+    },
     LargeObject(Iter<'a, BoundAclEntry<LargeObjectPrivileges>>),
     Object(Iter<'a, ObjectAclEntry>),
     Table(Iter<'a, BoundAclEntry<TablePrivileges>>),
@@ -180,11 +185,14 @@ impl<'a> CatalogImageReader<'a> {
                     return true;
                 }
             }
-            Acl::Default(acl) => {
-                if let Some(entry) = acl.next() {
-                    self.fields.flag(entry.role.is_some());
-                    if let Some(role) = entry.role {
-                        self.fields.identity(role);
+            Acl::Rights {
+                entries,
+                explicit_grantor,
+            } => {
+                if let Some(entry) = entries.next() {
+                    self.fields.optional_role(entry.role);
+                    if *explicit_grantor {
+                        self.fields.identity(entry.grantor);
                     }
                     self.fields.scalar(entry.privileges.0.to_le_bytes());
                     self.fields.scalar(entry.grant_options.0.to_le_bytes());
@@ -344,7 +352,10 @@ impl<'a> CatalogImageReader<'a> {
             .scalar([u8::try_from(key.object.code()).expect("ASCII catalog class")]);
         self.fields.scalar(row.oid.to_le_bytes());
         self.fields.count(row.acl.len());
-        self.acl = Acl::Default(row.acl.iter());
+        self.acl = Acl::Rights {
+            entries: row.acl.iter(),
+            explicit_grantor: false,
+        };
     }
 
     fn system_relation_security(
@@ -415,6 +426,18 @@ impl<'a> CatalogImageReader<'a> {
                     return Ok(false);
                 };
                 self.database_security(database);
+            }
+            Entries::ParameterGrants(entries) => {
+                let Some((name, row)) = entries.next() else {
+                    return Ok(false);
+                };
+                self.fields.text(name);
+                self.fields.scalar(row.oid.to_le_bytes());
+                self.fields.count(row.acl.len());
+                self.acl = Acl::Rights {
+                    entries: row.acl.iter(),
+                    explicit_grantor: true,
+                };
             }
             Entries::DefaultAcls(entries) => {
                 let Some((key, row)) = entries.next() else {

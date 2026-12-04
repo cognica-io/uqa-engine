@@ -217,7 +217,7 @@ pub fn table(entries: Entries) -> Vec<BoundAclEntry<TablePrivileges>> {
 pub(super) fn large_object(
     entries: Entries,
 ) -> Vec<BoundAclEntry<super::large_objects::LargeObjectPrivileges>> {
-    convert(entries, DefaultRights::large_object)
+    convert(entries, Into::into)
 }
 pub fn sequence(entries: Entries) -> Vec<BoundAclEntry<SequencePrivileges>> {
     convert(entries, DefaultRights::sequence)
@@ -249,7 +249,7 @@ pub fn single(entries: Entries) -> Vec<ObjectAclEntry> {
         .collect()
 }
 
-fn invalid_grant(message: impl Into<String>) -> SQLError {
+pub(super) fn invalid_grant(message: impl Into<String>) -> SQLError {
     SQLError::Routine {
         sqlstate: "0LP01".into(),
         message: message.into(),

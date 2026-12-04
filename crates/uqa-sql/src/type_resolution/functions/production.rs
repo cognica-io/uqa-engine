@@ -533,6 +533,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     };
     if let Some(dispatch) = dispatch {
         match dispatch {
+            FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
             FunctionDispatch::Conditional(kind) => {
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),

@@ -1,0 +1,1380 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT a.attnum, a.attname, t.typname, a.attnotnull FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid WHERE a.attrelid = 'pg_catalog.pg_parameter_acl'::regclass AND a.attnum > 0 ORDER BY a.attnum",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "attnum",
+            "attname",
+            "typname",
+            "attnotnull"
+          ],
+          "type_oids": [
+            21,
+            19,
+            19,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "oid",
+              "oid",
+              "t"
+            ],
+            [
+              "2",
+              "parname",
+              "text",
+              "t"
+            ],
+            [
+              "3",
+              "paracl",
+              "_aclitem",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "descriptors"
+    },
+    {
+      "sql": "SELECT c.relisshared, c.relkind, c.relhasindex, c.relrowsecurity, c.reltype = 'pg_catalog.pg_parameter_acl'::regtype FROM pg_class c WHERE c.oid = 'pg_catalog.pg_parameter_acl'::regclass",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "relisshared",
+            "relkind",
+            "relhasindex",
+            "relrowsecurity",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            18,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "r",
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared"
+    },
+    {
+      "sql": "SELECT indexrelid::regclass::text, indisunique, indisprimary, indkey::text FROM pg_index WHERE indrelid='pg_catalog.pg_parameter_acl'::regclass ORDER BY indexrelid",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "indexrelid",
+            "indisunique",
+            "indisprimary",
+            "indkey"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16,
+            25
+          ],
+          "rows": [
+            [
+              "pg_parameter_acl_oid_index",
+              "t",
+              "t",
+              "1"
+            ],
+            [
+              "pg_parameter_acl_parname_index",
+              "t",
+              "f",
+              "2"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "catalog_indexes"
+    },
+    {
+      "sql": "SELECT oid, proname::text, prosrc, proargtypes::text, prorettype::regtype::text, provolatile, proisstrict FROM pg_catalog.pg_proc WHERE proname IN ('has_parameter_privilege','has_largeobject_privilege') ORDER BY oid",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid",
+            "proname",
+            "prosrc",
+            "proargtypes",
+            "prorettype",
+            "provolatile",
+            "proisstrict"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25,
+            25,
+            25,
+            18,
+            16
+          ],
+          "rows": [
+            [
+              "6205",
+              "has_parameter_privilege",
+              "has_parameter_privilege_name_name",
+              "19 25 25",
+              "boolean",
+              "s",
+              "t"
+            ],
+            [
+              "6206",
+              "has_parameter_privilege",
+              "has_parameter_privilege_id_name",
+              "26 25 25",
+              "boolean",
+              "s",
+              "t"
+            ],
+            [
+              "6207",
+              "has_parameter_privilege",
+              "has_parameter_privilege_name",
+              "25 25",
+              "boolean",
+              "s",
+              "t"
+            ],
+            [
+              "6348",
+              "has_largeobject_privilege",
+              "has_largeobject_privilege_name_id",
+              "19 26 25",
+              "boolean",
+              "s",
+              "t"
+            ],
+            [
+              "6349",
+              "has_largeobject_privilege",
+              "has_largeobject_privilege_id",
+              "26 25",
+              "boolean",
+              "s",
+              "t"
+            ],
+            [
+              "6350",
+              "has_largeobject_privilege",
+              "has_largeobject_privilege_id_id",
+              "26 26 25",
+              "boolean",
+              "s",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "signatures"
+    },
+    {
+      "sql": "SELECT parname FROM pg_catalog.pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege(CURRENT_USER, 'lo_compat_privileges', 'SET'), has_parameter_privilege(CURRENT_USER, 'lo_compat_privileges', 'ALTER SYSTEM')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege",
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "default_inquiry"
+    },
+    {
+      "sql": "CREATE ROLE uqa_parameter_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "CREATE ROLE uqa_parameter_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "child"
+    },
+    {
+      "sql": "SET ROLE uqa_parameter_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_role"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('lo_compat_privileges', 'SET'), has_parameter_privilege('work_mem', 'SET'), has_parameter_privilege('work_mem', 'ALTER SYSTEM')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege",
+            "has_parameter_privilege",
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_defaults"
+    },
+    {
+      "sql": "SET lo_compat_privileges = on",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied to set parameter \"lo_compat_privileges\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinary_set"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for parameter lo_compat_privileges",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "ordinary_cannot_grant"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_role"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER uqa_missing_parameter_example TO uqa_parameter_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "unrecognized configuration parameter \"uqa_missing_parameter_example\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "missing_name"
+    },
+    {
+      "sql": "GRANT SELECT ON PARAMETER lo_compat_privileges TO uqa_parameter_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "invalid privilege type SELECT for parameter",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_privilege"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_owner WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_owner WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_again"
+    },
+    {
+      "sql": "GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO uqa_parameter_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_alter"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER work_mem TO uqa_parameter_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_work"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER uqa_acl.tracking TO uqa_parameter_owner",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "custom"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_compat_privileges",
+              "{uqa=sA/uqa,uqa_parameter_owner=s*A/uqa}"
+            ],
+            [
+              "uqa_acl.tracking",
+              "{uqa=sA/uqa,uqa_parameter_owner=s/uqa}"
+            ],
+            [
+              "work_mem",
+              "{uqa=sA/uqa,uqa_parameter_reader=s/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_owner', 'LO_COMPAT_PRIVILEGES', 'SET WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_owner', 'lo_compat_privileges', 'ALTER SYSTEM WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege",
+            "has_parameter_privilege",
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "already_granted"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('lo_compat_privileges', 'SELECT')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"SELECT\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "bad_inquiry"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_missing_parameter_example', 'SET')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknown_inquiry"
+    },
+    {
+      "sql": "SET ROLE uqa_parameter_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegated_role"
+    },
+    {
+      "sql": "SET lo_compat_privileges = on",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_after_grant"
+    },
+    {
+      "sql": "SHOW lo_compat_privileges",
+      "command_tags": [
+        "SHOW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_compat_privileges"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "on"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "show_value"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegate"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_compat_privileges",
+              "{uqa=sA/uqa,uqa_parameter_owner=s*A/uqa,uqa_parameter_reader=s/uqa_parameter_owner}"
+            ],
+            [
+              "uqa_acl.tracking",
+              "{uqa=sA/uqa,uqa_parameter_owner=s/uqa}"
+            ],
+            [
+              "work_mem",
+              "{uqa=sA/uqa,uqa_parameter_reader=s/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "delegated_rows"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "ordinary_inquiry"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restore_superuser"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_begin"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER lo_compat_privileges FROM uqa_parameter_owner RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "dependent privileges exist",
+        "detail": null,
+        "hint": "Use CASCADE to revoke them too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "restrict"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_restrict"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cascade_begin"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER lo_compat_privileges FROM uqa_parameter_owner CASCADE",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cascade"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_compat_privileges",
+              "{uqa=sA/uqa,uqa_parameter_owner=sA/uqa}"
+            ],
+            [
+              "uqa_acl.tracking",
+              "{uqa=sA/uqa,uqa_parameter_owner=s/uqa}"
+            ],
+            [
+              "work_mem",
+              "{uqa=sA/uqa,uqa_parameter_reader=s/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_cascade"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_cascade"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_compat_privileges",
+              "{uqa=sA/uqa,uqa_parameter_owner=s*A/uqa,uqa_parameter_reader=s/uqa_parameter_owner}"
+            ],
+            [
+              "uqa_acl.tracking",
+              "{uqa=sA/uqa,uqa_parameter_owner=s/uqa}"
+            ],
+            [
+              "work_mem",
+              "{uqa=sA/uqa,uqa_parameter_reader=s/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_rollback"
+    },
+    {
+      "sql": "GRANT uqa_parameter_owner TO uqa_parameter_reader",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_grants"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'ALTER SYSTEM')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege",
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inherited"
+    },
+    {
+      "sql": "REVOKE uqa_parameter_owner FROM uqa_parameter_reader",
+      "command_tags": [
+        "REVOKE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cleanup_member"
+    },
+    {
+      "sql": "GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_public"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'ALTER SYSTEM')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "public_inquiry"
+    },
+    {
+      "sql": "REVOKE ALTER SYSTEM ON PARAMETER lo_compat_privileges FROM PUBLIC",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_public"
+    },
+    {
+      "sql": "SELECT d.dbid, pg_describe_object(d.classid,d.objid,d.objsubid), r.rolname::text, d.deptype FROM pg_shdepend d JOIN pg_roles r ON r.oid=d.refobjid WHERE d.classid='pg_parameter_acl'::regclass AND d.refclassid='pg_authid'::regclass ORDER BY 2,3,4",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "dbid",
+            "pg_describe_object",
+            "rolname",
+            "deptype"
+          ],
+          "type_oids": [
+            26,
+            25,
+            25,
+            18
+          ],
+          "rows": [
+            [
+              "0",
+              "parameter lo_compat_privileges",
+              "uqa_parameter_owner",
+              "a"
+            ],
+            [
+              "0",
+              "parameter lo_compat_privileges",
+              "uqa_parameter_reader",
+              "a"
+            ],
+            [
+              "0",
+              "parameter uqa_acl.tracking",
+              "uqa_parameter_owner",
+              "a"
+            ],
+            [
+              "0",
+              "parameter work_mem",
+              "uqa_parameter_reader",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared_edges"
+    },
+    {
+      "sql": "SELECT pg_describe_object('pg_parameter_acl'::regclass,oid,1) FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_describe_object"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "parameter lo_compat_privileges"
+            ],
+            [
+              "parameter uqa_acl.tracking"
+            ],
+            [
+              "parameter work_mem"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "parameter_description"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader'::regrole::oid,'work_mem','SET'), has_parameter_privilege(NULL::oid,'work_mem','SET'), has_parameter_privilege(NULL::text,'SET')",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "has_parameter_privilege",
+            "has_parameter_privilege",
+            "has_parameter_privilege"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "by_role_oid"
+    },
+    {
+      "sql": "DROP ROLE uqa_parameter_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"uqa_parameter_owner\" cannot be dropped because some objects depend on it",
+        "detail": "privileges for parameter lo_compat_privileges\nprivileges for parameter uqa_acl.tracking",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "parameter_dependencies"
+    },
+    {
+      "sql": "DROP OWNED BY uqa_parameter_owner CASCADE",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_owned"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "work_mem",
+              "{uqa=sA/uqa,uqa_parameter_reader=s/uqa}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_owned"
+    },
+    {
+      "sql": "DROP OWNED BY uqa_parameter_reader",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_other_owned"
+    },
+    {
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "parname",
+            "paracl"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "removed"
+    },
+    {
+      "sql": "CREATE SCHEMA privilege_api",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_schema"
+    },
+    {
+      "sql": "CREATE FUNCTION privilege_api.has_parameter_privilege(text,text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false'",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_function"
+    },
+    {
+      "sql": "SET search_path TO privilege_api, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_search_path"
+    },
+    {
+      "sql": "SELECT has_parameter_privilege('work_mem','SET') AS user_function, pg_catalog.has_parameter_privilege('work_mem','SET') AS builtin",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "user_function",
+            "builtin"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadowed_inquiry"
+    },
+    {
+      "sql": "RESET search_path",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_search_path"
+    },
+    {
+      "sql": "DROP FUNCTION privilege_api.has_parameter_privilege(text,text)",
+      "command_tags": [
+        "DROP FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_shadow_function"
+    },
+    {
+      "sql": "DROP SCHEMA privilege_api",
+      "command_tags": [
+        "DROP SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_shadow_schema"
+    },
+    {
+      "sql": "DROP ROLE uqa_parameter_owner, uqa_parameter_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_roles"
+    }
+  ]
+}

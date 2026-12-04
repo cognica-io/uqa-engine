@@ -29,6 +29,15 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
+        for row in definitions.parameter_grants.values() {
+            let address =
+                ObjectAddress::whole(uqa_sql::catalog::dependencies::PARAMETER_ACL_CLASS, row.oid);
+            self.record_privileges(
+                (0, address),
+                Some(RoleIdentity::BOOTSTRAP),
+                row.acl.iter().map(|entry| (entry.role, entry.grantor)),
+            );
+        }
         for (&oid, change) in definitions.collation_definitions.iter() {
             if let uqa_sql::catalog::collations::registry::CollationChange::Defined(entry) = change
             {

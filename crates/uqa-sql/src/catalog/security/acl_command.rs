@@ -17,6 +17,16 @@ use crate::{
 };
 use uqa_core::catalog_acl::AclGrantee;
 
+/// Resolve an explicit grantor before looking up command targets.
+pub fn validate_requested_grantor(
+    names: &dyn RoleReferenceNames,
+    roles: &RoleDefinitions,
+    requested: &RoleSpecification,
+) -> Result<(), SQLError> {
+    let name = resolve_role_specification(names, requested).catalog_name(roles)?;
+    validate_grantor(Some(&name), &names.current_role(), roles)
+}
+
 /// `GRANTED BY` is checked before the command resolves its target objects or recipients.
 pub fn validate_grantor(
     requested: Option<&str>,

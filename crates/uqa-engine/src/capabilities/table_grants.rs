@@ -109,6 +109,7 @@ impl uqa_execution::catalog::identity::tuple_heap::RelationTupleAllocator for En
 impl TableGrantInputs for Engine {
     fn table_grant_context(&self) -> TableGrantContext<'_> {
         TableGrantContext {
+            parameters: self,
             large_objects: self.large_object_context(),
             writer: self,
             bindings: self,
@@ -130,5 +131,37 @@ impl TableGrantInputs for Engine {
             notices: self,
             sequences: self.sequence_privilege_context(),
         }
+    }
+}
+
+impl uqa_execution::catalog::security::parameters::ParameterGrantState for Engine {
+    fn parameter_grants(&self) -> uqa_sql::catalog::security::parameters::ParameterGrants {
+        self.durable.parameter_grants.read().clone()
+    }
+    fn parameter_grants_write(
+        &self,
+    ) -> Box<
+        dyn std::ops::DerefMut<Target = uqa_sql::catalog::security::parameters::ParameterGrants>
+            + '_,
+    > {
+        Box::new(self.durable.parameter_grants.write())
+    }
+    fn check_parameter_grant_target(&self, name: &str) -> Result<(), SQLError> {
+        if self
+            .session_execution_view()
+            .resolve_parameter(name)
+            .is_some()
+        {
+            return Ok(());
+        }
+        uqa_sql::semantics::parameters::custom::check_assignable_custom_name(
+            name,
+            self.session.parameters.lock().reserved_prefixes(),
+        )
+    }
+    fn parameter_grant_control(
+        &self,
+    ) -> Result<uqa_storage::read_control::StorageReadControl, SQLError> {
+        self.query_retention_control()
     }
 }

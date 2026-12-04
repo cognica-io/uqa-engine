@@ -214,6 +214,31 @@ impl<'a> AuthorityCatalog<'a> {
         .await
     }
 
+    pub fn parameter_grants(
+        &self,
+        grants: &super::parameters::ParameterGrants,
+    ) -> Result<(), SQLError> {
+        inline(self.parameter_grants_with_work(grants, &mut ()))
+    }
+
+    pub async fn parameter_grants_with_work(
+        &self,
+        grants: &super::parameters::ParameterGrants,
+        work: &mut impl Work,
+    ) -> Result<(), SQLError> {
+        for row in grants.values() {
+            self.checkpoint(work).await?;
+            self.grants(
+                RoleIdentity::BOOTSTRAP,
+                acl(Some(&row.acl), |rights| rights.0),
+                std::iter::empty(),
+                work,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
     pub fn large_objects(
         &self,
         objects: &super::large_objects::LargeObjects,

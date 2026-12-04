@@ -6,13 +6,9 @@
 
 use super::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::{
-    ast::RoleAttribute,
     catalog::{
-        roles::{
-            identity::RoleSubject, memberships::role_inherits_with_control, RoleDefinitions,
-            RoleMemberships,
-        },
-        security::object_acl::ObjectAclDefault,
+        roles::{identity::RoleSubject, RoleDefinitions, RoleMemberships},
+        security::{object_grants::ObjectGrants, rights::Privilege},
     },
     SQLError,
 };
@@ -25,10 +21,10 @@ pub enum LargeObjectPrivilege {
 }
 
 impl LargeObjectPrivilege {
-    pub(super) fn set(self, rights: &mut LargeObjectPrivileges, value: bool) {
+    fn privilege(self) -> Privilege {
         match self {
-            Self::Select => rights.select = value,
-            Self::Update => rights.update = value,
+            Self::Select => Privilege::Select,
+            Self::Update => Privilege::Update,
         }
     }
 
@@ -41,6 +37,13 @@ impl LargeObjectPrivilege {
 }
 
 impl LargeObjectMetadata {
+    pub(super) fn grants(&self) -> ObjectGrants<'_, LargeObjectPrivileges> {
+        ObjectGrants {
+            owner: self.owner,
+            acl: self.acl.as_deref(),
+        }
+    }
+
     pub fn allows(
         &self,
         roles: &RoleDefinitions,
@@ -50,28 +53,13 @@ impl LargeObjectMetadata {
         grant_option: bool,
         control: &ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
-        control.check()?;
-        let superuser = subject
-            .role_definition_with_control(roles, control)?
-            .is_some_and(|role| role.has(RoleAttribute::Superuser));
-        let grantees = self.acl.as_deref().map(|entries| {
-            entries
-                .iter()
-                .filter(|entry| {
-                    privilege.granted_by(if grant_option {
-                        entry.grant_options
-                    } else {
-                        entry.privileges
-                    })
-                })
-                .map(|entry| entry.role.as_ref())
-        });
-        ObjectAclDefault::OwnerOnly.try_allowed_grantees(
-            &self.owner,
-            grantees,
+        self.grants().allows(
+            roles,
+            memberships,
+            subject,
+            privilege.privilege(),
             grant_option,
-            superuser,
-            |role| role_inherits_with_control(roles, memberships, subject, role, control),
+            control,
         )
     }
 }

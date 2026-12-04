@@ -62,6 +62,7 @@ pub use triggers::TriggerImageReader;
 
 const FUNCTION_BINDING: [u8; 8] = *b"UQAFNB01";
 
+const PARAMETER_GRANTS: [u8; 8] = *b"UQAPRA01";
 const ROLE_SETTINGS: [u8; 8] = *b"UQARGS01";
 const SECURITY_LABELS: [u8; 8] = *b"UQASLB01";
 const ROLES: [u8; 8] = *b"UQAROL01";
@@ -253,6 +254,13 @@ catalog_image!(
     DefaultAcls,
     DEFAULT_ACLS,
     default_acls
+);
+catalog_image!(
+    super::security::parameters::CapturedParameterGrants,
+    super::security::parameters::ParameterGrants,
+    ParameterGrants,
+    PARAMETER_GRANTS,
+    parameter_grants
 );
 catalog_image!(
     super::roles::settings::CapturedRoleSettings,

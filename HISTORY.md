@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.
+
 - Added SQL large objects with sparse reads and writes, transaction-scoped descriptors and object privileges. The `pg_largeobject` and `pg_largeobject_metadata` catalogs expose pages and ownership. Full and incremental backups retain object data and ACLs across all four storage backends.
 
 - Exposed text search parsers, templates, dictionaries, configurations and ordered dictionary mappings through the five PostgreSQL `pg_ts_*` catalogs. Added configuration creation, copying and mapping changes, and dependency-aware removal of configurations and dictionaries. Full and incremental backups retain surviving identities, dictionary order and catalog deletions.

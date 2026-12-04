@@ -118,6 +118,12 @@ operation_tags!(
 );
 
 pub(super) const CONDITIONAL_EXPRESSION_TAG: u8 = 45;
+pub(super) const OBJECT_PRIVILEGE_TAG: u8 = 46;
+operation_tags!(
+    crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction,
+    LargeObject = 0,
+    Parameter = 1,
+);
 operation_tags!(
     ConditionalExpression,
     Coalesce = 0,
@@ -175,5 +181,6 @@ pub(super) fn dispatch_tag(value: FunctionDispatch) -> u8 {
         D::Enum { .. } => 43,
         D::MergeAction => 44,
         D::Conditional(_) => CONDITIONAL_EXPRESSION_TAG,
+        D::ObjectPrivilege(_) => OBJECT_PRIVILEGE_TAG,
     }
 }

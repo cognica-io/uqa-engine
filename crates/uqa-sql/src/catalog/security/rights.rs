@@ -10,7 +10,7 @@ use crate::SQLError;
 use serde::{Deserialize, Serialize};
 
 macro_rules! privileges {
-    ($($right:ident = $bit:literal, $letter:literal, $name:literal;)+) => {
+    ($($right:ident = $bit:literal, $letter:literal, $name:literal $(| $alias:literal)?;)+) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         #[repr(u16)]
         pub enum Privilege {
@@ -28,6 +28,13 @@ macro_rules! privileges {
             pub const fn name(self) -> &'static str {
                 match self { $(Self::$right => $name,)+ }
             }
+
+            pub(super) fn for_grant_name(name: &str) -> Option<Self> {
+                match name {
+                    $($name $(| $alias)? => Some(Self::$right),)+
+                    _ => None,
+                }
+            }
         }
     };
 }
@@ -43,20 +50,11 @@ privileges! {
     Execute = 7, 'X', "EXECUTE";
     Usage = 8, 'U', "USAGE";
     Create = 9, 'C', "CREATE";
-    Temporary = 10, 'T', "TEMPORARY";
+    Temporary = 10, 'T', "TEMPORARY" | "TEMP";
     Connect = 11, 'c', "CONNECT";
     Set = 12, 's', "SET";
     AlterSystem = 13, 'A', "ALTER SYSTEM";
     Maintain = 14, 'm', "MAINTAIN";
-}
-
-impl Privilege {
-    pub(super) fn for_grant_name(name: &str) -> Option<Self> {
-        if name == "TEMP" {
-            return Some(Self::Temporary);
-        }
-        Self::ALL.iter().copied().find(|right| right.name() == name)
-    }
 }
 
 /// A set of ordinary privileges or grant options in `PostgreSQL`'s ACL mode layout.
@@ -81,6 +79,100 @@ impl ObjectRights {
 
     pub const fn contains(self, right: Privilege) -> bool {
         self.0 & right as u16 != 0
+    }
+
+    pub(super) fn iter(self) -> impl Iterator<Item = Privilege> {
+        Privilege::ALL
+            .iter()
+            .copied()
+            .filter(move |right| self.contains(*right))
+    }
+
+    pub(super) const fn with(self, right: Privilege, granted: bool) -> Self {
+        if granted {
+            Self(self.0 | right as u16)
+        } else {
+            Self(self.0 & !(right as u16))
+        }
+    }
+
+    /// Resolve each named right against the target's allowed modes in declaration order.
+    pub(super) fn requested(
+        self,
+        input: &[crate::ast::TablePrivilegeSpec],
+        kind: &str,
+        column_error: &str,
+    ) -> Result<Self, SQLError> {
+        if input.is_empty() {
+            return Ok(self);
+        }
+        let mut requested = Self::default();
+        for spec in input {
+            if !spec.columns.is_empty() {
+                return Err(super::default_acl::invalid_grant(column_error));
+            }
+            if let crate::ast::TablePrivilege::Unrecognized(name) = &spec.privilege {
+                return Err(super::table::unrecognized_privilege(name));
+            }
+            let name = super::table::table_privilege_name(&spec.privilege);
+            let right = Privilege::for_grant_name(name)
+                .ok_or_else(|| super::table::unrecognized_privilege(&name.to_ascii_lowercase()))?;
+            if !self.contains(right) {
+                return Err(super::default_acl::invalid_grant(format!(
+                    "invalid privilege type {name} for {kind}"
+                )));
+            }
+            requested = requested.with(right, true);
+        }
+        Ok(requested)
+    }
+
+    /// A privilege inquiry accepts a comma-separated disjunction of rights and grant options.
+    pub(super) fn inquiry(
+        self,
+        list: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(Self, Self), SQLError> {
+        const SUFFIX: &str = " WITH GRANT OPTION";
+        let mut rights = Self::default();
+        let mut options = Self::default();
+        for item in list.split(',') {
+            control.check()?;
+            let item = item.trim_matches(|ch: char| ch.is_ascii_whitespace());
+            let split = item.len().saturating_sub(SUFFIX.len());
+            let grant_option = item
+                .get(split..)
+                .is_some_and(|end| end.eq_ignore_ascii_case(SUFFIX));
+            let name = if grant_option { &item[..split] } else { item };
+            let right = self
+                .iter()
+                .find(|right| right.name().eq_ignore_ascii_case(name))
+                .ok_or_else(|| SQLError::Routine {
+                    sqlstate: "22023".into(),
+                    message: format!("unrecognized privilege type: \"{item}\""),
+                })?;
+            let field = if grant_option {
+                &mut options
+            } else {
+                &mut rights
+            };
+            *field = field.with(right, true);
+        }
+        Ok((rights, options))
+    }
+
+    pub(in crate::catalog) fn admits_entry(
+        self,
+        entry: &uqa_core::catalog_role::BoundAclEntry<Self>,
+    ) -> bool {
+        entry.grantor.is_valid()
+            && entry
+                .role
+                .is_none_or(uqa_core::catalog_role::RoleIdentity::is_valid)
+            && !entry.privileges.is_empty()
+            && entry.privileges.0 & !self.0 == 0
+            && entry.grant_options.0 & !entry.privileges.0 == 0
+            && (entry.role.is_some() || entry.grant_options.is_empty())
     }
 
     pub(super) fn insert(&mut self, rights: Self) {

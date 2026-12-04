@@ -773,6 +773,11 @@ impl VirtualRelation {
                 "lomowner" => Inline(ColumnType::Oid),
                 "lomacl" => Array(ColumnType::AclItem),
             ],
+            Self::PgParameterACL => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "parname" => Inline(ColumnType::Text),
+                "paracl" => Array(ColumnType::AclItem),
+            ],
             Self::PgDefaultAcl => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "defaclrole" => Inline(ColumnType::Oid),

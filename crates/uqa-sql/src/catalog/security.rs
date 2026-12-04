@@ -113,6 +113,9 @@ pub mod large_objects;
 #[cfg(test)]
 mod native_authority_tests;
 pub mod object_acl;
+mod object_grants;
+pub mod parameters;
+pub mod privilege_inquiries;
 pub mod system_relations;
 pub mod table_grants;
 pub mod type_inquiry;

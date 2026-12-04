@@ -664,3 +664,46 @@ fn acl_modes_preserve_postgresql_parameter_grant_options(#[values(0, 1, 2, 3)] p
         include_str!("../../../../tests/parity/pg18/acl_mode_oracle.expected.json"),
     );
 }
+
+#[rstest::rstest]
+fn parameter_privileges_match_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("privileges"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/parameter_privileges_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
+fn parameter_privileges_reopen_with_their_catalog_identity(#[values(1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("privileges");
+    let query = "SELECT oid, parname, paracl::text AS acl,
+                    has_parameter_privilege('saved_grantee', parname, 'SET') AS allowed
+                 FROM pg_parameter_acl ORDER BY parname";
+    let engine = crate::open_test_provider(provider, &path);
+    engine
+        .sql(
+            "CREATE ROLE saved_grantee;
+         GRANT SET ON PARAMETER lo_compat_privileges TO saved_grantee WITH GRANT OPTION",
+            &[],
+        )
+        .unwrap();
+    let original = engine.sql(query, &[]).unwrap().rows;
+    assert_eq!(original.len(), 1);
+    assert_eq!(original[0]["allowed"], uqa_core::Value::Bool(true));
+    drop(engine);
+    let reopened = crate::open_test_provider(provider, &path);
+    assert_eq!(reopened.sql(query, &[]).unwrap().rows, original);
+    reopened
+        .sql("DROP OWNED BY saved_grantee; DROP ROLE saved_grantee", &[])
+        .unwrap();
+    drop(reopened);
+    let cleared = crate::open_test_provider(provider, &path);
+    assert!(cleared
+        .sql("SELECT oid FROM pg_parameter_acl", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+}

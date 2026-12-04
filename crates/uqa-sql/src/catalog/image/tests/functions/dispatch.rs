@@ -76,6 +76,15 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         D::ArraySlicesWithBounds(ArraySliceBounds::from_stored_masks([0x81, 0xc2])),
         &[11, 0x81, 0xc2],
     );
+    use crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
+    assert_dispatch(
+        D::ObjectPrivilege(ObjectPrivilegeFunction::LargeObject),
+        &[46, 0],
+    );
+    assert_dispatch(
+        D::ObjectPrivilege(ObjectPrivilegeFunction::Parameter),
+        &[46, 1],
+    );
     for flag in [false, true] {
         assert_dispatch(D::PatternEscape { similar: flag }, &[2, u8::from(flag)]);
         assert_dispatch(D::ValueNullTest { negated: flag }, &[22, u8::from(flag)]);

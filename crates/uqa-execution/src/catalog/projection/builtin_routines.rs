@@ -277,6 +277,7 @@ mod notifications;
 mod numeric;
 mod operator_support;
 mod pattern;
+mod privilege_inquiries;
 mod privileges;
 mod ranges;
 mod records;
@@ -411,6 +412,8 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     enums::ROUTINES,
     introspection::ROUTINES,
     large_objects::ROUTINES,
+    &privilege_inquiries::LARGE_OBJECT,
+    &privilege_inquiries::PARAMETER,
     definitions::ROUTINES,
     namespaces::ROUTINES,
     records::ROUTINES,
