@@ -76,7 +76,7 @@ fn memory_image_stream_covers_native_units_and_survives_private_writes_and_sourc
             .iter()
             .filter(|unit| unit.family == MemoryImageFamily::Catalog as u16)
             .count(),
-        catalogs::CATALOG_COUNT as usize
+        MemoryCatalogSlot::ALL.len()
     );
     assert_eq!(
         expected
