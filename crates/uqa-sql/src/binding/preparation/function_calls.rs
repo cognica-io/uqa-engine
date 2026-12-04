@@ -29,37 +29,6 @@ pub(super) struct ObservedFunctionModifiers {
 }
 
 impl ObservedFunctionArguments {
-    pub(super) fn retain_argument_observer(&self, binding: &mut FunctionBinding) {
-        if !binding.builtin {
-            return;
-        }
-        let [argument] = &self.values[..] else {
-            return;
-        };
-        if binding.name == "pg_catalog.pg_typeof" {
-            binding.dispatch = Some(crate::ast::FunctionDispatch::TypeOf {
-                type_oid: argument.ty.as_deref().map_or(705, |ty| {
-                    u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty))
-                        .expect("catalog type identity")
-                }),
-            });
-            return;
-        }
-        if binding.name != "pg_catalog.pg_collation_for" {
-            return;
-        }
-        let noncollatable_type_oid = argument.ty.as_deref().and_then(|ty| {
-            (crate::catalog::type_metadata::pg_type_collation_oid(ty) == 0).then(|| {
-                u32::try_from(crate::catalog::type_metadata::pg_type_oid(ty))
-                    .expect("catalog type identity")
-            })
-        });
-        binding.dispatch = Some(crate::ast::FunctionDispatch::CollationFor {
-            collation_oid: u32::try_from(argument.derivation.oid()).expect("collation identity"),
-            noncollatable_type_oid,
-        });
-    }
-
     pub(super) fn types(&self) -> Result<Produced<Vec<Option<ColumnType>>>, SQLError> {
         let control = self.control.control();
         let mut output = ProductionVec::new(control);
@@ -132,6 +101,7 @@ impl ObservedFunctionArguments {
 }
 
 pub(super) struct SelectedFunctionArguments {
+    observation: Option<crate::type_resolution::ArgumentObservation>,
     pub(super) overload: Option<Produced<ResolvedFunctionOverload>>,
     positions: Option<Produced<Vec<usize>>>,
     pub(super) kind: Option<super::super::ordered_calls::Kind>,
@@ -281,6 +251,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 super::super::ordered_calls::Kind::Ordinary
             };
             return Ok(SelectedFunctionArguments {
+                observation: None,
                 overload: None,
                 positions: None,
                 kind: Some(kind),
@@ -288,6 +259,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let types = arguments.types()?;
         let mut kind = None;
+        let mut observation = None;
         let (overload, positions) = if matches!(
             binding.and_then(|binding| binding.dispatch),
             Some(
@@ -322,6 +294,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             Some(self.routines),
             &self.scope.control(),
         )? {
+            observation = fixed.argument_observation;
             (Some(fixed.selected), fixed.builtin_argument_positions)
         } else if let Some(array) =
             crate::type_resolution::resolve_array_transform_call_with_control(
@@ -356,6 +329,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.scope.record_routine_dependency(&selected.binding)?;
         }
         Ok(SelectedFunctionArguments {
+            observation,
             overload,
             positions,
             kind,
@@ -381,6 +355,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         )? {
             self.scope.record_routine_dependency(&selected.binding)?;
             Ok(SelectedFunctionArguments {
+                observation: None,
                 overload: Some(selected),
                 positions: None,
                 kind: Some(kind),
@@ -642,16 +617,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         expression: &ScalarExpr,
         arguments: &ObservedFunctionArguments,
         input_collation: Option<CollationSelection>,
-        selected: Option<Produced<ResolvedFunctionOverload>>,
+        selection: SelectedFunctionArguments,
     ) -> Result<Option<Produced<ResolvedFunctionOverload>>, SQLError> {
         let ScalarExpr::Func { name, binding, .. } = expression else {
             unreachable!("function expression");
         };
         let control = self.scope.control();
-        let selected = if let Some(selected) = selected {
+        let selected = if let Some(selected) = selection.overload {
             let (mut selected, memory) = selected.into_parts();
             selected.binding.input_collation = input_collation;
-            arguments.retain_argument_observer(&mut selected.binding);
+            if let (Some(observer), [argument]) = (selection.observation, &arguments.values[..]) {
+                let collation =
+                    u32::try_from(argument.derivation.oid()).expect("collation identity");
+                selected.binding.dispatch = Some(observer.bind(argument.ty.as_deref(), collation));
+            }
             Some(control.finish(selected, memory)?)
         } else {
             if binding.is_none()

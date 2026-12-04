@@ -22,7 +22,7 @@ fn descriptors_keep_overloaded_aliases_named_defaults_and_signature_order() {
     let (_, nulls) = lookup("jsonb_strip_nulls").unwrap();
     assert_eq!(nulls.len(), 1);
     assert_eq!(nulls[0].argument_names, &["target", "strip_in_arrays"]);
-    assert_eq!(nulls[0].default_arguments, 1);
+    assert_eq!(nulls[0].defaults.len(), 1);
     assert_eq!(
         nulls[0].argument_types,
         &[ColumnType::JsonB, ColumnType::Boolean]

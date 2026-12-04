@@ -857,7 +857,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.coerce_function_arguments(name, binding, args, &mut arguments, &selected)?;
         let input_collation = arguments.input_collation(args.len(), selected.kind, within_group)?;
         let selected =
-            self.keep_call_selection(expression, &arguments, input_collation, selected.overload)?;
+            self.keep_call_selection(expression, &arguments, input_collation, selected)?;
         // Keep the result selected from the observed occurrences: a later sibling can determine a parameter's type after an earlier COLLATE operand was admitted as unknown, so retyping that syntax loses its state.
         let (ty, dispatched) = match (result, &selected) {
             (FunctionResult::Bound(ty, binding), _) => (Some(ty), Some(binding)),

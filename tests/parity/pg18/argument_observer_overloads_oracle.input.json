@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA observer_examples"
+    },
+    {
+      "id": "type_overload",
+      "sql": "CREATE FUNCTION observer_examples.pg_typeof(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'user type'::text $$"
+    },
+    {
+      "id": "collation_overload",
+      "sql": "CREATE FUNCTION observer_examples.pg_collation_for(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'user collation'::text $$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET search_path = observer_examples, pg_catalog"
+    },
+    {
+      "id": "local_and_qualified",
+      "sql": "SELECT pg_typeof(42) AS local_type, pg_collation_for(42) AS local_collation, pg_catalog.pg_typeof(42)::text AS builtin_type, pg_catalog.pg_collation_for('abc'::text COLLATE \"C\") AS builtin_collation"
+    },
+    {
+      "id": "visible_builtin",
+      "sql": "SELECT pg_typeof(42::bigint)::text AS wider_type, pg_collation_for('abc'::text COLLATE \"POSIX\") AS fallback_collation"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT pg_catalog.pg_typeof(NULL)::text AS null_type, pg_catalog.pg_typeof('x')::text AS unknown_type, pg_catalog.pg_collation_for(NULL) AS unknown_collation"
+    },
+    {
+      "id": "noncollatable",
+      "sql": "SELECT pg_catalog.pg_collation_for(42)"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW saved AS SELECT pg_typeof(42) AS local_type, observer_examples.pg_collation_for(42) AS local_collation, pg_catalog.pg_typeof(42)::text AS builtin_type, pg_catalog.pg_collation_for('x'::text COLLATE \"C\") AS builtin_collation"
+    },
+    {
+      "id": "renamed",
+      "sql": "ALTER FUNCTION observer_examples.pg_typeof(integer) RENAME TO saved_type"
+    },
+    {
+      "id": "bound_view",
+      "sql": "SELECT * FROM saved"
+    },
+    {
+      "id": "new_binding",
+      "sql": "SELECT pg_typeof(42)::text AS new_type, saved_type(42) AS old_type"
+    },
+    {
+      "id": "prepare",
+      "sql": "PREPARE observed(text) AS SELECT pg_catalog.pg_typeof($1)::text AS input_type, pg_catalog.pg_collation_for($1 COLLATE \"C\") AS input_collation"
+    },
+    {
+      "id": "execute",
+      "sql": "EXECUTE observed(NULL)"
+    },
+    {
+      "id": "deallocate",
+      "sql": "DEALLOCATE observed"
+    }
+  ]
+}
