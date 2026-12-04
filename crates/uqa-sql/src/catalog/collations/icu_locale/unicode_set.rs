@@ -4,8 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! ICU collation UnicodeSets. The builder needs scalar membership, including the scalar
-//! members of string sets. Multicharacter strings never start a suppression by themselves.
+//! Compile ICU `UnicodeSet` operands. Contraction suppression selects the scalar members
+//! of the set, including strings that consist of a single character.
 
 mod data;
 mod escape;
@@ -86,7 +86,7 @@ struct Parser<'text, 'c> {
     program: ProductionVec<'c, Operation>,
 }
 
-impl<'text> RuleReader<'text, '_> {
+impl RuleReader<'_, '_> {
     pub(super) fn rule_set(&mut self) -> Result<RuleSet, SQLError> {
         // The collation grammar extracts the balanced bracket pair before the UnicodeSet
         // grammar interprets escapes. This also determines which closing bracket ends the option.
@@ -123,7 +123,7 @@ impl<'text> RuleReader<'text, '_> {
     }
 }
 
-impl<'text> Parser<'text, '_> {
+impl Parser<'_, '_> {
     fn open(&mut self) -> Result<Frame, SQLError> {
         if !self.reader.consume('[') {
             return Err(self.reader.invalid());

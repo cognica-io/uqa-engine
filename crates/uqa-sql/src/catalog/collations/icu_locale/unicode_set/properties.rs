@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Resolve UnicodeSet property aliases and character names against the collation data.
+//! Resolve `UnicodeSet` property aliases and character names against the collation data.
 
 use super::data::{self, Class, PropertyValue};
 use crate::SQLError;

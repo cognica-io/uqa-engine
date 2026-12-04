@@ -65,7 +65,7 @@ impl ICUOrdering {
                 match name {
                     "optimize" => {}
                     "suppressContractions" => {
-                        emit(CollationRule::SuppressContractions(&set), self)?
+                        emit(CollationRule::SuppressContractions(&set), self)?;
                     }
                     _ => return Err(invalid()),
                 }
