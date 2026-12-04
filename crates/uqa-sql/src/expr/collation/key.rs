@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! ICU 76.1 sort keys, including the terminating zero used by PostgreSQL's text hash functions.
+//! ICU 76.1 sort keys, including the terminating zero used by `PostgreSQL`'s text hash functions.
 
 use super::{
     elements::CollationElement, identical, next_primary, stream::CollationElements,

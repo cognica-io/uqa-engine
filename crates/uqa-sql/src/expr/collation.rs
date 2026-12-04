@@ -223,8 +223,8 @@ fn compare_levels(
     Ok(tie)
 }
 
-fn next_primary<'control>(
-    elements: &mut CollationElements<'_, 'control, impl Iterator<Item = char>>,
+fn next_primary(
+    elements: &mut CollationElements<'_, '_, impl Iterator<Item = char>>,
     mut retain: impl FnMut(CollationElement) -> Result<(), uqa_core::ValueRetentionError>,
     variable_limit: u32,
     retain_shifted: bool,

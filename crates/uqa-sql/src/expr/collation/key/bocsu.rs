@@ -37,9 +37,9 @@ fn difference(key: &mut Key<'_>, delta: i32) -> Result<(), SQLError> {
     if (-80..=80).contains(&delta) {
         return key.byte((129 + delta) as u8);
     }
-    let (tails, start) = if delta >= -TWO - 1 && delta <= TWO {
+    let (tails, start) = if (-TWO - 1..=TWO).contains(&delta) {
         (1, if delta < 0 { 49 } else { 210 })
-    } else if delta >= -THREE - 1 && delta <= THREE {
+    } else if (-THREE - 1..=THREE).contains(&delta) {
         (2, if delta < 0 { 7 } else { 252 })
     } else {
         (3, if delta < 0 { 3 } else { 255 })
