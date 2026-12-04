@@ -13,6 +13,7 @@ use std::sync::Arc;
 use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::catalog::security::database::{CapturedDatabaseAuthority, DatabaseAuthority};
+use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjects};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
@@ -209,6 +210,7 @@ pub(super) struct DurableCatalogState {
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
+    pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
     pub(super) text_search_definitions:
         CatalogCell<TextSearchDefinitions, CapturedTextSearchDefinitions>,
     pub(super) default_acls: CatalogCell<
@@ -298,6 +300,7 @@ pub(super) struct DurableCatalogSnapshot {
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
+    pub(super) large_objects: CatalogGeneration<LargeObjects>,
     pub(super) text_search_definitions: CatalogGeneration<TextSearchDefinitions>,
     pub(super) default_acls:
         CatalogGeneration<uqa_sql::catalog::security::default_acl::DefaultAcls>,
@@ -349,6 +352,7 @@ impl DurableCatalogState {
             role_settings: CatalogCell::new(RoleSettings::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
+            large_objects: CatalogCell::new(LargeObjects::new()),
             text_search_definitions: CatalogCell::new(TextSearchDefinitions::new()),
             default_acls: CatalogCell::new(
                 uqa_sql::catalog::security::default_acl::DefaultAcls::new(),
@@ -421,6 +425,7 @@ impl DurableCatalogState {
         self.security_labels
             .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
+        self.large_objects.track_view_revision(&self.view_revision);
         self.text_search_definitions
             .track_view_revision(&self.view_revision);
         self.schemas.track_view_revision(&self.view_revision);
@@ -456,6 +461,7 @@ impl DurableCatalogState {
             role_settings: self.role_settings.snapshot(),
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
+            large_objects: self.large_objects.snapshot(),
             text_search_definitions: self.text_search_definitions.snapshot(),
             schemas: self.schemas.snapshot(),
             path_indexes: self.path_indexes.snapshot(),
@@ -497,6 +503,7 @@ impl DurableCatalogState {
         self.role_settings.restore(&snapshot.role_settings);
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
+        self.large_objects.restore(&snapshot.large_objects);
         self.text_search_definitions
             .restore(&snapshot.text_search_definitions);
         self.schemas.restore(&snapshot.schemas);

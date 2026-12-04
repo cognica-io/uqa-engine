@@ -104,6 +104,13 @@ impl Engine {
             &self.runtime.cancellation,
         )?;
         self.install_restored_text_search_definitions(configurations)?;
+        let objects = uqa_execution::catalog::large_objects::restore(
+            catalog,
+            &self.durable.roles.read(),
+            self.durable.large_objects.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable.large_objects.write().replace_durable(objects);
         // Install definition-only routine placeholders before any stored expression is rebound. Final compilation waits until every row-producing relation registry is present, which also permits views and routines to bind each other without recursive catalog synchronization.
         let pending_sql_functions =
             self.install_sql_function_restore_placeholders(catalog, mode)?;

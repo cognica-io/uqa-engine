@@ -8,6 +8,7 @@
 
 use super::Engine;
 use std::sync::Arc;
+use uqa_execution::catalog::large_objects::LargeObjectCatalogInput;
 use uqa_execution::{
     catalog::{
         domain::DomainRestoreState, security::builtin_routines::input::BuiltinRoutineCatalogInput,
@@ -59,6 +60,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     TextSearchDefinitions {
         input: TextSearchCatalogInput,
+        domains: DomainRestoreState,
+    },
+    LargeObjects {
+        input: LargeObjectCatalogInput,
         domains: DomainRestoreState,
     },
     Routines {
@@ -185,6 +190,34 @@ impl PersistentAuthorityInput {
             return Ok(Self::TextSearchDefinitions { input, domains });
         };
         engine.install_restored_text_search_definitions(configurations)?;
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::LargeObjects {
+            input: LargeObjectCatalogInput::new(
+                Arc::clone(catalog),
+                limits,
+                engine.durable.large_objects.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
+    fn read_large_objects(
+        mut input: LargeObjectCatalogInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(objects) = input.advance(1)? else {
+            return Ok(Self::LargeObjects { input, domains });
+        };
+        // The private restore candidate checks these ACLs in its bounded relationship pass.
+        engine
+            .durable
+            .large_objects
+            .write()
+            .replace_durable(objects);
         Ok(Self::Routines {
             input: engine.routine_placeholder_input(limits, control)?,
             domains,
@@ -274,6 +307,9 @@ impl PersistentAuthorityInput {
             }
             Self::TextSearchDefinitions { input, domains } => {
                 Self::read_text_search_definitions(input, domains, engine, limits, control)?
+            }
+            Self::LargeObjects { input, domains } => {
+                Self::read_large_objects(input, domains, engine, limits, control)?
             }
             Self::Routines { mut input, domains } => match input.advance(1)? {
                 None => Self::Routines { input, domains },

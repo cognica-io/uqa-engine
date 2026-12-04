@@ -763,6 +763,11 @@ impl VirtualRelation {
                 "rolpassword" => Inline(ColumnType::Text),
                 "rolvaliduntil" => Inline(ColumnType::TimestampTz),
             ],
+            Self::PgLargeObjectMetadata => columns![
+                "oid" => Inline(ColumnType::Oid),
+                "lomowner" => Inline(ColumnType::Oid),
+                "lomacl" => Array(ColumnType::AclItem),
+            ],
             Self::PgDefaultAcl => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "defaclrole" => Inline(ColumnType::Oid),

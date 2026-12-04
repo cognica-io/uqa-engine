@@ -22,6 +22,7 @@ pub mod identity;
 #[cfg(test)]
 mod image_input_tests;
 pub mod image_validation;
+pub mod large_objects;
 pub mod object_annotation;
 pub mod range_type;
 pub mod security;
@@ -188,6 +189,7 @@ pub struct CatalogDefinitionSnapshot {
     pub role_settings: RetainedValue<uqa_sql::catalog::roles::settings::RoleSettings>,
     pub security_labels: RetainedValue<uqa_sql::catalog::security_labels::SecurityLabels>,
     pub transforms: RetainedValue<uqa_sql::catalog::transforms::Transforms>,
+    pub large_objects: RetainedValue<uqa_sql::catalog::security::large_objects::LargeObjects>,
     pub text_search_definitions:
         RetainedValue<uqa_sql::catalog::text_search::definitions::TextSearchDefinitions>,
     pub schemas: RetainedValue<SchemaRegistry>,

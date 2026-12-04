@@ -339,6 +339,13 @@ impl Engine {
             )?,
         );
         self.merge_private_builtin_acls(current, &mut snapshot)?;
+        snapshot.large_objects = crate::state::CatalogGeneration::new(
+            uqa_execution::catalog::large_objects::merge_private(
+                self.storage.catalog.as_deref(),
+                &current.large_objects,
+                &snapshot.large_objects,
+            )?,
+        );
         snapshot.views = uqa_execution::catalog::security::relation_authority::merge_private_views(
             self.storage.catalog.as_deref(),
             &current.views,

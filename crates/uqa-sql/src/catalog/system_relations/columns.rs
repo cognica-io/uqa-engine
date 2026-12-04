@@ -82,7 +82,6 @@ impl SystemRelation {
                 "evtenabled",
                 "evttags",
             ],
-            Self::PgLargeObjectMetadata => &["oid", "lomowner", "lomacl"],
             Self::PgPublication => &[
                 "oid",
                 "pubname",

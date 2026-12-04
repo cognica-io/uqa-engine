@@ -270,6 +270,7 @@ impl Engine {
             role_settings: durable.role_settings.clone(),
             security_labels: durable.security_labels.clone(),
             transforms: durable.transforms.clone(),
+            large_objects: durable.large_objects.clone(),
             text_search_definitions: durable.text_search_definitions.clone(),
             schemas: durable.schemas.clone(),
             sequences: durable.sequences.clone(),

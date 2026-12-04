@@ -122,6 +122,7 @@ fn project_catalog_rows(
         VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
+        VirtualRelation::PgLargeObjectMetadata => pg_catalog::large_objects::metadata(catalog)?,
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
         VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
         VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(catalog),

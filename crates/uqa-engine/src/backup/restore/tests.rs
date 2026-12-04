@@ -403,6 +403,7 @@ mod foreign_user_mappings;
 mod function_origins;
 mod graph_path_indexes;
 mod index_bindings;
+mod large_objects;
 mod legacy_graph_path_indexes;
 mod lock_status;
 mod memory_rows;
