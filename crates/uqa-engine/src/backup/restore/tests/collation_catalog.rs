@@ -167,6 +167,59 @@ fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
     );
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_korean_search_hashes_use_the_declared_jamo_mappings(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE COLLATION initials (provider=icu, locale='ko-u-co-searchjl', deterministic=false);
+                        CREATE TABLE names (id int, word text COLLATE initials);
+                        INSERT INTO names VALUES (1,'가'),(2,'까'),(3,'각')", &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION initials RENAME TO search_order;
+                        UPDATE names SET word='각각' WHERE id=1;
+                        DELETE FROM names WHERE id=2;
+                        INSERT INTO names VALUES (4,'\u{1100}\u{1161}')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, hashtext(word) AS h FROM names ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| [row["id"].clone(), row["h"].clone()])
+                .collect::<Vec<_>>()
+        },
+    );
+    let row = |id, hash| [Value::Int(id), Value::Int(hash)];
+    assert_eq!(
+        initial,
+        [
+            row(1, -1_616_428_612),
+            row(2, -1_574_817_132),
+            row(3, -181_899_368)
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            row(1, -102_038_136),
+            row(3, -181_899_368),
+            row(4, -1_616_428_612)
+        ]
+    );
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
