@@ -22,6 +22,23 @@ impl<'a> InputCollation<'a> {
         Self { oid, catalog }
     }
 
+    /// Visit the exact bytes that identify a text equality class under the selected collation. An ICU sort key retains its statement memory until the visitor returns.
+    pub fn with_equality_bytes<T>(
+        self,
+        operation: &str,
+        text: &str,
+        control: &ProductionControl<'_>,
+        visit: impl FnOnce(&[u8]) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        control.check()?;
+        self.with_definition(operation, |definition| {
+            match definition.comparison(true, control)? {
+                StringComparison::Icu(locale) => visit(&locale.sort_key(text, control)?),
+                StringComparison::Bytes | StringComparison::Libc(_) => visit(text.as_bytes()),
+            }
+        })
+    }
+
     /// Keep the snapshot alive while the operator borrows its provider strings. Strict operators resolve their collation after checking their arguments.
     pub(crate) fn with_definition<T>(
         self,

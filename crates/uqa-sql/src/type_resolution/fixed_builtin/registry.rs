@@ -164,6 +164,10 @@ declarations! { static LOCAL;
             Signature::new(const { &[ColumnType::Regclass, ColumnType::BigInteger] }, ColumnType::BigInteger),
             Signature::new(const { &[ColumnType::Regclass, ColumnType::BigInteger, ColumnType::Boolean] }, ColumnType::BigInteger),
         ],
+        "hashtext" => &[Signature::new(const { &[ColumnType::Text] }, ColumnType::Integer)],
+        "hashtextextended" => &[Signature::new(const { &[ColumnType::Text, ColumnType::BigInteger] }, ColumnType::BigInteger)],
+        "hashbpchar" => &[Signature::new(const { &[ColumnType::Bpchar] }, ColumnType::Integer)],
+        "hashbpcharextended" => &[Signature::new(const { &[ColumnType::Bpchar, ColumnType::BigInteger] }, ColumnType::BigInteger)],
         "md5" => &[
             Signature::new(const { &[ColumnType::Text] }, ColumnType::Text),
             Signature::new(const { &[ColumnType::Bytea] }, ColumnType::Text),

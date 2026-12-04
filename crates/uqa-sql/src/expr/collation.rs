@@ -10,6 +10,7 @@ mod combining;
 mod data;
 mod elements;
 mod identical;
+mod key;
 mod mapping;
 mod numeric;
 mod stream;
@@ -143,13 +144,13 @@ fn compare_levels(
     loop {
         let left_primary = next_primary(
             &mut left,
-            &mut left_ces,
+            |ce| left_ces.push(ce),
             levels.variable_limit,
             levels.strength >= Strength::Quaternary,
         )?;
         let right_primary = next_primary(
             &mut right,
-            &mut right_ces,
+            |ce| right_ces.push(ce),
             levels.variable_limit,
             levels.strength >= Strength::Quaternary,
         )?;
@@ -224,7 +225,7 @@ fn compare_levels(
 
 fn next_primary<'control>(
     elements: &mut CollationElements<'_, 'control, impl Iterator<Item = char>>,
-    buffer: &mut ProductionSmallVec<'control, [CollationElement; CE_BUFFER_SIZE]>,
+    mut retain: impl FnMut(CollationElement) -> Result<(), uqa_core::ValueRetentionError>,
     variable_limit: u32,
     retain_shifted: bool,
 ) -> Result<u32, SQLError> {
@@ -235,14 +236,14 @@ fn next_primary<'control>(
         if primary > MERGE_SEPARATOR_PRIMARY && primary < variable_limit {
             shifted = true;
             if retain_shifted {
-                buffer.push(element.shifted())?;
+                retain(element.shifted())?;
             }
             continue;
         }
         if shifted && primary == 0 {
             continue;
         }
-        buffer.push(element)?;
+        retain(element)?;
         if primary != 0 {
             return Ok(primary);
         }

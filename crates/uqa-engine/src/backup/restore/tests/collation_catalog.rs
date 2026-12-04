@@ -8,6 +8,61 @@ use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TABLE words (id int, word text COLLATE word_order);
+                 CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
+                        hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded FROM words;
+                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'café')",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION word_order RENAME TO renamed_word_order;
+                 DELETE FROM words WHERE id=1;
+                 UPDATE words SET word='Straße' WHERE id=2;
+                 INSERT INTO words VALUES (5,'Strasse')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, h, seeded FROM word_hashes ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| (row["id"].clone(), row["h"].clone(), row["seeded"].clone()))
+                .collect::<Vec<_>>()
+        },
+    );
+    let row = |id, h, seeded| (Value::Int(id), Value::Int(h), Value::Int(seeded));
+    let null = (Value::Int(3), Value::Null, Value::Null);
+    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286);
+    let street = |id| row(id, -1_933_859_117, 2_934_430_262_855_649_543);
+    assert_eq!(
+        initial,
+        [
+            accent(1),
+            row(2, -972_553_683, 7_747_063_909_395_449_762),
+            null.clone(),
+            accent(4)
+        ]
+    );
+    assert_eq!(changed, [street(2), null, accent(4), street(5)]);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]

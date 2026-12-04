@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "session_namespace",
+      "sql": "CREATE TEMP TABLE hash_fixture(i integer)"
+    },
+    {
+      "id": "create_raw",
+      "sql": "CREATE COLLATION pg_temp.hk_raw FROM pg_catalog.\"C\""
+    },
+    {
+      "id": "raw_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_raw) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_raw,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_raw, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "raw_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_raw) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_raw,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_raw, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_tertiary",
+      "sql": "CREATE COLLATION pg_temp.hk_tertiary (provider=icu, locale='und')"
+    },
+    {
+      "id": "tertiary_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_tertiary) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_tertiary,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_tertiary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "tertiary_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_tertiary) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_tertiary,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_tertiary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_primary",
+      "sql": "CREATE COLLATION pg_temp.hk_primary (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "primary_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_primary) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_primary,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_primary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "primary_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_primary) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_primary,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_primary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_secondary",
+      "sql": "CREATE COLLATION pg_temp.hk_secondary (provider=icu, locale='und-u-ks-level2', deterministic=false)"
+    },
+    {
+      "id": "secondary_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_secondary) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_secondary,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_secondary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "secondary_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_secondary) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_secondary,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_secondary, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_punct",
+      "sql": "CREATE COLLATION pg_temp.hk_punct (provider=icu, locale='und-u-ka-shifted-ks-level3', deterministic=false)"
+    },
+    {
+      "id": "punct_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_punct) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_punct,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_punct, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "punct_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_punct) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_punct,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_punct, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_numeric",
+      "sql": "CREATE COLLATION pg_temp.hk_numeric (provider=icu, locale='en-u-kn', deterministic=false)"
+    },
+    {
+      "id": "numeric_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_numeric) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_numeric,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_numeric, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "numeric_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_numeric) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_numeric,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_numeric, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "create_french",
+      "sql": "CREATE COLLATION pg_temp.hk_french (provider=icu, locale='fr-CA', deterministic=false)"
+    },
+    {
+      "id": "french_hashtext",
+      "sql": "SELECT i, hashtext(CAST(s AS text) COLLATE pg_temp.hk_french) AS h, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_french,0) AS seed_zero, hashtextextended(CAST(s AS text) COLLATE pg_temp.hk_french, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    },
+    {
+      "id": "french_hashbpchar",
+      "sql": "SELECT i, hashbpchar(CAST(s AS char(128)) COLLATE pg_temp.hk_french) AS h, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_french,0) AS seed_zero, hashbpcharextended(CAST(s AS char(128)) COLLATE pg_temp.hk_french, -17) AS seed_negative FROM (VALUES (0,''),(1,'abc'),(2,'ABC'),(3,'café'),(4,'café'),(5,'straße'),(6,'Strasse'),(7,'2'),(8,'10'),(9,'a-b'),(10,'ab'),(11,'界'),(12,'😃'),(13,' '),(14,'a  '),(15,repeat('e',120)),(16,NULL)) AS t(i,s) ORDER BY i"
+    }
+  ]
+}

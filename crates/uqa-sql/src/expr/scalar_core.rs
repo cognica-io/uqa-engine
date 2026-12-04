@@ -52,6 +52,12 @@ pub(super) fn eval_collated_functions_with_control<'a>(
     let collation = collation.into();
     if matches!(
         name,
+        "hashtext" | "hashtextextended" | "hashbpchar" | "hashbpcharextended"
+    ) {
+        return Some(super::hashing::text_hash(name, args, collation, control));
+    }
+    if matches!(
+        name,
         "upper"
             | "lower"
             | "casefold"

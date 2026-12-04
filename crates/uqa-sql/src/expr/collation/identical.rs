@@ -11,7 +11,10 @@ use icu_normalizer::{properties::CanonicalCombiningClassMap, DecomposingNormaliz
 use icu_properties::props::CanonicalCombiningClass;
 use uqa_core::memory::{Produced, ProductionVec};
 
-fn nfd(text: &str, control: &ProductionControl<'_>) -> Result<Produced<Vec<char>>, SQLError> {
+pub(super) fn nfd(
+    text: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<char>>, SQLError> {
     let normalizer = DecomposingNormalizer::new_nfd();
     let classes = CanonicalCombiningClassMap::new();
     let class = |c: char| CanonicalCombiningClass::from_icu4c_value(classes.get_u8(c));
