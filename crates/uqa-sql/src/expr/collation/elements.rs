@@ -153,6 +153,11 @@ pub(crate) enum Tag {
 pub(crate) struct CollationElement32(u32);
 
 impl CollationElement32 {
+    pub(super) fn has_context(self) -> bool {
+        self.low_byte() >= SPECIAL_CE32_LOW_BYTE
+            && matches!(self.tag(), Tag::Prefix | Tag::Contraction)
+    }
+
     pub fn digit(self) -> Option<u8> {
         (self.low_byte() >= SPECIAL_CE32_LOW_BYTE && self.tag() == Tag::Digit)
             .then_some(((self.0 >> 8) & 0xf) as u8)

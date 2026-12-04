@@ -22,6 +22,8 @@ mod rule_relations;
 mod rule_sources;
 pub(crate) use rule_relations::{CollationRule, PositionGroup, ResetPosition};
 mod rules;
+mod unicode_set;
+pub(crate) use unicode_set::RuleSet;
 #[cfg(test)]
 mod tests;
 

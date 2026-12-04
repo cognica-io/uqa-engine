@@ -31,7 +31,7 @@ impl<'text> RuleReader<'text, '_> {
         }
     }
 
-    fn advance(&mut self) -> Result<Option<char>, SQLError> {
+    pub(super) fn advance(&mut self) -> Result<Option<char>, SQLError> {
         self.control.check()?;
         let mut chars = self.rest.chars();
         let next = chars.next();
@@ -66,12 +66,25 @@ impl<'text> RuleReader<'text, '_> {
 
     /// Read the words between an opening bracket and its closing bracket.
     pub fn setting(&mut self) -> Result<&'text str, SQLError> {
+        let (words, has_set) = self.setting_prefix()?;
+        if has_set {
+            return Err(self.invalid());
+        }
+        Ok(words)
+    }
+
+    /// A nested opening bracket terminates the option name and starts its set operand.
+    pub(super) fn setting_prefix(&mut self) -> Result<(&'text str, bool), SQLError> {
         let start = self.rest;
         loop {
             let rest = self.rest;
             let ch = self.advance()?.ok_or_else(|| self.invalid())?;
             match ch {
-                ']' => return Ok(&start[..start.len() - rest.len()]),
+                ']' => return Ok((&start[..start.len() - rest.len()], false)),
+                '[' => {
+                    self.rest = rest;
+                    return Ok((&start[..start.len() - rest.len()], true));
+                }
                 '-' | '_' => {}
                 ch if ch.is_ascii_punctuation() => return Err(self.invalid()),
                 _ => {}
