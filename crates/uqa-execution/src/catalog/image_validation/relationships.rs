@@ -59,6 +59,7 @@ enum Scheduled {
     Types,
     Transforms,
     TextSearchDefinitions,
+    CollationDefinitions,
     PlanRelations,
     Hierarchies,
     Sequences,
@@ -76,6 +77,7 @@ const ORDERED: &[Predicate] = &[
     Predicate::Scheduled(Scheduled::Types),
     Predicate::Scheduled(Scheduled::Transforms),
     Predicate::Scheduled(Scheduled::TextSearchDefinitions),
+    Predicate::Scheduled(Scheduled::CollationDefinitions),
     Predicate::Scheduled(Scheduled::PlanRelations),
     Predicate::Binding(Binding::Expressions),
     Predicate::Declarations,
@@ -322,6 +324,7 @@ impl Scheduled {
             Self::Foreign => foreign::has_bindings(snapshot),
             Self::Transforms => !snapshot.definitions.transforms.is_empty(),
             Self::TextSearchDefinitions => !snapshot.definitions.text_search_definitions.is_empty(),
+            Self::CollationDefinitions => !snapshot.definitions.collation_definitions.is_empty(),
             Self::PlanRelations => {
                 let definitions = &snapshot.definitions;
                 !definitions.views.is_empty()
@@ -399,6 +402,9 @@ impl Scheduled {
             Self::TextSearchDefinitions => {
                 reader!(input => super::text_search::with_work(&catalog, &catalog.snapshot().definitions.text_search_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
             }
+            Self::CollationDefinitions => {
+                reader!(input => super::collations::with_work(&catalog, &catalog.snapshot().definitions.collation_definitions, input.memory, &ProductionControl::new(input.memory, &original, input.cancellation), input))
+            }
             Self::PlanRelations => {
                 reader!(input => super::plan_dependencies::validate_with_work(
                     &catalog, &ProductionControl::new(input.memory, &original, input.cancellation), input
@@ -457,6 +463,12 @@ impl Scheduled {
             Self::TextSearchDefinitions => super::text_search::validate(
                 catalog,
                 &catalog.snapshot().definitions.text_search_definitions,
+                memory,
+                cancellation,
+            ),
+            Self::CollationDefinitions => super::collations::validate(
+                catalog,
+                &catalog.snapshot().definitions.collation_definitions,
                 memory,
                 cancellation,
             ),

@@ -69,7 +69,9 @@ impl AliasConstantOutput {
     pub(crate) fn text(&self, ty: &ColumnType, oid: i64) -> Option<String> {
         match ty {
             ColumnType::Regtype => format_regtype(&self.visibility, &self.catalog, oid),
-            ColumnType::Regcollation => collations::format_regcollation(&self.visibility, oid),
+            ColumnType::Regcollation => {
+                collations::format_regcollation(&self.catalog.collations, &self.visibility, oid)
+            }
             ColumnType::Regproc => format_regproc(&self.visibility, &self.catalog, oid),
             ColumnType::Regprocedure => format_regprocedure(&self.visibility, &self.catalog, oid),
             ColumnType::Regnamespace => {

@@ -11,10 +11,7 @@ use crate::catalog::{
     namespaces, security::schema::SchemaAclPrivilege, CatalogReadView, RelationNameResolution,
 };
 use uqa_core::memory::ProductionControl;
-use uqa_sql::{
-    catalog::{collations::builtin_collation_oid, text_search::DEFAULT_PARSER_OID},
-    SQLError,
-};
+use uqa_sql::{catalog::text_search::DEFAULT_PARSER_OID, SQLError};
 
 #[derive(Clone, Copy)]
 pub(crate) enum NamespacedObject {
@@ -63,6 +60,12 @@ impl NamespacedObject {
         control: &ProductionControl<'_>,
     ) -> Result<Option<i64>, SQLError> {
         let oid = match self {
+            Self::Collation => catalog
+                .snapshot()
+                .definitions
+                .collation_definitions
+                .collation_named(schema, name, control)?
+                .map(|entry| i64::from(entry.oid)),
             Self::Configuration => {
                 let configs = &catalog.snapshot().definitions.text_search_definitions;
                 for config in configs.configurations() {
@@ -74,7 +77,6 @@ impl NamespacedObject {
                 None
             }
             _ if schema != "pg_catalog" => None,
-            Self::Collation => builtin_collation_oid(name),
             Self::Parser => (name == "default").then_some(i64::from(DEFAULT_PARSER_OID)),
             Self::Dictionary => catalog
                 .snapshot()
@@ -157,15 +159,21 @@ pub(in crate::catalog::projection) fn first_visible_oid<T>(
         true,
         control,
     )?;
-    for schema in path
-        .iter()
-        .filter(|schema| *schema != &resolution.temporary_schema)
-    {
+    for schema in object_search_path(&path, &resolution.temporary_schema) {
         if let Some(oid) = lookup(schema)? {
             return Ok(Some(oid));
         }
     }
     Ok(None)
+}
+
+pub(in crate::catalog::projection::regtypes) fn object_search_path<'a>(
+    path: &'a [String],
+    temporary_schema: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    path.iter()
+        .map(String::as_str)
+        .filter(move |schema| *schema != temporary_schema)
 }
 
 pub(crate) fn split_name<'a>(

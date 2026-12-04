@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn metadata(generation: usize) -> RegtypeOutputCatalog {
     RegtypeOutputCatalog {
+        collations: uqa_core::memory::RetainedValue::default(),
         namespaces: BTreeMap::from([(1, format!("generation_{generation}"))]),
         classes: BTreeMap::new(),
         procs: BTreeMap::new(),

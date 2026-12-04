@@ -107,6 +107,7 @@ fn legacy_vector_array_type_lookup_uses_the_array_identity() {
         procs: BTreeMap::new(),
         proc_names_by_namespace: BTreeMap::new(),
         types: BTreeMap::new(),
+        collations: uqa_core::memory::RetainedValue::default(),
         dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
     };
     for (oid, name, array_oid, element_oid) in [
@@ -153,6 +154,7 @@ fn type_output_qualifies_shadowed_rows_and_arrays_by_first_visible_type() {
         procs: BTreeMap::new(),
         proc_names_by_namespace: BTreeMap::new(),
         types: BTreeMap::new(),
+        collations: uqa_core::memory::RetainedValue::default(),
         dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
     };
     for (oid, namespace, name, array_oid, element_oid) in [
@@ -186,6 +188,7 @@ fn type_output_qualifies_shadowed_rows_and_arrays_by_first_visible_type() {
         ),
     ] {
         let visibility = OutputVisibility {
+            temporary_schema: String::new(),
             schemas: schemas.into_iter().map(str::to_owned).collect(),
         };
         for (oid, expected) in [21_000, 21_001, 22_000, 22_001].into_iter().zip(names) {
@@ -205,6 +208,7 @@ fn builtin_output_distinguishes_keyword_aliases_from_catalog_identifiers() {
         procs: BTreeMap::new(),
         proc_names_by_namespace: BTreeMap::new(),
         types: BTreeMap::new(),
+        collations: uqa_core::memory::RetainedValue::default(),
         dependencies: crate::catalog::projection::DependencyCatalogCache::default(),
     };
     for (oid, namespace, name) in [
@@ -232,6 +236,7 @@ fn builtin_output_distinguishes_keyword_aliases_from_catalog_identifiers() {
         );
     }
     let visibility = OutputVisibility {
+        temporary_schema: String::new(),
         schemas: vec!["first".into(), "pg_catalog".into()],
     };
     for (oid, name) in [

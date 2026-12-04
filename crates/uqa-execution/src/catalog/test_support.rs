@@ -73,6 +73,7 @@ pub(crate) fn empty_catalog() -> CatalogReadView {
             transforms: uqa_core::memory::RetainedValue::default(),
             large_objects: uqa_core::memory::RetainedValue::default(),
             text_search_definitions: uqa_core::memory::RetainedValue::default(),
+            collation_definitions: uqa_core::memory::RetainedValue::default(),
             database_security: uqa_core::memory::RetainedValue::new(
                 uqa_sql::catalog::security::database::DatabaseAuthority::bootstrap(),
             ),

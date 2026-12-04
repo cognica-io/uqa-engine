@@ -7,24 +7,26 @@
 //! Project collation provider declarations into `pg_catalog.pg_collation` rows.
 
 use super::super::helpers::rows::{bool_value, int_value, row, str_value};
-use uqa_core::{catalog_role::RoleIdentity, Value};
+use uqa_core::Value;
 use uqa_sql::{
-    catalog::{
-        collations::{system_collation, system_collations, CollationDefinition, CollationLocale},
-        oids::schema_oid,
-    },
+    catalog::collations::{system_collation, CollationDefinition, CollationLocale},
     ResultRow,
 };
 
-pub(in crate::catalog::projection) fn build_pg_collation() -> Vec<ResultRow> {
-    let namespace = schema_oid("pg_catalog");
-    system_collations()
+pub(in crate::catalog::projection) fn build_pg_collation(
+    catalog: &crate::catalog::CatalogReadView,
+) -> Vec<ResultRow> {
+    catalog
+        .snapshot()
+        .definitions
+        .collation_definitions
+        .collations()
         .map(|entry| {
             collation_row(
                 entry.oid,
                 entry.name,
-                namespace,
-                RoleIdentity::BOOTSTRAP.oid,
+                super::super::schema_object_oid(catalog, entry.schema),
+                entry.owner.oid,
                 &entry.definition,
             )
         })

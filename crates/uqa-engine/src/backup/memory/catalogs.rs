@@ -93,6 +93,7 @@ pub(super) fn image(
         29 => sql_catalog!(&source.catalogs.security_labels),
         30 => sql_catalog!(&source.catalogs.text_search_definitions),
         31 => sql_catalog!(&source.catalogs.large_objects),
+        32 => sql_catalog!(&source.catalogs.collation_definitions),
         _ => return Ok(None),
     };
     source.cut.check()?;

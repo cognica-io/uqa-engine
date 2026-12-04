@@ -80,6 +80,11 @@ impl DurableCatalogState {
             Some(registry),
             uqa_sql::catalog::text_search::definitions::TextSearchDefinitions::capture,
         )?;
+        self.collation_definitions = CatalogCell::capture_source(
+            self.collation_definitions.snapshot(),
+            Some(registry),
+            uqa_sql::catalog::collations::registry::CollationDefinitions::capture,
+        )?;
         self.large_objects = CatalogCell::capture_source(
             self.large_objects.snapshot(),
             Some(registry),

@@ -238,7 +238,7 @@ fn select_relation_rows(
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgCursors => cursors::rows(session),
         VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
-        VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(),
+        VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
         VirtualRelation::AgGraph => build_ag_graph(catalog)?,

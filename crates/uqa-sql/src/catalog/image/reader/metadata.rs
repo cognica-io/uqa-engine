@@ -190,6 +190,10 @@ impl<'a> CatalogImageReader<'a> {
                 let mappings = self.fields.text_search_definition(key, change);
                 self.tail = Tail::TextSearchMappings(mappings.iter());
             }
+            Entries::CollationDefinitions(entries) => {
+                let (&oid, change) = entries.next()?;
+                self.fields.collation_definition(oid, change);
+            }
             Entries::Transforms(entries) => {
                 let (&key, row) = entries.next()?;
                 for field in row.catalog_oids(key) {

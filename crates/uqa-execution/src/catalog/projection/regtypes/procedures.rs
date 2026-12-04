@@ -255,6 +255,7 @@ mod tests {
     fn output() -> AliasConstantOutput {
         AliasConstantOutput {
             catalog: RegtypeOutputCatalog {
+                collations: uqa_core::memory::RetainedValue::default(),
                 namespaces: BTreeMap::from([
                     (11, "pg_catalog".into()),
                     (20_000, "body_shadow".into()),
@@ -277,6 +278,7 @@ mod tests {
             }
             .into(),
             visibility: OutputVisibility {
+                temporary_schema: String::new(),
                 schemas: vec!["body_shadow".into(), "pg_catalog".into()],
             },
         }

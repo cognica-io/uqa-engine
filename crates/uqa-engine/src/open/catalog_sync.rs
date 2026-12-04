@@ -282,6 +282,12 @@ impl Engine {
                 &snapshot.text_search_definitions,
             )?,
         );
+        snapshot.collation_definitions =
+            CatalogGeneration::new(uqa_execution::catalog::collations::merge_private(
+                catalog,
+                &current.collation_definitions,
+                &snapshot.collation_definitions,
+            )?);
         self.merge_private_builtin_acls(current, snapshot)?;
         snapshot.large_objects = CatalogGeneration::new(large_objects::merge_private(
             catalog,

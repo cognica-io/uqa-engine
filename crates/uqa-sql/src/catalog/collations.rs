@@ -11,6 +11,7 @@ pub mod declarations;
 mod definition;
 pub(crate) mod derivation;
 pub mod expression;
+pub mod registry;
 mod selection;
 mod system;
 
