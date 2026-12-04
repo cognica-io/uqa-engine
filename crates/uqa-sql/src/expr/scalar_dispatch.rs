@@ -110,14 +110,7 @@ fn with_sequence_name<T>(
 /// `collation` is the call's input collation (`PostgreSQL`'s `inputcollid`), which collation-dependent built-ins consume.
 #[cfg(test)]
 pub(super) fn eval_scalar_function(name: &str, args: &[Value], collation: u32) -> Result<Value> {
-    evaluate_families(
-        name,
-        args,
-        collation,
-        &ProductionControl::uncontrolled(),
-        Some(&EvalContext::new(None, &[])),
-    )
-    .map(|value| value.into_uncontrolled().expect("ordinary scalar result"))
+    eval_scalar_function_with_context(name, args, &EvalContext::new(None, &[]), collation)
 }
 
 pub(super) fn eval_scalar_function_with_context(
@@ -195,6 +188,11 @@ fn evaluate_with_context(
     if let Some(result) = eval_array_comparison_with_context(name, args, control, context) {
         return result;
     }
+    let catalog = context.engine.map(super::EngineValueCatalog);
+    let collation = crate::catalog::collations::InputCollation::new(
+        collation,
+        catalog.as_ref().map(|c| c as &dyn super::SQLValueCatalog),
+    );
     evaluate_families(
         name,
         args,
@@ -211,14 +209,14 @@ pub(super) fn eval_generated_scalar_function(
     control: &ProductionControl<'_>,
     collation: u32,
 ) -> Result<Produced<Value>> {
-    evaluate_families(name, args, collation, control, None)
+    evaluate_families(name, args, collation.into(), control, None)
 }
 
 /// The generated-expression validator admits the native families. Ordinary SQL can additionally call volatile and catalog-dependent functions through its session.
 fn evaluate_families(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: crate::catalog::collations::InputCollation<'_>,
     control: &ProductionControl<'_>,
     session: Option<&EvalContext<'_>>,
 ) -> Result<Produced<Value>> {
@@ -241,11 +239,8 @@ fn evaluate_families(
             return result;
         }
     }
-    if let Some(context) = session {
-        let catalog = context.engine.map(super::EngineValueCatalog);
-        let catalog = catalog
-            .as_ref()
-            .map(|value| value as &dyn super::SQLValueCatalog);
+    if session.is_some() {
+        let catalog = collation.catalog;
         let value = super::scalar_math::random_value(name)
             .or_else(|| super::scalar_temporal::eval_session_temporal(name, args))
             .or_else(|| super::scalar_json::eval_session_json(name, args, catalog))

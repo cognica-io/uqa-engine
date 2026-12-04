@@ -10,7 +10,7 @@ mod characters;
 mod output;
 mod word_breaks;
 
-use crate::catalog::collations::{builtin_collation_ctype, BuiltinCollationCtype};
+use crate::catalog::collations::{builtin_collation_ctype, libc::LibcLocale, CollationCtype};
 use crate::SQLError;
 use characters::{CaseKind, FinalSigmaRule, UnicodeCharacters};
 use output::MappedOutput;
@@ -27,11 +27,11 @@ const WORDS: usize = 256;
 
 /// The case-mapping behavior that a determinate input collation selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::expr) struct CaseMapping {
-    ctype: BuiltinCollationCtype,
+pub(in crate::expr) struct CaseMapping<'a> {
+    ctype: CollationCtype<'a>,
 }
 
-impl CaseMapping {
+impl CaseMapping<'static> {
     /// Select the provider of `collation`, which is `PostgreSQL`'s `inputcollid`. An indeterminate collation (zero) reports the function-specific `42P22` diagnostic that `subject` names, such as `lower() function` or `ILIKE`.
     pub(in crate::expr) fn select(collation: u32, subject: &str) -> Result<Self, SQLError> {
         if collation == 0 {
@@ -41,6 +41,12 @@ impl CaseMapping {
             SQLError::Internal(format!("cache lookup failed for collation {collation}"))
         })?;
         Ok(Self { ctype })
+    }
+}
+
+impl<'a> CaseMapping<'a> {
+    pub(in crate::expr) fn new(ctype: CollationCtype<'a>) -> Self {
+        Self { ctype }
     }
 
     pub(in crate::expr) fn lowercase(
@@ -80,7 +86,7 @@ impl CaseMapping {
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
         match self.ctype {
-            BuiltinCollationCtype::Ascii => {
+            CollationCtype::Ascii => {
                 let mut previous_alphanumeric = false;
                 for (start, end) in chunks(text) {
                     control.check()?;
@@ -95,8 +101,8 @@ impl CaseMapping {
                     }
                 }
             }
-            BuiltinCollationCtype::UnicodeSimple | BuiltinCollationCtype::UnicodeFull => {
-                let full = self.ctype == BuiltinCollationCtype::UnicodeFull;
+            CollationCtype::UnicodeSimple | CollationCtype::UnicodeFull => {
+                let full = self.ctype == CollationCtype::UnicodeFull;
                 let characters = UnicodeCharacters::new(FinalSigmaRule::Builtin);
                 let mut previous = None;
                 for (start, end) in chunks(text) {
@@ -138,8 +144,18 @@ impl CaseMapping {
                     }
                 }
             }
-            BuiltinCollationCtype::IcuRoot => icu_titlecase(text, &mut mapped, control)?,
-            BuiltinCollationCtype::IcuLocale(locale) => {
+            CollationCtype::Libc { collate, ctype } => {
+                let locale = LibcLocale::open(collate, ctype, control)?;
+                let mut was_alphanumeric = false;
+                for c in text.chars() {
+                    control.check()?;
+                    let c = locale.map_case(c, !was_alphanumeric);
+                    mapped.push(c)?;
+                    was_alphanumeric = locale.is_alphanumeric(c);
+                }
+            }
+            CollationCtype::IcuRoot => icu_titlecase(text, &mut mapped, control)?,
+            CollationCtype::IcuLocale(locale) => {
                 let language = icu_language(locale);
                 let titlecase = icu_casemap::TitlecaseMapper::new();
                 let boundaries = word_breaks::boundaries(text, control)?;
@@ -168,7 +184,7 @@ impl CaseMapping {
         crate::expr::text_size::check_allocation_size(text.len() as u128 + 1)?;
         output.reserve(text.len())?;
         let mut mapped = MappedOutput::new(&mut output);
-        if let BuiltinCollationCtype::IcuLocale(locale) = self.ctype {
+        if let CollationCtype::IcuLocale(locale) = self.ctype {
             let language = icu_language(locale);
             let case_data = icu_casemap::CaseMapper::new();
             match kind {
@@ -179,6 +195,12 @@ impl CaseMapping {
                 }
                 CaseKind::Fold => mapped.write(&case_data.fold(text))?,
                 CaseKind::Title => unreachable!("titlecase selects word boundaries"),
+            }
+        } else if let CollationCtype::Libc { collate, ctype } = self.ctype {
+            let locale = LibcLocale::open(collate, ctype, control)?;
+            for c in text.chars() {
+                control.check()?;
+                mapped.push(locale.map_case(c, kind == CaseKind::Upper))?;
             }
         } else {
             let characters = UnicodeCharacters::new(self.sigma_rule());
@@ -192,7 +214,7 @@ impl CaseMapping {
     }
 
     fn sigma_rule(self) -> FinalSigmaRule {
-        if self.ctype == BuiltinCollationCtype::IcuRoot {
+        if self.ctype == CollationCtype::IcuRoot {
             FinalSigmaRule::Icu
         } else {
             FinalSigmaRule::Builtin
@@ -232,16 +254,16 @@ impl CaseMapping {
                 .position(u8::is_ascii)
                 .map_or(end, |length| position + length);
             match self.ctype {
-                BuiltinCollationCtype::Ascii => mapped.push_str(&text[position..run_end])?,
-                BuiltinCollationCtype::UnicodeSimple => {
+                CollationCtype::Ascii => mapped.push_str(&text[position..run_end])?,
+                CollationCtype::UnicodeSimple => {
                     for character in text[position..run_end].chars() {
                         mapped.push(characters.simple(character, kind))?;
                     }
                 }
-                BuiltinCollationCtype::IcuLocale(_) => {
+                CollationCtype::IcuLocale(_) | CollationCtype::Libc { .. } => {
                     unreachable!("locale mapping consumes the whole input")
                 }
-                BuiltinCollationCtype::UnicodeFull | BuiltinCollationCtype::IcuRoot => {
+                CollationCtype::UnicodeFull | CollationCtype::IcuRoot => {
                     characters.push_full_run(text, position, run_end, kind, mapped, control)?;
                 }
             }
@@ -254,11 +276,11 @@ impl CaseMapping {
 fn icu_language(locale: &str) -> icu_locale_core::LanguageIdentifier {
     // ICU selects special casing by primary language. Region, script and Unicode extensions such as en-US-u-va-posix do not change that selection.
     locale
-        .split('-')
+        .split(['-', '_', '.', '@'])
         .next()
         .expect("locale identifier")
         .parse()
-        .expect("installed ICU primary language")
+        .unwrap_or(icu_locale_core::LanguageIdentifier::UNKNOWN)
 }
 
 /// Consecutive ranges of at most [`CHUNK`] bytes that begin and end on character boundaries.
@@ -285,7 +307,7 @@ fn icu_titlecase(
 ) -> Result<(), ValueRetentionError> {
     let characters = UnicodeCharacters::new(FinalSigmaRule::Icu);
     let icu = CaseMapping {
-        ctype: BuiltinCollationCtype::IcuRoot,
+        ctype: CollationCtype::IcuRoot,
     };
     let boundaries = word_breaks::boundaries(text, control)?;
     for (index, segment) in boundaries.windows(2).enumerate() {

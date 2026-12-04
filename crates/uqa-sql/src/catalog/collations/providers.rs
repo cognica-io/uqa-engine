@@ -9,67 +9,106 @@ use crate::{SQLError, SQLNotice};
 use std::borrow::Cow;
 use uqa_core::memory::ProductionControl;
 
-/// Keep the statement's catalog snapshot alive while a consumer reads its locale strings.
-pub(crate) fn with_collation<T>(
-    oid: u32,
-    operation: &str,
-    catalog: Option<&dyn crate::expr::SQLValueCatalog>,
-    f: impl FnOnce(CollationDefinition<&str>) -> Result<T, SQLError>,
-) -> Result<T, SQLError> {
-    if oid == 0 {
-        return Err(super::indeterminate_error(operation));
+/// An operator's input collation and the statement catalog that owns its definition.
+#[derive(Clone, Copy)]
+pub struct InputCollation<'a> {
+    pub(crate) oid: u32,
+    pub(crate) catalog: Option<&'a dyn crate::expr::SQLValueCatalog>,
+}
+
+impl<'a> InputCollation<'a> {
+    #[must_use]
+    pub const fn new(oid: u32, catalog: Option<&'a dyn crate::expr::SQLValueCatalog>) -> Self {
+        Self { oid, catalog }
     }
-    if let Some(fixed) = super::builtin_collation(i64::from(oid)) {
-        return f(fixed.definition);
+
+    /// Keep the snapshot alive while the operator borrows its provider strings. Strict operators resolve their collation after checking their arguments.
+    pub(crate) fn with_definition<T>(
+        self,
+        operation: &str,
+        f: impl FnOnce(CollationDefinition<&str>) -> Result<T, SQLError>,
+    ) -> Result<T, SQLError> {
+        let oid = self.oid;
+        if oid == 0 {
+            return Err(super::indeterminate_error(operation));
+        }
+        if let Some(fixed) = super::builtin_collation(i64::from(oid)) {
+            return f(fixed.definition);
+        }
+        let missing = || SQLError::Internal(format!("cache lookup failed for collation {oid}"));
+        if let Some(snapshot) = self
+            .catalog
+            .and_then(crate::expr::SQLValueCatalog::value_collations)
+        {
+            return f(snapshot.collation(oid).ok_or_else(missing)?.definition);
+        }
+        f(super::system_collation(i64::from(oid))
+            .ok_or_else(missing)?
+            .definition)
     }
-    let missing = || SQLError::Internal(format!("cache lookup failed for collation {oid}"));
-    if let Some(snapshot) = catalog.and_then(crate::expr::SQLValueCatalog::value_collations) {
-        return f(snapshot.collation(oid).ok_or_else(missing)?.definition);
+}
+
+impl From<u32> for InputCollation<'_> {
+    fn from(oid: u32) -> Self {
+        Self::new(oid, None)
     }
-    f(super::system_collation(i64::from(oid))
-        .ok_or_else(missing)?
-        .definition)
+}
+
+/// Provider state shared by the comparisons of one SQL operation.
+pub(crate) enum StringComparison {
+    Bytes,
+    Libc(libc::LibcLocale),
+    Icu(crate::expr::DeclaredIcu),
+}
+
+impl StringComparison {
+    pub(crate) fn compare(
+        &self,
+        left: &str,
+        right: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<std::cmp::Ordering, SQLError> {
+        match self {
+            Self::Icu(locale) => return locale.compare(left, right, control),
+            Self::Libc(locale) => {
+                let order = locale.compare(left, right, control)?;
+                if !order.is_eq() {
+                    return Ok(order);
+                }
+            }
+            Self::Bytes => {}
+        }
+        Ok(uqa_core::compare_bytes_with_control(
+            left.as_bytes(),
+            right.as_bytes(),
+            control,
+        )?)
+    }
 }
 
 impl CollationDefinition<&str> {
-    pub(crate) fn compare(
+    pub(crate) fn comparison(
         self,
-        left: &str,
-        right: &str,
         equality_only: bool,
         control: &ProductionControl<'_>,
-    ) -> Result<std::cmp::Ordering, SQLError> {
-        let bytes = || {
-            uqa_core::compare_bytes_with_control(left.as_bytes(), right.as_bytes(), control)
-                .map_err(SQLError::from)
-        };
+    ) -> Result<StringComparison, SQLError> {
         if equality_only && self.deterministic {
-            return bytes();
+            return Ok(StringComparison::Bytes);
         }
-        match self.locale {
-            CollationLocale::DatabaseDefault | CollationLocale::Builtin(_) => bytes(),
-            CollationLocale::Libc {
+        Ok(match self.locale {
+            CollationLocale::DatabaseDefault
+            | CollationLocale::Builtin(_)
+            | CollationLocale::Libc {
                 collate: "C" | "POSIX",
                 ..
-            } => bytes(),
+            } => StringComparison::Bytes,
             CollationLocale::Libc { collate, ctype } => {
-                let order = libc::LibcLocale::open(collate, ctype, control)?
-                    .compare(left, right, control)?;
-                if order.is_eq() {
-                    bytes()
-                } else {
-                    Ok(order)
-                }
+                StringComparison::Libc(libc::LibcLocale::open(collate, ctype, control)?)
             }
-            CollationLocale::Icu { locale, rules } => crate::expr::compare_declared_icu(
-                left,
-                right,
-                locale,
-                rules,
-                self.deterministic,
-                control,
+            CollationLocale::Icu { locale, rules } => StringComparison::Icu(
+                crate::expr::DeclaredIcu::open(locale, rules, self.deterministic, control)?,
             ),
-        }
+        })
     }
 }
 

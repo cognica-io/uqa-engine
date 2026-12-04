@@ -42,6 +42,57 @@ fn custom_collations_match_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
     );
 }
 
+#[rstest::rstest]
+fn custom_collations_drive_pattern_calls_and_predicates(#[values(0, 1, 2, 3)] provider: usize) {
+    use uqa_core::Value;
+
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    engine
+        .sql(
+            "CREATE COLLATION pattern_tr (provider=icu, locale='tr');
+             CREATE COLLATION pattern_ci (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+            &[],
+        )
+        .unwrap();
+    let result = engine
+        .sql(
+            "SELECT lower('I' COLLATE pattern_tr) AS lower_i, upper('i' COLLATE pattern_tr) AS upper_i,
+                    'I' ILIKE ('ı' COLLATE pattern_tr) AS dotless, 'I' ILIKE ('i' COLLATE pattern_tr) AS dotted,
+                    starts_with('abc' COLLATE pattern_tr, 'A') AS upper_prefix, 'abc' COLLATE pattern_tr ^@ 'ab' AS prefix,
+                    'straße' LIKE ('STRASSE' COLLATE pattern_ci) AS expansion, starts_with(NULL::text COLLATE pattern_ci, '') AS strict",
+            &[],
+        )
+        .unwrap();
+    let row = &result.rows[0];
+    assert_eq!(row["lower_i"], Value::Str("ı".into()));
+    assert_eq!(row["upper_i"], Value::Str("İ".into()));
+    assert_eq!(row["dotless"], Value::Bool(true));
+    assert_eq!(row["dotted"], Value::Bool(false));
+    assert_eq!(row["upper_prefix"], Value::Bool(false));
+    assert_eq!(row["prefix"], Value::Bool(true));
+    assert_eq!(row["expansion"], Value::Bool(true));
+    assert_eq!(row["strict"], Value::Null);
+
+    let found = engine
+        .sql(
+            "SELECT v FROM (VALUES (1,'Straße'), (2,'STRASSE'), (3,'Other')) AS q(id,v)
+             WHERE (v COLLATE pattern_ci) LIKE 'stras%' ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(found.rows.len(), 1);
+    assert_eq!(found.rows[0]["v"], Value::Str("STRASSE".into()));
+    let error = engine
+        .sql("SELECT 'x' ^@ ('' COLLATE pattern_ci)", &[])
+        .unwrap_err();
+    assert_eq!(error.sqlstate(), Some("0A000"));
+    assert_eq!(
+        error.primary().to_string(),
+        "nondeterministic collations are not supported for substring searches"
+    );
+}
+
 fn open(provider: usize, path: &Path) -> Engine {
     match provider {
         0 => Engine::new(),

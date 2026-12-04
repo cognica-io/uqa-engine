@@ -11,6 +11,8 @@
 #include <locale.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
+#include <wctype.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -98,6 +100,28 @@ void uqa_sql_libc_close(void *locale)
     _free_locale((_locale_t) locale);
 #else
     freelocale((locale_t) locale);
+#endif
+}
+
+uint32_t uqa_sql_libc_case(void *locale, uint32_t character, int upper)
+{
+#ifdef _WIN32
+    if (character > UINT16_MAX)
+        return character;
+    return upper ? _towupper_l((wint_t) character, (_locale_t) locale)
+                 : _towlower_l((wint_t) character, (_locale_t) locale);
+#else
+    return upper ? towupper_l((wint_t) character, (locale_t) locale)
+                 : towlower_l((wint_t) character, (locale_t) locale);
+#endif
+}
+
+int uqa_sql_libc_isalnum(void *locale, uint32_t character)
+{
+#ifdef _WIN32
+    return character <= UINT16_MAX && _iswalnum_l((wint_t) character, (_locale_t) locale);
+#else
+    return iswalnum_l((wint_t) character, (locale_t) locale);
 #endif
 }
 

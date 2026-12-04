@@ -5,6 +5,7 @@
 //
 
 use super::{plain, string};
+use crate::catalog::collations::InputCollation;
 use crate::{
     error::{Result, SQLError},
     expr::{
@@ -26,18 +27,18 @@ use uqa_core::{
 pub(super) fn evaluate_collated(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     match name {
         "upper" | "lower" | "casefold" | "initcap" => case_mapping(name, args, collation, control),
         "like" | "ilike" => like(args, name == "ilike", collation, control),
         "starts_with" => starts_with(args, collation, control),
-        "replace" => replace(args, collation, control),
-        "position" | "strpos" => search(args, collation, control),
-        "split_part" => crate::expr::scalar_math::split_part(args, collation, control),
+        "replace" => replace(args, collation.oid, control),
+        "position" | "strpos" => search(args, collation.oid, control),
+        "split_part" => crate::expr::scalar_math::split_part(args, collation.oid, control),
         "string_to_array" => {
-            crate::expr::scalar_postgres::string_to_array(args, collation, control)
+            crate::expr::scalar_postgres::string_to_array(args, collation.oid, control)
         }
         _ => unreachable!("collated text family membership was checked"),
     }
@@ -64,7 +65,7 @@ pub(super) fn evaluate(
         "starts_with" | "replace" | "position" | "strpos" => evaluate_collated(
             name,
             args,
-            crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+            (crate::catalog::collations::DEFAULT_COLLATION_OID as u32).into(),
             control,
         ),
         "ascii" => {
@@ -128,7 +129,7 @@ fn unary(name: &str, args: &[Value], control: &ProductionControl<'_>) -> Result<
 fn case_mapping(
     name: &str,
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let Some(value) = args.first() else {
@@ -143,15 +144,17 @@ fn case_mapping(
         "initcap" => "initcap() function",
         _ => "lower() function",
     };
-    let mapping = CaseMapping::select(collation, subject)?;
-    let output = match name {
-        "upper" => mapping.uppercase(&source, control)?,
-        "lower" => mapping.lowercase(&source, control)?,
-        "casefold" => mapping.fold(&source, control)?,
-        "initcap" => mapping.titlecase(&source, control)?,
-        _ => unreachable!("case-mapping family"),
-    };
-    string(output, control)
+    collation.with_definition(subject, |definition| {
+        let mapping = CaseMapping::new(definition.locale.ctype()?);
+        let output = match name {
+            "upper" => mapping.uppercase(&source, control)?,
+            "lower" => mapping.lowercase(&source, control)?,
+            "casefold" => mapping.fold(&source, control)?,
+            "initcap" => mapping.titlecase(&source, control)?,
+            _ => unreachable!("case-mapping family"),
+        };
+        string(output, control)
+    })
 }
 
 fn length(
@@ -459,7 +462,7 @@ fn slice(
 
 fn starts_with(
     args: &[Value],
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     let [source, prefix] = args else {
@@ -468,8 +471,17 @@ fn starts_with(
     if matches!(source, Value::Null) || matches!(prefix, Value::Null) {
         return plain(Value::Null, control);
     }
-    // Every admitted built-in collation is deterministic. Its identity must still be valid before even an empty or longer prefix returns.
-    crate::expr::collation::string_comparison_order(collation)?;
+    collation.with_definition("string comparison", |definition| {
+        if definition.deterministic {
+            Ok(())
+        } else {
+            Err(SQLError::Routine {
+                sqlstate: "0A000".into(),
+                message: "nondeterministic collations are not supported for substring searches"
+                    .into(),
+            })
+        }
+    })?;
     let compare = |source: &[u8], prefix: &[u8]| -> Result<Produced<Value>> {
         let matches = match source.get(..prefix.len()) {
             Some(head) => uqa_core::compare_bytes_with_control(head, prefix, control)?.is_eq(),
@@ -539,7 +551,7 @@ fn search(
 fn like(
     args: &[Value],
     insensitive: bool,
-    collation: u32,
+    collation: InputCollation<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     if !matches!(args.len(), 2 | 3) {
@@ -562,15 +574,13 @@ fn like(
     if matches!(args[0], Value::Null) {
         return plain(Value::Null, control);
     }
-    let pattern = CompiledLikePattern::from_value_with_escape_with_control(
+    let matches = CompiledLikePattern::match_values(
+        &args[0],
         &args[1],
         insensitive,
         args.get(2),
         collation,
         control,
     )?;
-    plain(
-        Value::Bool(pattern.try_matches_value_with_control(&args[0], control)?),
-        control,
-    )
+    plain(Value::Bool(matches), control)
 }

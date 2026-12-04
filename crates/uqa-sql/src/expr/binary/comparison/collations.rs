@@ -7,7 +7,7 @@
 //! A selected collation is observed only when a non-NULL string comparison reaches it.
 
 use super::{EnumKeyOrder, Ordering, ProductionControl, Result, Value};
-use crate::{catalog::collations::with_collation, expr::SQLValueCatalog};
+use crate::{catalog::collations::InputCollation, expr::SQLValueCatalog};
 
 pub(super) const DEFAULT: u32 = crate::catalog::collations::DEFAULT_COLLATION_OID as u32;
 
@@ -49,12 +49,9 @@ pub(super) fn compare_text(
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<Ordering> {
     control.check()?;
-    with_collation(collation, "string comparison", catalog, |provider| {
-        provider.compare(
-            left,
-            right,
-            matches!(purpose, EnumKeyOrder::Identity),
-            control,
-        )
+    InputCollation::new(collation, catalog).with_definition("string comparison", |provider| {
+        provider
+            .comparison(matches!(purpose, EnumKeyOrder::Identity), control)?
+            .compare(left, right, control)
     })
 }

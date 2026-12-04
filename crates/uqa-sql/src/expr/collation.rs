@@ -75,27 +75,46 @@ pub(super) fn compare_icu_with_control(
     )
 }
 
-pub(crate) fn compare_declared_icu(
-    left: &str,
-    right: &str,
-    locale: &str,
-    rules: Option<&str>,
+pub(crate) struct DeclaredIcu {
+    tables: &'static LocaleTables,
+    settings: IcuOrdering,
     deterministic: bool,
-    control: &ProductionControl<'_>,
-) -> Result<Ordering, SQLError> {
-    control.check()?;
-    let mut settings = declared_ordering(locale)?;
-    if let Some(rules) = rules {
-        settings.apply_rules(locale, rules, control)?;
+}
+
+impl DeclaredIcu {
+    pub(crate) fn open(
+        locale: &str,
+        rules: Option<&str>,
+        deterministic: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        control.check()?;
+        let mut settings = declared_ordering(locale)?;
+        if let Some(rules) = rules {
+            settings.apply_rules(locale, rules, control)?;
+        }
+        Ok(Self {
+            tables: LocaleTables::get(settings.data_locale)?,
+            settings,
+            deterministic,
+        })
     }
-    compare_levels(
-        left,
-        right,
-        LocaleTables::get(settings.data_locale)?,
-        Some(&settings),
-        deterministic,
-        control,
-    )
+
+    pub(crate) fn compare(
+        &self,
+        left: &str,
+        right: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Ordering, SQLError> {
+        compare_levels(
+            left,
+            right,
+            self.tables,
+            Some(&self.settings),
+            self.deterministic,
+            control,
+        )
+    }
 }
 
 fn compare_levels(

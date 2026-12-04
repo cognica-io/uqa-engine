@@ -193,3 +193,79 @@ fn text_patterns_require_a_determinate_collation() {
         .try_matches_value(&Value::Bytes(b"abc".to_vec()))
         .unwrap());
 }
+
+#[test]
+fn nondeterministic_like_matches_postgresql_patterns_and_escape_errors() {
+    use crate::catalog::collations::{CollationDefinition, CollationLocale};
+    #[derive(serde::Deserialize)]
+    struct Reference {
+        locales: Vec<String>,
+        cases: Vec<(String, String, Option<String>, Vec<String>)>,
+    }
+    let reference: Reference =
+        serde_json::from_str(include_str!("postgresql-nondeterministic.json")).unwrap();
+    let control = ProductionControl::uncontrolled();
+    for (text, pattern, escape, results) in reference.cases {
+        assert_eq!(results.len(), reference.locales.len());
+        for (locale, expected) in reference.locales.iter().zip(results) {
+            let definition = CollationDefinition {
+                locale: CollationLocale::Icu {
+                    locale: locale.as_str(),
+                    rules: None,
+                },
+                deterministic: false,
+                version: None,
+                encoding: -1,
+            };
+            let result = super::nondeterministic::matches(
+                &text,
+                &pattern,
+                super::escape_character(escape.as_deref()).unwrap(),
+                definition,
+                &control,
+            );
+            let actual = match result {
+                Ok(value) => value.to_string(),
+                Err(error) => error.sqlstate().unwrap().to_owned(),
+            };
+            assert_eq!(
+                actual, expected,
+                "{text:?} LIKE {pattern:?}, escape {escape:?}, locale {locale}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nondeterministic_pattern_backtracking_releases_scratch_on_denial_and_cancellation() {
+    use crate::catalog::collations::{CollationDefinition, CollationLocale};
+    let definition = CollationDefinition {
+        locale: CollationLocale::Icu {
+            locale: "und-u-ks-level1",
+            rules: None,
+        },
+        deterministic: false,
+        version: None,
+        encoding: -1,
+    };
+    let input = "aB".repeat(32);
+    let pattern = "A_".repeat(32);
+    let memory = MemoryBudget::new(1 << 20);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let run =
+        || super::nondeterministic::matches(&input, &pattern, Some('\\'), definition, &control);
+    assert!(run().unwrap());
+    assert_eq!(memory.used(), 0);
+    let occupied = memory.reserve(memory.available()).unwrap();
+    assert_eq!(run().unwrap_err().sqlstate(), Some("53200"));
+    assert_eq!(memory.used(), occupied.bytes());
+    drop(occupied);
+    for token in [&original, &invoking] {
+        token.cancel();
+        assert_eq!(run().unwrap_err().sqlstate(), Some("57014"));
+        assert_eq!(memory.used(), 0);
+        token.reset();
+    }
+}

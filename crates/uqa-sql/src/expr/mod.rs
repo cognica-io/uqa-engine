@@ -79,8 +79,8 @@ pub(crate) use casting::negate_canonical_value;
 pub use casting::numeric::NumericCast;
 pub use casting::resolved::ResolvedCast;
 mod collation;
-pub(crate) use collation::compare_declared_icu;
 pub use collation::compare_unicode_with_control;
+pub(crate) use collation::DeclaredIcu;
 mod collation_for;
 pub mod composites;
 mod concatenation;
@@ -172,9 +172,7 @@ pub use in_range::{in_range, in_range_with_engine};
 use scalar_dispatch::eval_scalar_function;
 pub(crate) use scalar_helpers::append_sql_literal;
 use scalar_helpers::{point_xy, typeof_value};
-pub use scalar_helpers::{
-    quote_ident, quote_ident_with_control, quote_literal_with_control, CompiledLikePattern,
-};
+pub use scalar_helpers::{quote_ident, quote_ident_with_control, quote_literal_with_control};
 pub use statement_cancellation::{
     check_statement_cancellation, statement_cancellation, StatementCancellationScope,
 };
@@ -228,3 +226,6 @@ mod tests;
 
 mod json_carrier;
 pub use json_carrier::{core_value_to_json, value_to_text, value_to_text_with_control};
+
+/// A prepared LIKE pattern for a session-independent collation.
+pub type CompiledLikePattern = scalar_helpers::CompiledLikePattern<'static>;

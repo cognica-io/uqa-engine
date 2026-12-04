@@ -362,9 +362,12 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::Concat { oid } => {
             super::concatenation::evaluate(binding, oid, evaluated, control, context)
         }
-        FunctionDispatch::Pattern { operator, .. } => {
-            super::pattern::evaluate(operator, evaluated, collation, control)
-        }
+        FunctionDispatch::Pattern { operator, .. } => super::pattern::evaluate(
+            operator,
+            evaluated,
+            crate::catalog::collations::InputCollation::new(collation, catalog),
+            control,
+        ),
         FunctionDispatch::PatternEscape { similar } => {
             super::pattern::escape(similar, evaluated, control)
         }

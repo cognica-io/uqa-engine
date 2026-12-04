@@ -228,12 +228,18 @@ fn declared_icu_ordering_matches_postgresql() {
     for (locale, left, right, sign) in cases {
         let expected = sign.cmp(&0);
         assert_eq!(
-            compare_declared_icu(&left, &right, &locale, None, false, &control).unwrap(),
+            DeclaredIcu::open(&locale, None, false, &control)
+                .unwrap()
+                .compare(&left, &right, &control)
+                .unwrap(),
             expected,
             "{locale}: {left:?}, {right:?}",
         );
         assert_eq!(
-            compare_declared_icu(&left, &right, &locale, None, true, &control).unwrap(),
+            DeclaredIcu::open(&locale, None, true, &control)
+                .unwrap()
+                .compare(&left, &right, &control)
+                .unwrap(),
             expected.then(left.cmp(&right)),
             "{locale}: deterministic ordering",
         );
@@ -249,7 +255,9 @@ fn explicit_rule_settings_match_postgresql_collator_construction() {
         ("[numericOrdering on]", "2", "10", Ordering::Less),
     ] {
         assert_eq!(
-            compare_declared_icu(left, right, "und-u-ks-level1", Some(rules), false, &control)
+            DeclaredIcu::open("und-u-ks-level1", Some(rules), false, &control)
+                .unwrap()
+                .compare(left, right, &control)
                 .unwrap(),
             expected,
             "{rules}",

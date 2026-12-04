@@ -16,7 +16,7 @@ fn fixture() -> serde_json::Value {
     serde_json::from_str(include_str!("tests/postgresql.json")).unwrap()
 }
 
-fn apply(mapping: CaseMapping, function: &str, text: &str) -> String {
+fn apply(mapping: CaseMapping<'_>, function: &str, text: &str) -> String {
     let control = ProductionControl::uncontrolled();
     let mapped = match function {
         "lower" => mapping.lowercase(text, &control),

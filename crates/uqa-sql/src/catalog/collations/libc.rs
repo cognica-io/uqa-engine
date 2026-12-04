@@ -23,6 +23,8 @@ extern "C" {
         capacity: usize,
     ) -> *mut c_void;
     fn uqa_sql_libc_close(locale: *mut c_void);
+    fn uqa_sql_libc_case(locale: *mut c_void, character: u32, upper: c_int) -> u32;
+    fn uqa_sql_libc_isalnum(locale: *mut c_void, character: u32) -> c_int;
     #[cfg(not(windows))]
     fn uqa_sql_libc_compare(
         locale: *mut c_void,
@@ -89,10 +91,10 @@ pub(super) fn check_encoding(
     Ok(())
 }
 
-pub(super) struct LibcLocale(NonNull<c_void>);
+pub(crate) struct LibcLocale(NonNull<c_void>);
 
 impl LibcLocale {
-    pub(super) fn open(
+    pub(crate) fn open(
         collate: &str,
         ctype: &str,
         control: &ProductionControl<'_>,
@@ -128,6 +130,18 @@ impl LibcLocale {
             detail,
             hint: None,
         })
+    }
+
+    pub(crate) fn map_case(&self, character: char, upper: bool) -> char {
+        // SAFETY: the locale is live and the argument is a Unicode scalar.
+        let mapped =
+            unsafe { uqa_sql_libc_case(self.0.as_ptr(), u32::from(character), c_int::from(upper)) };
+        char::from_u32(mapped).unwrap_or(character)
+    }
+
+    pub(crate) fn is_alphanumeric(&self, character: char) -> bool {
+        // SAFETY: the locale is live and the argument is a Unicode scalar.
+        unsafe { uqa_sql_libc_isalnum(self.0.as_ptr(), u32::from(character)) != 0 }
     }
 
     pub(super) fn compare(

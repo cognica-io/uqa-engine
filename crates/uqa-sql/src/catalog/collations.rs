@@ -13,16 +13,17 @@ mod definition;
 mod icu_locale;
 pub(crate) use icu_locale::{declared_ordering, IcuOrdering};
 mod providers;
-pub(crate) use providers::with_collation;
+pub use providers::InputCollation;
+pub(crate) use providers::StringComparison;
 pub(crate) mod derivation;
 pub mod expression;
 #[allow(unsafe_code)]
-mod libc;
+pub(crate) mod libc;
 pub mod registry;
 mod selection;
 mod system;
 
-pub use ctype::BuiltinCollationCtype;
+pub use ctype::{BuiltinCollationCtype, CollationCtype};
 pub use definition::{CollationDefinition, CollationLocale};
 pub use selection::CollationSelection;
 pub(crate) use system::installed_icu_sort_locale;
@@ -51,7 +52,6 @@ pub struct BuiltinCollation {
     pub oid: u32,
     pub definition: CollationDefinition<&'static str>,
     order: BuiltinCollationOrder,
-    ctype: BuiltinCollationCtype,
 }
 
 impl BuiltinCollation {
@@ -71,7 +71,6 @@ impl BuiltinCollation {
         oid: u32,
         locale: CollationLocale<&'static str>,
         order: BuiltinCollationOrder,
-        ctype: BuiltinCollationCtype,
     ) -> Self {
         // The builtin provider uses UTF-8. The other predefined identities apply to all encodings.
         let (encoding, version) = match locale {
@@ -89,7 +88,6 @@ impl BuiltinCollation {
                 version,
             },
             order,
-            ctype,
         }
     }
 }
@@ -97,7 +95,6 @@ impl BuiltinCollation {
 /// Bootstrap data shared by name resolution, string operations and the catalog projection. The root ICU version is qualified in the SQL collation reference fixture.
 pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
     use BuiltinCollation as C;
-    use BuiltinCollationCtype as Case;
     use BuiltinCollationOrder::{Bytes, Unicode};
     use CollationLocale::{Builtin, DatabaseDefault, Icu, Libc};
     [
@@ -106,15 +103,8 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
             DEFAULT_COLLATION_OID as u32,
             DatabaseDefault,
             Bytes,
-            Case::UnicodeFull,
         ),
-        C::new(
-            "pg_c_utf8",
-            811,
-            Builtin("C.UTF-8"),
-            Bytes,
-            Case::UnicodeSimple,
-        ),
+        C::new("pg_c_utf8", 811, Builtin("C.UTF-8"), Bytes),
         C::new(
             "C",
             C_COLLATION_OID,
@@ -123,7 +113,6 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
                 ctype: "C",
             },
             Bytes,
-            Case::Ascii,
         ),
         C::new(
             "POSIX",
@@ -133,9 +122,8 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
                 ctype: "POSIX",
             },
             Bytes,
-            Case::Ascii,
         ),
-        C::new("ucs_basic", 962, Builtin("C"), Bytes, Case::Ascii),
+        C::new("ucs_basic", 962, Builtin("C"), Bytes),
         C::new(
             "unicode",
             963,
@@ -144,15 +132,8 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
                 rules: None,
             },
             Unicode,
-            Case::IcuRoot,
         ),
-        C::new(
-            "pg_unicode_fast",
-            6411,
-            Builtin("PG_UNICODE_FAST"),
-            Bytes,
-            Case::UnicodeFull,
-        ),
+        C::new("pg_unicode_fast", 6411, Builtin("PG_UNICODE_FAST"), Bytes),
     ]
 };
 
@@ -195,13 +176,11 @@ pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
 
 /// Character semantics selected by an installed collation OID.
 pub fn builtin_collation_ctype(oid: u32) -> Option<BuiltinCollationCtype> {
-    if let Some(fixed) = builtin_collation(i64::from(oid)) {
-        return Some(fixed.ctype);
-    }
-    Some(match installed_icu_locale(oid)? {
-        "und" => BuiltinCollationCtype::IcuRoot,
-        locale => BuiltinCollationCtype::IcuLocale(locale),
-    })
+    system_collation(i64::from(oid))?
+        .definition
+        .locale
+        .ctype()
+        .ok()
 }
 
 pub(crate) fn installed_icu_locale(oid: u32) -> Option<&'static str> {

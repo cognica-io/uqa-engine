@@ -14,47 +14,65 @@ use uqa_core::Value;
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
 fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] provider: Provider) {
-    let (initial, changed) = compare_full_and_incremental_restores(
-        provider,
-        |engine| {
-            engine
+    let ((initial, initial_matches), (changed, changed_matches)) =
+        compare_full_and_incremental_restores(
+            provider,
+            |engine| {
+                engine
                 .sql(
                     r#"CREATE SCHEMA forms;
                 CREATE ROLE form_owner;
-                CREATE COLLATION forms.letters FROM pg_catalog."C";
+                CREATE COLLATION forms.letters (provider=icu, locale='und-u-ks-level1', deterministic=false);
                 CREATE COLLATION forms.retired FROM pg_catalog."POSIX";
                 CREATE COLLATION forms.stable (provider=builtin, locale='PG_UNICODE_FAST');
-                COMMENT ON COLLATION forms.letters IS 'before'"#,
+                COMMENT ON COLLATION forms.letters IS 'before';
+                CREATE TABLE forms.words (id int, word text COLLATE forms.letters);
+                CREATE VIEW forms.matching AS SELECT id FROM forms.words WHERE word LIKE 'stras%';
+                INSERT INTO forms.words VALUES (1,'Straße'),(2,'Other'),(3,'STRASSE')"#,
                     &[],
                 )
                 .unwrap();
-        },
-        |engine| {
-            engine
-                .sql(
-                    r#"ALTER COLLATION forms.letters RENAME TO renamed;
+            },
+            |engine| {
+                engine
+                    .sql(
+                        r#"ALTER COLLATION forms.letters RENAME TO renamed;
                 ALTER COLLATION forms.renamed OWNER TO form_owner;
                 COMMENT ON COLLATION forms.renamed IS 'after';
                 DROP COLLATION forms.retired;
-                CREATE COLLATION forms.fresh FROM forms.stable"#,
-                    &[],
-                )
-                .unwrap();
-        },
-        |engine| {
-            engine
-                .sql(
-                    "SELECT c.oid, c.collname, r.rolname, c.collprovider, c.colllocale,
+                CREATE COLLATION forms.fresh FROM forms.stable;
+                UPDATE forms.words SET word='strasse' WHERE id=2;
+                DELETE FROM forms.words WHERE id=3;
+                INSERT INTO forms.words VALUES (4,'Strasbourg')"#,
+                        &[],
+                    )
+                    .unwrap();
+            },
+            |engine| {
+                let catalog = engine
+                    .sql(
+                        "SELECT c.oid, c.collname, r.rolname, c.collprovider, c.colllocale,
                     c.collversion, pg_collation_actual_version(c.oid) AS actual_version,
                     obj_description(c.oid,'pg_collation') AS comment
                  FROM pg_collation c JOIN pg_roles r ON r.oid=c.collowner
                  WHERE c.collnamespace='forms'::regnamespace ORDER BY c.collname",
-                    &[],
+                        &[],
+                    )
+                    .unwrap()
+                    .rows;
+                let matches = engine
+                    .sql("SELECT id FROM forms.matching ORDER BY id", &[])
+                    .unwrap();
+                (
+                    catalog,
+                    matches
+                        .rows
+                        .into_iter()
+                        .map(|row| row["id"].clone())
+                        .collect::<Vec<_>>(),
                 )
-                .unwrap()
-                .rows
-        },
-    );
+            },
+        );
     let names = |rows: &[uqa_sql::ResultRow]| {
         rows.iter()
             .map(|r| r["collname"].clone())
@@ -74,6 +92,8 @@ fn custom_collations_retain_identity_and_dependencies_across_restores(#[case] pr
     assert_eq!(changed[1]["rolname"], Value::Str("form_owner".into()));
     assert_eq!(initial[2], changed[2]);
     assert_eq!(changed[0]["actual_version"], Value::Str("1".into()));
+    assert_eq!(initial_matches, [Value::Int(3)]);
+    assert_eq!(changed_matches, [Value::Int(2), Value::Int(4)]);
 }
 
 #[rstest::rstest]
