@@ -81,7 +81,15 @@ syntax_enum!(crate::ast::FunctionDispatch {
     JsonExtract { as_text, path },
     Range { operation, subtype, multirange },
     Enum { operation, type_oid },
-    MergeAction
+    MergeAction,
+    Conditional(value0)
+});
+
+syntax_enum!(crate::ast::ConditionalExpression {
+    Coalesce,
+    Greatest,
+    Least,
+    NullIf
 });
 
 syntax_enum!(crate::ast::FunctionResolutionError {

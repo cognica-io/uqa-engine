@@ -72,7 +72,7 @@ fn live_cast_and_output_scopes_follow_setting_changes_and_restore_the_caller() {
     );
     assert_eq!(temporal_interval_style(), TemporalIntervalStyle::Postgres);
     // The internal JSON carrier has a stable spelling independent of SQL presentation.
-    let _style = IntervalStyleScope::enter(TemporalIntervalStyle::Iso8601);
+    let _style = IntervalStyleScope::enter(TemporalIntervalStyle::ISO8601);
     assert_eq!(
         crate::expr::core_value_to_json(&cast_value(&source, "interval").unwrap()).unwrap(),
         serde_json::json!("-1 days +01:00:00")
@@ -118,7 +118,7 @@ fn qualified_calls_and_assignment_text_keep_session_output_and_admission() {
         assert_eq!(memory.used(), 0);
         assert_eq!(temporal_interval_style(), TemporalIntervalStyle::Postgres);
     }
-    let _style = IntervalStyleScope::enter(TemporalIntervalStyle::Iso8601);
+    let _style = IntervalStyleScope::enter(TemporalIntervalStyle::ISO8601);
     let output = crate::expr::value_to_text_with_control(&value, &control).unwrap();
     assert_eq!(output.as_str(), "P-1DT1H");
     drop(output);
@@ -141,7 +141,7 @@ fn style_lookup_needs_no_allocation_and_preserves_both_cancellation_scopes() {
             &ProductionControl::new(&empty, &original, &invoking),
         )
         .unwrap();
-        assert_eq!(temporal_interval_style(), TemporalIntervalStyle::Iso8601);
+        assert_eq!(temporal_interval_style(), TemporalIntervalStyle::ISO8601);
         assert_eq!(empty.used(), 0);
     }
     assert_eq!(

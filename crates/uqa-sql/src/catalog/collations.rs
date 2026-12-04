@@ -53,7 +53,7 @@ impl BuiltinCollation {
             CollationLocale::DatabaseDefault | CollationLocale::Builtin(_) => {
                 Some(BUILTIN_PROVIDER_VERSION)
             }
-            CollationLocale::Icu { .. } => Some(ICU_ROOT_VERSION),
+            CollationLocale::ICU { .. } => Some(ICU_ROOT_VERSION),
             CollationLocale::Libc { .. } => None,
         }
     }
@@ -68,7 +68,7 @@ impl BuiltinCollation {
         // The builtin provider uses UTF-8. The other predefined identities apply to all encodings.
         let (encoding, version) = match locale {
             CollationLocale::Builtin(_) => (6, Some(BUILTIN_PROVIDER_VERSION)),
-            CollationLocale::Icu { .. } => (-1, Some(ICU_ROOT_VERSION)),
+            CollationLocale::ICU { .. } => (-1, Some(ICU_ROOT_VERSION)),
             CollationLocale::DatabaseDefault | CollationLocale::Libc { .. } => (-1, None),
         };
         Self {
@@ -91,7 +91,7 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
     use BuiltinCollation as C;
     use BuiltinCollationCtype as Case;
     use BuiltinCollationOrder::{Bytes, Unicode};
-    use CollationLocale::{Builtin, DatabaseDefault, Icu, Libc};
+    use CollationLocale::{Builtin, DatabaseDefault, Libc, ICU};
     [
         C::new(
             "default",
@@ -131,12 +131,12 @@ pub const BUILTIN_COLLATIONS: &[BuiltinCollation] = &{
         C::new(
             "unicode",
             963,
-            Icu {
+            ICU {
                 locale: "und",
                 rules: None,
             },
             Unicode,
-            Case::IcuRoot,
+            Case::ICURoot,
         ),
         C::new(
             "pg_unicode_fast",
@@ -172,7 +172,16 @@ pub enum BuiltinCollationOrder {
     Bytes,
     Unicode,
     /// Ordering whose locale-specific rules are selected by ICU.
-    IcuLocale(&'static str),
+    ICULocale(&'static str),
+}
+
+/// A noncollatable SQL type uses its physical ordering even when it has a string carrier. A collatable or as-yet-untyped operand retains its selection, including indeterminate OID zero.
+pub fn comparison_collation(ty: Option<&crate::ColumnType>, oid: u32) -> Option<u32> {
+    if ty.is_some_and(|ty| !crate::schema::composites::type_is_collatable(ty)) {
+        None
+    } else {
+        Some(oid)
+    }
 }
 
 pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
@@ -181,7 +190,7 @@ pub fn builtin_collation_order(oid: u32) -> Option<BuiltinCollationOrder> {
     }
     Some(match installed_icu_locale(oid)? {
         "und" => BuiltinCollationOrder::Unicode,
-        locale => BuiltinCollationOrder::IcuLocale(locale),
+        locale => BuiltinCollationOrder::ICULocale(locale),
     })
 }
 
@@ -191,14 +200,14 @@ pub fn builtin_collation_ctype(oid: u32) -> Option<BuiltinCollationCtype> {
         return Some(fixed.ctype);
     }
     Some(match installed_icu_locale(oid)? {
-        "und" => BuiltinCollationCtype::IcuRoot,
-        locale => BuiltinCollationCtype::IcuLocale(locale),
+        "und" => BuiltinCollationCtype::ICURoot,
+        locale => BuiltinCollationCtype::ICULocale(locale),
     })
 }
 
 pub(crate) fn installed_icu_locale(oid: u32) -> Option<&'static str> {
     match system::installed_icu(oid)?.definition.locale {
-        CollationLocale::Icu { locale, .. } => Some(locale),
+        CollationLocale::ICU { locale, .. } => Some(locale),
         _ => unreachable!("installed ICU locale"),
     }
 }

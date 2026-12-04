@@ -296,9 +296,9 @@ fn eval_function_call_inner(
     if let Some(result) = temporal::extract_session_zone(lower, evaluated, ctx) {
         return result;
     }
-    if matches!(lower, "coalesce" | "nullif" | "greatest" | "least") {
+    if let Some(kind) = crate::ast::ConditionalExpression::from_name(lower) {
         return super::scalar_core::selection_with_context(
-            lower,
+            kind,
             evaluated,
             &uqa_core::memory::ProductionControl::uncontrolled(),
             ctx,

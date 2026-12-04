@@ -39,7 +39,7 @@ fn selected_constant_fields_retain_postgresql_collations() {
             )
         };
         let mut expression = bound_call(
-            "field selection",
+            FunctionBinding::dispatched(uqa_sql::ast::FunctionDispatch::FieldSelect),
             vec![
                 ScalarExpr::TypedLiteral {
                     collation_oid: None,
@@ -57,7 +57,6 @@ fn selected_constant_fields_retain_postgresql_collations() {
             ..
         } = &mut expression
         {
-            binding.dispatch = Some(uqa_sql::ast::FunctionDispatch::FieldSelect);
             binding.set_composite_field(uqa_sql::ast::CompositeFieldBinding {
                 collation_oid: Some(case.collation),
                 type_oid: 20_001,

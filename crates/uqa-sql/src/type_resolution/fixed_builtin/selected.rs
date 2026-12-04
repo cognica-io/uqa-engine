@@ -6,7 +6,7 @@
 
 //! Constructors for a previously selected fixed call retain their input tree and every new output allocation together.
 
-use super::{default_argument, named_argument_value, named_argument_value_owned, registry};
+use super::{named_argument_value, named_argument_value_owned, registry};
 use crate::{ast::FunctionBinding, ColumnType, SQLError, ScalarExpr};
 use uqa_core::{
     memory::{BudgetedVec, MemoryReservation, Produced, ProductionControl, ProductionVec},
@@ -133,12 +133,16 @@ pub(super) fn bind_call_in_place_with_control(
         || !valid_positions(
             &matched.argument_positions,
             construction.call.arguments.len(),
-            signature.argument_types.len(),
-            &construction.call.binding.name,
+            signature,
         )
     {
         return Ok(false);
     }
+    let dispatch = signature.bind_dispatch(
+        construction.call.binding.dispatch,
+        &construction.call.arguments,
+        original_types,
+    );
     let mut arguments = Arguments::new(signature.argument_types.len(), control)?;
     for (position, declared) in signature.argument_types.iter().enumerate() {
         control.check()?;
@@ -155,18 +159,18 @@ pub(super) fn bind_call_in_place_with_control(
             )?,
             None => false,
         };
-        let argument = supplied.map_or_else(
-            || {
-                default_argument(&construction.call.binding.name, position)
-                    .expect("missing fixed arguments were prevalidated")
-            },
-            |index| {
-                named_argument_value_owned(std::mem::replace(
-                    &mut construction.call.arguments[index],
-                    ScalarExpr::Literal(Value::Null),
-                ))
-            },
-        );
+        let argument = if let Some(index) = supplied {
+            named_argument_value_owned(std::mem::replace(
+                &mut construction.call.arguments[index],
+                ScalarExpr::Literal(Value::Null),
+            ))
+        } else {
+            let default = signature
+                .default_argument(position)
+                .expect("prevalidated default");
+            let value = default.copy_for_rewrite(control)?.finish(control)?;
+            construction.retain(value)
+        };
         let argument = if requires_cast {
             construction.cast(argument, declared)?
         } else {
@@ -192,7 +196,7 @@ pub(super) fn bind_call_in_place_with_control(
     construction.call.binding.builtin = true;
     construction.call.binding.invocation = None;
     construction.call.binding.resolution_error = None;
-    construction.call.binding.dispatch = super::runtime_dispatch(&construction.call.binding);
+    construction.call.binding.dispatch = dispatch;
     control.check()?;
     Ok(true)
 }
@@ -200,15 +204,15 @@ pub(super) fn bind_call_in_place_with_control(
 pub(super) fn valid_positions(
     positions: &[usize],
     count: usize,
-    parameters: usize,
-    name: &str,
+    signature: &registry::Signature,
 ) -> bool {
+    let parameters = signature.argument_types.len();
     positions.len() == count
         && positions.iter().enumerate().all(|(index, position)| {
             *position < parameters && !positions[..index].contains(position)
         })
         && (0..parameters).all(|position| {
-            positions.contains(&position) || default_argument(name, position).is_some()
+            positions.contains(&position) || signature.default_argument(position).is_some()
         })
 }
 

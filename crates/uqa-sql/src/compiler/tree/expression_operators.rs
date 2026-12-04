@@ -167,7 +167,7 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
                 .as_ref()
                 .ok_or_else(|| SQLError::Internal("NULLIF without rhs".into()))?;
             return Ok(builtin_syntax_call(
-                "nullif",
+                crate::ast::ConditionalExpression::NullIf,
                 vec![compile_expr(lhs)?, compile_expr(rhs)?],
             ));
         }

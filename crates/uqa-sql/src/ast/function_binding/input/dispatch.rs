@@ -21,6 +21,7 @@ impl<'a> Input<'a, '_> {
             tag.as_str(),
             "NumericOperator"
                 | "BooleanTest"
+                | "Conditional"
                 | "ArraySlicesWithBounds"
                 | "Pattern"
                 | "Range"
@@ -59,6 +60,7 @@ impl<'a> Input<'a, '_> {
         match tag {
             "NumericOperator" => Ok(D::NumericOperator(unit(&self.unit_tag(token)?)?)),
             "BooleanTest" => Ok(D::BooleanTest(unit(&self.unit_tag(token)?)?)),
+            "Conditional" => Ok(D::Conditional(unit(&self.unit_tag(token)?)?)),
             "ArraySlicesWithBounds" => Ok(D::ArraySlicesWithBounds(self.slice_bounds(token)?)),
             "Pattern" => self.pattern_dispatch(token),
             "Range" => self.range_dispatch(token),

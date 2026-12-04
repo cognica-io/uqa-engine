@@ -186,7 +186,7 @@ mod tests {
         let _caller = TemporalInputContext {
             transaction_clock_micros: Some(10),
             date_order: TemporalDateOrder::DayMonthYear,
-            interval_style: TemporalIntervalStyle::SqlStandard,
+            interval_style: TemporalIntervalStyle::SQLStandard,
             time_zone: TemporalTimeZone::named("Asia/Seoul").unwrap(),
             abbreviations: TimeZoneAbbreviations::new(
                 uqa_core::TimeZoneAbbreviationSet::India,
@@ -199,7 +199,7 @@ mod tests {
             let _nested = TemporalInputContext {
                 transaction_clock_micros: Some(20),
                 date_order: TemporalDateOrder::YearMonthDay,
-                interval_style: TemporalIntervalStyle::Iso8601,
+                interval_style: TemporalIntervalStyle::ISO8601,
                 time_zone: TemporalTimeZone::UTC,
                 abbreviations: TimeZoneAbbreviations::UTC,
             }
@@ -209,7 +209,7 @@ mod tests {
                 with_abbreviations(|set| set.abbreviation("IST").unwrap().offset_at(0)),
                 Some(7200)
             );
-            assert_eq!(temporal_interval_style(), TemporalIntervalStyle::Iso8601);
+            assert_eq!(temporal_interval_style(), TemporalIntervalStyle::ISO8601);
             assert!(crate::expr::cast_value(&Value::Str("13/02/2020".into()), "date").is_err());
         }
         assert_eq!(super::super::transaction_clock_micros(), Some(10));
@@ -220,7 +220,7 @@ mod tests {
         );
         assert_eq!(
             temporal_interval_style(),
-            TemporalIntervalStyle::SqlStandard
+            TemporalIntervalStyle::SQLStandard
         );
         let Value::Temporal(value) =
             crate::expr::cast_value(&Value::Str("02/03/2020".into()), "date").unwrap()
@@ -235,7 +235,7 @@ mod tests {
         let _caller = TemporalInputContext {
             transaction_clock_micros: Some(10),
             date_order: TemporalDateOrder::DayMonthYear,
-            interval_style: TemporalIntervalStyle::SqlStandard,
+            interval_style: TemporalIntervalStyle::SQLStandard,
             time_zone: TemporalTimeZone::named("Asia/Seoul").unwrap(),
             abbreviations: TimeZoneAbbreviations::new(
                 uqa_core::TimeZoneAbbreviationSet::India,

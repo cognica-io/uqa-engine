@@ -103,7 +103,10 @@ fn sequence_view_row(
         ("schemaname", str_value(schema)),
         ("sequencename", str_value(name)),
         ("sequenceowner", str_value(owner)),
-        ("data_type", str_value(definition.data_type.sql_name())),
+        (
+            "data_type",
+            Value::Int(pg_type_oid(&definition.data_type.column_type())),
+        ),
         ("start_value", Value::Int(definition.start)),
         ("min_value", Value::Int(definition.min_value)),
         ("max_value", Value::Int(definition.max_value)),

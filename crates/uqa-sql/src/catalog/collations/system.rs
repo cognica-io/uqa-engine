@@ -17,12 +17,12 @@ pub struct SystemCollation {
     pub actual_version: Option<&'static str>,
 }
 
-struct InstalledIcu {
+struct InstalledICU {
     entry: SystemCollation,
     sort_locale: &'static str,
 }
 
-static ICU: LazyLock<Vec<InstalledIcu>> = LazyLock::new(|| {
+static ICU: LazyLock<Vec<InstalledICU>> = LazyLock::new(|| {
     include_str!("pg18_icu_locales.tsv")
         .lines()
         .map(|line| {
@@ -41,7 +41,7 @@ static ICU: LazyLock<Vec<InstalledIcu>> = LazyLock::new(|| {
                 oid,
                 name,
                 definition: CollationDefinition {
-                    locale: CollationLocale::Icu {
+                    locale: CollationLocale::ICU {
                         locale,
                         rules: None,
                     },
@@ -51,7 +51,7 @@ static ICU: LazyLock<Vec<InstalledIcu>> = LazyLock::new(|| {
                 },
                 actual_version: Some(version),
             };
-            InstalledIcu { entry, sort_locale }
+            InstalledICU { entry, sort_locale }
         })
         .collect()
 });
@@ -100,7 +100,7 @@ pub(crate) fn installed_icu_sort_locale(locale: &str) -> Option<&'static str> {
     installed_by_locale(locale).map(|installed| installed.sort_locale)
 }
 
-fn installed_by_locale(locale: &str) -> Option<&'static InstalledIcu> {
+fn installed_by_locale(locale: &str) -> Option<&'static InstalledICU> {
     // initdb visits the root first, then the remaining locale identifiers in byte order.
     let (root, rest) = ICU.split_first()?;
     if locale == "und" {
@@ -109,7 +109,7 @@ fn installed_by_locale(locale: &str) -> Option<&'static InstalledIcu> {
     let position = rest
         .binary_search_by_key(&locale, |installed| {
             match installed.entry.definition.locale {
-                CollationLocale::Icu { locale, .. } => locale,
+                CollationLocale::ICU { locale, .. } => locale,
                 _ => unreachable!("imported ICU locale"),
             }
         })

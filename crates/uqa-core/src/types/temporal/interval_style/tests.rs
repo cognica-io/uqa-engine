@@ -14,8 +14,8 @@ fn style(name: &str) -> TemporalIntervalStyle {
     match name {
         "postgres" => TemporalIntervalStyle::Postgres,
         "postgres_verbose" => TemporalIntervalStyle::PostgresVerbose,
-        "sql_standard" => TemporalIntervalStyle::SqlStandard,
-        "iso_8601" => TemporalIntervalStyle::Iso8601,
+        "sql_standard" => TemporalIntervalStyle::SQLStandard,
+        "iso_8601" => TemporalIntervalStyle::ISO8601,
         other => panic!("unknown reference style {other}"),
     }
 }
@@ -62,8 +62,8 @@ fn interval_style_production_obeys_memory_and_both_cancellation_scopes() {
     for style in [
         TemporalIntervalStyle::Postgres,
         TemporalIntervalStyle::PostgresVerbose,
-        TemporalIntervalStyle::SqlStandard,
-        TemporalIntervalStyle::Iso8601,
+        TemporalIntervalStyle::SQLStandard,
+        TemporalIntervalStyle::ISO8601,
     ] {
         let empty = MemoryBudget::new(0);
         let token = CancellationToken::new();

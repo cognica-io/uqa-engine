@@ -1,0 +1,331 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA observer_examples",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE FUNCTION observer_examples.pg_typeof(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'user type'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "type_overload"
+    },
+    {
+      "sql": "CREATE FUNCTION observer_examples.pg_collation_for(integer) RETURNS text LANGUAGE SQL IMMUTABLE AS $$ SELECT 'user collation'::text $$",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "collation_overload"
+    },
+    {
+      "sql": "SET search_path = observer_examples, pg_catalog",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "search_path"
+    },
+    {
+      "sql": "SELECT pg_typeof(42) AS local_type, pg_collation_for(42) AS local_collation, pg_catalog.pg_typeof(42)::text AS builtin_type, pg_catalog.pg_collation_for('abc'::text COLLATE \"C\") AS builtin_collation",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_type",
+            "local_collation",
+            "builtin_type",
+            "builtin_collation"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "user type",
+              "user collation",
+              "integer",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "id": "local_and_qualified"
+    },
+    {
+      "sql": "SELECT pg_typeof(42::bigint)::text AS wider_type, pg_collation_for('abc'::text COLLATE \"POSIX\") AS fallback_collation",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "wider_type",
+            "fallback_collation"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "bigint",
+              "\"POSIX\""
+            ]
+          ]
+        }
+      ],
+      "id": "visible_builtin"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_typeof(NULL)::text AS null_type, pg_catalog.pg_typeof('x')::text AS unknown_type, pg_catalog.pg_collation_for(NULL) AS unknown_collation",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "null_type",
+            "unknown_type",
+            "unknown_collation"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "unknown",
+              "unknown",
+              null
+            ]
+          ]
+        }
+      ],
+      "id": "unknown"
+    },
+    {
+      "sql": "SELECT pg_catalog.pg_collation_for(42)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "collations are not supported by type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "noncollatable"
+    },
+    {
+      "sql": "CREATE VIEW saved AS SELECT pg_typeof(42) AS local_type, observer_examples.pg_collation_for(42) AS local_collation, pg_catalog.pg_typeof(42)::text AS builtin_type, pg_catalog.pg_collation_for('x'::text COLLATE \"C\") AS builtin_collation",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "view"
+    },
+    {
+      "sql": "ALTER FUNCTION observer_examples.pg_typeof(integer) RENAME TO saved_type",
+      "command_tags": [
+        "ALTER FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "renamed"
+    },
+    {
+      "sql": "SELECT * FROM saved",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "local_type",
+            "local_collation",
+            "builtin_type",
+            "builtin_collation"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "user type",
+              "user collation",
+              "integer",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "id": "bound_view"
+    },
+    {
+      "sql": "SELECT pg_typeof(42)::text AS new_type, saved_type(42) AS old_type",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "new_type",
+            "old_type"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "integer",
+              "user type"
+            ]
+          ]
+        }
+      ],
+      "id": "new_binding"
+    },
+    {
+      "sql": "PREPARE observed(text) AS SELECT pg_catalog.pg_typeof($1)::text AS input_type, pg_catalog.pg_collation_for($1 COLLATE \"C\") AS input_collation",
+      "command_tags": [
+        "PREPARE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "prepare"
+    },
+    {
+      "sql": "EXECUTE observed(NULL)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "input_type",
+            "input_collation"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "text",
+              "\"C\""
+            ]
+          ]
+        }
+      ],
+      "id": "execute"
+    },
+    {
+      "sql": "DEALLOCATE observed",
+      "command_tags": [
+        "DEALLOCATE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "deallocate"
+    }
+  ]
+}

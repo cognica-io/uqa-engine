@@ -9,7 +9,7 @@
 use super::{
     clustered_result, decode_index_u64, encode_index_u64, params, params_from_iter,
     posting_cursor_from_rows, BTreeMap, BTreeSet, OccurrencePosting, Payload, PostingCursor,
-    PostingEntry, PostingList, SQLiteError, SQLiteInvertedIndex, SQLiteResult, SqlValue,
+    PostingEntry, PostingList, SQLValue, SQLiteError, SQLiteInvertedIndex, SQLiteResult,
     StorageBackendResult, TokenTermKey,
 };
 use uqa_storage::clustered_postings::decode_occurrence_cluster;
@@ -102,8 +102,8 @@ impl SQLiteInvertedIndex {
             for chunk in unique.chunks(900) {
                 let placeholders = std::iter::repeat_n("?", chunk.len()).collect::<Vec<_>>().join(", ");
                 let sql = format!("SELECT term, cluster_id, posting_count, score_blob, positions_blob FROM _occurrence_clusters WHERE table_name = ? AND field = ? AND term IN ({placeholders}) ORDER BY term, cluster_id");
-                let mut values = vec![SqlValue::Text(self.table.as_str().to_owned()), SqlValue::Text(field.into())];
-                values.extend(chunk.iter().map(|term| SqlValue::Blob(term.as_bytes().to_vec())));
+                let mut values = vec![SQLValue::Text(self.table.as_str().to_owned()), SQLValue::Text(field.into())];
+                values.extend(chunk.iter().map(|term| SQLValue::Blob(term.as_bytes().to_vec())));
                 let mut statement = conn.prepare(&sql)?;
                 let rows = statement.query_map(params_from_iter(values), |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?, row.get::<_, Vec<u8>>(3)?, row.get::<_, Vec<u8>>(4)?)))?;
                 let mut revision = None;
@@ -153,8 +153,8 @@ impl SQLiteInvertedIndex {
             for chunk in unique.chunks(900) {
                 let placeholders = std::iter::repeat_n("?", chunk.len()).collect::<Vec<_>>().join(", ");
                 let sql = format!("SELECT term, cluster_id, posting_count, score_blob FROM _occurrence_clusters WHERE table_name = ? AND field = ? AND term IN ({placeholders}) ORDER BY term, cluster_id");
-                let mut values = vec![SqlValue::Text(self.table.as_str().to_owned()), SqlValue::Text(field.into())];
-                values.extend(chunk.iter().map(|term| SqlValue::Blob(term.as_bytes().to_vec())));
+                let mut values = vec![SQLValue::Text(self.table.as_str().to_owned()), SQLValue::Text(field.into())];
+                values.extend(chunk.iter().map(|term| SQLValue::Blob(term.as_bytes().to_vec())));
                 let mut statement = conn.prepare(&sql)?;
                 let rows = statement.query_map(params_from_iter(values), |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?, row.get::<_, Vec<u8>>(3)?)))?;
                 for row in rows {

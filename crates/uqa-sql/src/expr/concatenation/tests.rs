@@ -24,7 +24,7 @@ impl EngineHook for Session {
         unreachable!()
     }
     fn temporal_interval_style(&self) -> Result<Option<TemporalIntervalStyle>> {
-        Ok(Some(TemporalIntervalStyle::Iso8601))
+        Ok(Some(TemporalIntervalStyle::ISO8601))
     }
 }
 

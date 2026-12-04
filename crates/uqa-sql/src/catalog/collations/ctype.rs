@@ -14,7 +14,7 @@ pub enum BuiltinCollationCtype {
     /// Builtin `PG_UNICODE_FAST` (`pg_unicode_fast` and the database default): Unicode properties with full case mappings, including conditional special casing.
     UnicodeFull,
     /// ICU root locale `und` (`unicode`): ICU case mappings and word boundaries.
-    IcuRoot,
+    ICURoot,
     /// An installed ICU language with locale-sensitive case mappings.
-    IcuLocale(&'static str),
+    ICULocale(&'static str),
 }

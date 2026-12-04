@@ -298,17 +298,21 @@ fn rebinding_keeps_the_input_collation_analysis_selected() {
 }
 
 #[test]
-fn polymorphic_builtin_syntax_binding_has_stable_serde_shape() {
+fn conditional_bindings_roundtrip_with_their_operation_and_read_legacy_markers() {
     for name in ["coalesce", "greatest", "least", "nullif"] {
         let binding = FunctionBinding::polymorphic_builtin_syntax(name);
         assert!(binding.is_polymorphic_builtin_syntax());
+        let legacy = serde_json::json!({"name": name, "argument_types": [], "builtin": true});
+        let restored: FunctionBinding = serde_json::from_value(legacy).unwrap();
+        assert_eq!(restored, binding);
+        let mut relabeled = binding.clone();
+        relabeled.name = "printed label".into();
+        let restored: FunctionBinding =
+            serde_json::from_value(serde_json::to_value(&relabeled).unwrap()).unwrap();
+        assert_eq!(restored, relabeled);
         assert_eq!(
-            serde_json::to_value(&binding).unwrap(),
-            serde_json::json!({
-                "name": name,
-                "argument_types": [],
-                "builtin": true
-            })
+            restored.conditional_expression(),
+            binding.conditional_expression()
         );
     }
     for ordinary_name in ["upper", "\"coalesce\"", "ordinary.coalesce"] {

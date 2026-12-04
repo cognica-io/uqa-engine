@@ -47,7 +47,9 @@ impl OwnedBinder<'_> {
             Some(FunctionDispatch::AnyOperator | FunctionDispatch::AllOperator) => {
                 self.coerce_quantified_comparison(call)
             }
-            None if binding.name == "nullif" => self.coerce_argument_pair(call),
+            Some(FunctionDispatch::Conditional(crate::ast::ConditionalExpression::NullIf)) => {
+                self.coerce_argument_pair(call)
+            }
             _ => Ok(call),
         }
     }

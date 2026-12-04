@@ -113,6 +113,9 @@ impl Fields<'_> {
                 type_oid: u32::from_le_bytes(self.binary.array().await?),
             },
             44 => D::MergeAction,
+            super::super::function_dispatch::CONDITIONAL_EXPRESSION_TAG => {
+                D::Conditional(self.operation().await?)
+            }
             _ => return Err(invalid("function dispatch tag")),
         })
     }
@@ -158,7 +161,7 @@ impl Fields<'_> {
         let (error, reservation) = self.function_resolution_error().await?.into_parts();
         value.resolution_error = error;
         memory.absorb(reservation);
-        Ok(Budgeted::new(value, memory))
+        Ok(Budgeted::new(value.with_stored_dispatch(), memory))
     }
 
     async fn function_binding_image(&mut self) -> Result<Budgeted<FunctionBinding>, SQLError> {

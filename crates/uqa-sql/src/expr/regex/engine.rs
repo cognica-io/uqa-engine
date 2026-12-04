@@ -49,7 +49,7 @@ impl<'c> RegexCall<'c> {
         code_point_buffer_bytes(pattern.len())?;
         let collation_oid = collation;
         let collation = if crate::catalog::collations::installed_icu_locale(collation).is_some() {
-            RegexCollation::Icu
+            RegexCollation::ICU
         } else {
             RegexCollation::from_oid(collation)
                 .map_err(|error| self.failure(error, "invalid regular expression"))?

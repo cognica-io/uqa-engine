@@ -318,7 +318,7 @@ fn execute_window_pass(
         evaluator,
         None,
         phase_budget,
-        crate::relational::SortComparisonDomain::SqlOrdering,
+        crate::relational::SortComparisonDomain::SQLOrdering,
         &resources.control(),
     )?;
     sorted.open().map_err(exec_to_sql_error)?;

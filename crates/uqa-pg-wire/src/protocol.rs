@@ -72,7 +72,7 @@ pub enum PgWireError {
         message: &'static str,
     },
     #[error("invalid SQLSTATE {code:?}; expected exactly five ASCII letters or digits")]
-    InvalidSqlState { code: String },
+    InvalidSQLSTATE { code: String },
     #[error(
         "Bind parameter format count {format_count} must be zero, one, or match parameter count {parameter_count}"
     )]

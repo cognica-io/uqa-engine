@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA conditional_calls"
+    },
+    {
+      "id": "routine",
+      "sql": "CREATE FUNCTION conditional_calls.\"coalesce\"(integer,integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 + $2 $$"
+    },
+    {
+      "id": "routine_min",
+      "sql": "CREATE FUNCTION conditional_calls.\"least\"(integer,integer) RETURNS integer LANGUAGE SQL IMMUTABLE AS $$ SELECT $1 - $2 $$"
+    },
+    {
+      "id": "search_path",
+      "sql": "SET search_path = conditional_calls, pg_catalog"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE operands(v integer)"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO operands VALUES (5),(NULL),(-1)"
+    },
+    {
+      "id": "builtin_and_routine",
+      "sql": "SELECT v, COALESCE(v,2) AS picked, \"coalesce\"(v,2) AS added, GREATEST(v,2) AS greatest, LEAST(v,2) AS least, \"least\"(v,2) AS difference, NULLIF(v,5) AS unequal FROM operands ORDER BY v NULLS LAST"
+    },
+    {
+      "id": "lazy",
+      "sql": "SELECT COALESCE(v,1/(v-v)) AS lazy_value FROM operands WHERE v IS NOT NULL ORDER BY v"
+    },
+    {
+      "id": "eager",
+      "sql": "SELECT conditional_calls.\"coalesce\"(v,1/(v-v)) AS eager_value FROM operands WHERE v = 5"
+    },
+    {
+      "id": "types",
+      "sql": "SELECT pg_typeof(COALESCE(1,2::bigint))::text AS widest, pg_typeof(NULLIF(1,2::numeric))::text AS nullif_type"
+    },
+    {
+      "id": "view",
+      "sql": "CREATE VIEW saved AS SELECT v, \"coalesce\"(v,2) AS added, COALESCE(v,2) AS picked, GREATEST(v,2) AS greatest, LEAST(v,2) AS least, NULLIF(v,5) AS unequal FROM operands"
+    },
+    {
+      "id": "rename",
+      "sql": "ALTER FUNCTION conditional_calls.\"coalesce\"(integer,integer) RENAME TO sum_pair"
+    },
+    {
+      "id": "retained",
+      "sql": "SELECT * FROM saved ORDER BY v NULLS LAST"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT conditional_calls.sum_pair(2,3) AS added, COALESCE(2,3) AS chosen"
+    }
+  ]
+}

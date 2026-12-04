@@ -551,7 +551,7 @@ fn sequence_declared_bounds_types_and_cycle_survive_reopen() {
             .unwrap();
         let configured = engine
             .sql(
-                "SELECT data_type, start_value, min_value, max_value, increment_by, cycle, cache_size, last_value FROM pg_sequences WHERE sequencename = 'configured'",
+                "SELECT data_type::text AS data_type, start_value, min_value, max_value, increment_by, cycle, cache_size, last_value FROM pg_sequences WHERE sequencename = 'configured'",
                 &[],
             )
             .unwrap();
@@ -568,7 +568,7 @@ fn sequence_declared_bounds_types_and_cycle_survive_reopen() {
         assert_eq!(configured.rows[0]["last_value"], Value::Null);
         let small = engine
             .sql(
-                "SELECT data_type, min_value, max_value FROM pg_sequences WHERE sequencename = 'small_defaults'",
+                "SELECT data_type::text AS data_type, min_value, max_value FROM pg_sequences WHERE sequencename = 'small_defaults'",
                 &[],
             )
             .unwrap();
@@ -588,7 +588,7 @@ fn sequence_declared_bounds_types_and_cycle_survive_reopen() {
     assert_eq!(reopened.nextval("configured").unwrap(), 2);
     let catalog = reopened
         .sql(
-            "SELECT data_type, min_value, max_value, cycle, last_value FROM pg_sequences WHERE sequencename = 'configured'",
+            "SELECT data_type::text AS data_type, min_value, max_value, cycle, last_value FROM pg_sequences WHERE sequencename = 'configured'",
             &[],
         )
         .unwrap();

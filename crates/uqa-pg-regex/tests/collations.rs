@@ -12,11 +12,11 @@ use uqa_pg_regex::{CollationCtype, CollationLocale, RegexCollation, RegexError};
 fn predefined_collations_select_their_postgresql_strategies() {
     for (oid, expected) in [
         (100, RegexCollation::BuiltinUnicodeFast),
-        (811, RegexCollation::BuiltinCUtf8),
+        (811, RegexCollation::BuiltinCUTF8),
         (950, RegexCollation::C),
         (951, RegexCollation::C),
         (962, RegexCollation::C),
-        (963, RegexCollation::Icu),
+        (963, RegexCollation::ICU),
         (6411, RegexCollation::BuiltinUnicodeFast),
     ] {
         assert_eq!(RegexCollation::from_oid(oid), Ok(expected), "OID {oid}");
@@ -27,7 +27,7 @@ fn predefined_collations_select_their_postgresql_strategies() {
 fn an_unresolved_collation_fails_before_any_other_check() {
     let nondeterministic = CollationLocale {
         deterministic: false,
-        ctype: CollationCtype::Icu,
+        ctype: CollationCtype::ICU,
     };
     for error in [
         RegexCollation::from_oid(0).unwrap_err(),
@@ -50,7 +50,7 @@ fn an_unresolved_collation_fails_before_any_other_check() {
 fn the_c_collation_is_accepted_before_its_properties_are_consulted() {
     let nondeterministic = CollationLocale {
         deterministic: false,
-        ctype: CollationCtype::Icu,
+        ctype: CollationCtype::ICU,
     };
     assert_eq!(
         RegexCollation::from_locale(950, nondeterministic),
@@ -75,13 +75,13 @@ fn collation_properties_select_strategies() {
             CollationCtype::Builtin {
                 casemap_full: false,
             },
-            RegexCollation::BuiltinCUtf8,
+            RegexCollation::BuiltinCUTF8,
         ),
         (
             CollationCtype::Builtin { casemap_full: true },
             RegexCollation::BuiltinUnicodeFast,
         ),
-        (CollationCtype::Icu, RegexCollation::Icu),
+        (CollationCtype::ICU, RegexCollation::ICU),
     ] {
         let locale = CollationLocale {
             deterministic: true,
@@ -108,7 +108,7 @@ fn icu_classes_reject_nul_surrogates_and_out_of_range_codes() {
         let mut regex = Regex::compile(
             &format!("[[:{class}:]]"),
             REG_ADVANCED,
-            RegexCollation::Icu,
+            RegexCollation::ICU,
             &mut budget,
         )
         .unwrap();

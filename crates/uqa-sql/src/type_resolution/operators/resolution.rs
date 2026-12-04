@@ -252,11 +252,13 @@ pub(super) fn shared_polymorphic_input<'a>(
         return Ok(None);
     };
     // A domain can match a range or array through its base type. An enum domain has no anyenum operator.
-    if family == "anyenum"
-        && [left, right]
-            .into_iter()
-            .flatten()
-            .any(|ty| matches!(ty, ColumnType::Domain { .. }))
+    if matches!(
+        family,
+        ColumnType::Pseudo(crate::ast::ExpressionPseudoType::AnyEnum)
+    ) && [left, right]
+        .into_iter()
+        .flatten()
+        .any(|ty| matches!(ty, ColumnType::Domain { .. }))
     {
         return Ok(None);
     }
@@ -265,7 +267,11 @@ pub(super) fn shared_polymorphic_input<'a>(
             return Ok(None);
         }
     }
-    Ok(Some((concrete, family)))
+    Ok(Some((
+        concrete,
+        crate::catalog::type_metadata::builtin_type_name(&family)
+            .expect("polymorphic catalog type"),
+    )))
 }
 
 /// Instantiate asymmetric range signatures from one shared subtype; known operands must already agree with that subtype.
@@ -274,10 +280,15 @@ pub(super) fn range_operands(
     right: &str,
     actual: [Option<&ColumnType>; 2],
 ) -> Option<[ColumnType; 2]> {
-    if left == right
-        || ![left, right]
-            .iter()
-            .any(|ty| matches!(*ty, "anyrange" | "anymultirange"))
+    use crate::ast::ExpressionPseudoType as P;
+    if left == right {
+        return None;
+    }
+    let left = P::from_name(left)?;
+    let right = P::from_name(right)?;
+    if ![left, right]
+        .into_iter()
+        .any(|ty| matches!(ty, P::AnyRange | P::AnyMultiRange))
     {
         return None;
     }
@@ -289,9 +300,9 @@ pub(super) fn range_operands(
             _ => None,
         })?;
     let instantiate = |ty| match ty {
-        "anyrange" => Some(ColumnType::Range(subtype)),
-        "anymultirange" => Some(ColumnType::Multirange(subtype)),
-        "anyelement" => Some(subtype.scalar_type()),
+        P::AnyRange => Some(ColumnType::Range(subtype)),
+        P::AnyMultiRange => Some(ColumnType::Multirange(subtype)),
+        P::AnyElement => Some(subtype.scalar_type()),
         _ => None,
     };
     let expected = [instantiate(left)?, instantiate(right)?];

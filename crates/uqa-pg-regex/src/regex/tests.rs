@@ -78,9 +78,9 @@ fn case_insensitive_matching_follows_the_collation() {
     let input = code_points("\u{c9}");
     for (collation, expected) in [
         (RegexCollation::C, false),
-        (RegexCollation::BuiltinCUtf8, true),
+        (RegexCollation::BuiltinCUTF8, true),
         (RegexCollation::BuiltinUnicodeFast, true),
-        (RegexCollation::Icu, true),
+        (RegexCollation::ICU, true),
     ] {
         let mut regex = Regex::compile(
             "\u{e9}",

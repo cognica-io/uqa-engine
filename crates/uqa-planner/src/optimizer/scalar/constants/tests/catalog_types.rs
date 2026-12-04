@@ -126,7 +126,7 @@ fn physical_composite_constant_fields_fold_with_their_selected_type() {
         .zip([(1, ColumnType::Integer), (2, ColumnType::Text)])
     {
         let mut call = bound_call(
-            "field selection",
+            FunctionBinding::dispatched(uqa_sql::ast::FunctionDispatch::FieldSelect),
             vec![literal.clone(), ScalarExpr::Literal(Value::Str(name))],
         );
         let ScalarExpr::Func {
@@ -136,7 +136,7 @@ fn physical_composite_constant_fields_fold_with_their_selected_type() {
         else {
             unreachable!()
         };
-        binding.dispatch = Some(uqa_sql::ast::FunctionDispatch::FieldSelect);
+
         binding.set_composite_field(uqa_sql::ast::CompositeFieldBinding {
             type_oid: 20_001,
             number,

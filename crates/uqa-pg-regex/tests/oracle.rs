@@ -350,7 +350,7 @@ fn collation_selection_errors_equal_postgresql() {
             "collation" => {
                 let ctype = match field(&case, "ctype") {
                     "c" => CollationCtype::C,
-                    "icu" => CollationCtype::Icu,
+                    "icu" => CollationCtype::ICU,
                     other => panic!("unknown ctype {other}"),
                 };
                 let locale = CollationLocale {

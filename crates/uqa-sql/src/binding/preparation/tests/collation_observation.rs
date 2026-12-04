@@ -104,36 +104,19 @@ fn stored_observers_retain_analysis_selections_without_rebinding_inputs() {
             &schema,
         )
         .unwrap();
-        let mut before = None;
-        expression.scalar.visit(&mut |node| {
-            if let ScalarExpr::Func {
+        let selected_binding = |scalar: &ScalarExpr| match scalar {
+            ScalarExpr::Func {
                 binding: Some(binding),
                 ..
-            } = node
-            {
-                if binding.name.ends_with("pg_collation_for") || binding.name.ends_with("pg_typeof")
-                {
-                    before = Some(binding.clone());
-                }
-            }
-        });
+            } => binding.clone(),
+            other => panic!("expected the outer function call: {other:?}"),
+        };
+        let before = selected_binding(&expression.scalar);
         assign_stored_input_collations(&NoRoutines, &mut expression, &schema, &context).unwrap();
-        let before = before.unwrap();
-        let mut selected = None;
-        expression.scalar.visit(&mut |node| {
-            if let ScalarExpr::Func {
-                binding: Some(binding),
-                ..
-            } = node
-            {
-                if binding.name != before.name {
-                    return;
-                }
-                assert_eq!(binding.name, before.name);
-                assert_eq!(binding.argument_types, before.argument_types);
-                selected = binding.dispatch;
-            }
-        });
+        let after = selected_binding(&expression.scalar);
+        assert_eq!(after.name, before.name);
+        assert_eq!(after.argument_types, before.argument_types);
+        let selected = after.dispatch;
         assert!(
             matches!(
                 selected,

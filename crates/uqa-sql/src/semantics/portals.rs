@@ -13,7 +13,7 @@ use crate::{plan::CommandPlan, SQLError};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PortalDeclarationContext {
-    Sql,
+    SQL,
     PLpgSQL,
 }
 

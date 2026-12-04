@@ -534,8 +534,22 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     }
     let ordered_argument = || ordered_argument_types.first().and_then(Option::as_ref);
     let first = || argument(0);
-    if let Some(dispatch) = binding.and_then(|binding| binding.dispatch) {
+    let dispatch = match binding {
+        Some(binding) => binding.dispatch,
+        None => {
+            crate::ast::ConditionalExpression::from_name(name).map(FunctionDispatch::Conditional)
+        }
+    };
+    if let Some(dispatch) = dispatch {
         match dispatch {
+            FunctionDispatch::Conditional(kind) => {
+                return match crate::type_resolution::CommonTypeContext::conditional(kind) {
+                    Some(context) => common_argument_type(context, args, &argument_types, control),
+                    None => {
+                        nullif::result_type(first(), &call_arguments, &effective_types, control)
+                    }
+                };
+            }
             FunctionDispatch::MergeAction => return inline(ColumnType::Text, control),
             FunctionDispatch::NumericOperator(_) => unreachable!("numeric operator handled above"),
             FunctionDispatch::Pattern { operator, .. } => {
@@ -834,7 +848,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                 )),
             },
         },
-        "nullif" => nullif::result_type(first(), &call_arguments, &effective_types, control),
         "lag" | "lead" | "first_value" | "last_value" | "nth_value" | "trim_array"
         | "array_sample" | "generate_series" => copy(first(), control),
         // `anycompatible` arguments: an `unknown` literal takes the type selected by the known arguments.
@@ -898,13 +911,6 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
         | "json_has_any_key" | "json_has_all_keys" | "jsonb_path_exists" | "jsonpath_exists"
         | "jsonb_path_match" | "jsonpath_match" | "array_overlap" | "st_within" | "st_dwithin"
         | "overlaps" => inline(ColumnType::Boolean, control),
-        "coalesce" | "greatest" | "least" => common_argument_type(
-            crate::type_resolution::CommonTypeContext::function(name)
-                .unwrap_or(crate::type_resolution::CommonTypeContext::Coalesce),
-            args,
-            &argument_types,
-            control,
-        ),
         // An `unknown` operand selects the other operand's `||` as `oper_select_candidate` does, so it is typed by its parser identity rather than by its string value.
         "concat_op" => concat_type(effective(0), effective(1), control),
         "ntile" | "position" | "strpos" | "ascii" | "width_bucket" | "num_nulls"

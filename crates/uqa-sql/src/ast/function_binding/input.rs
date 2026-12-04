@@ -25,6 +25,28 @@ mod errors;
 mod invocation;
 mod value_binding;
 
+/// The serde entry point reads the same stored fields as the budgeted JSON and native image readers. All three normalize historical parser markers on input.
+#[derive(serde::Deserialize)]
+#[serde(remote = "FunctionBinding")]
+pub(super) struct StoredBinding {
+    #[serde(default)]
+    object_id: Option<[u8; 16]>,
+    name: String,
+    argument_types: Vec<String>,
+    #[serde(default)]
+    builtin: bool,
+    #[serde(default)]
+    dispatch: Option<super::FunctionDispatch>,
+    #[serde(default)]
+    invocation: Option<Box<super::RoutineInvocationBinding>>,
+    #[serde(flatten)]
+    value_binding: Option<Box<FunctionValueBinding>>,
+    #[serde(default)]
+    resolution_error: Option<Box<super::FunctionResolutionError>>,
+    #[serde(default)]
+    input_collation: Option<CollationSelection>,
+}
+
 impl FunctionBinding {
     /// Read the existing stored JSON call metadata under the original and invoking resource scope. This preserves selected identities and declarations without binding names or invoking routines.
     pub fn from_stored_json_with_control(
@@ -121,7 +143,7 @@ impl<'a> Input<'a, '_> {
             resolution_error: resolution_error.and_then(|value| parts.take(value)),
             value_binding: value_binding.map(|value| parts.take(value)),
         };
-        parts.finish(value)
+        parts.finish(value.with_stored_dispatch())
     }
 
     fn flattened_binding(

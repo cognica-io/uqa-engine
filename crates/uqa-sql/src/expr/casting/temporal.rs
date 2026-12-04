@@ -147,8 +147,8 @@ pub(crate) fn text_input_is_session_independent(
     for style in [
         TemporalIntervalStyle::Postgres,
         TemporalIntervalStyle::PostgresVerbose,
-        TemporalIntervalStyle::SqlStandard,
-        TemporalIntervalStyle::Iso8601,
+        TemporalIntervalStyle::SQLStandard,
+        TemporalIntervalStyle::ISO8601,
     ] {
         if style != current_style {
             let _style = IntervalStyleScope::enter(style);

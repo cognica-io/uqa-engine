@@ -49,7 +49,12 @@ pub fn compare_selected_values_with_catalog_and_collation(
         return Ok(order);
     }
     super::comparison::compare_ordered_values_with_collation(
-        left, right, collation, control, catalog, state,
+        left,
+        right,
+        crate::catalog::collations::comparison_collation(ty, collation),
+        control,
+        catalog,
+        state,
     )
 }
 
