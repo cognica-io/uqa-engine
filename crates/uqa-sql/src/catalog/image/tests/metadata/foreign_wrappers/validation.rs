@@ -51,7 +51,7 @@ fn wrapper_images_reject_corrupt_callback_identities_flags_collations_and_contra
     value[92..108].fill(0);
     rejects::<ForeignWrapperDefinition>(&value);
     value = bytes.clone();
-    value[123..127].fill(255);
+    value[123..127].copy_from_slice(&1_u32.to_le_bytes());
     rejects::<ForeignWrapperDefinition>(&value);
     value = bytes.clone();
     value[127..135].fill(255);

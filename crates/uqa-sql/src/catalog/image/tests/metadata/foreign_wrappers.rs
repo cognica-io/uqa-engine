@@ -150,7 +150,11 @@ fn wrapper_images_preserve_complete_invocation_value_bindings_and_legacy_absence
             }
         }
     }
-    for collation in [None, Some(CollationSelection::from_oid(950).unwrap())] {
+    for collation in [
+        None,
+        Some(CollationSelection::from_oid(950).unwrap()),
+        Some(CollationSelection::from_oid(u32::MAX).unwrap()),
+    ] {
         let mut function = callback();
         function.binding.builtin = true;
         function.binding.object_id = None;
