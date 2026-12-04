@@ -19,6 +19,12 @@ pub struct TableRowSecurity {
     pub policies: Vec<StoredRowPolicy>,
 }
 
+impl TableRowSecurity {
+    pub fn is_default(&self) -> bool {
+        !self.enabled && !self.forced && self.policies.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StoredRowPolicy {
     pub oid: u32,
