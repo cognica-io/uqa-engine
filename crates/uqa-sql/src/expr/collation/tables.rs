@@ -13,8 +13,8 @@ use icu_collator::{
     options::{MaxVariable, Strength},
     preferences::CollationCaseFirst,
     provider::{
-        CollationData, CollationDiacriticsV1, CollationJamoV1, CollationReorderingV1,
-        CollationRootV1, CollationSpecialPrimariesV1, CollationTailoringV1,
+        CollationData, CollationDiacriticsV1, CollationJamoV1, CollationReordering,
+        CollationReorderingV1, CollationRootV1, CollationSpecialPrimariesV1, CollationTailoringV1,
     },
 };
 use icu_provider::{
@@ -98,26 +98,6 @@ static PROFILES: LazyLock<Vec<Profile>> = LazyLock::new(|| {
 });
 
 impl LocaleTables {
-    pub fn primary(&self, primary: u32) -> u32 {
-        let Some(data) = self.reordering.as_ref().map(DataPayload::get) else {
-            return primary;
-        };
-        let lead = data
-            .reorder_table
-            .get((primary >> 24) as usize)
-            .expect("validated 256 primary lead bytes");
-        if lead != 0 || primary <= super::elements::NO_CE_PRIMARY {
-            return (u32::from(lead) << 24) | (primary & 0x00ff_ffff);
-        }
-        if primary < data.min_high_no_reorder {
-            let end = primary | 0xffff;
-            if let Some(range) = data.reorder_ranges.iter().find(|&range| end < range) {
-                return primary.wrapping_add(range << 24);
-            }
-        }
-        primary
-    }
-
     pub fn get(locale: &str) -> Result<&'static Self, SQLError> {
         let index = PROFILES
             .binary_search_by_key(&locale, |profile| profile.locale)
@@ -220,10 +200,10 @@ impl LocaleTables {
     }
 
     /// Resolve declarative overrides against the installed locale and Unicode tables before walking the two strings.
-    pub(super) fn levels(
-        &self,
-        options: Option<&ICUOrdering>,
-    ) -> Result<ComparisonLevels<'_>, SQLError> {
+    pub(super) fn levels<'a>(
+        &'a self,
+        options: Option<&'a ICUOrdering>,
+    ) -> Result<ComparisonLevels<'a>, SQLError> {
         let strength = options
             .and_then(|o| o.strength)
             .unwrap_or(Strength::Tertiary);
@@ -258,6 +238,9 @@ impl LocaleTables {
             elements.numeric_primary = Some(RootTables::get()?.special.get().numeric_primary);
         }
         Ok(ComparisonLevels {
+            reordering: options
+                .and_then(|o| o.reordering.as_deref())
+                .or_else(|| self.reordering.as_ref().map(DataPayload::get)),
             elements,
             variable_limit,
             strength,
@@ -271,12 +254,35 @@ impl LocaleTables {
 }
 
 pub(super) struct ComparisonLevels<'a> {
+    reordering: Option<&'a CollationReordering<'a>>,
     pub elements: ElementTables<'a>,
     pub variable_limit: u32,
     pub strength: Strength,
     pub case_first: CollationCaseFirst,
     pub case_level: bool,
     pub backwards: bool,
+}
+
+impl ComparisonLevels<'_> {
+    pub fn primary(&self, primary: u32) -> u32 {
+        let Some(data) = self.reordering else {
+            return primary;
+        };
+        let lead = data
+            .reorder_table
+            .get((primary >> 24) as usize)
+            .expect("validated 256 primary lead bytes");
+        if lead != 0 || primary <= super::elements::NO_CE_PRIMARY {
+            return (u32::from(lead) << 24) | (primary & 0x00ff_ffff);
+        }
+        if primary < data.min_high_no_reorder {
+            let end = primary | 0xffff;
+            if let Some(range) = data.reorder_ranges.iter().find(|&range| end < range) {
+                return primary.wrapping_add(range << 24);
+            }
+        }
+        primary
+    }
 }
 
 #[derive(Clone, Copy)]

@@ -46,12 +46,12 @@ impl DeclaredICU {
             if weight == NO_CE_PRIMARY {
                 break;
             }
-            key.primary(weight, self.tables.primary(weight), &mut previous)?;
+            key.primary(weight, levels.primary(weight), &mut previous)?;
         }
         if need_lower {
             // The end-of-input element terminates compression and has no weight of its own.
             let (_, elements) = retained.split_last().expect("end of collation input");
-            key.lower_levels(elements, &levels, self)?;
+            key.lower_levels(elements, &levels)?;
         }
         if levels.strength == Strength::Identical {
             key.byte(1)?;
@@ -110,7 +110,6 @@ impl<'a> Key<'a> {
         &mut self,
         elements: &[CollationElement],
         levels: &ComparisonLevels<'_>,
-        locale: &DeclaredICU,
     ) -> Result<(), SQLError> {
         if levels.strength >= Strength::Secondary {
             self.byte(1)?;
@@ -126,7 +125,7 @@ impl<'a> Key<'a> {
         }
         if levels.strength >= Strength::Quaternary {
             self.byte(1)?;
-            self.quaternary(elements, levels.variable_limit, locale)?;
+            self.quaternary(elements, levels)?;
         }
         Ok(())
     }

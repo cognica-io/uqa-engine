@@ -48,3 +48,66 @@ fn sort_keys_observe_memory_and_cancellation() {
     assert_eq!(error.sqlstate(), Some("57014"));
     assert_eq!(memory.used(), 0);
 }
+
+#[test]
+fn script_order_and_text_hashes_match_postgresql() {
+    let rows: Vec<_> = include_str!("pg18-script-order.tsv")
+        .lines()
+        .skip(1)
+        .map(|row| {
+            let mut fields = row.split('\t');
+            let locale = fields.next().unwrap();
+            let rules = fields.next().filter(|s| !s.is_empty());
+            let value = fields.next().unwrap();
+            let hash: i32 = fields.next().unwrap().parse().unwrap();
+            assert!(fields.next().is_none());
+            ((locale, rules), value, hash)
+        })
+        .collect();
+    let token = CancellationToken::new();
+    let memory = MemoryBudget::new(128 * 1024);
+    let control = ProductionControl::new(&memory, &token, &token);
+    for group in rows.chunk_by(|left, right| left.0 == right.0) {
+        let (locale, rules) = group[0].0;
+        let collation = DeclaredICU::open(locale, rules, false, &control).unwrap();
+        for &(_, value, expected) in group {
+            let bytes = collation.sort_key(value, &control).unwrap();
+            assert_eq!(
+                crate::expr::hash_bytes(&bytes) as i32,
+                expected,
+                "{locale} {rules:?} {value:?}"
+            );
+        }
+        for pair in group.windows(2) {
+            let (left, right) = (pair[0].1, pair[1].1);
+            let order = collation.compare(left, right, &control).unwrap();
+            assert!(
+                order.then_with(|| left.cmp(right)).is_lt(),
+                "{locale} {rules:?} {left:?} {right:?}"
+            );
+        }
+        drop(collation);
+        assert_eq!(memory.used(), 0);
+    }
+}
+
+#[test]
+fn script_order_compilation_observes_the_statement_budget_and_cancellation() {
+    let memory = MemoryBudget::new(32);
+    let original = CancellationToken::new();
+    let invoking = CancellationToken::new();
+    let control = ProductionControl::new(&memory, &original, &invoking);
+    let compile = || {
+        DeclaredICU::open(
+            "und",
+            Some("[reorder Deva Beng Hira Arab]"),
+            false,
+            &control,
+        )
+    };
+    assert_eq!(compile().err().unwrap().sqlstate(), Some("53200"));
+    assert_eq!(memory.used(), 0);
+    invoking.cancel();
+    assert_eq!(compile().err().unwrap().sqlstate(), Some("57014"));
+    assert_eq!(memory.used(), 0);
+}
