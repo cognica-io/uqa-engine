@@ -22,7 +22,13 @@ mod stored;
 pub use constraints::{NativeTableConstraints, StoredKeyLocation, StoredTableConstraints};
 
 mod sealed {
-    pub trait Definition {}
+    use super::{Arc, Budgeted, MemoryError};
+
+    pub trait Definition: Sized {
+        fn share(value: Budgeted<Self>) -> Result<Arc<Budgeted<Self>>, MemoryError> {
+            value.into_shared()
+        }
+    }
 }
 
 pub trait TableDefinitionValue: sealed::Definition + Clone + Send + Sync + 'static {
@@ -32,7 +38,6 @@ pub trait TableDefinitionValue: sealed::Definition + Clone + Send + Sync + 'stat
 
 macro_rules! definition {
     ($($ty:ty),* $(,)?) => {$ (
-        impl sealed::Definition for $ty {}
         impl TableDefinitionValue for $ty {
             fn produce(&self, control: &ProductionControl<'_>) -> Result<(Produced<Self>, usize), SQLError> {
                 crate::plan::copy::capture_stored_with_footprint(self, control)
@@ -43,8 +48,32 @@ macro_rules! definition {
 definition!(
     Vec<crate::ast::ColumnDef>,
     Vec<crate::ast::TableCheck>,
+    crate::catalog::row_security::TableRowSecurity,
     crate::ast::TableHierarchy
 );
+
+impl sealed::Definition for Vec<crate::ast::ColumnDef> {}
+impl sealed::Definition for Vec<crate::ast::TableCheck> {}
+impl sealed::Definition for crate::ast::TableHierarchy {}
+
+impl sealed::Definition for crate::catalog::row_security::TableRowSecurity {
+    fn share(value: Budgeted<Self>) -> Result<Arc<Budgeted<Self>>, MemoryError> {
+        use crate::catalog::row_security::TableRowSecurity;
+        use std::sync::LazyLock;
+
+        // A table that has never enabled row security or defined a policy needs no private policy allocation.
+        static EMPTY: LazyLock<Result<Arc<Budgeted<TableRowSecurity>>, MemoryError>> =
+            LazyLock::new(|| {
+                let memory = MemoryBudget::new(size_of::<Budgeted<TableRowSecurity>>());
+                Budgeted::new(TableRowSecurity::default(), memory.empty_reservation()).into_shared()
+            });
+        if value.is_default() {
+            EMPTY.clone()
+        } else {
+            value.into_shared()
+        }
+    }
+}
 
 /// Independently constructed native definitions, including resident evaluated literals and their constructor reservations. Copying or capturing the handle never reads a former query source.
 #[derive(Clone, Debug)]
@@ -84,7 +113,7 @@ impl<T: TableDefinitionValue> TableDefinition<T> {
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let value = value.into_shared()?;
+        let value = T::share(value)?;
         let bytes = value
             .reserved_bytes()
             .checked_add(children)

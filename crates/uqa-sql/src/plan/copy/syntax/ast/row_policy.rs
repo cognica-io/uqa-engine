@@ -19,3 +19,19 @@ syntax_struct!(crate::ast::RowPolicyClauses {
 syntax_enum!(crate::ast::RowPolicyAction {
     Create { command, permissive, clauses }, Alter(value), Rename(value), Drop { if_exists, cascade }
 });
+
+syntax_enum!(crate::catalog::row_security::PolicyRoles { Public, Roles(value) });
+syntax_struct!(crate::catalog::row_security::StoredRowPolicy {
+    oid,
+    name,
+    command,
+    permissive,
+    roles,
+    using,
+    with_check
+});
+syntax_struct!(crate::catalog::row_security::TableRowSecurity {
+    enabled,
+    forced,
+    policies
+});
