@@ -7,6 +7,7 @@
 //! Equality domains and ordinary single-column keys usable by parameterized relation scans.
 
 use crate::ast::{BinaryOp, ColumnDef, ColumnType, IndexKey, TableKeyConstraint};
+use crate::catalog::access_methods::{stored_index_method, BTREE};
 use crate::{SQLError, ScalarExpr, SubqueryId};
 use uqa_core::catalog_index::CatalogIndexRow;
 
@@ -64,9 +65,9 @@ pub fn is_unique_column<'a>(
     {
         return Ok(true);
     }
-    for index in indexes
-        .filter(|index| index.table_name == table && index.index_type.eq_ignore_ascii_case("btree"))
-    {
+    for index in indexes.filter(|index| {
+        index.table_name == table && stored_index_method(&index.index_type) == Some(&BTREE)
+    }) {
         let decode =
             |error| SQLError::Internal(format!("decode stored index for equality lookup: {error}"));
         let definition =

@@ -10,6 +10,36 @@ use super::{canonical_row_key, encode_len, encode_value, ExecResult, KeyOutput, 
 use smallvec::{smallvec, SmallVec};
 use uqa_sql::expr::SQLValueCatalog;
 
+/// Equality components shared by the stored index, statement changes, conflict arbitration and key reservations. Retain original SQL values for diagnostics and every attribute whose collation distinguishes byte strings.
+pub(crate) fn index_equality_values<'a>(
+    values: &'a [Value],
+    collations: &uqa_sql::catalog::index::IndexKeyCollations,
+    catalog: Option<&dyn SQLValueCatalog>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<std::borrow::Cow<'a, [Value]>, uqa_sql::SQLError> {
+    let mut selected = std::borrow::Cow::Borrowed(values);
+    for (position, oid) in collations.selected() {
+        let Some(value) = values.get(position) else {
+            break;
+        };
+        if matches!(value, Value::Null)
+            || uqa_sql::catalog::collations::InputCollation::new(oid, catalog)
+                .is_deterministic("index key comparison")?
+        {
+            continue;
+        }
+        let mut output = DeclaredReservation {
+            bytes: uqa_core::memory::ProductionVec::new(*control),
+            catalog,
+            normalized: false,
+        };
+        super::encode_value_under_collation(value, Some(oid), &mut output, control)
+            .map_err(super::sql_error)?;
+        selected.to_mut()[position] = Value::Bytes(output.bytes.finish()?.into_parts().0);
+    }
+    Ok(selected)
+}
+
 #[cfg(test)]
 pub(crate) fn canonical_row_lock_keys(values: &[Value]) -> ExecResult<SmallVec<[Vec<u8>; 4]>> {
     let mut keys = smallvec![canonical_row_key(values)?];
@@ -84,13 +114,13 @@ fn legacy_row_lock_keys(values: &[Value]) -> ExecResult<SmallVec<[Vec<u8>; 3]>> 
     Ok(keys)
 }
 
-struct DeclaredReservation<'a> {
-    bytes: Vec<u8>,
+struct DeclaredReservation<'a, O = Vec<u8>> {
+    bytes: O,
     catalog: Option<&'a dyn SQLValueCatalog>,
     normalized: bool,
 }
 
-impl KeyOutput for DeclaredReservation<'_> {
+impl<O: KeyOutput> KeyOutput for DeclaredReservation<'_, O> {
     fn enum_catalog(&self) -> Option<&dyn SQLValueCatalog> {
         self.catalog
     }
@@ -104,12 +134,10 @@ impl KeyOutput for DeclaredReservation<'_> {
         self.normalized = true;
     }
     fn push_byte(&mut self, value: u8) -> ExecResult<()> {
-        self.bytes.push(value);
-        Ok(())
+        self.bytes.push_byte(value)
     }
     fn extend_bytes(&mut self, values: &[u8]) -> ExecResult<()> {
-        self.bytes.extend_from_slice(values);
-        Ok(())
+        self.bytes.extend_bytes(values)
     }
 }
 

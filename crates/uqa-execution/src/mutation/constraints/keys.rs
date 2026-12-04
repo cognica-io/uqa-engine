@@ -118,9 +118,17 @@ pub fn lock_document_key_dependencies(
         } else {
             values.as_slice()
         };
-        let keys =
+        let mut keys =
             crate::distinct::canonical_row_lock_keys_with_catalog(lock_values, context.values)
                 .map_err(crate::physical::physical_exec_error)?;
+        if let std::borrow::Cow::Owned(selected) =
+            constraint.comparison_values(context, lock_values)?
+        {
+            keys.push(
+                crate::distinct::canonical_constraint_key(&selected, Some(context.values))
+                    .map_err(crate::physical::physical_exec_error)?,
+            );
+        }
         let mut digest = Sha256::new();
         digest.update(b"uqa-key-lock-v2");
         update_key_lock_digest(&mut digest, canonical_table.as_bytes())?;

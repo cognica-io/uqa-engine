@@ -13,6 +13,69 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_unique_indexes_detect_equivalent_writes(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TABLE words(id integer PRIMARY KEY, word text COLLATE folded, active boolean);
+                 CREATE UNIQUE INDEX active_words ON words(word) WHERE active;
+                 INSERT INTO words VALUES (1,'Résumé',true),(2,'Echo',true),(3,'Café',false)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO folded_words;
+                 DELETE FROM words WHERE id=1;
+                 UPDATE words SET word='Été' WHERE id=2;
+                 UPDATE words SET active=true WHERE id=3;
+                 INSERT INTO words VALUES (4,'Delta',true)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            ["RESUME", "ECHO", "CAFE", "ETE", "delta"].map(|word| {
+                engine.sql("BEGIN", &[]).unwrap();
+                let rows = engine
+                    .sql(
+                        "INSERT INTO words VALUES (99,$1,true) ON CONFLICT DO NOTHING RETURNING id",
+                        &[uqa_sql::SQLParam::Scalar(Value::Str(word.into()))],
+                    )
+                    .unwrap()
+                    .rows;
+                engine.sql("ROLLBACK", &[]).unwrap();
+                rows.into_iter()
+                    .map(|row| row["id"].clone())
+                    .collect::<Vec<_>>()
+            })
+        },
+    );
+    let accepted = vec![Value::Int(99)];
+    assert_eq!(
+        initial,
+        [
+            vec![],
+            vec![],
+            accepted.clone(),
+            accepted.clone(),
+            accepted.clone()
+        ]
+    );
+    assert_eq!(
+        changed,
+        [accepted.clone(), accepted, vec![], vec![], vec![]]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_index_builds_use_the_declared_key_collation(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

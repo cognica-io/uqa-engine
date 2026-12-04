@@ -95,7 +95,8 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
-            let key = crate::distinct::canonical_constraint_key(&values, Some(context.values))
+            let selected = constraint.comparison_values(context, &values)?;
+            let key = crate::distinct::canonical_constraint_key(&selected, Some(context.values))
                 .map_err(crate::physical::physical_exec_error)?;
             let overlay = self
                 .connection
@@ -190,7 +191,8 @@ impl InsertConflictOverlay {
             let Some(values) = constraint.values(context, table, document)? else {
                 continue;
             };
-            let key = crate::distinct::canonical_constraint_key(&values, Some(context.values))
+            let selected = constraint.comparison_values(context, &values)?;
+            let key = crate::distinct::canonical_constraint_key(&selected, Some(context.values))
                 .map_err(crate::physical::physical_exec_error)?;
             self.connection
                 .execute(

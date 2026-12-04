@@ -132,6 +132,12 @@ impl MutationRead for Engine {
     }
 }
 impl MutationIndexRead for Engine {
+    fn index_key_control(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError> {
+        Ok(self
+            .query_retention_control()?
+            .production_control()
+            .capture())
+    }
     fn index_definitions(
         &self,
     ) -> Result<
@@ -283,6 +289,16 @@ impl MutationNamespace for Engine {
 }
 
 impl uqa_sql::semantics::conflict::ConflictCatalog for Engine {
+    fn index_key_columns(
+        &self,
+        table: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<
+        Option<uqa_sql::catalog::table_definition::SharedTableDefinition<Vec<ColumnDef>>>,
+        SQLError,
+    > {
+        self.table_column_snapshot_with_control(table, control)
+    }
     fn inference_context(&self) -> uqa_sql::semantics::conflict::InferenceContext<'_> {
         Engine::inference_context(self)
     }

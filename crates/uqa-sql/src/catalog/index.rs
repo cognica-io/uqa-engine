@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::ast::{ColumnDef, ColumnType, Expr, IndexColumnOrder};
+use crate::ast::{ColumnDef, ColumnType, Expr, IndexColumnOrder, IndexKey};
 
 /// The SQL type and collation selected for one index attribute.
 #[derive(Clone, Copy)]
@@ -27,6 +27,58 @@ impl<'a> IndexKeyMetadata<'a> {
                 .and_then(|order| order.collation_oid)
                 .or_else(|| source.and_then(|column| column.collation_oid)),
         }
+    }
+}
+
+/// Index attributes whose equality can depend on a collation provider. Installed deterministic collations compare distinct byte strings as distinct, even when their sort weights are equal. An omitted trailing attribute has bytewise equality.
+#[derive(Clone, Debug, Default)]
+pub struct IndexKeyCollations(Vec<Option<u32>>);
+
+impl IndexKeyCollations {
+    pub fn from_declaration(
+        keys: &[IndexKey],
+        types: &[ColumnType],
+        order: &[IndexColumnOrder],
+        columns: &[ColumnDef],
+    ) -> Self {
+        let mut selections = Vec::new();
+        for (position, key) in keys.iter().enumerate() {
+            let attribute = IndexKeyMetadata::from_declaration(
+                key.column(),
+                types.get(position),
+                order.get(position),
+                columns,
+            );
+            let Some(oid) = attribute
+                .collation_oid
+                .and_then(|oid| super::collations::comparison_collation(attribute.ty, oid))
+            else {
+                continue;
+            };
+            if super::collations::system_collation(i64::from(oid))
+                .is_some_and(|entry| entry.definition.deterministic)
+            {
+                continue;
+            }
+            selections.resize(position, None);
+            selections.push(Some(oid));
+        }
+        Self(selections)
+    }
+
+    pub fn get(&self, position: usize) -> Option<u32> {
+        self.0.get(position).copied().flatten()
+    }
+
+    pub fn selected(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+        self.0
+            .iter()
+            .enumerate()
+            .filter_map(|(position, oid)| oid.map(|oid| (position, oid)))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 

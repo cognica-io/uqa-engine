@@ -29,6 +29,7 @@ fn key(constraint: TableKeyConstraint, ancestors: Vec<[u8; 16]>) -> EnforcedKey 
         constraint,
         keys: Vec::new(),
         key_order: Vec::new(),
+        equality_collations: uqa_sql::catalog::index::IndexKeyCollations::default(),
         index: None,
         index_catalog: None,
         index_ancestors: ancestors,
@@ -105,6 +106,35 @@ fn keys_are_found_once_for_the_same_constraints_and_index_rows() {
     );
     assert_eq!(lookups.get(), 5);
     assert_eq!(cache.entries.lock().len(), 2);
+}
+
+#[test]
+fn replacing_columns_rebinds_inherited_collations() {
+    let cache = EnforcedKeyCache::default();
+    let indexes = RetainedValue::new(IndexRows::default());
+    let original = SharedTableDefinition::default();
+    let replacement = SharedTableDefinition::default();
+    let calls = Cell::new(0);
+    for (columns, expected) in [
+        (&original, 1),
+        (&original, 1),
+        (&replacement, 2),
+        (&original, 3),
+    ] {
+        cache
+            .keys_for_columns(
+                "public.t",
+                vec![constraint("a")],
+                columns,
+                &indexes,
+                |keys| {
+                    calls.set(calls.get() + 1);
+                    Ok(keys.into_iter().map(EnforcedKey::from).collect())
+                },
+            )
+            .unwrap();
+        assert_eq!(calls.get(), expected);
+    }
 }
 
 #[test]

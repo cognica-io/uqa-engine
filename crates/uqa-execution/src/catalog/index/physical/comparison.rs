@@ -9,7 +9,7 @@
 use super::{index_key_values, index_predicate_accepts, PhysicalIndexDefinitions};
 use crate::mutation::candidate_ids::{CandidateIds, CapturedCandidateIds};
 use crate::mutation::constraints::{
-    index_keys::{capture_index_candidates, changes_error, key_values_equal},
+    index_keys::{capture_index_candidates, changes_error, key_values_equal_with_collations},
     ConstraintContext,
 };
 use uqa_core::{DocId, Predicate, Value};
@@ -24,9 +24,10 @@ impl PhysicalIndexDefinitions {
         document: &Document,
         ignored_doc_id: Option<DocId>,
     ) -> Result<(), SQLError> {
+        let mut columns = None;
         for ((_, physical_key), index) in &self.indexes {
             if index.table != table
-                || !index.method.eq_ignore_ascii_case("btree")
+                || index.method != Some(super::BTREE.oid)
                 || !index
                     .definition
                     .key_types
@@ -36,16 +37,22 @@ impl PhysicalIndexDefinitions {
                 continue;
             }
             let predicate = index.definition.predicate.as_deref();
-            let expressions = context.index_expressions();
+            let production = context.indexes.index_key_control()?;
+            let control = production.control();
+            let expressions = context.index_expressions().with_control(control);
             if !index_predicate_accepts(expressions, table, predicate, document)? {
                 continue;
             }
             let values = index_key_values(expressions, table, &index.keys, document)?;
-            let (key, probe) = if index.keys.iter().any(|key| key.column().is_none()) {
-                (
+            let collations = index.bound_collations(expressions, &mut columns)?;
+            // A raw posting can omit an equivalent leading key. Its suffix still needs to run any fallible SQL comparison.
+            let probe = if !collations.is_empty() {
+                None
+            } else if index.keys.iter().any(|key| key.column().is_none()) {
+                Some((
                     ValueIndexKey::Index(physical_key.clone()),
                     Predicate::Equals(Value::Row(values.clone().into())),
-                )
+                ))
             } else {
                 let Some(IndexKey::Column(first)) = index.keys.first() else {
                     continue;
@@ -54,9 +61,9 @@ impl PhysicalIndexDefinitions {
                     Value::Null => Predicate::IsNull,
                     value => Predicate::Equals(value.clone()),
                 };
-                (ValueIndexKey::Column(first.clone()), probe)
+                Some((ValueIndexKey::Column(first.clone()), probe))
             };
-            let candidates = comparison_candidates(context, table, &key, &probe, ignored_doc_id)?;
+            let candidates = comparison_candidates(context, table, probe, ignored_doc_id)?;
             let changes = context
                 .reads
                 .command_overlay_changes(table)?
@@ -107,10 +114,12 @@ impl PhysicalIndexDefinitions {
                     continue;
                 };
                 if index_predicate_accepts(expressions, table, predicate, &stored)? {
-                    key_values_equal(
+                    key_values_equal_with_collations(
                         &index_key_values(expressions, table, &index.keys, &stored)?,
                         &values,
+                        &collations,
                         context.values,
+                        &control,
                     )?;
                 }
             }
@@ -122,13 +131,12 @@ impl PhysicalIndexDefinitions {
 fn comparison_candidates(
     context: ConstraintContext<'_>,
     table: &str,
-    key: &ValueIndexKey,
-    probe: &Predicate,
+    probe: Option<(ValueIndexKey, Predicate)>,
     ignored: Option<DocId>,
 ) -> Result<CapturedCandidateIds, SQLError> {
     // Schema validation compares an existing row only with other rows. An index probe would compare the row with its own entry before that identity could be excluded.
-    if ignored.is_none() {
-        if let Some(candidates) = capture_index_candidates(context, table, key, probe)? {
+    if let Some((key, predicate)) = probe.filter(|_| ignored.is_none()) {
+        if let Some(candidates) = capture_index_candidates(context, table, &key, &predicate)? {
             return Ok(candidates);
         }
     }

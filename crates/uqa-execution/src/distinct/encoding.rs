@@ -26,7 +26,9 @@ mod reservations;
 mod traversal;
 use output::{BudgetedOutput, KeyOutput};
 pub use record_images::record_image_key_with_catalog_and_control;
-pub(crate) use reservations::{canonical_constraint_key, canonical_row_lock_keys_with_catalog};
+pub(crate) use reservations::{
+    canonical_constraint_key, canonical_row_lock_keys_with_catalog, index_equality_values,
+};
 use traversal::{Children, Frames, KeyField};
 
 use crate::{ExecError, ExecResult};

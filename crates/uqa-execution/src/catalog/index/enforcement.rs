@@ -9,8 +9,8 @@
 use super::index_definition;
 use crate::catalog::{CatalogReadView, RelationNameResolution};
 use uqa_sql::{
-    ast::{IndexKey, TableKeyConstraint, TableKeyConstraintKind},
-    catalog::index::EnforcedKey,
+    ast::{ColumnDef, IndexKey, TableKeyConstraint, TableKeyConstraintKind},
+    catalog::index::{EnforcedKey, IndexKeyCollations},
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
 
@@ -20,6 +20,23 @@ pub fn enforced_keys(
     _resolution: &RelationNameResolution,
     table: &str,
     constraints: Vec<TableKeyConstraint>,
+) -> StorageBackendResult<Vec<EnforcedKey>> {
+    let relation =
+        uqa_core::RelationIdentity::from_legacy_name(table).map_err(StorageBackendError::Other)?;
+    let columns = catalog
+        .snapshot()
+        .tables
+        .get(&relation)
+        .map_or(&[][..], |table| table.columns.as_slice());
+    enforced_keys_for_columns(catalog, table, constraints, columns)
+}
+
+/// Bind each enforced index to the same column definitions that supplied the table's declared keys.
+pub fn enforced_keys_for_columns(
+    catalog: &CatalogReadView,
+    table: &str,
+    constraints: Vec<TableKeyConstraint>,
+    columns: &[ColumnDef],
 ) -> StorageBackendResult<Vec<EnforcedKey>> {
     let mut keys: Vec<_> = constraints.into_iter().map(EnforcedKey::from).collect();
     for index in catalog.catalog_indexes() {
@@ -53,6 +70,12 @@ pub fn enforced_keys(
             }
             key.index = Some(index.relation.clone());
             key.index_ancestors = ancestors(catalog, table, definition.relationships.parent_index)?;
+            key.equality_collations = IndexKeyCollations::from_declaration(
+                &key.keys,
+                &definition.key_types,
+                &definition.column_order,
+                columns,
+            );
             key.key_order = definition.column_order;
             key.index_catalog = definition.catalog;
             continue;
@@ -61,6 +84,12 @@ pub fn enforced_keys(
             let index_keys = IndexKey::read_stored_uncontrolled(&index.columns_json)
                 .map_err(|error| StorageBackendError::backend("enforced index keys", error))?;
             keys.push(EnforcedKey {
+                equality_collations: IndexKeyCollations::from_declaration(
+                    &index_keys,
+                    &definition.key_types,
+                    &definition.column_order,
+                    columns,
+                ),
                 index: Some(index.relation.clone()),
                 index_catalog: definition.catalog,
                 index_ancestors: ancestors(catalog, table, definition.relationships.parent_index)?,
@@ -84,6 +113,10 @@ pub fn enforced_keys(
                 },
             });
         }
+    }
+    for key in keys.iter_mut().filter(|key| key.index.is_none()) {
+        key.equality_collations =
+            IndexKeyCollations::from_declaration(&key.keys, &[], &[], columns);
     }
     Ok(keys)
 }
