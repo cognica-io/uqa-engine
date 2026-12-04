@@ -39,7 +39,9 @@ use uqa_sql::catalog::{
     transforms::Transforms,
 };
 use uqa_sql::{routines::registry::RoutineRegistry, SQLError};
-use uqa_storage::{catalog::scoring_params::ScoringParameters, StorageBackendError};
+use uqa_storage::{
+    backup::MemoryCatalogSlot, catalog::scoring_params::ScoringParameters, StorageBackendError,
+};
 
 pub(super) enum DefinitionInput {
     Domains(CatalogImageInput<DomainRegistry>),
@@ -76,7 +78,10 @@ pub(super) enum DefinitionInput {
 }
 
 impl DefinitionInput {
-    pub(super) fn new(slot: u16, destination: &Destination<'_>) -> StorageBackendResult<Self> {
+    pub(super) fn new(
+        slot: MemoryCatalogSlot,
+        destination: &Destination<'_>,
+    ) -> StorageBackendResult<Self> {
         let Destination {
             mutations, control, ..
         } = *destination;
@@ -89,12 +94,12 @@ impl DefinitionInput {
             };
         }
         Ok(match slot {
-            1 => input!(Domains, DomainRegistry),
-            2 => input!(Enums, EnumRegistry),
-            3 => input!(Composites, CompositeRegistry),
-            4 => input!(Ranges, RangeRegistry),
-            5 => input!(Shells, ShellRegistry),
-            6 => match destination.namespace_heap {
+            MemoryCatalogSlot::Domains => input!(Domains, DomainRegistry),
+            MemoryCatalogSlot::Enums => input!(Enums, EnumRegistry),
+            MemoryCatalogSlot::Composites => input!(Composites, CompositeRegistry),
+            MemoryCatalogSlot::Ranges => input!(Ranges, RangeRegistry),
+            MemoryCatalogSlot::Shells => input!(Shells, ShellRegistry),
+            MemoryCatalogSlot::Schemas => match destination.namespace_heap {
                 Some(heap) => {
                     use uqa_execution::schema::namespaces::restoration::restore_image_tuple;
                     let heap = heap.clone();
@@ -110,32 +115,44 @@ impl DefinitionInput {
                 }
                 None => input!(Schemas, SchemaRegistry),
             },
-            7 => input!(Views, ViewDefinitions),
-            8 => input!(Routines, RoutineRegistry),
-            9 => input!(Roles, RoleDefinitions),
-            10 => input!(Memberships, RoleMemberships),
-            11 => input!(Database, DatabaseAuthority),
-            12 => input!(BuiltinRoutines, BuiltinRoutineSecurities),
-            13 => input!(SystemRelations, SystemRelationSecurities),
-            14 => input!(ForeignWrappers, ForeignWrappers),
-            15 => input!(ForeignServers, ForeignServers),
-            16 => input!(Triggers, TriggerCatalog),
-            17 => input!(Rules, RuleCatalog),
-            18 => input!(GraphOids, GraphOidRegistry),
-            21 => input!(ForeignTables, ForeignCatalog),
-            22 => input!(Indexes, CatalogIndexes),
-            23 => input!(Comments, CommentRegistry),
-            24 => Self::Scoring(ScoringParameters::image_input(control, mutations)?),
-            25 => input!(DefaultAcls, DefaultAcls),
-            26 => input!(Transforms, Transforms),
-            30 => input!(TextSearchDefinitions, TextSearchDefinitions),
-            31 => input!(LargeObjects, LargeObjects),
-            32 => input!(CollationDefinitions, CollationDefinitions),
-            27 => input!(RoleSettings, RoleSettings),
-            33 => input!(ParameterGrants, ParameterGrants),
-            28 => input!(UserMappings, UserMappings),
-            29 => input!(SecurityLabels, SecurityLabels),
-            _ => return Err(invalid()),
+            MemoryCatalogSlot::Views => input!(Views, ViewDefinitions),
+            MemoryCatalogSlot::Routines => input!(Routines, RoutineRegistry),
+            MemoryCatalogSlot::Roles => input!(Roles, RoleDefinitions),
+            MemoryCatalogSlot::RoleMemberships => input!(Memberships, RoleMemberships),
+            MemoryCatalogSlot::DatabaseSecurity => input!(Database, DatabaseAuthority),
+            MemoryCatalogSlot::BuiltinRoutineSecurity => {
+                input!(BuiltinRoutines, BuiltinRoutineSecurities)
+            }
+            MemoryCatalogSlot::SystemRelationSecurity => {
+                input!(SystemRelations, SystemRelationSecurities)
+            }
+            MemoryCatalogSlot::ForeignWrappers => input!(ForeignWrappers, ForeignWrappers),
+            MemoryCatalogSlot::ForeignServers => input!(ForeignServers, ForeignServers),
+            MemoryCatalogSlot::Triggers => input!(Triggers, TriggerCatalog),
+            MemoryCatalogSlot::Rules => input!(Rules, RuleCatalog),
+            MemoryCatalogSlot::GraphIdentifiers => input!(GraphOids, GraphOidRegistry),
+            MemoryCatalogSlot::ForeignTables => input!(ForeignTables, ForeignCatalog),
+            MemoryCatalogSlot::Indexes => input!(Indexes, CatalogIndexes),
+            MemoryCatalogSlot::Comments => input!(Comments, CommentRegistry),
+            MemoryCatalogSlot::ScoringParameters => {
+                Self::Scoring(ScoringParameters::image_input(control, mutations)?)
+            }
+            MemoryCatalogSlot::DefaultPrivileges => input!(DefaultAcls, DefaultAcls),
+            MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
+            MemoryCatalogSlot::TextSearchDefinitions => {
+                input!(TextSearchDefinitions, TextSearchDefinitions)
+            }
+            MemoryCatalogSlot::LargeObjects => input!(LargeObjects, LargeObjects),
+            MemoryCatalogSlot::CollationDefinitions => {
+                input!(CollationDefinitions, CollationDefinitions)
+            }
+            MemoryCatalogSlot::RoleSettings => input!(RoleSettings, RoleSettings),
+            MemoryCatalogSlot::ParameterGrants => input!(ParameterGrants, ParameterGrants),
+            MemoryCatalogSlot::UserMappings => input!(UserMappings, UserMappings),
+            MemoryCatalogSlot::SecurityLabels => input!(SecurityLabels, SecurityLabels),
+            MemoryCatalogSlot::SequenceMetadata | MemoryCatalogSlot::SequenceAuthority => {
+                return Err(invalid())
+            }
         })
     }
 
