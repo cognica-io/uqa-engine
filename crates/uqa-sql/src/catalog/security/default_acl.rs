@@ -26,7 +26,7 @@ mod rights;
 pub mod stored;
 #[cfg(test)]
 mod tests;
-pub use rights::DefaultRights;
+pub use super::rights::ObjectRights as DefaultRights;
 
 pub type DefaultAcls = DefinitionRegistry<DefaultAclKey, DefaultAclRow>;
 pub type CapturedDefaultAcls = CapturedDefinitions<DefaultAclKey, DefaultAclRow>;

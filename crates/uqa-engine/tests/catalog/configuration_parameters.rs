@@ -654,3 +654,13 @@ fn quote_ident_quotes_dollar_signs() {
         Some("_x1")
     );
 }
+
+#[rstest::rstest]
+fn acl_modes_preserve_postgresql_parameter_grant_options(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("privileges"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/acl_mode_oracle.expected.json"),
+    );
+}

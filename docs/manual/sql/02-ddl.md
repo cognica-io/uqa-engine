@@ -66,6 +66,8 @@ Defaults can apply to tables (including views and foreign tables), sequences, fu
 
 `pg_catalog.pg_default_acl` exposes the creating role, namespace, object class and ACL for each customized default. A zero namespace OID identifies a database-wide default. Dropping a schema removes its defaults. `DROP OWNED BY` removes defaults owned by the named roles and their entries in other roles’ defaults. These changes participate in transactions and savepoints.
 
+`aclexplode(aclitem[])` returns one row per privilege in each ACL entry, with the grantor and grantee OIDs, the privilege name and whether the grantee may delegate it. A grantee OID of zero identifies `PUBLIC`. Repeating a privilege letter in an ACL entry produces a single row. If any occurrence carries `*`, that row has `is_grantable = true`.
+
 ## Schemas
 
 ```sql execute

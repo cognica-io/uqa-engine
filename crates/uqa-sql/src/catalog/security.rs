@@ -17,6 +17,7 @@ pub mod dependencies;
 pub mod drop_owned;
 mod grant_paths;
 pub mod projected_input;
+pub mod rights;
 mod role_bindings;
 pub mod schema;
 pub mod schema_binding;
