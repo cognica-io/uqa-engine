@@ -35,10 +35,7 @@ impl<'a> InputCollation<'a> {
         if let Some(fixed) = super::builtin_collation(i64::from(oid)) {
             return f(fixed.definition);
         }
-        let missing = || SQLError::Routine {
-            sqlstate: "XX000".into(),
-            message: format!("cache lookup failed for collation {oid}"),
-        };
+        let missing = || super::missing_error(oid);
         if let Some(snapshot) = self
             .catalog
             .and_then(crate::expr::SQLValueCatalog::value_collations)

@@ -74,7 +74,7 @@ fn each_builtin_collation_selects_its_provider() {
     }
     assert_eq!(
         CaseMapping::select(16_384, "LIKE").unwrap_err().to_string(),
-        crate::SQLError::Internal("cache lookup failed for collation 16384".into()).to_string()
+        "cache lookup failed for collation 16384"
     );
 }
 
