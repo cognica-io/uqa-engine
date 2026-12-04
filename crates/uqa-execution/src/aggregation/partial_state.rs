@@ -15,11 +15,15 @@ use uqa_sql::expr::IntervalFields;
 
 pub(super) fn partial_schema(
     relation: uqa_sql::ast::InternalRelationId,
-    group_types: &[Option<uqa_sql::ColumnType>],
+    group_types: &[crate::relational::SortKeyType],
 ) -> crate::RowSchema {
-    let mut types = group_types.to_vec();
-    types.push(None);
-    crate::RowSchema::with_internal_relation_types(relation, types)
+    crate::RowSchema::with_internal_relation_metadata(
+        relation,
+        group_types
+            .iter()
+            .map(|key| (key.ty.clone(), key.encoding_collation()))
+            .chain(std::iter::once((None, None))),
+    )
 }
 
 pub(super) fn encode_partial_group(

@@ -80,6 +80,39 @@ impl<'a> SQLRecordFields<'a> {
         }
     }
 
+    /// Select comparison semantics for a reached attribute. A noncollatable type has no provider, and a collatable field retains its selected or inherited collation.
+    pub fn comparison_collation(
+        &self,
+        index: usize,
+        oid: Option<u32>,
+        catalog: Option<&dyn SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<u32>, SQLError> {
+        use crate::catalog::type_metadata::{
+            builtin_array_element, builtin_scalar_type, pg_type_collation_oid,
+        };
+        let mut ty = self.declared_field_type(index).or_else(|| {
+            let oid = oid?;
+            builtin_scalar_type(oid).or_else(|| builtin_array_element(oid))
+        });
+        let retained;
+        if ty.is_none() {
+            if let (Some(oid), Some(catalog)) = (oid, catalog) {
+                retained = catalog.value_type_by_oid_with_control(oid, control)?;
+                ty = retained.as_deref();
+            }
+        }
+        let selection = self.field_collation_oid(index).unwrap_or_else(|| {
+            ty.map_or(
+                crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+                |ty| u32::try_from(pg_type_collation_oid(ty)).expect("type collation identity"),
+            )
+        });
+        Ok(crate::catalog::collations::comparison_collation(
+            ty, selection,
+        ))
+    }
+
     pub fn field_type_oid(&self, index: usize) -> Option<u32> {
         if let Some(ty) = self.declared_field_type(index) {
             return Some(pg_type_oid(ty) as u32);

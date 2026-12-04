@@ -66,10 +66,35 @@ pub fn compare_selected_grouping_values_with_catalog(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<Ordering> {
+    compare_selected_grouping_values_with_catalog_and_collation(
+        left,
+        right,
+        ty,
+        crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        control,
+        catalog,
+    )
+}
+
+/// Group spill files under the same text collation used to hash and compare their keys.
+pub fn compare_selected_grouping_values_with_catalog_and_collation(
+    left: &Value,
+    right: &Value,
+    ty: Option<&ColumnType>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
+) -> Result<Ordering> {
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order);
     }
-    super::compare_grouping_values_with_enum_catalog(left, right, control, catalog)
+    super::comparison::compare_grouping_values_with_collation(
+        left,
+        right,
+        crate::catalog::collations::comparison_collation(ty, collation),
+        control,
+        catalog,
+    )
 }
 
 /// Compare equality keys with their selected scalar type, including SQL grouping's equal NULLs.
@@ -80,10 +105,36 @@ pub fn equal_selected_values_with_catalog(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<bool> {
+    equal_selected_values_with_catalog_and_collation(
+        left,
+        right,
+        ty,
+        crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        control,
+        catalog,
+    )
+}
+
+/// Equality for a bound grouping or DISTINCT key uses the key expression's type and input collation.
+pub fn equal_selected_values_with_catalog_and_collation(
+    left: &Value,
+    right: &Value,
+    ty: Option<&ColumnType>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
+) -> Result<bool> {
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order.is_eq());
     }
-    super::equal_typed_values_with_enum_catalog(left, right, control, catalog)
+    super::comparison::equal_values(
+        left,
+        right,
+        control,
+        catalog,
+        true,
+        crate::catalog::collations::comparison_collation(ty, collation),
+    )
 }
 
 /// Evaluate a selected SQL equality predicate with its invoking session. Unlike grouping keys, cross-type datetime operands can require the session timezone.

@@ -8,6 +8,218 @@ use super::providers::compare_full_and_incremental_restores;
 use crate::tests::providers::Provider;
 use uqa_core::Value;
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_grouping_uses_the_bound_key_collations(#[case] provider: Provider) {
+    let (original, updated) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(r#"CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                CREATE TABLE words (id integer PRIMARY KEY, v text COLLATE folded, w text COLLATE "C");
+                INSERT INTO words VALUES (1,'a','A'),(2,'A','a'),(3,'á','A'),(4,'b','a'),(5,'B','A'),(6,NULL,'a'),(7,NULL,'a'),(8,'z','a');
+                CREATE VIEW totals AS SELECT min(id) AS first_id, count(*) AS n FROM words GROUP BY v,w"#, &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO renamed; UPDATE words SET v='b' WHERE id=1;
+                DELETE FROM words WHERE id=5; INSERT INTO words VALUES (9,'Á','A')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT * FROM totals ORDER BY first_id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| (row["first_id"].clone(), row["n"].clone()))
+                .collect::<Vec<_>>()
+        },
+    );
+    for (actual, expected) in [
+        (original, [(1, 2), (2, 1), (4, 1), (5, 1), (6, 2), (8, 1)]),
+        (updated, [(1, 1), (2, 1), (3, 2), (4, 1), (6, 2), (8, 1)]),
+    ] {
+        assert_eq!(
+            actual,
+            expected.map(|(id, count)| (Value::Int(id), Value::Int(count)))
+        );
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_range_groups_use_the_subtype_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE TYPE word_span AS RANGE (subtype=text, collation=word_order);
+                 CREATE TABLE spans (id int, span word_span);
+                 CREATE VIEW sizes AS SELECT count(*) AS n FROM spans GROUP BY span;
+                 INSERT INTO spans VALUES (1,word_span('a','c')),(2,word_span('Á','C')),(3,'empty'),(4,word_span('b','d'))",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION word_order RENAME TO comparison_order;
+                 DELETE FROM spans WHERE id=3;
+                 UPDATE spans SET span=word_span('A','c') WHERE id=4;
+                 INSERT INTO spans VALUES (5,'empty')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT n FROM sizes ORDER BY n", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row["n"].clone())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(initial, [Value::Int(1), Value::Int(1), Value::Int(2)]);
+    assert_eq!(changed, [Value::Int(1), Value::Int(3)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_hashes_use_the_stored_text_collation(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE COLLATION word_order (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                 CREATE COLLATION display_order (provider=icu, locale='und', rules='!\u{200e}[caseFirst\u{200f}upper]@[reorder Greek Latin]&z<a', deterministic=false);
+                 CREATE TABLE words (id int, word text COLLATE word_order);
+                 CREATE VIEW word_hashes AS SELECT id, hashtext(word) AS h,
+                        hashbpcharextended(word::char(24) COLLATE word_order, -17) AS seeded,
+                        hashtext(word COLLATE display_order) AS display_hash FROM words;
+                 INSERT INTO words VALUES (1,'café'),(2,'ABC'),(3,NULL),(4,'cafe\u{301}'),(7,'Ωa')",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION word_order RENAME TO renamed_word_order;
+                 ALTER COLLATION display_order RENAME TO renamed_display_order;
+                 DELETE FROM words WHERE id=1;
+                 UPDATE words SET word='Straße' WHERE id=2;
+                 INSERT INTO words VALUES (5,'Strasse')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "SELECT id, h, seeded, display_hash FROM word_hashes ORDER BY id",
+                    &[],
+                )
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| ["id", "h", "seeded", "display_hash"].map(|name| row[name].clone()))
+                .collect::<Vec<_>>()
+        },
+    );
+    let row = |id, h, seeded, display| [id, h, seeded, display].map(Value::Int);
+    let null = [Value::Int(3), Value::Null, Value::Null, Value::Null];
+    let accent = |id| row(id, 405_568_670, -6_175_072_019_910_887_286, 693_195_664);
+    let greek_latin = row(7, 348_638_584, -830_595_020_833_025_315, 242_001_672);
+    let street = |id, display| row(id, -1_933_859_117, 2_934_430_262_855_649_543, display);
+    assert_eq!(
+        initial,
+        [
+            accent(1),
+            row(2, -972_553_683, 7_747_063_909_395_449_762, -1_791_126_709),
+            null.clone(),
+            accent(4),
+            greek_latin.clone()
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            street(2, -1_380_494_738),
+            null,
+            accent(4),
+            street(5, 828_430_001),
+            greek_latin
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_korean_search_hashes_use_the_declared_jamo_mappings(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql("CREATE COLLATION initials (provider=icu, locale='ko-u-co-searchjl', deterministic=false);
+                        CREATE TABLE names (id int, word text COLLATE initials);
+                        INSERT INTO names VALUES (1,'가'),(2,'까'),(3,'각')", &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION initials RENAME TO search_order;
+                        UPDATE names SET word='각각' WHERE id=1;
+                        DELETE FROM names WHERE id=2;
+                        INSERT INTO names VALUES (4,'\u{1100}\u{1161}')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT id, hashtext(word) AS h FROM names ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| [row["id"].clone(), row["h"].clone()])
+                .collect::<Vec<_>>()
+        },
+    );
+    let row = |id, hash| [Value::Int(id), Value::Int(hash)];
+    assert_eq!(
+        initial,
+        [
+            row(1, -1_616_428_612),
+            row(2, -1_574_817_132),
+            row(3, -181_899_368)
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            row(1, -102_038_136),
+            row(3, -181_899_368),
+            row(4, -1_616_428_612)
+        ]
+    );
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]

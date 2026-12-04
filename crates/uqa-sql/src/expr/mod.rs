@@ -80,7 +80,7 @@ pub use casting::numeric::NumericCast;
 pub use casting::resolved::ResolvedCast;
 mod collation;
 pub use collation::compare_unicode_with_control;
-pub(crate) use collation::DeclaredICU;
+pub(crate) use collation::{nfc_boundary_before, DeclaredICU};
 mod collation_for;
 pub mod composites;
 mod concatenation;
@@ -123,22 +123,23 @@ pub use binary::{
     compare_btree_inputs_with_catalog_and_control, compare_btree_inputs_with_invocation_state,
     compare_grouping_values_with_enum_catalog, compare_nullable_with_control,
     compare_record_images_with_catalog, compare_selected_grouping_values_with_catalog,
+    compare_selected_grouping_values_with_catalog_and_collation,
     compare_selected_values_with_catalog, compare_selected_values_with_catalog_and_collation,
     compare_typed_values_with_catalog_and_collation, compare_typed_values_with_control,
     compare_typed_values_with_enum_catalog, compare_with_control,
-    equal_selected_values_with_catalog, equal_selected_values_with_engine,
-    equal_typed_values_with_catalog_and_collation, equal_typed_values_with_enum_catalog,
-    eval_binary_values, eval_binary_values_with_control, eval_binary_values_with_engine,
-    eval_binary_values_with_integer_width, eval_binary_values_with_integer_width_with_control,
-    eval_comparison_truth, eval_comparison_truth_with_control,
-    eval_comparison_truth_with_deferred_state, eval_comparison_truth_with_engine,
-    eval_comparison_truth_with_enum_catalog, eval_record_comparison_truth_with_engine,
-    eval_row_comparison_with_control, eval_typed_binary_values_with_engine,
-    eval_value_comparison_truth_with_engine, integer_width_for_literal, integer_width_for_type,
-    is_arithmetic, truthy, type_comparison_can_fail, validate_legacy_vector_comparison,
-    value_comparison_can_fail, value_comparison_can_fail_from, values_equal_nullable_with_control,
-    values_equal_with_control, visit_record_image_fields_with_catalog, with_btree_input,
-    BTreeInput, IntegerWidth,
+    equal_selected_values_with_catalog, equal_selected_values_with_catalog_and_collation,
+    equal_selected_values_with_engine, equal_typed_values_with_catalog_and_collation,
+    equal_typed_values_with_enum_catalog, eval_binary_values, eval_binary_values_with_control,
+    eval_binary_values_with_engine, eval_binary_values_with_integer_width,
+    eval_binary_values_with_integer_width_with_control, eval_comparison_truth,
+    eval_comparison_truth_with_control, eval_comparison_truth_with_deferred_state,
+    eval_comparison_truth_with_engine, eval_comparison_truth_with_enum_catalog,
+    eval_record_comparison_truth_with_engine, eval_row_comparison_with_control,
+    eval_typed_binary_values_with_engine, eval_value_comparison_truth_with_engine,
+    integer_width_for_literal, integer_width_for_type, is_arithmetic, truthy,
+    type_comparison_can_fail, validate_legacy_vector_comparison, value_comparison_can_fail,
+    value_comparison_can_fail_from, values_equal_nullable_with_control, values_equal_with_control,
+    visit_record_image_fields_with_catalog, with_btree_input, BTreeInput, IntegerWidth,
 };
 pub(crate) use binary::{datetime_out_of_range, division_by_zero, out_of_range};
 pub(crate) use casting::text_input_is_session_independent;

@@ -30,6 +30,28 @@ impl Default for SortKeyType {
 }
 
 impl SortKeyType {
+    pub(crate) fn encoding_collation(&self) -> Option<u32> {
+        uqa_sql::catalog::collations::comparison_collation(self.ty.as_ref(), self.collation)
+            .filter(|oid| i64::from(*oid) != uqa_sql::catalog::collations::DEFAULT_COLLATION_OID)
+    }
+
+    pub(crate) fn equal(
+        &self,
+        left: &uqa_core::Value,
+        right: &uqa_core::Value,
+        control: &ProductionControl<'_>,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    ) -> Result<bool, SQLError> {
+        uqa_sql::expr::equal_selected_values_with_catalog_and_collation(
+            left,
+            right,
+            self.ty.as_ref(),
+            self.collation,
+            control,
+            catalog,
+        )
+    }
+
     pub(crate) fn compare(
         &self,
         left: &uqa_core::Value,
@@ -125,13 +147,7 @@ impl SortKeyTypes {
         right: &[uqa_core::Value],
         catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     ) -> crate::ExecResult<bool> {
-        super::equal_sort_keys_by(
-            left,
-            right,
-            |i| self.as_slice().get(i).and_then(|key| key.ty.as_ref()),
-            &self.control(),
-            catalog,
-        )
+        super::equal_bound_sort_key_values(left, right, self.as_slice(), &self.control(), catalog)
     }
 }
 

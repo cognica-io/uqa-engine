@@ -9,30 +9,78 @@
 use super::{output::resource_error, BudgetedVec, ExecResult, Value};
 use uqa_core::memory::MemoryBudget;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct KeyField {
+    pub type_oid: Option<u32>,
+    pub collation: Option<u32>,
+}
+
+pub(super) struct KeyChild<'a> {
+    pub name: Option<&'a str>,
+    pub value: &'a Value,
+    pub field: KeyField,
+}
+
 pub(super) enum Children<'a> {
-    Values(std::slice::Iter<'a, Value>),
-    Array(std::slice::Iter<'a, Value>, Option<u32>),
+    Values(std::slice::Iter<'a, Value>, KeyField),
     Record(uqa_core::RecordIter<'a>),
     SQLRecord(uqa_sql::expr::SQLRecordFields<'a>, usize),
     Map(std::collections::btree_map::Iter<'a, String, Value>),
 }
 
 impl<'a> Children<'a> {
-    pub(super) fn next(&mut self) -> Option<(Option<&'a str>, &'a Value, Option<u32>)> {
-        match self {
-            Self::Values(values) => values.next().map(|value| (None, value, None)),
-            Self::Array(values, oid) => values.next().map(|value| (None, value, *oid)),
-            Self::Record(fields) => fields.next().map(|(_, value)| (None, value, None)),
+    pub(super) fn array(array: &'a uqa_core::ArrayValue, collation: Option<u32>) -> Self {
+        Self::Values(
+            array.elements().iter(),
+            KeyField {
+                type_oid: array.element_type_oid(),
+                collation,
+            },
+        )
+    }
+
+    pub(super) fn next(
+        &mut self,
+        catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<Option<KeyChild<'a>>, uqa_sql::SQLError> {
+        Ok(match self {
+            Self::Values(values, field) => values.next().map(|value| KeyChild {
+                name: None,
+                value,
+                field: *field,
+            }),
+            Self::Record(fields) => fields.next().map(|(_, value)| KeyChild {
+                name: None,
+                value,
+                field: KeyField::default(),
+            }),
             Self::SQLRecord(fields, index) => {
-                let value = fields.value(*index)?;
-                let oid = fields.field_type_oid(*index);
+                let Some(value) = fields.value(*index) else {
+                    return Ok(None);
+                };
+                let type_oid = fields.field_type_oid(*index);
+                let collation = if matches!(value, Value::Null) {
+                    None
+                } else {
+                    fields.comparison_collation(*index, type_oid, catalog, control)?
+                };
                 *index += 1;
-                Some((None, value, oid))
+                Some(KeyChild {
+                    name: None,
+                    value,
+                    field: KeyField {
+                        type_oid,
+                        collation,
+                    },
+                })
             }
-            Self::Map(fields) => fields
-                .next()
-                .map(|(name, value)| (Some(name.as_str()), value, None)),
-        }
+            Self::Map(fields) => fields.next().map(|(name, value)| KeyChild {
+                name: Some(name),
+                value,
+                field: KeyField::default(),
+            }),
+        })
     }
 }
 

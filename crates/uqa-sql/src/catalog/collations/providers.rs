@@ -7,7 +7,7 @@
 use super::{icu_locale, libc, CollationDefinition, CollationLocale, BUILTIN_PROVIDER_VERSION};
 use crate::{SQLError, SQLNotice};
 use std::borrow::Cow;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 
 /// An operator's input collation and the statement catalog that owns its definition.
 #[derive(Clone, Copy)]
@@ -20,6 +20,28 @@ impl<'a> InputCollation<'a> {
     #[must_use]
     pub const fn new(oid: u32, catalog: Option<&'a dyn crate::expr::SQLValueCatalog>) -> Self {
         Self { oid, catalog }
+    }
+
+    /// Bytes identifying a text equality class. A deterministic collation borrows the input and an ICU key retains its statement memory while in use.
+    pub fn equality_bytes<'text>(
+        self,
+        operation: &str,
+        text: &'text str,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Cow<'text, [u8]>>, SQLError> {
+        control.check()?;
+        self.with_definition(operation, |definition| {
+            let (bytes, memory) = match definition.comparison(true, control)? {
+                StringComparison::ICU(locale) => {
+                    let (key, memory) = locale.sort_key(text, control)?.into_parts();
+                    (Cow::Owned(key), memory)
+                }
+                StringComparison::Bytes | StringComparison::Libc(_) => {
+                    (Cow::Borrowed(text.as_bytes()), control.empty_reservation())
+                }
+            };
+            Ok(control.finish(bytes, memory)?)
+        })
     }
 
     /// Keep the snapshot alive while the operator borrows its provider strings. Strict operators resolve their collation after checking their arguments.
@@ -143,7 +165,7 @@ impl<S: AsRef<str>> CollationDefinition<S> {
                 Ok(Some(BUILTIN_PROVIDER_VERSION.into()))
             }
             CollationLocale::ICU { locale, .. } => {
-                Ok(Some(icu_locale::version(locale.as_ref())?.into()))
+                Ok(Some(icu_locale::version(locale.as_ref(), control)?.into()))
             }
             CollationLocale::Libc { collate, .. } => libc::version(collate.as_ref(), control),
         }
@@ -156,8 +178,19 @@ impl<S: AsRef<str>> CollationDefinition<S> {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
-        if let CollationLocale::Libc { collate, ctype } = &self.locale {
-            libc::LibcLocale::open(collate.as_ref(), ctype.as_ref(), control)?;
+        match &self.locale {
+            CollationLocale::Libc { collate, ctype } => {
+                libc::LibcLocale::open(collate.as_ref(), ctype.as_ref(), control)?;
+            }
+            CollationLocale::ICU { locale, rules } => {
+                crate::expr::DeclaredICU::open(
+                    locale.as_ref(),
+                    rules.as_ref().map(AsRef::as_ref),
+                    self.deterministic,
+                    control,
+                )?;
+            }
+            _ => {}
         }
         if let Some(recorded) = self.version.as_ref().map(AsRef::as_ref) {
             let Some(actual) = self.actual_version(control)? else {

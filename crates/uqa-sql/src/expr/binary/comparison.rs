@@ -505,13 +505,23 @@ pub fn compare_grouping_values_with_enum_catalog(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
 ) -> Result<Ordering> {
+    compare_grouping_values_with_collation(left, right, Some(collations::DEFAULT), control, enums)
+}
+
+pub(super) fn compare_grouping_values_with_collation(
+    left: &Value,
+    right: &Value,
+    collation: Option<u32>,
+    control: &ProductionControl<'_>,
+    enums: Option<&dyn EnumLabelCatalog>,
+) -> Result<Ordering> {
     compare_typed_values_for_purpose(
         left,
         right,
         control,
         enums,
         EnumKeyOrder::Identity,
-        Some(collations::DEFAULT),
+        collation,
     )
 }
 
@@ -710,7 +720,7 @@ pub fn equal_typed_values_with_enum_catalog(
     equal_values(left, right, control, enums, true, Some(collations::DEFAULT))
 }
 
-fn equal_values(
+pub(super) fn equal_values(
     left: &Value,
     right: &Value,
     control: &ProductionControl<'_>,

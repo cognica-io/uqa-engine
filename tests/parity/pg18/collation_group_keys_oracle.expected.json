@@ -1,0 +1,584 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA grouping_keys",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE COLLATION grouping_keys.folded (provider=icu, locale='und-u-ks-level1', deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "collation"
+    },
+    {
+      "sql": "CREATE TABLE grouping_keys.words(id integer PRIMARY KEY, v text COLLATE grouping_keys.folded, w text COLLATE \"C\")",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO grouping_keys.words VALUES (1,'a','A'),(2,'A','a'),(3,'á','A'),(4,'b','a'),(5,'B','A'),(6,NULL,'a'),(7,NULL,'a'),(8,'z','a')",
+      "command_tags": [
+        "INSERT 0 8"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "rows"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v ORDER BY first_id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "3"
+            ],
+            [
+              "4",
+              "2"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "direct"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v COLLATE \"C\" ORDER BY first_id",
+      "command_tags": [
+        "SELECT 7"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "1"
+            ],
+            [
+              "4",
+              "1"
+            ],
+            [
+              "5",
+              "1"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "binary"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w ORDER BY first_id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "4",
+              "1"
+            ],
+            [
+              "5",
+              "1"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "mixed_pair"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w COLLATE grouping_keys.folded ORDER BY first_id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "3"
+            ],
+            [
+              "4",
+              "2"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "folded_pair"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY (v || '-'::text) COLLATE grouping_keys.folded ORDER BY first_id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "3"
+            ],
+            [
+              "4",
+              "2"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "expression"
+    },
+    {
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY ARRAY[v] COLLATE grouping_keys.folded ORDER BY first_id",
+      "command_tags": [
+        "SELECT 4"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "3"
+            ],
+            [
+              "4",
+              "2"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "arrays"
+    },
+    {
+      "sql": "SELECT count(*) AS n FROM grouping_keys.words WHERE false GROUP BY v",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "n"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": []
+        }
+      ],
+      "id": "empty"
+    },
+    {
+      "sql": "CREATE VIEW grouping_keys.totals AS SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "frozen"
+    },
+    {
+      "sql": "ALTER COLLATION grouping_keys.folded RENAME TO named",
+      "command_tags": [
+        "ALTER COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "renamed"
+    },
+    {
+      "sql": "SELECT * FROM grouping_keys.totals ORDER BY first_id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "2"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "4",
+              "1"
+            ],
+            [
+              "5",
+              "1"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "retained"
+    },
+    {
+      "sql": "UPDATE grouping_keys.words SET v='b' WHERE id=1",
+      "command_tags": [
+        "UPDATE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "update"
+    },
+    {
+      "sql": "DELETE FROM grouping_keys.words WHERE id=5",
+      "command_tags": [
+        "DELETE 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "delete"
+    },
+    {
+      "sql": "INSERT INTO grouping_keys.words VALUES (9,'Á','A')",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "insert"
+    },
+    {
+      "sql": "SELECT * FROM grouping_keys.totals ORDER BY first_id",
+      "command_tags": [
+        "SELECT 6"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first_id",
+            "n"
+          ],
+          "type_oids": [
+            23,
+            20
+          ],
+          "rows": [
+            [
+              "1",
+              "1"
+            ],
+            [
+              "2",
+              "1"
+            ],
+            [
+              "3",
+              "2"
+            ],
+            [
+              "4",
+              "1"
+            ],
+            [
+              "6",
+              "2"
+            ],
+            [
+              "8",
+              "1"
+            ]
+          ]
+        }
+      ],
+      "id": "changed"
+    },
+    {
+      "sql": "SET work_mem = '64kB'",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "work_mem"
+    },
+    {
+      "sql": "SELECT count(*) AS groups, min(n) AS smallest, max(n) AS largest, sum(n)::bigint AS total FROM (SELECT count(*) AS n FROM (SELECT ((CASE WHEN i%2=0 THEN 'A' ELSE 'a' END) || (i/2)::text) COLLATE grouping_keys.named AS k FROM generate_series(0,4095) AS s(i)) AS input GROUP BY k) AS grouped",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "groups",
+            "smallest",
+            "largest",
+            "total"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            20
+          ],
+          "rows": [
+            [
+              "2048",
+              "2",
+              "2",
+              "4096"
+            ]
+          ]
+        }
+      ],
+      "id": "large_groups"
+    },
+    {
+      "sql": "RESET work_mem",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "reset_work_mem"
+    }
+  ]
+}

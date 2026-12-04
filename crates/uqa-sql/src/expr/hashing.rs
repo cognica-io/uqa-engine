@@ -6,6 +6,53 @@
 
 //! `PostgreSQL` 18 hash primitives (`common/hashfn.c`) shared by hash partitioning and SQL hash support functions.
 
+use crate::{catalog::collations::InputCollation, SQLError};
+use uqa_core::{
+    fixed_char_comparison_text_with_control,
+    memory::{Produced, ProductionControl},
+    Value,
+};
+
+pub(super) fn text_hash(
+    name: &str,
+    args: &[Value],
+    collation: InputCollation<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Value>, SQLError> {
+    control.check()?;
+    let extended = matches!(name, "hashtextextended" | "hashbpcharextended");
+    let (value, seed) = match args {
+        [value] if !extended => (value, 0),
+        [value, Value::Int(seed)] if extended => (value, *seed as u64),
+        [_, Value::Null] if extended => {
+            return Ok(control.finish(Value::Null, control.empty_reservation())?)
+        }
+        _ => {
+            return Err(SQLError::TypeMismatch(format!(
+                "invalid arguments for {name}"
+            )))
+        }
+    };
+    let text = match value {
+        Value::Null => return Ok(control.finish(Value::Null, control.empty_reservation())?),
+        Value::Str(text) | Value::FixedChar(text) => text,
+        _ => return Err(SQLError::TypeMismatch(format!("{name} requires a string"))),
+    };
+    let text = if matches!(name, "hashbpchar" | "hashbpcharextended") {
+        fixed_char_comparison_text_with_control(text, control)?
+    } else {
+        text
+    };
+    let bytes = collation.equality_bytes("string hashing", text, control)?;
+    let hash = hash_bytes_with_check(&bytes, seed, || control.check())?;
+    let signed = if extended {
+        hash as i64
+    } else {
+        i64::from(hash as i32)
+    };
+    Ok(control.finish(Value::Int(signed), control.empty_reservation())?)
+}
+
 /// The 32-bit `PostgreSQL` hash of a byte string, also used for heavyweight lock tags.
 pub fn hash_bytes(bytes: &[u8]) -> u32 {
     hash_bytes_extended(bytes, 0) as u32
@@ -13,6 +60,15 @@ pub fn hash_bytes(bytes: &[u8]) -> u32 {
 
 /// `hash_bytes_extended`: Jenkins lookup3 over a byte string with a 64-bit seed.
 pub(crate) fn hash_bytes_extended(bytes: &[u8], seed: u64) -> u64 {
+    let Ok(hash) = hash_bytes_with_check(bytes, seed, || Ok::<(), std::convert::Infallible>(()));
+    hash
+}
+
+fn hash_bytes_with_check<E>(
+    bytes: &[u8],
+    seed: u64,
+    check: impl Fn() -> Result<(), E>,
+) -> Result<u64, E> {
     let length = u32::try_from(bytes.len()).expect("SQL value length fits PostgreSQL's int width");
     let mut a = 0x9e37_79b9_u32.wrapping_add(length).wrapping_add(3_923_095);
     let mut b = a;
@@ -24,7 +80,10 @@ pub(crate) fn hash_bytes_extended(bytes: &[u8], seed: u64) -> u64 {
     }
 
     let (chunks, tail) = bytes.as_chunks::<12>();
-    for chunk in chunks {
+    for (index, chunk) in chunks.iter().enumerate() {
+        if index.is_multiple_of(256) {
+            check()?;
+        }
         a = a.wrapping_add(u32::from_le_bytes(
             chunk[0..4].try_into().expect("chunk width"),
         ));
@@ -46,7 +105,7 @@ pub(crate) fn hash_bytes_extended(bytes: &[u8], seed: u64) -> u64 {
         c = c.wrapping_add(u32::from(*byte) << ((index + 1) * 8));
     }
     let (_, b, c) = final_mix(a, b, c);
-    (u64::from(b) << 32) | u64::from(c)
+    Ok((u64::from(b) << 32) | u64::from(c))
 }
 
 /// `hash_bytes_uint32_extended`: the same hash over one 32-bit word. With seed 0 its low half equals `hash_bytes_uint32`, the 32-bit hash of `hash_uint32`.

@@ -253,6 +253,20 @@ fn explicit_rule_settings_match_postgresql_collator_construction() {
         ("[strength 2] # end", "A", "a", Ordering::Greater),
         ("[caseFirst upper]", "A", "a", Ordering::Less),
         ("[numericOrdering on]", "2", "10", Ordering::Less),
+        (
+            "\u{200e}[caseFirst\u{200f}upper]\u{200e}",
+            "A",
+            "a",
+            Ordering::Less,
+        ),
+        ("@[caseFirst upper]", "côte", "coté", Ordering::Less),
+        (
+            "! # unused until line separator\u{2028}[caseFirst upper]",
+            "A",
+            "a",
+            Ordering::Less,
+        ),
+        ("!", "côte", "coté", Ordering::Greater),
     ] {
         assert_eq!(
             DeclaredICU::open("und-u-ks-level1", Some(rules), false, &control)
@@ -262,5 +276,16 @@ fn explicit_rule_settings_match_postgresql_collator_construction() {
             expected,
             "{rules}",
         );
+    }
+    for rules in [
+        "[caseFirst\u{00a0}upper]",
+        "\u{00a0}[caseFirst upper]",
+        "[caseFirst\u{202f}upper]",
+        "[caseFirst#\nupper]",
+    ] {
+        let error = DeclaredICU::open("und", Some(rules), false, &control)
+            .err()
+            .unwrap();
+        assert_eq!(error.sqlstate(), Some("22023"), "{rules:?}");
     }
 }

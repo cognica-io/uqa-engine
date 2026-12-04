@@ -10,10 +10,18 @@ mod combining;
 mod data;
 mod elements;
 mod identical;
+mod key;
 mod mapping;
 mod numeric;
+mod profiles;
+mod root_elements;
 mod stream;
 mod tables;
+mod tailoring;
+mod tailoring_weights;
+mod weight_allocation;
+
+pub(crate) use identical::nfc_boundary_before;
 
 use crate::catalog::collations::{declared_ordering, ICUOrdering};
 use crate::{
@@ -76,6 +84,7 @@ pub(crate) struct DeclaredICU {
     tables: &'static LocaleTables,
     settings: ICUOrdering,
     deterministic: bool,
+    tailoring: Option<tailoring::Tailoring>,
 }
 
 impl DeclaredICU {
@@ -86,14 +95,17 @@ impl DeclaredICU {
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         control.check()?;
-        let mut settings = declared_ordering(locale)?;
-        if let Some(rules) = rules {
-            settings.apply_rules(locale, rules, control)?;
-        }
+        let mut settings = declared_ordering(locale, control)?;
+        let tailoring = if let Some(rules) = rules {
+            tailoring::Builder::compile(&mut settings, locale, rules, *control)?
+        } else {
+            None
+        };
         Ok(Self {
             tables: LocaleTables::get(settings.data_locale)?,
             settings,
             deterministic,
+            tailoring,
         })
     }
 
@@ -107,7 +119,7 @@ impl DeclaredICU {
             left,
             right,
             self.tables,
-            Some(&self.settings),
+            Some(self),
             self.deterministic,
             control,
         )
@@ -118,7 +130,7 @@ fn compare_levels(
     left_text: &str,
     right_text: &str,
     locale: &LocaleTables,
-    options: Option<&ICUOrdering>,
+    declared: Option<&DeclaredICU>,
     deterministic: bool,
     control: &ProductionControl<'_>,
 ) -> Result<Ordering, SQLError> {
@@ -132,31 +144,30 @@ fn compare_levels(
     } else {
         Ordering::Equal
     };
-    let levels = locale.levels(options)?;
+    let levels = locale.levels(declared.map(|icu| &icu.settings))?;
     let upper_first = levels.case_first == CollationCaseFirst::Upper;
-    let mut left = CollationElements::new(left.chars(), *control, levels.elements);
-    let mut right = CollationElements::new(right.chars(), *control, levels.elements);
-    left.init()?;
-    right.init()?;
+    let tailoring = declared.and_then(|icu| icu.tailoring.as_ref());
+    let mut left = CollationElements::for_text(left, *control, levels.elements, tailoring)?;
+    let mut right = CollationElements::for_text(right, *control, levels.elements, tailoring)?;
     let mut left_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     let mut right_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
     loop {
         let left_primary = next_primary(
             &mut left,
-            &mut left_ces,
+            |ce| left_ces.push(ce),
             levels.variable_limit,
             levels.strength >= Strength::Quaternary,
         )?;
         let right_primary = next_primary(
             &mut right,
-            &mut right_ces,
+            |ce| right_ces.push(ce),
             levels.variable_limit,
             levels.strength >= Strength::Quaternary,
         )?;
         if left_primary != right_primary {
-            return Ok(locale
+            return Ok(levels
                 .primary(left_primary)
-                .cmp(&locale.primary(right_primary)));
+                .cmp(&levels.primary(right_primary)));
         }
         if left_primary == NO_CE_PRIMARY {
             break;
@@ -209,7 +220,7 @@ fn compare_levels(
         let order = compare_weights(
             left_ces.iter(),
             right_ces.iter(),
-            |ce| locale.primary(ce.quaternary_weight()),
+            |ce| levels.primary(ce.quaternary_weight()),
             control,
         )?;
         if !order.is_eq() {
@@ -222,9 +233,9 @@ fn compare_levels(
     Ok(tie)
 }
 
-fn next_primary<'control>(
-    elements: &mut CollationElements<'_, 'control, impl Iterator<Item = char>>,
-    buffer: &mut ProductionSmallVec<'control, [CollationElement; CE_BUFFER_SIZE]>,
+fn next_primary(
+    elements: &mut CollationElements<'_, '_, impl Iterator<Item = char>>,
+    mut retain: impl FnMut(CollationElement) -> Result<(), uqa_core::ValueRetentionError>,
     variable_limit: u32,
     retain_shifted: bool,
 ) -> Result<u32, SQLError> {
@@ -235,14 +246,14 @@ fn next_primary<'control>(
         if primary > MERGE_SEPARATOR_PRIMARY && primary < variable_limit {
             shifted = true;
             if retain_shifted {
-                buffer.push(element.shifted())?;
+                retain(element.shifted())?;
             }
             continue;
         }
         if shifted && primary == 0 {
             continue;
         }
-        buffer.push(element)?;
+        retain(element)?;
         if primary != 0 {
             return Ok(primary);
         }

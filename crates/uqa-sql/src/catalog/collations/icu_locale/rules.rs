@@ -6,61 +6,60 @@
 
 //! Read ICU rule settings using the rule grammar, whose attribute names differ from BCP 47 keys.
 
-use super::{CollationCaseFirst, ICUOrdering, MaxVariable, ProductionControl, SQLError, Strength};
+use super::rule_reader::{words, RuleReader};
+use super::rule_relations::CollationRule;
+use super::{
+    collator_error, reordering, variable_group, CollationCaseFirst, ICUOrdering, ProductionControl,
+    SQLError,
+};
 
 impl ICUOrdering {
-    pub(crate) fn apply_rules(
+    pub(crate) fn read_rules(
         &mut self,
         locale: &str,
         rules: &str,
+        source: &str,
         control: &ProductionControl<'_>,
+        mut emit: impl FnMut(CollationRule<'_>, &Self) -> Result<(), SQLError>,
     ) -> Result<(), SQLError> {
-        // PostgreSQL passes the locale's base rules and the supplied rules to ucol_openRules.
-        // Its explicit UCOL_DEFAULT_STRENGTH argument selects tertiary after parsing.
-        *self = Self::for_resource(self.data_locale);
-        self.strength = Some(Strength::Tertiary);
-        let invalid = || {
-            SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: format!("could not open collator for locale \"{locale}\" with rules \"{rules}\": U_INVALID_FORMAT_ERROR"),
-        }
+        let invalid = || collator_error(locale, Some(rules), "U_INVALID_FORMAT_ERROR");
+        let mut inputs = uqa_core::memory::ProductionSmallVec::<[&str; 4]>::new(*control);
+        let mut reader = RuleReader {
+            locale,
+            rules,
+            rest: source,
+            control: *control,
         };
-        let mut input = rules;
-        while !input.is_empty() {
+        loop {
             control.check()?;
-            let ch = input.chars().next().expect("nonempty rule");
-            if ch.is_whitespace() {
-                input = &input[ch.len_utf8()..];
-                continue;
-            }
-            if let Some(comment) = input.strip_prefix('#') {
-                let mut tail = comment.char_indices();
-                for (_, ch) in tail.by_ref() {
-                    control.check()?;
-                    if matches!(
-                        ch,
-                        '\r' | '\n' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
-                    ) {
-                        break;
-                    }
+            reader.skip_comments()?;
+            if reader.rest.is_empty() {
+                if let Some(next) = inputs.pop() {
+                    reader.rest = next;
+                    continue;
                 }
-                input = tail.as_str();
+                return Ok(());
+            }
+            if reader.consume('&') {
+                reader.chain(&mut |rule| emit(rule, self))?;
                 continue;
             }
-            let Some(setting) = input.strip_prefix('[') else {
+            if reader.consume('@') {
+                self.backwards = Some(true);
+                continue;
+            }
+            if reader.consume('!') {
+                continue; // ICU retains the historical Thai/Lao modifier as a no-op.
+            }
+            if !reader.consume('[') {
                 return Err(invalid());
-            };
-            let mut end = None;
-            for (index, ch) in setting.char_indices() {
-                control.check()?;
-                if ch == ']' {
-                    end = Some(index);
-                    break;
-                }
             }
-            let end = end.ok_or_else(invalid)?;
-            let mut words = setting[..end].split_whitespace();
+            let mut words = words(reader.setting()?);
             let name = words.next().ok_or_else(invalid)?;
+            if name == "reorder" {
+                self.reordering = Some(reordering::compile(locale, Some(rules), words, control)?);
+                continue;
+            }
             let value = words.next().ok_or_else(invalid)?;
             if words.next().is_some() {
                 return Err(invalid());
@@ -80,13 +79,7 @@ impl ICUOrdering {
                     });
                 }
                 "maxVariable" => {
-                    self.max_variable = Some(match value {
-                        "space" => MaxVariable::Space,
-                        "punct" => MaxVariable::Punctuation,
-                        "symbol" => MaxVariable::Symbol,
-                        "currency" => MaxVariable::Currency,
-                        _ => return Err(invalid()),
-                    });
+                    self.max_variable = Some(variable_group(value).ok_or_else(invalid)?);
                 }
                 "caseFirst" => {
                     self.case_first = Some(match value {
@@ -100,10 +93,19 @@ impl ICUOrdering {
                 "normalization" => self.normalization = Some(on()?),
                 "numericOrdering" => self.numeric = Some(on()?),
                 "backwards" if value == "2" => self.backwards = Some(true),
+                "hiraganaQ" if value == "off" => {}
+                "import" => {
+                    let tag = value
+                        .parse::<icu_locale_core::Locale>()
+                        .map_err(|_| invalid())?;
+                    let imported = super::rule_sources::imported(&tag).ok_or_else(|| {
+                        collator_error(locale, Some(rules), "U_MISSING_RESOURCE_ERROR")
+                    })?;
+                    inputs.push(reader.rest)?;
+                    reader.rest = imported;
+                }
                 _ => return Err(invalid()),
             }
-            input = &setting[end + 1..];
         }
-        Ok(())
     }
 }

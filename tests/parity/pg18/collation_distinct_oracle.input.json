@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "create_schema",
+      "sql": "CREATE SCHEMA distinct_collations"
+    },
+    {
+      "id": "create_collation",
+      "sql": "CREATE COLLATION distinct_collations.folded (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "words",
+      "sql": "CREATE TABLE distinct_collations.words (s text COLLATE distinct_collations.folded, d text COLLATE \"C\")"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO distinct_collations.words VALUES ('A','x'),('a','x'),('a','X'),('á','X'),('B','x'),('b','x'),(NULL,'x')"
+    },
+    {
+      "id": "single",
+      "sql": "SELECT count(DISTINCT s) AS folded, count(DISTINCT s COLLATE \"C\") AS binary, count(DISTINCT d) AS delimiters, count(DISTINCT ARRAY[s] COLLATE distinct_collations.folded) AS arrays FROM distinct_collations.words"
+    },
+    {
+      "id": "multiple",
+      "sql": "SELECT length(string_agg(DISTINCT s, d ORDER BY s, d)) AS characters, length(string_agg(DISTINCT s, d COLLATE distinct_collations.folded ORDER BY s, d COLLATE distinct_collations.folded)) AS folded_delimiters FROM distinct_collations.words"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT count(DISTINCT s) AS empty_count, string_agg(DISTINCT s, d) AS empty_string FROM distinct_collations.words WHERE false"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA distinct_collations CASCADE"
+    }
+  ]
+}

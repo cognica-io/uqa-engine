@@ -19,6 +19,7 @@ use uqa_storage::read_control::StorageReadControl;
 mod btree;
 mod output;
 pub use btree::btree_input_binary_key_with_catalog_and_control;
+pub(crate) use btree::btree_input_key_with_collation_and_control;
 mod ranges;
 mod record_images;
 mod reservations;
@@ -26,7 +27,7 @@ mod traversal;
 use output::{BudgetedOutput, KeyOutput};
 pub use record_images::record_image_key_with_catalog_and_control;
 pub(crate) use reservations::{canonical_constraint_key, canonical_row_lock_keys_with_catalog};
-use traversal::{Children, Frames};
+use traversal::{Children, Frames, KeyField};
 
 use crate::{ExecError, ExecResult};
 
@@ -61,17 +62,51 @@ pub(crate) fn hash_typed_row_with_catalog<'a, S: BuildHasher>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<u64> {
-    let count = values.len();
+    hash_collated_row_with_catalog(
+        build_hasher,
+        values.map(|(value, ty)| (value, ty, None)),
+        catalog,
+    )
+}
+
+pub(crate) fn hash_collated_row_with_catalog<'a, S: BuildHasher>(
+    build_hasher: &S,
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<u64> {
     let mut hasher = build_hasher.build_hasher();
-    {
-        let mut output = HasherOutput(&mut hasher, catalog);
-        encode_len(count, &mut output)?;
-        let control = ProductionControl::uncontrolled();
-        for (value, ty) in values {
-            encode_selected_value(value.unwrap_or(&Value::Null), ty, &mut output, &control)?;
-        }
-    }
+    encode_selected_row(values, &mut HasherOutput(&mut hasher, catalog))?;
     Ok(hasher.finish())
+}
+
+fn encode_selected_row<'a>(
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    output: &mut impl KeyOutput,
+) -> ExecResult<()> {
+    encode_len(values.len(), output)?;
+    let control = ProductionControl::uncontrolled();
+    for (value, ty, collation) in values {
+        encode_selected_value(
+            value.unwrap_or(&Value::Null),
+            ty,
+            collation,
+            output,
+            &control,
+        )?;
+    }
+    Ok(())
 }
 
 /// Pack exactly two text-or-NULL values of at most three bytes each into an injective integer key. `None` selects the general collision-safe encoder for every other row.
@@ -143,6 +178,24 @@ pub fn canonical_typed_row_key_with_catalog_and_control<'a>(
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Vec<u8>>, uqa_sql::SQLError> {
+    canonical_collated_row_key(
+        values.map(|(value, ty)| (value, ty, None)),
+        catalog,
+        control,
+    )
+}
+
+fn canonical_collated_row_key<'a>(
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<Vec<u8>>, uqa_sql::SQLError> {
     control.check()?;
     let mut output = CatalogKeyOutput {
         values: ProductionVec::new(*control),
@@ -151,8 +204,14 @@ pub fn canonical_typed_row_key_with_catalog_and_control<'a>(
     };
     let result = (|| {
         encode_len(values.len(), &mut output)?;
-        for (value, ty) in values {
-            encode_selected_value(value.unwrap_or(&Value::Null), ty, &mut output, control)?;
+        for (value, ty, collation) in values {
+            encode_selected_value(
+                value.unwrap_or(&Value::Null),
+                ty,
+                collation,
+                &mut output,
+                control,
+            )?;
         }
         Ok(())
     })();
@@ -202,18 +261,37 @@ fn encode_catalog_key<'a>(
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     sql_hash: bool,
 ) -> ExecResult<Vec<u8>> {
-    encode_typed_catalog_key(values.map(|value| (value, None)), enums, sql_hash)
+    encode_typed_catalog_key(values.map(|value| (value, None, None)), enums, sql_hash)
 }
 
 pub(crate) fn encode_sql_key_with_types_and_catalog<'a>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<Vec<u8>> {
+    encode_sql_key_with_collations(values.map(|(value, ty)| (value, ty, None)), catalog)
+}
+
+pub(crate) fn encode_sql_key_with_collations<'a>(
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<Vec<u8>> {
     encode_typed_catalog_key(values, catalog, true)
 }
 
 fn encode_typed_catalog_key<'a>(
-    values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     sql_hash: bool,
 ) -> ExecResult<Vec<u8>> {
@@ -223,11 +301,7 @@ fn encode_typed_catalog_key<'a>(
         enums,
         sql_hash,
     };
-    encode_len(values.len(), &mut output)?;
-    let control = ProductionControl::uncontrolled();
-    for (value, ty) in values {
-        encode_selected_value(value.unwrap_or(&Value::Null), ty, &mut output, &control)?;
-    }
+    encode_selected_row(values, &mut output)?;
     Ok(output.values)
 }
 
@@ -312,10 +386,10 @@ fn write_join_key<'a, V: Borrow<Value>>(
             None | Some(Value::Null) => return Ok(false),
             Some(value) => value,
         };
-        encode_hash_operand(
+        encode_selected_value(
             value,
             ty,
-            indeterminate.binary_search(&index).is_ok(),
+            indeterminate.binary_search(&index).is_ok().then_some(0),
             output,
             &control,
         )?;
@@ -397,8 +471,21 @@ fn encode_value_with_control(
     output: &mut impl KeyOutput,
     control: &ProductionControl<'_>,
 ) -> ExecResult<()> {
+    encode_value_under_collation(value, None, output, control)
+}
+
+fn encode_value_under_collation(
+    value: &Value,
+    collation: Option<u32>,
+    output: &mut impl KeyOutput,
+    control: &ProductionControl<'_>,
+) -> ExecResult<()> {
+    let field = KeyField {
+        type_oid: None,
+        collation,
+    };
     encode_frames_with_control(
-        Some((value, None)),
+        Some((value, field)),
         Frames::new(control.budget()),
         output,
         control,
@@ -407,6 +494,7 @@ fn encode_value_with_control(
 
 fn encode_array_with_control(
     array: &uqa_core::ArrayValue,
+    collation: Option<u32>,
     output: &mut impl KeyOutput,
     control: &ProductionControl<'_>,
 ) -> ExecResult<()> {
@@ -414,39 +502,39 @@ fn encode_array_with_control(
     encode_array_header(array, output)?;
     let mut stack = Frames::new(control.budget());
     if !array.elements().is_empty() {
-        stack.push(Children::Array(
-            array.elements().iter(),
-            array.element_type_oid(),
-        ))?;
+        stack.push(Children::array(array, collation))?;
     }
     encode_frames_with_control(None, stack, output, control)
 }
 
 fn encode_frames_with_control<'a>(
-    mut current: Option<(&'a Value, Option<u32>)>,
+    mut current: Option<(&'a Value, KeyField)>,
     mut stack: Frames<'a>,
     output: &mut impl KeyOutput,
     control: &ProductionControl<'_>,
 ) -> ExecResult<()> {
     loop {
         control.check().map_err(output::resource_error)?;
-        if let Some((value, oid)) = current.take() {
-            if !ranges::encode_declared_range(value, oid, output, control)? {
+        if let Some((value, field)) = current.take() {
+            if !ranges::encode_declared_range(value, field.type_oid, output, control)? {
                 match value {
                     Value::Array(array) => {
                         encode_array_header(array, output)?;
                         if !array.elements().is_empty() {
-                            stack.push(Children::Array(
-                                array.elements().iter(),
-                                array.element_type_oid(),
-                            ))?;
+                            stack.push(Children::array(array, field.collation))?;
                         }
                     }
                     Value::List(values) => {
                         output.push_byte(5)?;
                         encode_len(values.len(), output)?;
                         if !values.is_empty() {
-                            stack.push(Children::Values(values.iter()))?;
+                            stack.push(Children::Values(
+                                values.iter(),
+                                KeyField {
+                                    type_oid: None,
+                                    collation: field.collation,
+                                },
+                            ))?;
                         }
                     }
                     Value::Row(values) => {
@@ -462,7 +550,7 @@ fn encode_frames_with_control<'a>(
                                     0,
                                 ))?;
                             } else {
-                                stack.push(Children::Values(values.iter()))?;
+                                stack.push(Children::Values(values.iter(), KeyField::default()))?;
                             }
                         }
                     }
@@ -490,18 +578,18 @@ fn encode_frames_with_control<'a>(
                             stack.push(Children::Map(fields.iter()))?;
                         }
                     }
-                    leaf => encode_leaf(leaf, output, control)?,
+                    leaf => encode_leaf(leaf, field.collation, output, control)?,
                 }
             }
         }
         while let Some(children) = stack.last_mut() {
             control.check().map_err(output::resource_error)?;
-            current = match children.next() {
-                Some((name, value, oid)) => {
-                    if let Some(name) = name {
+            current = match children.next(output.enum_catalog(), control)? {
+                Some(child) => {
+                    if let Some(name) = child.name {
                         encode_bytes(name.as_bytes(), output)?;
                     }
-                    Some((value, oid))
+                    Some((child.value, child.field))
                 }
                 None => None,
             };
@@ -516,23 +604,10 @@ fn encode_frames_with_control<'a>(
     }
 }
 
-fn encode_hash_operand(
-    value: &Value,
-    ty: Option<&uqa_sql::ColumnType>,
-    indeterminate: bool,
-    output: &mut impl KeyOutput,
-    control: &ProductionControl<'_>,
-) -> ExecResult<()> {
-    if indeterminate {
-        encode_selected_value(value, ty, &mut output::IndeterminateHash(output), control)
-    } else {
-        encode_selected_value(value, ty, output, control)
-    }
-}
-
 fn encode_selected_value(
     value: &Value,
     ty: Option<&uqa_sql::ColumnType>,
+    collation: Option<u32>,
     output: &mut impl KeyOutput,
     control: &ProductionControl<'_>,
 ) -> ExecResult<()> {
@@ -541,7 +616,7 @@ fn encode_selected_value(
             return Ok(());
         }
     }
-    encode_value_with_control(value, output, control)
+    encode_value_under_collation(value, collation, output, control)
 }
 
 fn encode_array_header(
@@ -559,6 +634,7 @@ fn encode_array_header(
 /// Encode a value without nested values; containers are framed by [`encode_value`].
 fn encode_leaf(
     value: &Value,
+    collation: Option<u32>,
     output: &mut impl KeyOutput,
     control: &ProductionControl<'_>,
 ) -> ExecResult<()> {
@@ -580,7 +656,7 @@ fn encode_leaf(
                     output.enum_catalog(),
                     control,
                 )?;
-                return encode_value_with_control(&value, output, control);
+                return encode_value_under_collation(&value, collation, output, control);
             }
             output.push_byte(16)?;
             output.extend_bytes(&datum.type_oid().to_be_bytes())?;
@@ -601,16 +677,14 @@ fn encode_leaf(
         Value::Float(value) => encode_float_numeric(*value, output, control),
         Value::Decimal(value) => encode_decimal_numeric(value, output, control),
         Value::Str(value) => {
-            output.hash_text()?;
             output.push_byte(2)?;
-            encode_bytes(value.as_bytes(), output)
+            encode_text(value, collation, output, control)
         }
         Value::FixedChar(value) => {
-            output.hash_text()?;
             output.push_byte(7)?;
             let value = uqa_core::fixed_char_comparison_text_with_control(value, control)
                 .map_err(output::resource_error)?;
-            encode_bytes(value.as_bytes(), output)
+            encode_text(value, collation, output, control)
         }
         Value::Bytes(value) => {
             output.push_byte(3)?;
@@ -715,6 +789,24 @@ fn encode_temporal(value: &TemporalValue, output: &mut impl KeyOutput) -> ExecRe
         output.omit_reservation();
     }
     Ok(())
+}
+
+fn encode_text(
+    text: &str,
+    collation: Option<u32>,
+    output: &mut impl KeyOutput,
+    control: &ProductionControl<'_>,
+) -> ExecResult<()> {
+    let key = collation
+        .map(|oid| {
+            uqa_sql::catalog::collations::InputCollation::new(oid, output.enum_catalog())
+                .equality_bytes("string hashing", text, control)
+        })
+        .transpose()?;
+    encode_bytes(
+        key.as_ref().map_or(text.as_bytes(), |key| key.as_ref()),
+        output,
+    )
 }
 
 fn encode_bytes(bytes: &[u8], output: &mut impl KeyOutput) -> ExecResult<()> {

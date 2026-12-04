@@ -343,6 +343,10 @@ impl Default for &CollationElement {
 pub(crate) struct NonPrimary(u32);
 
 impl NonPrimary {
+    pub(super) fn bits(self) -> u32 {
+        self.0
+    }
+
     pub fn new(bits: u32) -> Self {
         NonPrimary(bits)
     }

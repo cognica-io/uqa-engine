@@ -1,0 +1,92 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA grouping_keys"
+    },
+    {
+      "id": "collation",
+      "sql": "CREATE COLLATION grouping_keys.folded (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE grouping_keys.words(id integer PRIMARY KEY, v text COLLATE grouping_keys.folded, w text COLLATE \"C\")"
+    },
+    {
+      "id": "rows",
+      "sql": "INSERT INTO grouping_keys.words VALUES (1,'a','A'),(2,'A','a'),(3,'á','A'),(4,'b','a'),(5,'B','A'),(6,NULL,'a'),(7,NULL,'a'),(8,'z','a')"
+    },
+    {
+      "id": "direct",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v ORDER BY first_id"
+    },
+    {
+      "id": "binary",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v COLLATE \"C\" ORDER BY first_id"
+    },
+    {
+      "id": "mixed_pair",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w ORDER BY first_id"
+    },
+    {
+      "id": "folded_pair",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w COLLATE grouping_keys.folded ORDER BY first_id"
+    },
+    {
+      "id": "expression",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY (v || '-'::text) COLLATE grouping_keys.folded ORDER BY first_id"
+    },
+    {
+      "id": "arrays",
+      "sql": "SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY ARRAY[v] COLLATE grouping_keys.folded ORDER BY first_id"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT count(*) AS n FROM grouping_keys.words WHERE false GROUP BY v"
+    },
+    {
+      "id": "frozen",
+      "sql": "CREATE VIEW grouping_keys.totals AS SELECT min(id) AS first_id, count(*) AS n FROM grouping_keys.words GROUP BY v,w"
+    },
+    {
+      "id": "renamed",
+      "sql": "ALTER COLLATION grouping_keys.folded RENAME TO named"
+    },
+    {
+      "id": "retained",
+      "sql": "SELECT * FROM grouping_keys.totals ORDER BY first_id"
+    },
+    {
+      "id": "update",
+      "sql": "UPDATE grouping_keys.words SET v='b' WHERE id=1"
+    },
+    {
+      "id": "delete",
+      "sql": "DELETE FROM grouping_keys.words WHERE id=5"
+    },
+    {
+      "id": "insert",
+      "sql": "INSERT INTO grouping_keys.words VALUES (9,'Á','A')"
+    },
+    {
+      "id": "changed",
+      "sql": "SELECT * FROM grouping_keys.totals ORDER BY first_id"
+    },
+    {
+      "id": "work_mem",
+      "sql": "SET work_mem = '64kB'"
+    },
+    {
+      "id": "large_groups",
+      "sql": "SELECT count(*) AS groups, min(n) AS smallest, max(n) AS largest, sum(n)::bigint AS total FROM (SELECT count(*) AS n FROM (SELECT ((CASE WHEN i%2=0 THEN 'A' ELSE 'a' END) || (i/2)::text) COLLATE grouping_keys.named AS k FROM generate_series(0,4095) AS s(i)) AS input GROUP BY k) AS grouped"
+    },
+    {
+      "id": "reset_work_mem",
+      "sql": "RESET work_mem"
+    }
+  ]
+}

@@ -121,12 +121,7 @@ pub fn compare_btree_inputs_with_invocation_state(
         (false, true) => return Ok(std::cmp::Ordering::Less),
         (false, false) => {}
     }
-    let collation =
-        if binding.class().comparison_kind() == operator_classes::BuiltinBTreeComparison::Pattern {
-            crate::catalog::collations::C_COLLATION_OID
-        } else {
-            collation
-        };
+    let collation = binding.comparison_collation(collation);
     with_btree_input(binding, left, catalog, control, |left| {
         with_btree_input(binding, right, catalog, control, |right| {
             match (left, right) {

@@ -1,0 +1,146 @@
+locale	rules	text	sort_key
+und	& z < a	A	2b010501dc00
+und	& z < a	a	5e020105010500
+und	& z < a	b	2d0105010500
+und	& z < a	z	5d0105010500
+und	& z < a	za	5d5e020106010600
+und	& z < a	zb	5d2d0106010600
+und	& z < a	à	5e0201458a010600
+und	& z < a	á	5e02014588010600
+und	& a << b <<< c = d	a	2b0105010500
+und	& a << b <<< c = d	b	2b0146010500
+und	& a << b <<< c = d	c	2b014601c600
+und	& a << b <<< c = d	d	2b014601c600
+und	& a << b <<< c = d	á	2b014588010600
+und	& [before 1] b < x < y	a	2b0105010500
+und	& [before 1] b < x < y	b	2d0105010500
+und	& [before 1] b < x < y	c	2f0105010500
+und	& [before 1] b < x < y	x	2c1f0105010500
+und	& [before 1] b < x < y	y	2c200105010500
+und	& [before 2] á << q	a	2b0105010500
+und	& [before 2] á << q	q	2b014587010600
+und	& [before 2] á << q	á	2b014588010600
+und	& c < ch <<< cH <<< Ch <<< CH < d	CH	3002010501c800
+und	& c < ch <<< cH <<< Ch <<< CH < d	Ch	3002010501c700
+und	& c < ch <<< cH <<< Ch <<< CH < d	c	2f0105010500
+und	& c < ch <<< cH <<< Ch <<< CH < d	cc	2f2f0106010600
+und	& c < ch <<< cH <<< Ch <<< CH < d	ch	30020105010500
+und	& c < ch <<< cH <<< Ch <<< CH < d	ci	2f3b0106010600
+und	& c < ch <<< cH <<< Ch <<< CH < d	d	30030105010500
+und	& a < x / bc	a	2b0105010500
+und	& a < x / bc	abc	2b2d2f0107010700
+und	& a < x / bc	b	2d0105010500
+und	& a < x / bc	x	2c022d2f0107010700
+und	& a < x / bc	xb	2c022d2f2d0108010800
+und	& a < x / bc	xx	2c022d2f2c022d2f010a010a00
+und	& z < a|b	aab	2b2b5e020107010700
+und	& z < a|b	aaz	2b2b5d0107010700
+und	& z < a|b	ab	2b5e020106010600
+und	& z < a|b	az	2b5d0106010600
+und	& z < a|b	b	2d0105010500
+und	& z < a|b	bb	2d2d0106010600
+und	& z < a|b	bz	2d5d0106010600
+und	& z < a|b	z	5d0105010500
+und	& z <* bc-d	a	2b0105010500
+und	& z <* bc-d	b	5e020105010500
+und	& z <* bc-d	c	5e030105010500
+und	& z <* bc-d	d	5e040105010500
+und	& z <* bc-d	z	5d0105010500
+und	& z < '&' < '''' < ' '	 	5e040105010500
+und	& z < '&' < '''' < ' '	&	5e020105010500
+und	& z < '&' < '''' < ' '	'	096e0105010500
+und	& z < '&' < '''' < ' '	z	5d0105010500
+und	& z < é	e	330105010500
+und	& z < é	é	5e020105010500
+und	& z < é	z	5d0105010500
+und	& z < é	é	5e020105010500
+und	& z < é	ê	3301458e010600
+sv	& ö < q	q	5e77050105010500
+sv	& ö < q	s	4f0105010500
+sv	& ö < q	z	5d0105010500
+sv	& ö < q	ä	5e77030105010500
+sv	& ö < q	å	5e77020105010500
+sv	& ö < q	ö	5e77040105010500
+und	[import de-u-co-phonebk] & z < x	ae	2b330106010600
+und	[import de-u-co-phonebk] & z < x	x	5e020105010500
+und	[import de-u-co-phonebk] & z < x	y	5b0105010500
+und	[import de-u-co-phonebk] & z < x	z	5d0105010500
+und	[import de-u-co-phonebk] & z < x	ä	2b3301454801dc0500
+und	& [last regular] < q	q	820105010500
+und	& [last regular] < q	z	5d0105010500
+und	& [last regular] < q	￿	ffff0105010500
+und	& [last regular] < q	𠀀	fa02120105010500
+und	&z<a&z<b&[before 1]a<c	a	5e040105010500
+und	&z<a&z<b&[before 1]a<c	ab	5e045e020106010600
+und	&z<a&z<b&[before 1]a<c	b	5e020105010500
+und	&z<a&z<b&[before 1]a<c	c	5e030105010500
+und	&z<a&z<b&[before 1]a<c	z	5d0105010500
+und	&c<ch&c<ca&c<x|c&z<h	ca	30030105010500
+und	&c<ch&c<ca&c<x|c&z<h	caß	30034f4f0145700501c4d300
+und	&c<ch&c<ca&c<x|c&z<h	cc	2f2f0106010600
+und	&c<ch&c<ca&c<x|c&z<h	cch	2f30040106010600
+und	&c<ch&c<ca&c<x|c&z<h	ch	30040105010500
+und	&c<ch&c<ca&c<x|c&z<h	xc	5930020106010600
+und	&c<ch&c<ca&c<x|c&z<h	xch	5930025e020107010700
+und	&c<ch&c<ca&c<x|c&z<h	xh	595e020106010600
+es-u-co-trad	&z<h	CH	3002010501c700
+es-u-co-trad	&z<h	Ch	3002010501c600
+es-u-co-trad	&z<h	c	2f0105010500
+es-u-co-trad	&z<h	ch	30020105010500
+es-u-co-trad	&z<h	h	5e020105010500
+es-u-co-trad	&z<h	ll	42020105010500
+sv	&z<x	a	2b0105010500
+sv	&z<x	ä	5e77030105010500
+sv	&z<x	x	5e020105010500
+sv	&z<x	z	5d0105010500
+sv	&z<x	ä	5e77030105010500
+sv	&z<x	å	5e77020105010500
+sv	&z<x	ö	5e77040105010500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	Ö	473301454701dcc600
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	ae	2b330106010600
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	c	2f0105010500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	ch	30020105010500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	h	5e020105010500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	ll	42020105010500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	ä	2b3301454801dc0500
+und	[import de-u-co-phonebk][import es-u-co-trad]&z<h	ö	473301454701dc0500
+und	&z<á	à́	2b01458a88010700
+und	&z<á	á	5e020105010500
+und	&z<á	à̧́	2b0145a08a88010800
+und	&z<á	á̧	5e020145a0010600
+und	&z<á	áͅ	2b0145d888010700
+und	&z<á	á	5e020105010500
+und	&z<á	á̧	5e020145a0010600
+und	&z<á	é	33014588010600
+und	&z<abc|d&z<c|d	abcd	2b2d2f5e030108010800
+und	&z<abc|d&z<c|d	abcdz	2b2d2f5e035d0109010900
+und	&z<abc|d&z<c|d	ad	2b310106010600
+und	&z<abc|d&z<c|d	cd	2f5e020106010600
+und	&z<abc|d&z<c|d	d	310105010500
+und	&z<abc|d&z<c|d	xbcd	592d2f5e020108010800
+und	&a<*b-z	a	2b0105010500
+und	&a<*b-z	b	2c020105010500
+und	&a<*b-z	i	2c05060105010500
+und	&a<*b-z	y	2c05160105010500
+und	&a<*b-z	z	2c05170105010500
+und	&[first variable]<x&[last variable]<y&[first regular]<z	!	075a0105010500
+und	&[first variable]<x&[last variable]<y&[first regular]<z	x	03050105010500
+und	&[first variable]<x&[last variable]<y&[first regular]<z	y	0b8d0105010500
+und	&[first variable]<x&[last variable]<y&[first regular]<z	z	0c050105010500
+und	&[first variable]<x&[last variable]<y&[first regular]<z	¥	0daa0105010500
+und	&z<*-	a	2b0105010500
+und	&z<*-	z	5d0105010500
+und	&z<*-		5e020105010500
+und	&z<*-		5e030105010500
+und	&z<*-		5e04140105010500
+und	&z<*-		5e04780105010500
+und	&z<*-		5e04f80105010500
+und	&z<*-		5e04fc0105010500
+und	&z<*-		5e05180105010500
+und	&z<*-		5e05190105010500
+fr-CA	[caseFirst upper]&b<c	B	2d0105011c00
+fr-CA	[caseFirst upper]&b<c	a	2b0105018500
+fr-CA	[caseFirst upper]&b<c	bc	2d2e020106018600
+fr-CA	[caseFirst upper]&b<c	c	2e020105018500
+fr-CA	[caseFirst upper]&b<c	Éé	33330188458805011c8700
+fr-CA	[caseFirst upper]&b<c	éÉ	3333018845880501861c8500

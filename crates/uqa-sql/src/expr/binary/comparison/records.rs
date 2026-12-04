@@ -73,8 +73,8 @@ pub(super) fn compare<T>(
         let collation = match (support, left_value, right_value) {
             (None, _, _) | (_, Value::Null, _) | (_, _, Value::Null) => None,
             _ => {
-                let lhs = field_collation(&left, index, left_oid, catalog, control)?;
-                let rhs = field_collation(&right, index, right_oid, catalog, control)?;
+                let lhs = left.comparison_collation(index, left_oid, catalog, control)?;
+                let rhs = right.comparison_collation(index, right_oid, catalog, control)?;
                 if lhs == rhs {
                     lhs
                 } else {
@@ -141,37 +141,6 @@ pub(super) fn equal_typed(
             Ok((!equal).then_some(false))
         },
     )
-}
-
-fn field_collation(
-    record: &SQLRecordFields<'_>,
-    index: usize,
-    oid: Option<u32>,
-    catalog: Option<&dyn SQLValueCatalog>,
-    control: &ProductionControl<'_>,
-) -> Result<Option<u32>, SQLError> {
-    use crate::catalog::type_metadata::{
-        builtin_array_element, builtin_scalar_type, pg_type_collation_oid,
-    };
-    let mut ty = record.declared_field_type(index).or_else(|| {
-        let oid = oid?;
-        builtin_scalar_type(oid).or_else(|| builtin_array_element(oid))
-    });
-    let retained;
-    if ty.is_none() {
-        if let (Some(oid), Some(catalog)) = (oid, catalog) {
-            retained = catalog.value_type_by_oid_with_control(oid, control)?;
-            ty = retained.as_deref();
-        }
-    }
-    let selection = record.field_collation_oid(index).unwrap_or_else(|| {
-        ty.map_or(super::collations::DEFAULT, |ty| {
-            u32::try_from(pg_type_collation_oid(ty)).expect("type collation identity")
-        })
-    });
-    Ok(crate::catalog::collations::comparison_collation(
-        ty, selection,
-    ))
 }
 
 #[cfg(test)]

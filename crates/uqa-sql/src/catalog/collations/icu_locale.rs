@@ -10,13 +10,33 @@ use super::system::installed_entry_for_locale;
 use crate::{SQLError, SQLNotice};
 use icu_collator::options::{MaxVariable, Strength};
 use icu_collator::preferences::CollationCaseFirst;
+use icu_collator::provider::CollationReordering;
 use icu_locale_core::{extensions::unicode::key, Locale};
 use std::sync::LazyLock;
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 
+mod reordering;
+pub(crate) use reordering::script_first_primary;
+mod rule_reader;
+mod rule_relations;
+mod rule_sources;
+pub(crate) use rule_relations::{CollationRule, PositionGroup, ResetPosition};
 mod rules;
 #[cfg(test)]
 mod tests;
+
+const VARIABLE_GROUPS: [(&str, MaxVariable); 4] = [
+    ("space", MaxVariable::Space),
+    ("punct", MaxVariable::Punctuation),
+    ("symbol", MaxVariable::Symbol),
+    ("currency", MaxVariable::Currency),
+];
+
+fn variable_group(name: &str) -> Option<MaxVariable> {
+    VARIABLE_GROUPS
+        .iter()
+        .find_map(|&(word, group)| (word == name).then_some(group))
+}
 
 static ALIASES: LazyLock<Vec<(&str, &str, &str)>> = LazyLock::new(|| {
     include_str!("icu76-locale-aliases.tsv")
@@ -96,11 +116,19 @@ const VALIDATION_HINT: &str =
     "To disable ICU locale validation, set the parameter \"icu_validation_level\" to \"disabled\".";
 
 fn invalid(locale: &str) -> SQLError {
+    collator_error(locale, None, "U_ILLEGAL_ARGUMENT_ERROR")
+}
+
+pub(crate) fn collator_error(locale: &str, rules: Option<&str>, reason: &str) -> SQLError {
+    let message = match rules {
+        Some(rules) => format!(
+            "could not open collator for locale \"{locale}\" with rules \"{rules}\": {reason}"
+        ),
+        None => format!("could not open collator for locale \"{locale}\": {reason}"),
+    };
     SQLError::Routine {
         sqlstate: "22023".into(),
-        message: format!(
-            "could not open collator for locale \"{locale}\": U_ILLEGAL_ARGUMENT_ERROR"
-        ),
+        message,
     }
 }
 
@@ -148,34 +176,13 @@ pub(super) fn standard_form(
         );
     }
     if let Some(tag) = tag.as_ref() {
-        validate_settings(tag, &locale)?;
+        resolve(&locale, Some(tag), control)?;
     }
     Ok(locale)
 }
 
 fn raw_language(locale: &str) -> &str {
     locale.split(['-', '_', '.', '@']).next().unwrap_or("")
-}
-
-fn validate_settings(tag: &Locale, display: &str) -> Result<(), SQLError> {
-    for (key, value) in tag.extensions.unicode.keywords.iter() {
-        let value = value.to_string();
-        let valid = match key.as_str() {
-            "ks" => matches!(
-                value.as_str(),
-                "level1" | "level2" | "level3" | "level4" | "identic"
-            ),
-            "ka" => matches!(value.as_str(), "noignore" | "shifted"),
-            "kf" => matches!(value.as_str(), "upper" | "lower" | "false"),
-            "kb" | "kc" | "kk" | "kn" => matches!(value.as_str(), "" | "true" | "false"),
-            "kv" => matches!(value.as_str(), "space" | "punct" | "symbol" | "currency"),
-            _ => true,
-        };
-        if !valid {
-            return Err(invalid(display));
-        }
-    }
-    Ok(())
 }
 
 fn ancestors(mut name: &str) -> impl Iterator<Item = &str> {
@@ -193,10 +200,7 @@ fn ancestors(mut name: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn locale_data(
-    locale: &str,
-    parsed: Option<&Locale>,
-) -> Result<(&'static str, &'static str), SQLError> {
+fn locale_data(locale: &str, parsed: Option<&Locale>) -> (ICUOrdering, &'static str) {
     let base = parsed.map_or_else(
         || raw_language(locale).to_ascii_lowercase(),
         |tag| {
@@ -214,7 +218,6 @@ fn locale_data(
         },
     );
     if let Some(tag) = parsed {
-        validate_settings(tag, locale)?;
         if let Some(kind) = tag.extensions.unicode.keywords.get(&key!("co")) {
             let kind = kind.to_string();
             if let Some(options) = ancestors(&base).find_map(|id| {
@@ -231,28 +234,38 @@ fn locale_data(
                     })
                 {
                     let resource = super::installed_icu_sort_locale(selected).unwrap_or(selected);
-                    return Ok((resource, version));
+                    return (ICUOrdering::for_resource(resource, selected), version);
                 }
             }
         }
     }
     let selected = ancestors(&base).find_map(|name| {
         Some((
-            super::installed_icu_sort_locale(name)?,
+            ICUOrdering::for_resource(super::installed_icu_sort_locale(name)?, name),
             installed_entry_for_locale(name)?.actual_version?,
         ))
     });
-    Ok(selected.unwrap_or(("und", super::ICU_ROOT_VERSION)))
+    selected.unwrap_or_else(|| {
+        (
+            ICUOrdering::for_resource("und", "und"),
+            super::ICU_ROOT_VERSION,
+        )
+    })
 }
 
 /// ICU versions the locale's collator independently of SQL-supplied rules and the recorded version.
-pub(super) fn version(locale: &str) -> Result<&'static str, SQLError> {
-    Ok(locale_data(locale, language_tag(locale).as_ref())?.1)
+pub(super) fn version(
+    locale: &str,
+    control: &ProductionControl<'_>,
+) -> Result<&'static str, SQLError> {
+    Ok(resolve(locale, language_tag(locale).as_ref(), control)?.1)
 }
 
 /// Overrides on the locale's own ICU ordering. Absent attributes retain the data provider's setting.
 pub(crate) struct ICUOrdering {
     pub data_locale: &'static str,
+    pub base_rules: &'static str,
+    pub reordering: Option<Produced<CollationReordering<'static>>>,
     pub strength: Option<Strength>,
     pub case_level: Option<bool>,
     pub case_first: Option<CollationCaseFirst>,
@@ -264,9 +277,24 @@ pub(crate) struct ICUOrdering {
 }
 
 impl ICUOrdering {
-    pub(crate) fn for_resource(data_locale: &'static str) -> Self {
+    /// The base rule sequence runs against root before the SQL declaration's own settings.
+    pub(crate) fn inherit_rule_settings(&mut self, base: Self) {
+        self.data_locale = base.data_locale;
+        self.reordering = self.reordering.take().or(base.reordering);
+        self.case_first = self.case_first.or(base.case_first);
+        self.case_level = self.case_level.or(base.case_level);
+        self.backwards = self.backwards.or(base.backwards);
+        self.normalization = self.normalization.or(base.normalization);
+        self.alternate_shifted = self.alternate_shifted.or(base.alternate_shifted);
+        self.max_variable = self.max_variable.or(base.max_variable);
+        self.numeric = self.numeric.or(base.numeric);
+    }
+
+    pub(crate) fn for_resource(data_locale: &'static str, locale: &str) -> Self {
         Self {
             data_locale,
+            base_rules: rule_sources::base_rules(locale),
+            reordering: None,
             strength: None,
             case_level: None,
             case_first: None,
@@ -277,23 +305,28 @@ impl ICUOrdering {
             numeric: None,
         }
     }
-}
 
-pub(crate) fn declared_ordering(locale: &str) -> Result<ICUOrdering, SQLError> {
-    if let Some(resource) = super::installed_icu_sort_locale(locale) {
-        return Ok(ICUOrdering::for_resource(resource));
-    }
-    let parsed = language_tag(locale);
-    let (resource, _) = locale_data(locale, parsed.as_ref())?;
-    let mut settings = ICUOrdering::for_resource(resource);
-    if let Some(tag) = parsed {
+    fn apply_keywords(
+        &mut self,
+        locale: &str,
+        tag: &Locale,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
         for (key, value) in tag.extensions.unicode.keywords.iter() {
-            let value = value
-                .as_single_subtag()
-                .map_or("", |subtag| subtag.as_str());
+            if *key == key!("kr") {
+                self.reordering = Some(reordering::locale_order(locale, value, control)?);
+                continue;
+            }
+            let scalar = value.as_single_subtag().map(|subtag| subtag.as_str());
+            let boolean = || match scalar {
+                None if value.is_empty() => Ok(true),
+                Some("true") => Ok(true),
+                Some("false") => Ok(false),
+                _ => Err(invalid(locale)),
+            };
             match key.as_str() {
                 "ks" => {
-                    settings.strength = Some(match value {
+                    self.strength = Some(match scalar.unwrap_or("") {
                         "level1" => Strength::Primary,
                         "level2" => Strength::Secondary,
                         "level3" => Strength::Tertiary,
@@ -303,30 +336,57 @@ pub(crate) fn declared_ordering(locale: &str) -> Result<ICUOrdering, SQLError> {
                     });
                 }
                 "kf" => {
-                    settings.case_first = Some(match value {
+                    self.case_first = Some(match scalar.unwrap_or("") {
                         "upper" => CollationCaseFirst::Upper,
                         "lower" => CollationCaseFirst::Lower,
                         "false" => CollationCaseFirst::False,
                         _ => return Err(invalid(locale)),
                     });
                 }
-                "kc" => settings.case_level = Some(value != "false"),
-                "kb" => settings.backwards = Some(value != "false"),
-                "kk" => settings.normalization = Some(value != "false"),
-                "kn" => settings.numeric = Some(value != "false"),
-                "ka" => settings.alternate_shifted = Some(value == "shifted"),
-                "kv" => {
-                    settings.max_variable = Some(match value {
-                        "space" => MaxVariable::Space,
-                        "punct" => MaxVariable::Punctuation,
-                        "symbol" => MaxVariable::Symbol,
-                        "currency" => MaxVariable::Currency,
+                "kc" => self.case_level = Some(boolean()?),
+                "kb" => self.backwards = Some(boolean()?),
+                "kk" => self.normalization = Some(boolean()?),
+                "kn" => self.numeric = Some(boolean()?),
+                "ka" => {
+                    self.alternate_shifted = Some(match scalar {
+                        Some("shifted") => true,
+                        Some("noignore") => false,
                         _ => return Err(invalid(locale)),
                     });
+                }
+                "kv" => {
+                    self.max_variable = Some(
+                        scalar
+                            .and_then(variable_group)
+                            .ok_or_else(|| invalid(locale))?,
+                    );
                 }
                 _ => {}
             }
         }
+        Ok(())
     }
+}
+
+fn resolve(
+    locale: &str,
+    parsed: Option<&Locale>,
+    control: &ProductionControl<'_>,
+) -> Result<(ICUOrdering, &'static str), SQLError> {
+    let (mut settings, version) = locale_data(locale, parsed);
+    if let Some(tag) = parsed {
+        settings.apply_keywords(locale, tag, control)?;
+    }
+    Ok((settings, version))
+}
+
+pub(crate) fn declared_ordering(
+    locale: &str,
+    control: &ProductionControl<'_>,
+) -> Result<ICUOrdering, SQLError> {
+    if let Some(resource) = super::installed_icu_sort_locale(locale) {
+        return Ok(ICUOrdering::for_resource(resource, locale));
+    }
+    let (settings, _) = resolve(locale, language_tag(locale).as_ref(), control)?;
     Ok(settings)
 }

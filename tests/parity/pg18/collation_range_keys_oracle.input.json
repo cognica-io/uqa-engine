@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "schema",
+      "sql": "CREATE SCHEMA range_keys"
+    },
+    {
+      "id": "collation",
+      "sql": "CREATE COLLATION range_keys.folded (provider=icu, locale='und-u-ks-level1', deterministic=false)"
+    },
+    {
+      "id": "range",
+      "sql": "CREATE TYPE range_keys.span AS RANGE (subtype=text, collation=range_keys.folded, multirange_type_name=range_keys.spans)"
+    },
+    {
+      "id": "fixed_range",
+      "sql": "CREATE TYPE range_keys.fixed_span AS RANGE (subtype=bpchar, collation=range_keys.folded)"
+    },
+    {
+      "id": "array_range",
+      "sql": "CREATE TYPE range_keys.array_span AS RANGE (subtype=text[], collation=range_keys.folded)"
+    },
+    {
+      "id": "row_type",
+      "sql": "CREATE TYPE range_keys.word AS (folded text COLLATE range_keys.folded, literal text COLLATE \"C\")"
+    },
+    {
+      "id": "row_range",
+      "sql": "CREATE TYPE range_keys.word_span AS RANGE (subtype=range_keys.word)"
+    },
+    {
+      "id": "text_equality",
+      "sql": "SELECT range_keys.span('café','Straße') = range_keys.span('CAFE','STRASSE') AS exact, range_keys.span('café','Straße') = range_keys.span('café','STRASSF') AS different, range_keys.span(NULL,NULL) = range_keys.span(NULL,NULL) AS unbounded"
+    },
+    {
+      "id": "range_membership",
+      "sql": "SELECT count(DISTINCT v) AS n FROM (VALUES (range_keys.span('a','c')), (range_keys.span('Á','C')),('empty'::range_keys.span), (range_keys.span('a','d'))) AS vals(v)"
+    },
+    {
+      "id": "multi_equality",
+      "sql": "SELECT range_keys.spans(range_keys.span('a','b'), range_keys.span('B','d')) = range_keys.spans(range_keys.span('Á','D')) AS adjacent"
+    },
+    {
+      "id": "fixed_equality",
+      "sql": "SELECT range_keys.fixed_span('a '::bpchar,'zz '::bpchar) = range_keys.fixed_span('Á'::bpchar,'ZZ'::bpchar) AS equal"
+    },
+    {
+      "id": "array_equality",
+      "sql": "SELECT range_keys.array_span(ARRAY['a','a'],ARRAY['z']) = range_keys.array_span(ARRAY['Á','A'],ARRAY['Z']) AS equal, range_keys.array_span(ARRAY['a','b'],ARRAY['z']) = range_keys.array_span(ARRAY['a','A'],ARRAY['Z']) AS different"
+    },
+    {
+      "id": "record_equality",
+      "sql": "SELECT range_keys.word_span(ROW('a','X')::range_keys.word,ROW('z','y')::range_keys.word) = range_keys.word_span(ROW('Á','X')::range_keys.word,ROW('Z','y')::range_keys.word) AS equal, range_keys.word_span(ROW('a','X')::range_keys.word,ROW('z','y')::range_keys.word) = range_keys.word_span(ROW('Á','x')::range_keys.word,ROW('Z','y')::range_keys.word) AS different"
+    },
+    {
+      "id": "grouping",
+      "sql": "SELECT count(*) AS n FROM (VALUES (range_keys.span('a','c')), (range_keys.span('Á','C')), ('empty'::range_keys.span), (range_keys.span('a','d'))) AS vals(v) GROUP BY v ORDER BY n"
+    },
+    {
+      "id": "lookup",
+      "sql": "SELECT count(*) AS n FROM (VALUES (range_keys.span('a','c')), (range_keys.span('Á','D'))) AS l(v) JOIN (VALUES (range_keys.span('Á','C')), (range_keys.span('a','d'))) AS r(v) ON l.v=r.v"
+    },
+    {
+      "id": "fixed_range_groups",
+      "sql": "SELECT count(*) AS n FROM (VALUES (range_keys.fixed_span('a '::bpchar,'zz '::bpchar)),(range_keys.fixed_span('Á'::bpchar,'ZZ'::bpchar)),(range_keys.fixed_span('ab'::bpchar,'zz'::bpchar))) AS vals(v) GROUP BY v ORDER BY n"
+    },
+    {
+      "id": "array_range_groups",
+      "sql": "SELECT count(*) AS n FROM (VALUES (range_keys.array_span(ARRAY['a','a'],ARRAY['z'])),(range_keys.array_span(ARRAY['Á','A'],ARRAY['Z'])),(range_keys.array_span(ARRAY['a','b'],ARRAY['z']))) AS vals(v) GROUP BY v ORDER BY n"
+    },
+    {
+      "id": "record_range_groups",
+      "sql": "SELECT count(*) AS n FROM (VALUES (range_keys.word_span(ROW('a','X')::range_keys.word,ROW('z','y')::range_keys.word)),(range_keys.word_span(ROW('Á','X')::range_keys.word,ROW('Z','y')::range_keys.word)),(range_keys.word_span(ROW('Á','x')::range_keys.word,ROW('Z','y')::range_keys.word))) AS vals(v) GROUP BY v ORDER BY n"
+    },
+    {
+      "id": "cleanup",
+      "sql": "DROP SCHEMA range_keys CASCADE"
+    }
+  ]
+}

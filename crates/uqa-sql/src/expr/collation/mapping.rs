@@ -33,6 +33,13 @@ where
     #[allow(clippy::too_many_lines)]
     pub fn next(&mut self) -> Result<CollationElement, ValueRetentionError> {
         self.control.check()?;
+        if let Some((elements, position)) = &mut self.tailored {
+            if let Some(&element) = elements.get(*position) {
+                *position += 1;
+                return Ok(element);
+            }
+            return Ok(NO_CE);
+        }
         #[cfg(debug_assertions)]
         debug_assert!(self.initialized);
         debug_assert!(self.is_next_decomposition_starts_with_starter());
@@ -67,8 +74,7 @@ where
                             ce32 = data.ce32_for_char(c);
                         }
                     } else {
-                        data = self.tables.root;
-                        ce32 = CollationElement32::new_from_ule(self.tables.jamo[jamo_index]);
+                        (data, ce32) = self.tables.jamo_mapping(jamo_index);
                     }
                     if self.is_next_decomposition_starts_with_starter() {
                         if let Some(ce) = ce32.to_ce_simple_or_long_primary() {
@@ -273,9 +279,10 @@ where
                 let v = (hangul_offset % HANGUL_N_COUNT) / HANGUL_T_COUNT;
                 let t = hangul_offset % HANGUL_T_COUNT;
 
-                self.mark_prefix_unmatchable();
-
-                if self.is_next_decomposition_starts_with_starter() {
+                if self.tables.tailored_jamo.is_none()
+                    && self.is_next_decomposition_starts_with_starter()
+                {
+                    self.mark_prefix_unmatchable();
                     self.pending.push(
                         CollationElement32::new_from_ule(
                             self.tables.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
@@ -297,31 +304,21 @@ where
                 }
 
                 if t != 0 {
-                    self.pending.push(
-                        CollationElement32::new_from_ule(
-                            self.tables.jamo[(HANGUL_V_BASE - HANGUL_L_BASE + v) as usize],
-                        )
-                        .to_ce_self_contained_or_gigo(),
-                    )?;
                     self.upcoming.insert(
                         0,
                         CharacterAndClassAndTrieValue::new_with_non_decomposing_starter(
                             char_from_u32(HANGUL_T_BASE + t),
                         ),
                     )?;
-                } else {
-                    self.upcoming.insert(
-                        0,
-                        CharacterAndClassAndTrieValue::new_with_non_decomposing_starter(
-                            char_from_u32(HANGUL_V_BASE + v),
-                        ),
-                    )?;
                 }
-
-                return Ok(
-                    CollationElement32::new_from_ule(self.tables.jamo[l as usize])
-                        .to_ce_self_contained_or_gigo(),
-                );
+                self.upcoming.insert(
+                    0,
+                    CharacterAndClassAndTrieValue::new_with_non_decomposing_starter(char_from_u32(
+                        HANGUL_V_BASE + v,
+                    )),
+                )?;
+                c = char_from_u32(HANGUL_L_BASE + l);
+                (data, ce32) = self.tables.jamo_mapping(l as usize);
             }
             let mut may_have_contracted_starter = false;
             self.collect_combining(&mut combining_characters)?;
