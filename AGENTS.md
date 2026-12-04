@@ -40,7 +40,7 @@ Keep each prose paragraph on one physical line. Do not insert line breaks inside
 
 Describe decisions, scope, behavior and verification evidence directly in issues, PRs and documentation. Do not narrate instructions, approvals or conversation history, or attribute a decision or requirement to a person.
 
-Preserve the established capitalization of initialisms and the official spelling of technical and product names in project-defined identifiers, documentation, and design pseudocode. Apply this rule to each component of a compound name. Follow the host language’s conventions for identifiers written entirely in lowercase or uppercase. When working in an affected area, correct inconsistent spellings at their definitions and uses together.
+Take the spelling of technical names, product names and initialisms from the owning project's documentation or the defining specification. Preserve that spelling in project-defined identifiers, documentation and design pseudocode, including each component of a compound name. Follow the host language’s conventions for identifiers written entirely in lowercase or uppercase. When working in an affected area, correct inconsistent spellings at their definitions and uses together.
 
 Do not put rollout phase identifiers in source comments, documentation comments, test names, or permanent policy labels; describe enduring ownership or behavior instead.
 
