@@ -182,13 +182,41 @@ fn projected_pattern_matchers_follow_the_input_collation() {
             "{collation}"
         );
     }
-    // The canonical operator reports an indeterminate collation for each row it evaluates.
-    for source in ["x LIKE 'a'", "x ILIKE 'a'"] {
-        assert!(
-            ProjectedPredicate::compile_with_schema(&collated(source, 0), &schema, &[])
+    // The canonical operator resolves created collations from the statement and diagnoses indeterminate collations only on evaluated rows.
+    for oid in [0, 16_384, u32::MAX] {
+        for source in ["x LIKE 'a'", "x ILIKE 'a'"] {
+            assert!(
+                ProjectedPredicate::compile_with_schema(&collated(source, oid), &schema, &[])
+                    .unwrap()
+                    .is_none(),
+                "{source}, OID {oid}"
+            );
+        }
+    }
+}
+
+#[test]
+fn positional_text_comparisons_require_the_catalog_for_created_collations() {
+    let schema = RowSchema::with_types(vec!["x".into()], vec![Some(ColumnType::Text)]);
+    for (oid, can_compile) in [
+        (950, true),
+        (12362, true),
+        (16_384, false),
+        (u32::MAX, false),
+    ] {
+        let mut predicate = expression("x = 'AbC'");
+        let ScalarExpr::Binary { op, .. } = &mut predicate else {
+            panic!("expected a binary comparison");
+        };
+        *op = op.with_input_collation(uqa_sql::catalog::collations::CollationSelection::from_oid(
+            oid,
+        ));
+        assert_eq!(
+            ProjectedPredicate::compile_with_schema(&predicate, &schema, &[])
                 .unwrap()
-                .is_none(),
-            "{source}"
+                .is_some(),
+            can_compile,
+            "OID {oid}"
         );
     }
 }

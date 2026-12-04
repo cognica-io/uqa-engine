@@ -33,6 +33,12 @@ impl CollationSelection {
             self.0.get()
         }
     }
+
+    /// User-created providers resolve through the statement's transactional catalog.
+    #[must_use]
+    pub const fn requires_catalog(self) -> bool {
+        self.0.get() >= crate::catalog::oids::FIRST_NORMAL_OBJECT_ID
+    }
 }
 
 impl serde::Serialize for CollationSelection {
