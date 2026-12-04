@@ -546,7 +546,7 @@ cargo test -p uqa-pg-server --test integration prepared_plan_
 
 ## Catalog dependency oracle
 
-`collation_join_oracle.input.json` compares joined rows under declared and explicitly overridden collations. It covers hash joins with duplicate and NULL keys, outer joins, computed expressions, arrays, MERGE and a 64 kB work memory limit. Capture it against a fresh PostgreSQL 18.4 database with `capture_command_completion_oracle.py --case-ids --rows --details`.
+`collation_join_oracle.input.json` compares joined rows under declared and explicitly overridden collations. It covers hash joins with duplicate and NULL keys, outer joins, computed expressions, arrays, MERGE and a 64 kB work memory limit. ROW comparisons exercise field-specific ordering, NULLs, short-circuit evaluation, collation conflicts and nested records. Capture it against a fresh PostgreSQL 18.4 database with `capture_command_completion_oracle.py --case-ids --rows --details`.
 
 `collation_foreign_key_oracle.input.json` exercises column collations in foreign-key declarations, lookup, validation and referential actions, including deferred and temporal keys. Capture it in a fresh PostgreSQL 18.4 database after `CREATE EXTENSION btree_gist` with `capture_command_completion_oracle.py --case-ids --rows --details`. The expected file records the server version, command completions, result rows and diagnostics.
 

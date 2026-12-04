@@ -8,6 +8,7 @@
 
 use crate::{
     ast::{BinaryOp, ColumnType},
+    catalog::collations::{derivation::Derivation, expression as collation_expression},
     expr::{integer_width_for_literal, integer_width_for_type, IntegerWidth},
     schema::ScalarTypeSchema,
     SQLError, SQLParam, ScalarExpr,
@@ -26,6 +27,13 @@ pub use operand::{
     scalar_negation_source_with_control, scalar_operand_is_real_with_control, ScalarNegationSource,
 };
 
+/// A ROW constructor field keeps its declared type for record construction and its collation derivation for an operator comparing two constructor fields.
+#[derive(Clone, Copy, Debug)]
+pub struct RowExpressionField {
+    pub field_type: uqa_core::RecordFieldType,
+    pub(crate) derivation: Derivation,
+}
+
 /// Retain a ROW field's analyzed SQL identity before its scalar carrier erases widths and typed NULLs. Only syntax that `PostgreSQL` leaves unknown receives the unknown OID.
 pub fn scalar_record_field_type_with_control(
     expression: &ScalarExpr,
@@ -34,6 +42,17 @@ pub fn scalar_record_field_type_with_control(
     engine: Option<&dyn crate::expr::EngineHook>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<uqa_core::RecordFieldType>, SQLError> {
+    ScalarTypeObservation::live(engine).record_field(expression, schema, params, control)
+}
+
+/// Resolve the field once while its expression still distinguishes an explicit COLLATE from a column with the same OID.
+pub fn scalar_row_expression_field_with_control(
+    expression: &ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    engine: Option<&dyn crate::expr::EngineHook>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<RowExpressionField>, SQLError> {
     record_field(
         expression,
         schema,
@@ -49,23 +68,26 @@ fn record_field(
     params: &[SQLParam],
     catalog: OperandCatalog<'_>,
     control: &ProductionControl<'_>,
-) -> Result<Option<uqa_core::RecordFieldType>, SQLError> {
+) -> Result<Option<RowExpressionField>, SQLError> {
     control.check()?;
     if matches!(expression, ScalarExpr::Literal(Value::Null | Value::Str(_))) {
-        return Ok(Some(uqa_core::RecordFieldType {
-            collation_oid: Some(0),
-            oid: 705,
-            type_modifier: -1,
+        return Ok(Some(RowExpressionField {
+            field_type: uqa_core::RecordFieldType {
+                collation_oid: Some(0),
+                oid: 705,
+                type_modifier: -1,
+            },
+            derivation: Derivation::None,
         }));
     }
     let Some(ty) = operand_type(expression, schema, params, catalog, control)? else {
         return Ok(None);
     };
+    let clause = collation_expression::scalar_clause(expression)?;
     let collation_oid = if let Some(oid) = schema.input_collation(expression) {
         oid
-    } else if let Some(clause) = crate::catalog::collations::expression::scalar_clause(expression)?
-    {
-        crate::catalog::collations::expression::select_with_control(
+    } else if let Some(clause) = &clause {
+        collation_expression::select_with_control(
             clause.name,
             clause.oid,
             Some(&ty),
@@ -77,10 +99,17 @@ fn record_field(
             .expect("declared field collation identity")
     };
     control.check()?;
-    Ok(Some(uqa_core::RecordFieldType {
-        collation_oid: Some(collation_oid),
-        oid: crate::catalog::type_metadata::pg_type_oid(&ty) as u32,
-        type_modifier: crate::catalog::type_metadata::pg_type_modifier(&ty) as i32,
+    Ok(Some(RowExpressionField {
+        field_type: uqa_core::RecordFieldType {
+            collation_oid: Some(collation_oid),
+            oid: crate::catalog::type_metadata::pg_type_oid(&ty) as u32,
+            type_modifier: crate::catalog::type_metadata::pg_type_modifier(&ty) as i32,
+        },
+        derivation: match expression {
+            ScalarExpr::Collated { collation, .. } => collation.derivation(),
+            _ if clause.is_some() => Derivation::Explicit(i64::from(collation_oid)),
+            _ => Derivation::column(collation_oid, Some(&ty)),
+        },
     }))
 }
 

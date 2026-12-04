@@ -146,8 +146,8 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
             let mut out = Vec::with_capacity(elements.len());
             let mut fields = Vec::with_capacity(elements.len());
             for element in elements {
-                if let Some(field) = row_field_type(element, ctx)? {
-                    fields.push(field);
+                if let Some(field) = row_expression_field(element, ctx)? {
+                    fields.push(field.field_type);
                 }
                 out.push(eval(element, ctx)?);
             }
@@ -416,18 +416,20 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
     }
 }
 
-pub(super) fn row_field_type(
+pub(super) fn row_expression_field(
     element: &Expr,
     ctx: &EvalContext<'_>,
-) -> Result<Option<uqa_core::RecordFieldType>> {
+) -> Result<Option<crate::type_resolution::RowExpressionField>> {
     let scalar = crate::plan::ExpressionPlan::lower(element.clone()).scalar;
-    crate::type_resolution::scalar_record_field_type_with_control(
-        &scalar,
-        &crate::RowSchema::default(),
-        ctx.params,
-        ctx.engine,
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-    )
+    ctx.with_type_schema(|schema| {
+        crate::type_resolution::scalar_row_expression_field_with_control(
+            &scalar,
+            schema,
+            ctx.params,
+            ctx.engine,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )
+    })
 }
 
 fn explicit_expr_type(expr: &Expr) -> Option<&str> {

@@ -71,6 +71,50 @@
     {
       "id": "spill",
       "sql": "SELECT count(*),sum(l.i),sum(r.i) FROM spill_left l INNER JOIN spill_right r ON l.k=r.k"
+    },
+    {
+      "id": "row_operators",
+      "sql": "SELECT ROW(l.k,l.t)=ROW(r.k,r.t) AS eq, ROW(l.k,l.t)<>ROW(r.k,r.t) AS ne, ROW(l.k,l.t)<ROW(r.k,r.t) AS lt, ROW(l.k,l.t)<=ROW(r.k,r.t) AS le, ROW(l.k,l.t)>ROW(r.k,r.t) AS gt, ROW(l.k,l.t)>=ROW(r.k,r.t) AS ge FROM left_words l CROSS JOIN right_words r WHERE l.id=2 AND r.id IN (11,12,13) ORDER BY r.id"
+    },
+    {
+      "id": "row_right_clause",
+      "sql": "SELECT ROW(l.t,l.k)=ROW(r.t COLLATE folded,r.k) AS folding, ROW(l.k,l.t)=ROW(r.k COLLATE \"C\",r.t) AS binary FROM left_words l CROSS JOIN right_words r WHERE l.id=1 AND r.id=11"
+    },
+    {
+      "id": "row_computed",
+      "sql": "SELECT ROW((l.k||'!'),ARRAY[l.t])=ROW((r.k||'!'),ARRAY[r.t]) AS eq, ROW(ARRAY[l.k],l.t) < ROW(ARRAY[r.k],r.t) AS lt FROM left_words l CROSS JOIN right_words r WHERE l.id=2 AND r.id IN(12,13) ORDER BY r.id"
+    },
+    {
+      "id": "row_fixed",
+      "sql": "SELECT ROW('Île '::char(4) COLLATE folded, 2)<=ROW('ILE'::char(4),2) AS le, ROW(ARRAY['Île '::char(4) COLLATE folded],1)=ROW(ARRAY['ILE'::char(4)],1) AS eq"
+    },
+    {
+      "id": "row_nulls",
+      "sql": "SELECT ROW(NULL::text COLLATE folded,'Été'::text COLLATE folded)=ROW(NULL::text,'ETE'::text) AS unknown, ROW(NULL::text,'Été'::text COLLATE folded)<>ROW('x'::text,'Noël'::text) AS different, ROW(NULL::text,1)<ROW('a'::text,0) AS unordered"
+    },
+    {
+      "id": "row_implicit_conflict",
+      "sql": "SELECT ROW(0,l.k)=ROW(0,r.t) FROM left_words l CROSS JOIN right_words r WHERE l.id=1 AND r.id=11"
+    },
+    {
+      "id": "row_short_circuit",
+      "sql": "SELECT ROW(0,l.k)=ROW(1,r.t) AS eq, ROW(0,l.k)<ROW(1,r.t) AS lt, ROW(0,l.k)<>ROW(1,r.t) AS ne FROM left_words l CROSS JOIN right_words r WHERE l.id=1 AND r.id=11"
+    },
+    {
+      "id": "row_conflict_null",
+      "sql": "SELECT ROW(0,l.k)=ROW(0,r.t) AS eq, ROW(0,l.k)<=ROW(0,r.t) AS le FROM left_words l CROSS JOIN right_words r WHERE l.id=5 AND r.id=12"
+    },
+    {
+      "id": "row_explicit_conflict",
+      "sql": "SELECT ROW(0,'a'::text COLLATE \"C\")<ROW(1,'a'::text COLLATE \"POSIX\")"
+    },
+    {
+      "id": "row_record",
+      "sql": "SELECT ROW(ROW(l.k,l.t),0)=ROW(ROW(r.k,r.t),0) AS nested, ROW(l.k,NULL::int)::record=ROW(r.k,NULL::int)::record AS cast_record FROM left_words l CROSS JOIN right_words r WHERE l.id=2 AND r.id IN(12,13) ORDER BY r.id"
+    },
+    {
+      "id": "row_constant_planning",
+      "sql": "SELECT (ROW(0,'ä'::text COLLATE \"unicode\")<ROW(1,(1/0)::text))::text"
     }
   ]
 }

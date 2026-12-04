@@ -199,5 +199,47 @@
     "value": "1",
     "error": null,
     "requires_sequence": true
+  },
+  {
+    "expression": "(ROW(0,'ä'::text COLLATE \"unicode\")<ROW(0,'z'::text))::text",
+    "type_oid": 25,
+    "value": "true",
+    "error": null,
+    "requires_sequence": false
+  },
+  {
+    "expression": "(ROW(0,'ä'::text)<ROW(0,'z'::text COLLATE \"C\"))::text",
+    "type_oid": 25,
+    "value": "false",
+    "error": null,
+    "requires_sequence": false
+  },
+  {
+    "expression": "(ROW(ARRAY['ä'::text],0)<=ROW(ARRAY['z'::text] COLLATE \"unicode\",0))::text",
+    "type_oid": 25,
+    "value": "true",
+    "error": null,
+    "requires_sequence": false
+  },
+  {
+    "expression": "(ROW('a'::text COLLATE \"C\",'ä'::text COLLATE \"unicode\")>=ROW('a'::text,'z'::text))::text",
+    "type_oid": 25,
+    "value": "false",
+    "error": null,
+    "requires_sequence": false
+  },
+  {
+    "expression": "(ROW(NULL::text COLLATE \"unicode\",1)=ROW(NULL::text,1))::text",
+    "type_oid": 25,
+    "value": null,
+    "error": null,
+    "requires_sequence": false
+  },
+  {
+    "expression": "(ROW(0,'ä'::text COLLATE \"unicode\")<ROW(1,(1/(random()*0)::int)::text))::text",
+    "type_oid": 25,
+    "value": "true",
+    "error": null,
+    "requires_sequence": false
   }
 ]

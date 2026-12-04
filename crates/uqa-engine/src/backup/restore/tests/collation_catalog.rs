@@ -40,11 +40,14 @@ fn restored_foreign_keys_use_the_referenced_collation(#[case] provider: Provider
         },
         |engine| {
             let rows = engine
-                .sql("SELECT c.k AS child, p.k AS parent FROM child_words c JOIN parent_words p ON c.k=p.k ORDER BY c.id", &[])
+                .sql("SELECT c.k AS child, p.k AS parent, ROW(c.id,c.k)=ROW(c.id,p.k) AS same_key FROM child_words c JOIN parent_words p ON c.k=p.k ORDER BY c.id", &[])
                 .unwrap()
                 .rows
                 .into_iter()
-                .map(|row| (row["child"].clone(), row["parent"].clone()))
+                .map(|row| {
+                    assert_eq!(row["same_key"], Value::Bool(true));
+                    (row["child"].clone(), row["parent"].clone())
+                })
                 .collect::<Vec<_>>();
             let accepted = ["café", "fall", "noël", "STABLE", "absent"].map(|key| {
                 engine.sql("BEGIN", &[]).unwrap();
