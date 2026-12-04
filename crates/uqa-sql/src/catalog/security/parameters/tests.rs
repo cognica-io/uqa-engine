@@ -15,7 +15,7 @@ fn roles() -> RoleDefinitions {
     let owner = RoleDefinition::bootstrap();
     let other = |name: &str, number: u16| {
         let mut role = owner.clone();
-        role.attributes = Default::default();
+        role.attributes.clear();
         role.name = name.into();
         role.oid = i64::from(number);
         role.object_id = u128::from(number).to_le_bytes();

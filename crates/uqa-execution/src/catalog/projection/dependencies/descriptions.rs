@@ -111,16 +111,9 @@ pub(super) fn describe(
             let namespace = objects
                 .namespace_name(key.namespace)
                 .map_or_else(String::new, |name| format!(" in schema {name}"));
-            let kind = match key.object {
-                uqa_sql::ast::DefaultAclObject::Table => "relations",
-                uqa_sql::ast::DefaultAclObject::Routine => "functions",
-                uqa_sql::ast::DefaultAclObject::Sequence => "sequences",
-                uqa_sql::ast::DefaultAclObject::Type => "types",
-                uqa_sql::ast::DefaultAclObject::Schema => "schemas",
-                uqa_sql::ast::DefaultAclObject::LargeObject => "large objects",
-            };
+            let kind = key.object.noun();
             Some(format!(
-                "default privileges on new {kind} belonging to role {role}{namespace}"
+                "default privileges on new {kind}s belonging to role {role}{namespace}"
             ))
         }
         class if EMPTY_CLASSES.contains(&class) => None,
