@@ -149,41 +149,11 @@ fn typed_row_constructors_require_the_live_catalog_even_with_constant_arguments(
     }
 }
 
-fn bound_call(name: &str, args: Vec<ScalarExpr>) -> ScalarExpr {
-    let text_signature = || {
-        uqa_sql::resolve_fixed_builtin_call(
-            name,
-            None,
-            &vec![None; args.len()],
-            &vec![Some(ColumnType::Text); args.len()],
-            false,
-            None,
-        )
-        .unwrap()
-        .map(|call| call.selected.binding)
-    };
-    let selected = match name {
-        "lower" | "upper" | "replace" | "pg_typeof" => text_signature(),
-        // A text call of a regular-expression function carries the catalog declaration overload resolution selects.
-        "regexp_match" | "regexp_matches" if args.len() == 2 => text_signature(),
-        _ => None,
-    };
+fn bound_call(binding: FunctionBinding, args: Vec<ScalarExpr>) -> ScalarExpr {
     ScalarExpr::Func {
         order_syntax: uqa_sql::ast::FunctionOrderSyntax::Ordinary,
-        name: name.into(),
-        binding: selected.or_else(|| {
-            Some(FunctionBinding {
-                name: name.into(),
-                argument_types: Vec::new(),
-                builtin: true,
-                object_id: None,
-                dispatch: None,
-                invocation: None,
-                value_binding: None,
-                resolution_error: None,
-                input_collation: None,
-            })
-        }),
+        name: binding.name.to_string(),
+        binding: Some(binding),
         args,
         distinct: false,
         order_by: Vec::new(),
@@ -191,22 +161,39 @@ fn bound_call(name: &str, args: Vec<ScalarExpr>) -> ScalarExpr {
     }
 }
 
-#[test]
-fn folds_value_builtins_after_binding_without_evaluating_stateful_or_set_calls() {
-    let mut repeated = bound_call(
-        "pg_catalog.repeat",
+fn fixed_call(name: &str, types: &[ColumnType], args: Vec<ScalarExpr>) -> ScalarExpr {
+    let types = types.iter().cloned().map(Some).collect::<Vec<_>>();
+    let selected = uqa_sql::resolve_fixed_builtin_call(
+        name,
+        None,
+        &vec![None; args.len()],
+        &types,
+        false,
+        None,
+    )
+    .unwrap()
+    .expect("registered catalog signature");
+    bound_call(selected.selected.binding, args)
+}
+
+fn text_call(name: &str, args: Vec<ScalarExpr>) -> ScalarExpr {
+    fixed_call(name, &vec![ColumnType::Text; args.len()], args)
+}
+
+fn repeated(bytes: i64) -> ScalarExpr {
+    fixed_call(
+        "repeat",
+        &[ColumnType::Text, ColumnType::Integer],
         vec![
             ScalarExpr::Literal(Value::Str("x".into())),
-            ScalarExpr::Literal(Value::Int(3)),
+            ScalarExpr::Literal(Value::Int(bytes)),
         ],
-    );
-    if let ScalarExpr::Func {
-        binding: Some(binding),
-        ..
-    } = &mut repeated
-    {
-        binding.argument_types = vec!["text".into(), "integer".into()];
-    }
+    )
+}
+
+#[test]
+fn folds_value_builtins_after_binding_without_evaluating_stateful_or_set_calls() {
+    let repeated = repeated(3);
     let folded =
         fold_literal_expression(repeated, uqa_execution::scalar::eval_constant_scalar).unwrap();
     assert_eq!(
@@ -223,14 +210,20 @@ fn folds_value_builtins_after_binding_without_evaluating_stateful_or_set_calls()
         "generate_series",
         "regexp_matches",
     ] {
-        let call = bound_call(name, vec![ScalarExpr::Literal(Value::Int(1))]);
+        let call = bound_call(
+            FunctionBinding::builtin_by_name(name, None),
+            vec![ScalarExpr::Literal(Value::Int(1))],
+        );
         let unchanged = fold_literal_expression(call.clone(), |_| {
             panic!("stateful or set call must not execute during planning")
         })
         .unwrap();
         assert_eq!(unchanged, call, "{name}");
     }
-    let mut user_call = bound_call("repeat", vec![ScalarExpr::Literal(Value::Int(1))]);
+    let mut user_call = bound_call(
+        FunctionBinding::builtin_by_name("repeat", None),
+        vec![ScalarExpr::Literal(Value::Int(1))],
+    );
     if let ScalarExpr::Func {
         binding: Some(binding),
         ..
@@ -243,7 +236,7 @@ fn folds_value_builtins_after_binding_without_evaluating_stateful_or_set_calls()
 
 #[test]
 fn computed_strings_retain_text_type_instead_of_becoming_unknown_literals() {
-    let call = bound_call(
+    let call = text_call(
         "upper",
         vec![ScalarExpr::Literal(Value::Str("label".into()))],
     );
@@ -258,7 +251,7 @@ fn computed_strings_retain_text_type_instead_of_becoming_unknown_literals() {
         } if value == "LABEL"
     ));
     let bound = uqa_sql::bind_type_introspection(
-        bound_call("pg_typeof", vec![folded.clone()]),
+        text_call("pg_typeof", vec![folded.clone()]),
         &RowSchema::default(),
         &[],
     );
@@ -347,7 +340,7 @@ impl uqa_sql::catalog::security::builtin_routines::BuiltinRoutineExecution for D
 
 #[test]
 fn constant_evaluation_checks_selected_permission_after_strict_null_simplification() {
-    let nonnull = bound_call(
+    let nonnull = text_call(
         "lower",
         vec![ScalarExpr::Literal(Value::Str("HELLO".into()))],
     );
@@ -360,7 +353,7 @@ fn constant_evaluation_checks_selected_permission_after_strict_null_simplificati
     )
     .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42501"));
-    let null = bound_call(
+    let null = text_call(
         "lower",
         vec![ScalarExpr::TypedLiteral {
             collation_oid: None,
@@ -391,7 +384,7 @@ fn eliminated_conditional_calls_do_not_require_execute_permission() {
         base: None,
         when: vec![(
             ScalarExpr::Literal(Value::Bool(false)),
-            bound_call(
+            text_call(
                 "lower",
                 vec![ScalarExpr::Literal(Value::Str("HELLO".into()))],
             ),
@@ -410,7 +403,7 @@ fn eliminated_conditional_calls_do_not_require_execute_permission() {
 
 #[test]
 fn strict_null_simplification_does_not_evaluate_nonconstant_siblings() {
-    let mut expression = bound_call(
+    let expression = text_call(
         "replace",
         vec![
             ScalarExpr::TypedLiteral {
@@ -425,13 +418,6 @@ fn strict_null_simplification_does_not_evaluate_nonconstant_siblings() {
             ScalarExpr::Literal(Value::Str("x".into())),
         ],
     );
-    if let ScalarExpr::Func {
-        binding: Some(binding),
-        ..
-    } = &mut expression
-    {
-        binding.argument_types = vec!["text".into(); 3];
-    }
     let folded = fold_authorized_literal(
         expression,
         |_| panic!("strict NULL evaluated a sibling"),
@@ -461,7 +447,7 @@ fn strict_null_simplification_keeps_set_returning_calls() {
         parameter_index: None,
     };
     // `regexp_matches` is strict, but a NULL input yields no rows rather than one NULL row, so only the scalar `regexp_match` folds.
-    let set_call = bound_call(
+    let set_call = text_call(
         "regexp_matches",
         vec![null_text(), ScalarExpr::Column("pattern".into())],
     );
@@ -470,7 +456,7 @@ fn strict_null_simplification_keeps_set_returning_calls() {
     })
     .unwrap();
     assert_eq!(unchanged, set_call);
-    let scalar_call = bound_call(
+    let scalar_call = text_call(
         "regexp_match",
         vec![null_text(), ScalarExpr::Column("pattern".into())],
     );
@@ -684,7 +670,7 @@ fn selected_composite_constant_fields_fold_without_freezing_whole_records() {
         parameter_index: None,
     };
     let mut call = bound_call(
-        "field selection",
+        FunctionBinding::dispatched(uqa_sql::ast::FunctionDispatch::FieldSelect),
         vec![
             ScalarExpr::Cast {
                 expr: Box::new(literal.clone()),
@@ -699,7 +685,6 @@ fn selected_composite_constant_fields_fold_without_freezing_whole_records() {
         ..
     } = &mut call
     {
-        binding.dispatch = Some(uqa_sql::ast::FunctionDispatch::FieldSelect);
         binding.set_composite_field(uqa_sql::ast::CompositeFieldBinding {
             collation_oid: None,
             type_oid: 20001,
@@ -797,8 +782,9 @@ fn assert_malformed_constant_field_copy(call: &ScalarExpr) {
 
 #[test]
 fn strict_null_folding_keeps_the_selected_fixed_return_type() {
-    let mut call = bound_call(
+    let call = fixed_call(
         "get_byte",
+        &[ColumnType::Bytea, ColumnType::Integer],
         vec![
             ScalarExpr::TypedLiteral {
                 value: Value::Null,
@@ -811,24 +797,6 @@ fn strict_null_folding_keeps_the_selected_fixed_return_type() {
             ScalarExpr::Literal(Value::Null),
         ],
     );
-    if let ScalarExpr::Func {
-        binding: Some(binding),
-        ..
-    } = &mut call
-    {
-        *binding = uqa_sql::resolve_fixed_builtin_call(
-            "get_byte",
-            None,
-            &[None, None],
-            &[Some(ColumnType::Bytea), Some(ColumnType::Integer)],
-            false,
-            None,
-        )
-        .unwrap()
-        .unwrap()
-        .selected
-        .binding;
-    }
     let folded =
         fold_literal_expression(call, |_| panic!("strict NULL does not invoke the function"))
             .unwrap();

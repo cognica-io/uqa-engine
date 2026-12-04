@@ -10,25 +10,6 @@ use uqa_core::{
     CancellationToken,
 };
 
-fn repeated(bytes: i64) -> ScalarExpr {
-    let mut expression = bound_call(
-        "pg_catalog.repeat",
-        vec![
-            ScalarExpr::Literal(Value::Str("x".into())),
-            ScalarExpr::Literal(Value::Int(bytes)),
-        ],
-    );
-    let ScalarExpr::Func {
-        binding: Some(binding),
-        ..
-    } = &mut expression
-    else {
-        unreachable!()
-    };
-    binding.argument_types = vec!["text".into(), "integer".into()];
-    expression
-}
-
 #[test]
 fn text_cast_transfers_the_unknown_literal_to_its_typed_result() {
     use crate::optimizer::scalar::ScalarProduction;
