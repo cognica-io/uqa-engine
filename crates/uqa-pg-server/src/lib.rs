@@ -17,9 +17,9 @@ pub use server::{Server, ServerConfig};
 #[derive(Debug, thiserror::Error)]
 pub enum ServerError {
     #[error(transparent)]
-    Io(#[from] std::io::Error),
+    IO(#[from] std::io::Error),
     #[error(transparent)]
     Protocol(#[from] uqa_pg_wire::PgWireError),
     #[error(transparent)]
-    Sql(#[from] uqa_sql::SQLError),
+    SQL(#[from] uqa_sql::SQLError),
 }

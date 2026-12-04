@@ -219,14 +219,14 @@ struct ConstructionObservation {
     elapsed_nanoseconds: u64,
 }
 
-struct SqlQueryWorkload {
+struct SQLQueryWorkload {
     profile: Profile,
     sql: String,
     params: Vec<SQLParam>,
     quality_requested: bool,
 }
 
-impl SqlQueryWorkload {
+impl SQLQueryWorkload {
     fn new(profile: Profile) -> Self {
         let sql = format!(
             "SELECT id, _score FROM {TABLE} WHERE knn_match(embedding, $1, {}) \
@@ -273,7 +273,7 @@ pub(super) fn bench_sql_vector_search(criterion: &mut Criterion) {
     assert!(profile.performance_query_count <= profile.quality_query_count);
     assert!(profile.top_k <= profile.corpus_size);
     let database = PersistentDatabase::build(profile);
-    let workload = SqlQueryWorkload::new(profile);
+    let workload = SQLQueryWorkload::new(profile);
     let mut algorithms = Vec::with_capacity(3);
     let mut construction = vec![ConstructionObservation {
         name: "sql_load",

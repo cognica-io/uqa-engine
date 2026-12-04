@@ -42,7 +42,7 @@ If a clippy lint surfaces something legitimately user-driven, prefer fixing the 
 
 ### Naming
 
-Technology and acronym names use their canonical case. SQL is SQL, not Sql. JSON is JSON, not Json. HTML is HTML, not Html. This applies to type names, struct fields, function names, and documentation prose.
+Preserve the canonical capitalization of technical names and initialisms in prose and project-defined identifiers, including each component of a compound name. Follow the language convention for all-lowercase and all-uppercase identifiers.
 
 ### Comments
 

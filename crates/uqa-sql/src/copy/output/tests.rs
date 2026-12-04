@@ -390,7 +390,7 @@ fn interval_output_reads_live_settings_and_restores_its_caller() {
         }
     }
     let _scope = crate::expr::IntervalStyleScope::enter(TemporalIntervalStyle::Postgres);
-    let session = Session(std::cell::Cell::new(TemporalIntervalStyle::Iso8601));
+    let session = Session(std::cell::Cell::new(TemporalIntervalStyle::ISO8601));
     let budget = MemoryBudget::new(1024);
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&budget, &cancellation, &cancellation);

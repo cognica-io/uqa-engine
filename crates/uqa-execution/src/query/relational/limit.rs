@@ -151,7 +151,7 @@ pub(super) fn attach_ordered_slice<'a, S: Clone + 'static>(
                         Arc::clone(&evaluator),
                         keep.filter(|_| selection.locks.is_none() && !with_ties),
                         work_mem,
-                        crate::relational::SortComparisonDomain::SqlOrdering,
+                        crate::relational::SortComparisonDomain::SQLOrdering,
                         &control,
                     )?)
                 })?;

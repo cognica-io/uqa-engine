@@ -35,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust identifiers now use canonical capitalization for SQL and ICU collation, date-style and error variants. For example, use `RegexCollation::ICU`, `TemporalIntervalStyle::SQLStandard` and `QueryBuilderError::SQL`.
+
 - Redesigned memory backup image codecs (`UQAMEM01`, `UQAMTM01`, `UQACST01`, and `UQASMT01`) around Core's shared self-describing wire-typed tagged record framing (`uqa_core::image_io::tagged`), replacing `UQAMEM02` and fixed-layout headers, and decoupled memory import and restore from hardcoded catalog and table-metadata slot counts using critical/optional slot bits (`OPTIONAL_CATALOG_SLOT_BIT = 0x8000` and `OPTIONAL_TABLE_METADATA_SLOT_BIT = 0x80`). Full and incremental backups validate stored relation and column positions before publication. Memory backups also validate document positions against each table's captured allocation. Start a new full backup after upgrading the database. [Backup image format](docs/design/backup-image-format.md#self-describing-tagged-record-framing) · [Upgrading](docs/manual/reference/10-upgrading.md#unreleased)
 - Decoupled persistent extended column statistics (`avg_width`, `inherited`, `pg_stadistinct`, `distribution_row_count`, and `local_stats`) out of `_column_stats.mcv_frequencies` (which now stores only plain JSON arrays of numbers) into `_metadata` under `uqa.statistics.extensions.v1:<canonical_table>` bound to table `object_id`, mapped to the SQLite `"statistics"` cache-revision scope with automatic trigger upgrade and DDL lifecycle cleanup.
 

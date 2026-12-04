@@ -20,8 +20,8 @@ fn date_output_styles_match_postgresql_without_changing_the_carrier() {
         let value = TemporalValue::parse_date(case["input"].as_str().unwrap()).unwrap();
         let original = value.clone();
         let style = match case["style"].as_str().unwrap() {
-            "ISO" => TemporalDateStyle::Iso,
-            "SQL" => TemporalDateStyle::Sql,
+            "ISO" => TemporalDateStyle::ISO,
+            "SQL" => TemporalDateStyle::SQL,
             "Postgres" => TemporalDateStyle::Postgres,
             "German" => TemporalDateStyle::German,
             _ => unreachable!(),
@@ -38,7 +38,7 @@ fn date_output_styles_match_postgresql_without_changing_the_carrier() {
         assert_eq!(&**output, case["expected"].as_str().unwrap(), "{case}");
         assert_eq!(value, original);
         assert_eq!(budget.used(), output.capacity());
-        if style == TemporalDateStyle::Iso {
+        if style == TemporalDateStyle::ISO {
             assert_eq!(value.to_sql_string(), **output, "canonical output: {case}");
         }
         drop(output);
@@ -50,8 +50,8 @@ fn date_output_styles_match_postgresql_without_changing_the_carrier() {
 fn date_output_style_retains_quota_and_both_cancellation_scopes() {
     let value = TemporalValue::parse_date("0001-02-03 BC").unwrap();
     for style in [
-        TemporalDateStyle::Iso,
-        TemporalDateStyle::Sql,
+        TemporalDateStyle::ISO,
+        TemporalDateStyle::SQL,
         TemporalDateStyle::Postgres,
         TemporalDateStyle::German,
     ] {

@@ -36,7 +36,7 @@ fn each_builtin_collation_selects_its_provider() {
         (950, BuiltinCollationCtype::Ascii),
         (951, BuiltinCollationCtype::Ascii),
         (962, BuiltinCollationCtype::Ascii),
-        (963, BuiltinCollationCtype::IcuRoot),
+        (963, BuiltinCollationCtype::ICURoot),
         (6411, BuiltinCollationCtype::UnicodeFull),
     ] {
         assert_eq!(

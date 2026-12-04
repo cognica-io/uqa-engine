@@ -79,7 +79,7 @@ impl<'a> ExternalSort<'a> {
             child.row_schema(),
             &keys,
             evaluator.as_ref(),
-            SortComparisonDomain::SqlOrdering,
+            SortComparisonDomain::SQLOrdering,
             &ProductionControl::uncontrolled(),
         )
         .expect("ordinary external sort layout");
@@ -805,7 +805,7 @@ mod tests {
                 control: uqa_core::memory::ProductionControl::uncontrolled(),
                 enums: None,
                 states: &[],
-                domain: SortComparisonDomain::SqlOrdering,
+                domain: SortComparisonDomain::SQLOrdering,
                 cancellation: None,
             },
             None,

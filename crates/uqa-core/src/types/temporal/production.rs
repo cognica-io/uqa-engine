@@ -293,7 +293,7 @@ impl TemporalValue {
         match self {
             Self::Date { days } => super::date_style::format_date(
                 *days,
-                super::TemporalDateStyle::Iso,
+                super::TemporalDateStyle::ISO,
                 super::TemporalDateOrder::YearMonthDay,
                 control,
             ),

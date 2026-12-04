@@ -44,9 +44,9 @@ fn register_migration_relation(
     Ok(())
 }
 
-type SqliteSeenRelations = std::collections::BTreeMap<RelationIdentity, (RelationKind, String)>;
+type SQLiteSeenRelations = std::collections::BTreeMap<RelationIdentity, (RelationKind, String)>;
 
-struct SqliteTableMigration {
+struct SQLiteTableMigration {
     old_name: String,
     relation: RelationIdentity,
     analyzer: String,
@@ -56,29 +56,29 @@ struct SqliteTableMigration {
     constraints: String,
 }
 
-struct SqliteSequenceMigration {
+struct SQLiteSequenceMigration {
     relation: RelationIdentity,
     start: i64,
     increment: i64,
     current: i64,
 }
 
-struct SqliteForeignMigration {
+struct SQLiteForeignMigration {
     relation: RelationIdentity,
     server: String,
     columns: String,
     options: String,
 }
 
-struct SqliteRelationMigrations {
-    seen: SqliteSeenRelations,
-    tables: Vec<SqliteTableMigration>,
-    sequences: Vec<SqliteSequenceMigration>,
-    foreign_tables: Vec<SqliteForeignMigration>,
+struct SQLiteRelationMigrations {
+    seen: SQLiteSeenRelations,
+    tables: Vec<SQLiteTableMigration>,
+    sequences: Vec<SQLiteSequenceMigration>,
+    foreign_tables: Vec<SQLiteForeignMigration>,
     views: Vec<(RelationIdentity, String)>,
 }
 
-fn load_legacy_tables(tx: &rusqlite::Connection) -> Result<Vec<SqliteTableMigration>> {
+fn load_legacy_tables(tx: &rusqlite::Connection) -> Result<Vec<SQLiteTableMigration>> {
     let mut stmt = tx.prepare(
         "SELECT name, analyzer, fts_fields, vector_fields, columns, constraints
            FROM _tables ORDER BY name",
@@ -96,7 +96,7 @@ fn load_legacy_tables(tx: &rusqlite::Connection) -> Result<Vec<SqliteTableMigrat
     let mut tables = Vec::new();
     for row in rows {
         let (old_name, analyzer, fts, vectors, columns, constraints) = row?;
-        tables.push(SqliteTableMigration {
+        tables.push(SQLiteTableMigration {
             relation: migration_relation(&old_name)?,
             old_name,
             analyzer,
@@ -111,7 +111,7 @@ fn load_legacy_tables(tx: &rusqlite::Connection) -> Result<Vec<SqliteTableMigrat
 
 fn load_legacy_sequences(
     tx: &rusqlite::Connection,
-) -> Result<Vec<(String, SqliteSequenceMigration)>> {
+) -> Result<Vec<(String, SQLiteSequenceMigration)>> {
     let mut stmt =
         tx.prepare("SELECT name, start, increment, current FROM _sequences ORDER BY name")?;
     let rows = stmt.query_map([], |row| {
@@ -127,7 +127,7 @@ fn load_legacy_sequences(
         let (name, start, increment, current) = row?;
         sequences.push((
             name.clone(),
-            SqliteSequenceMigration {
+            SQLiteSequenceMigration {
                 relation: migration_relation(&name)?,
                 start,
                 increment,
@@ -140,7 +140,7 @@ fn load_legacy_sequences(
 
 fn load_legacy_foreign_tables(
     tx: &rusqlite::Connection,
-) -> Result<Vec<(String, SqliteForeignMigration)>> {
+) -> Result<Vec<(String, SQLiteForeignMigration)>> {
     let mut stmt = tx.prepare(
         "SELECT name, server_name, columns_json, options
            FROM _foreign_tables ORDER BY name",
@@ -158,7 +158,7 @@ fn load_legacy_foreign_tables(
         let (name, server, columns, options) = row?;
         foreign_tables.push((
             name.clone(),
-            SqliteForeignMigration {
+            SQLiteForeignMigration {
                 relation: migration_relation(&name)?,
                 server,
                 columns,
@@ -187,7 +187,7 @@ where
 
 fn collect_sqlite_relation_migrations(
     tx: &rusqlite::Connection,
-) -> Result<SqliteRelationMigrations> {
+) -> Result<SQLiteRelationMigrations> {
     let tables = load_legacy_tables(tx)?;
     let mut sequences = load_legacy_sequences(tx)?;
     let foreign_tables = load_legacy_foreign_tables(tx)?;
@@ -198,7 +198,7 @@ fn collect_sqlite_relation_migrations(
     let legacy_sequences = load_legacy_metadata::<
         std::collections::BTreeMap<String, LegacySequenceState>,
     >(tx, LEGACY_SEQUENCES_METADATA_KEY)?;
-    let mut seen = SqliteSeenRelations::new();
+    let mut seen = SQLiteSeenRelations::new();
     for table in &tables {
         register_migration_relation(
             &mut seen,
@@ -244,7 +244,7 @@ fn collect_sqlite_relation_migrations(
         )?;
         sequences.push((
             name,
-            SqliteSequenceMigration {
+            SQLiteSequenceMigration {
                 relation,
                 start: state.start,
                 increment: state.increment,
@@ -252,7 +252,7 @@ fn collect_sqlite_relation_migrations(
             },
         ));
     }
-    Ok(SqliteRelationMigrations {
+    Ok(SQLiteRelationMigrations {
         seen,
         tables,
         sequences: sequences.into_iter().map(|(_, row)| row).collect(),
@@ -325,7 +325,7 @@ fn create_structural_relation_tables(tx: &rusqlite::Connection) -> Result<()> {
     Ok(())
 }
 
-fn insert_relation_parents(tx: &rusqlite::Connection, seen: &SqliteSeenRelations) -> Result<()> {
+fn insert_relation_parents(tx: &rusqlite::Connection, seen: &SQLiteSeenRelations) -> Result<()> {
     for (relation, (kind, _)) in seen {
         tx.execute(
             "INSERT OR IGNORE INTO _schemas(name) VALUES (?1)",
@@ -341,7 +341,7 @@ fn insert_relation_parents(tx: &rusqlite::Connection, seen: &SqliteSeenRelations
 
 fn migrate_sqlite_table_name(
     tx: &rusqlite::Connection,
-    table: &SqliteTableMigration,
+    table: &SQLiteTableMigration,
 ) -> Result<()> {
     let canonical = table.relation.qualified_name();
     if table.old_name == canonical {
@@ -406,7 +406,7 @@ fn migrate_sqlite_table_name(
     drop_fts_aux_tables_for_table(tx, &table.old_name)
 }
 
-fn insert_table_migration(tx: &rusqlite::Connection, table: &SqliteTableMigration) -> Result<()> {
+fn insert_table_migration(tx: &rusqlite::Connection, table: &SQLiteTableMigration) -> Result<()> {
     migrate_sqlite_table_name(tx, table)?;
     tx.execute(
         "INSERT INTO _tables_v17
@@ -428,7 +428,7 @@ fn insert_table_migration(tx: &rusqlite::Connection, table: &SqliteTableMigratio
 
 fn insert_relation_children(
     tx: &rusqlite::Connection,
-    migrations: &SqliteRelationMigrations,
+    migrations: &SQLiteRelationMigrations,
 ) -> Result<()> {
     for table in &migrations.tables {
         insert_table_migration(tx, table)?;

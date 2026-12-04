@@ -63,7 +63,7 @@ type MigrationFn = fn(&rusqlite::Connection) -> Result<()>;
 
 #[derive(Clone, Copy)]
 pub(super) enum MigrationAction {
-    Sql(&'static str),
+    SQL(&'static str),
     Custom(MigrationFn),
 }
 
@@ -77,7 +77,7 @@ impl MigrationStep {
     const fn sql(version: u32, sql: &'static str) -> Self {
         Self {
             version,
-            action: MigrationAction::Sql(sql),
+            action: MigrationAction::SQL(sql),
         }
     }
 

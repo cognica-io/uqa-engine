@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use rusqlite::types::Value as SqlValue;
+use rusqlite::types::Value as SQLValue;
 use rusqlite::{params, params_from_iter, OptionalExtension};
 use uqa_analysis::Analyzer;
 use uqa_core::{DocId, FieldName, IndexStats, Payload, PostingEntry, PostingList};

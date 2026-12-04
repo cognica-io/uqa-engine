@@ -53,7 +53,7 @@ impl SortLayout {
         let (schema, input_slots) = source.canonical_projection_with_control(control)?;
         let run_schema = run_schema(input_slots.len(), keys.len(), control)?;
         // Group equality is internal and cannot satisfy a SQL ORDER BY.
-        let ordering_keys = if domain == SortComparisonDomain::SqlOrdering {
+        let ordering_keys = if domain == SortComparisonDomain::SQLOrdering {
             keys
         } else {
             &[]

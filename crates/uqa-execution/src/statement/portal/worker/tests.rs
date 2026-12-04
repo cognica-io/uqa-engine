@@ -222,7 +222,7 @@ fn scope_thread_context() -> crate::statement::thread_context::StatementThreadCo
         temporal_input: uqa_sql::expr::TemporalInputContext {
             transaction_clock_micros: Some(313),
             date_order: uqa_core::TemporalDateOrder::DayMonthYear,
-            interval_style: uqa_core::TemporalIntervalStyle::SqlStandard,
+            interval_style: uqa_core::TemporalIntervalStyle::SQLStandard,
             time_zone: uqa_core::TemporalTimeZone::UTC,
             abbreviations: uqa_core::TimeZoneAbbreviations::UTC,
         },

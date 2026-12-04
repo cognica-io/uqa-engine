@@ -273,7 +273,7 @@ fn ordered_window_rows(
             evaluator.clone(),
             None,
             1,
-            crate::relational::SortComparisonDomain::SqlOrdering,
+            crate::relational::SortComparisonDomain::SQLOrdering,
             &control,
         )
         .unwrap();

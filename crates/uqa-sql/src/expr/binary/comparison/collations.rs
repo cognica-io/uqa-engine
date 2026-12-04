@@ -53,7 +53,7 @@ pub(super) fn compare_text(
         (BuiltinCollationOrder::Unicode, EnumKeyOrder::Declaration) => {
             crate::expr::compare_unicode_with_control(left, right, control)
         }
-        (BuiltinCollationOrder::IcuLocale(locale), EnumKeyOrder::Declaration) => {
+        (BuiltinCollationOrder::ICULocale(locale), EnumKeyOrder::Declaration) => {
             let sort_locale = crate::catalog::collations::installed_icu_sort_locale(locale)
                 .ok_or_else(|| {
                     crate::SQLError::Internal(format!("missing installed ICU locale {locale}"))

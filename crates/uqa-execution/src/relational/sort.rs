@@ -139,7 +139,7 @@ pub(crate) fn compare_sort_key_values_by<'a>(
         control: uqa_core::memory::ProductionControl::uncontrolled(),
         enums: None,
         states: &[],
-        domain: SortComparisonDomain::SqlOrdering,
+        domain: SortComparisonDomain::SQLOrdering,
         cancellation: None,
     }
     .compare_by(values)
@@ -148,7 +148,7 @@ pub(crate) fn compare_sort_key_values_by<'a>(
 /// One ordering support call per key, retained across run generation, top-K selection and merge passes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SortComparisonDomain {
-    SqlOrdering,
+    SQLOrdering,
     Grouping,
     Physical,
 }
