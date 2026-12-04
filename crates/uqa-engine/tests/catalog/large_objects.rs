@@ -101,3 +101,49 @@ fn large_object_descriptors_retain_reads_and_follow_transaction_boundaries(
         Value::Null
     );
 }
+
+#[rstest::rstest]
+#[case::sqlite_native(1)]
+#[case::sqlite_kv(2)]
+#[case::redb(3)]
+fn large_object_grants_and_pages_survive_reopen(#[case] provider: usize) {
+    use uqa_core::Value;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source");
+    {
+        let engine = crate::open_test_provider(provider, &path);
+        engine
+            .sql(
+                "CREATE ROLE lo_reader; BEGIN;
+                    SELECT lo_from_bytea(73001, decode('aabb','hex'));
+                    SELECT lo_put(73001, 4, decode('ff','hex'));
+                    GRANT SELECT ON LARGE OBJECT 73001 TO lo_reader;
+                    COMMIT; BEGIN; SELECT lo_unlink(73001); ROLLBACK",
+                &[],
+            )
+            .unwrap();
+    }
+    {
+        let engine = crate::open_test_provider(provider, &path);
+        engine.sql("SET ROLE lo_reader", &[]).unwrap();
+        let read = engine
+            .sql("SELECT encode(lo_get(73001,0,5), 'hex') AS bytes", &[])
+            .unwrap();
+        assert_eq!(read.rows[0]["bytes"], Value::Str("aabb0000ff".into()));
+        let denied = engine
+            .sql("SELECT lo_put(73001,0,decode('aa','hex'))", &[])
+            .unwrap_err();
+        assert_eq!(denied.sqlstate(), Some("42501"), "{denied}");
+        engine
+            .sql("RESET ROLE; SELECT lo_unlink(73001)", &[])
+            .unwrap();
+    }
+    let engine = crate::open_test_provider(provider, &path);
+    let missing = engine.sql("SELECT lo_get(73001)", &[]).unwrap_err();
+    assert_eq!(missing.sqlstate(), Some("42704"), "{missing}");
+    assert!(engine
+        .sql("SELECT 1 FROM pg_largeobject WHERE loid=73001", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+}

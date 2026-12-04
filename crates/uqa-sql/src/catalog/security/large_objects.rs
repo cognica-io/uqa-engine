@@ -28,6 +28,7 @@ mod grants;
 mod inquiry;
 mod stored;
 pub use access::LargeObjectPrivilege;
+pub use inquiry::LargeObjectPrivilegeInquiry;
 
 pub fn object_oid(input: &str) -> Result<u32, SQLError> {
     let value = crate::expr::cast_value(&uqa_core::Value::Str(input.to_owned()), "oid")?;

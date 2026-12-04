@@ -16,10 +16,7 @@ use uqa_core::{
     memory::{Produced, ProductionControl},
     Value, ValueRetentionError,
 };
-use uqa_sql::{
-    semantics::large_objects::{LargeObjectFunction as Function, INV_READ, INV_WRITE},
-    SQLError,
-};
+use uqa_sql::{semantics::large_objects::LargeObjectFunction as Function, SQLError};
 use uqa_storage::{
     large_object::{self, LargeObjectError},
     read_control::StorageReadControl,
@@ -178,7 +175,7 @@ pub fn evaluate<'a>(
             ));
         }
     }
-    let storage = session.state.page_control(control)?;
+    let storage = || session.state.page_control(control);
     let result = match function {
         Function::Create | Function::CreateAutomatic | Function::FromBytes => {
             let oid = if function == Function::CreateAutomatic {
@@ -189,7 +186,12 @@ pub fn evaluate<'a>(
             let initial = (function == Function::FromBytes)
                 .then(|| args.bytes(1))
                 .transpose()?;
-            Value::Int(i64::from(session.create(oid, initial, &storage, control)?))
+            Value::Int(i64::from(session.create(
+                oid,
+                initial,
+                &storage()?,
+                control,
+            )?))
         }
         Function::Get => {
             let oid = args.oid()?;
@@ -206,7 +208,7 @@ pub fn evaluate<'a>(
                 session.read_snapshot(oid, control)?.as_deref(),
                 offset,
                 length,
-                &storage,
+                &storage()?,
                 control,
             );
         }
@@ -216,39 +218,24 @@ pub fn evaluate<'a>(
             session.state.change_pages(
                 oid,
                 PageChange::Write(args.integer(1)?, args.bytes(2)?),
-                &storage,
+                &storage()?,
             )?;
             Value::Void
         }
         Function::Unlink => {
-            session.unlink(args.oid()?, &storage)?;
+            session.unlink(args.oid()?, control)?;
             Value::Int(1)
         }
-        Function::Open => {
-            let oid = args.oid()?;
-            let mode = mode.expect("open mode");
-            if mode & (INV_READ | INV_WRITE) == 0 {
-                return Err(error(
-                    "22023",
-                    format!("invalid flags for opening a large object: {mode}"),
-                ));
-            }
-            let write = mode & INV_WRITE != 0;
-            let view = if write {
-                session.check_write(oid, control)?;
-                PageView::Current
-            } else {
-                PageView::Snapshot(session.read_snapshot(oid, control)?)
-            };
-            Value::Int(i64::from(
-                session.state.descriptors().lock().open(oid, view)?,
-            ))
-        }
+        Function::Open => Value::Int(i64::from(session.open(
+            args.oid()?,
+            mode.expect("open mode"),
+            control,
+        )?)),
         Function::Close => {
             session.state.descriptors().lock().close(args.int4(0)?)?;
             Value::Int(0)
         }
-        _ => return descriptor_call(session, function, &args, &storage, control),
+        _ => return descriptor_call(session, function, &args, &storage()?, control),
     };
     plain(result)
 }

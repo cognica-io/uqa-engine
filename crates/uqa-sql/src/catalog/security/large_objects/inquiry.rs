@@ -4,23 +4,28 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Evaluate all overloads of has_largeobject_privilege against one catalog generation.
+//! Evaluate `has_largeobject_privilege` with the catalog snapshot selected by the requested rights.
 
-use super::{LargeObjectPrivilege, LargeObjects};
+use super::{LargeObjectPrivilege, LargeObjectPrivileges, LargeObjects};
 use crate::{
     catalog::roles::{identity::RoleSubject, RoleDefinitions, RoleMemberships, RoleReference},
     SQLError,
 };
 use uqa_core::{catalog_acl::AclGrantee, memory::ProductionControl, Value};
 
-impl LargeObjects {
-    pub fn has_privilege(
+pub struct LargeObjectPrivilegeInquiry<'a> {
+    pub current: &'a RoleReference,
+    pub roles: &'a RoleDefinitions,
+    pub memberships: &'a RoleMemberships,
+    pub compatibility_privileges: bool,
+}
+
+impl LargeObjectPrivilegeInquiry<'_> {
+    pub fn check(
         &self,
-        current: &RoleReference,
-        roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
         arguments: &[Value],
         control: &ProductionControl<'_>,
+        objects: impl FnOnce(bool) -> LargeObjects,
     ) -> Result<Value, SQLError> {
         const NAME: &str = "has_largeobject_privilege";
         control.check()?;
@@ -28,9 +33,9 @@ impl LargeObjects {
             return Ok(Value::Null);
         }
         let (subject, target, privilege) = match arguments {
-            [oid, text] => (Some(current.clone()), oid, text),
+            [oid, text] => (Some(self.current.clone()), oid, text),
             [role, oid, text] => (
-                super::super::role_bindings::bind_inquiry_subject(role, roles, NAME)?,
+                super::super::role_bindings::bind_inquiry_subject(role, self.roles, NAME)?,
                 oid,
                 text,
             ),
@@ -53,8 +58,8 @@ impl LargeObjects {
         let subject: &dyn RoleSubject = subject
             .as_ref()
             .map_or(&AclGrantee::Public as &dyn RoleSubject, |role| role);
-        let object = u32::try_from(*oid).ok().and_then(|oid| self.get(&oid));
-        let mut allowed = false;
+        let mut rights = LargeObjectPrivileges::default();
+        let mut options = LargeObjectPrivileges::default();
         for item in text.split(',') {
             control.check()?;
             let item = item.trim_matches(|ch: char| ch.is_ascii_whitespace());
@@ -72,17 +77,39 @@ impl LargeObjects {
                     message: format!("unrecognized privilege type: \"{item}\""),
                 });
             };
-            if let Some(object) = object {
-                allowed |= object.allows(
-                    roles,
-                    memberships,
-                    subject,
-                    privilege,
-                    grant_option,
-                    control,
-                )?;
+            privilege.set(
+                if grant_option {
+                    &mut options
+                } else {
+                    &mut rights
+                },
+                true,
+            );
+        }
+        // An UPDATE request sees the current catalog tuple. Other requests use the active snapshot.
+        let objects = objects(rights.update);
+        let Some(object) = u32::try_from(*oid).ok().and_then(|oid| objects.get(&oid)) else {
+            return Ok(Value::Null);
+        };
+        if self.compatibility_privileges {
+            return Ok(Value::Bool(true));
+        }
+        for (requested, grant_option) in [(rights, false), (options, true)] {
+            for right in [LargeObjectPrivilege::Select, LargeObjectPrivilege::Update] {
+                if right.granted_by(requested)
+                    && object.allows(
+                        self.roles,
+                        self.memberships,
+                        subject,
+                        right,
+                        grant_option,
+                        control,
+                    )?
+                {
+                    return Ok(Value::Bool(true));
+                }
             }
         }
-        Ok(object.map_or(Value::Null, |_| Value::Bool(allowed)))
+        Ok(Value::Bool(false))
     }
 }

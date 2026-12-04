@@ -307,18 +307,11 @@ fn catalog_scalar_value_with_control(
         "has_table_privilege" => context.tables.has_table_privilege_value(arguments),
         "has_column_privilege" => context.tables.has_column_privilege_value(arguments),
         "has_database_privilege" => context.database.has_database_privilege_value(arguments),
-        "has_largeobject_privilege" => (|| {
-            control.check()?;
-            let view = context.catalog.catalog_read_view();
-            let definitions = &view.snapshot().definitions;
-            definitions.large_objects.has_privilege(
-                &context.catalog.current_role(),
-                &definitions.roles,
-                &definitions.role_memberships,
-                arguments,
-                control,
-            )
-        })(),
+        "has_largeobject_privilege" => {
+            context
+                .large_objects
+                .has_privilege(&context.catalog, arguments, control)
+        }
         "has_schema_privilege" => context.schemas.has_schema_privilege_value(arguments),
         "has_function_privilege" => {
             crate::catalog::security::routine_inquiry::has_function_privilege_value(

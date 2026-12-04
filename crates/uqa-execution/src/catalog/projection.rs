@@ -172,12 +172,8 @@ fn select_relation_rows(
         VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
-        VirtualRelation::PgLargeObjectMetadata => pg_catalog::large_objects::metadata(catalog)?,
-        VirtualRelation::PgLargeObject => {
-            return Ok(CatalogRows::Stream(pg_catalog::large_objects::pages(
-                catalog, request,
-            )?))
-        }
+        VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
+        VirtualRelation::PgLargeObject => return large_objects::pages(catalog, request),
         VirtualRelation::PgTsConfig => pg_catalog::text_search::configurations(catalog),
         VirtualRelation::PgTsConfigMap => pg_catalog::text_search::mappings(catalog),
         VirtualRelation::PgTsDict => pg_catalog::text_search::dictionaries(catalog),
@@ -622,7 +618,7 @@ use pg_catalog::{
     build_pg_attrdef, build_pg_attribute, build_pg_auth_members, build_pg_authid,
     build_pg_database, build_pg_enum, build_pg_index, build_pg_indexes, build_pg_language,
     build_pg_matviews, build_pg_roles, build_pg_sequences, build_pg_tables, build_pg_user,
-    build_pg_views,
+    build_pg_views, large_objects,
 };
 use pg_namespace::build_pg_namespace;
 pub use pg_namespace::{pg_is_other_temp_schema_value, pg_my_temp_schema_value};

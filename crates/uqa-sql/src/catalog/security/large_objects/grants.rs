@@ -48,17 +48,39 @@ impl LargeObjectPrivileges {
 }
 
 impl LargeObjectPrivilege {
-    fn set(self, rights: &mut LargeObjectPrivileges, value: bool) {
-        match self {
-            Self::Select => rights.select = value,
-            Self::Update => rights.update = value,
-        }
+    fn paths(self, next: &[Entry]) -> Vec<ObjectAclEntry> {
+        next.iter()
+            .filter(|entry| self.granted_by(entry.privileges))
+            .map(|entry| ObjectAclEntry {
+                role: entry.role,
+                grantor: entry.grantor,
+                grant_option: self.granted_by(entry.grant_options),
+            })
+            .collect::<Vec<_>>()
     }
 }
 
 type Entry = BoundAclEntry<LargeObjectPrivileges>;
 
 impl LargeObjectMetadata {
+    pub fn remove_role_grants(
+        &mut self,
+        roles: &std::collections::BTreeSet<RoleIdentity>,
+    ) -> Result<(), SQLError> {
+        if let Some(entries) = &mut self.acl {
+            for right in [LargeObjectPrivilege::Select, LargeObjectPrivilege::Update] {
+                let mut paths = Some(right.paths(entries));
+                crate::catalog::security::drop_owned::object(self.owner, &mut paths, roles)?;
+                merge_paths(
+                    entries,
+                    right,
+                    paths.as_deref().expect("explicit large object ACL"),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn best_grantor(
         &self,
         current: &impl RoleSubject,
@@ -101,12 +123,12 @@ impl LargeObjectMetadata {
         oid: u32,
         statement: &GrantTableStmt,
         requested: LargeObjectPrivileges,
-        grantees: &[Option<RoleIdentity>],
-        current: &impl RoleSubject,
-        roles: &RoleDefinitions,
-        memberships: &RoleMemberships,
+        subjects: &object_acl::UsageGrantRoles<'_>,
     ) -> Result<Option<SQLNotice>, SQLError> {
-        let (grantor, available) = self.best_grantor(current, roles, memberships, requested)?;
+        let roles = subjects.roles;
+        let memberships = subjects.memberships;
+        let (grantor, available) =
+            self.best_grantor(subjects.current, roles, memberships, requested)?;
         let name = format!("large object {oid}");
         let none = available.mask() == 0;
         if none {
@@ -143,17 +165,8 @@ impl LargeObjectMetadata {
             if !right.granted_by(available) {
                 continue;
             }
-            let mut paths = Some(
-                next.iter()
-                    .filter(|entry| right.granted_by(entry.privileges))
-                    .map(|entry| ObjectAclEntry {
-                        role: entry.role,
-                        grantor: entry.grantor,
-                        grant_option: right.granted_by(entry.grant_options),
-                    })
-                    .collect::<Vec<_>>(),
-            );
-            for &recipient in grantees {
+            let mut paths = Some(right.paths(&next));
+            for &recipient in subjects.grantees {
                 if statement.is_grant {
                     if statement.grant_option {
                         object_acl::check_grant_option_recipient(

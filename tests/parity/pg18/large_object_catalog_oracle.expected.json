@@ -2031,6 +2031,1492 @@
       ],
       "notices": [],
       "id": "rollback"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_begin"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_owner",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_owner"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_grantor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_grantor"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_member",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_member"
+    },
+    {
+      "sql": "CREATE ROLE lo_acl_reader",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "create_lo_acl_reader"
+    },
+    {
+      "sql": "GRANT lo_acl_grantor TO lo_acl_member",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_grantor"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_owner",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_owner"
+    },
+    {
+      "sql": "SAVEPOINT defaults",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_savepoint"
+    },
+    {
+      "sql": "ALTER DEFAULT PRIVILEGES GRANT SELECT ON LARGE OBJECTS TO lo_acl_reader",
+      "command_tags": [
+        "ALTER DEFAULT PRIVILEGES"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "default_read"
+    },
+    {
+      "sql": "SELECT lo_create(3200000124::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_create"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "3200000124"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_with_defaults"
+    },
+    {
+      "sql": "SELECT lomacl::text, has_largeobject_privilege('lo_acl_reader',oid,'SELECT') AS reader FROM pg_largeobject_metadata WHERE oid=3200000124::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl",
+            "reader"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,lo_acl_reader=r/lo_acl_owner}",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "initial_acl"
+    },
+    {
+      "sql": "ROLLBACK TO defaults",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_defaults"
+    },
+    {
+      "sql": "RELEASE defaults",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_defaults"
+    },
+    {
+      "sql": "SELECT lo_from_bytea(3200000123::oid, decode('e2a9','hex'))",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_from_bytea"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "3200000123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_high_oid"
+    },
+    {
+      "sql": "COMMENT ON LARGE OBJECT 3200000123 IS 'retained bytes'",
+      "command_tags": [
+        "COMMENT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "high_oid_comment"
+    },
+    {
+      "sql": "SAVEPOINT inquiry_snapshot",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inquiry_snapshot_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT, UPDATE ON LARGE OBJECT 3200000123 TO lo_acl_reader WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_cursor_reader"
+    },
+    {
+      "sql": "DECLARE held_acl NO SCROLL CURSOR FOR SELECT has_largeobject_privilege('lo_acl_reader',3200000123::oid,'SELECT') AS r, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'UPDATE') AS w, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'UPDATE WITH GRANT OPTION') AS delegate",
+      "command_tags": [
+        "DECLARE CURSOR"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "declare_acl_inquiry"
+    },
+    {
+      "sql": "REVOKE ALL ON LARGE OBJECT 3200000123 FROM lo_acl_reader",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_cursor_reader"
+    },
+    {
+      "sql": "FETCH ALL FROM held_acl",
+      "command_tags": [
+        "FETCH 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "r",
+            "w",
+            "delegate"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "fetch_acl_inquiry"
+    },
+    {
+      "sql": "ROLLBACK TO inquiry_snapshot",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_inquiry_snapshot"
+    },
+    {
+      "sql": "RELEASE inquiry_snapshot",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_inquiry_snapshot"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_grantor WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_option"
+    },
+    {
+      "sql": "GRANT UPDATE ON LARGE OBJECT 3200000123 TO PUBLIC",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_update"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_member",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inherit_rights"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegate_read"
+    },
+    {
+      "sql": "SELECT lomacl::text FROM pg_largeobject_metadata WHERE oid=3200000123::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,lo_acl_grantor=r*/lo_acl_owner,=w/lo_acl_owner,lo_acl_reader=r/lo_acl_grantor}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grantor_identity"
+    },
+    {
+      "sql": "GRANT SELECT, UPDATE ON LARGE OBJECT 3200000123 TO lo_acl_reader",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "not all privileges were granted for \"large object 3200000123\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "delegate_partial"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_grantor",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_role"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_owner WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_back_to_owner"
+    },
+    {
+      "sql": "SAVEPOINT grant_path",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grant_path_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_reader WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_option"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reader_option_role"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_grantor WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options cannot be granted back to your own grantor",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "circular_delegation"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "circular_delegation_release"
+    },
+    {
+      "sql": "ROLLBACK TO grant_path",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_grant_path"
+    },
+    {
+      "sql": "RELEASE grant_path",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "release_grant_path"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "read_role"
+    },
+    {
+      "sql": "SELECT lo_get(3200000123::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_get"
+          ],
+          "type_oids": [
+            17
+          ],
+          "rows": [
+            [
+              "\\xe2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_through_own_acl"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO lo_acl_member",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"large object 3200000123\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "reader_cannot_delegate"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_reset"
+    },
+    {
+      "sql": "SELECT refobjid::regrole::text AS role, deptype::text AS kind FROM pg_shdepend WHERE classid='pg_largeobject'::regclass AND objid=3200000123::oid ORDER BY 1,2",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "role",
+            "kind"
+          ],
+          "type_oids": [
+            25,
+            25
+          ],
+          "rows": [
+            [
+              "lo_acl_grantor",
+              "a"
+            ],
+            [
+              "lo_acl_owner",
+              "o"
+            ],
+            [
+              "lo_acl_reader",
+              "a"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shared_roles"
+    },
+    {
+      "sql": "SELECT pg_describe_object('pg_largeobject'::regclass, 3200000123::oid, 0)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "pg_describe_object"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "large object 3200000123"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "describe_high_oid"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_savepoint"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"lo_acl_owner\" cannot be dropped because some objects depend on it",
+        "detail": "owner of large object 3200000123",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "role_still_owns"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_owns_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_savepoint"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_reader",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "role \"lo_acl_reader\" cannot be dropped because some objects depend on it",
+        "detail": "privileges for large object 3200000123",
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "role_still_named"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role_still_named_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 3200000123 TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "public_option"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "public_option_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 4294967296 TO PUBLIC",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22003",
+        "message": "value \"4294967296\" is out of range for type oid",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "overflow_oid"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "overflow_oid_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_savepoint"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 4294967296 TO PUBLIC GRANTED BY lo_acl_owner",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "grantor must be current user",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "grantor_precedes_oid"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor_precedes_oid_release"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_savepoint"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SELECT ON LARGE OBJECT 3200000123 FROM lo_acl_grantor RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "dependent privileges exist",
+        "detail": null,
+        "hint": "Use CASCADE to revoke them too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "dependent_option"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dependent_option_release"
+    },
+    {
+      "sql": "DROP OWNED BY lo_acl_grantor",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_acl_grants"
+    },
+    {
+      "sql": "SELECT lomacl::text, has_largeobject_privilege('lo_acl_reader',3200000123::oid,'SELECT') AS reader FROM pg_largeobject_metadata WHERE oid=3200000123::oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lomacl",
+            "reader"
+          ],
+          "type_oids": [
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "{lo_acl_owner=rw/lo_acl_owner,=w/lo_acl_owner}",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_cascading_acl_removal"
+    },
+    {
+      "sql": "SET LOCAL lo_compat_privileges=on",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "set_compat"
+    },
+    {
+      "sql": "SET LOCAL ROLE lo_acl_reader",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_role"
+    },
+    {
+      "sql": "SELECT lo_get(3200000123::oid)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "lo_get"
+          ],
+          "type_oids": [
+            17
+          ],
+          "rows": [
+            [
+              "\\xe2a9"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compat_bytes"
+    },
+    {
+      "sql": "SELECT has_largeobject_privilege(3200000123::oid,'SELECT') AS reader, has_largeobject_privilege('public',3200000123::oid,'UPDATE WITH GRANT OPTION') AS delegate, has_largeobject_privilege(3200000124::oid,'SELECT') AS missing",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "reader",
+            "delegate",
+            "missing"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_checks"
+    },
+    {
+      "sql": "SAVEPOINT expected_error",
+      "command_tags": [
+        "SAVEPOINT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_savepoint"
+    },
+    {
+      "sql": "SELECT has_largeobject_privilege(3200000123::oid,'DELETE')",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "unrecognized privilege type: \"DELETE\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "compat_privilege_name"
+    },
+    {
+      "sql": "ROLLBACK TO expected_error",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_undo"
+    },
+    {
+      "sql": "RELEASE expected_error",
+      "command_tags": [
+        "RELEASE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "compat_privilege_name_release"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_for_drop"
+    },
+    {
+      "sql": "DROP OWNED BY lo_acl_owner",
+      "command_tags": [
+        "DROP OWNED"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_owner_objects"
+    },
+    {
+      "sql": "SELECT (SELECT count(*) FROM pg_largeobject_metadata WHERE oid=3200000123::oid) AS metadata, (SELECT count(*) FROM pg_largeobject WHERE loid=3200000123::oid) AS pages, (SELECT count(*) FROM pg_shdepend WHERE classid='pg_largeobject'::regclass AND objid=3200000123::oid) AS dependencies, obj_description(3200000123::oid,'pg_largeobject') AS comment",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "metadata",
+            "pages",
+            "dependencies",
+            "comment"
+          ],
+          "type_oids": [
+            20,
+            20,
+            20,
+            25
+          ],
+          "rows": [
+            [
+              "0",
+              "0",
+              "0",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "removed_contents"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_reader",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_granted_role"
+    },
+    {
+      "sql": "DROP ROLE lo_acl_owner",
+      "command_tags": [
+        "DROP ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_owner_role"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "acl_rollback"
     }
   ]
 }

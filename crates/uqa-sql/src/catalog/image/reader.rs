@@ -325,6 +325,16 @@ impl<'a> CatalogImageReader<'a> {
         }
     }
 
+    fn large_object(&mut self, oid: u32, metadata: &'a LargeObjectMetadata) {
+        self.fields.scalar(oid.to_le_bytes());
+        self.fields.identity(metadata.owner);
+        self.fields.flag(metadata.acl.is_some());
+        if let Some(acl) = &metadata.acl {
+            self.fields.count(acl.len());
+            self.acl = Acl::LargeObject(acl.iter());
+        }
+    }
+
     fn default_acl(&mut self, key: &DefaultAclKey, row: &'a DefaultAclRow) {
         self.fields.identity(key.owner);
         self.fields.scalar(key.namespace.to_le_bytes());
@@ -414,13 +424,7 @@ impl<'a> CatalogImageReader<'a> {
                 let Some((&oid, metadata)) = entries.next() else {
                     return Ok(false);
                 };
-                self.fields.scalar(oid.to_le_bytes());
-                self.fields.identity(metadata.owner);
-                self.fields.flag(metadata.acl.is_some());
-                if let Some(acl) = &metadata.acl {
-                    self.fields.count(acl.len());
-                    self.acl = Acl::LargeObject(acl.iter());
-                }
+                self.large_object(oid, metadata);
             }
             Entries::BuiltinRoutines(entries) => {
                 let Some((oid, value)) = entries.next() else {

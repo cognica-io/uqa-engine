@@ -207,6 +207,10 @@ impl DropOwnedContext<'_> {
                     &targets.identities,
                 )
             }
+            Some(CatalogObject::LargeObject(oid)) => self
+                .removal
+                .large_objects
+                .remove_role_grants(oid, &targets.identities),
             Some(CatalogObject::DefaultAcl(key)) => {
                 crate::catalog::security::default_acl::remove_grantees(
                     self.removal.default_acls,

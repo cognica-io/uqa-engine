@@ -557,6 +557,23 @@ SELECT to_regclass('pg_catalog.pg_type') AS relation_oid,
 
 `point`, `st_distance`, `st_within`, `st_dwithin`, and `overlaps` provide the implemented point and range operations. UQA Engine does not expose an SQL R-tree index access method, so verify physical behavior for spatial workloads.
 
+## Large objects
+
+Use a large object for binary data that an application reads or writes in chunks. `lo_create(0)` creates an empty object and returns its OID. Pass an unused OID to choose the identifier, or use `lo_from_bytea(oid, data)` to supply the initial bytes. `lo_get(oid, offset, length)` reads a byte range, and `lo_put(oid, offset, data)` overwrites bytes at a zero-based offset. Writing past the end leaves a gap that reads as zero bytes.
+
+```sql
+BEGIN;
+SELECT lo_from_bytea(73001, decode('aabb', 'hex'));
+SELECT lo_put(73001, 4, decode('ff', 'hex'));
+SELECT encode(lo_get(73001, 0, 5), 'hex');  -- aabb0000ff
+SELECT lo_unlink(73001);
+COMMIT;
+```
+
+For sequential access, call `lo_open(oid, 262144)` for reading or `lo_open(oid, 131072)` for writing inside a transaction. Pass the returned descriptor to `loread`, `lowrite`, `lo_lseek64`, `lo_tell64`, `lo_truncate64` or `lo_close`. A read-only descriptor retains the snapshot from when it opened. A writable descriptor sees writes in the transaction. Commit and rollback close the transaction's descriptors. A rollback to a savepoint closes descriptors opened since that savepoint.
+
+The owner can grant `SELECT` and `UPDATE` with `GRANT ... ON LARGE OBJECT oid`. Opening for reading requires `SELECT`. Opening for writing requires both privileges. Use `has_largeobject_privilege` to check a role's access. `pg_catalog.pg_largeobject_metadata` exposes each object's OID, owner and ACL. The `pg_catalog.pg_largeobject` table stores its 2 KiB pages and has its own table privileges. Full and incremental backups retain the metadata, grants and stored bytes.
+
 ## Sequence functions
 
 ```text

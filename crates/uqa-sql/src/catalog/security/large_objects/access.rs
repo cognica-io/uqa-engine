@@ -25,6 +25,13 @@ pub enum LargeObjectPrivilege {
 }
 
 impl LargeObjectPrivilege {
+    pub(super) fn set(self, rights: &mut LargeObjectPrivileges, value: bool) {
+        match self {
+            Self::Select => rights.select = value,
+            Self::Update => rights.update = value,
+        }
+    }
+
     pub const fn granted_by(self, rights: LargeObjectPrivileges) -> bool {
         match self {
             Self::Select => rights.select,

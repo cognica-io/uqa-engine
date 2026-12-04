@@ -7,7 +7,7 @@
 use crate::catalog::{
     large_objects::PageSource,
     projection::helpers::{acl::bound_acl_array, rows::row},
-    projection::{CatalogRequest, CatalogRowIterator},
+    projection::{CatalogRequest, CatalogRows},
     CatalogReadView,
 };
 use std::{ops::Bound, sync::Arc};
@@ -42,10 +42,10 @@ pub fn metadata(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
 pub(crate) fn pages(
     catalog: &CatalogReadView,
     request: &CatalogRequest,
-) -> Result<CatalogRowIterator, SQLError> {
+) -> Result<CatalogRows, SQLError> {
     let objects = &catalog.snapshot().definitions.large_objects;
     if objects.is_empty() {
-        return Ok(Box::new(std::iter::empty()));
+        return Ok(CatalogRows::Materialized(Vec::new()));
     }
     let (source, control) = catalog.large_object_pages.as_ref().ok_or_else(|| {
         SQLError::Internal("large object pages have no retained storage snapshot".into())
@@ -59,7 +59,7 @@ pub(crate) fn pages(
         store: None,
         after: None,
     };
-    Ok(Box::new(
+    Ok(CatalogRows::Stream(Box::new(
         std::iter::from_fn(move || {
             pages
                 .next_row()
@@ -69,7 +69,7 @@ pub(crate) fn pages(
                 .transpose()
         })
         .fuse(),
-    ))
+    )))
 }
 
 struct PageRows {

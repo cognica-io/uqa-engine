@@ -61,9 +61,9 @@ impl PageCursor {
             if let Some(&document) = ids.first() {
                 return self.emit(
                     Page {
+                        root,
                         oid: *oid,
                         document,
-                        root,
                     },
                     control,
                 );
@@ -79,9 +79,9 @@ impl PageCursor {
         })?;
         self.emit(
             Page {
+                root,
                 oid,
                 document,
-                root,
             },
             control,
         )

@@ -27,7 +27,7 @@ use uqa_sql::{
         security::{
             acl_command::{validate_grantor, AclCommandRoles},
             large_objects::{LargeObjectMetadata, LargeObjectPrivileges},
-            object_acl::bind_grantees,
+            object_acl::{bind_grantees, UsageGrantRoles},
             table_grants::validate_table_acl_roles,
         },
     },
@@ -35,6 +35,28 @@ use uqa_sql::{
 };
 
 impl LargeObjectContext<'_> {
+    pub(crate) fn remove_role_grants(
+        &self,
+        oid: u32,
+        roles: &BTreeSet<RoleIdentity>,
+    ) -> Result<(), SQLError> {
+        self.lock_object(oid)?;
+        self.writer.prepare_writer()?;
+        let mut objects = self.state.objects_write();
+        let current = objects.require_object(oid)?;
+        let mut next = current.clone();
+        next.remove_role_grants(roles)?;
+        if next != *current {
+            if let Some(catalog) = self.catalog {
+                persist(catalog, oid, Some(&next))?;
+            }
+            objects.insert(oid, next)?;
+            drop(objects);
+            self.changes.catalog_registry_changed();
+        }
+        Ok(())
+    }
+
     pub fn grant(
         &self,
         statement: &GrantTableStmt,
@@ -96,10 +118,12 @@ impl LargeObjectContext<'_> {
                         oid,
                         statement,
                         requested,
-                        &grantees,
-                        &resolved.current_user,
-                        &roles,
-                        &memberships,
+                        &UsageGrantRoles {
+                            grantees: &grantees,
+                            current: &resolved.current_user,
+                            roles: &roles,
+                            memberships: &memberships,
+                        },
                     )? {
                         warnings.push(warning);
                     }

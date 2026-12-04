@@ -6,10 +6,11 @@
 
 //! Run large object catalog changes inside the session's retained transaction.
 
-use super::{LargeObjectDescriptors, PageChange, PageStore};
+use super::{LargeObjectDescriptors, PageChange, PageStore, PageView};
 use crate::{
     catalog::{
         comments::{self, CommentPublication},
+        context::CatalogContext,
         identity::reserve_new_catalog_oid,
         large_objects::persist,
         security::{
@@ -26,13 +27,16 @@ use crate::{
 };
 use parking_lot::Mutex;
 use std::ops::DerefMut;
-use uqa_core::memory::ProductionControl;
+use uqa_core::{memory::ProductionControl, Value};
 use uqa_sql::{
     catalog::{
         dependencies::{ObjectAddress, LARGE_OBJECT_CLASS},
         roles::{memberships::role_inherits, RoleReferenceNames},
-        security::large_objects::{LargeObjectPrivilege, LargeObjects},
+        security::large_objects::{
+            LargeObjectPrivilege, LargeObjectPrivilegeInquiry, LargeObjects,
+        },
     },
+    semantics::large_objects::{INV_READ, INV_WRITE},
     SQLError,
 };
 use uqa_storage::{read_control::StorageReadControl, CatalogFacade};
@@ -123,7 +127,7 @@ impl LargeObjectContext<'_> {
         }))
     }
 
-    pub(super) fn unlink(&self, oid: u32, storage: &StorageReadControl) -> Result<(), SQLError> {
+    pub(super) fn unlink(&self, oid: u32, control: &ProductionControl<'_>) -> Result<(), SQLError> {
         self.state
             .with_definition_write(Box::new(|| {
                 self.lock_object(oid)?;
@@ -142,22 +146,78 @@ impl LargeObjectContext<'_> {
                     ));
                 }
                 self.writer.prepare_writer()?;
-                self.state.descriptors().lock().unlink(oid);
-                self.state.change_pages(oid, PageChange::Clear, storage)?;
                 security_labels::remove_objects(
                     self.labels,
                     self.roles.session,
                     std::iter::once(ObjectAddress::whole(LARGE_OBJECT_CLASS, oid)),
                 )?;
-                comments::remove(self.comments, LARGE_OBJECT_CLASS, &[oid].into())?;
-                if let Some(catalog) = self.catalog {
-                    persist(catalog, oid, None)?;
-                }
-                self.state.objects_write().remove(&oid)?;
-                self.changes.catalog_registry_changed();
+                self.remove_locked(oid, control)?;
                 Ok(oid)
             }))
             .map(|_| ())
+    }
+
+    /// Delete the pages, metadata and comments after the caller holds the deletion lock.
+    pub(crate) fn remove_locked(
+        &self,
+        oid: u32,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        let storage = self.state.page_control(control)?;
+        self.state.descriptors().lock().unlink(oid);
+        self.state.change_pages(oid, PageChange::Clear, &storage)?;
+        comments::remove(self.comments, LARGE_OBJECT_CLASS, &[oid].into())?;
+        if let Some(catalog) = self.catalog {
+            persist(catalog, oid, None)?;
+        }
+        self.state.objects_write().remove(&oid)?;
+        self.changes.catalog_registry_changed();
+        Ok(())
+    }
+
+    pub(crate) fn has_privilege(
+        &self,
+        catalog: &CatalogContext<'_>,
+        arguments: &[Value],
+        control: &ProductionControl<'_>,
+    ) -> Result<Value, SQLError> {
+        control.check()?;
+        let view = catalog.catalog_read_view();
+        let definitions = &view.snapshot().definitions;
+        LargeObjectPrivilegeInquiry {
+            current: &catalog.current_role(),
+            roles: &definitions.roles,
+            memberships: &definitions.role_memberships,
+            compatibility_privileges: self.state.compatibility_privileges(),
+        }
+        .check(arguments, control, |update| {
+            if update {
+                self.state.objects()
+            } else {
+                (*definitions.large_objects).clone()
+            }
+        })
+    }
+
+    pub(super) fn open(
+        &self,
+        oid: u32,
+        mode: i32,
+        control: &ProductionControl<'_>,
+    ) -> Result<i32, SQLError> {
+        if mode & (INV_READ | INV_WRITE) == 0 {
+            return Err(super::error(
+                "22023",
+                format!("invalid flags for opening a large object: {mode}"),
+            ));
+        }
+        let view = if mode & INV_WRITE != 0 {
+            self.check_write(oid, control)?;
+            PageView::Current
+        } else {
+            PageView::Snapshot(self.read_snapshot(oid, control)?)
+        };
+        self.state.descriptors().lock().open(oid, view)
     }
 
     pub(super) fn read_snapshot(

@@ -32,7 +32,7 @@ impl<'a> Input<'a, '_> {
             |input, field, token| {
                 match field {
                     0 if token != JsonToken::Null => {
-                        entry.role = Some(input.stored_role_identity(token)?)
+                        entry.role = Some(input.stored_role_identity(token)?);
                     }
                     0 => (),
                     1 => entry.grantor = input.stored_role_identity(token)?,

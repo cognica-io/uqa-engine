@@ -29,6 +29,19 @@ impl DependencyBuilder<'_> {
     fn record_shared_namespaces(&mut self, database: u32) {
         let snapshot = self.catalog.snapshot();
         let definitions = &snapshot.definitions;
+        for (&oid, object) in definitions.large_objects.iter() {
+            let address =
+                ObjectAddress::whole(uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS, oid);
+            self.record_owned(
+                (database, address),
+                object.owner,
+                object
+                    .acl
+                    .iter()
+                    .flatten()
+                    .map(|entry| (entry.role, entry.grantor)),
+            );
+        }
         for config in definitions.text_search_definitions.configurations() {
             let address = ObjectAddress::whole(
                 uqa_sql::catalog::dependencies::TEXT_SEARCH_CONFIG_CLASS,

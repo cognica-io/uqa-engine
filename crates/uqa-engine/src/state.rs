@@ -625,6 +625,11 @@ pub(super) enum RuntimeParameterValue {
 }
 
 impl SessionContext {
+    pub(super) fn release_transaction_object_state(&self) {
+        self.large_object_descriptors.lock().finish_transaction();
+        self.uncommitted_enum_labels.lock().clear();
+    }
+
     pub(super) fn with_retention(
         random_state: super::SessionRandomState,
         query_retention: uqa_core::memory::MemoryBudget,

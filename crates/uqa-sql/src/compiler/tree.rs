@@ -42,7 +42,7 @@ pub(super) fn extract_strings(nodes: &[Node]) -> Result<Vec<String>> {
     nodes.iter().map(extract_string).collect()
 }
 
-/// A large object address uses a numeric literal. The parser retains values above i32::MAX in its Float node.
+/// A large object address uses a numeric literal. The parser retains values above `i32::MAX` in its `Float` node.
 pub(super) fn large_object_literal(node: &Node, command: &str) -> Result<String> {
     match node.node.as_ref() {
         Some(NodeEnum::Integer(value)) => Ok(value.ival.to_string()),

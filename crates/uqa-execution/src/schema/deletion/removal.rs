@@ -11,7 +11,7 @@ use super::CatalogRemovalContext;
 use crate::catalog::projection::{CatalogObject, RelationKind};
 use crate::schema::domains::dependencies::{remove_domain_constraint, remove_types};
 use std::collections::BTreeSet;
-use uqa_core::RelationIdentity;
+use uqa_core::{memory::ProductionControl, RelationIdentity};
 use uqa_sql::ast::{DropRule, DropTrigger, FunctionBinding};
 use uqa_sql::routines::lifecycle::RoutineDropTarget;
 use uqa_sql::SQLError;
@@ -88,6 +88,11 @@ impl DeletionPlan {
                 }
                 CatalogObject::Transform(key) => {
                     crate::catalog::transforms::remove(context.transforms, *key)?;
+                }
+                CatalogObject::LargeObject(oid) => {
+                    context
+                        .large_objects
+                        .remove_locked(*oid, &ProductionControl::uncontrolled())?;
                 }
                 CatalogObject::DefaultAcl(key) => {
                     crate::catalog::security::default_acl::remove(context.default_acls, *key)?;

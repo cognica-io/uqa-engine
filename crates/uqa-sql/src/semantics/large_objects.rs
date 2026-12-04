@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL large object calls with transaction-local descriptor or database effects.
+//! `PostgreSQL` large object calls with transaction-local descriptor or database effects.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LargeObjectFunction {
@@ -53,7 +53,7 @@ impl LargeObjectFunction {
         !matches!(self, Self::Get)
     }
 
-    /// PostgreSQL checks write intent when the strict call actually executes, including the mode argument of lo_open.
+    /// `PostgreSQL` checks write intent when the strict call actually executes, including the mode argument of `lo_open`.
     pub fn read_only_command(self, mode: Option<i32>) -> Option<&'static str> {
         match self {
             Self::Create => Some("lo_create()"),

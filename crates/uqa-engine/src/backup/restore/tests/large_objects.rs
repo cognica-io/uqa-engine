@@ -96,6 +96,9 @@ fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider
                  SELECT lo_put(2, 8193, decode('aa','hex'));
                  SELECT lo_create(3);
                  SELECT lo_put(3, 4096, decode('fc','hex'));
+                 COMMENT ON LARGE OBJECT 1 IS 'deleted';
+                 COMMENT ON LARGE OBJECT 2 IS 'original';
+                 COMMENT ON LARGE OBJECT 3 IS 'retained';
                  REVOKE ALL ON LARGE OBJECT 2 FROM lo_owner;
                  GRANT SELECT ON LARGE OBJECT 2 TO lo_reader;
                  RESET ROLE",
@@ -111,8 +114,10 @@ fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider
                  SELECT lo_truncate64(lo_open(2, 131072), 2048);
                  SELECT lo_put(2, 4099, decode('bb','hex'));
                  GRANT UPDATE ON LARGE OBJECT 2 TO lo_reader WITH GRANT OPTION;
+                 COMMENT ON LARGE OBJECT 2 IS 'updated';
                  SET LOCAL ROLE lo_owner;
                  SELECT lo_create(4);
+                 COMMENT ON LARGE OBJECT 4 IS 'added';
                  REVOKE ALL ON LARGE OBJECT 4 FROM lo_owner;
                  COMMIT",
                     &[],
@@ -127,8 +132,18 @@ fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider
                     .rows[0]["data"],
                 Value::Bytes(vec![0xfc])
             );
+            let missing_comments = engine.sql(
+                "SELECT count(*) AS n FROM pg_description d LEFT JOIN pg_largeobject_metadata m ON m.oid=d.objoid WHERE d.classoid='pg_largeobject'::regclass AND m.oid IS NULL", &[],
+            ).unwrap();
+            assert_eq!(missing_comments.rows[0]["n"], Value::Int(0));
+            let role_dependencies = engine.sql(
+                "SELECT deptype, count(*) AS n FROM pg_shdepend WHERE classid='pg_largeobject'::regclass GROUP BY deptype ORDER BY deptype", &[],
+            ).unwrap();
+            assert_eq!(role_dependencies.rows.len(), 2);
+            assert_eq!(role_dependencies.rows[0]["n"], Value::Int(1));
+            assert_eq!(role_dependencies.rows[1]["n"], Value::Int(3));
             let metadata = engine.sql(
-            "SELECT oid, lomowner::regrole::text AS owner, lomacl::text AS acl, has_largeobject_privilege('lo_reader', oid, 'SELECT') AS can_read, has_largeobject_privilege('lo_reader', oid, 'UPDATE WITH GRANT OPTION') AS can_delegate_write FROM pg_catalog.pg_largeobject_metadata ORDER BY oid", &[],
+            "SELECT oid, lomowner::regrole::text AS owner, lomacl::text AS acl, obj_description(oid, 'pg_largeobject') AS note, has_largeobject_privilege('lo_reader', oid, 'SELECT') AS can_read, has_largeobject_privilege('lo_reader', oid, 'UPDATE WITH GRANT OPTION') AS can_delegate_write FROM pg_catalog.pg_largeobject_metadata ORDER BY oid", &[],
         ).unwrap().rows;
             (metadata, page_values(engine))
         },
@@ -162,6 +177,11 @@ fn full_and_incremental_restore_large_object_catalogs(#[case] provider: Provider
     assert_eq!(after.len(), 3);
     assert_eq!(before[0]["oid"], Value::Int(1));
     assert_eq!(before[0]["acl"], Value::Null);
+    assert_eq!(before[0]["note"], Value::Str("deleted".into()));
+    assert_eq!(before[1]["note"], Value::Str("original".into()));
+    assert_eq!(before[2]["note"], Value::Str("retained".into()));
+    assert_eq!(after[0]["note"], Value::Str("updated".into()));
+    assert_eq!(after[2]["note"], Value::Str("added".into()));
     assert_eq!(
         before[1]["acl"],
         Value::Str("{lo_reader=r/lo_owner}".into())

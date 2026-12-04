@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! PostgreSQL large object operations and privilege inquiries.
+//! `PostgreSQL` large object operations and privilege inquiries.
 
 use super::{strict_scalar, BuiltinRoutineCatalogEntry};
 
