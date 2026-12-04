@@ -180,6 +180,11 @@ fn large_object_page_dependencies_follow_reachable_reads_and_bound_oids() {
             Some(BTreeSet::from([1, 2])),
         ),
         ("SELECT lo_get($1)", None),
+        ("SELECT lo_get(-1)", Some(BTreeSet::from([u32::MAX]))),
+        (
+            "SELECT lo_get(4294967295)",
+            Some(BTreeSet::from([u32::MAX])),
+        ),
         ("SELECT * FROM pg_largeobject", None),
         (
             "SELECT * FROM pg_largeobject_metadata",

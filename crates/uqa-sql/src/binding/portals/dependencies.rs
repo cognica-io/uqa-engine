@@ -10,11 +10,34 @@ use super::{PortalBindingContext, SessionPortalTableDependencies};
 use crate::{
     plan::{PlanRef, QueryPlan, RelationalPlan, SourcePlan},
     registry::FunctionKind,
+    semantics::large_objects::LargeObjectFunction,
     SQLError,
 };
 
 use std::collections::BTreeSet;
 use uqa_core::memory::{ProductionControl, ProductionVec};
+
+fn literal_large_object_oid(argument: &crate::ScalarExpr) -> Option<u32> {
+    use crate::expr::{integer_width_for_literal, integer_width_for_type};
+    use crate::ScalarExpr;
+    use uqa_core::Value;
+
+    match argument {
+        ScalarExpr::Literal(Value::Int(number)) => {
+            integer_width_for_literal(*number).cast_to_oid(*number).ok()
+        }
+        ScalarExpr::TypedLiteral {
+            value: Value::Int(number),
+            ty,
+            parameter_index: None,
+            ..
+        } => match integer_width_for_type(ty) {
+            Some(width) => width.cast_to_oid(*number).ok(),
+            None => u32::try_from(*number).ok(),
+        },
+        _ => None,
+    }
+}
 
 fn collect_builtin_function_dependencies(
     name: &str,
@@ -26,26 +49,15 @@ fn collect_builtin_function_dependencies(
         return;
     }
     let name = crate::semantics::builtin_function_dispatch_name(name);
-    use crate::semantics::large_objects::LargeObjectFunction;
     if matches!(
         LargeObjectFunction::named(&name),
         Some(LargeObjectFunction::Get | LargeObjectFunction::Open)
     ) {
         if let Some(objects) = &mut dependencies.large_objects {
-            match args.first() {
-                Some(
-                    crate::ScalarExpr::Literal(uqa_core::Value::Int(oid))
-                    | crate::ScalarExpr::TypedLiteral {
-                        value: uqa_core::Value::Int(oid),
-                        parameter_index: None,
-                        ..
-                    },
-                ) => {
-                    if let Ok(oid) = u32::try_from(*oid) {
-                        objects.insert(oid);
-                    }
-                }
-                _ => dependencies.large_objects = None,
+            if let Some(oid) = args.first().and_then(literal_large_object_oid) {
+                objects.insert(oid);
+            } else {
+                dependencies.large_objects = None;
             }
         }
         return;

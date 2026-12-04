@@ -7,6 +7,7 @@
 //! Retained table state keeps the selected storage owner's snapshot handles.
 
 use super::{DocumentStore, Engine, InvertedIndex, SQLError, TableState};
+use uqa_execution::catalog::large_objects::PageSelection;
 use uqa_storage::ReadOnlySnapshot;
 
 /// Catalog definitions remain complete even when a portal scans no user table.
@@ -38,7 +39,6 @@ impl Engine {
         let tables = self.storage.tables.read();
         let mut read_view = self.catalog_read_view_from(&snapshot, &tables);
         drop(tables);
-        use uqa_execution::catalog::large_objects::PageSelection;
         let pages = match &dependencies.large_objects {
             None => PageSelection::All,
             Some(selected) if selected.is_empty() => PageSelection::None,
