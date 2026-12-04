@@ -168,7 +168,8 @@ macro_rules! declarations {
             $($crate::type_resolution::fixed_builtin::registry::Declaration {
                 names: &[$($name),+],
                 overloads: || {
-                    const SIGNATURES: &[Signature] = $signatures;
+                    // Both declaration traversal and indexed lookup borrow this one set of overloads.
+                    static SIGNATURES: &[Signature] = $signatures;
                     $crate::type_resolution::fixed_builtin::registry::overloads!(SIGNATURES, SIGNATURES.len())
                 },
             },)*
