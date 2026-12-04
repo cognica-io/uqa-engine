@@ -30,6 +30,7 @@ crates/uqa-sql/src/expr/collation/icu76-root-elements.bin binary
 crates/uqa-sql/src/expr/collation/icu76-tailored-jamo.bin binary
 crates/uqa-sql/src/catalog/collations/icu_locale/icu76-rule-sources.tsv text eol=lf
 crates/uqa-sql/src/catalog/collations/icu_locale/icu76-script-ranges.bin binary
+crates/uqa-sql/src/catalog/collations/icu_locale/unicode_set/icu76-set-*.bin binary
 crates/uqa-pg-regex/THIRD-PARTY/POSTGRESQL-REGEX-NOTICE.txt text eol=lf
 
 # Imported PostgreSQL 18 parser snapshot. Preserve upstream bytes exactly;

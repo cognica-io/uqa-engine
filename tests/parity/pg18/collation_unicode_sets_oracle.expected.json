@@ -1,0 +1,1894 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE SCHEMA set_rules",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "schema"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.optimize (provider=icu,locale='und',rules='[optimize [a-z]]&z<a',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_optimize"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.optimize) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.optimize, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "638582305"
+            ],
+            [
+              "xab",
+              "-1430660213"
+            ],
+            [
+              "xac",
+              "1580139742"
+            ],
+            [
+              "a",
+              "1302842838"
+            ],
+            [
+              "á",
+              "1222454300"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_optimize"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.intersection (provider=icu,locale='und',rules='[optimize [[a-z]&[b-d]]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_intersection"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.intersection) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.intersection, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_intersection"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.difference (provider=icu,locale='und',rules='[optimize [[a-z]-[d-f]]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_difference"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.difference) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.difference, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_difference"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.strings (provider=icu,locale='und',rules='[optimize [{ch}{ll}a]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_strings"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.strings) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.strings, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_strings"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.complement (provider=icu,locale='und',rules='[optimize [^a-z]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_complement"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.complement) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.complement, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_complement"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.prop (provider=icu,locale='und',rules='[optimize [[:gc=Lu:]]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_prop"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.prop) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.prop, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_prop"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.script (provider=icu,locale='und',rules='[optimize [\\p{sc=Thai}]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_script"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.script) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.script, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_script"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.named (provider=icu,locale='und',rules='[optimize [\\N{LATIN CAPITAL LETTER A}]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_named"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.named) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.named, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_named"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.other_property (provider=icu,locale='und',rules='[optimize [[:East_Asian_Width=Wide:]]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_other_property"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.other_property) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.other_property, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_other_property"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.zero (provider=icu,locale='und',rules='[optimize []]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_zero"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.zero) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.zero, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_zero"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.suppressed (provider=icu,locale='es-u-co-trad',rules='[suppressContractions [cl]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_suppressed"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.suppressed) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.suppressed, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_suppressed"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.interleaved (provider=icu,locale='und',rules='&c<ch<ci[suppressContractions [c]]&c<cj',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_interleaved"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.interleaved) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.interleaved, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "cj",
+              "-924588185"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_interleaved"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.reintroduced (provider=icu,locale='und',rules='[suppressContractions [c]]&c<ch<ci',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_reintroduced"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.reintroduced) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.reintroduced, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "ch",
+              "-924588185"
+            ],
+            [
+              "ci",
+              "73267926"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_reintroduced"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.thai (provider=icu,locale='th',rules='[suppressContractions [เ-ไ]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_thai"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.thai) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.thai, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "ช",
+              "-1670039466"
+            ],
+            [
+              "เ",
+              "115020703"
+            ],
+            [
+              "เก",
+              "-2066322864"
+            ],
+            [
+              "แก",
+              "-1239142758"
+            ],
+            [
+              "ไ",
+              "1831332998"
+            ],
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_thai"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.suppressed_prefix (provider=icu,locale='und',rules='&a<x|ab<ac[suppressContractions [a]]',deterministic=false)",
+      "command_tags": [
+        "CREATE COLLATION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "id": "declare_suppressed_prefix"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.suppressed_prefix) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.suppressed_prefix, i",
+      "command_tags": [
+        "SELECT 20"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "v",
+            "hashtext"
+          ],
+          "type_oids": [
+            25,
+            23
+          ],
+          "rows": [
+            [
+              "a",
+              "-782582860"
+            ],
+            [
+              "á",
+              "-2058048626"
+            ],
+            [
+              "b",
+              "-1471574348"
+            ],
+            [
+              "c",
+              "1959606939"
+            ],
+            [
+              "ch",
+              "-245588535"
+            ],
+            [
+              "ci",
+              "-1013478392"
+            ],
+            [
+              "cj",
+              "769707689"
+            ],
+            [
+              "cz",
+              "950739720"
+            ],
+            [
+              "d",
+              "-2130475817"
+            ],
+            [
+              "l",
+              "589856603"
+            ],
+            [
+              "ll",
+              "149125321"
+            ],
+            [
+              "lz",
+              "-106653631"
+            ],
+            [
+              "xa",
+              "-2092615"
+            ],
+            [
+              "xab",
+              "2058418301"
+            ],
+            [
+              "xac",
+              "-674369439"
+            ],
+            [
+              "เก",
+              "-658302108"
+            ],
+            [
+              "แก",
+              "1002349306"
+            ],
+            [
+              "ช",
+              "-1615151744"
+            ],
+            [
+              "เ",
+              "-419090893"
+            ],
+            [
+              "ไ",
+              "-1640611927"
+            ]
+          ]
+        }
+      ],
+      "id": "observe_suppressed_prefix"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.broken_range (provider=icu,locale='und',rules='[optimize [z-a]]',deterministic=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "could not open collator for locale \"und\" with rules \"[optimize [z-a]]\": U_INVALID_FORMAT_ERROR",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "declare_broken_range"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.broken_range) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.broken_range, i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"set_rules.broken_range\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "observe_broken_range"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.malformed (provider=icu,locale='und',rules='[optimize [a-z]',deterministic=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "could not open collator for locale \"und\" with rules \"[optimize [a-z]\": U_INVALID_FORMAT_ERROR",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "declare_malformed"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.malformed) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.malformed, i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"set_rules.malformed\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "observe_malformed"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.unknown_property (provider=icu,locale='und',rules='[suppressContractions [[:not_a_property:]]]',deterministic=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "could not open collator for locale \"und\" with rules \"[suppressContractions [[:not_a_property:]]]\": U_INVALID_FORMAT_ERROR",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "declare_unknown_property"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.unknown_property) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.unknown_property, i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"set_rules.unknown_property\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "observe_unknown_property"
+    },
+    {
+      "sql": "CREATE COLLATION set_rules.unknown_setting (provider=icu,locale='und',rules='[other [a-z]]',deterministic=false)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22023",
+        "message": "could not open collator for locale \"und\" with rules \"[other [a-z]]\": U_INVALID_FORMAT_ERROR",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "declare_unknown_setting"
+    },
+    {
+      "sql": "SELECT v, hashtext(v COLLATE set_rules.unknown_setting) FROM (VALUES (0,'a'),(1,'b'),(2,'c'),(3,'ch'),(4,'ci'),(5,'cj'),(6,'cz'),(7,'d'),(8,'l'),(9,'ll'),(10,'lz'),(11,'ช'),(12,'เก'),(13,'แก'),(14,'เ'),(15,'ไ'),(16,'xa'),(17,'xab'),(18,'xac'),(19,'á')) o(i,v) ORDER BY v COLLATE set_rules.unknown_setting, i",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42704",
+        "message": "collation \"set_rules.unknown_setting\" for encoding \"UTF8\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "id": "observe_unknown_setting"
+    }
+  ]
+}
