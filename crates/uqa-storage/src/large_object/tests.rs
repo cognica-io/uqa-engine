@@ -19,6 +19,52 @@ fn page_lengths(store: &dyn DocumentStore, control: &StorageReadControl) -> Vec<
 }
 
 #[test]
+fn memory_directory_keeps_page_generations_independent_across_edits_and_unlink() {
+    let control = StorageReadControl::with_limit(2 << 20);
+    let mut directory = MemoryLargeObjectPages::default();
+    for oid in [1, 2] {
+        directory
+            .edit(oid, |store| write(store, 2048, &[0xff], &control))
+            .unwrap();
+    }
+    let original = directory.clone();
+    let snapshot = directory.capture(&control).unwrap();
+    let too_small = StorageReadControl::with_limit(1);
+    assert!(directory.capture(&too_small).is_err());
+    assert_eq!(too_small.memory().used(), 0);
+    let failure = directory.edit(1, |store| {
+        write(store, 0, &[5], &control)?;
+        truncate(store, -1, &control)
+    });
+    assert!(matches!(failure, Err(LargeObjectError::Truncate(-1))));
+    assert!(std::sync::Arc::ptr_eq(
+        original.get(1).unwrap(),
+        directory.get(1).unwrap()
+    ));
+    directory
+        .edit(1, |store| truncate(store, 0, &control))
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(
+        original.get(2).unwrap(),
+        directory.get(2).unwrap()
+    ));
+    directory.remove(2).unwrap();
+    assert!(directory.get(2).is_none());
+    assert_eq!(
+        page_lengths(directory.get(1).unwrap().as_ref(), &control),
+        [(0, 0)]
+    );
+    for oid in [1, 2] {
+        assert_eq!(
+            page_lengths(snapshot.get(&oid).unwrap().as_ref(), &control),
+            [(1, 1)]
+        );
+    }
+    drop(snapshot);
+    assert_eq!(control.memory().used(), 0);
+}
+
+#[test]
 fn sparse_writes_and_boundary_truncation_preserve_postgresql_page_rows() {
     let mut store = MemoryDocumentStore::default();
     let control = StorageReadControl::with_limit(2 << 20);

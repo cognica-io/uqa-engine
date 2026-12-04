@@ -76,12 +76,22 @@ impl MemoryDocumentStore {
         Self::default()
     }
 
-    fn shared_snapshot(&self) -> Self {
+    pub(crate) fn shared_snapshot(&self) -> Self {
         Self {
             state: Arc::clone(&self.state),
             projections: ProjectionCache::default(),
             retention: self.retention.clone(),
         }
+    }
+
+    /// Complete retained footprint of this store and its current row and layout generation.
+    pub(crate) fn retained_bytes(&self) -> StorageBackendResult<usize> {
+        use uqa_core::memory::MemoryError;
+        let bytes =
+            usize::try_from(self.state.retained_bytes()).map_err(|_| MemoryError::SizeOverflow)?;
+        Ok(bytes
+            .checked_add(size_of::<Self>())
+            .ok_or(MemoryError::SizeOverflow)?)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (DocId, Document)> + '_ {

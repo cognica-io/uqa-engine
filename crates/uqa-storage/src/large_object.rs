@@ -10,6 +10,8 @@ use crate::{
     read_control::StorageReadControl, DocumentStore, StorageBackendError, StorageBackendResult,
 };
 
+mod memory;
+pub use memory::{CapturedLargeObjectPages, MemoryLargeObjectPages};
 mod rows;
 pub use rows::visit_pages;
 
