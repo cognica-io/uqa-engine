@@ -207,10 +207,11 @@ impl SortComparison<'_> {
             let default = SortKeyType::default();
             let key = self.types.get(i).unwrap_or(&default);
             let ord = if self.domain == SortComparisonDomain::Grouping {
-                uqa_sql::expr::compare_selected_grouping_values_with_catalog(
+                uqa_sql::expr::compare_selected_grouping_values_with_catalog_and_collation(
                     a,
                     b,
                     key.ty.as_ref(),
+                    key.collation,
                     &self.control,
                     self.enums,
                 )?
@@ -233,33 +234,43 @@ pub(crate) fn equal_typed_sort_key_values(
     types: &[Option<uqa_sql::ColumnType>],
     enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<bool> {
-    equal_sort_keys_by(
-        left,
-        right,
-        |index| types.get(index).and_then(Option::as_ref),
-        &uqa_core::memory::ProductionControl::uncontrolled(),
-        enums,
-    )
+    equal_sort_keys_by(left, right, |i, left, right| {
+        uqa_sql::expr::equal_selected_values_with_catalog(
+            left,
+            right,
+            types.get(i).and_then(Option::as_ref),
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+            enums,
+        )
+    })
 }
 
-fn equal_sort_keys_by<'ty>(
+pub(crate) fn equal_bound_sort_key_values(
     left: &[Value],
     right: &[Value],
-    ty: impl Fn(usize) -> Option<&'ty uqa_sql::ColumnType>,
+    types: &[SortKeyType],
     control: &uqa_core::memory::ProductionControl<'_>,
-    enums: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<bool> {
+    let default = SortKeyType::default();
+    equal_sort_keys_by(left, right, |i, left, right| {
+        types
+            .get(i)
+            .unwrap_or(&default)
+            .equal(left, right, control, catalog)
+    })
+}
+
+fn equal_sort_keys_by(
+    left: &[Value],
+    right: &[Value],
+    mut equal: impl FnMut(usize, &Value, &Value) -> Result<bool, uqa_sql::SQLError>,
 ) -> ExecResult<bool> {
     if left.len() != right.len() {
         return Ok(false);
     }
     for (index, (left, right)) in left.iter().zip(right).enumerate() {
-        if !uqa_sql::expr::equal_selected_values_with_catalog(
-            left,
-            right,
-            ty(index),
-            control,
-            enums,
-        )? {
+        if !equal(index, left, right)? {
             return Ok(false);
         }
     }

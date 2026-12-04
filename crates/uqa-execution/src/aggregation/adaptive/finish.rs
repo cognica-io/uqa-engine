@@ -136,10 +136,11 @@ impl AdaptiveAggregateSet {
                     if current_key
                         .as_ref()
                         .map(|current| {
-                            crate::relational::equal_typed_sort_key_values(
+                            crate::relational::equal_bound_sort_key_values(
                                 current,
                                 &key,
                                 &self.group_types,
+                                &uqa_core::memory::ProductionControl::uncontrolled(),
                                 enums,
                             )
                         })

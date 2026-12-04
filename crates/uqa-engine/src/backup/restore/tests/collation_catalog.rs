@@ -13,6 +13,50 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_grouping_uses_the_bound_key_collations(#[case] provider: Provider) {
+    let (original, updated) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(r#"CREATE COLLATION folded (provider=icu, locale='und-u-ks-level1', deterministic=false);
+                CREATE TABLE words (id integer PRIMARY KEY, v text COLLATE folded, w text COLLATE "C");
+                INSERT INTO words VALUES (1,'a','A'),(2,'A','a'),(3,'á','A'),(4,'b','a'),(5,'B','A'),(6,NULL,'a'),(7,NULL,'a'),(8,'z','a');
+                CREATE VIEW totals AS SELECT min(id) AS first_id, count(*) AS n FROM words GROUP BY v,w"#, &[]).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "ALTER COLLATION folded RENAME TO renamed; UPDATE words SET v='b' WHERE id=1;
+                DELETE FROM words WHERE id=5; INSERT INTO words VALUES (9,'Á','A')",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql("SELECT * FROM totals ORDER BY first_id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| (row["first_id"].clone(), row["n"].clone()))
+                .collect::<Vec<_>>()
+        },
+    );
+    for (actual, expected) in [
+        (original, [(1, 2), (2, 1), (4, 1), (5, 1), (6, 2), (8, 1)]),
+        (updated, [(1, 1), (2, 1), (3, 2), (4, 1), (6, 2), (8, 1)]),
+    ] {
+        assert_eq!(
+            actual,
+            expected.map(|(id, count)| (Value::Int(id), Value::Int(count)))
+        );
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_range_groups_use_the_subtype_collation(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,

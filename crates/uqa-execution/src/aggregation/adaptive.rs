@@ -53,7 +53,7 @@ pub(super) struct AdaptiveAggregateSet {
     group_by: Vec<ScalarExpr>,
     subqueries: std::sync::Arc<[uqa_sql::plan::QueryPlan]>,
     key_scratch: Vec<Value>,
-    group_types: Vec<Option<ColumnType>>,
+    group_types: Vec<crate::relational::SortKeyType>,
     group_expressions: crate::scalar::PreparedExpressions<Vec<ScalarExpr>>,
     aggregate_targets: crate::scalar::PreparedExpressions<Vec<ScalarExpr>>,
     accumulator_templates: Vec<AggregateAccumulatorTemplate>,
@@ -133,8 +133,13 @@ impl AdaptiveAggregateSet {
                 aggregate_target_has_variable_state(context, target, template, input_schema, params)
                     .map(|target_variable| variable || target_variable)
             })?;
-        let projected_group_columns =
-            super::projected::ProjectedGroupColumn::compile(&statement.group_by, input_schema);
+        let group_types =
+            super::analysis::group_key_types(&statement.group_by, input_schema, params, context)?;
+        let projected_group_columns = super::projected::ProjectedGroupColumn::compile(
+            &statement.group_by,
+            input_schema,
+            &group_types,
+        );
         let compact_text_group_index = projected_group_columns
             .as_ref()
             .is_some_and(|columns| {
@@ -149,11 +154,6 @@ impl AdaptiveAggregateSet {
             &aggregate_targets,
             input_schema,
         );
-        let group_types = statement
-            .group_by
-            .iter()
-            .map(|key| crate::scalar_type_with_resolver(key, input_schema, params, context))
-            .collect::<Result<Vec<_>, _>>()?;
         let order_group_values = group_types_support_ordering(&group_types, context)?;
         Ok(Self {
             group_types,
@@ -342,14 +342,11 @@ impl AdaptiveAggregateSet {
         if let Some(key) = self.compact_text_group_key(key) {
             return Ok(key);
         }
-        crate::distinct::hash_typed_row_with_catalog(
+        crate::distinct::hash_collated_row_with_catalog(
             self.group_index.hasher(),
-            key.iter().enumerate().map(|(index, value)| {
-                (
-                    Some(value),
-                    self.group_types.get(index).and_then(Option::as_ref),
-                )
-            }),
+            key.iter()
+                .zip(&self.group_types)
+                .map(|(value, ty)| (Some(value), ty.ty.as_ref(), ty.encoding_collation())),
             enums,
         )
         .map_err(super::sort_fallback::exec_to_sql_error)
@@ -496,12 +493,13 @@ impl AdaptiveAggregateSet {
 }
 
 fn group_types_support_ordering(
-    types: &[Option<ColumnType>],
+    types: &[crate::relational::SortKeyType],
     context: &dyn QueryExpressionContext,
 ) -> Result<bool, SQLError> {
     types.iter().try_fold(true, |available, ty| {
         Ok(available
             && ty
+                .ty
                 .as_ref()
                 .map(|ty| uqa_sql::type_resolution::type_supports_ordering(ty, context))
                 .transpose()?
@@ -514,7 +512,7 @@ fn matching_group_index(
     groups: &[GroupEntry],
     hash: u64,
     key: &[Value],
-    types: &[Option<ColumnType>],
+    types: &[crate::relational::SortKeyType],
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
 ) -> Result<Option<usize>, SQLError> {
     let Some(bucket) = index.get(&hash) else {
@@ -522,24 +520,15 @@ fn matching_group_index(
     };
     let control = uqa_core::memory::ProductionControl::uncontrolled();
     for group in bucket {
-        let candidate = &groups[*group].key;
-        if candidate.len() != key.len() {
-            continue;
-        }
-        let mut equal = true;
-        for (position, (left, right)) in candidate.iter().zip(key).enumerate() {
-            if !uqa_sql::expr::equal_selected_values_with_catalog(
-                left,
-                right,
-                types.get(position).and_then(Option::as_ref),
-                &control,
-                enums,
-            )? {
-                equal = false;
-                break;
-            }
-        }
-        if equal {
+        if crate::relational::equal_bound_sort_key_values(
+            &groups[*group].key,
+            key,
+            types,
+            &control,
+            enums,
+        )
+        .map_err(super::sort_fallback::exec_to_sql_error)?
+        {
             return Ok(Some(*group));
         }
     }

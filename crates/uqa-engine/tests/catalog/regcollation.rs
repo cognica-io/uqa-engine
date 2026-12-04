@@ -63,6 +63,16 @@ fn distinct_aggregate_arguments_use_their_bound_collations(#[values(0, 1, 2, 3)]
 }
 
 #[rstest::rstest]
+fn grouping_keys_use_the_bound_expression_collations(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!("../../../../tests/parity/pg18/collation_group_keys_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
 fn range_keys_use_subtype_and_record_field_collations(#[values(0, 1, 2, 3)] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let engine = crate::open_test_provider(provider, &directory.path().join("source"));

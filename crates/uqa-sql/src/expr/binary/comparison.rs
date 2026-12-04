@@ -491,13 +491,23 @@ pub fn compare_grouping_values_with_enum_catalog(
     control: &ProductionControl<'_>,
     enums: Option<&dyn EnumLabelCatalog>,
 ) -> Result<Ordering> {
+    compare_grouping_values_with_collation(left, right, collations::DEFAULT, control, enums)
+}
+
+pub(super) fn compare_grouping_values_with_collation(
+    left: &Value,
+    right: &Value,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    enums: Option<&dyn EnumLabelCatalog>,
+) -> Result<Ordering> {
     compare_typed_values_for_purpose(
         left,
         right,
         control,
         enums,
         EnumKeyOrder::Identity,
-        collations::DEFAULT,
+        collation,
     )
 }
 

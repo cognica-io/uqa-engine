@@ -16,7 +16,7 @@ use uqa_sql::{ast::InternalRelationId, ScalarExpr};
 pub(super) fn sorted_partials<'a>(
     partials: SpillBuffer,
     relation: InternalRelationId,
-    group_types: &[Option<uqa_sql::ColumnType>],
+    group_types: &[crate::relational::SortKeyType],
     order_group_values: bool,
     evaluator: SharedExpressionEvaluator<'a>,
     budget: usize,
@@ -47,6 +47,7 @@ pub(super) fn sorted_partials<'a>(
 
 struct KeyedPartials<'a> {
     child: Box<dyn PhysicalOperator + 'a>,
+    relation: InternalRelationId,
     schema: RowSchema,
     group_count: usize,
     evaluator: SharedExpressionEvaluator<'a>,
@@ -60,13 +61,21 @@ impl<'a> KeyedPartials<'a> {
         group_count: usize,
         evaluator: SharedExpressionEvaluator<'a>,
     ) -> Self {
-        let mut types = (0..child.row_schema().physical_width())
-            .map(|position| child.row_schema().physical_type(position).cloned())
-            .collect::<Vec<_>>();
-        types.push(Some(uqa_sql::ColumnType::Bytea));
+        let metadata = (0..child.row_schema().physical_width())
+            .map(|position| {
+                (
+                    child.row_schema().physical_type(position).cloned(),
+                    child
+                        .row_schema()
+                        .internal_collation(relation.column(position)),
+                )
+            })
+            .chain(std::iter::once((Some(uqa_sql::ColumnType::Bytea), None)));
+        let schema = RowSchema::with_internal_relation_metadata(relation, metadata);
         Self {
             child,
-            schema: RowSchema::with_internal_relation_types(relation, types),
+            relation,
+            schema,
             group_count,
             evaluator,
             pending: Vec::new().into_iter(),
@@ -95,9 +104,15 @@ impl PhysicalOperator for KeyedPartials<'_> {
             self.pending = batch.rows.into_iter();
         };
         // Admit each derived key into the external sort before producing another; do not retain a second key batch outside its allowance.
-        let key = crate::distinct::encode_sql_key_with_types_and_catalog(
-            (0..self.group_count)
-                .map(|position| (row.value(position), self.schema.physical_type(position))),
+        let key = crate::distinct::encode_sql_key_with_collations(
+            (0..self.group_count).map(|position| {
+                (
+                    row.value(position),
+                    self.schema.physical_type(position),
+                    self.schema
+                        .internal_collation(self.relation.column(position)),
+                )
+            }),
             self.evaluator.enum_labels(),
         )?;
         Ok(Some(Batch::from_physical_rows(
@@ -130,7 +145,10 @@ mod tests {
             let ty = uqa_sql::ColumnType::from_sql_name(name).unwrap();
             for ordered in [false, true] {
                 let relation = uqa_sql::ast::InternalRelationId::allocate();
-                let types = [Some(ty.clone())];
+                let types = [crate::relational::SortKeyType {
+                    ty: Some(ty.clone()),
+                    ..Default::default()
+                }];
                 let schema = super::super::super::partial_state::partial_schema(relation, &types);
                 let mut partials = SpillBuffer::new(1);
                 for value in [first, other, equal, other, first, equal] {
@@ -181,7 +199,10 @@ mod tests {
     #[test]
     fn spill_merge_keeps_equal_physical_and_admitted_keys_adjacent_without_ordering() {
         let relation = uqa_sql::ast::InternalRelationId::allocate();
-        let schema = super::super::super::partial_state::partial_schema(relation, &[None]);
+        let schema = super::super::super::partial_state::partial_schema(
+            relation,
+            &[crate::relational::SortKeyType::default()],
+        );
         let input = [2_u32, 1, 3, 1, 2, 3]
             .into_iter()
             .enumerate()

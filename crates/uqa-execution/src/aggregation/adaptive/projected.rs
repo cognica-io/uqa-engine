@@ -59,22 +59,33 @@ impl AdaptiveAggregateSet {
         let Some(columns) = self.projected_group_columns.as_deref() else {
             return evaluate(self);
         };
-        let (hash, index) = if let Some(key) =
-            super::super::projected::compact_text_pair(columns, row)
-        {
-            let index = self
-                .compact_text_group_index
-                .as_ref()
-                .and_then(|index| index.get(&key).copied());
-            (key, index)
-        } else {
-            let hash =
-                super::super::projected::group_hash(columns, row, self.group_index.hasher(), enums)
-                    .map_err(super::super::sort_fallback::exec_to_sql_error)?;
-            let index =
-                borrowed_group_index(&self.group_index, &self.groups, hash, columns, row, enums)?;
-            (hash, index)
-        };
+        let (hash, index) =
+            if let Some(key) = super::super::projected::compact_text_pair(columns, row) {
+                let index = self
+                    .compact_text_group_index
+                    .as_ref()
+                    .and_then(|index| index.get(&key).copied());
+                (key, index)
+            } else {
+                let hash = super::super::projected::group_hash(
+                    columns,
+                    &self.group_types,
+                    row,
+                    self.group_index.hasher(),
+                    enums,
+                )
+                .map_err(super::super::sort_fallback::exec_to_sql_error)?;
+                let index = borrowed_group_index(
+                    &self.group_index,
+                    &self.groups,
+                    hash,
+                    columns,
+                    &self.group_types,
+                    row,
+                    enums,
+                )?;
+                (hash, index)
+            };
         if let Some(index) = index {
             return Ok(Some(index));
         }
@@ -102,6 +113,7 @@ fn borrowed_group_index<Row: RowLookup>(
     groups: &[super::GroupEntry],
     hash: u64,
     columns: &[super::super::projected::ProjectedGroupColumn],
+    types: &[crate::relational::SortKeyType],
     row: &Row,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
 ) -> Result<Option<usize>, SQLError> {
@@ -109,7 +121,8 @@ fn borrowed_group_index<Row: RowLookup>(
         return Ok(None);
     };
     for index in bucket {
-        if super::super::projected::group_matches(columns, &groups[*index].key, row, enums)? {
+        if super::super::projected::group_matches(columns, types, &groups[*index].key, row, enums)?
+        {
             return Ok(Some(*index));
         }
     }

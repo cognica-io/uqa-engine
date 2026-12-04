@@ -36,8 +36,9 @@ pub(crate) use encoding::{
     canonical_row_lock_keys_with_catalog,
 };
 pub(crate) use encoding::{
-    encode_evaluated_join_key, encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
-    hash_typed_non_null_key, hash_typed_row_with_catalog,
+    encode_evaluated_join_key, encode_sql_key_with_collations,
+    encode_sql_key_with_types_and_catalog, encode_typed_non_null_key,
+    hash_collated_row_with_catalog, hash_typed_non_null_key,
 };
 pub(crate) use encoding::{encode_key, EncodedKey};
 pub use memory::{CanonicalRowHashSet, ExactRowSet};

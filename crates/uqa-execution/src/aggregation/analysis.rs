@@ -13,6 +13,21 @@ use uqa_sql::ScalarExpr;
 
 pub use uqa_sql::semantics::aggregates::*;
 
+pub(super) fn group_key_types(
+    group_by: &[ScalarExpr],
+    schema: &RowSchema,
+    params: &[uqa_sql::SQLParam],
+    context: &dyn super::QueryExpressionContext,
+) -> Result<Vec<crate::relational::SortKeyType>, uqa_sql::SQLError> {
+    group_by
+        .iter()
+        .map(|expr| {
+            let ty = crate::scalar_type_with_resolver(expr, schema, params, context)?;
+            Ok(crate::relational::SortKeyType::bound(ty, expr, schema))
+        })
+        .collect()
+}
+
 pub fn group_context_row(stmt: &QueryBlockPlan, group_values: &[Value]) -> OwnedPhysicalRow {
     group_key_row(&stmt.group_by, group_values)
 }

@@ -43,8 +43,8 @@ pub use project::{Project, ProjectionTarget};
 pub use set_operation::SetOperation;
 pub use sort::{compare_sort_key_values, Sort, SortKey};
 pub(crate) use sort::{
-    equal_typed_sort_key_values, PreparedSortKeys, SortComparison, SortComparisonDomain,
-    SortKeyRef, SortKeyType, SortKeyTypes, SortTerm,
+    equal_bound_sort_key_values, equal_typed_sort_key_values, PreparedSortKeys, SortComparison,
+    SortComparisonDomain, SortKeyRef, SortKeyType, SortKeyTypes, SortTerm,
 };
 pub use window::{Window, WindowExecutor, WindowKind, WindowSpec};
 

@@ -13,7 +13,7 @@ use uqa_core::Value;
 use uqa_sql::expr::RowLookup;
 
 pub(super) enum ProjectedGroupColumn {
-    Position(usize, Option<uqa_sql::ColumnType>),
+    Position(usize),
     Text(usize),
 }
 
@@ -21,50 +21,46 @@ impl ProjectedGroupColumn {
     pub(super) fn compile(
         expressions: &[ScalarExpr],
         input_schema: &RowSchema,
+        types: &[crate::relational::SortKeyType],
     ) -> Option<Vec<Self>> {
         expressions
             .iter()
-            .map(|expression| {
+            .zip(types)
+            .map(|(expression, key)| {
                 super::projected_input::column_slot(expression, input_schema).map(|position| {
-                    if matches!(
-                        input_schema.column_type(position),
-                        Some(uqa_sql::ast::ColumnType::Text)
-                    ) {
+                    if matches!(key.ty, Some(uqa_sql::ast::ColumnType::Text))
+                        && key.encoding_collation().is_none()
+                    {
                         Self::Text(position)
                     } else {
-                        Self::Position(position, input_schema.column_type(position).cloned())
+                        Self::Position(position)
                     }
                 })
             })
             .collect()
     }
 
-    fn ty(&self) -> Option<&uqa_sql::ColumnType> {
-        match self {
-            Self::Position(_, ty) => ty.as_ref(),
-            Self::Text(_) => None,
-        }
-    }
-
     #[inline]
     pub(super) fn value<'row, Row: RowLookup>(&self, row: &'row Row) -> Option<&'row Value> {
         match self {
-            Self::Position(index, _) | Self::Text(index) => row.positional_column(*index),
+            Self::Position(index) | Self::Text(index) => row.positional_column(*index),
         }
     }
 }
 
 pub(super) fn group_hash<S: BuildHasher, Row: RowLookup>(
     columns: &[ProjectedGroupColumn],
+    types: &[crate::relational::SortKeyType],
     row: &Row,
     build_hasher: &S,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
 ) -> ExecResult<u64> {
-    crate::distinct::hash_typed_row_with_catalog(
+    crate::distinct::hash_collated_row_with_catalog(
         build_hasher,
         columns
             .iter()
-            .map(|column| (column.value(row), column.ty())),
+            .zip(types)
+            .map(|(column, ty)| (column.value(row), ty.ty.as_ref(), ty.encoding_collation())),
         enums,
     )
 }
@@ -88,6 +84,7 @@ pub(super) fn compact_text_pair<Row: RowLookup>(
 #[inline]
 pub(super) fn group_matches<Row: RowLookup>(
     columns: &[ProjectedGroupColumn],
+    types: &[crate::relational::SortKeyType],
     key: &[Value],
     row: &Row,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
@@ -96,17 +93,16 @@ pub(super) fn group_matches<Row: RowLookup>(
     if key.len() != columns.len() {
         return Ok(false);
     }
-    for (stored, column) in key.iter().zip(columns) {
+    for ((stored, column), ty) in key.iter().zip(columns).zip(types) {
         let value = column.value(row);
         let equal = match (column, stored, value) {
             (ProjectedGroupColumn::Text(_), Value::Str(stored), Some(Value::Str(value))) => {
                 stored == value
             }
             (ProjectedGroupColumn::Text(_), Value::Null, None | Some(Value::Null)) => true,
-            _ => uqa_sql::expr::equal_selected_values_with_catalog(
+            _ => ty.equal(
                 stored,
                 value.unwrap_or(&null),
-                column.ty(),
                 &uqa_core::memory::ProductionControl::uncontrolled(),
                 enums,
             )?,

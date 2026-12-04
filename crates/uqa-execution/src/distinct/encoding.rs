@@ -62,23 +62,51 @@ pub(crate) fn hash_typed_row_with_catalog<'a, S: BuildHasher>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<u64> {
-    let count = values.len();
+    hash_collated_row_with_catalog(
+        build_hasher,
+        values.map(|(value, ty)| (value, ty, None)),
+        catalog,
+    )
+}
+
+pub(crate) fn hash_collated_row_with_catalog<'a, S: BuildHasher>(
+    build_hasher: &S,
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<u64> {
     let mut hasher = build_hasher.build_hasher();
-    {
-        let mut output = HasherOutput(&mut hasher, catalog);
-        encode_len(count, &mut output)?;
-        let control = ProductionControl::uncontrolled();
-        for (value, ty) in values {
-            encode_selected_value(
-                value.unwrap_or(&Value::Null),
-                ty,
-                None,
-                &mut output,
-                &control,
-            )?;
-        }
-    }
+    encode_selected_row(values, &mut HasherOutput(&mut hasher, catalog))?;
     Ok(hasher.finish())
+}
+
+fn encode_selected_row<'a>(
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    output: &mut impl KeyOutput,
+) -> ExecResult<()> {
+    encode_len(values.len(), output)?;
+    let control = ProductionControl::uncontrolled();
+    for (value, ty, collation) in values {
+        encode_selected_value(
+            value.unwrap_or(&Value::Null),
+            ty,
+            collation,
+            output,
+            &control,
+        )?;
+    }
+    Ok(())
 }
 
 /// Pack exactly two text-or-NULL values of at most three bytes each into an injective integer key. `None` selects the general collision-safe encoder for every other row.
@@ -233,18 +261,37 @@ fn encode_catalog_key<'a>(
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     sql_hash: bool,
 ) -> ExecResult<Vec<u8>> {
-    encode_typed_catalog_key(values.map(|value| (value, None)), enums, sql_hash)
+    encode_typed_catalog_key(values.map(|value| (value, None, None)), enums, sql_hash)
 }
 
 pub(crate) fn encode_sql_key_with_types_and_catalog<'a>(
     values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
     catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
 ) -> ExecResult<Vec<u8>> {
+    encode_sql_key_with_collations(values.map(|(value, ty)| (value, ty, None)), catalog)
+}
+
+pub(crate) fn encode_sql_key_with_collations<'a>(
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
+    catalog: Option<&dyn uqa_sql::expr::SQLValueCatalog>,
+) -> ExecResult<Vec<u8>> {
     encode_typed_catalog_key(values, catalog, true)
 }
 
 fn encode_typed_catalog_key<'a>(
-    values: impl ExactSizeIterator<Item = (Option<&'a Value>, Option<&'a uqa_sql::ColumnType>)>,
+    values: impl ExactSizeIterator<
+        Item = (
+            Option<&'a Value>,
+            Option<&'a uqa_sql::ColumnType>,
+            Option<u32>,
+        ),
+    >,
     enums: Option<&dyn uqa_sql::expr::enums::EnumLabelCatalog>,
     sql_hash: bool,
 ) -> ExecResult<Vec<u8>> {
@@ -254,17 +301,7 @@ fn encode_typed_catalog_key<'a>(
         enums,
         sql_hash,
     };
-    encode_len(values.len(), &mut output)?;
-    let control = ProductionControl::uncontrolled();
-    for (value, ty) in values {
-        encode_selected_value(
-            value.unwrap_or(&Value::Null),
-            ty,
-            None,
-            &mut output,
-            &control,
-        )?;
-    }
+    encode_selected_row(values, &mut output)?;
     Ok(output.values)
 }
 

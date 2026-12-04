@@ -61,10 +61,31 @@ pub fn compare_selected_grouping_values_with_catalog(
     control: &ProductionControl<'_>,
     catalog: Option<&dyn SQLValueCatalog>,
 ) -> Result<Ordering> {
+    compare_selected_grouping_values_with_catalog_and_collation(
+        left,
+        right,
+        ty,
+        crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
+        control,
+        catalog,
+    )
+}
+
+/// Group spill files under the same text collation used to hash and compare their keys.
+pub fn compare_selected_grouping_values_with_catalog_and_collation(
+    left: &Value,
+    right: &Value,
+    ty: Option<&ColumnType>,
+    collation: u32,
+    control: &ProductionControl<'_>,
+    catalog: Option<&dyn SQLValueCatalog>,
+) -> Result<Ordering> {
     if let Some(order) = selected_range_order(left, right, ty, control, catalog)? {
         return Ok(order);
     }
-    super::compare_grouping_values_with_enum_catalog(left, right, control, catalog)
+    super::comparison::compare_grouping_values_with_collation(
+        left, right, collation, control, catalog,
+    )
 }
 
 /// Compare equality keys with their selected scalar type, including SQL grouping's equal NULLs.
