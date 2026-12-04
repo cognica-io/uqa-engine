@@ -6,7 +6,6 @@
 
 //! Read OID alias constants at analysis as the `reg*` input functions read them: a `regclass`, `regtype`, `regproc`, `regprocedure` or `regnamespace` cast of a string literal, or a cast to an array of one of them, stores the OIDs the names resolve to, as parse analysis stores the constant, so a stored expression follows the objects through renames and a name no object has is reported where the expression is analyzed.
 
-use super::walk_schema_expr_mut;
 use crate::ast::{ColumnType, Expr};
 use crate::expr::EngineHook;
 use crate::plan::{QueryPlan, UnifiedPlan};
@@ -132,37 +131,54 @@ pub fn read_oid_alias_constants<C: OidAliasInput + ?Sized>(
     catalog: &C,
     expression: &mut Expr,
 ) -> Result<(), SQLError> {
-    let mut failure = None;
-    let outcome = walk_schema_expr_mut(expression, &mut |node| {
-        let Expr::Cast { expr, ty, .. } = node else {
-            return Ok(());
+    StoredExpressionScope::ScalarDeclaration
+        .read_aliases(catalog, expression)
+        .map(|_| ())
+}
+
+/// Stored scalar declarations reject nested queries. Policy predicates bind literals at every query level.
+#[derive(Clone, Copy)]
+pub(in crate::schema) enum StoredExpressionScope {
+    ScalarDeclaration,
+    QueryPredicate,
+}
+
+impl StoredExpressionScope {
+    pub(in crate::schema) fn read_aliases<C: OidAliasInput + ?Sized>(
+        self,
+        catalog: &C,
+        expression: &mut Expr,
+    ) -> Result<bool, SQLError> {
+        let mut changed = false;
+        let mut visit = |node: &mut Expr| {
+            let Expr::Cast { expr, ty, .. } = node else {
+                return Ok(());
+            };
+            let Some((alias, array)) = alias_type(ty) else {
+                return Ok(());
+            };
+            let Expr::Literal(Value::Str(text)) = expr.as_ref() else {
+                return Ok(());
+            };
+            let value = read_constant(catalog, &alias, text, array)?;
+            **expr = Expr::TypedLiteral {
+                collation_oid: None,
+                composite_source: None,
+                value,
+                ty: constant_type(alias, array).catalog_name(),
+            };
+            changed = true;
+            Ok(())
         };
-        let Some((alias, array)) = alias_type(ty) else {
-            return Ok(());
-        };
-        let Expr::Literal(Value::Str(text)) = expr.as_ref() else {
-            return Ok(());
-        };
-        match read_constant(catalog, &alias, text, array) {
-            Ok(value) => {
-                **expr = Expr::TypedLiteral {
-                    collation_oid: None,
-                    composite_source: None,
-                    value,
-                    ty: constant_type(alias, array).catalog_name(),
-                };
-                Ok(())
-            }
-            Err(error) => {
-                failure = Some(error);
-                Err(String::new())
+        match self {
+            Self::ScalarDeclaration => super::walk::walk_mut(expression, &mut visit, &mut || {
+                SQLError::Internal(super::SUBQUERY_DEPENDENCY_ERROR.into())
+            })?,
+            Self::QueryPredicate => {
+                crate::catalog::stored_ast::visit_stored_expression(expression, &mut visit)?
             }
         }
-    });
-    match (outcome, failure) {
-        (Ok(()), _) => Ok(()),
-        (Err(_), Some(error)) => Err(error),
-        (Err(message), None) => Err(SQLError::Internal(message)),
+        Ok(changed)
     }
 }
 

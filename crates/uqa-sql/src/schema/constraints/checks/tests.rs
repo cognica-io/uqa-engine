@@ -156,3 +156,72 @@ fn check_row_scope_retains_real_identity_without_exposing_system_attributes_as_f
     assert!(empty.columns().is_empty());
     assert_eq!(empty.whole_row_type("scoped"), Some(&row_type));
 }
+
+#[test]
+fn policy_predicates_apply_boolean_and_function_rules_at_the_declaring_query_level() {
+    let Statement::CreateTable(table) = crate::compile("CREATE TABLE foreign_named(id integer)")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("CREATE TABLE");
+    };
+    let binding = crate::binding::fixture::empty_binding_context();
+    let context = SchemaBindingContext {
+        catalog: &Catalog,
+        binding: &binding,
+    };
+    let relation = crate::RelationIdentity::new("public", "foreign_named");
+    for (source, expected) in [
+        ("id > 0", None),
+        ("(SELECT count(*) FROM (VALUES (1)) AS r(x)) > 0", None),
+        ("foreign_named.id IS NOT NULL", None),
+        ("tableoid IS NOT NULL", None),
+        ("xmin IS NOT NULL", None),
+        (
+            "count(*) > 0",
+            Some((
+                "42803",
+                "aggregate functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "row_number() OVER () > 0",
+            Some((
+                "42P20",
+                "window functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "generate_series(1,2) > 0",
+            Some((
+                "0A000",
+                "set-returning functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "id",
+            Some((
+                "42804",
+                "argument of POLICY must be type boolean, not type integer",
+            )),
+        ),
+    ] {
+        let sql = format!("CREATE POLICY p ON foreign_named USING ({source})");
+        let Statement::RowPolicy(policy) = crate::compile(&sql).unwrap().remove(0) else {
+            panic!("CREATE POLICY");
+        };
+        let crate::ast::RowPolicyAction::Create { mut clauses, .. } = policy.action else {
+            panic!("CREATE POLICY action");
+        };
+        let predicate = clauses.using.as_deref_mut().unwrap();
+        let result = bind_row_policy(&context, &relation, &table.columns, predicate);
+        match expected {
+            None => result.unwrap_or_else(|error| panic!("{source}: {error}")),
+            Some((state, message)) => {
+                let error = result.unwrap_err();
+                assert_eq!(error.sqlstate(), Some(state), "{source}");
+                assert_eq!(error.to_string(), message, "{source}");
+            }
+        }
+    }
+}

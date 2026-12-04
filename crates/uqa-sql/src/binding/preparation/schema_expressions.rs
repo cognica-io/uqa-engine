@@ -17,6 +17,7 @@ pub(super) enum SchemaExpressionKind {
     TypeTransform,
     DomainCheck,
     TableCheck,
+    RowPolicy,
     Default,
 }
 
@@ -25,6 +26,7 @@ impl SchemaExpressionKind {
         match self {
             Self::TypeTransform => "transform expression",
             Self::DomainCheck | Self::TableCheck => "check constraint",
+            Self::RowPolicy => "policy expression",
             Self::Default => "DEFAULT expression",
         }
     }
@@ -33,6 +35,7 @@ impl SchemaExpressionKind {
         match self {
             Self::TypeTransform => "transform expressions",
             Self::DomainCheck | Self::TableCheck => "check constraints",
+            Self::RowPolicy => "policy expressions",
             Self::Default => "DEFAULT expressions",
         }
     }
@@ -44,7 +47,7 @@ pub(super) struct SchemaExpressionContext<'a> {
     pub(super) kind: SchemaExpressionKind,
 }
 
-pub(super) trait SchemaContext {
+pub(super) trait SchemaContext: Default {
     fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>>;
 }
 
@@ -88,12 +91,14 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let Some(context) = self.schema_expression.schema_expression() else {
             return Ok(());
         };
-        if matches!(
-            expression,
-            ScalarExpr::ScalarSubquery(_)
-                | ScalarExpr::Exists { .. }
-                | ScalarExpr::InSubquery { .. }
-        ) {
+        if !matches!(context.kind, SchemaExpressionKind::RowPolicy)
+            && matches!(
+                expression,
+                ScalarExpr::ScalarSubquery(_)
+                    | ScalarExpr::Exists { .. }
+                    | ScalarExpr::InSubquery { .. }
+            )
+        {
             return Err(error(
                 "0A000",
                 format!("cannot use subquery in {}", context.kind.singular()),
