@@ -232,16 +232,6 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
         NodeEnum::AlterObjectSchemaStmt(stmt) => compile_alter_object_schema_statement(stmt),
         NodeEnum::ViewStmt(stmt) => compile_create_view(stmt),
         NodeEnum::CreateSchemaStmt(stmt) => compile_create_schema(stmt),
-        NodeEnum::NotifyStmt(stmt) => Ok(Statement::Notify {
-            channel: stmt.conditionname.clone(),
-            payload: stmt.payload.clone(),
-        }),
-        NodeEnum::ListenStmt(stmt) => Ok(Statement::Listen {
-            channel: stmt.conditionname.clone(),
-        }),
-        NodeEnum::UnlistenStmt(stmt) => Ok(Statement::Unlisten {
-            channel: (!stmt.conditionname.is_empty()).then(|| stmt.conditionname.clone()),
-        }),
         NodeEnum::ExplainStmt(stmt) => compile_explain(stmt),
         NodeEnum::VacuumStmt(stmt) => compile_analyze(stmt),
         NodeEnum::TruncateStmt(stmt) => compile_truncate(stmt),
@@ -318,6 +308,16 @@ pub(super) fn compile_stmt(node: &Node) -> Result<Statement> {
 
 fn compile_role_or_session_statement(node: &NodeEnum) -> Result<Statement> {
     match node {
+        NodeEnum::NotifyStmt(stmt) => Ok(Statement::Notify {
+            channel: stmt.conditionname.clone(),
+            payload: stmt.payload.clone(),
+        }),
+        NodeEnum::ListenStmt(stmt) => Ok(Statement::Listen {
+            channel: stmt.conditionname.clone(),
+        }),
+        NodeEnum::UnlistenStmt(stmt) => Ok(Statement::Unlisten {
+            channel: (!stmt.conditionname.is_empty()).then(|| stmt.conditionname.clone()),
+        }),
         NodeEnum::GrantRoleStmt(stmt) => compile_grant_role(stmt),
         NodeEnum::CreateRoleStmt(stmt) => compile_create_role(stmt),
         NodeEnum::AlterRoleStmt(stmt) => compile_alter_role(stmt),

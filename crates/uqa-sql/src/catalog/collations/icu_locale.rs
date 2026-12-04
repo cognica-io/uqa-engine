@@ -111,20 +111,17 @@ pub(super) fn standard_form(
 ) -> Result<String, SQLError> {
     control.check()?;
     let tag = language_tag(original);
-    let locale = match &tag {
-        Some(tag) => {
-            let canonical = tag.to_string();
-            if canonical != original {
-                notice(SQLNotice::notice(format!(
-                    "using standard form \"{canonical}\" for ICU locale \"{original}\""
-                )));
-            }
-            canonical
+    let locale = if let Some(tag) = &tag {
+        let canonical = tag.to_string();
+        if canonical != original {
+            notice(SQLNotice::notice(format!(
+                "using standard form \"{canonical}\" for ICU locale \"{original}\""
+            )));
         }
-        None => {
-            notice(SQLNotice::warning(format!("could not convert locale name \"{original}\" to language tag: U_ILLEGAL_ARGUMENT_ERROR")).with_sqlstate("22023"));
-            original.to_owned()
-        }
+        canonical
+    } else {
+        notice(SQLNotice::warning(format!("could not convert locale name \"{original}\" to language tag: U_ILLEGAL_ARGUMENT_ERROR")).with_sqlstate("22023"));
+        original.to_owned()
     };
     let language = tag
         .as_ref()
@@ -303,7 +300,7 @@ pub(crate) fn declared_ordering(locale: &str) -> Result<IcuOrdering, SQLError> {
                         "level4" => Strength::Quaternary,
                         "identic" => Strength::Identical,
                         _ => return Err(invalid(locale)),
-                    })
+                    });
                 }
                 "kf" => {
                     settings.case_first = Some(match value {
@@ -311,7 +308,7 @@ pub(crate) fn declared_ordering(locale: &str) -> Result<IcuOrdering, SQLError> {
                         "lower" => CollationCaseFirst::Lower,
                         "false" => CollationCaseFirst::False,
                         _ => return Err(invalid(locale)),
-                    })
+                    });
                 }
                 "kc" => settings.case_level = Some(value != "false"),
                 "kb" => settings.backwards = Some(value != "false"),
@@ -325,7 +322,7 @@ pub(crate) fn declared_ordering(locale: &str) -> Result<IcuOrdering, SQLError> {
                         "symbol" => MaxVariable::Symbol,
                         "currency" => MaxVariable::Currency,
                         _ => return Err(invalid(locale)),
-                    })
+                    });
                 }
                 _ => {}
             }

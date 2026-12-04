@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Resolve CREATE COLLATION options in PostgreSQL's diagnostic order, before opening the provider.
+//! Resolve `CREATE COLLATION` options in `PostgreSQL`'s diagnostic order before opening the provider.
 
 use super::{CollationDefinition, CollationLocale};
 use crate::{
@@ -169,8 +169,8 @@ impl<'a> Options<'a> {
         }
         Ok(CollationDefinition {
             locale,
-            encoding,
             deterministic,
+            encoding,
             version,
         })
     }

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Scalar PostgreSQL definition options retain the parser's argument type until execution.
+//! Scalar `PostgreSQL` definition options retain the parser's argument type until execution.
 
 use crate::SQLError;
 use serde::{Deserialize, Serialize};

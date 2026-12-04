@@ -172,11 +172,7 @@ impl<'a> CatalogImageReader<'a> {
             }
             Entries::SecurityLabels(entries) => {
                 let (key, label) = entries.next()?;
-                self.fields.scalar(key.object.class_id.to_le_bytes());
-                self.fields.scalar(key.object.object_id.to_le_bytes());
-                self.fields.scalar(key.object.sub_id.to_le_bytes());
-                self.fields.text(&key.provider);
-                self.fields.text(&label.text);
+                self.fields.security_label(key, label);
             }
             Entries::RoleSettings(entries) => {
                 let (key, settings) = entries.next()?;

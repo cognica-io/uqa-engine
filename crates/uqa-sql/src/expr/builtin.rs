@@ -323,6 +323,7 @@ pub(super) fn eval_dispatched_builtin_with_control(
     let catalog = catalog
         .as_ref()
         .map(|catalog| catalog as &dyn super::SQLValueCatalog);
+    let input_collation = crate::catalog::collations::InputCollation::new(collation, catalog);
     if dispatch == FunctionDispatch::AssignmentStore {
         return eval_assignment_arguments(binding, evaluated, catalog, control);
     }
@@ -362,12 +363,9 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::Concat { oid } => {
             super::concatenation::evaluate(binding, oid, evaluated, control, context)
         }
-        FunctionDispatch::Pattern { operator, .. } => super::pattern::evaluate(
-            operator,
-            evaluated,
-            crate::catalog::collations::InputCollation::new(collation, catalog),
-            control,
-        ),
+        FunctionDispatch::Pattern { operator, .. } => {
+            super::pattern::evaluate(operator, evaluated, input_collation, control)
+        }
         FunctionDispatch::PatternEscape { similar } => {
             super::pattern::escape(similar, evaluated, control)
         }

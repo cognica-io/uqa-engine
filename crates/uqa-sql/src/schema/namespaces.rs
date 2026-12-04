@@ -26,7 +26,7 @@ pub fn validate_stored_schema_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// PostgreSQL's CheckSetNamespace restricts the schemas an existing object can leave or enter.
+/// `PostgreSQL`'s `CheckSetNamespace` restricts the schemas an existing object can leave or enter.
 pub fn check_set_namespace(
     source: &str,
     target: &str,

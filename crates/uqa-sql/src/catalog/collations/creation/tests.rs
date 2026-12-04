@@ -17,7 +17,7 @@ fn options(input: &str) -> Vec<CollationOption> {
 }
 
 #[test]
-fn declaration_options_keep_postgresql_argument_types_and_error_precedence() {
+fn invalid_declaration_options_keep_postgresql_error_precedence() {
     for (attributes, state, message, detail) in [
         (
             "(provider=icu,locale='und',deterministic='0')",
@@ -84,6 +84,10 @@ fn declaration_options_keep_postgresql_argument_types_and_error_precedence() {
         assert_eq!(err.to_string(), message, "{attributes}");
         assert_eq!(err.detail(), detail, "{attributes}");
     }
+}
+
+#[test]
+fn declaration_options_preserve_argument_types_and_provider_defaults() {
     for (attributes, encoding, deterministic, locale) in [
         (
             "(provider=icu,locale='und',deterministic=0)",

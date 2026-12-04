@@ -73,8 +73,8 @@ pub(super) fn check_encoding(
                 input.as_ptr().cast(),
                 buffer.as_mut_ptr().cast(),
                 buffer.len(),
-            )
-        };
+            );
+        }
         let id = conversions::encoding_id(output(&buffer));
         if !matches!(id, -1 | 0 | 6) {
             return Err(SQLError::Diagnostic {
@@ -109,8 +109,8 @@ impl LibcLocale {
             uqa_sql_libc_open(
                 coll.as_ptr().cast(),
                 typ.as_ptr().cast(),
-                &mut category,
-                &mut number,
+                &raw mut category,
+                &raw mut number,
                 buffer.as_mut_ptr().cast(),
                 buffer.len(),
             )

@@ -124,7 +124,7 @@ impl CollationDefinition<Cow<'_, str>> {
                 *locale = Cow::Owned(icu_locale::standard_form(locale, notice, control)?);
             }
             CollationLocale::Libc { collate, ctype } => {
-                libc::check_encoding(collate, ctype, control)?
+                libc::check_encoding(collate, ctype, control)?;
             }
             _ => {}
         }

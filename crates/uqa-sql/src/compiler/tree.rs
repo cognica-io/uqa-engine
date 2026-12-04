@@ -42,7 +42,7 @@ pub(super) fn extract_strings(nodes: &[Node]) -> Result<Vec<String>> {
     nodes.iter().map(extract_string).collect()
 }
 
-/// Interpret a scalar DefElem without losing the distinction between a number and a quoted word.
+/// Interpret a scalar `DefElem` while preserving the distinction between a number and a quoted word.
 pub(super) fn definition_value(
     element: &pg_query::protobuf::DefElem,
 ) -> Result<Option<crate::ast::DefinitionOptionValue>> {

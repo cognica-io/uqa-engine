@@ -23,13 +23,10 @@ use crate::{
 use elements::{
     CollationElement, CASE_MASK, CE_BUFFER_SIZE, NO_CE_PRIMARY, NO_CE_TERTIARY, TERTIARY_MASK,
 };
-use icu_collator::{
-    options::{MaxVariable, Strength},
-    preferences::CollationCaseFirst,
-};
+use icu_collator::{options::Strength, preferences::CollationCaseFirst};
 use std::cmp::Ordering;
 use stream::CollationElements;
-use tables::{LocaleTables, SecondaryOrder};
+use tables::LocaleTables;
 
 const MERGE_SEPARATOR_PRIMARY: u32 = 0x0200_0000;
 use uqa_core::{
@@ -135,40 +132,10 @@ fn compare_levels(
     } else {
         Ordering::Equal
     };
-    let strength = options
-        .and_then(|o| o.strength)
-        .unwrap_or(Strength::Tertiary);
-    let case_level = options.and_then(|o| o.case_level).unwrap_or(false);
-    let case_first = options
-        .and_then(|o| o.case_first)
-        .unwrap_or(if locale.upper_first {
-            CollationCaseFirst::Upper
-        } else {
-            CollationCaseFirst::False
-        });
-    let upper_first = case_first == CollationCaseFirst::Upper;
-    let backwards = options
-        .and_then(|o| o.backwards)
-        .unwrap_or(locale.secondary == SecondaryOrder::Backward);
-    let variable_limit = match options.and_then(|o| o.alternate_shifted) {
-        Some(false) => 0,
-        shifted if shifted == Some(true) || locale.variable_limit != 0 => locale
-            .variable_limit_for(
-                options
-                    .and_then(|o| o.max_variable)
-                    .unwrap_or(MaxVariable::Punctuation),
-            )?,
-        _ => 0,
-    };
-    let mut elements = locale.elements()?;
-    if let Some(normalize) = options.and_then(|o| o.normalization) {
-        elements.normalize = normalize;
-    }
-    if options.and_then(|o| o.numeric) == Some(true) {
-        elements.numeric_primary = Some(locale.numeric_primary()?);
-    }
-    let mut left = CollationElements::new(left.chars(), *control, elements);
-    let mut right = CollationElements::new(right.chars(), *control, elements);
+    let levels = locale.levels(options)?;
+    let upper_first = levels.case_first == CollationCaseFirst::Upper;
+    let mut left = CollationElements::new(left.chars(), *control, levels.elements);
+    let mut right = CollationElements::new(right.chars(), *control, levels.elements);
     left.init()?;
     right.init()?;
     let mut left_ces = ProductionSmallVec::<[CollationElement; CE_BUFFER_SIZE]>::new(*control);
@@ -177,14 +144,14 @@ fn compare_levels(
         let left_primary = next_primary(
             &mut left,
             &mut left_ces,
-            variable_limit,
-            strength >= Strength::Quaternary,
+            levels.variable_limit,
+            levels.strength >= Strength::Quaternary,
         )?;
         let right_primary = next_primary(
             &mut right,
             &mut right_ces,
-            variable_limit,
-            strength >= Strength::Quaternary,
+            levels.variable_limit,
+            levels.strength >= Strength::Quaternary,
         )?;
         if left_primary != right_primary {
             return Ok(locale
@@ -195,9 +162,9 @@ fn compare_levels(
             break;
         }
     }
-    let secondary = if strength < Strength::Secondary {
+    let secondary = if levels.strength < Strength::Secondary {
         Ordering::Equal
-    } else if backwards {
+    } else if levels.backwards {
         compare_backward_accents(&left_ces, &right_ces, control)?
     } else {
         compare_weights(
@@ -210,12 +177,12 @@ fn compare_levels(
     if !secondary.is_eq() {
         return Ok(secondary);
     }
-    if case_level {
+    if levels.case_level {
         let order = compare_weights(
             left_ces.iter(),
             right_ces.iter(),
             |ce| {
-                ce.case_weight(strength == Strength::Primary)
+                ce.case_weight(levels.strength == Strength::Primary)
                     .map_or(0, |bits| if upper_first { 4 - bits } else { 1 + bits })
             },
             control,
@@ -224,10 +191,10 @@ fn compare_levels(
             return Ok(order);
         }
     }
-    if strength < Strength::Tertiary {
+    if levels.strength < Strength::Tertiary {
         return Ok(tie);
     }
-    let include_case = !case_level && case_first != CollationCaseFirst::False;
+    let include_case = !levels.case_level && levels.case_first != CollationCaseFirst::False;
     let order = compare_weights(
         left_ces.iter(),
         right_ces.iter(),
@@ -238,7 +205,7 @@ fn compare_levels(
     if !order.is_eq() {
         return Ok(order);
     }
-    if strength >= Strength::Quaternary {
+    if levels.strength >= Strength::Quaternary {
         let order = compare_weights(
             left_ces.iter(),
             right_ces.iter(),
@@ -249,7 +216,7 @@ fn compare_levels(
             return Ok(order);
         }
     }
-    if strength == Strength::Identical {
+    if levels.strength == Strength::Identical {
         return Ok(identical::compare(left_text, right_text, control)?.then(tie));
     }
     Ok(tie)

@@ -77,7 +77,7 @@ impl IcuOrdering {
                         "shifted" => true,
                         "non-ignorable" => false,
                         _ => return Err(invalid()),
-                    })
+                    });
                 }
                 "maxVariable" => {
                     self.max_variable = Some(match value {
@@ -86,7 +86,7 @@ impl IcuOrdering {
                         "symbol" => MaxVariable::Symbol,
                         "currency" => MaxVariable::Currency,
                         _ => return Err(invalid()),
-                    })
+                    });
                 }
                 "caseFirst" => {
                     self.case_first = Some(match value {
@@ -94,7 +94,7 @@ impl IcuOrdering {
                         "lower" => CollationCaseFirst::Lower,
                         "upper" => CollationCaseFirst::Upper,
                         _ => return Err(invalid()),
-                    })
+                    });
                 }
                 "caseLevel" => self.case_level = Some(on()?),
                 "normalization" => self.normalization = Some(on()?),

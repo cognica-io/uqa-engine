@@ -18,12 +18,21 @@ use crate::catalog::{
     foreign_wrapper::ForeignWrapperReference,
     graph_oids::{EndpointIndexOids, GraphCatalogOids, IndexConstraintOids, LabelCatalogOids},
     relation_oids::RelationCatalogOids,
+    security_labels::{SecurityLabel, SecurityLabelKey},
     shell_type::StoredShellType,
     text_search::definitions::TextSearchChange,
 };
 use uqa_core::RelationIdentity;
 
 impl<'a> Fields<'a> {
+    pub fn security_label(&mut self, key: &'a SecurityLabelKey, label: &'a SecurityLabel) {
+        self.scalar(key.object.class_id.to_le_bytes());
+        self.scalar(key.object.object_id.to_le_bytes());
+        self.scalar(key.object.sub_id.to_le_bytes());
+        self.text(&key.provider);
+        self.text(&label.text);
+    }
+
     pub(super) fn relation_identity(&mut self, identity: &'a RelationIdentity) {
         let RelationIdentity { schema, name } = identity;
         self.text(schema);
