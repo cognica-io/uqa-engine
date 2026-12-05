@@ -53,7 +53,7 @@ mod query;
 mod query_visit;
 mod retained;
 pub(crate) mod retirement;
-pub use retained::RetainedCtePlan;
+pub use retained::RetainedCTEPlan;
 mod retained_arena;
 pub use retained_arena::RetainedQueryArena;
 mod rewrite;

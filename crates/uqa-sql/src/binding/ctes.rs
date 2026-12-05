@@ -9,19 +9,19 @@
 use super::{RoutineResolution, RowSchema, SQLError, SQLParam, SchemaScope};
 
 mod ownership;
-pub(super) use ownership::CteScopeStack;
+pub(super) use ownership::CTEScopeStack;
 
 impl SchemaScope {
     pub(super) fn bind_cte_schemas(
         &mut self,
         routines: &dyn RoutineResolution,
-        ctes: &[crate::plan::CtePlan],
+        ctes: &[crate::plan::CTEPlan],
         params: &[SQLParam],
         outer: Option<&RowSchema>,
-    ) -> Result<CteScopeStack, SQLError> {
+    ) -> Result<CTEScopeStack, SQLError> {
         let owner = self.control().capture();
         let control = owner.control();
-        let mut previous = CteScopeStack::new(ctes.len(), &control)?;
+        let mut previous = CTEScopeStack::new(ctes.len(), &control)?;
         let result = (|| {
             for (index, cte) in crate::semantics::order_cte_plans_with_control(ctes, control)?
                 .iter()
@@ -108,7 +108,7 @@ impl SchemaScope {
         }
     }
 
-    pub(super) fn restore_cte_schemas(&mut self, previous: CteScopeStack) {
+    pub(super) fn restore_cte_schemas(&mut self, previous: CTEScopeStack) {
         self.restore_owned_cte_schemas(previous);
     }
 }
@@ -116,7 +116,7 @@ impl SchemaScope {
 /// Keep the original error position and context while explaining an ordinary WITH name that is not visible yet.
 pub(super) fn future_cte_reference_error(
     error: SQLError,
-    future: &[crate::plan::CtePlan],
+    future: &[crate::plan::CTEPlan],
 ) -> SQLError {
     match error {
         SQLError::UnknownTable(ref name)

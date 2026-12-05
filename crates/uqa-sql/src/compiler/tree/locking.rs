@@ -271,7 +271,7 @@ struct LockSource<'a> {
 #[derive(Clone, Copy)]
 enum LockSourceKind<'a> {
     Relation,
-    Cte,
+    CTE,
     Values,
     Function,
     Subquery(&'a SelectStmt),
@@ -306,7 +306,7 @@ fn collect_lock_sources_matching<'a>(
                 return vec![LockSource {
                     names,
                     kind: if is_cte(name) {
-                        LockSourceKind::Cte
+                        LockSourceKind::CTE
                     } else {
                         LockSourceKind::Relation
                     },
@@ -322,7 +322,7 @@ fn collect_lock_sources_matching<'a>(
             vec![LockSource {
                 names,
                 kind: if is_cte(name) {
-                    LockSourceKind::Cte
+                    LockSourceKind::CTE
                 } else {
                     LockSourceKind::Relation
                 },
@@ -452,7 +452,7 @@ fn reject_unusable_lock_source(
     defer_nullable_validation: bool,
 ) -> Result<()> {
     match source.kind {
-        LockSourceKind::Cte => Err(SQLError::Unsupported(format!(
+        LockSourceKind::CTE => Err(SQLError::Unsupported(format!(
             "{} cannot be applied to a WITH query",
             clause.strength.sql_name()
         ))),

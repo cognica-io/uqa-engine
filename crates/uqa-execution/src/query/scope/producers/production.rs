@@ -4,11 +4,11 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{CteProducers, ProducerList};
+use super::{CTEProducers, ProducerList};
 use uqa_core::memory::ProductionControl;
 use uqa_sql::SQLError;
 
-impl CteProducers {
+impl CTEProducers {
     pub(in crate::query::scope) fn with_control(
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {

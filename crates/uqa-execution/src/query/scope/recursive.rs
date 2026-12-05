@@ -7,20 +7,20 @@
 //! Recursive working rows and control widths publish and restore as one lexical binding.
 
 use super::{
-    bindings::{restore_cte_names, save_and_remove_cte_names_with_control, SavedCteBindings},
-    CteRowsMap, CteScope,
+    bindings::{restore_cte_names, save_and_remove_cte_names_with_control, SavedCTEBindings},
+    CTERowsMap, CTEScope,
 };
 use uqa_core::memory::ProductionControl;
 use uqa_sql::{binding::production::BindingMap, SQLError};
 
-pub struct RecursiveCteScope<'a, 'n, S: Clone> {
-    scope: &'a mut CteScope<S>,
+pub struct RecursiveCTEScope<'a, 'n, S: Clone> {
+    scope: &'a mut CTEScope<S>,
     name: &'n str,
-    saved: Option<SavedCteBindings>,
+    saved: Option<SavedCTEBindings>,
     width: Option<BindingMap<usize>>,
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Complete both destinations before changing the scope. Saved nodes restore the parent on success, error and unwind without consuming more allowance.
     pub fn enter_recursive_cte_with_control<'a, 'n>(
         &'a mut self,
@@ -28,9 +28,9 @@ impl<S: Clone> CteScope<S> {
         rows: crate::SharedSpill,
         width: Option<usize>,
         control: &ProductionControl<'_>,
-    ) -> Result<RecursiveCteScope<'a, 'n, S>, SQLError> {
+    ) -> Result<RecursiveCTEScope<'a, 'n, S>, SQLError> {
         let (saved, previous_width) = self.replace_recursive_cte(name, rows, width, control)?;
-        Ok(RecursiveCteScope {
+        Ok(RecursiveCTEScope {
             scope: self,
             name,
             saved: Some(saved),
@@ -56,11 +56,11 @@ impl<S: Clone> CteScope<S> {
         rows: crate::SharedSpill,
         width: Option<usize>,
         control: &ProductionControl<'_>,
-    ) -> Result<(SavedCteBindings, Option<BindingMap<usize>>), SQLError> {
-        let mut pending_rows = CteRowsMap::new();
+    ) -> Result<(SavedCTEBindings, Option<BindingMap<usize>>), SQLError> {
+        let mut pending_rows = CTERowsMap::new();
         pending_rows.insert_with_control(
             name,
-            crate::query::cte::rows::CteRows::Complete(rows),
+            crate::query::cte::rows::CTERows::Complete(rows),
             control,
         )?;
         let mut pending_width = BindingMap::new();
@@ -75,18 +75,18 @@ impl<S: Clone> CteScope<S> {
     }
 }
 
-impl<S: Clone> std::ops::Deref for RecursiveCteScope<'_, '_, S> {
-    type Target = CteScope<S>;
+impl<S: Clone> std::ops::Deref for RecursiveCTEScope<'_, '_, S> {
+    type Target = CTEScope<S>;
     fn deref(&self) -> &Self::Target {
         self.scope
     }
 }
-impl<S: Clone> std::ops::DerefMut for RecursiveCteScope<'_, '_, S> {
+impl<S: Clone> std::ops::DerefMut for RecursiveCTEScope<'_, '_, S> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.scope
     }
 }
-impl<S: Clone> Drop for RecursiveCteScope<'_, '_, S> {
+impl<S: Clone> Drop for RecursiveCTEScope<'_, '_, S> {
     fn drop(&mut self) {
         if let Some(width) = self.width.take() {
             self.scope.recursive_control_widths.remove(self.name);

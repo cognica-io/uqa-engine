@@ -7,14 +7,14 @@
 //! Evaluate every assignment against one qualified input before tuple locking or after a successful recheck.
 
 use crate::mutation::assignment::MutationAssignmentTarget;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::{plan::UpdatePlan, SQLError, SQLParam};
 
 pub(super) fn project_update_row<S: Clone + 'static>(
     assignment_context: crate::mutation::assignment::MutationAssignmentContext<'_, S>,
     statement: &UpdatePlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
     mut document: uqa_storage::document_store::Document,
     row: &crate::OwnedPhysicalRow,
 ) -> Result<uqa_storage::document_store::Document, SQLError> {

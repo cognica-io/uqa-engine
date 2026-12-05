@@ -14,7 +14,7 @@ use crate::mutation::{
     },
     row_images::MutationRowImages,
 };
-use crate::query::{relational::project_row::build_projection_physical_row_with_ctes, CteScope};
+use crate::query::{relational::project_row::build_projection_physical_row_with_ctes, CTEScope};
 use uqa_core::Value;
 use uqa_sql::semantics::merge::{
     expanded_merge_returning_projections, merge_returning_source_schema,
@@ -54,7 +54,7 @@ pub struct ViewMergeReturningResult<'a, S: Clone + 'static> {
     pub source_schema: &'a crate::RowSchema,
     pub source_relation: uqa_sql::ast::InternalRelationId,
     pub params: &'a [SQLParam],
-    pub ctes: &'a CteScope<S>,
+    pub ctes: &'a CTEScope<S>,
     pub rows: crate::mutation::returning::ReturningRows,
     pub affected: u64,
 }
@@ -64,7 +64,7 @@ pub fn build_merge_returning_row<S: Clone + 'static>(
     input: MergeReturningRow<'_>,
     returning: &[ProjectionPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<crate::OwnedPhysicalRow, SQLError> {
     let row = merge_returning_context(context, input.clone())?;
     let projections = expanded_merge_returning_projections(
@@ -158,7 +158,7 @@ pub fn build_view_merge_returning_row<S: Clone + 'static>(
     input: ViewMergeReturningRow<'_>,
     returning: &[ProjectionPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<crate::OwnedPhysicalRow, SQLError> {
     let target = returning_value_context(
         *context,

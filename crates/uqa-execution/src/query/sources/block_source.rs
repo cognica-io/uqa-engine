@@ -6,7 +6,7 @@
 
 //! Column projection, qualifier filters and row locks for a query block's physical FROM input.
 
-use super::{CteScope, QualifierFilters, SourceContext, SourcePlan};
+use super::{CTEScope, QualifierFilters, SourceContext, SourcePlan};
 use crate::query::binding::sources::{ensure_select_with_sources, SourceBindings};
 use crate::{PhysicalOperator, RowSchema};
 use uqa_sql::{plan::QueryBlockPlan, SQLError, SQLParam};
@@ -28,7 +28,7 @@ pub(in crate::query) fn build_block_source<'a, S: Clone + Send + Sync + 'static>
     block: &QueryBlockPlan,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     schema: &RowSchema,
     access: BlockSourceAccess<'_, '_>,
 ) -> Result<(Box<dyn PhysicalOperator + 'a>, Option<QualifierFilters>), SQLError> {

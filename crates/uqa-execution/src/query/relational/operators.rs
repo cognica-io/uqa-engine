@@ -18,7 +18,7 @@ use crate::aggregation::PhysicalAggregateExecutor;
 use crate::query::projection::{physical_work_mem_bytes, projection_set_batch_size};
 use crate::query::row_at_a_time::RowAtATime;
 use crate::query::runtime::QueryRuntimeView;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::{HashAggregate, PhysicalOperator, Project};
 use std::sync::Arc;
 use uqa_sql::plan::{ComputePlan, QueryBlockInput, QueryBlockPlan};
@@ -35,7 +35,7 @@ pub fn build_relational_operator<'a, S: Clone + 'static>(
     predicate: Option<uqa_sql::plan::OwnedScalarExpr>,
     statement: &QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     runtime: QueryRuntimeView<'a>,
 ) -> Result<(Box<dyn PhysicalOperator + 'a>, RelationalResjunk), SQLError> {
     crate::physical::construction::OperatorBuild::run(operator, |operator| {

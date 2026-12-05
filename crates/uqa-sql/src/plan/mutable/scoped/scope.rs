@@ -6,7 +6,7 @@
 
 //! Each lexical scope keeps its original local name map and shares its inherited scope without copying names.
 
-use crate::{binding::production::BindingMap, catalog::work::Work, plan::CtePlan, SQLError};
+use crate::{binding::production::BindingMap, catalog::work::Work, plan::CTEPlan, SQLError};
 use std::sync::Arc;
 use uqa_core::memory::{Produced, ProductionControl};
 
@@ -77,7 +77,7 @@ impl Scope {
 
     pub(super) async fn extend<W: Work + Send>(
         &self,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         control: &ProductionControl<'_>,
         work: &mut W,
     ) -> Result<(Self, bool), SQLError> {

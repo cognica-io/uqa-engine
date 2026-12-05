@@ -19,7 +19,7 @@ pub(in super::super) fn carries_enclosing_references(node: &Node) -> bool {
         Node::Query(_)
             | Node::Statement(_)
             | Node::Set(_)
-            | Node::Cte(_)
+            | Node::CTE(_)
             | Node::Insert(_)
             | Node::Update(_)
             | Node::Delete(_)
@@ -64,7 +64,7 @@ pub(in super::super) fn validate_step(
         }
         Node::Statement(_)
         | Node::Set(_)
-        | Node::Cte(_)
+        | Node::CTE(_)
         | Node::Insert(_)
         | Node::Update(_)
         | Node::Delete(_)

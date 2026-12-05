@@ -30,7 +30,7 @@ macro_rules! input_fields {
                             memory,
                             count,
                             &mut value.ctes,
-                            Kind::Cte
+                            Kind::CTE
                         ));
                     }
                     2 => value.root = $read!(self.plan_query_root(memory))?,
@@ -233,7 +233,7 @@ input_fields!(Input, read_field);
 input_fields!(Fields, await_field, async);
 
 pub(super) fn attach(value: &mut QueryPlan, position: &mut usize, child: Node) {
-    if let Node::Cte(cte) = child {
+    if let Node::CTE(cte) = child {
         value.ctes.push(cte);
         return;
     }

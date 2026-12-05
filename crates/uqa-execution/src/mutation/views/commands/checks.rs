@@ -6,7 +6,7 @@
 
 //! Check the rows that a view's `INSTEAD OF` triggers return against the check options of the views a statement was rewritten through to reach it.
 
-use super::{target_row, CteScope, SQLError, SQLParam, Value, ViewDmlTarget};
+use super::{target_row, CTEScope, SQLError, SQLParam, Value, ViewDmlTarget};
 use crate::mutation::{
     constraints::{trigger_view_check_violation, ConstraintContext},
     expressions::eval_mutation_expr,
@@ -26,7 +26,7 @@ pub struct TriggerViewChecks<'a, S: Clone + 'static> {
     /// The columns of `target` the statement inserts or updates.
     pub supplied: &'a [String],
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
 }
 
 impl<S: Clone + 'static> TriggerViewChecks<'_, S> {

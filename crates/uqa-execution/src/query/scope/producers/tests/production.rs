@@ -15,7 +15,7 @@ fn producer_admission_releases_partial_destinations_and_reports_close_failures()
         let budget = MemoryBudget::new(1 << 20);
         let token = CancellationToken::new();
         let control = ProductionControl::new(&budget, &token, &token);
-        let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+        let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
         let (input, counts) = input(&scope, "admission", true, &Arc::default());
         let before = budget.used();
         let occupied = budget.reserve(budget.available() - available).unwrap();
@@ -63,7 +63,7 @@ fn producer_admission_unlocks_its_list_before_running_failure_callbacks() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     for retired in [false, true] {
-        let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+        let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
         if retired {
             scope.finish_cte_producers(Ok(())).unwrap();
         }
@@ -96,7 +96,7 @@ fn scoped_producer_owners_preserve_parent_state_and_last_reader_leases() {
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+    let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
     let parent = scope.producers.list().unwrap();
     let before = budget.used();
     for token in [&original, &invoking] {
@@ -131,7 +131,7 @@ fn rejected_retained_wrapper_reports_both_input_and_cte_cleanup_errors() {
     let budget = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let mut scope = CteScope::<()>::empty_with_control(&control).unwrap();
+    let mut scope = CTEScope::<()>::empty_with_control(&control).unwrap();
     let parent = scope.producers.list().unwrap();
     let mut occupied = None;
     let mut counts = None;

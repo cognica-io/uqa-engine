@@ -6,14 +6,14 @@
 
 //! Follow reachable statement children and lexical CTE scopes without materializing them.
 
-use super::{visible_cte, Collector, DeferredCte, Scope};
+use super::{visible_cte, Collector, DeferredCTE, Scope};
 use crate::filter_pushdown::{
     cte_output_filters_with_control, push_output_filter_into_query_plan_with_control,
     qualifier_filters_for_stmt_with_control,
 };
 use uqa_sql::{
     catalog::resolution::RelationLookupMode,
-    plan::{CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, UnifiedPlan},
+    plan::{CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, UnifiedPlan},
     semantics::{
         cte_references_own_name_with_control, cte_strategy::schedule_plan_ctes_with_control,
         order_cte_plans_with_control, query_plan_output_columns_with_control,
@@ -162,13 +162,13 @@ impl Collector<'_, '_, '_> {
 
     fn cte_body(
         &mut self,
-        body: &CtePlanBody,
+        body: &CTEPlanBody,
         scope: &Scope<'_>,
         path: &str,
     ) -> Result<(), SQLError> {
         match body {
-            CtePlanBody::Query(query) => self.query(query, scope, path),
-            CtePlanBody::Command(command) => self.command(command, scope, path),
+            CTEPlanBody::Query(query) => self.query(query, scope, path),
+            CTEPlanBody::Command(command) => self.command(command, scope, path),
         }
     }
 
@@ -216,7 +216,7 @@ impl Collector<'_, '_, '_> {
         for scheduled in scheduled.iter() {
             let cte = scheduled.plan;
             if scheduled.deferred {
-                let definition = DeferredCte {
+                let definition = DeferredCTE {
                     plan: cte,
                     outer: scope.clone(),
                 };
@@ -288,8 +288,8 @@ impl Collector<'_, '_, '_> {
 
     fn recursive_query(
         &self,
-        cte: &CtePlan,
-        filter: Option<&uqa_sql::plan::source_projection::CteOutputFilter>,
+        cte: &CTEPlan,
+        filter: Option<&uqa_sql::plan::source_projection::CTEOutputFilter>,
     ) -> Result<Option<uqa_sql::plan::OwnedQueryPlan>, SQLError> {
         if !cte_references_own_name_with_control(cte, self.control)?
             || cte.search.is_some()

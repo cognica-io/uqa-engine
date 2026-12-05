@@ -18,7 +18,7 @@ use super::{
     rows::context::{MutationExpressionContext, MutationRowContext},
 };
 use crate::{
-    query::{locking::context::RowLockScopeSource, CteScope},
+    query::{locking::context::RowLockScopeSource, CTEScope},
     OwnedPhysicalRow,
 };
 use std::borrow::Cow;
@@ -76,7 +76,7 @@ pub struct MutationAssignmentTarget<'a> {
 
 pub fn eval_mutation_assignment<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: MutationAssignmentTarget<'_>,
     expression: &ScalarExpr,
     row: Option<&OwnedPhysicalRow>,
@@ -181,7 +181,7 @@ fn evaluate_column_default<S: Clone + 'static>(
 /// Apply a value from INSERT SELECT using its declared source type and the original bound scope.
 pub fn coerce_mutation_assignment<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: MutationAssignmentTarget<'_>,
     value: Value,
     source: Option<&uqa_sql::ColumnType>,
@@ -201,7 +201,7 @@ pub struct TypedAssignmentTarget<'a> {
 
 pub fn eval_typed_assignment<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: TypedAssignmentTarget<'_>,
     expression: &ScalarExpr,
     row: Option<&OwnedPhysicalRow>,
@@ -246,7 +246,7 @@ pub fn eval_typed_assignment<S: Clone + 'static>(
 
 pub fn coerce_typed_assignment<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     target: TypedAssignmentTarget<'_>,
     value: Value,
     source: Option<&uqa_sql::ColumnType>,
@@ -273,7 +273,7 @@ pub fn coerce_typed_assignment<S: Clone + 'static>(
 
 pub fn eval_view_rule_update_assignment<S: Clone + 'static>(
     services: MutationAssignmentContext<'_, S>,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     stmt: &UpdatePlan,
     input: ViewRuleAssignment<'_>,
     row: Option<&OwnedPhysicalRow>,
@@ -328,7 +328,7 @@ pub struct ViewCheckContext<'a, S: Clone + 'static> {
     pub document: &'a Document,
     pub checks: &'a [ViewCheckPlan],
     pub params: &'a [SQLParam],
-    pub scope: &'a CteScope<S>,
+    pub scope: &'a CTEScope<S>,
 }
 
 pub fn validate_view_checks<S: Clone + 'static>(

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use context::{PrivilegeCatalog, PrivilegeCteCatalog, PrivilegeRelation, PrivilegeRelationKind};
+use context::{PrivilegeCTECatalog, PrivilegeCatalog, PrivilegeRelation, PrivilegeRelationKind};
 use std::cell::RefCell;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::plan::{QueryPlan, RelationalPlan};
@@ -55,14 +55,14 @@ impl PrivilegeCatalog for Catalog {
     }
 }
 
-impl PrivilegeCteCatalog for Catalog {
+impl PrivilegeCTECatalog for Catalog {
     fn is_visible_cte(&self, _: &str) -> bool {
         false
     }
     fn materialized_columns(&self, _: &str) -> Option<Vec<String>> {
         None
     }
-    fn deferred_reference(&self, _: &str) -> Option<&uqa_sql::plan::CtePlan> {
+    fn deferred_reference(&self, _: &str) -> Option<&uqa_sql::plan::CTEPlan> {
         None
     }
     fn privilege_subject(&self) -> Result<&RoleReference, SQLError> {

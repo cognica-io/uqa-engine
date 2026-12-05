@@ -296,9 +296,9 @@ impl Collector<'_, '_> {
             return self.root(plan, outer);
         }
         let analysis = match plan {
-            PlanRef::Query(query) => crate::semantics::CteAnalysis::query(query, self.control)?,
+            PlanRef::Query(query) => crate::semantics::CTEAnalysis::query(query, self.control)?,
             PlanRef::Command(command) => {
-                crate::semantics::CteAnalysis::command(command, self.control)?
+                crate::semantics::CTEAnalysis::command(command, self.control)?
             }
         };
         let reachable = analysis.reachable()?;

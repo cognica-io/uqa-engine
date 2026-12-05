@@ -11,7 +11,7 @@ use crate::{
     binding::production::{BindingNameSet, ControlledBindingContext, ControlledBindingSnapshot},
     plan::{
         MutableExecutablePlan, MutableExpressionPlan, MutableQueryPlan, MutableSourcePlan,
-        OwnedScalarExpr, QueryChildSlot, RelationalPlan, RetainedCtePlan, ScalarQueryArena,
+        OwnedScalarExpr, QueryChildSlot, RelationalPlan, RetainedCTEPlan, ScalarQueryArena,
         SourceChildSlot, SourcePlan, SourceScalarSlot,
     },
     semantics::view_rewrite::{source_qualifier_matches, AutomaticViewLayer, ViewRewriteContext},
@@ -207,7 +207,7 @@ impl Context<'_, '_> {
             }
             scope.deferred_ctes.insert_with_control(
                 &cte.name,
-                RetainedCtePlan::capture(cte, control)?,
+                RetainedCTEPlan::capture(cte, control)?,
                 control,
             )?;
         }

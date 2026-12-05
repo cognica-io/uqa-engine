@@ -8,10 +8,10 @@ use super::{CommandPlan, Node};
 
 pub(in super::super) fn attach(command: &mut CommandPlan, position: &mut usize, child: Node) {
     match (command, child) {
-        (CommandPlan::Insert(value), Node::Cte(cte)) => value.ctes.push(cte),
-        (CommandPlan::Update(value), Node::Cte(cte)) => value.ctes.push(cte),
-        (CommandPlan::Delete(value), Node::Cte(cte)) => value.ctes.push(cte),
-        (CommandPlan::Merge(value), Node::Cte(cte)) => value.ctes.push(cte),
+        (CommandPlan::Insert(value), Node::CTE(cte)) => value.ctes.push(cte),
+        (CommandPlan::Update(value), Node::CTE(cte)) => value.ctes.push(cte),
+        (CommandPlan::Delete(value), Node::CTE(cte)) => value.ctes.push(cte),
+        (CommandPlan::Merge(value), Node::CTE(cte)) => value.ctes.push(cte),
         (CommandPlan::Insert(value), Node::Query(query)) => match *position {
             13 => {
                 value.source = Some(Box::new(query));

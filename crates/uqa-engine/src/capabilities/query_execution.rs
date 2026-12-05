@@ -5,9 +5,9 @@
 //
 
 //! Bind statement execution capabilities to the selected session and catalog generation.
-use crate::{capabilities::query_scope::CteScope, session::StatementReadSnapshot, Engine};
+use crate::{capabilities::query_scope::CTEScope, session::StatementReadSnapshot, Engine};
 use uqa_execution::query::statement::context::{
-    CteFilterPlanning, DirectionalQueryFactory, QueryContext, QuerySnapshots, ScopedQueryOperation,
+    CTEFilterPlanning, DirectionalQueryFactory, QueryContext, QuerySnapshots, ScopedQueryOperation,
     SnapshotSource,
 };
 use uqa_sql::{plan::QueryPlan, SQLError, SQLParam};
@@ -34,12 +34,12 @@ impl QuerySnapshots<StatementReadSnapshot> for Engine {
         operation.run(&context)
     }
 }
-impl CteFilterPlanning<StatementReadSnapshot> for Engine {
+impl CTEFilterPlanning<StatementReadSnapshot> for Engine {
     fn output_filters(
         &self,
         plan: &QueryPlan,
-        scope: &CteScope,
-    ) -> Result<uqa_sql::plan::source_projection::CteOutputFilters, SQLError> {
+        scope: &CTEScope,
+    ) -> Result<uqa_sql::plan::source_projection::CTEOutputFilters, SQLError> {
         super::query_planning::cte_output_filters(self, plan, scope)
     }
 }
@@ -48,7 +48,7 @@ impl DirectionalQueryFactory<StatementReadSnapshot> for Engine {
         &self,
         plan: &QueryPlan,
         params: &[SQLParam],
-        scope: &CteScope,
+        scope: &CTEScope,
         schema: uqa_execution::RowSchema,
     ) -> Result<Box<dyn uqa_execution::PhysicalOperator>, SQLError> {
         self.directional_query_operator(plan, params, scope, schema)

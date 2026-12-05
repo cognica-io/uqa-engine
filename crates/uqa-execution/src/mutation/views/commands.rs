@@ -15,7 +15,7 @@ use crate::mutation::{
     },
     rows::join_rows as dml_join_rows,
 };
-use crate::query::{sources::build_join_spill_with_ctes, CteScope};
+use crate::query::{sources::build_join_spill_with_ctes, CTEScope};
 use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema};
 use std::collections::BTreeSet;
 use uqa_core::Value;
@@ -69,7 +69,7 @@ pub fn materialize_view_rows<S: Clone + Send + Sync + 'static>(
     context: &crate::query::statement::context::QueryContext<'_, S>,
     target: &ViewDmlTarget,
     params: &[SQLParam],
-    scope: &mut CteScope<S>,
+    scope: &mut CTEScope<S>,
 ) -> Result<crate::SharedSpill, SQLError> {
     let retained = context.source.ctes.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(

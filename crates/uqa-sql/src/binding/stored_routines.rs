@@ -8,7 +8,7 @@
 
 use crate::ast::FunctionBinding;
 use crate::plan::{
-    AccessPathPlan, CommandPlan, ComputePlan, ConflictActionPlan, CtePlan, JoinExecutionStrategy,
+    AccessPathPlan, CTEPlan, CommandPlan, ComputePlan, ConflictActionPlan, JoinExecutionStrategy,
     ProjectionPlan, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 use crate::SQLError;
@@ -376,10 +376,10 @@ pub fn collect_expression_routine_references(
     Ok(super::syntax_sites::expression_syntax_sites(expression, expression)?.routines)
 }
 
-fn mark_cte_relations_bound(body: &mut crate::plan::CtePlanBody) {
+fn mark_cte_relations_bound(body: &mut crate::plan::CTEPlanBody) {
     match body {
-        crate::plan::CtePlanBody::Query(query) => mark_query_relations_bound(query),
-        crate::plan::CtePlanBody::Command(command) => {
+        crate::plan::CTEPlanBody::Query(query) => mark_query_relations_bound(query),
+        crate::plan::CTEPlanBody::Command(command) => {
             match command.as_mut() {
                 CommandPlan::Insert(plan) => {
                     plan.relations_bound = true;

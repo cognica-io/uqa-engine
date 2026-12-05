@@ -6,9 +6,9 @@
 
 //! Query ownership of shared CTE producers, independent of lexical reader handles.
 
-use super::CteScope;
+use super::CTEScope;
 use crate::physical::{construction::OperatorBuild, physical_exec_error, with_cleanup};
-use crate::query::cte::rows::{CteRows, SharedPrefix};
+use crate::query::cte::rows::{CTERows, SharedPrefix};
 use crate::{ExecResult, PhysicalOperator};
 use parking_lot::Mutex;
 use std::cmp::Reverse;
@@ -19,14 +19,14 @@ use uqa_sql::SQLError;
 mod production;
 mod retained;
 
-pub(super) enum CteProducers {
+pub(super) enum CTEProducers {
     Owned(Arc<Produced<ProducerList>>),
     Borrowed(Weak<Produced<ProducerList>>),
 }
 
 pub(super) struct ProducerList(Mutex<Option<OwnedMap<Reverse<usize>, SharedPrefix>>>);
 
-impl Default for CteProducers {
+impl Default for CTEProducers {
     fn default() -> Self {
         Self::with_control(&ProductionControl::uncontrolled())
             .expect("uncontrolled CTE producer construction")
@@ -34,7 +34,7 @@ impl Default for CteProducers {
 }
 
 // Retained inputs contain cloned lexical scopes. A strong reference here would make the producer own its own lifetime through those inputs.
-impl Clone for CteProducers {
+impl Clone for CTEProducers {
     fn clone(&self) -> Self {
         Self::Borrowed(match self {
             Self::Owned(producers) => Arc::downgrade(producers),
@@ -43,7 +43,7 @@ impl Clone for CteProducers {
     }
 }
 
-impl CteProducers {
+impl CTEProducers {
     fn list(&self) -> Result<Arc<Produced<ProducerList>>, SQLError> {
         match self {
             Self::Owned(producers) => Some(Arc::clone(producers)),
@@ -75,13 +75,13 @@ impl CteProducers {
     }
 }
 
-impl Drop for CteProducers {
+impl Drop for CTEProducers {
     fn drop(&mut self) {
         let _ = self.close();
     }
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     /// Publish only newly created producers here. Copying or restoring a lexical binding must not transfer its parent's ownership.
     #[cfg(test)]
     pub(crate) fn insert_producer(
@@ -101,7 +101,7 @@ impl<S: Clone> CteScope<S> {
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         let (rows, pending_rows) = self.retain_query_producer(input, budget, control, |rows| {
-            let mut pending = super::CteRowsMap::new();
+            let mut pending = super::CTERowsMap::new();
             if !self.rows.contains_key(name) {
                 pending.insert_with_control(name, rows.clone(), control)?;
             }
@@ -125,11 +125,11 @@ impl<S: Clone> CteScope<S> {
         input: Box<dyn PhysicalOperator>,
         budget: usize,
         control: &ProductionControl<'_>,
-        prepare: impl FnOnce(&CteRows) -> Result<T, SQLError>,
-    ) -> Result<(CteRows, T), SQLError> {
+        prepare: impl FnOnce(&CTERows) -> Result<T, SQLError>,
+    ) -> Result<(CTERows, T), SQLError> {
         let (input, producers) = OperatorBuild::run(input, |_| self.producers.list())?;
-        let rows = CteRows::from_producer_with_control(input, budget, control)?;
-        let CteRows::Prefix(producer) = &rows else {
+        let rows = CTERows::from_producer_with_control(input, budget, control)?;
+        let CTERows::Prefix(producer) = &rows else {
             unreachable!("a producer creates a prefix")
         };
         let result = (|| {
@@ -213,7 +213,7 @@ impl<S: Clone> CteScope<S> {
             Ok(Some(input)) => {
                 let producers = std::mem::replace(
                     &mut frame.scope.producers,
-                    CteProducers::Borrowed(Weak::new()),
+                    CTEProducers::Borrowed(Weak::new()),
                 );
                 Ok(Some(retained::ProducerQuery::with_control(
                     input, producers, control,
@@ -225,16 +225,16 @@ impl<S: Clone> CteScope<S> {
 }
 
 struct ProducerScope<'a, S: Clone> {
-    scope: &'a mut CteScope<S>,
-    previous: Option<CteProducers>,
+    scope: &'a mut CTEScope<S>,
+    previous: Option<CTEProducers>,
 }
 
 impl<'a, S: Clone> ProducerScope<'a, S> {
     fn with_control(
-        scope: &'a mut CteScope<S>,
+        scope: &'a mut CTEScope<S>,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
-        let producers = CteProducers::with_control(control)?;
+        let producers = CTEProducers::with_control(control)?;
         let previous = Some(std::mem::replace(&mut scope.producers, producers));
         Ok(Self { scope, previous })
     }

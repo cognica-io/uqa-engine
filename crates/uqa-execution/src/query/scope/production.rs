@@ -6,9 +6,9 @@
 
 //! Native scope capture admits its new immutable namespace, shared execution state and lexical row names before construction.
 
-use super::{BindingMap, BindingNameSet, CteScope, LockIdentityOptions};
+use super::{BindingMap, BindingNameSet, CTEScope, LockIdentityOptions};
 mod copying;
-use crate::{catalog::CatalogReadView, query::cte::rows::CteRows};
+use crate::{catalog::CatalogReadView, query::cte::rows::CTERows};
 use std::{
     collections::BTreeMap,
     sync::{atomic::AtomicU64, Arc},
@@ -20,7 +20,7 @@ mod ctes;
 pub(super) mod resolution;
 mod rows;
 pub(super) mod subject;
-pub use rows::{CteRowsIter, CteRowsMap};
+pub use rows::{CTERowsIter, CTERowsMap};
 
 pub(in crate::query::scope) fn shared<T>(
     value: T,
@@ -31,12 +31,12 @@ pub(in crate::query::scope) fn shared<T>(
         .into_shared(control)?)
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     pub(super) fn empty_with_control(control: &ProductionControl<'_>) -> Result<Self, SQLError> {
         control.check()?;
         Ok(Self {
-            producers: super::producers::CteProducers::with_control(control)?,
-            rows: CteRowsMap::new(),
+            producers: super::producers::CTEProducers::with_control(control)?,
+            rows: CTERowsMap::new(),
             deferred_ctes: BindingMap::new(),
             definition_scopes: BindingMap::new(),
             folded_ctes: BindingNameSet::new(),
@@ -121,7 +121,7 @@ impl<S: Clone> CteScope<S> {
             non_returning.insert_with_control(name, control)?;
         }
         self.rows
-            .insert_with_control(name, CteRows::Complete(rows), control)?;
+            .insert_with_control(name, CTERows::Complete(rows), control)?;
         self.deferred_ctes.remove(name);
         self.definition_scopes.remove(name);
         self.folded_ctes.remove(name);

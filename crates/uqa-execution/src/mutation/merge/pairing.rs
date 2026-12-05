@@ -14,7 +14,7 @@ use crate::mutation::{
     expressions::MutationPredicate, rows::join_rows, statement::context::MutationStatementContext,
 };
 use crate::physical::physical_exec_error;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::spill::{FixedMatchFlags, SpillBatchWriter};
 use crate::{OwnedPhysicalRow, PhysicalRow, RowSchema, SharedSpill, SpillBuffer};
 use uqa_core::memory::MemoryBudget;
@@ -41,7 +41,7 @@ impl<'a, S: Clone + 'static> MergeInputPairs<'a, S> {
         context: &MutationStatementContext<'a, S>,
         plan: &'a MergePlan,
         params: &'a [SQLParam],
-        ctes: &'a CteScope<S>,
+        ctes: &'a CTEScope<S>,
         source: &'a SharedSpill,
         schema: RowSchema,
         work_mem: usize,

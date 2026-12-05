@@ -7,7 +7,7 @@
 //! Read-only traversal of every scalar expression a plan owns: the counterpart of the plan rewrite for analyses that check a plan without changing it.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 use crate::ir::ScalarExpr;
 
@@ -55,13 +55,13 @@ impl<'a> super::PlanRef<'a> {
 }
 
 fn try_visit_ctes<'a, E>(
-    ctes: &'a [CtePlan],
+    ctes: &'a [CTEPlan],
     visit: &mut dyn FnMut(&'a ScalarExpr) -> Result<(), E>,
 ) -> Result<(), E> {
     for cte in ctes {
         match &cte.body {
-            CtePlanBody::Query(query) => query.try_visit_scalar_expressions(visit)?,
-            CtePlanBody::Command(command) => command.try_visit_scalar_expressions(visit)?,
+            CTEPlanBody::Query(query) => query.try_visit_scalar_expressions(visit)?,
+            CTEPlanBody::Command(command) => command.try_visit_scalar_expressions(visit)?,
         }
         if let Some(cycle) = &cte.cycle {
             visit(&cycle.mark_value)?;

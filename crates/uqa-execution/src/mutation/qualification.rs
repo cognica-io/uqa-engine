@@ -13,7 +13,7 @@ use uqa_sql::{SQLError, SQLParam, ScalarExpr};
 use uqa_storage::read_control::StorageReadControl;
 
 use super::statement::context::MutationStatementContext;
-use crate::{query::CteScope, OwnedPhysicalRow};
+use crate::{query::CTEScope, OwnedPhysicalRow};
 
 mod support;
 use support::{contains, retain_support, DocumentSupport};
@@ -48,7 +48,7 @@ impl<S: Clone + Send + Sync + 'static> RowQualification<S> {
     pub(super) fn evaluate(
         &self,
         context: &MutationStatementContext<'_, S>,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         predicate: &ScalarExpr,
         row: &OwnedPhysicalRow,
         identity: (&str, DocId),

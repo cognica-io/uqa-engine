@@ -7,7 +7,7 @@
 //! Mutable plan traversal borrows lexical CTE names without copying definitions or names.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan,
 };
 use crate::SQLError;
 
@@ -51,7 +51,7 @@ fn visit_plan(
 }
 
 fn visit_ctes(
-    ctes: &mut [CtePlan],
+    ctes: &mut [CTEPlan],
     outer: &dyn Fn(&str) -> bool,
     visitor: &mut dyn ScopedPlanVisitor,
 ) -> Result<(), SQLError> {
@@ -65,8 +65,8 @@ fn visit_ctes(
                 || outer(name)
         };
         match &mut cte.body {
-            CtePlanBody::Query(query) => visit_query(query, &visible, visitor)?,
-            CtePlanBody::Command(command) => visit_command(command, &visible, visitor)?,
+            CTEPlanBody::Query(query) => visit_query(query, &visible, visitor)?,
+            CTEPlanBody::Command(command) => visit_command(command, &visible, visitor)?,
         }
     }
     Ok(())

@@ -7,7 +7,7 @@
 //! Foreign-table pushdown and execution.
 
 use super::{
-    execute_query_block_operator_output, expand_from_star_columns, projection_columns, CteScope,
+    execute_query_block_operator_output, expand_from_star_columns, projection_columns, CTEScope,
     QueryBlockPlan, QueryOutput, QueryOutputMode, SQLError, SQLParam, SingleRelation,
     SourceContext,
 };
@@ -21,7 +21,7 @@ pub fn run_single_foreign_select_output<'a, S: Clone + Send + Sync + 'static>(
     block: &'a QueryBlockPlan,
     stmt: &'a QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &'a CteScope<S>,
+    ctes: &'a CTEScope<S>,
     output_mode: QueryOutputMode<'a>,
 ) -> Result<QueryOutput, SQLError> {
     let SingleRelation {

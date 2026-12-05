@@ -27,7 +27,7 @@ fn deferred_cte_scopes_borrow_plan_payloads_and_share_their_lexical_ancestors() 
             scope
                 .try_insert(
                     name.as_str(),
-                    Some(DeferredCte {
+                    Some(DeferredCTE {
                         plan: definition,
                         outer: scope.clone(),
                     }),

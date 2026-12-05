@@ -12,7 +12,7 @@ use crate::query::{
     ordering::identity_order_columns_with_control,
     output::QueryOutput,
     projection::{physical_exec_error, physical_work_mem_bytes},
-    CteScope,
+    CTEScope,
 };
 use uqa_sql::{ast::SetOpKind, plan::QueryBlockPlan, SQLError, SQLParam};
 
@@ -52,7 +52,7 @@ pub fn combine_set_spills_with_order_output<'a, S: Clone + 'static>(
     context: RelationalContext<'a, S>,
     execution: SetSpillExecution<'a>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<QueryOutput, SQLError> {
     use crate::{ExternalSetOperation, PhysicalOperator};
 

@@ -27,7 +27,7 @@ fn native_query_input_rejects_default_positions_outside_original_value_width() {
         ] {
             let mut original =
                 query("WITH q AS (INSERT INTO t(a,b) VALUES (1,2) RETURNING a) SELECT * FROM q");
-            let CtePlanBody::Command(command) = &mut original.ctes[0].body else {
+            let CTEPlanBody::Command(command) = &mut original.ctes[0].body else {
                 panic!("command")
             };
             let CommandPlan::Insert(insert) = command.as_mut() else {
@@ -193,7 +193,7 @@ fn native_query_input_retains_selected_roles_columns_and_rewrite_state() {
     block
         .privilege_columns
         .insert(ColumnIdentity::qualified("q.with.dot", "a.with.dot"));
-    let CtePlanBody::Command(command) = &mut original.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &mut original.ctes[0].body else {
         panic!("command")
     };
     let CommandPlan::Insert(value) = command.as_mut() else {
@@ -243,7 +243,7 @@ fn native_query_input_retains_selected_roles_columns_and_rewrite_state() {
         serde_json::to_value(&original).unwrap()
     );
     assert_eq!(encode(&restored), bytes);
-    let CtePlanBody::Command(command) = &restored.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &restored.ctes[0].body else {
         panic!("command")
     };
     let CommandPlan::Insert(value) = command.as_ref() else {

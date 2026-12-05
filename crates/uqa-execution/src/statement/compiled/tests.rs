@@ -8,7 +8,7 @@ use super::*;
 use crate::statement::context::StatementExecutionContext;
 use std::cell::RefCell;
 use uqa_core::Value;
-use uqa_sql::plan::CtePlanBody;
+use uqa_sql::plan::CTEPlanBody;
 
 #[derive(Default)]
 struct Inputs {
@@ -120,7 +120,7 @@ fn catalog_relation_identity_is_retained_before_planning_nested_queries() {
         panic!("expected the bound catalog query")
     };
     assert!(query.relations_bound);
-    assert!(matches!(&query.ctes[0].body, CtePlanBody::Query(source) if source.relations_bound));
+    assert!(matches!(&query.ctes[0].body, CTEPlanBody::Query(source) if source.relations_bound));
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn bounded_rule_output_keeps_owner_plan_identity_and_error_before_execution() {
         panic!("expected the bound catalog query")
     };
     assert!(query.relations_bound);
-    assert!(matches!(&query.ctes[0].body, CtePlanBody::Query(source) if source.relations_bound));
+    assert!(matches!(&query.ctes[0].body, CTEPlanBody::Query(source) if source.relations_bound));
 }
 
 #[test]

@@ -40,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust types for common table expressions now use `CTE` throughout their names, including `CTEBody`, `CTEPlan` and `CTEScope`. Serialized query and plan formats retain their existing names and fields.
+
 - Rust privilege types and variants use the documented uppercase spelling of ACL throughout compound identifiers. Catalog serialization retains its existing names.
 
 - In the Rust SQL API, use `RoleAttribute::CreateDatabase` for `CREATEDB`, `RoleAttribute::BypassRLS` for `BYPASSRLS` and `VirtualRelation::PgDatabaseRoleSetting` for `pg_db_role_setting`.
@@ -2003,7 +2005,7 @@ See the [upgrade guide](https://github.com/cognica-io/uqa-engine/blob/v0.3.0/doc
 - Unified optimizer APIs now return `OptimizerResult` with `OptimizerError::Expression` and `OptimizerError::JoinGraph`, preserving the distinction between SQL expression failures and join-graph failures.
 - Rust `Statement::Prepare` and `CommandPlan::Prepare` now retain `parameter_types`; existing serialized declarations without this field remain readable.
 - `REGTYPE` values, including `pg_typeof`, now retain catalog OIDs in the integer carrier so comparisons and catalog lookups use type identity. Cast to text or use `sql::format_postgres_text` for the visible type name. `SQLResult::kind` distinguishes row descriptors from commands, including zero-column queries.
-- Rust AST CTEs now expose `body: CteBody` instead of the SELECT-only `query` field, and planner CTEs expose `CtePlanBody`. Match the query or command variant when traversing WITH definitions. The SELECT-only serialized `query` representation remains readable in existing catalogs.
+- Rust ASTs and plans now expose the bodies of common table expressions, including data-modifying statements. Match the query or command variant when traversing WITH definitions. The SELECT-only serialized `query` representation remains readable in existing catalogs.
 
 ## [0.2.3] - 2026-09-09
 

@@ -7,7 +7,7 @@
 use super::test_support::{materialized, plan, Services};
 use super::*;
 use crate::query::scope::subqueries::{CachedCorrelatedExists, CorrelatedExistsOuterKeys};
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::{CanonicalRowHashSet, PhysicalRow, RowSchema, ScalarExpr};
 
 mod typed_ranges;
@@ -15,7 +15,7 @@ mod typed_ranges;
 #[test]
 fn cached_consumers_skip_metadata_memory_and_query_contexts() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
     scope.cache_subquery(1, ScalarSubqueryCacheEntry::Exists(true));
@@ -50,7 +50,7 @@ fn cached_consumers_skip_metadata_memory_and_query_contexts() {
 #[test]
 fn a_slot_cannot_switch_to_an_incompatible_result_consumer() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     scope.cache_subquery(0, ScalarSubqueryCacheEntry::Scalar(Value::Int(7)));
     scope.cache_subquery(1, ScalarSubqueryCacheEntry::Exists(true));
@@ -84,7 +84,7 @@ fn failed_membership_promotion_preserves_materialized_rows() {
         fail_memory: true,
         ..Services::default()
     };
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     scope.cache_subquery(
         0,
@@ -115,7 +115,7 @@ fn failed_membership_promotion_preserves_materialized_rows() {
 fn membership_promotion_preserves_null_semantics_and_reuses_the_set() {
     for budget in [1, usize::MAX] {
         let services = Services::default();
-        let scope = CteScope::new();
+        let scope = CTEScope::new();
         let query = plan("SELECT 1");
         scope.cache_subquery(
             0,
@@ -148,7 +148,7 @@ fn membership_promotion_preserves_null_semantics_and_reuses_the_set() {
 #[test]
 fn scalar_cardinality_error_does_not_replace_the_materialized_cache() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     scope.cache_subquery(
         0,
@@ -172,7 +172,7 @@ fn correlation_is_cached_before_a_missing_outer_row_fails() {
         allow_metadata: true,
         ..Services::default()
     };
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT outer_value");
     for first in [true, false] {
         let error = services
@@ -199,7 +199,7 @@ fn correlation_is_cached_before_a_missing_outer_row_fails() {
     }
 }
 
-fn cache_keys(scope: &CteScope, expressions: Vec<ScalarExpr>) {
+fn cache_keys(scope: &CTEScope, expressions: Vec<ScalarExpr>) {
     let mut keys = CanonicalRowHashSet::new();
     keys.insert_values(&[Value::Int(7)]).unwrap();
     scope.cache_subquery(
@@ -214,7 +214,7 @@ fn cache_keys(scope: &CteScope, expressions: Vec<ScalarExpr>) {
 #[test]
 fn direct_exists_keys_resolve_qualified_columns_and_skip_missing_or_null_values() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     cache_keys(
         &scope,
@@ -253,7 +253,7 @@ fn direct_exists_keys_resolve_qualified_columns_and_skip_missing_or_null_values(
 #[test]
 fn evaluated_exists_keys_use_scoped_function_and_subquery_callbacks() {
     let services = Services::default();
-    let mut scope = CteScope::new();
+    let mut scope = CTEScope::new();
     let query = plan("SELECT 1");
     scope.scalar_subqueries = vec![query.clone()].into();
     let schema = RowSchema::new(vec![]);
@@ -290,7 +290,7 @@ fn evaluated_exists_keys_use_scoped_function_and_subquery_callbacks() {
 #[test]
 fn null_exists_key_stops_before_evaluating_later_subqueries() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1");
     cache_keys(
         &scope,
@@ -326,7 +326,7 @@ fn null_exists_key_stops_before_evaluating_later_subqueries() {
 #[test]
 fn predicate_preparation_checks_shape_slot_and_volatility_before_catalog_capture() {
     let services = Services::default();
-    let mut scope = CteScope::new();
+    let mut scope = CTEScope::new();
     assert!(prepare_correlated_exists_predicate(
         &services.services(),
         &ScalarExpr::Literal(Value::Bool(true)),
@@ -358,7 +358,7 @@ fn predicate_preparation_checks_shape_slot_and_volatility_before_catalog_capture
 #[test]
 fn grouped_row_cache_preserves_positional_columns_without_reexecution() {
     let services = Services::default();
-    let scope = CteScope::new();
+    let scope = CTEScope::new();
     let query = plan("SELECT 1 AS value, 2 AS value");
     let row = crate::OwnedPhysicalRow::new(
         RowSchema::new(vec!["value".into(), "value".into()]),
@@ -436,7 +436,7 @@ fn range_membership_preserves_selected_equality_in_cached_and_streamed_rows() {
                 expected
             );
         }
-        let scope = CteScope::new();
+        let scope = CTEScope::new();
         scope.cache_subquery(0, ScalarSubqueryCacheEntry::Materialized(rows));
         let context = services.context(&scope);
         let query = plan("SELECT 1");
@@ -496,7 +496,7 @@ fn selected_datetime_membership_keeps_one_representation_and_resolves_types_once
     for budget in [1, 64 * 1024] {
         for (output_type, stored, hashable) in epoch_membership_cases() {
             let services = Services::default();
-            let scope = CteScope::new();
+            let scope = CTEScope::new();
             let schema = RowSchema::with_types(vec!["v".into()], vec![output_type]);
             let mut spill = crate::SpillBuffer::new(budget);
             spill
@@ -590,7 +590,7 @@ fn selected_membership_cancellation_precedes_cache_selection_and_row_reads() {
         let budget = MemoryBudget::new(0);
         let control = ProductionControl::new(&budget, &original, &invoking);
         let services = Services::default();
-        let scope = CteScope::new();
+        let scope = CTEScope::new();
         scope.cache_subquery(
             0,
             ScalarSubqueryCacheEntry::Materialized(materialized(vec![Value::Null], 1)),

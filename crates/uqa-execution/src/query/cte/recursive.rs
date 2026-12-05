@@ -6,7 +6,7 @@
 
 //! Recursive UNION execution with demand-driven work tables and shared spill-backed duplicate tracking.
 
-use super::{materialize_plan_ctes, CteExecutionContext};
+use super::{materialize_plan_ctes, CTEExecutionContext};
 use crate::eval_scalar;
 use crate::query::{
     binding::analyze_recursive_control_step,
@@ -14,13 +14,13 @@ use crate::query::{
     consumer::QueryOutputMode,
     output::{QueryOutput, QueryRows},
     projection::{physical_exec_error, physical_work_mem_bytes},
-    CteScope,
+    CTEScope,
 };
 use uqa_core::ArrayValue;
 use uqa_core::Value;
 use uqa_sql::{
     ast::SetOpKind,
-    plan::{CtePlan, ProjectionPlan, RelationalPlan, SourcePlan},
+    plan::{CTEPlan, ProjectionPlan, RelationalPlan, SourcePlan},
     semantics::query_plan_output_columns_with_control,
     SQLError, SQLParam, ScalarExpr,
 };
@@ -29,19 +29,19 @@ mod keys;
 
 /// Drive the recursive producer to completion for callers that require an immutable result.
 pub fn materialize_recursive_cte<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    cte: &CtePlan,
+    context: CTEExecutionContext<'_, S>,
+    cte: &CTEPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
-    output_filter: Option<&uqa_sql::plan::source_projection::CteOutputFilter>,
+    ctes: &mut CTEScope<S>,
+    output_filter: Option<&uqa_sql::plan::source_projection::CTEOutputFilter>,
 ) -> Result<crate::SharedSpill, SQLError> {
     let (input, _) = build_recursive_cte(context, cte, params, ctes, output_filter)?;
     collect_shared(context, input.schema().to_vec(), input)
 }
 
-/// Iterate the recursive `CtePlan`: take the anchor (LHS of UNION ALL) as
+/// Iterate the recursive `CTEPlan`: take the anchor (LHS of UNION ALL) as
 /// the initial row set, then repeatedly evaluate the recursive step
-/// (RHS) with the `CtePlan` bound to the *new rows from the previous
+/// (RHS) with the `CTEPlan` bound to the *new rows from the previous
 /// iteration* (working set), unioning the result back into the total.
 /// Each working-set transition observes the active statement cancellation and deadline.
 #[expect(
@@ -49,11 +49,11 @@ pub fn materialize_recursive_cte<S: Clone>(
     reason = "preserves SELECT schema and row identity"
 )]
 pub(super) fn build_recursive_cte<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    cte: &CtePlan,
+    context: CTEExecutionContext<'_, S>,
+    cte: &CTEPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
-    output_filter: Option<&uqa_sql::plan::source_projection::CteOutputFilter>,
+    ctes: &mut CTEScope<S>,
+    output_filter: Option<&uqa_sql::plan::source_projection::CTEOutputFilter>,
 ) -> Result<(Box<dyn crate::PhysicalOperator>, usize), SQLError> {
     let query = cte.body.query().ok_or_else(|| SQLError::Routine {
         sqlstate: "42P19".into(),
@@ -250,7 +250,7 @@ struct ControlledRecursiveStep {
 }
 
 fn controlled_recursive_step_plan(
-    cte: &CtePlan,
+    cte: &CTEPlan,
     step: &uqa_sql::plan::QueryPlan,
 ) -> Result<ControlledRecursiveStep, SQLError> {
     let mut plan = step.clone();
@@ -343,8 +343,8 @@ fn resolve_control_positions(
 }
 
 fn cycle_mark_values<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    cycle: &uqa_sql::plan::CteCyclePlan,
+    context: CTEExecutionContext<'_, S>,
+    cycle: &uqa_sql::plan::CTECyclePlan,
     params: &[SQLParam],
     schema: &crate::RowSchema,
 ) -> Result<(Value, Value), SQLError> {
@@ -599,7 +599,7 @@ fn annotate_recursive_row(
 }
 
 pub fn alias_query_output_to_shared<S: Clone>(
-    context: CteExecutionContext<'_, S>,
+    context: CTEExecutionContext<'_, S>,
     output: QueryOutput,
     aliases: &[String],
 ) -> Result<crate::SharedSpill, SQLError> {
@@ -634,7 +634,7 @@ pub fn alias_query_output_to_shared<S: Clone>(
 }
 
 fn collect_shared<S: Clone>(
-    context: CteExecutionContext<'_, S>,
+    context: CTEExecutionContext<'_, S>,
     columns: Vec<String>,
     operator: Box<dyn crate::PhysicalOperator + '_>,
 ) -> Result<crate::SharedSpill, SQLError> {

@@ -7,7 +7,7 @@
 //! Command metadata preserves RETURNING, CTE, query-arena and source order in the shared borrowed work list.
 
 use super::{field, fields, present, push, Elements, Memory, Node, Result, Tasks};
-use crate::plan::{CommandPlan, CtePlan, ProjectionPlan, QueryPlan, SourcePlan};
+use crate::plan::{CTEPlan, CommandPlan, ProjectionPlan, QueryPlan, SourcePlan};
 
 enum Input<'a> {
     Query(&'a mut QueryPlan),
@@ -109,7 +109,7 @@ pub(super) fn push_command<'a>(
 fn mutation<'a>(
     tasks: &mut Tasks<'a>,
     returning: &'a mut [ProjectionPlan],
-    ctes: &'a mut [CtePlan],
+    ctes: &'a mut [CTEPlan],
     subqueries: &'a mut [QueryPlan],
     input: Option<Input<'a>>,
     memory: Memory<'a>,
@@ -139,7 +139,7 @@ fn mutation<'a>(
     }
     push(
         tasks,
-        Node::Ctes(Elements::new(ctes, present(cte_memory))),
+        Node::CTEs(Elements::new(ctes, present(cte_memory))),
         cte_command,
     )?;
     push(

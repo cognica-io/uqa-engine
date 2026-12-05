@@ -117,6 +117,32 @@ class PublicHygieneTest(unittest.TestCase):
                 [["reader.rs", str(line)] for line in (3, 4, 5, 6, 8, 9, 10, 11)] + [["types.rs", "7"]],
             )
 
+    def test_standalone_type_supplies_its_spelling_even_with_foreign_homonyms(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text("QR blocks\n")
+            (root / "reference.rs").write_text("pub struct QrRule;\npub struct QrReader;\n")
+            (root / "definition.rs").write_text("// Unified Query Algebra\npub struct QR;\n")
+            (root / "uses.rs").write_text(
+                "// Unified Query Algebra\nuse crate::QR;\npub struct QrRule(QR);\n"
+                "struct BufferedQr(QR);\nuse dependency::QrReader;\n"
+            )
+            self.assertEqual(HYGIENE.check_repository(root), [
+                "uses.rs:3:pub struct QrRule(QR);", "uses.rs:4:struct BufferedQr(QR);",
+            ])
+
+    def test_handwritten_serde_container_names_come_from_the_codec_arguments(self):
+        source = (
+            'use serde::Serialize;\nconst STORED_NAME: &str = "OldQrPlan";\n'
+            'const UNUSED: &str = "UnusedQrPlan";\n'
+            's.serialize_struct(STORED_NAME, 2);\nd.deserialize_struct("SavedQrPlan", fields, v);\n'
+            '// d.deserialize_struct(UNUSED, fields, v);\n'
+        )
+        spans = HYGIENE.rust_text_ranges(source)
+        self.assertEqual(HYGIENE.serialized_names(source, HYGIENE.rust_code(source, spans), spans),
+                         {"OldQrPlan", "SavedQrPlan"})
+
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):
         host = "node." + "local"
         field = "value." + "internal"

@@ -7,7 +7,7 @@
 //! Query children transfer independently from their enclosing boxes and arenas.
 
 use super::{memory::RewriteMemory, MutableQueryPlan, QueryPlan, RelationalPlan};
-use crate::{plan::CtePlanBody, SQLError};
+use crate::{plan::CTEPlanBody, SQLError};
 use uqa_core::memory::ProductionControl;
 
 pub(super) use crate::plan::retirement::empty_query;
@@ -15,7 +15,7 @@ pub(super) use crate::plan::retirement::empty_query;
 /// A directly retained query child. Each child keeps its own scalar-subquery namespace.
 #[derive(Clone, Copy, Debug)]
 pub enum QueryChildSlot {
-    Cte(usize),
+    CTE(usize),
     Left,
     Right,
     Subquery(usize),
@@ -61,9 +61,9 @@ impl MutableQueryPlan {
 impl QueryChildSlot {
     pub(super) fn query_mut(self, query: &mut QueryPlan) -> &mut QueryPlan {
         match self {
-            Self::Cte(index) => match &mut query.ctes[index].body {
-                CtePlanBody::Query(query) => query,
-                CtePlanBody::Command(_) => panic!("query child selector requires a query CTE"),
+            Self::CTE(index) => match &mut query.ctes[index].body {
+                CTEPlanBody::Query(query) => query,
+                CTEPlanBody::Command(_) => panic!("query child selector requires a query CTE"),
             },
             Self::Left | Self::Right => match &mut query.root {
                 RelationalPlan::SetOp { left, right, .. } => {
@@ -85,7 +85,7 @@ impl QueryChildSlot {
 
     pub(super) fn memory_mut(self, memory: &mut RewriteMemory) -> &mut Option<RewriteMemory> {
         let input = match self {
-            Self::Cte(index) => memory
+            Self::CTE(index) => memory
                 .field_mut("ctes")
                 .as_mut()
                 .expect("CTE vector")

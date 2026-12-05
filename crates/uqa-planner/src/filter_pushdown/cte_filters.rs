@@ -13,7 +13,7 @@ use super::{
 use uqa_core::memory::{ProductionControl, ProductionMap};
 use uqa_sql::{
     binding::production::BindingMap,
-    plan::{source_projection::CteOutputFilters, QueryPlan, RelationalPlan, SourcePlan},
+    plan::{source_projection::CTEOutputFilters, QueryPlan, RelationalPlan, SourcePlan},
     semantics::{
         expr_contains_subquery, qualify_unqualified_columns_with_control,
         visit_filter_parts_with_control, volatility::expr_contains_volatile_function_with_control,
@@ -26,9 +26,9 @@ pub fn cte_output_filters_with_control(
     plan: &QueryPlan,
     scope: FilterPushdownScope<'_>,
     control: &ProductionControl<'_>,
-) -> Result<CteOutputFilters, SQLError> {
+) -> Result<CTEOutputFilters, SQLError> {
     control.check()?;
-    let mut output = CteOutputFilters::new();
+    let mut output = CTEOutputFilters::new();
     let RelationalPlan::QueryBlock(block) = &plan.root else {
         return Ok(output);
     };

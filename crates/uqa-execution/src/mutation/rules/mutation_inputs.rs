@@ -9,7 +9,7 @@
 use super::{RuleContext, RuleExecutionGuard, RuleExecutionOutcome, RuleReturningRequest};
 use crate::{
     mutation::returning::ReturningRows,
-    query::{consumer::QueryRowConsumer, CteScope},
+    query::{consumer::QueryRowConsumer, CTEScope},
 };
 use std::rc::Rc;
 use uqa_core::memory::ProductionControl;
@@ -32,7 +32,7 @@ pub fn execute_mutation_query_rules<S: Clone + 'static>(
     context: &RuleContext<'_, S>,
     statement: RuleMutation<'_>,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<RuleExecutionOutcome, SQLError> {
     let rules = context.capture_rules(statement.table(), statement.event())?;
     let _guard = RuleExecutionGuard::enter(statement.table(), statement.event())?;

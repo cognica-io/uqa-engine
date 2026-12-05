@@ -6,7 +6,7 @@
 
 //! CREATE TABLE AS source execution, lock ordering, and physical row publication.
 use crate::mutation::{constraints::context::ConstraintCatalog, publication::DocumentVectors};
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::DocId;
 use uqa_sql::schema::table_creation::create_table_as_columns;
 use uqa_sql::{
@@ -59,7 +59,7 @@ pub trait TableAsPublication {
 }
 pub struct CreateTableAsContext<'a, S: Clone> {
     pub creation: crate::schema::namespaces::relations::RelationCreationContext<'a>,
-    pub analysis_scope: &'a CteScope<S>,
+    pub analysis_scope: &'a CTEScope<S>,
     pub routines: &'a dyn RoutineResolution,
     pub queries: &'a dyn TableAsQuerySource,
     pub namespace: &'a dyn TableAsNamespace,

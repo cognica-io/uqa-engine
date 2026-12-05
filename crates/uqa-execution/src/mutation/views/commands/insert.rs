@@ -7,7 +7,7 @@
 //! INSERT execution for views with `INSTEAD OF` triggers.
 
 use super::{
-    resolve_view_target, target_columns, validate_returning_alias_relations, CteScope, InsertPlan,
+    resolve_view_target, target_columns, validate_returning_alias_relations, CTEScope, InsertPlan,
     MutationStatementContext, SQLError, SQLParam, SourceOutputPruning,
 };
 use crate::mutation::output::MutationOutput;
@@ -26,7 +26,7 @@ pub fn run_view_insert_inner<S: Clone + Send + Sync + 'static>(
     prune_source_outputs: SourceOutputPruning,
     stmt: &InsertPlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let target = resolve_view_target(context, &stmt.table)?;
     if stmt.on_conflict.is_some() {
@@ -84,7 +84,7 @@ pub fn run_view_insert_inner<S: Clone + Send + Sync + 'static>(
         uqa_sql::ast::TriggerEvent::Insert,
         &[],
     );
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_statement_trigger
             || stmt.ctes.iter().any(|cte| cte.body.modifies_data()) =>

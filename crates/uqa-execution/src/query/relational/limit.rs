@@ -12,7 +12,7 @@ use super::RelationalContext;
 use crate::physical::construction::OperatorBuild;
 use crate::query::projection::physical_work_mem_bytes;
 use crate::query::runtime::QueryRuntimeView;
-use crate::query::{CteScope, OutputColumnMapping};
+use crate::query::{CTEScope, OutputColumnMapping};
 use crate::relational::SortKeyRef;
 use crate::SharedExpressionEvaluator;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ impl OrderedSlice<'_> {
         &self,
         context: RelationalContext<'_, S>,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<(Option<u64>, Option<u64>, bool), SQLError> {
         // DISTINCT executes before slicing. Its internal execution statement keeps the semantic flag so ORDER BY values are projected exactly once, but clears the count; only a statement that still has that count attaches the tie boundary here.
         let count = self.count.and_then(|statement| statement.limit.as_ref());
@@ -89,7 +89,7 @@ pub fn attach_order_limit<'a, S: Clone + 'static>(
     output_columns: &[OutputColumnMapping],
     context: RelationalContext<'a, S>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     runtime: QueryRuntimeView<'a>,
     evaluator: SharedExpressionEvaluator<'a>,
     recheck_source: Option<crate::query::recheck_source::LockRowsRecheckInput<'_, S>>,

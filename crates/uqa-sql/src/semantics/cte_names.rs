@@ -7,7 +7,7 @@
 //! Enumerate the CTE names owned by a query and its sources.
 
 use crate::binding::production::BindingNameSet;
-use crate::plan::{CtePlanBody, QueryPlan, RelationalPlan, SourcePlan};
+use crate::plan::{CTEPlanBody, QueryPlan, RelationalPlan, SourcePlan};
 use crate::SQLError;
 use std::collections::BTreeSet;
 use uqa_core::memory::ProductionControl;
@@ -72,14 +72,14 @@ fn visit_query(
 }
 
 fn visit_body(
-    body: &CtePlanBody,
+    body: &CTEPlanBody,
     control: &ProductionControl<'_>,
     name: &mut impl FnMut(&str) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     control.check()?;
     match body {
-        CtePlanBody::Query(query) => visit_query(query, control, name)?,
-        CtePlanBody::Command(command) => {
+        CTEPlanBody::Query(query) => visit_query(query, control, name)?,
+        CTEPlanBody::Command(command) => {
             for cte in command.ctes() {
                 control.check()?;
                 name(&cte.name)?;

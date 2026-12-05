@@ -6,19 +6,19 @@
 
 //! CTE scheduling borrows the native SQL analysis under the invoking query's allowance.
 
-use super::CteExecutionContext;
+use super::CTEExecutionContext;
 use uqa_core::memory::{Produced, ProductionControl};
 use uqa_sql::{
     plan::QueryPlan,
-    semantics::{cte_strategy::ScheduledCte, volatility::VolatilityCatalog},
+    semantics::{cte_strategy::ScheduledCTE, volatility::VolatilityCatalog},
     SQLError,
 };
 
 pub(crate) fn schedule_plan_ctes<'p, S: Clone>(
-    context: CteExecutionContext<'_, S>,
+    context: CTEExecutionContext<'_, S>,
     catalog: &dyn VolatilityCatalog,
     plan: &'p QueryPlan,
-) -> Result<Produced<Vec<ScheduledCte<'p>>>, SQLError> {
+) -> Result<Produced<Vec<ScheduledCTE<'p>>>, SQLError> {
     let retained = context.queries.read_control()?;
     uqa_sql::semantics::cte_strategy::schedule_plan_ctes_with_control(
         catalog,

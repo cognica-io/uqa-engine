@@ -6,7 +6,7 @@
 
 use super::{Body, Empty, Field, Fields, Input, PlanMemory, SQLError, Step};
 use crate::ast::{
-    ColumnType, CteMaterialization, CteSearchClause, FrameExclusion, FrameMode, FunctionBinding,
+    CTEMaterialization, CTESearchClause, ColumnType, FrameExclusion, FrameMode, FunctionBinding,
     InternalRelationId, JoinKind, JoinUsing, LockingClause, MergeTargetColumnBinding, NullsOrder,
     OperatorJoinRelations, OrderBy, OverridingKind, Projection, Quantifier, ReturningAliases,
     SetOpKind, TableFunction, WindowCallModifiers, WindowDefinition, WindowFrame, WindowReference,
@@ -21,7 +21,7 @@ macro_rules! empty {
 empty! {
     String => String::new(), bool => false, usize => 0,
     Quantifier => Quantifier::Any,
-    CteMaterialization => CteMaterialization::Default, SetOpKind => SetOpKind::Union,
+    CTEMaterialization => CTEMaterialization::Default, SetOpKind => SetOpKind::Union,
     JoinKind => JoinKind::Inner, FrameMode => FrameMode::Rows,
     FrameExclusion => FrameExclusion::NoOthers,
     ReturningAliases => ReturningAliases { old: String::new(), new: String::new(), old_explicit: false, new_explicit: false },
@@ -85,7 +85,7 @@ leaf!(Vec<usize>, |input, memory, read| input_list!(
     memory,
     |input, _| { Ok(read!(input.binary.count())?) }
 ));
-leaf!(CteMaterialization, |input, _memory, read| read!(
+leaf!(CTEMaterialization, |input, _memory, read| read!(
     input.plan_materialization()
 ));
 leaf!(SetOpKind, |input, _memory, read| read!(
@@ -146,9 +146,9 @@ leaf!(Option<InternalRelationId>, |input, _memory, read| {
         None
     })
 });
-leaf!(Option<CteSearchClause>, |input, memory, read| {
+leaf!(Option<CTESearchClause>, |input, memory, read| {
     Ok::<_, SQLError>(if read!(input.flag())? {
-        Some(CteSearchClause {
+        Some(CTESearchClause {
             columns: read!(input.plan_texts(memory))?,
             breadth_first: read!(input.flag())?,
             sequence_column: read!(input.plan_text(memory))?,

@@ -8,7 +8,7 @@
 
 use super::{command_arena, query_arena, subquery_id, visit_root, visit_source};
 use crate::{
-    plan::{CommandPlan, CtePlan, CtePlanBody, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan},
+    plan::{CTEPlan, CTEPlanBody, CommandPlan, QueryPlan, RelationalPlan, SourcePlan, UnifiedPlan},
     SQLError, ScalarExpr,
 };
 
@@ -155,14 +155,14 @@ fn command_nodes(
 }
 
 fn cte_nodes(
-    ctes: &mut [CtePlan],
+    ctes: &mut [CTEPlan],
     rewrite: Rewrite<'_>,
     complete: CompleteQuery<'_>,
 ) -> Result<(), SQLError> {
     for cte in ctes {
         match &mut cte.body {
-            CtePlanBody::Query(query) => query_nodes(query, rewrite, complete)?,
-            CtePlanBody::Command(command) => command_nodes(command, rewrite, complete)?,
+            CTEPlanBody::Query(query) => query_nodes(query, rewrite, complete)?,
+            CTEPlanBody::Command(command) => command_nodes(command, rewrite, complete)?,
         }
         if let Some(cycle) = &mut cte.cycle {
             rewrite_expression_with_arena_and_metadata(

@@ -17,7 +17,7 @@ use crate::mutation::{
     row_membership::PhysicalRowLookup,
     statement::context::MutationStatementContext,
 };
-use crate::{query::CteScope, RowSchema, SpillBuffer};
+use crate::{query::CTEScope, RowSchema, SpillBuffer};
 use uqa_sql::{plan::DeletePlan, SQLError, SQLParam};
 
 pub(super) struct DeleteRows {
@@ -44,7 +44,7 @@ impl DeleteRows {
         context: &MutationStatementContext<'_, S>,
         stmt: &DeletePlan,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         candidate: MutationCandidate<Option<crate::OwnedPhysicalRow>>,
         root_deletes: &PhysicalRowLookup<'_>,
     ) -> Result<bool, SQLError> {

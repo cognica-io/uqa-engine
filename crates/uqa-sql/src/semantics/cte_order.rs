@@ -13,10 +13,10 @@ pub(super) mod references;
 mod tests;
 
 use crate::{
-    plan::{CommandPlan, CtePlan, PlanRef, QueryPlan},
+    plan::{CTEPlan, CommandPlan, PlanRef, QueryPlan},
     SQLError,
 };
-use analysis::CteAnalysis;
+use analysis::CTEAnalysis;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 /// Reachable declaration indices in the native dependency order. Unread query definitions are omitted; data-modifying definitions are always included.
@@ -24,7 +24,7 @@ pub fn reachable_query_cte_order_with_control(
     query: &QueryPlan,
     control: ProductionControl<'_>,
 ) -> Result<Produced<Vec<usize>>, SQLError> {
-    reachable_order(&CteAnalysis::query(query, control)?, control)
+    reachable_order(&CTEAnalysis::query(query, control)?, control)
 }
 
 /// Apply the same reachability and dependency rules to a command's WITH list.
@@ -32,7 +32,7 @@ pub fn reachable_command_cte_order_with_control(
     command: &CommandPlan,
     control: ProductionControl<'_>,
 ) -> Result<Produced<Vec<usize>>, SQLError> {
-    reachable_order(&CteAnalysis::command(command, control)?, control)
+    reachable_order(&CTEAnalysis::command(command, control)?, control)
 }
 
 /// Select the definitions reachable from a statement. Recursive dependency cycles are rejected even among unread definitions.
@@ -46,10 +46,10 @@ pub fn reachable_cte_declarations_with_control(
 fn declaration_analysis<'p, 'c>(
     statement: PlanRef<'p>,
     control: ProductionControl<'c>,
-) -> Result<CteAnalysis<'p, 'c>, SQLError> {
+) -> Result<CTEAnalysis<'p, 'c>, SQLError> {
     let analysis = match statement {
-        PlanRef::Query(query) => CteAnalysis::query(query, control)?,
-        PlanRef::Command(command) => CteAnalysis::command(command, control)?,
+        PlanRef::Query(query) => CTEAnalysis::query(query, control)?,
+        PlanRef::Command(command) => CTEAnalysis::command(command, control)?,
     };
     if analysis.plans.iter().any(|plan| plan.recursive) {
         drop(analysis.order()?);
@@ -88,7 +88,7 @@ pub fn planned_cte_declarations_with_control(
 }
 
 fn reachable_order(
-    analysis: &CteAnalysis<'_, '_>,
+    analysis: &CTEAnalysis<'_, '_>,
     control: ProductionControl<'_>,
 ) -> Result<Produced<Vec<usize>>, SQLError> {
     let ordered = analysis.order()?;
@@ -105,9 +105,9 @@ fn reachable_order(
 
 /// Order selected definitions without copying their names or bodies. The result retains its reference-array allowance until its consumer finishes.
 pub fn order_cte_plans_with_control<'p>(
-    plans: impl IntoIterator<Item = &'p CtePlan>,
+    plans: impl IntoIterator<Item = &'p CTEPlan>,
     control: ProductionControl<'_>,
-) -> Result<Produced<Vec<&'p CtePlan>>, SQLError> {
+) -> Result<Produced<Vec<&'p CTEPlan>>, SQLError> {
     let mut selected = ProductionVec::new(control);
     for plan in plans {
         selected.push_copy(plan)?;
@@ -115,7 +115,7 @@ pub fn order_cte_plans_with_control<'p>(
     if !selected.iter().any(|plan| plan.recursive) {
         return Ok(selected.finish()?);
     }
-    let analysis = CteAnalysis::new(selected.iter().copied(), control)?;
+    let analysis = CTEAnalysis::new(selected.iter().copied(), control)?;
     let ordered = analysis.order()?;
     for (destination, index) in selected.as_mut_slice().iter_mut().zip(ordered.iter()) {
         control.check()?;
@@ -126,7 +126,7 @@ pub fn order_cte_plans_with_control<'p>(
 
 /// A caller editing the original CTEs needs declaration positions, in the same dependency order used for borrowed plans.
 pub(crate) async fn cte_positions_with_work<W: crate::catalog::work::Work>(
-    plans: &[CtePlan],
+    plans: &[CTEPlan],
     control: ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Produced<Vec<usize>>, SQLError> {
@@ -135,7 +135,7 @@ pub(crate) async fn cte_positions_with_work<W: crate::catalog::work::Work>(
         work.checkpoint().await?;
         if plan.recursive {
             drop(declared);
-            return CteAnalysis::new(plans, control)?.order();
+            return CTEAnalysis::new(plans, control)?.order();
         }
         declared.push_copy(position)?;
     }

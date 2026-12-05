@@ -5,7 +5,7 @@
 //
 
 use super::{invalid, Body, Empty, Field, Fields, Input, Node, PlanMemory, SQLError, Step, Tree};
-use crate::ast::{CteBody, CteCycleClause, SelectStmt, SetOp, Statement, CTE};
+use crate::ast::{CTEBody, CTECycleClause, SelectStmt, SetOp, Statement, CTE};
 
 syntax_struct!(SelectStmt {
     windows,
@@ -37,7 +37,7 @@ syntax_struct!(SetOp {
     combined_with_ties,
     combined_offset
 });
-syntax_struct!(CteCycleClause {
+syntax_struct!(CTECycleClause {
     columns,
     mark_column,
     mark_value,
@@ -57,7 +57,7 @@ impl Body for CTE {
             name: String::new(),
             columns: Vec::new(),
             recursive: false,
-            materialization: crate::ast::CteMaterialization::Default,
+            materialization: crate::ast::CTEMaterialization::Default,
             search: None,
             cycle: None,
             body: Field::new(memory)?,
@@ -74,7 +74,7 @@ impl Body for CTE {
     );
 }
 
-impl Field for CteBody {
+impl Field for CTEBody {
     fn new(memory: &mut PlanMemory) -> Result<Self, SQLError> {
         Ok(Self::Query(Field::new(memory)?))
     }
@@ -108,7 +108,7 @@ impl Field for CteBody {
     }
 }
 
-impl CteBody {
+impl CTEBody {
     fn begin_image_body(&mut self, tag: u8, memory: &mut PlanMemory) -> Result<Step, SQLError> {
         use crate::ast::{DeleteStmt, InsertStmt, MergeStmt, UpdateStmt};
         let kind = match tag {

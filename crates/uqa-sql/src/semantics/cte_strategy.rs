@@ -7,10 +7,10 @@
 //! Shared CTE scheduling decisions for execution and traversal analysis.
 
 use crate::{
-    ast::CteMaterialization,
-    plan::{CtePlan, QueryPlan},
+    ast::CTEMaterialization,
+    plan::{CTEPlan, QueryPlan},
     semantics::{
-        cte_order::analysis::CteAnalysis,
+        cte_order::analysis::CTEAnalysis,
         volatility::{query_contains_volatile_function_with_control, VolatilityCatalog},
     },
     SQLError,
@@ -19,15 +19,15 @@ use std::collections::BTreeSet;
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
 
 #[derive(Clone, Copy, Debug)]
-pub struct ScheduledCte<'a> {
-    pub plan: &'a CtePlan,
+pub struct ScheduledCTE<'a> {
+    pub plan: &'a CTEPlan,
     pub deferred: bool,
 }
 
 pub fn schedule_plan_ctes<'a>(
     catalog: &dyn VolatilityCatalog,
     plan: &'a QueryPlan,
-) -> Result<Vec<ScheduledCte<'a>>, SQLError> {
+) -> Result<Vec<ScheduledCTE<'a>>, SQLError> {
     Ok(
         schedule_plan_ctes_with_control(catalog, plan, ProductionControl::uncontrolled())?
             .into_uncontrolled()
@@ -39,8 +39,8 @@ pub fn schedule_plan_ctes_with_control<'a>(
     catalog: &dyn VolatilityCatalog,
     plan: &'a QueryPlan,
     control: ProductionControl<'_>,
-) -> Result<Produced<Vec<ScheduledCte<'a>>>, SQLError> {
-    let analysis = CteAnalysis::query(plan, control)?;
+) -> Result<Produced<Vec<ScheduledCTE<'a>>>, SQLError> {
+    let analysis = CTEAnalysis::query(plan, control)?;
     let ordered = analysis.order()?;
     let reachable = analysis.reachable()?;
     let mut scheduled = ProductionVec::new(control);
@@ -49,7 +49,7 @@ pub fn schedule_plan_ctes_with_control<'a>(
         if !reachable[index] {
             continue;
         }
-        scheduled.push_copy(ScheduledCte {
+        scheduled.push_copy(ScheduledCTE {
             plan: analysis.plans[index],
             deferred: can_defer(&analysis, index, catalog, control)?,
         })?;
@@ -58,7 +58,7 @@ pub fn schedule_plan_ctes_with_control<'a>(
 }
 
 pub(super) fn can_defer(
-    analysis: &CteAnalysis<'_, '_>,
+    analysis: &CTEAnalysis<'_, '_>,
     index: usize,
     catalog: &dyn VolatilityCatalog,
     control: ProductionControl<'_>,
@@ -68,9 +68,9 @@ pub(super) fn can_defer(
         return Ok(false);
     };
     let foldable = match cte.materialization {
-        CteMaterialization::Default => analysis.single_reference(index),
-        CteMaterialization::Materialized => false,
-        CteMaterialization::NotMaterialized => true,
+        CTEMaterialization::Default => analysis.single_reference(index),
+        CTEMaterialization::Materialized => false,
+        CTEMaterialization::NotMaterialized => true,
     };
     if !foldable || analysis.recursive(index) {
         return Ok(false);
@@ -84,16 +84,16 @@ pub(super) fn can_defer(
 
 /// Materialized WITH items split by native execution time: read dependencies precede the primary query; unread mutations finish afterward, last defined first.
 #[derive(Debug)]
-pub struct StatementCteOrder<'a> {
-    pub primary: Vec<&'a CtePlan>,
-    pub postponed: Vec<&'a CtePlan>,
+pub struct StatementCTEOrder<'a> {
+    pub primary: Vec<&'a CTEPlan>,
+    pub postponed: Vec<&'a CTEPlan>,
 }
 
 pub fn order_statement_ctes<'a>(
-    ctes: &'a [CtePlan],
-    scheduled: Vec<&'a CtePlan>,
+    ctes: &'a [CTEPlan],
+    scheduled: Vec<&'a CTEPlan>,
     primary_references: &BTreeSet<String>,
-) -> StatementCteOrder<'a> {
+) -> StatementCTEOrder<'a> {
     order_statement_ctes_with_control(
         ctes,
         scheduled,
@@ -107,11 +107,11 @@ pub fn order_statement_ctes<'a>(
 
 /// Allocate dependency and ordering scratch under the invoking owner, retaining both returned arrays with that allowance.
 pub fn order_statement_ctes_with_control<'a, 'n>(
-    ctes: &'a [CtePlan],
-    scheduled: impl IntoIterator<Item = &'a CtePlan>,
+    ctes: &'a [CTEPlan],
+    scheduled: impl IntoIterator<Item = &'a CTEPlan>,
     primary_references: impl IntoIterator<Item = &'n str>,
     control: ProductionControl<'_>,
-) -> Result<Produced<StatementCteOrder<'a>>, SQLError> {
+) -> Result<Produced<StatementCTEOrder<'a>>, SQLError> {
     let mut retained = ProductionVec::new(control);
     for plan in scheduled {
         retained.push_copy(plan)?;
@@ -119,7 +119,7 @@ pub fn order_statement_ctes_with_control<'a, 'n>(
     let mut primary = ProductionVec::new(control);
     let mut postponed = ProductionVec::new(control);
     if retained.iter().any(|cte| cte.body.modifies_data()) {
-        let mut analysis = CteAnalysis::new(ctes, control)?;
+        let mut analysis = CTEAnalysis::new(ctes, control)?;
         analysis.set_primary_names(primary_references)?;
         let read = analysis.closure(analysis.primary_indices())?;
         let mut deferred = ProductionVec::new(control);
@@ -157,7 +157,7 @@ pub fn order_statement_ctes_with_control<'a, 'n>(
     let (primary, primary_memory) = primary.finish()?.into_parts();
     let (postponed, postponed_memory) = postponed.finish()?.into_parts();
     Ok(control.finish(
-        StatementCteOrder { primary, postponed },
+        StatementCTEOrder { primary, postponed },
         control.combine(primary_memory, postponed_memory),
     )?)
 }

@@ -8,7 +8,7 @@
 
 use super::{
     build_join_operator_with_ctes, resolve_user_table_function_with_control,
-    validate_table_function_column_definition_with_control, CteScope, SQLError, SQLParam,
+    validate_table_function_column_definition_with_control, CTEScope, SQLError, SQLParam,
     ScalarExpr, SourceContext, SourcePlan, TableFunctionCall,
 };
 use uqa_sql::expr::RowLookup;
@@ -20,7 +20,7 @@ pub(super) fn require_lateral_function_execute<S: Clone + Send + Sync + 'static>
     source: &SourcePlan,
     input_schema: &crate::RowSchema,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<(), SQLError> {
     let (single, members) = match source {
         SourcePlan::Function {
@@ -199,7 +199,7 @@ pub(super) struct QueryLateralSource<'a, S: Clone + 'static> {
     >,
     pub(super) function_group: super::function_source::PreparedFunctionGroup,
     pub(super) params: &'a [SQLParam],
-    pub(super) ctes: CteScope<S>,
+    pub(super) ctes: CTEScope<S>,
     /// Calling join row followed by any enclosing-query values. Only the join's own row changes between calls.
     pub(super) input_schema: crate::RowSchema,
     pub(super) right_schema: crate::RowSchema,

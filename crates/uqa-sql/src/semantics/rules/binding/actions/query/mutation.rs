@@ -14,7 +14,7 @@ use crate::{
     ast::RuleEvent,
     binding::correlation::{expression_depends_on_outer_row, CorrelationContext},
     catalog::roles::RoleReference,
-    plan::{CtePlan, DeletePlan, ExpressionPlan, UpdatePlan},
+    plan::{CTEPlan, DeletePlan, ExpressionPlan, UpdatePlan},
     semantics::{rules::analysis::RuleAnalysisContext, view_rewrite::DeferredOuterRewrite},
     ColumnIdentity, RowSchema,
 };
@@ -66,7 +66,7 @@ impl<'a> RuleMutation<'a> {
         field!(self, subqueries)
     }
 
-    pub fn ctes(self) -> &'a [CtePlan] {
+    pub fn ctes(self) -> &'a [CTEPlan] {
         field!(self, ctes)
     }
 

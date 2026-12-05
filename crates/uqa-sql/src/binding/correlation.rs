@@ -17,7 +17,7 @@ use crate::ScalarExpr;
 use uqa_core::memory::{OwnedMap, OwnedSet, ProductionControl};
 mod memory;
 use memory::{
-    copy_ctes, copy_names, insert, insert_set, Analysis, Ctes, QueryScope, RelationColumns,
+    copy_ctes, copy_names, insert, insert_set, Analysis, CTEs, QueryScope, RelationColumns,
 };
 
 use crate::catalog::{analysis::AnalysisCatalog, resolution::RelationNameResolution};
@@ -82,13 +82,13 @@ pub fn decorrelate_exists(
         return Ok(None);
     }
 
-    let scope = source_scope(context, source, &Ctes::new(), &[])?;
+    let scope = source_scope(context, source, &CTEs::new(), &[])?;
     if source_references_outer(
         context,
         source,
         &block.subqueries,
         &mut Buffer::new(&context.control),
-        &Ctes::new(),
+        &CTEs::new(),
     )? {
         return Ok(None);
     }
@@ -222,7 +222,7 @@ pub fn expression_depends_on_outer_row(
     context: CorrelationContext<'_>,
     expression: &crate::plan::ExpressionPlan,
     source: Option<&SourcePlan>,
-    definitions: &[crate::plan::CtePlan],
+    definitions: &[crate::plan::CTEPlan],
 ) -> Result<bool, SQLError> {
     expression_depends_on_outer_row_with_control(
         context,
@@ -240,7 +240,7 @@ pub fn expression_depends_on_outer_row_with_control(
     scalar: &ScalarExpr,
     subqueries: &[QueryPlan],
     source: Option<&SourcePlan>,
-    definitions: &[crate::plan::CtePlan],
+    definitions: &[crate::plan::CTEPlan],
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     control.check()?;
@@ -248,7 +248,7 @@ pub fn expression_depends_on_outer_row_with_control(
         context,
         control: *control,
     };
-    let mut ctes = Ctes::new();
+    let mut ctes = CTEs::new();
     for cte in definitions.iter().filter(|cte| cte.recursive) {
         let mut columns = RelationColumns::known(
             copy_names(cte.columns.iter().map(String::as_str), control)?,
@@ -338,7 +338,7 @@ fn query_has_external_reference(
     plan: &QueryPlan,
     scopes: &mut Buffer<QueryScope>,
 ) -> Result<bool, SQLError> {
-    query_references_outer(context, plan, scopes, &Ctes::new())
+    query_references_outer(context, plan, scopes, &CTEs::new())
 }
 
 #[expect(
@@ -349,7 +349,7 @@ fn query_references_outer(
     context: Analysis<'_, '_>,
     plan: &QueryPlan,
     scopes: &mut Buffer<QueryScope>,
-    parent_ctes: &Ctes,
+    parent_ctes: &CTEs,
 ) -> Result<bool, SQLError> {
     context.control.check()?;
     let control = &context.control;

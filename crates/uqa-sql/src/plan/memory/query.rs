@@ -8,7 +8,7 @@ use uqa_core::memory::{AllocationObserver, ObserveAllocations};
 use uqa_core::ValueRetentionError;
 
 use crate::plan::{
-    CteCyclePlan, CtePlan, CtePlanBody, CteSearchPlan, ExpressionPlan, OrderPlan, ProjectionPlan,
+    CTECyclePlan, CTEPlan, CTEPlanBody, CTESearchPlan, ExpressionPlan, OrderPlan, ProjectionPlan,
     QueryBlockPlan, QueryPlan, RelationalPlan, UnifiedPlan,
 };
 
@@ -51,7 +51,7 @@ impl ObserveAllocations for QueryPlan {
     }
 }
 
-impl ObserveAllocations for CtePlan {
+impl ObserveAllocations for CTEPlan {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
@@ -74,7 +74,7 @@ impl ObserveAllocations for CtePlan {
     }
 }
 
-impl ObserveAllocations for CtePlanBody {
+impl ObserveAllocations for CTEPlanBody {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
@@ -91,7 +91,7 @@ impl ObserveAllocations for CtePlanBody {
     }
 }
 
-impl ObserveAllocations for CteSearchPlan {
+impl ObserveAllocations for CTESearchPlan {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,
@@ -107,7 +107,7 @@ impl ObserveAllocations for CteSearchPlan {
     }
 }
 
-impl ObserveAllocations for CteCyclePlan {
+impl ObserveAllocations for CTECyclePlan {
     fn observe_allocations<'a>(
         &'a self,
         observer: &mut AllocationObserver<'a, '_>,

@@ -8,7 +8,7 @@
 use super::insert::table::InsertPlanning;
 use crate::mutation::output::MutationOutput;
 use crate::mutation::statement::context::MutationStatementContext;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_sql::{
     plan::{DeletePlan, InsertPlan, MergePlan, UpdatePlan},
     semantics::{view_privileges, view_rewrite},
@@ -20,7 +20,7 @@ pub fn run_insert<S: Clone + Send + Sync + 'static>(
     planning: InsertPlanning<'_>,
     stmt: &InsertPlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let context = &context.with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
     let rewrite = context.mutation.rules.views;
@@ -135,7 +135,7 @@ pub fn run_update<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &UpdatePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let context = &context.with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
     super::rules::schedule::run_update(context, stmt, params, inherited_ctes)
@@ -145,7 +145,7 @@ pub fn run_delete<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &DeletePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     super::rules::schedule::run_delete(context, stmt, params, inherited_ctes)
 }
@@ -154,7 +154,7 @@ pub fn run_merge<S: Clone + Send + Sync + 'static>(
     context: &MutationStatementContext<'_, S>,
     stmt: &MergePlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let context = &context.with_domain_defaults(stmt.prepared_domain_defaults.as_deref());
     let rewrite = context.mutation.rules.views;

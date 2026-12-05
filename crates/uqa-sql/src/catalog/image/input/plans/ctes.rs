@@ -8,14 +8,14 @@ use super::super::scalars::References;
 use super::{
     driver::Step, invalid, retirement::Pending, Fields, Input, Kind, Node, PlanMemory, SQLError,
 };
-use crate::plan::{CommandPlan, CteCyclePlan, CtePlan, CtePlanBody, CteSearchPlan, QueryPlan};
+use crate::plan::{CTECyclePlan, CTEPlan, CTEPlanBody, CTESearchPlan, CommandPlan, QueryPlan};
 
 macro_rules! input_fields {
     ($input:ident, $read:ident $(, $async:ident)?) => {
         impl $input<'_> {
             pub(super) $($async)? fn plan_cte_fields(
                 &mut self,
-                value: &mut CtePlan,
+                value: &mut CTEPlan,
                 position: usize,
                 references: &mut References,
                 memory: &mut PlanMemory,
@@ -27,7 +27,7 @@ macro_rules! input_fields {
                     3 => value.materialization = $read!(self.plan_materialization())?,
                     4 => {
                         value.search = if $read!(self.flag())? {
-                            Some(CteSearchPlan {
+                            Some(CTESearchPlan {
                                 columns: $read!(self.plan_texts(memory))?,
                                 breadth_first: $read!(self.flag())?,
                                 sequence_column: $read!(self.plan_text(memory))?,
@@ -42,7 +42,7 @@ macro_rules! input_fields {
                             0 => Ok(Step::Child(Kind::Query)),
                             1 => {
                                 memory.grow(size_of::<CommandPlan>())?;
-                                value.body = CtePlanBody::Command(Box::new(CommandPlan::Empty));
+                                value.body = CTEPlanBody::Command(Box::new(CommandPlan::Empty));
                                 drop(memory.split(size_of::<QueryPlan>()));
                                 Ok(Step::Child(Kind::Command))
                             }
@@ -58,7 +58,7 @@ macro_rules! input_fields {
                 &mut self,
                 memory: &mut PlanMemory,
                 references: &mut References,
-            ) -> Result<Pending<Option<CteCyclePlan>>, SQLError> {
+            ) -> Result<Pending<Option<CTECyclePlan>>, SQLError> {
                 if !$read!(self.flag())? {
                     return Ok(Pending::new(None));
                 }
@@ -67,7 +67,7 @@ macro_rules! input_fields {
                 let mark_value = $read!(self.plan_scalar(memory, references))?;
                 let mark_default = $read!(self.plan_scalar(memory, references))?;
                 let path_column = $read!(self.plan_text(memory))?;
-                Ok(Pending::new(Some(CteCyclePlan {
+                Ok(Pending::new(Some(CTECyclePlan {
                     columns,
                     mark_column,
                     mark_value: mark_value.take(),
@@ -82,10 +82,10 @@ macro_rules! input_fields {
 input_fields!(Input, read_field);
 input_fields!(Fields, await_field, async);
 
-pub(super) fn attach(value: &mut CtePlan, position: &mut usize, child: Node) {
+pub(super) fn attach(value: &mut CTEPlan, position: &mut usize, child: Node) {
     match (&mut value.body, child) {
-        (CtePlanBody::Query(target), Node::Query(query)) => **target = query,
-        (CtePlanBody::Command(target), Node::Command(command)) => **target = command,
+        (CTEPlanBody::Query(target), Node::Query(query)) => **target = query,
+        (CTEPlanBody::Command(target), Node::Command(command)) => **target = command,
         _ => unreachable!("CTE body constructor"),
     }
     *position += 1;

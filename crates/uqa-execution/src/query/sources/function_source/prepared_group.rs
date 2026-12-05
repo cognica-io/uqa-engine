@@ -7,7 +7,7 @@
 //! Successful function-scan descriptions retained by one correlated source.
 
 use super::{
-    deferred_function_rows, initialize_function_source, CteScope, FunctionProjection,
+    deferred_function_rows, initialize_function_source, CTEScope, FunctionProjection,
     FunctionSource, InitializedFunctionSource, PhysicalOperator, RowsFromOperator, SQLError,
     SQLParam, SharedFunctionCall, SourceContext, SourcePlan,
 };
@@ -39,7 +39,7 @@ impl PreparedFunctionGroup {
         context: &SourceContext<'a, S>,
         source: &SourcePlan,
         params: &'a [SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
         runtime: &Arc<dyn SetFunctionRuntime + 'a>,
         outer: &crate::OwnedPhysicalRow,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

@@ -10,10 +10,10 @@ use super::{
     collection::collect_query_operator,
     consumer::QueryOutputMode,
     output::{QueryOutput, QueryRows},
-    CteScope,
+    CTEScope,
 };
 use uqa_sql::{
-    plan::{CtePlan, CtePlanBody},
+    plan::{CTEPlan, CTEPlanBody},
     semantics::{cte_references_own_name_with_control, order_cte_plans_with_control},
     SQLError, SQLParam,
 };
@@ -22,18 +22,18 @@ pub mod recursive;
 pub mod rows;
 mod statement;
 pub(crate) mod strategy;
-pub use context::CteExecutionContext;
+pub use context::CTEExecutionContext;
 use recursive::build_recursive_cte;
 pub(crate) use statement::install_statement_ctes;
 pub use statement::{finish_statement_ctes, materialize_command_ctes, materialize_statement_ctes};
 
 /// Bind folded definitions only after their dependencies are available, retaining the lexical input of each definition before later names replace it.
 pub(crate) fn install_scheduled_ctes<'a, S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    plans: impl IntoIterator<Item = uqa_sql::semantics::cte_strategy::ScheduledCte<'a>>,
+    context: CTEExecutionContext<'_, S>,
+    plans: impl IntoIterator<Item = uqa_sql::semantics::cte_strategy::ScheduledCTE<'a>>,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
-    output_filters: &uqa_sql::plan::source_projection::CteOutputFilters,
+    ctes: &mut CTEScope<S>,
+    output_filters: &uqa_sql::plan::source_projection::CTEOutputFilters,
 ) -> Result<(), SQLError> {
     let retained = context.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -44,7 +44,7 @@ pub(crate) fn install_scheduled_ctes<'a, S: Clone>(
     for scheduled in plans {
         if scheduled.deferred {
             ctes.insert_deferred_with_control(
-                uqa_sql::plan::RetainedCtePlan::capture(scheduled.plan, &control)?,
+                uqa_sql::plan::RetainedCTEPlan::capture(scheduled.plan, &control)?,
                 &control,
             )?;
         } else {
@@ -61,26 +61,26 @@ pub(crate) fn install_scheduled_ctes<'a, S: Clone>(
 }
 
 pub fn materialize_plan_ctes<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    plans: &[CtePlan],
+    context: CTEExecutionContext<'_, S>,
+    plans: &[CTEPlan],
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<(), SQLError> {
     materialize_plan_ctes_with_filters(
         context,
         plans,
         params,
         ctes,
-        &uqa_sql::plan::source_projection::CteOutputFilters::new(),
+        &uqa_sql::plan::source_projection::CTEOutputFilters::new(),
     )
 }
 
 pub fn materialize_plan_ctes_with_filters<'a, S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    plans: impl IntoIterator<Item = &'a CtePlan>,
+    context: CTEExecutionContext<'_, S>,
+    plans: impl IntoIterator<Item = &'a CTEPlan>,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
-    output_filters: &uqa_sql::plan::source_projection::CteOutputFilters,
+    ctes: &mut CTEScope<S>,
+    output_filters: &uqa_sql::plan::source_projection::CTEOutputFilters,
 ) -> Result<(), SQLError> {
     let retained = context.queries.read_control()?;
     let control = uqa_core::memory::ProductionControl::new(
@@ -170,15 +170,15 @@ pub fn materialize_plan_ctes_with_filters<'a, S: Clone>(
 }
 
 fn execute_cte_body<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    plan: &CtePlan,
+    context: CTEExecutionContext<'_, S>,
+    plan: &CTEPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<QueryOutput, SQLError> {
     let outer_row = ctes.row_lock_outer_row().cloned();
     let mut cte_scope = ctes.enter_lock_identity_emission(false);
     match &plan.body {
-        CtePlanBody::Query(query) => {
+        CTEPlanBody::Query(query) => {
             if let Some(outer_row) = outer_row.as_ref() {
                 context
                     .queries
@@ -187,17 +187,17 @@ fn execute_cte_body<S: Clone>(
                 context.queries.execute_query(query, params, &mut cte_scope)
             }
         }
-        CtePlanBody::Command(command) => execute_command_cte(context, command, params, &cte_scope),
+        CTEPlanBody::Command(command) => execute_command_cte(context, command, params, &cte_scope),
     }
 }
 
 fn install_read_only_prefix<S: Clone>(
-    context: CteExecutionContext<'_, S>,
-    plan: &CtePlan,
+    context: CTEExecutionContext<'_, S>,
+    plan: &CTEPlan,
     params: &[SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
 ) -> Result<bool, SQLError> {
-    if let CtePlanBody::Query(query) = &plan.body {
+    if let CTEPlanBody::Query(query) = &plan.body {
         let scoped = {
             let scope = ctes.enter_lock_identity_emission(false);
             scope.copy_with_control(&context.production_resources()?.control())?
@@ -237,10 +237,10 @@ fn install_read_only_prefix<S: Clone>(
 }
 
 fn execute_command_cte<S: Clone>(
-    context: CteExecutionContext<'_, S>,
+    context: CTEExecutionContext<'_, S>,
     command: &uqa_sql::plan::CommandPlan,
     params: &[SQLParam],
-    scope: &CteScope<S>,
+    scope: &CTEScope<S>,
 ) -> Result<QueryOutput, SQLError> {
     let result = context.queries.execute_command(command, params, scope)?;
     let columns = result.schema.columns().to_vec();

@@ -6,7 +6,7 @@
 
 //! Ordinary UPDATE/DELETE callers share the consuming view rewrite.
 
-use super::{CteScope, DeletePlan, SQLError, UpdatePlan, ViewRewriteBindings, ViewRewriteContext};
+use super::{CTEScope, DeletePlan, SQLError, UpdatePlan, ViewRewriteBindings, ViewRewriteContext};
 use crate::plan::{CommandPlan, MutableCommandPlan};
 use uqa_core::memory::ProductionControl;
 
@@ -14,7 +14,7 @@ pub fn rewrite_update_to_base(
     services: ViewRewriteContext<'_>,
     statement: &UpdatePlan,
     params: &[crate::SQLParam],
-    inherited: Option<&CteScope>,
+    inherited: Option<&CTEScope>,
 ) -> Result<UpdatePlan, SQLError> {
     rewrite_update_rule_inputs(services, statement, params, inherited, &mut |_| Ok(true))?
         .ok_or_else(|| SQLError::Internal("ordinary view rewrite suppressed its input".into()))
@@ -24,7 +24,7 @@ pub fn rewrite_delete_to_base(
     services: ViewRewriteContext<'_>,
     statement: &DeletePlan,
     params: &[crate::SQLParam],
-    inherited: Option<&CteScope>,
+    inherited: Option<&CTEScope>,
 ) -> Result<DeletePlan, SQLError> {
     rewrite_delete_rule_inputs(services, statement, params, inherited, &mut |_| Ok(true))?
         .ok_or_else(|| SQLError::Internal("ordinary view rewrite suppressed its input".into()))
@@ -34,7 +34,7 @@ pub fn rewrite_update_rule_inputs(
     services: ViewRewriteContext<'_>,
     statement: &UpdatePlan,
     params: &[crate::SQLParam],
-    inherited: Option<&CteScope>,
+    inherited: Option<&CTEScope>,
     visit: &mut dyn FnMut(&mut UpdatePlan) -> Result<bool, SQLError>,
 ) -> Result<Option<UpdatePlan>, SQLError> {
     let control = ProductionControl::uncontrolled();
@@ -74,7 +74,7 @@ pub fn rewrite_delete_rule_inputs(
     services: ViewRewriteContext<'_>,
     statement: &DeletePlan,
     params: &[crate::SQLParam],
-    inherited: Option<&CteScope>,
+    inherited: Option<&CTEScope>,
     visit: &mut dyn FnMut(&mut DeletePlan) -> Result<bool, SQLError>,
 ) -> Result<Option<DeletePlan>, SQLError> {
     let control = ProductionControl::uncontrolled();

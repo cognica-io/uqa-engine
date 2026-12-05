@@ -13,10 +13,10 @@ use crate::mutation::triggers::context::TriggerContext;
 use crate::mutation::triggers::events::AfterRowEvents;
 use crate::mutation::triggers::queue::StatementEvent;
 use crate::query::scope::StatementCommands;
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use std::cell::RefCell;
 use std::sync::Arc;
-use uqa_sql::{plan::CtePlan, SQLError, SQLParam};
+use uqa_sql::{plan::CTEPlan, SQLError, SQLParam};
 
 thread_local! {
     /// The statements this thread runs, outermost first: a statement that the triggers or functions of another start runs above it.
@@ -42,10 +42,10 @@ pub fn enter_statement(statement: Arc<StatementCommands>) -> RunningStatement {
 
 /// The statement a command belongs to: the one whose WITH holds the command, or a statement of its own, which runs above the statements that started it while the guard lives.
 pub fn statement_commands<S: Clone>(
-    context: crate::query::cte::CteExecutionContext<'_, S>,
-    inherited: Option<&CteScope<S>>,
+    context: crate::query::cte::CTEExecutionContext<'_, S>,
+    inherited: Option<&CTEScope<S>>,
 ) -> Result<(Arc<StatementCommands>, Option<RunningStatement>), SQLError> {
-    if let Some(statement) = inherited.and_then(CteScope::statement_commands) {
+    if let Some(statement) = inherited.and_then(CTEScope::statement_commands) {
         return Ok((Arc::clone(statement), None));
     }
     let resources = context.production_resources()?;
@@ -146,8 +146,8 @@ pub fn note_action_rows(publication: &mut MutationPublicationBatch) {
 pub fn finish_statement<S: Clone + Send + Sync + 'static, T>(
     context: &MutationStatementContext<'_, S>,
     params: &[SQLParam],
-    ctes: &[CtePlan],
-    scope: Option<&mut CteScope<S>>,
+    ctes: &[CTEPlan],
+    scope: Option<&mut CTEScope<S>>,
     result: Result<T, SQLError>,
 ) -> Result<T, SQLError> {
     let Some(scope) = scope else {

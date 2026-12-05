@@ -56,7 +56,7 @@ fn retained_query_trees_bound_deep_children_and_late_metadata_failure() {
                     _ => {
                         let mut parent =
                             blocks::query("WITH nested AS (SELECT 1) SELECT * FROM nested");
-                        parent.with[0].body = crate::ast::CteBody::Query(Box::new(source));
+                        parent.with[0].body = crate::ast::CTEBody::Query(Box::new(source));
                         source = parent;
                     }
                 }

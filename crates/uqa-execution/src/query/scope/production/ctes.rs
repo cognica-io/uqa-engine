@@ -4,16 +4,16 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::query::{cte::rows::CteRows, CteScope};
+use crate::query::{cte::rows::CTERows, CTEScope};
 use uqa_core::memory::ProductionControl;
-use uqa_sql::{plan::CtePlan, SQLError};
+use uqa_sql::{plan::CTEPlan, SQLError};
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     pub fn materialized_for_scan_with_control(
         &self,
         reference: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<CteRows>, SQLError> {
+    ) -> Result<Option<CTERows>, SQLError> {
         control.check()?;
         let rows = self.materialized_for_scan(reference);
         control.check()?;
@@ -23,7 +23,7 @@ impl<S: Clone> CteScope<S> {
         &self,
         reference: &str,
         control: &ProductionControl<'_>,
-    ) -> Result<Option<&CtePlan>, SQLError> {
+    ) -> Result<Option<&CTEPlan>, SQLError> {
         control.check()?;
         let plan = self.deferred_reference(reference);
         control.check()?;

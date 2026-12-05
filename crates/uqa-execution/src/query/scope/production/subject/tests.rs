@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::{catalog::test_support::empty_scope, query::CteScope};
+use crate::{catalog::test_support::empty_scope, query::CTEScope};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 use uqa_sql::{catalog::resolution::RelationLookupMode, plan::UnifiedPlan};
 
@@ -16,7 +16,7 @@ fn transferred_authority_keeps_its_original_lease_through_scope_clones() {
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
     let input = empty_scope();
-    let mut scope = CteScope::<()>::with_catalog_with_control(
+    let mut scope = CTEScope::<()>::with_catalog_with_control(
         input.catalog_read_view().unwrap(),
         input
             .relation_name_resolution()
@@ -139,7 +139,7 @@ fn query_authority_admission_restores_namespace_and_subject_on_every_exit() {
         Some(RelationLookupMode::Dynamic)
     );
     assert_eq!(budget.used(), baseline);
-    let mut empty = CteScope::<()>::new();
+    let mut empty = CTEScope::<()>::new();
     let error = empty
         .enter_query_plan_scope_with_control(&query, &control)
         .err()

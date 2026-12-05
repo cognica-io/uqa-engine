@@ -243,27 +243,27 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                 |recursive| inherited.union(recursive).cloned().collect(),
             );
             match &mut cte.body {
-                crate::ast::CteBody::Query(query) => crate::catalog::work::nested!(
+                crate::ast::CTEBody::Query(query) => crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.bind_select(query, &body_scope)
                 )?,
-                crate::ast::CteBody::Insert(plan) => crate::catalog::work::nested!(
+                crate::ast::CTEBody::Insert(plan) => crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.bind_insert(plan, &body_scope)
                 )?,
-                crate::ast::CteBody::Update(plan) => crate::catalog::work::nested!(
+                crate::ast::CTEBody::Update(plan) => crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.bind_update(plan, &body_scope)
                 )?,
-                crate::ast::CteBody::Delete(plan) => crate::catalog::work::nested!(
+                crate::ast::CTEBody::Delete(plan) => crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.bind_delete(plan, &body_scope)
                 )?,
-                crate::ast::CteBody::Merge(plan) => crate::catalog::work::nested!(
+                crate::ast::CTEBody::Merge(plan) => crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.control,
                     self.bind_merge(plan, &body_scope)

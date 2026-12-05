@@ -40,7 +40,7 @@ fn retained_mutation_roots_bound_nested_cte_bodies_and_late_failure() {
         };
         for _ in 0..512 {
             let Statement::Insert(mut parent) = statement("WITH nested AS (INSERT INTO t VALUES (1) RETURNING x) INSERT INTO t SELECT x FROM nested RETURNING x") else { unreachable!() };
-            parent.with[0].body = crate::ast::CteBody::Insert(Box::new(source));
+            parent.with[0].body = crate::ast::CTEBody::Insert(Box::new(source));
             source = parent;
         }
         if fail {

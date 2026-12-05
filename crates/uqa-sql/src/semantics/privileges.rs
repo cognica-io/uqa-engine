@@ -10,7 +10,7 @@ pub mod columns;
 pub mod coverage;
 mod enforcement;
 
-use super::cte_order::{analysis::CteAnalysis, references::Selection};
+use super::cte_order::{analysis::CTEAnalysis, references::Selection};
 use crate::catalog::roles::RoleReference;
 use std::collections::BTreeSet;
 
@@ -19,7 +19,7 @@ use crate::SQLError;
 use crate::ScalarExpr;
 
 pub mod context;
-use context::{AnalysisPurpose, PrivilegeScope as CteScope};
+use context::{AnalysisPurpose, PrivilegeScope as CTEScope};
 use enforcement::ensure_required_select;
 
 mod lineage;
@@ -154,7 +154,7 @@ fn collect_expression_and_subqueries(
     scopes: &[&SourceLineage],
     direct_star: bool,
     subqueries: &[QueryPlan],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<(), SQLError> {
@@ -172,7 +172,7 @@ fn collect_expression_and_subqueries(
 fn analyze_subquery_slot(
     slot: usize,
     subqueries: &[QueryPlan],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     scopes: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -189,7 +189,7 @@ fn analyze_join_source_lineage(
     source: &SourcePlan,
     outer_scopes: &[&SourceLineage],
     subqueries: &[QueryPlan],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<SourceLineage, SQLError> {
@@ -260,7 +260,7 @@ fn analyze_function_group_lineage(
     source: &SourcePlan,
     outer_scopes: &[&SourceLineage],
     subqueries: &[QueryPlan],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<SourceLineage, SQLError> {
@@ -307,7 +307,7 @@ fn analyze_source_lineage(
     source: &SourcePlan,
     outer_scopes: &[&SourceLineage],
     subqueries: &[QueryPlan],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     universe: &mut SourceLineage,
     required: &mut Required,
 ) -> Result<SourceLineage, SQLError> {
@@ -401,7 +401,7 @@ fn analyze_source_lineage(
 fn analyze_query_block(
     block: &QueryBlockPlan,
     source: Option<&SourcePlan>,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer_scopes: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -500,7 +500,7 @@ fn analyze_query_block(
 
 fn analyze_query_plan(
     plan: &QueryPlan,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer_scopes: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -535,7 +535,7 @@ fn analyze_query_plan(
 
 fn analyze_query_plan_in_scope(
     plan: &QueryPlan,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer_scopes: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -550,7 +550,7 @@ fn analyze_query_plan_in_scope(
         Selection::Reachable
     };
     let reachable =
-        CteAnalysis::query_with_selection(plan, ctes.control(), selection)?.reachable()?;
+        CTEAnalysis::query_with_selection(plan, ctes.control(), selection)?.reachable()?;
     let mut root_ctes = ctes.reborrow()?;
     let mut preceding_ctes = root_ctes.reborrow()?;
     for (index, cte) in plan.ctes.iter().enumerate() {
@@ -575,7 +575,7 @@ fn analyze_query_plan_in_scope(
 
 fn analyze_relational_plan(
     plan: &RelationalPlan,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
     outer_scopes: &[&SourceLineage],
     universe: &mut SourceLineage,
     required: &mut Required,
@@ -637,7 +637,7 @@ fn analyze_relational_plan(
 
 pub fn ensure_select_privileges_for_query(
     query: &QueryPlan,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
     let mut universe = SourceLineage::default();
     let mut required = Required::new();
@@ -648,7 +648,7 @@ pub fn ensure_select_privileges_for_query(
 pub fn ensure_select_privileges_for_query_block(
     statement: &QueryBlockPlan,
     source: &SourcePlan,
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
     let mut universe = SourceLineage::default();
     let mut required = Required::new();
@@ -666,7 +666,7 @@ pub fn ensure_select_privileges_for_query_block(
 pub fn ensure_select_privileges_for_source_expressions(
     source: &SourcePlan,
     expressions: &[&ScalarExpr],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
     let (universe, required) = source_expression_dependencies(source, expressions, ctes)?;
     ensure_required_select(&universe, &required, ctes)
@@ -675,7 +675,7 @@ pub fn ensure_select_privileges_for_source_expressions(
 fn source_expression_dependencies(
     source: &SourcePlan,
     expressions: &[&ScalarExpr],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(SourceLineage, Required), SQLError> {
     let mut universe = SourceLineage::default();
     let mut required = Required::new();
@@ -709,7 +709,7 @@ pub fn ensure_select_privileges_for_table_expressions(
     expressions: &[&ScalarExpr],
     subqueries: &[QueryPlan],
     required_columns: &[String],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
     let (universe, required) = table_expression_dependencies(
         table,
@@ -728,7 +728,7 @@ fn table_expression_dependencies<'a>(
     expressions: &[&ScalarExpr],
     subqueries: &[QueryPlan],
     required_columns: &[String],
-    ctes: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    ctes: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(SourceLineage, Required), SQLError> {
     let control = ctes.control();
     let mut resolution = ctes.resolution.copy_with_control(&control)?;
@@ -779,7 +779,7 @@ pub struct TargetSelectPrivilegeRequest<'a, 'expr> {
 /// Target authorization borrows the command's arena and overrides only the requested authority.
 pub fn ensure_target_select(
     request: TargetSelectPrivilegeRequest<'_, '_>,
-    inherited: &CteScope<'_, impl AsRef<[QueryPlan]>>,
+    inherited: &CTEScope<'_, impl AsRef<[QueryPlan]>>,
 ) -> Result<(), SQLError> {
     let control = inherited.control();
     control.check()?;

@@ -6,7 +6,7 @@
 
 use super::{fields, variant, Node, Part, SQLError};
 use crate::plan::{
-    AccessPathPlan, ComputePlan, CteCyclePlan, CtePlan, CtePlanBody, CteSearchPlan, ExpressionPlan,
+    AccessPathPlan, CTECyclePlan, CTEPlan, CTEPlanBody, CTESearchPlan, ComputePlan, ExpressionPlan,
     JoinExecutionStrategy, OrderPlan, ProjectionPlan, QueryBlockPlan, QueryPlan, RelationalPlan,
     TableFunctionPlan,
 };
@@ -21,7 +21,7 @@ projected_struct!(recursive, QueryBlockPlan {
 } skip { deferred_outer_rewrites } prefixed { privilege_subqueries });
 projected_struct!(
     inline,
-    CtePlan {
+    CTEPlan {
         name,
         columns,
         recursive,
@@ -33,7 +33,7 @@ projected_struct!(
 );
 projected_struct!(
     inline,
-    CteSearchPlan {
+    CTESearchPlan {
         columns,
         breadth_first,
         sequence_column
@@ -41,7 +41,7 @@ projected_struct!(
 );
 projected_struct!(
     inline,
-    CteCyclePlan {
+    CTECyclePlan {
         columns,
         mark_column,
         mark_value,
@@ -80,7 +80,7 @@ projected_enum!(inline, RelationalPlan {
 } extended {
     Self::QueryBlock(block) if !block.privilege_subqueries.is_empty() => 3, [&block.privilege_subqueries, block]
 });
-projected_enum!(inline, CtePlanBody { 0 => Query(value), 1 => Command(value) });
+projected_enum!(inline, CTEPlanBody { 0 => Query(value), 1 => Command(value) });
 projected_enum!(inline, AccessPathPlan { 0 => Row, 1 => OperatorTree { score_limit_pushdown }, 2 => Hybrid });
 projected_enum!(inline, ComputePlan { 0 => Project, 1 => Aggregate, 2 => Window });
 projected_enum!(inline, JoinExecutionStrategy { 0 => Auto, 1 => Hash, 2 => IndexNestedLoop { inner_column } });

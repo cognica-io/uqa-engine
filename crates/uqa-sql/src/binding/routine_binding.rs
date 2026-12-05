@@ -71,12 +71,12 @@ impl SchemaScope {
     async fn bind_cte_routines_for_storage<W: crate::catalog::work::Work + Send>(
         &mut self,
         routines: &dyn RoutineResolution,
-        body: &mut crate::plan::CtePlanBody,
+        body: &mut crate::plan::CTEPlanBody,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        let crate::plan::CtePlanBody::Command(command) = body else {
+        let crate::plan::CTEPlanBody::Command(command) = body else {
             let owner = self.production.clone();
             return crate::catalog::work::nested!(
                 W::MAY_SUSPEND,
@@ -104,15 +104,15 @@ impl SchemaScope {
     pub(super) async fn bind_cte_routine_schemas<W: crate::catalog::work::Work + Send>(
         &mut self,
         routines: &dyn RoutineResolution,
-        ctes: &mut [crate::plan::CtePlan],
+        ctes: &mut [crate::plan::CTEPlan],
         params: &[SQLParam],
         outer: Option<&RowSchema>,
         work: &mut W,
-    ) -> Result<super::ctes::CteScopeStack, SQLError> {
+    ) -> Result<super::ctes::CTEScopeStack, SQLError> {
         let owner = self.production.clone();
         let control = owner.control();
         let positions = crate::semantics::cte_positions_with_work(ctes, control, work).await?;
-        let mut previous = super::ctes::CteScopeStack::new(positions.len(), &control)?;
+        let mut previous = super::ctes::CTEScopeStack::new(positions.len(), &control)?;
         for &position in positions.iter() {
             work.checkpoint().await?;
             let self_recursive =

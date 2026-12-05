@@ -11,7 +11,7 @@ use super::ordering::{attach_final_projection_order, order_projection, FinalProj
 use super::{RelationalContext, RelationalResjunk};
 use crate::physical::construction::OperatorBuild;
 use crate::query::projection::{physical_projections, physical_work_mem_bytes};
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::window::{
     prepare_window_plan, read_set_returning_keys, PhysicalWindowExecutor, PreparedWindowPlan,
 };
@@ -188,7 +188,7 @@ fn attach_ordered_output<'a, S: Clone + 'static>(
 fn window_operator<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     window: WindowOutput,
-    (context, params, ctes): (RelationalContext<'a, S>, &'a [SQLParam], &CteScope<S>),
+    (context, params, ctes): (RelationalContext<'a, S>, &'a [SQLParam], &CTEScope<S>),
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
     let (operator, (source, scope)) = OperatorBuild::run(operator, |operator| {
         Ok((

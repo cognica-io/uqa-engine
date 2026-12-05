@@ -37,7 +37,7 @@ use crate::{
         statement_end,
         triggers::queue::StatementEvent,
     },
-    query::CteScope,
+    query::CTEScope,
 };
 use std::{rc::Rc, sync::Arc};
 use uqa_sql::assignment::columns::validate_mutation_targets_with_control;
@@ -64,7 +64,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
     planning: InsertPlanning<'_>,
     stmt: &InsertPlan,
     params: &[SQLParam],
-    inherited_ctes: Option<&CteScope<S>>,
+    inherited_ctes: Option<&CTEScope<S>>,
 ) -> Result<MutationOutput, SQLError> {
     let mutation = &context.mutation;
     let preparation = mutation.preparation;
@@ -252,7 +252,7 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
     } else {
         false
     };
-    let statement_snapshot = match inherited_ctes.and_then(CteScope::command_cte_snapshot) {
+    let statement_snapshot = match inherited_ctes.and_then(CTEScope::command_cte_snapshot) {
         Some(snapshot) => Some(snapshot),
         None if has_before_insert_statement_trigger
             || has_before_update_statement_trigger

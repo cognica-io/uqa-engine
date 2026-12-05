@@ -15,11 +15,11 @@ use uqa_core::memory::{MemoryReservation, ProductionControl};
 use uqa_sql::SQLError;
 
 #[derive(Clone)]
-pub enum CteRows {
+pub enum CTERows {
     Complete(SharedSpill),
     Prefix(SharedPrefix),
 }
-impl CteRows {
+impl CTERows {
     pub fn row_schema(&self) -> &RowSchema {
         match self {
             Self::Complete(rows) => rows.row_schema(),

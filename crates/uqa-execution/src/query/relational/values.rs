@@ -13,7 +13,7 @@ use crate::{
         collection::collect_query_operator,
         consumer::{QueryConsumerControl, QueryOutputMode},
         output::{QueryOutput, QueryRows},
-        CteScope,
+        CTEScope,
     },
     scalar::plan::{eval_physical_scalar, PhysicalEvalContext},
     SharedExpressionEvaluator,
@@ -34,7 +34,7 @@ pub fn execute_plan_values_output<S: Clone + 'static>(
     rows: &[Vec<ScalarExpr>],
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     if rows.is_empty() {
@@ -138,7 +138,7 @@ fn execute_directional_values_output<S: Clone + 'static>(
     rows: &[Vec<ScalarExpr>],
     subqueries: &[QueryPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     output_mode: QueryOutputMode<'_>,
 ) -> Result<QueryOutput, SQLError> {
     let schema = values_schema_in_scope(context.catalog, rows, subqueries, None, params, ctes)?;

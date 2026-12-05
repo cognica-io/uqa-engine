@@ -12,12 +12,12 @@ use uqa_sql::SQLError;
 
 use crate::query::runtime::QueryRuntimeView;
 
-use crate::query::{CteScope, PhysicalProjection};
+use crate::query::{CTEScope, PhysicalProjection};
 use uqa_sql::semantics::projection_columns;
 
 pub fn projection_set_batch_size<S: Clone>(
     statement: &QueryBlockPlan,
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> usize {
     if ctes.streams_command_progress()
         || statement.limit.is_some()

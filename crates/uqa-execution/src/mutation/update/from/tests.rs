@@ -22,7 +22,7 @@ impl QueryExpressionFactory<()> for PreparationCounter {
     }
     fn bind_scope(
         &self,
-        _: &CteScope,
+        _: &CTEScope,
     ) -> Result<Arc<dyn crate::query::set_projection::SetFunctionRuntime + '_>, SQLError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         Ok(Arc::new(Services))
@@ -44,7 +44,7 @@ impl QueryExpressionFactory<()> for PreparationCounter {
         &'a self,
         _: &ScalarExpr,
         _: &'a [SQLParam],
-        _: &CteScope,
+        _: &CTEScope,
     ) -> Result<Option<crate::SharedRowPredicate<'a>>, SQLError> {
         panic!("mutation qualification uses its statement read scope")
     }
@@ -76,7 +76,7 @@ fn update_source_qualification_prepares_once_for_fixed_statement_rows() {
         };
         let stmt =
             update("UPDATE target SET target_id=source_id FROM source WHERE target_id=source_id");
-        let scope = CteScope::default();
+        let scope = CTEScope::default();
         let mut qualification =
             MutationPredicate::new(expressions, &scope, stmt.predicate.as_ref(), &[]);
         let source_schema = schema("source_id");
@@ -124,7 +124,7 @@ fn prepared_update_qualification_keeps_lazy_errors_nulls_and_schema_changes() {
         types: &Services,
         expressions: &factory,
     };
-    let scope = CteScope::default();
+    let scope = CTEScope::default();
     let stmt = update(
         "UPDATE target SET target_id=source_id FROM source WHERE source_id=1 OR 10/(source_id-2)>0",
     );
@@ -163,7 +163,7 @@ fn prepared_update_qualification_keeps_source_counts_order_and_rechecks() {
         types: &Services,
         expressions: &factory,
     };
-    let scope = CteScope::default();
+    let scope = CTEScope::default();
     let stmt = update("UPDATE target SET target_id=source_id FROM source WHERE source_id>0");
     let mut qualification =
         MutationPredicate::new(expressions, &scope, stmt.predicate.as_ref(), &[]);

@@ -173,7 +173,7 @@ projected_enum!(inline, MergeWhenPlan {
 
 impl Node for CommandPlan {
     fn part(&self, position: usize) -> Result<Option<Part<'_>>, SQLError> {
-        // These are exactly CteBody's four command constructors. Utility commands cannot be query CTE bodies.
+        // These are exactly CTEBody's four command constructors. Utility commands cannot be query CTE bodies.
         Ok(match self {
             Self::Insert(value) => variant(position, 0, &[value]),
             Self::Update(value) => variant(position, 1, &[value]),

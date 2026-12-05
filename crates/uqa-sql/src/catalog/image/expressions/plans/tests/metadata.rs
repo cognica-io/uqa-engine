@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::plan::{CommandPlan, CtePlanBody, RelationalPlan, SourcePlan};
+use crate::plan::{CTEPlanBody, CommandPlan, RelationalPlan, SourcePlan};
 
 #[test]
 fn query_images_exclude_execution_projections_without_visiting_them() {
@@ -33,7 +33,7 @@ fn query_images_exclude_execution_projections_without_visiting_them() {
         panic!("table")
     };
     let mut invalid = query("WITH q AS (SELECT 1) SELECT * FROM q");
-    invalid.ctes[0].body = CtePlanBody::Command(Box::new(CommandPlan::Empty));
+    invalid.ctes[0].body = CTEPlanBody::Command(Box::new(CommandPlan::Empty));
     *executable_query = Some(Box::new(invalid));
     let SourcePlan::Subquery {
         captured_output, ..
@@ -78,7 +78,7 @@ fn query_image_authorization_columns_use_native_order_and_original_names() {
 fn mutation_cte_images_preserve_private_rewrite_metadata_and_selected_roles() {
     let mut value = query("WITH q AS (INSERT INTO t(a) VALUES (1) RETURNING a) SELECT * FROM q");
     let original = encode(&value);
-    let CtePlanBody::Command(command) = &mut value.ctes[0].body else {
+    let CTEPlanBody::Command(command) = &mut value.ctes[0].body else {
         panic!("command")
     };
     let CommandPlan::Insert(insert) = command.as_mut() else {

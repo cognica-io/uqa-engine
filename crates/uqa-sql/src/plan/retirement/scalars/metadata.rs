@@ -12,7 +12,7 @@ use crate::{
         ColumnType, FunctionBinding, JoinUsing, LockingClause, OperatorJoinRelations,
         ReturningAliases,
     },
-    plan::{CtePlan, CteSearchPlan, ViewRuleInsertPlan, ViewRuleReturningPlan, ViewRuleUpdatePlan},
+    plan::{CTEPlan, CTESearchPlan, ViewRuleInsertPlan, ViewRuleReturningPlan, ViewRuleUpdatePlan},
 };
 
 impl Retire for String {
@@ -38,8 +38,8 @@ impl Retire for FunctionBinding {
     }
 }
 
-scalar_fields!(CtePlan { cycle, name, columns, search } skip { recursive, materialization, body });
-scalar_fields!(CteSearchPlan { columns, sequence_column } skip { breadth_first });
+scalar_fields!(CTEPlan { cycle, name, columns, search } skip { recursive, materialization, body });
+scalar_fields!(CTESearchPlan { columns, sequence_column } skip { breadth_first });
 scalar_fields!(JoinUsing { columns, alias });
 scalar_fields!(OperatorJoinRelations { left, right });
 scalar_fields!(ReturningAliases { old, new } skip { old_explicit, new_explicit });

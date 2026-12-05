@@ -10,13 +10,13 @@ use std::sync::{atomic::Ordering, Arc};
 use uqa_sql::binding::production::{BindingMap, BindingNameSet};
 use uqa_sql::catalog::roles::RoleReference;
 
-use uqa_sql::plan::{CtePlan, QueryPlan};
+use uqa_sql::plan::{CTEPlan, QueryPlan};
 use uqa_sql::SQLError;
 
-use super::{CteScope, LockIdentityOptions};
+use super::{CTEScope, LockIdentityOptions};
 use uqa_sql::catalog::resolution::RelationLookupMode;
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     pub fn command_cte_snapshot(&self) -> Option<std::sync::Arc<S>> {
         self.command_cte_snapshot.clone()
     }
@@ -180,10 +180,10 @@ impl<S: Clone> CteScope<S> {
     }
 
     pub fn insert_shared(&mut self, name: String, rows: crate::SharedSpill) {
-        self.insert_rows(name, crate::query::cte::rows::CteRows::Complete(rows));
+        self.insert_rows(name, crate::query::cte::rows::CTERows::Complete(rows));
     }
 
-    pub fn insert_rows(&mut self, name: String, rows: crate::query::cte::rows::CteRows) {
+    pub fn insert_rows(&mut self, name: String, rows: crate::query::cte::rows::CTERows) {
         self.deferred_ctes.remove(&name);
         self.definition_scopes.remove(&name);
         self.folded_ctes.remove(&name);
@@ -191,11 +191,11 @@ impl<S: Clone> CteScope<S> {
         self.rows.insert(name, rows);
     }
 
-    pub fn insert_deferred(&mut self, plan: uqa_sql::plan::RetainedCtePlan) {
+    pub fn insert_deferred(&mut self, plan: uqa_sql::plan::RetainedCTEPlan) {
         self.insert_preparation_cte(plan, true);
     }
 
-    pub fn remove_deferred(&mut self, name: &str) -> Option<uqa_sql::plan::RetainedCtePlan> {
+    pub fn remove_deferred(&mut self, name: &str) -> Option<uqa_sql::plan::RetainedCTEPlan> {
         self.non_returning_ctes.remove(name);
         self.definition_scopes.remove(name);
         self.folded_ctes.remove(name);
@@ -203,7 +203,7 @@ impl<S: Clone> CteScope<S> {
     }
 
     /// Return a folded definition without consuming its lexical binding. A single syntactic reference can be built again by a recursive working-table iteration or a correlated consumer. Materialized producers replace the definition explicitly when installed.
-    pub fn deferred_for_scan(&self, name: &str) -> Option<uqa_sql::plan::RetainedCtePlan> {
+    pub fn deferred_for_scan(&self, name: &str) -> Option<uqa_sql::plan::RetainedCTEPlan> {
         let reference = uqa_core::RelationIdentity::borrowed_reference(name)?;
         (reference.schema.is_none())
             .then(|| self.deferred_ctes.get_name(reference.name).cloned())
@@ -213,14 +213,14 @@ impl<S: Clone> CteScope<S> {
     pub fn materialized_for_scan(
         &self,
         reference: &str,
-    ) -> Option<crate::query::cte::rows::CteRows> {
+    ) -> Option<crate::query::cte::rows::CTERows> {
         let reference = uqa_core::RelationIdentity::borrowed_reference(reference)?;
         (reference.schema.is_none())
             .then(|| self.rows.get_name(reference.name).cloned())
             .flatten()
     }
 
-    pub fn deferred_reference(&self, reference: &str) -> Option<&CtePlan> {
+    pub fn deferred_reference(&self, reference: &str) -> Option<&CTEPlan> {
         let reference = uqa_core::RelationIdentity::borrowed_reference(reference)?;
         (reference.schema.is_none())
             .then(|| {
@@ -231,7 +231,7 @@ impl<S: Clone> CteScope<S> {
             .flatten()
     }
 
-    pub fn deferred_ctes(&self) -> &BindingMap<uqa_sql::plan::RetainedCtePlan> {
+    pub fn deferred_ctes(&self) -> &BindingMap<uqa_sql::plan::RetainedCTEPlan> {
         &self.deferred_ctes
     }
 
@@ -255,7 +255,7 @@ impl<S: Clone> CteScope<S> {
         }
     }
 
-    pub fn remove_materialized(&mut self, name: &str) -> Option<crate::query::cte::rows::CteRows> {
+    pub fn remove_materialized(&mut self, name: &str) -> Option<crate::query::cte::rows::CTERows> {
         self.non_returning_ctes.remove(name);
         self.rows.remove(name)
     }
@@ -341,7 +341,7 @@ impl<S: Clone> CteScope<S> {
     pub fn enter_visible_ctes<'a, 'n>(
         &'a mut self,
         names: impl IntoIterator<Item = &'n str>,
-    ) -> VisibleCteScope<'a, S> {
+    ) -> VisibleCTEScope<'a, S> {
         self.enter_visible_ctes_with_control(
             names,
             &uqa_core::memory::ProductionControl::uncontrolled(),
@@ -354,14 +354,14 @@ impl<S: Clone> CteScope<S> {
         &'a mut self,
         names: impl IntoIterator<Item = &'n str>,
         control: &uqa_core::memory::ProductionControl<'_>,
-    ) -> Result<VisibleCteScope<'a, S>, SQLError> {
+    ) -> Result<VisibleCTEScope<'a, S>, SQLError> {
         let mut visible = self.visible_cte_names.copy_with_control(control)?;
         for name in names {
             visible.insert_with_control(name, control)?;
         }
         control.check()?;
         let previous = std::mem::replace(&mut self.visible_cte_names, visible);
-        Ok(VisibleCteScope {
+        Ok(VisibleCTEScope {
             ctes: self,
             previous: Some(previous),
         })
@@ -422,12 +422,12 @@ impl<S: Clone> CteScope<S> {
 }
 
 pub struct PrivilegeSubjectScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: Option<super::production::subject::ScopeSubject>,
 }
 
 impl<S: Clone> std::ops::Deref for PrivilegeSubjectScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
@@ -447,12 +447,12 @@ impl<S: Clone> Drop for PrivilegeSubjectScope<'_, S> {
 }
 
 pub struct RelationLookupScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: RelationLookupMode,
 }
 
 impl<S: Clone> std::ops::Deref for RelationLookupScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
@@ -487,7 +487,7 @@ enum QueryPrivilege {
 }
 
 impl<S: Clone> std::ops::Deref for QueryPlanScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
     fn deref(&self) -> &Self::Target {
         &self.lookup
     }
@@ -508,7 +508,7 @@ impl<S: Clone> Drop for QueryPlanScope<'_, S> {
 }
 
 pub struct ScalarSubqueryScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: Option<uqa_sql::plan::RetainedQueryArena>,
     previous_arena: u64,
     previous_lock_identities: LockIdentityOptions,
@@ -517,7 +517,7 @@ pub struct ScalarSubqueryScope<'a, S: Clone> {
 }
 
 impl<S: Clone> std::ops::Deref for ScalarSubqueryScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
@@ -543,26 +543,26 @@ impl<S: Clone> Drop for ScalarSubqueryScope<'_, S> {
     }
 }
 
-pub struct VisibleCteScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+pub struct VisibleCTEScope<'a, S: Clone> {
+    ctes: &'a mut CTEScope<S>,
     previous: Option<BindingNameSet>,
 }
 
-impl<S: Clone> std::ops::Deref for VisibleCteScope<'_, S> {
-    type Target = CteScope<S>;
+impl<S: Clone> std::ops::Deref for VisibleCTEScope<'_, S> {
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
     }
 }
 
-impl<S: Clone> std::ops::DerefMut for VisibleCteScope<'_, S> {
+impl<S: Clone> std::ops::DerefMut for VisibleCTEScope<'_, S> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.ctes
     }
 }
 
-impl<S: Clone> Drop for VisibleCteScope<'_, S> {
+impl<S: Clone> Drop for VisibleCTEScope<'_, S> {
     fn drop(&mut self) {
         if let Some(previous) = self.previous.take() {
             self.ctes.visible_cte_names = previous;

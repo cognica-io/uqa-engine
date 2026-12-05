@@ -7,7 +7,7 @@
 //! Lend statement query contexts and scoped callbacks to subquery execution.
 
 use crate::{
-    capabilities::{query_scope::CteScope, ScopedEngineHook},
+    capabilities::{query_scope::CTEScope, ScopedEngineHook},
     session::StatementReadSnapshot,
     Engine,
 };
@@ -49,7 +49,7 @@ impl SubqueryQueryContexts<StatementReadSnapshot> for Engine {
 }
 
 impl ScopedSubqueryHooks<StatementReadSnapshot> for Engine {
-    fn with_hooks(&self, scope: &CteScope, probe: SubqueryProbe<'_>) -> Result<bool, SQLError> {
+    fn with_hooks(&self, scope: &CTEScope, probe: SubqueryProbe<'_>) -> Result<bool, SQLError> {
         let hook = ScopedEngineHook::new(self, scope);
         probe(&hook, &hook)
     }

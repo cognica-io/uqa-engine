@@ -7,9 +7,9 @@
 use super::*;
 use crate::{
     catalog::resolution::{RelationLookupMode, RelationNameResolution},
-    plan::{CtePlan, UnifiedPlan},
+    plan::{CTEPlan, UnifiedPlan},
 };
-use context::{PrivilegeCatalog, PrivilegeCteCatalog, PrivilegeRelation, PrivilegeRelationKind};
+use context::{PrivilegeCTECatalog, PrivilegeCatalog, PrivilegeRelation, PrivilegeRelationKind};
 use std::cell::Cell;
 use uqa_core::{
     memory::{MemoryBudget, Produced},
@@ -36,7 +36,7 @@ impl Catalog {
             expected_subject: None,
         }
     }
-    fn scope<'a>(&'a self, control: &ProductionControl<'_>) -> CteScope<'a, &'a [QueryPlan]> {
+    fn scope<'a>(&'a self, control: &ProductionControl<'_>) -> CTEScope<'a, &'a [QueryPlan]> {
         let namespace = RelationNameResolution {
             search_path: vec!["public".into()],
             temporary_schema: "pg_temp_1".into(),
@@ -44,7 +44,7 @@ impl Catalog {
             current_user: self.subject.clone(),
             lookup_mode: RelationLookupMode::Dynamic,
         };
-        CteScope::borrowed_with_control(
+        CTEScope::borrowed_with_control(
             self,
             namespace.copy_with_control(control).unwrap(),
             self,
@@ -97,14 +97,14 @@ impl PrivilegeCatalog for Catalog {
         Ok(true)
     }
 }
-impl PrivilegeCteCatalog for Catalog {
+impl PrivilegeCTECatalog for Catalog {
     fn is_visible_cte(&self, _: &str) -> bool {
         false
     }
     fn materialized_columns(&self, _: &str) -> Option<Vec<String>> {
         None
     }
-    fn deferred_reference(&self, _: &str) -> Option<&CtePlan> {
+    fn deferred_reference(&self, _: &str) -> Option<&CTEPlan> {
         None
     }
     fn privilege_subject(&self) -> Result<&RoleReference, SQLError> {
@@ -380,7 +380,7 @@ fn discarded_projection_subqueries_keep_cte_authority_without_materializing_defi
     let mut plan = query("WITH cold AS (SELECT id FROM public.samples), chain AS (SELECT (SELECT id FROM cold) AS id) SELECT (SELECT id FROM chain) AS discarded, 7 AS used");
 
     let verify = |plan: &QueryPlan, executed: &[bool]| {
-        let analysis = CteAnalysis::query(plan, control).unwrap();
+        let analysis = CTEAnalysis::query(plan, control).unwrap();
         assert_eq!(analysis.reachable().unwrap().as_slice(), executed);
         for index in 0..plan.ctes.len() {
             assert!(analysis.single_reference(index));
@@ -423,7 +423,7 @@ fn discarded_projection_subqueries_keep_cte_authority_without_materializing_defi
     block.projections[1].expr = shared;
     verify(&plan, &[true, true]);
 
-    let crate::plan::CtePlanBody::Query(chain) = &mut plan.ctes[1].body else {
+    let crate::plan::CTEPlanBody::Query(chain) = &mut plan.ctes[1].body else {
         panic!("CTE query")
     };
     let RelationalPlan::QueryBlock(block) = &mut chain.root else {

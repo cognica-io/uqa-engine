@@ -10,7 +10,7 @@ use crate::mutation::{
     constraints::context::MutationRead,
     rows::context::{MutationExpressionContext, MutationRowContext},
 };
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use uqa_core::DocId;
 use uqa_sql::{plan::DeletePlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
@@ -21,7 +21,7 @@ pub(super) struct DeleteCandidateRecheck<'a, 'services, S: Clone + 'static> {
     pub(super) stmt: &'a DeletePlan,
     pub(super) storage_table: &'a str,
     pub(super) params: &'a [SQLParam],
-    pub(super) ctes: &'a CteScope<S>,
+    pub(super) ctes: &'a CTEScope<S>,
     pub(super) doc_id: DocId,
     pub(super) source_context: Option<&'a crate::OwnedPhysicalRow>,
 }

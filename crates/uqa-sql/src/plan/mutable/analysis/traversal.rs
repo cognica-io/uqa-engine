@@ -15,7 +15,7 @@ use crate::{
     construction::Stack,
     plan::{
         retirement::construction::{Context, Prefix},
-        CommandPlan, CtePlan, CtePlanBody, ExpressionPlan, ProjectionPlan, RelationalPlan,
+        CTEPlan, CTEPlanBody, CommandPlan, ExpressionPlan, ProjectionPlan, RelationalPlan,
         UnifiedPlan,
     },
 };
@@ -87,7 +87,7 @@ enum Node<'a> {
     Source(&'a mut SourcePlan, Memory<'a>),
     Command(&'a mut CommandPlan, Memory<'a>),
     Projections(&'a mut [ProjectionPlan], Memory<'a>),
-    Ctes(Elements<'a, CtePlan>),
+    CTEs(Elements<'a, CTEPlan>),
     Queries(Elements<'a, QueryPlan>),
     Expressions(Elements<'a, ExpressionPlan>),
 }
@@ -213,7 +213,7 @@ fn push_query<'a>(
     )?;
     push(
         tasks,
-        Node::Ctes(Elements::new(&mut query.ctes, present(ctes))),
+        Node::CTEs(Elements::new(&mut query.ctes, present(ctes))),
         cte_command,
     )?;
     Ok(())
@@ -304,7 +304,7 @@ async fn walk<W: Work + Send, O: MetadataObserver<W>>(
                     install_aliases(projections, memory, aliases, control, work).await?;
                 }
             }
-            Node::Ctes(items) => push_cte(&mut tasks, items, cte_command)?,
+            Node::CTEs(items) => push_cte(&mut tasks, items, cte_command)?,
             Node::Queries(items) => push_queries(&mut tasks, items, cte_command)?,
             Node::Expressions(mut items) => {
                 if let Some((expression, memory)) = items.next() {
@@ -342,15 +342,15 @@ fn push_queries<'a>(
 
 fn push_cte<'a>(
     tasks: &mut Tasks<'a>,
-    mut items: Elements<'a, CtePlan>,
+    mut items: Elements<'a, CTEPlan>,
     cte_command: bool,
 ) -> Result<()> {
     if let Some((cte, memory)) = items.next() {
-        resume(tasks, Node::Ctes(items), cte_command)?;
+        resume(tasks, Node::CTEs(items), cte_command)?;
         let memory = field(memory, "body");
         let (body, nested_command) = match &mut cte.body {
-            CtePlanBody::Query(query) => (Node::Query(query, field(memory, "query")), cte_command),
-            CtePlanBody::Command(command) => {
+            CTEPlanBody::Query(query) => (Node::Query(query, field(memory, "query")), cte_command),
+            CTEPlanBody::Command(command) => {
                 (Node::Command(command, field(memory, "command")), true)
             }
         };

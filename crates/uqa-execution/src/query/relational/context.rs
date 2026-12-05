@@ -9,7 +9,7 @@
 use crate::query::recheck_source::LockRowsRecheckInput;
 use crate::query::runtime::QueryRuntimeView;
 use crate::query::set_projection::{SetFunctionRuntime, SetProjectionOutput};
-use crate::query::CteScope;
+use crate::query::CTEScope;
 use crate::{PhysicalOperator, ScalarExpr, SharedExpressionEvaluator, SharedRowPredicate};
 use std::sync::Arc;
 use uqa_sql::{plan::QueryBlockPlan, semantics::sets::SetFunctionCatalog, SQLError, SQLParam};
@@ -17,7 +17,7 @@ use uqa_sql::{plan::QueryBlockPlan, semantics::sets::SetFunctionCatalog, SQLErro
 /// Bind scoped expression services without exposing the owning session or storage state.
 pub trait QueryExpressionFactory<S: Clone + 'static>: Sync {
     fn production_resources(&self) -> Result<uqa_core::memory::OwnedProductionControl, SQLError>;
-    fn bind_scope(&self, scope: &CteScope<S>)
+    fn bind_scope(&self, scope: &CTEScope<S>)
         -> Result<Arc<dyn SetFunctionRuntime + '_>, SQLError>;
     /// Apply the owning planner to a validated schema/procedural execution copy.
     fn optimize_catalog_scalar(&self, expression: &mut ScalarExpr) -> Result<(), SQLError>;
@@ -30,7 +30,7 @@ pub trait QueryExpressionFactory<S: Clone + 'static>: Sync {
         &'a self,
         expression: &ScalarExpr,
         params: &'a [SQLParam],
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
     ) -> Result<Option<SharedRowPredicate<'a>>, SQLError>;
 }
 
@@ -43,7 +43,7 @@ pub trait RowLockOperatorFactory<S: Clone + 'static>: Sync {
         operator: Box<dyn PhysicalOperator + 'a>,
         statement: &QueryBlockPlan,
         params: &'a [SQLParam],
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
         max_rows: Option<u64>,
         recheck: Option<LockRowsRecheckInput<'_, S>>,
     ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError>;
@@ -62,7 +62,7 @@ impl<S: Clone + 'static> Copy for RelationalContext<'_, S> {}
 impl<'a, S: Clone + 'static> RelationalContext<'a, S> {
     pub fn expression_scope(
         self,
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
     ) -> Result<Arc<dyn SetFunctionRuntime + 'a>, SQLError> {
         self.expressions.bind_scope(scope)
     }
@@ -70,7 +70,7 @@ impl<'a, S: Clone + 'static> RelationalContext<'a, S> {
     pub fn evaluator(
         self,
         params: &'a [SQLParam],
-        scope: &CteScope<S>,
+        scope: &CTEScope<S>,
     ) -> Result<SharedExpressionEvaluator<'a>, SQLError> {
         let resources = self.expressions.production_resources()?;
         crate::query::expression::ScopedExpressionEvaluator::shared_with_control(
@@ -86,7 +86,7 @@ pub fn build_set_projection<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     context: RelationalContext<'a, S>,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     evaluator: SharedExpressionEvaluator<'a>,
     output: SetProjectionOutput<impl IntoIterator<Item = crate::query::PhysicalProjection>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {
@@ -114,7 +114,7 @@ pub fn attach_lock_rows<'a, S: Clone + 'static>(
     operator: Box<dyn PhysicalOperator + 'a>,
     statement: &QueryBlockPlan,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     max_rows: Option<u64>,
     recheck: Option<LockRowsRecheckInput<'_, S>>,
 ) -> Result<Box<dyn PhysicalOperator + 'a>, SQLError> {

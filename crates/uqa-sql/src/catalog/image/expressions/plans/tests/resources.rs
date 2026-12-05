@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::plan::{CommandPlan, CtePlanBody, RelationalPlan, SourcePlan};
+use crate::plan::{CTEPlanBody, CommandPlan, RelationalPlan, SourcePlan};
 
 #[test]
 fn query_image_preparation_and_borrowed_payload_do_not_copy_the_plan() {
@@ -77,7 +77,7 @@ fn query_image_admission_and_cancellation_retire_the_active_reader() {
 #[test]
 fn query_image_rejects_runtime_sources_and_non_cte_commands_terminally() {
     let mut invalid_command = query("WITH q AS (SELECT 1) SELECT * FROM q");
-    invalid_command.ctes[0].body = CtePlanBody::Command(Box::new(CommandPlan::Empty));
+    invalid_command.ctes[0].body = CTEPlanBody::Command(Box::new(CommandPlan::Empty));
     let mut invalid_source = query("SELECT 1");
     let RelationalPlan::QueryBlock(block) = &mut invalid_source.root else {
         panic!("block")

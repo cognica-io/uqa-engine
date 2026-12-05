@@ -113,7 +113,7 @@ impl Retire for MergePlan {
 
 pub(super) fn insert_child(value: &mut InsertPlan) -> Option<Node> {
     if let Some(cte) = value.ctes.pop() {
-        return Some(Node::Cte(cte));
+        return Some(Node::CTE(cte));
     }
     if let Some(query) = value.source.take() {
         return Some(Node::Query(*query));
@@ -127,7 +127,7 @@ pub(super) fn insert_child(value: &mut InsertPlan) -> Option<Node> {
 
 pub(super) fn update_child(value: &mut UpdatePlan) -> Option<Node> {
     if let Some(cte) = value.ctes.pop() {
-        return Some(Node::Cte(cte));
+        return Some(Node::CTE(cte));
     }
     if let Some(source) = value.source.take() {
         return Some(Node::Source(*source));
@@ -141,7 +141,7 @@ pub(super) fn update_child(value: &mut UpdatePlan) -> Option<Node> {
 
 pub(super) fn delete_child(value: &mut DeletePlan) -> Option<Node> {
     if let Some(cte) = value.ctes.pop() {
-        return Some(Node::Cte(cte));
+        return Some(Node::CTE(cte));
     }
     if let Some(source) = value.source.take() {
         return Some(Node::Source(*source));
@@ -155,7 +155,7 @@ pub(super) fn delete_child(value: &mut DeletePlan) -> Option<Node> {
 
 pub(super) fn merge_child(value: &mut MergePlan, position: &mut usize) -> Option<Node> {
     if let Some(cte) = value.ctes.pop() {
-        return Some(Node::Cte(cte));
+        return Some(Node::CTE(cte));
     }
     if *position == 0 {
         *position = 1;

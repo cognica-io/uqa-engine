@@ -7,7 +7,7 @@
 //! Child-query execution, output rewrites, and expression services for CTEs.
 
 use crate::{
-    query::{output::QueryOutput, runtime::QueryRuntimeView, CteScope},
+    query::{output::QueryOutput, runtime::QueryRuntimeView, CTEScope},
     OwnedPhysicalRow,
 };
 use uqa_sql::{
@@ -26,12 +26,12 @@ pub trait RecursiveTerm: Send {
     fn functions(&self) -> &dyn EngineHook;
 }
 
-pub trait CteBodyExecutor<S: Clone>: Sync {
+pub trait CTEBodyExecutor<S: Clone>: Sync {
     fn retain_recursive_term(
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<Box<dyn RecursiveTerm>, SQLError>;
     /// Retain the active query allowance and its original cancellation owner for CTE analysis and scheduling.
     fn read_control(&self) -> Result<uqa_storage::read_control::StorageReadControl, SQLError>;
@@ -40,26 +40,26 @@ pub trait CteBodyExecutor<S: Clone>: Sync {
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<Option<Box<dyn crate::PhysicalOperator>>, SQLError>;
     fn execute_query(
         &self,
         query: &QueryPlan,
         params: &[SQLParam],
-        ctes: &mut CteScope<S>,
+        ctes: &mut CTEScope<S>,
     ) -> Result<QueryOutput, SQLError>;
     fn execute_lateral_query(
         &self,
         query: &QueryPlan,
         outer: &OwnedPhysicalRow,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<QueryOutput, SQLError>;
     fn execute_command(
         &self,
         command: &CommandPlan,
         params: &[SQLParam],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<crate::mutation::output::MutationOutput, SQLError>;
     /// Fire the AFTER events that the commands of a statement queued, once the statement has finished.
     fn fire_after_triggers(
@@ -108,16 +108,16 @@ pub trait QueryOutputRewriter: Sync {
 }
 
 #[derive(Clone)]
-pub struct CteExecutionContext<'a, S: Clone> {
-    pub queries: &'a dyn CteBodyExecutor<S>,
+pub struct CTEExecutionContext<'a, S: Clone> {
+    pub queries: &'a dyn CTEBodyExecutor<S>,
     pub rewrites: &'a dyn QueryOutputRewriter,
     pub routines: &'a dyn RoutineResolution,
     pub functions: &'a (dyn EngineHook + Sync),
     pub runtime: QueryRuntimeView<'a>,
 }
-impl<S: Clone> Copy for CteExecutionContext<'_, S> {}
+impl<S: Clone> Copy for CTEExecutionContext<'_, S> {}
 
-impl<S: Clone> CteExecutionContext<'_, S> {
+impl<S: Clone> CTEExecutionContext<'_, S> {
     /// Retain the original query allowance and both cancellation owners for private execution inputs.
     pub fn production_resources(
         &self,

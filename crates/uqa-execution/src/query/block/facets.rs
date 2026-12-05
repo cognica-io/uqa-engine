@@ -7,7 +7,7 @@
 //! Facet output and score-prefix execution.
 
 use super::{
-    expect_column_name, physical_work_mem_bytes, ComputePlan, CteScope, ProjectionPlan,
+    expect_column_name, physical_work_mem_bytes, CTEScope, ComputePlan, ProjectionPlan,
     QueryBlockPlan, QueryOutput, QueryOutputMode, QueryRows, SQLError, SQLParam, ScalarExpr,
     ScoredDocumentSource, ScoredInput, SourceContext, Value, SCORE_COLUMN,
 };
@@ -35,7 +35,7 @@ pub struct FacetExecution<'a, S: Clone> {
     pub(super) fields: &'a [String],
     pub(super) source_schema: Vec<String>,
     pub(super) params: &'a [SQLParam],
-    pub(super) ctes: &'a CteScope<S>,
+    pub(super) ctes: &'a CTEScope<S>,
     pub(super) output_mode: QueryOutputMode<'a>,
 }
 
@@ -230,7 +230,7 @@ pub fn score_order_top_k<S: Clone + 'static>(
     stmt: &QueryBlockPlan,
     context: &SourceContext<'_, S>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<usize>, SQLError> {
     if !stmt.locking.is_empty()
         || stmt.distinct
@@ -258,7 +258,7 @@ pub fn post_retrieval_score_top_k<S: Clone + 'static>(
     stmt: &QueryBlockPlan,
     context: &SourceContext<'_, S>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<usize>, SQLError> {
     let Some(primary_order) = stmt.order_by.first() else {
         return Ok(None);
@@ -293,7 +293,7 @@ fn resolve_score_slice_top_k<S: Clone + 'static>(
     stmt: &QueryBlockPlan,
     context: &SourceContext<'_, S>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<Option<usize>, SQLError> {
     if stmt.with_ties {
         return Ok(None);

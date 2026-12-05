@@ -8,7 +8,7 @@
 /// Build the physical operator for a join source.
 use super::{
     alias_join_operator, bind_join_on_schema, build_join_operator_with_ctes_at_path,
-    physical_work_mem_bytes, shape_join_using_output, ColumnPrune, CteScope, JoinExecutionStrategy,
+    physical_work_mem_bytes, shape_join_using_output, CTEScope, ColumnPrune, JoinExecutionStrategy,
     PhysicalOperator, QualifierFilters, SQLError, SQLParam, SourceContext, SourcePlan,
 };
 use crate::physical::construction::OperatorBuild;
@@ -28,7 +28,7 @@ pub(super) fn build_join_source_operator<'a, S: Clone + Send + Sync + 'static>(
     context: &SourceContext<'a, S>,
     from: &SourcePlan,
     params: &'a [SQLParam],
-    ctes: &mut CteScope<S>,
+    ctes: &mut CTEScope<S>,
     prune: Option<&ColumnPrune>,
     filters: Option<&QualifierFilters>,
     recheck_path: Option<Vec<u8>>,

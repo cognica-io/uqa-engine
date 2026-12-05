@@ -15,7 +15,7 @@ pub struct BindingContext<'a> {
     pub catalog: CatalogReadView,
     pub resolution: RelationNameResolution,
     pub ctes: BTreeMap<String, RowSchema>,
-    pub deferred_ctes: BTreeMap<String, crate::plan::RetainedCtePlan>,
+    pub deferred_ctes: BTreeMap<String, crate::plan::RetainedCTEPlan>,
     pub non_returning_ctes: BTreeSet<String>,
     pub scalar_subqueries: &'a [QueryPlan],
 }

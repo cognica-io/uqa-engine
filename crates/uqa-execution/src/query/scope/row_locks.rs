@@ -10,7 +10,7 @@ use std::sync::Arc;
 use uqa_core::memory::{Produced, ProductionControl};
 
 use super::{
-    recheck_storage_names_match, CteScope, RecheckDoc, RecheckSourceRow, RowLockRecheckPins,
+    recheck_storage_names_match, CTEScope, RecheckDoc, RecheckSourceRow, RowLockRecheckPins,
 };
 
 use crate::row_locks::recheck::RecheckTuples;
@@ -46,7 +46,7 @@ pub struct RowLockScopeState {
     storage_pins: Option<RecheckStoragePins>,
 }
 
-impl<S: Clone> CteScope<S> {
+impl<S: Clone> CTEScope<S> {
     fn row_lock_state(&self) -> Option<&RowLockScopeState> {
         self.row_lock.as_ref()
     }
@@ -274,7 +274,7 @@ impl std::ops::Deref for SelectedRowLock {
 }
 
 pub struct LockIdentityEmissionScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: LockIdentityOptions,
 }
 
@@ -284,17 +284,17 @@ enum PreviousBinding<T> {
 }
 
 pub struct SourceRowLockScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: PreviousBinding<SourceRowLocks>,
 }
 
 pub struct RecheckStoragePinScope<'a, S: Clone> {
-    ctes: &'a mut CteScope<S>,
+    ctes: &'a mut CTEScope<S>,
     previous: PreviousBinding<RecheckStoragePins>,
 }
 
 impl<S: Clone> std::ops::Deref for RecheckStoragePinScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
@@ -316,7 +316,7 @@ impl<S: Clone> Drop for RecheckStoragePinScope<'_, S> {
 }
 
 impl<S: Clone> std::ops::Deref for SourceRowLockScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes
@@ -338,7 +338,7 @@ impl<S: Clone> Drop for SourceRowLockScope<'_, S> {
 }
 
 impl<S: Clone> std::ops::Deref for LockIdentityEmissionScope<'_, S> {
-    type Target = CteScope<S>;
+    type Target = CTEScope<S>;
 
     fn deref(&self) -> &Self::Target {
         self.ctes

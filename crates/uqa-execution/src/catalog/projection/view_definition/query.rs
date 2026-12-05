@@ -9,7 +9,7 @@
 use std::fmt::Write as _;
 
 use uqa_core::Value;
-use uqa_sql::ast::{CteMaterialization, LockWait, NullsOrder, SetOpKind};
+use uqa_sql::ast::{CTEMaterialization, LockWait, NullsOrder, SetOpKind};
 use uqa_sql::catalog::query_layout::QueryLayout;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{OrderPlan, QueryBlockPlan, QueryPlan, RelationalPlan};
@@ -34,7 +34,7 @@ impl Deparser<'_> {
     /// `get_with_clause`: each `WITH` query sees the range table of the statement it belongs to (`statement_range_table`), and `scope` learns the names it defines.
     pub fn with_clause(
         &self,
-        ctes: &[uqa_sql::plan::CtePlan],
+        ctes: &[uqa_sql::plan::CTEPlan],
         scope: &mut Scope,
         statement_range_table: bool,
     ) -> Result<String, SQLError> {
@@ -64,9 +64,9 @@ impl Deparser<'_> {
             }
             rendered.push_str(" AS ");
             match cte.materialization {
-                CteMaterialization::Materialized => rendered.push_str("MATERIALIZED "),
-                CteMaterialization::NotMaterialized => rendered.push_str("NOT MATERIALIZED "),
-                CteMaterialization::Default => {}
+                CTEMaterialization::Materialized => rendered.push_str("MATERIALIZED "),
+                CTEMaterialization::NotMaterialized => rendered.push_str("NOT MATERIALIZED "),
+                CTEMaterialization::Default => {}
             }
             let mut child = scope.named_child();
             child.range_table |= statement_range_table;
@@ -461,7 +461,7 @@ impl Deparser<'_> {
     fn cte_search_cycle(
         &self,
         rendered: &mut String,
-        cte: &uqa_sql::plan::CtePlan,
+        cte: &uqa_sql::plan::CTEPlan,
         scope: &Scope,
     ) -> Result<(), SQLError> {
         if let Some(search) = &cte.search {
@@ -494,13 +494,13 @@ impl Deparser<'_> {
     }
 }
 
-pub fn view_cte_query(cte: &uqa_sql::plan::CtePlan) -> Result<&QueryPlan, SQLError> {
+pub fn view_cte_query(cte: &uqa_sql::plan::CTEPlan) -> Result<&QueryPlan, SQLError> {
     cte.body.query().ok_or_else(|| {
         SQLError::Unsupported("views must not contain data-modifying statements in WITH".into())
     })
 }
 
-fn cte_columns(cte: &uqa_sql::plan::CtePlan) -> Result<Vec<String>, SQLError> {
+fn cte_columns(cte: &uqa_sql::plan::CTEPlan) -> Result<Vec<String>, SQLError> {
     let mut columns = query_columns(view_cte_query(cte)?);
     for (column, alias) in columns.iter_mut().zip(&cte.columns) {
         column.clone_from(alias);

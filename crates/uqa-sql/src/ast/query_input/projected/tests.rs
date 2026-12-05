@@ -16,6 +16,25 @@ use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 mod authority;
 
+#[test]
+fn cte_codecs_preserve_stored_names_in_diagnostics() {
+    let missing_body = json!({"name": "q", "columns": [], "recursive": false});
+    let body_name = "CteBody";
+    let error = serde_json::from_value::<crate::ast::CTE>(missing_body.clone()).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("no variant of enum {body_name} found in flattened data")
+    );
+    compare::<crate::ast::CTE>(missing_body);
+
+    let plan_name = "CtePlan";
+    let error = serde_json::from_value::<crate::plan::CTEPlan>(Value::Null).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("invalid type: null, expected struct {plan_name}")
+    );
+}
+
 fn protocol() -> JsonScalarProtocol {
     JsonScalarProtocol::from_values(
         &serde_json::Number::from(1u8),

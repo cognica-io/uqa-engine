@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use uqa_sql::ast::{AssignmentStep, AssignmentTarget, ReturningAliases};
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{
-    AssignmentPlan, CommandPlan, ConflictActionPlan, ConflictPlan, CtePlan, DeletePlan, InsertPlan,
+    AssignmentPlan, CTEPlan, CommandPlan, ConflictActionPlan, ConflictPlan, DeletePlan, InsertPlan,
     MergePlan, MergeWhenPlan, ProjectionPlan, QueryPlan, SourcePlan, UnifiedPlan, UpdatePlan,
 };
 
@@ -401,7 +401,7 @@ impl Deparser<'_> {
     /// The scope of a data-modifying statement: its target is in its range table, and column references carry their relation's name, as they do below any enclosing namespace. Its `WITH` clause is printed first.
     fn statement_scope(
         &self,
-        ctes: &[CtePlan],
+        ctes: &[CTEPlan],
         parent: &Scope,
     ) -> Result<(String, Scope), SQLError> {
         let mut scope = parent.clone();

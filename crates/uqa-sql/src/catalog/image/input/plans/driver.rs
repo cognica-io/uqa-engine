@@ -51,7 +51,7 @@ impl Frame {
         match &mut self.node {
             Node::Query(value) => super::queries::attach(value, &mut self.position, child.node),
             Node::Source(value) => super::sources::attach(value, &mut self.position, child.node),
-            Node::Cte(value) => super::ctes::attach(value, &mut self.position, child.node),
+            Node::CTE(value) => super::ctes::attach(value, &mut self.position, child.node),
             Node::Command(value) => super::mutations::attach(value, &mut self.position, child.node),
             Node::Expression(value) => {
                 let Node::Query(query) = child.node else {
@@ -201,7 +201,7 @@ macro_rules! frame_input {
                             memory
                         ))
                     }
-                    Node::Cte(value) => {
+                    Node::CTE(value) => {
                         $read!(input.plan_cte_fields(
                             value,
                             self.position,

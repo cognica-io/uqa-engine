@@ -11,7 +11,7 @@ use crate::{
         row_images::{MutationRowImage, MutationRowImages},
         rows::context::MutationRowContext,
     },
-    query::{relational::RelationalContext, CteScope},
+    query::{relational::RelationalContext, CTEScope},
     OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
 use uqa_core::Value;
@@ -77,7 +77,7 @@ pub struct DmlReturningShape<'a, S: Clone + 'static> {
     pub aliases: &'a ReturningAliases,
     pub returning: &'a [ProjectionPlan],
     pub params: &'a [SQLParam],
-    pub ctes: &'a CteScope<S>,
+    pub ctes: &'a CTEScope<S>,
     pub supplemental_schema: Option<&'a RowSchema>,
 }
 
@@ -125,7 +125,7 @@ pub fn build_returning_row<S: Clone + 'static>(
     input: ReturningProjectionRow<'_>,
     returning: &[ProjectionPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<OwnedPhysicalRow, SQLError> {
     let row = returning_projection_context(services, input.clone())?;
     let projections = expanded_returning_projections(
@@ -156,7 +156,7 @@ pub fn build_returning_value_row<S: Clone + 'static>(
     input: ReturningValueProjectionRow<'_>,
     returning: &[ProjectionPlan],
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<OwnedPhysicalRow, SQLError> {
     let row = returning_value_context(services, input)?;
     let projections = expanded_returning_projections(

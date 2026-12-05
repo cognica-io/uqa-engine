@@ -6,7 +6,7 @@
 
 //! Scalar mutation qualification retains one projected row and bounded visible-identity pages.
 
-use super::{CteScope, DocId, SQLError, SQLParam, ScalarExpr, SourceContext};
+use super::{CTEScope, DocId, SQLError, SQLParam, ScalarExpr, SourceContext};
 use crate::physical::physical_exec_error;
 use crate::{Filter, PhysicalOperator, PhysicalRowIteratorScan};
 use std::collections::BTreeSet;
@@ -22,7 +22,7 @@ pub(super) fn visit<S: Clone + Send + Sync + 'static>(
     qualifier: &str,
     filter: &ScalarExpr,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     visitor: &mut dyn FnMut(DocId) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     let source = context.scans.tables.table(table)?;

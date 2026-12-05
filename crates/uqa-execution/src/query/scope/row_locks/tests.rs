@@ -42,7 +42,7 @@ fn source_lock_scope_keeps_selected_and_child_readers_until_last_release() {
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
     let wide = "x".repeat(4 << 20);
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     let targets = locks(&wide, &control);
     let payload = targets.reserved_bytes();
     assert!(payload >= 8 << 20);
@@ -84,7 +84,7 @@ fn source_lock_scope_rejects_publication_without_changing_the_enclosing_binding(
     let query = CancellationToken::new();
     let session = CancellationToken::new();
     let control = ProductionControl::new(&budget, &query, &session);
-    let mut scope = CteScope::<()>::new();
+    let mut scope = CTEScope::<()>::new();
     let mut active = scope
         .enter_source_row_locks_with_control(locks("parent", &control), &control)
         .unwrap();

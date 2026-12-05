@@ -315,7 +315,7 @@ pub fn analyze_dml_returning_plan(
     target_qualifier: &str,
     aliases: &ReturningAliases,
     returning: &[ProjectionPlan],
-    cte_plans: &[crate::plan::CtePlan],
+    cte_plans: &[crate::plan::CTEPlan],
     source: Option<&crate::plan::SourcePlan>,
     subqueries: &[crate::plan::QueryPlan],
     params: &[SQLParam],

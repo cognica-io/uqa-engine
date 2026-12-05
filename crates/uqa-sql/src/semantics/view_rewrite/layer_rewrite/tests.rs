@@ -117,7 +117,7 @@ fn qualifier_selection_releases_partial_indices_and_obeys_both_cancellations() {
 #[test]
 fn readonly_query_visitation_stops_on_nested_cte_errors() {
     let input = query("WITH changed AS (UPDATE items SET id = (SELECT 3) WHERE id = 1 RETURNING id) SELECT id FROM changed WHERE id = 2");
-    let crate::plan::CtePlanBody::Command(command) = &input.ctes[0].body else {
+    let crate::plan::CTEPlanBody::Command(command) = &input.ctes[0].body else {
         panic!("command CTE")
     };
     let crate::plan::CommandPlan::Update(update) = command.as_ref() else {

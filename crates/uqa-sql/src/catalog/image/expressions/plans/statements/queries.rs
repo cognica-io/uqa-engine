@@ -5,7 +5,7 @@
 //
 
 use super::{fields, variant, Node, Part, SQLError};
-use crate::ast::{CteBody, CteCycleClause, CteSearchClause, SelectStmt, SetOp, CTE};
+use crate::ast::{CTEBody, CTECycleClause, CTESearchClause, SelectStmt, SetOp, CTE};
 
 image_struct!(SelectStmt {
     windows,
@@ -46,15 +46,15 @@ image_struct!(CTE {
     cycle,
     body
 });
-image_enum!(CteBody {
+image_enum!(CTEBody {
     0 => Query(value), 1 => Insert(value), 2 => Update(value), 3 => Delete(value), 4 => Merge(value),
 });
-image_struct!(CteSearchClause {
+image_struct!(CTESearchClause {
     columns,
     breadth_first,
     sequence_column
 });
-image_struct!(CteCycleClause {
+image_struct!(CTECycleClause {
     columns,
     mark_column,
     mark_value,

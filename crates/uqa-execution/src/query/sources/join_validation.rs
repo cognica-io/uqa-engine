@@ -6,7 +6,7 @@
 
 //! JOIN predicates bind to the input descriptors and retain their lexical outer values.
 
-use super::{CteScope, RowSchema, SQLError, SQLParam, ScalarExpr, SourceContext};
+use super::{CTEScope, RowSchema, SQLError, SQLParam, ScalarExpr, SourceContext};
 use uqa_sql::plan::{MutableExpressionPlan, OwnedScalarExpr};
 
 pub(super) fn bind_join_on_schema<'a, S: Clone + 'static>(
@@ -15,7 +15,7 @@ pub(super) fn bind_join_on_schema<'a, S: Clone + 'static>(
     left: &RowSchema,
     right: &RowSchema,
     params: &'a [SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
 ) -> Result<
     (
         Option<OwnedScalarExpr>,

@@ -342,13 +342,13 @@ fn function_output_columns(function: &crate::ast::TableFunction) -> impl Iterato
 }
 
 pub(super) fn cte_output_columns(
-    body: &crate::ast::CteBody,
+    body: &crate::ast::CTEBody,
     context: &RuleBindingContext<'_>,
 ) -> Result<Columns, SQLError> {
-    use crate::ast::CteBody;
+    use crate::ast::CTEBody;
     let (table, qualifier, aliases, returning, from, ctes) = match body {
-        CteBody::Query(query) => return select_output_columns(query, context),
-        CteBody::Insert(plan) => (
+        CTEBody::Query(query) => return select_output_columns(query, context),
+        CTEBody::Insert(plan) => (
             &plan.table,
             &plan.target_qualifier,
             &plan.returning_aliases,
@@ -356,7 +356,7 @@ pub(super) fn cte_output_columns(
             None,
             &plan.with,
         ),
-        CteBody::Update(plan) => (
+        CTEBody::Update(plan) => (
             &plan.table,
             &plan.target_qualifier,
             &plan.returning_aliases,
@@ -364,7 +364,7 @@ pub(super) fn cte_output_columns(
             plan.from.as_ref(),
             &plan.with,
         ),
-        CteBody::Delete(plan) => (
+        CTEBody::Delete(plan) => (
             &plan.table,
             &plan.target_qualifier,
             &plan.returning_aliases,
@@ -372,7 +372,7 @@ pub(super) fn cte_output_columns(
             plan.using.as_ref(),
             &plan.with,
         ),
-        CteBody::Merge(plan) => (
+        CTEBody::Merge(plan) => (
             &plan.target,
             &plan.target_qualifier,
             &plan.returning_aliases,

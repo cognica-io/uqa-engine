@@ -6,7 +6,7 @@
 
 //! Literal output identities propagated through derived query boundaries.
 
-use super::{with_output_expressions, CteScope, RoutineResolution, SQLError, SQLParam, ScalarExpr};
+use super::{with_output_expressions, CTEScope, RoutineResolution, SQLError, SQLParam, ScalarExpr};
 use uqa_sql::plan::{QueryPlan, RelationalPlan, SourcePlan};
 
 pub(super) fn constant_expression<S: Clone>(
@@ -14,7 +14,7 @@ pub(super) fn constant_expression<S: Clone>(
     expression: &ScalarExpr,
     source: Option<&SourcePlan>,
     params: &[SQLParam],
-    ctes: &CteScope<S>,
+    ctes: &CTEScope<S>,
     control: uqa_core::memory::ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     Analysis {
@@ -36,7 +36,7 @@ impl Analysis<'_> {
         &self,
         expression: &ScalarExpr,
         source: Option<&SourcePlan>,
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<bool, SQLError> {
         let (qualifier, column) = match expression {
             ScalarExpr::Literal(_) | ScalarExpr::TypedLiteral { .. } => return Ok(true),
@@ -89,12 +89,12 @@ impl Analysis<'_> {
         column: &str,
         cte_columns: &[String],
         source_columns: &[String],
-        ctes: &CteScope<S>,
+        ctes: &CTEScope<S>,
     ) -> Result<bool, SQLError> {
         let RelationalPlan::QueryBlock(block) = &query.root else {
             return Ok(false);
         };
-        let mut owned_scope: Option<CteScope<S>> = None;
+        let mut owned_scope: Option<CTEScope<S>> = None;
         let ordered = uqa_sql::semantics::order_cte_plans_with_control(&query.ctes, self.control)?;
         for cte in ordered.iter() {
             if owned_scope.is_none() {
@@ -104,7 +104,7 @@ impl Analysis<'_> {
                 .as_mut()
                 .expect("private constant scope")
                 .insert_deferred_with_control(
-                    uqa_sql::plan::RetainedCtePlan::capture(cte, &self.control)?,
+                    uqa_sql::plan::RetainedCTEPlan::capture(cte, &self.control)?,
                     &self.control,
                 )?;
         }

@@ -6,21 +6,21 @@
 
 //! Keep local CTE producers until the retained physical query closes.
 
-use super::CteProducers;
+use super::CTEProducers;
 use crate::physical::with_cleanup;
 use crate::{Batch, ExecResult, PhysicalOperator, RowSchema};
 use std::num::NonZeroUsize;
 
 pub(super) struct ProducerQuery<'a> {
     input: Box<dyn PhysicalOperator + 'a>,
-    producers: Option<CteProducers>,
+    producers: Option<CTEProducers>,
     _memory: Option<uqa_core::memory::MemoryReservation>,
 }
 
 impl<'a> ProducerQuery<'a> {
     pub(super) fn with_control(
         input: Box<dyn PhysicalOperator + 'a>,
-        producers: CteProducers,
+        producers: CTEProducers,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Box<Self>, uqa_sql::SQLError> {
         let (input, memory) = match crate::physical::construction::OperatorBuild::run(input, |_| {

@@ -63,7 +63,7 @@ impl RuleStatements<crate::session::StatementReadSnapshot> for Engine {
         action: uqa_sql::semantics::rules::binding::RuleAction,
         params: &[uqa_sql::SQLParam],
         inherited_ctes: Option<
-            &uqa_execution::query::CteScope<crate::session::StatementReadSnapshot>,
+            &uqa_execution::query::CTEScope<crate::session::StatementReadSnapshot>,
         >,
         privilege_subject: &RoleReference,
         consumer: Option<std::rc::Rc<dyn uqa_execution::query::consumer::QueryRowConsumer + '_>>,

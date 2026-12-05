@@ -12,7 +12,7 @@ use crate::catalog::{
 };
 use crate::query::{
     runtime::QueryMemorySettings, scope::subqueries::CachedScalarSubquery, sources::SourceContext,
-    statement::context::QueryContext, CteScope,
+    statement::context::QueryContext, CTEScope,
 };
 use crate::scalar::plan::{PhysicalOuterRow, PhysicalSubqueryRunner};
 use crate::{Batch, PhysicalRow, RowSchema, SpillBuffer, SubqueryResult};
@@ -47,7 +47,7 @@ impl Services {
         }
     }
 
-    pub fn context<'a>(&'a self, scope: &'a CteScope) -> SubqueryContext<'a, ()> {
+    pub fn context<'a>(&'a self, scope: &'a CTEScope) -> SubqueryContext<'a, ()> {
         SubqueryContext {
             services: self.services(),
             memory: self,
@@ -154,7 +154,7 @@ impl SubqueryQueryContexts<()> for Services {
 }
 
 impl ScopedSubqueryHooks<()> for Services {
-    fn with_hooks(&self, scope: &CteScope, probe: SubqueryProbe<'_>) -> Result<bool, SQLError> {
+    fn with_hooks(&self, scope: &CTEScope, probe: SubqueryProbe<'_>) -> Result<bool, SQLError> {
         self.events.lock().push("hooks");
         assert_eq!(scope.scalar_subqueries.len(), 1);
         probe(self, self)

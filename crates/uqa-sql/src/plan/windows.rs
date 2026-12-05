@@ -7,7 +7,7 @@
 //! Canonical window clauses own analyzed inputs; expanded call specifications are derived copies.
 
 use super::{
-    CommandPlan, CtePlan, CtePlanBody, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan,
+    CTEPlan, CTEPlanBody, CommandPlan, QueryBlockPlan, QueryPlan, RelationalPlan, SourcePlan,
     UnifiedPlan,
 };
 use crate::{SQLError, ScalarExpr, ScalarWindowSpec};
@@ -131,11 +131,11 @@ fn normalize_command(command: &mut CommandPlan) -> Result<(), SQLError> {
     }
 }
 
-fn normalize_ctes(ctes: &mut [CtePlan]) -> Result<(), SQLError> {
+fn normalize_ctes(ctes: &mut [CTEPlan]) -> Result<(), SQLError> {
     for cte in ctes {
         match &mut cte.body {
-            CtePlanBody::Query(query) => query.normalize_window_definitions()?,
-            CtePlanBody::Command(command) => normalize_command(command)?,
+            CTEPlanBody::Query(query) => query.normalize_window_definitions()?,
+            CTEPlanBody::Command(command) => normalize_command(command)?,
         }
     }
     Ok(())
