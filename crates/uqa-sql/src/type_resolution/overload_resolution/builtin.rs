@@ -25,6 +25,51 @@ use uqa_core::{
 };
 
 impl BuiltinFunctionOverload {
+    /// Read the argument and result types from a single bootstrap procedure declaration.
+    pub(crate) fn from_catalog_entry(
+        entry: &crate::catalog::builtin_routines::BuiltinRoutineCatalogEntry,
+        supplied: usize,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<Produced<Self>>, SQLError> {
+        let variadic_type = entry.variadic_type();
+        let wildcard = variadic_type == crate::ast::ExpressionPseudoType::Any as i64;
+        if wildcard && supplied < entry.argument_types.len() {
+            return Ok(None);
+        }
+        let count = if wildcard {
+            supplied
+        } else {
+            entry.argument_types.len()
+        };
+        let declared_type = |oid: i64| {
+            let oid = u32::try_from(oid)
+                .map_err(|_| SQLError::Internal("invalid bootstrap type OID".into()))?;
+            crate::catalog::type_metadata::builtin_routine_type_with_control(oid, control)?
+                .ok_or_else(|| {
+                    SQLError::Internal(format!("unknown bootstrap routine type OID {oid}"))
+                })
+        };
+        let mut arguments = ProductionVec::new(*control);
+        arguments.reserve(count)?;
+        for index in 0..count {
+            let oid = entry
+                .argument_types
+                .get(index)
+                .copied()
+                .unwrap_or(variadic_type);
+            arguments.push_produced(declared_type(oid)?)?;
+        }
+        Ok(Some(Self::from_catalog_types(
+            entry.name,
+            entry.argument_names,
+            arguments.finish()?,
+            declared_type(entry.return_type)?,
+            entry.default_arguments,
+            variadic_type != 0 && !wildcard,
+            control,
+        )?))
+    }
+
     pub(crate) fn from_catalog_types(
         local: &str,
         labels: &[&str],

@@ -832,7 +832,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
                     "does not exist",
                 ))
             }
-            argument => match min_max_result_type(argument.map(base_type), control)? {
+            argument => match min_max_result_type(name, argument, control)? {
                 Some(result) => Ok(Some(result)),
                 None => Err(super::super::function_resolution_error(
                     "42883",
