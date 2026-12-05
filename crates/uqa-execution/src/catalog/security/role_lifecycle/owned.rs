@@ -4,15 +4,19 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! DROP OWNED resolves the complete role list before observing shared dependencies or changing any catalog tuples.
+//! Bind and lock the roles before dropping their objects and grants or transferring their ownership.
 
+mod reassign;
+mod roles;
+
+pub use reassign::{ReassignOwnedContext, ReassignOwnedTransaction};
+
+use self::roles::{OwnershipAction, SourceRoles, Targets};
 use super::context::RoleExecutionContext;
 use crate::{
     catalog::{
         projection::{CatalogDependencies, CatalogObject, RelationKind},
-        security::{
-            database_lifecycle, roles::locking::RoleLockContext, table_grants::TableGrantContext,
-        },
+        security::{database_lifecycle, table_grants::TableGrantContext},
     },
     routines::privileges::RoutinePrivilegeContext,
     row_locks::{
@@ -25,7 +29,7 @@ use crate::{
         types,
     },
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_sql::{
     ast::DropOwnedStmt,
@@ -34,7 +38,6 @@ use uqa_sql::{
             ObjectAddress, SharedDependencyKind, DATABASE_CLASS, PARAMETER_ACL_CLASS,
             PROCEDURE_CLASS, RELATION_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
         },
-        roles::{identity::RoleBinding, resolve_role_specification, role_inherits},
         DATABASE_OID,
     },
     SQLError,
@@ -50,62 +53,7 @@ pub struct DropOwnedContext<'a> {
     pub routines: RoutinePrivilegeContext<'a>,
 }
 
-struct Targets {
-    names: BTreeSet<String>,
-    identities: BTreeSet<RoleIdentity>,
-    oids: BTreeSet<u32>,
-}
-
 impl Targets {
-    fn bind(
-        context: &RoleExecutionContext<'_>,
-        statement: &DropOwnedStmt,
-    ) -> Result<Self, SQLError> {
-        let locks = RoleLockContext {
-            roles: context.analysis.roles,
-            session: context.locks,
-        };
-        let current = context.analysis.names.current_role();
-        let definitions = context.analysis.roles.role_definitions();
-        let selected = statement
-            .roles
-            .iter()
-            .map(|spec| resolve_role_specification(context.analysis.names, spec).bind(&definitions))
-            .collect::<Result<Vec<_>, _>>()?;
-        drop(definitions);
-        let ordered: BTreeMap<_, _> = selected.iter().map(|role| (role.oid, role)).collect();
-        for role in ordered.values() {
-            locks.lock(role, RelationLockMode::AccessExclusive)?;
-        }
-        let definitions = context.analysis.roles.role_definitions();
-        let memberships = context.analysis.roles.role_memberships();
-        let mut names = BTreeSet::new();
-        for role in &selected {
-            let name = role.require_name(&definitions)?;
-            if !role_inherits(&definitions, &memberships, &current, role) {
-                return Err(SQLError::Diagnostic {
-                    sqlstate: "42501".into(),
-                    message: "permission denied to drop objects".into(),
-                    detail: Some(format!(
-                        "Only roles with privileges of role \"{name}\" may drop objects owned by it."
-                    )),
-                    hint: None,
-                });
-            }
-            names.insert(name.to_owned());
-        }
-        for role in &selected {
-            if CatalogDependencies::role_is_pinned(role.oid) {
-                return Err(SQLError::Routine { sqlstate: "2BP01".into(), message: format!("cannot drop objects owned by role {} because they are required by the database system", uqa_sql::expr::quote_ident(role.require_name(&definitions)?)) });
-            }
-        }
-        Ok(Self {
-            names,
-            identities: selected.iter().map(RoleBinding::identity).collect(),
-            oids: ordered.into_keys().collect(),
-        })
-    }
-
     fn objects(
         &self,
         catalog: &CatalogDependencies,
@@ -128,7 +76,12 @@ impl Targets {
 
 impl DropOwnedContext<'_> {
     pub fn execute(&self, statement: &DropOwnedStmt) -> Result<(), SQLError> {
-        let targets = Targets::bind(&self.roles, statement)?;
+        let sources = SourceRoles::resolve(&self.roles, &statement.roles)?;
+        sources.lock(&self.roles, OwnershipAction::Drop, None)?;
+        for role in sources.ordered() {
+            OwnershipAction::Drop.reject_pinned(role, &self.roles)?;
+        }
+        let targets = sources.drop_targets(&self.roles)?;
         self.roles.publication.prepare_writer()?;
         let catalog = catalog_dependencies(&self.removal.catalog)?;
         let acls: BTreeSet<_> = targets

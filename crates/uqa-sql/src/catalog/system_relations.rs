@@ -25,7 +25,7 @@ pub fn system_relation_oid(schema: &str, name: &str) -> Option<u32> {
 }
 
 macro_rules! system_relations {
-    ($($variant:ident => ($schema:literal, $name:literal, $oid:literal, $kind:ident, $row:literal, $attributes:literal)),* $(,)?) => {
+    ($($variant:ident => ($schema:literal, $name:literal, $oid:expr, $kind:ident, $row:literal, $attributes:literal)),* $(,)?) => {
         /// Catalog identity is independent of whether a virtual row projector is available.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum SystemRelation {
@@ -88,9 +88,9 @@ macro_rules! system_relations {
 }
 
 system_relations! {
-    PgEventTrigger => ("pg_catalog", "pg_event_trigger", 3466, Table, 86, 1881),
-    PgPublication => ("pg_catalog", "pg_publication", 6104, Table, 88, 1913),
-    PgSubscription => ("pg_catalog", "pg_subscription", 6100, Table, 89, 1937),
+    PgEventTrigger => ("pg_catalog", "pg_event_trigger", i64::from(super::dependencies::EVENT_TRIGGER_CLASS), Table, 86, 1881),
+    PgPublication => ("pg_catalog", "pg_publication", i64::from(super::dependencies::PUBLICATION_CLASS), Table, 88, 1913),
+    PgSubscription => ("pg_catalog", "pg_subscription", i64::from(super::dependencies::SUBSCRIPTION_CLASS), Table, 89, 1937),
     InformationEnabledRoles => ("information_schema", "enabled_roles", 13410, View, 90, 1969),
 }
 

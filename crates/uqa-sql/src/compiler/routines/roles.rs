@@ -893,6 +893,19 @@ pub(in crate::compiler) fn compile_drop_owned(
     }))
 }
 
+pub(in crate::compiler) fn compile_reassign_owned(
+    statement: &pg_query::protobuf::ReassignOwnedStmt,
+) -> Result<Statement> {
+    let new_owner = statement
+        .newrole
+        .as_ref()
+        .ok_or_else(|| SQLError::Internal("REASSIGN OWNED has no new owner".into()))?;
+    Ok(Statement::ReassignOwned(crate::ast::ReassignOwnedStmt {
+        roles: compile_role_list(&statement.roles, "REASSIGN OWNED")?,
+        new_owner: compile_role_specification(new_owner, "REASSIGN OWNED")?,
+    }))
+}
+
 pub(in crate::compiler) fn compile_drop_role(
     statement: &pg_query::protobuf::DropRoleStmt,
 ) -> Result<Statement> {

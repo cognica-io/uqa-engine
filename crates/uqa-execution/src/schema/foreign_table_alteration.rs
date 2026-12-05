@@ -8,7 +8,7 @@
 use super::{
     publication::dependencies::CatalogPublicationChanges,
     relation_alteration::{
-        rewrite_relation_rename_dependents, validate_relation_alter_authority,
+        rewrite_relation_rename_dependents, validate_relation_alter_authority, RelationOwnerAction,
         RelationRenameDependencies, RoleTransferContext,
     },
     sequences::role_ownership::{
@@ -100,17 +100,25 @@ pub fn bound_foreign_table_security(
 ) -> Result<(RelationIdentity, BoundTableSecurity), SQLError> {
     let relation = RelationIdentity::from_legacy_name(name)
         .map_err(|error| SQLError::Internal(format!("resolve foreign table `{name}`: {error}")))?;
-    if !catalog.contains_table(&relation) {
+    let security = foreign_table_security(catalog, &relation, name)?;
+    Ok((relation, security))
+}
+
+fn foreign_table_security(
+    catalog: &dyn ForeignTableAlterCatalog,
+    relation: &RelationIdentity,
+    name: &str,
+) -> Result<BoundTableSecurity, SQLError> {
+    if !catalog.contains_table(relation) {
         return Err(SQLError::Internal(format!(
             "foreign table `{name}` disappeared"
         )));
     }
-    let security = catalog.security(&relation).ok_or_else(|| {
+    catalog.security(relation).ok_or_else(|| {
         SQLError::Internal(format!(
             "foreign table `{name}` has no loaded security metadata"
         ))
-    })?;
-    Ok((relation, security))
+    })
 }
 
 pub fn alter_foreign_table(
@@ -157,7 +165,6 @@ pub fn alter_foreign_table(
         else {
             return Ok(());
         };
-        let canonical = binding.name;
         match &statement.action {
             AlterForeignTableAction::DropColumns(columns) => {
                 columns::drop_columns(context, &binding.value.relation, columns)
@@ -166,7 +173,13 @@ pub fn alter_foreign_table(
                 columns::drop_constraints(context, &binding.value.relation, constraints)
             }
             AlterForeignTableAction::OwnerTo(owner) => {
-                alter_foreign_table_role_owner(context, &canonical, owner)
+                let owner = context.roles.bind(owner)?;
+                change_foreign_table_owner(
+                    context,
+                    &binding.value.relation,
+                    &owner,
+                    RelationOwnerAction::Alter,
+                )
             }
             AlterForeignTableAction::RenameTo(new_name) => {
                 context.locks.prepare_definition_write()?;
@@ -196,12 +209,13 @@ pub fn alter_foreign_table(
     }))
 }
 
-fn alter_foreign_table_role_owner(
+pub(crate) fn change_foreign_table_owner(
     context: &ForeignTableAlterContext<'_>,
-    name: &str,
-    requested_owner: &uqa_sql::ast::RoleSpecification,
+    relation: &RelationIdentity,
+    owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    action: RelationOwnerAction,
 ) -> Result<(), SQLError> {
-    let owner = context.roles.bind(requested_owner)?;
+    let name = relation.qualified_name();
     let current_user = context.roles.session.current_role();
     let RoleDependencyCandidate {
         roles,
@@ -210,10 +224,10 @@ fn alter_foreign_table_role_owner(
         ..
     } = prepare_role_owner(
         context.roles.lock_context(),
-        &owner,
+        owner,
         || context.writer.prepare_writer(),
         |roles, memberships, new_owner| {
-            let (relation, bound) = bound_foreign_table_security(context.catalog, name)?;
+            let bound = foreign_table_security(context.catalog, relation, &name)?;
             let mut security = bound.resolve(roles).map_err(SQLError::Internal)?;
             if security.role_owner == new_owner {
                 return Ok(None);
@@ -224,13 +238,14 @@ fn alter_foreign_table_role_owner(
                 current_user: &current_user,
                 new_owner,
             };
-            authority.require_owner_change(
+            action.authorize(
+                &authority,
+                context.roles.schemas,
                 &security.role_owner,
-                "foreign table",
-                &relation.name,
+                relation,
+                uqa_sql::catalog::resolution::RelationKind::ForeignTable,
             )?;
-            authority.require_schema_create(context.roles.schemas, &relation.schema)?;
-            let table = context.catalog.table(&relation).ok_or_else(|| {
+            let table = context.catalog.table(relation).ok_or_else(|| {
                 SQLError::Internal(format!("foreign table `{name}` disappeared before update"))
             })?;
             rewrite_acl_owner(&mut security, new_owner);
@@ -242,14 +257,13 @@ fn alter_foreign_table_role_owner(
             validate_table_security_invariants(&security, Some(&columns), roles)
                 .map_err(|error| SQLError::Internal(format!("foreign table `{name}` produced invalid ownership metadata after owner transfer: {error}")))?;
             Ok(Some((
-                relation,
                 table.object_id,
                 bound,
                 BoundTableSecurity::bind(&security, roles).map_err(SQLError::Internal)?,
             )))
         },
     )?;
-    let Some((relation, object_id, previous, mut security)) = value else {
+    let Some((object_id, previous, mut security)) = value else {
         return Ok(());
     };
     crate::catalog::security::table_ownership::place_owner_replacement(
@@ -264,7 +278,7 @@ fn alter_foreign_table_role_owner(
         &roles,
     )?;
     let mut next = context.publication.foreign_catalog();
-    next.replace_security(&relation, security.clone())?;
+    next.replace_security(relation, security.clone())?;
     let mut sequence_catalog = context.sequence_publication.sequence_catalog();
     for (sequence, security) in &sequence_updates {
         sequence_catalog.replace_security(sequence, security.clone())?;
@@ -276,7 +290,7 @@ fn alter_foreign_table_role_owner(
             sequence_security,
         )?;
     }
-    context.publication.persist_security(&relation, &security)?;
+    context.publication.persist_security(relation, &security)?;
     context.publication.publish_foreign_catalog(next);
     if !sequence_updates.is_empty() {
         context
@@ -286,7 +300,7 @@ fn alter_foreign_table_role_owner(
     drop(memberships);
     drop(roles);
     context.changes.catalog_registry_changed();
-    context.changes.prepared_relation_changed(&relation);
+    context.changes.prepared_relation_changed(relation);
     Ok(())
 }
 

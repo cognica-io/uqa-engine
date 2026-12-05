@@ -76,18 +76,21 @@ pub enum CatalogOidClass {
 
 impl CatalogOidClass {
     pub const fn class_id(self) -> u32 {
-        use crate::catalog::dependencies as address;
+        use crate::catalog::dependencies::{
+            ATTRIBUTE_DEFAULT_CLASS, CAST_CLASS, CONSTRAINT_CLASS, ENUM_CLASS, POLICY_CLASS,
+            PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS,
+        };
         match self {
-            Self::Constraint => address::CONSTRAINT_CLASS,
-            Self::Relation => address::RELATION_CLASS,
-            Self::Cast => address::CAST_CLASS,
-            Self::Type => address::TYPE_CLASS,
-            Self::EnumLabel => address::ENUM_CLASS,
-            Self::Rewrite => address::REWRITE_CLASS,
-            Self::Procedure => address::PROCEDURE_CLASS,
-            Self::AttributeDefault => address::ATTRIBUTE_DEFAULT_CLASS,
-            Self::Trigger => address::TRIGGER_CLASS,
-            Self::Policy => address::POLICY_CLASS,
+            Self::Constraint => CONSTRAINT_CLASS,
+            Self::Relation => RELATION_CLASS,
+            Self::Cast => CAST_CLASS,
+            Self::Type => TYPE_CLASS,
+            Self::EnumLabel => ENUM_CLASS,
+            Self::Rewrite => REWRITE_CLASS,
+            Self::Procedure => PROCEDURE_CLASS,
+            Self::AttributeDefault => ATTRIBUTE_DEFAULT_CLASS,
+            Self::Trigger => TRIGGER_CLASS,
+            Self::Policy => POLICY_CLASS,
         }
     }
 

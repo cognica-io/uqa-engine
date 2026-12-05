@@ -183,6 +183,8 @@ pub struct StatementExecutionContext<'a, S: Clone + 'static> {
     pub controls: &'a dyn session::StatementControl,
     pub portals: super::portal::context::PortalExecutionContext<'a, S>,
     pub roles: crate::catalog::security::role_lifecycle::context::RoleExecutionContext<'a>,
+    pub role_ownership:
+        &'a dyn crate::catalog::security::role_lifecycle::owned::ReassignOwnedTransaction,
     pub events: crate::schema::events::context::EventLifecycleContext<'a>,
     pub foreign: &'a dyn crate::schema::foreign_creation::entry::ForeignCreationTransactions,
     pub table_privileges: &'a dyn crate::catalog::security::table_grants::TableGrantInputs,

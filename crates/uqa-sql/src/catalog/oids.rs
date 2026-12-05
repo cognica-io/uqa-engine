@@ -6,6 +6,9 @@
 
 //! Stable identities for SQL catalog objects.
 
+/// `FirstUnpinnedObjectId`: objects `initdb` creates below this OID are pinned.
+pub const FIRST_UNPINNED_OBJECT_ID: u32 = 12_000;
+
 /// The first OID a user-created object receives (`FirstNormalObjectId`); lower OIDs belong to the system catalogs.
 pub const FIRST_NORMAL_OBJECT_ID: u32 = 16_384;
 
@@ -55,7 +58,7 @@ pub fn relation_oid(kind: &str, schema: &str, name: &str) -> i64 {
 }
 
 pub fn current_user_oid() -> i64 {
-    10
+    uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid
 }
 
 pub fn current_user_name() -> &'static str {

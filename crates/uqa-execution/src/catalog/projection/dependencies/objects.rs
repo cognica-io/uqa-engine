@@ -17,8 +17,7 @@ use uqa_sql::catalog::dependencies::{
 };
 use uqa_sql::SQLError;
 
-/// `FirstUnpinnedObjectId`: objects `initdb` creates below this OID are pinned.
-const FIRST_UNPINNED_OBJECT_ID: u32 = 12_000;
+use uqa_sql::catalog::oids::FIRST_UNPINNED_OBJECT_ID;
 /// `PG_PUBLIC_NAMESPACE`, which `initdb` creates unpinned.
 pub(super) const PUBLIC_NAMESPACE: u32 = 2200;
 /// The `plpgsql` language, which `initdb` installs unpinned.

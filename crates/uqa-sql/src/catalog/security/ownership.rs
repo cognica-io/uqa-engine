@@ -26,12 +26,6 @@ pub fn require_relation_ownership(
     if has_owner_privileges {
         return Ok(());
     }
-    // `get_relkind_objtype` names a composite relation's owner check by its type.
-    let kind = if kind == "composite type" {
-        "type"
-    } else {
-        kind
-    };
     Err(SQLError::Routine {
         sqlstate: "42501".into(),
         message: format!("must be owner of {kind} {name}"),
@@ -40,9 +34,10 @@ pub fn require_relation_ownership(
 
 /// `PostgreSQL` protects pinned catalog relations and TOAST relations after checking ownership. Unpinned catalog views retain ordinary relation validation.
 pub fn reject_system_relation_alter(relation: &uqa_core::RelationIdentity) -> Result<(), SQLError> {
-    let pinned = crate::catalog::SystemRelation::at(&relation.schema, &relation.name)
-        .is_some_and(|system| system.oid() < 12_000);
-    if pinned || relation.schema == "pg_toast" {
+    let pinned = crate::catalog::SystemRelation::at(&relation.schema, &relation.name).is_some_and(
+        |system| system.oid() < i64::from(crate::catalog::oids::FIRST_UNPINNED_OBJECT_ID),
+    );
+    if pinned || relation.schema == crate::catalog::temporary_namespace::TOAST_SCHEMA {
         Err(SQLError::Routine {
             sqlstate: "42501".into(),
             message: format!(

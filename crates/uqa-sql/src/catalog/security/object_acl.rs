@@ -443,29 +443,63 @@ pub fn rewrite_owner(
     old_owner: RoleIdentity,
     new_owner: RoleIdentity,
 ) {
-    let Some(entries) = acl.as_mut() else {
-        return;
-    };
-    for entry in entries.iter_mut() {
-        if entry.role == Some(old_owner) {
-            entry.role = Some(new_owner);
+    rewrite_owner_paths(
+        acl,
+        old_owner,
+        new_owner,
+        |entry| (&mut entry.role, &mut entry.grantor),
+        |kept, additional| kept.grant_option |= additional.grant_option,
+    );
+}
+
+pub fn rewrite_bound_acl_owner<P>(
+    acl: &mut Option<Vec<uqa_core::catalog_role::BoundACLEntry<P>>>,
+    old_owner: RoleIdentity,
+    new_owner: RoleIdentity,
+    union: impl Fn(&mut P, P),
+) {
+    rewrite_owner_paths(
+        acl,
+        old_owner,
+        new_owner,
+        |entry| (&mut entry.role, &mut entry.grantor),
+        |kept, additional| {
+            union(&mut kept.privileges, additional.privileges);
+            union(&mut kept.grant_options, additional.grant_options);
+        },
+    );
+}
+
+fn rewrite_owner_paths<T>(
+    acl: &mut Option<Vec<T>>,
+    old_owner: RoleIdentity,
+    new_owner: RoleIdentity,
+    endpoints: impl Fn(&mut T) -> (&mut Option<RoleIdentity>, &mut RoleIdentity),
+    merge: impl Fn(&mut T, T),
+) {
+    let Some(entries) = acl else { return };
+    let mut positions = std::collections::BTreeMap::new();
+    let mut retained = Vec::with_capacity(entries.len());
+    for mut entry in std::mem::take(entries) {
+        let (role, grantor) = endpoints(&mut entry);
+        if *role == Some(old_owner) {
+            *role = Some(new_owner);
         }
-        if entry.grantor == old_owner {
-            entry.grantor = new_owner;
+        if *grantor == old_owner {
+            *grantor = new_owner;
+        }
+        let key = (*role, *grantor);
+        match positions.entry(key) {
+            std::collections::btree_map::Entry::Occupied(position) => {
+                merge(&mut retained[*position.get()], entry);
+            }
+            std::collections::btree_map::Entry::Vacant(position) => {
+                position.insert(retained.len());
+                retained.push(entry);
+            }
         }
     }
-    let mut merged: Vec<ObjectACLEntry> = Vec::with_capacity(entries.len());
-    for entry in std::mem::take(entries) {
-        if let Some(existing) = merged
-            .iter_mut()
-            .find(|existing| existing.role == entry.role && existing.grantor == entry.grantor)
-        {
-            existing.grant_option |= entry.grant_option;
-        } else {
-            merged.push(entry);
-        }
-    }
-    *entries = merged;
+    *entries = retained;
 }
 
 /// Validate the role identities and grant paths of an ACL: every endpoint names a role incarnation, PUBLIC holds no grant option, no grant path repeats, and every grantor's grant option is reachable from the owner.

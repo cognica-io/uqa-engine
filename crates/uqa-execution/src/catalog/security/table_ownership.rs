@@ -13,7 +13,7 @@ use super::{
 use crate::schema::{
     namespaces::SchemaStatementWriter,
     publication::dependencies::CatalogPublicationChanges,
-    relation_alteration::RoleTransferContext,
+    relation_alteration::{RelationOwnerAction, RoleTransferContext},
     sequences::role_ownership::{
         table_owned_sequence_owner_updates, OwnedSequenceSecurityCatalog,
         SequenceSecurityPublication,
@@ -22,6 +22,7 @@ use crate::schema::{
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::{ColumnDef, RelationPersistence, TableConstraintSet},
+    catalog::roles::identity::RoleBinding,
     catalog::security::{
         ownership::OwnerChangeAuthority, table::rewrite_acl_owner, BoundTableSecurity,
     },
@@ -47,7 +48,6 @@ pub trait TableOwnerState: TablePrivilegeState {
 pub trait TableOwnerRegistry {
     fn table(&self, relation: &RelationIdentity) -> Option<Box<dyn TableOwnerState + '_>>;
 }
-type BoundTableOwner<'a> = (RelationIdentity, Box<dyn TableOwnerState + 'a>);
 pub struct TableOwnershipContext<'a> {
     pub tuples: &'a dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
     pub writer: &'a dyn SchemaStatementWriter,
@@ -66,6 +66,18 @@ impl TableOwnershipContext<'_> {
         // The ALTER entry retains the table lock; bind the new owner from the catalog current after that wait.
         self.roles.locks.refresh_shared_catalog()?;
         let owner = self.roles.bind(requested_owner)?;
+        let relation = RelationIdentity::from_legacy_name(name)
+            .map_err(|error| SQLError::Internal(format!("resolve table `{name}`: {error}")))?;
+        self.change_owner(&relation, &owner, RelationOwnerAction::Alter)
+    }
+
+    pub(crate) fn change_owner(
+        &self,
+        relation: &RelationIdentity,
+        owner: &RoleBinding,
+        action: RelationOwnerAction,
+    ) -> Result<(), SQLError> {
+        let name = relation.qualified_name();
         let current_user = self.roles.session.current_role();
         let RoleDependencyCandidate {
             roles,
@@ -74,10 +86,13 @@ impl TableOwnershipContext<'_> {
             ..
         } = prepare_role_owner(
             self.roles.lock_context(),
-            &owner,
+            owner,
             || self.writer.prepare_writer(),
             |roles, memberships, new_owner| {
-                let (relation, table) = self.bound_table_for_security(name)?;
+                let table = self
+                    .tables
+                    .table(relation)
+                    .ok_or_else(|| SQLError::Internal(format!("table `{name}` disappeared")))?;
                 let mut security = table
                     .security()
                     .resolve(roles)
@@ -91,8 +106,13 @@ impl TableOwnershipContext<'_> {
                     current_user: &current_user,
                     new_owner,
                 };
-                authority.require_owner_change(&security.role_owner, "table", &relation.name)?;
-                authority.require_schema_create(self.roles.schemas, &relation.schema)?;
+                action.authorize(
+                    &authority,
+                    self.roles.schemas,
+                    &security.role_owner,
+                    relation,
+                    uqa_sql::catalog::resolution::RelationKind::Table,
+                )?;
                 rewrite_acl_owner(&mut security, new_owner);
                 Ok(Some((
                     table,
@@ -121,7 +141,7 @@ impl TableOwnershipContext<'_> {
         }
         let schema = table.schema();
         table
-            .persist_schema(name, &schema, &table_security)
+            .persist_schema(&name, &schema, &table_security)
             .map_err(|error| SQLError::Internal(format!("persist table owner: {error}")))?;
 
         table.security_write().clone_from(&table_security);
@@ -140,15 +160,6 @@ impl TableOwnershipContext<'_> {
             self.changes.table_catalog_changed();
         }
         Ok(())
-    }
-    fn bound_table_for_security(&self, name: &str) -> Result<BoundTableOwner<'_>, SQLError> {
-        let relation = RelationIdentity::from_legacy_name(name)
-            .map_err(|error| SQLError::Internal(format!("resolve table `{name}`: {error}")))?;
-        let table = self
-            .tables
-            .table(&relation)
-            .ok_or_else(|| SQLError::Internal(format!("table `{name}` disappeared")))?;
-        Ok((relation, table))
     }
 }
 

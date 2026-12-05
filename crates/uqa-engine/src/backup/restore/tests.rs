@@ -413,6 +413,7 @@ mod parameter_privileges;
 mod partition_bindings;
 mod persistent;
 mod providers;
+mod role_ownership;
 mod role_settings;
 mod routine_bindings;
 mod routine_bodies;

@@ -61,6 +61,7 @@ impl Engine {
             controls: self,
             portals: self.portal_execution_context(),
             roles: self.role_execution_context(),
+            role_ownership: self,
             events: self.event_lifecycle_context(),
             foreign: self,
             table_privileges: self,

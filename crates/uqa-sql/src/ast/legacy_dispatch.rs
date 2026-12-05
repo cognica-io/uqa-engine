@@ -367,6 +367,7 @@ impl Statement {
             | Self::DropRole(_)
             | Self::AlterDefaultPrivileges(_)
             | Self::DropOwned(_)
+            | Self::ReassignOwned(_)
             | Self::DropTrigger(_)
             | Self::DropRule(_)
             | Self::DoBlock { .. }

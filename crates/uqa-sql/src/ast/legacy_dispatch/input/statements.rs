@@ -143,6 +143,7 @@ pub(super) fn statement(value: &Statement, position: usize) -> Child<'_> {
         | Statement::DropRole(_)
         | Statement::AlterDefaultPrivileges(_)
         | Statement::DropOwned(_)
+        | Statement::ReassignOwned(_)
         | Statement::DropTrigger(_)
         | Statement::DropRule(_)
         | Statement::DoBlock { .. }

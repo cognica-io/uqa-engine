@@ -304,6 +304,14 @@ pub fn alter_schema_owner(
         session: context.locks,
     };
     let owner = locks.bind(&new_owner)?;
+    change_schema_owner(context, name, &owner)
+}
+
+pub(crate) fn change_schema_owner(
+    context: &SchemaOwnerContext<'_>,
+    name: &str,
+    owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+) -> Result<(), SQLError> {
     context.tuples.catalog_write()?;
     let current = context
         .catalog
@@ -316,8 +324,11 @@ pub fn alter_schema_owner(
         value,
         ..
     } = prepare_role_owner(
-        locks,
-        &owner,
+        RoleLockContext {
+            roles: context.roles,
+            session: context.locks,
+        },
+        owner,
         || context.writer.prepare_writer(),
         |roles, memberships, new_owner| {
             if current.role_owner == owner.identity() {

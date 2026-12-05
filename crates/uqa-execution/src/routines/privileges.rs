@@ -50,6 +50,7 @@ mod targets;
 #[cfg(test)]
 mod tests;
 pub use ownership::alter_sql_routine_owner;
+pub(crate) use ownership::change_routine_owner;
 
 pub fn grant_sql_routine(
     context: &RoutinePrivilegeContext<'_>,

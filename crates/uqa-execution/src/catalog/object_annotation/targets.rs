@@ -39,14 +39,45 @@ use uqa_sql::{
     SQLError,
 };
 
-pub(super) fn relation_spec(target: &Target) -> Option<(&str, &'static str, Option<&str>)> {
+#[derive(Clone, Copy)]
+pub(super) enum RelationAnnotation<'a> {
+    Relation(uqa_sql::catalog::resolution::RelationKind),
+    Column(&'a str),
+}
+
+impl RelationAnnotation<'_> {
+    fn description(self) -> &'static str {
+        match self {
+            Self::Relation(kind) => kind.description(),
+            Self::Column(_) => "column",
+        }
+    }
+
+    fn accepts(self, relkind: Option<&str>) -> bool {
+        match self {
+            Self::Column(_) => true,
+            Self::Relation(kind) => relkind.is_some_and(|code| {
+                code == kind.catalog_code(false) || code == kind.catalog_code(true)
+            }),
+        }
+    }
+}
+
+pub(super) fn relation_spec(target: &Target) -> Option<(&str, RelationAnnotation<'_>)> {
+    use uqa_sql::catalog::resolution::RelationKind;
     Some(match target {
-        Target::Table(name) => (name, "table", None),
-        Target::View(name) => (name, "view", None),
-        Target::MaterializedView(name) => (name, "materialized view", None),
-        Target::ForeignTable(name) => (name, "foreign table", None),
-        Target::Sequence(name) => (name, "sequence", None),
-        Target::Column { relation, column } => (relation, "column", Some(column)),
+        Target::Table(name) => (name, RelationAnnotation::Relation(RelationKind::Table)),
+        Target::View(name) => (name, RelationAnnotation::Relation(RelationKind::View)),
+        Target::MaterializedView(name) => (
+            name,
+            RelationAnnotation::Relation(RelationKind::MaterializedView),
+        ),
+        Target::ForeignTable(name) => (
+            name,
+            RelationAnnotation::Relation(RelationKind::ForeignTable),
+        ),
+        Target::Sequence(name) => (name, RelationAnnotation::Relation(RelationKind::Sequence)),
+        Target::Column { relation, column } => (relation, RelationAnnotation::Column(column)),
         _ => return None,
     })
 }
@@ -59,9 +90,9 @@ fn property(row: &uqa_sql::ResultRow, column: &str) -> Result<i64, SQLError> {
 pub(super) fn relation(
     context: &CatalogContext<'_>,
     name: &str,
-    kind: &'static str,
-    column: Option<&str>,
+    target: RelationAnnotation<'_>,
 ) -> Result<(AnnotatedObject, String), SQLError> {
+    let kind = target.description();
     let display = routine_name_display(name);
     let missing = || error("42P01", format!("relation \"{display}\" does not exist"));
     let oid = projection::resolve_regclass_oid(context, name)?.ok_or_else(missing)?;
@@ -72,7 +103,9 @@ pub(super) fn relation(
     if let Some(canonical) = &canonical {
         let identity = RelationIdentity::from_legacy_name(canonical).map_err(SQLError::Internal)?;
         if let Some(table) = catalog.snapshot().tables.get(&identity) {
-            if !matches!(kind, "table" | "column") {
+            if !target.accepts(Some(
+                uqa_sql::catalog::resolution::RelationKind::Table.catalog_code(false),
+            )) {
                 return Err(wrong_relation(&identity.name, kind));
             }
             let mut object = AnnotatedObject::new(
@@ -84,7 +117,7 @@ pub(super) fn relation(
             )?;
             object.persistence = table.persistence;
             object.incarnation = Some(table.object_id);
-            if let Some(column) = column {
+            if let RelationAnnotation::Column(column) = target {
                 if let Some((index, def)) = table
                     .columns
                     .iter()
@@ -115,16 +148,7 @@ pub(super) fn relation(
         .ok_or_else(missing)?;
     let local = text(&row, "relname").ok_or_else(missing)?;
     let relkind = text(&row, "relkind");
-    let fits = matches!(
-        (kind, relkind),
-        ("column", _)
-            | ("table", Some("r" | "p"))
-            | ("view", Some("v"))
-            | ("materialized view", Some("m"))
-            | ("foreign table", Some("f"))
-            | ("sequence", Some("S"))
-    );
-    if !fits {
+    if !target.accepts(relkind) {
         return Err(wrong_relation(local, kind));
     }
     let mut object = AnnotatedObject::new(
@@ -134,7 +158,7 @@ pub(super) fn relation(
         local,
         property(&row, "relowner")?,
     )?;
-    if let Some(column) = column {
+    if let RelationAnnotation::Column(column) = target {
         object.address.sub_id = attribute(context, oid, &display, column)?;
         object.unsupported_column_kind = match relkind {
             Some("S") => Some("sequence"),
@@ -217,10 +241,18 @@ pub(super) fn object(
             let oid = language_oid(name)
                 .filter(|&oid| language_name(oid) == Some(name))
                 .ok_or_else(|| missing("42704", "language", name))?;
-            AnnotatedObject::new(LANGUAGE_CLASS, i64::from(oid), "language", name, 10)
+            AnnotatedObject::new(
+                LANGUAGE_CLASS,
+                i64::from(oid),
+                "language",
+                name,
+                uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid,
+            )
         }
         Target::Schema(name) => schema(context.catalog, name),
-        Target::Collation(name) if context.command == "COMMENT" => collation(context.catalog, name),
+        Target::Collation(name) if context.command == super::AnnotationCommand::Comment => {
+            collation(context.catalog, name)
+        }
         Target::Database(name) => named(
             context.catalog,
             DATABASE_CLASS,
@@ -233,16 +265,10 @@ pub(super) fn object(
         Target::Type(name) | Target::Domain(name) => {
             type_object(context.catalog, name, matches!(target, Target::Domain(_)))
         }
-        Target::Function(written) => {
-            routine(context, written, AlterRoutineKind::Function, "function")
-        }
-        Target::Procedure(written) => {
-            routine(context, written, AlterRoutineKind::Procedure, "procedure")
-        }
-        Target::Routine(written) => routine(context, written, AlterRoutineKind::Routine, "routine"),
-        Target::Aggregate(written) => {
-            routine(context, written, AlterRoutineKind::Function, "aggregate")
-        }
+        Target::Function(written) => routine(context, written, RoutineAnnotation::Function),
+        Target::Procedure(written) => routine(context, written, RoutineAnnotation::Procedure),
+        Target::Routine(written) => routine(context, written, RoutineAnnotation::Routine),
+        Target::Aggregate(written) => routine(context, written, RoutineAnnotation::Aggregate),
         Target::Tablespace(name) => named(
             context.catalog,
             TABLESPACE_CLASS,
@@ -417,17 +443,43 @@ fn type_object(
     Ok(object)
 }
 
+#[derive(Clone, Copy)]
+enum RoutineAnnotation {
+    Function,
+    Procedure,
+    Routine,
+    Aggregate,
+}
+
+impl RoutineAnnotation {
+    fn lookup(self) -> AlterRoutineKind {
+        match self {
+            Self::Function | Self::Aggregate => AlterRoutineKind::Function,
+            Self::Procedure => AlterRoutineKind::Procedure,
+            Self::Routine => AlterRoutineKind::Routine,
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Procedure => "procedure",
+            Self::Routine => "routine",
+            Self::Aggregate => "aggregate",
+        }
+    }
+}
+
 fn routine(
     context: &ObjectAnnotationContext<'_>,
     written: &WrittenRoutine,
-    lookup: AlterRoutineKind,
-    kind: &'static str,
+    selection: RoutineAnnotation,
 ) -> Result<AnnotatedObject, SQLError> {
     let types = resolve_routine_identity_types(
         context.types,
         written.arg_types.as_deref(),
         &written.arg_type_references,
-        context.command,
+        context.command.sql(),
     )?;
     let catalog = context.catalog.catalog_read_view();
     let targets =
@@ -437,10 +489,10 @@ fn routine(
         context.names,
         &written.name,
         types.as_deref(),
-        lookup,
+        selection.lookup(),
     )?;
     let identity = &targets.identities[index];
-    if kind == "aggregate" && identity.kind != 'a' {
+    if matches!(selection, RoutineAnnotation::Aggregate) && identity.kind != 'a' {
         let name = types.as_ref().map_or_else(
             || routine_name_display(&written.name),
             |types| routine_signature_display(context.names, &written.name, types),
@@ -453,9 +505,9 @@ fn routine(
     let mut object = AnnotatedObject::new(
         PROCEDURE_CLASS,
         i64::from(identity.oid),
-        kind,
+        selection.description(),
         &routine_name_display(&written.name),
-        10,
+        uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid,
     )?;
     if let RoutineTarget::User(routine) = &targets.targets[index] {
         object.owner = bound_routine_owner(&routine.def)?.oid;

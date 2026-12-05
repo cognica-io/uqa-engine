@@ -51,7 +51,7 @@ impl SecurityLabelContext<'_> {
             shared: self.shared,
             names: self.names,
             types: self.types,
-            command: "SECURITY LABEL",
+            command: crate::catalog::object_annotation::AnnotationCommand::SecurityLabel,
         };
         let object = lookup.lock_target(&statement.target)?;
         let catalog = self.catalog.catalog_read_view();

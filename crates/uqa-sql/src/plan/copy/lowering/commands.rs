@@ -341,6 +341,9 @@ impl Copying<'_> {
             Statement::DropOwned(value) => {
                 CommandPlan::DropOwned(self.field("value0", |copying| value.copy_syntax(copying))?)
             }
+            Statement::ReassignOwned(value) => CommandPlan::ReassignOwned(
+                self.field("value0", |copying| value.copy_syntax(copying))?,
+            ),
             Statement::DropRole(value) => {
                 CommandPlan::DropRole(self.field("value0", |copying| value.copy_syntax(copying))?)
             }

@@ -153,6 +153,7 @@ fn forbidden_utility_or_mutation(
         | CommandPlan::DropRole(_)
         | CommandPlan::AlterDefaultPrivileges(_)
         | CommandPlan::DropOwned(_)
+        | CommandPlan::ReassignOwned(_)
         | CommandPlan::CreateTrigger(_)
         | CommandPlan::DropTrigger(_)
         | CommandPlan::CreateRule(_)
