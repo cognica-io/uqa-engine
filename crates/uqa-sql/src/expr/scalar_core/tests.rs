@@ -19,6 +19,7 @@ fn core(
         crate::catalog::collations::DEFAULT_COLLATION_OID as u32,
         control,
     )
+    .or_else(|| super::unbound_selection(name, args, control, &super::EvalContext::new(None, &[])))
     .or_else(|| eval_core_functions_with_control(name, args, control))
 }
 

@@ -28,7 +28,7 @@ pub(super) fn compile_alter_object_schema(
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("ALTER SET SCHEMA without relation".into()))?;
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     let schema = render_relation_component(&stmt.newschema);
     match stmt.object_type() {
         ObjectType::ObjectSequence => Ok(Statement::AlterSequence(AlterSequence {

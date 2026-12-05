@@ -8,7 +8,7 @@
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
 
-use super::{Preparation, SQLError};
+use super::{aggregate_levels::QueryField, Preparation, SQLError};
 use crate::ast::FunctionBinding;
 use crate::semantics::sets::placement::SetPlacement;
 use crate::semantics::sets::placement_scope::placing_set_calls;
@@ -20,10 +20,34 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         placement: SetPlacement,
         clause: impl FnOnce(&mut Self) -> Result<T, SQLError>,
     ) -> Result<T, SQLError> {
-        let enclosing = std::mem::replace(&mut self.scope.set_placement, placement);
+        let previous = self.enter_placement(placement);
         let result = clause(self);
-        self.scope.set_placement = enclosing;
+        self.restore_placement(previous);
         result
+    }
+
+    pub(super) fn enter_placement(
+        &mut self,
+        placement: SetPlacement,
+    ) -> (SetPlacement, Option<QueryField>) {
+        let previous = std::mem::replace(&mut self.scope.set_placement, placement);
+        let field = self
+            .schema_expression
+            .aggregate_levels()
+            .and_then(|levels| {
+                QueryField::for_placement(placement).and_then(|field| levels.replace_field(field))
+            });
+        (previous, field)
+    }
+
+    pub(super) fn restore_placement(
+        &mut self,
+        (placement, field): (SetPlacement, Option<QueryField>),
+    ) {
+        self.scope.set_placement = placement;
+        if let (Some(field), Some(levels)) = (field, self.schema_expression.aggregate_levels()) {
+            levels.replace_field(field);
+        }
     }
 
     /// Analyze a nested query or data-modifying statement as a level of its own, as `parse_sub_analyze` starts a new parse state: its clauses choose their own expression kinds, and its set-returning calls belong to no expression of the enclosing level.
@@ -37,14 +61,19 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         result
     }
 
-    pub(super) fn enter_query_level(&mut self) -> (SetPlacement, usize) {
+    pub(super) fn enter_query_level(&mut self) -> (SetPlacement, usize, bool) {
         (
             std::mem::replace(&mut self.scope.set_placement, SetPlacement::Expanding),
             self.scope.set_calls,
+            self.schema_expression.set_nested(true),
         )
     }
 
-    pub(super) fn restore_query_level(&mut self, (placement, calls): (SetPlacement, usize)) {
+    pub(super) fn restore_query_level(
+        &mut self,
+        (placement, calls, nested): (SetPlacement, usize, bool),
+    ) {
+        self.schema_expression.set_nested(nested);
         self.scope.set_placement = placement;
         self.scope.set_calls = calls;
     }
@@ -77,11 +106,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         if self.scope.set_calls == before || !placing_set_calls() {
             return Ok(());
         }
-        if selected.is_none_or(|binding| binding.builtin)
-            && crate::semantics::builtin_function_dispatch_name(name) == "coalesce"
+        if let Some(message) =
+            crate::semantics::sets::placement::conditional_set_restriction(name, selected)
         {
             return Err(crate::semantics::sets::placement::conditional_set_error(
-                "set-returning functions are not allowed in COALESCE",
+                message,
             ));
         }
         let scalar = selected

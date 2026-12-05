@@ -10,13 +10,13 @@ use uqa_core::{ArrayValue, Value};
 
 use crate::error::{Result, SQLError};
 
-use super::call_arguments::normalized_function_name;
 use super::context::EvalContext;
 use super::conversion::to_f64;
 use super::diagnostics::{unknown_function_error, value_type_name};
 use super::json::{jsonpath_candidate, jsonpath_match};
 use super::random;
 use super::scalar_dispatch::{eval_scalar_function_with_context, eval_sequence_function};
+use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 type EvaluatedArguments = Vec<(Option<String>, Value)>;
 
@@ -69,8 +69,8 @@ fn eval_function_call_inner(
     allow_dynamic_dispatch: bool,
     collation: u32,
 ) -> Result<Value> {
-    let lower = normalized_function_name(name);
-    let lower = lower.as_ref();
+    let identity = lowercase_function_name(name);
+    let lower = native_routine_candidate(&identity);
     let _interval_style = super::interval_style::call_scope(
         lower,
         &call_args,
@@ -265,15 +265,15 @@ fn eval_function_call_inner(
                 &call_args,
                 &uqa_core::memory::ProductionControl::uncontrolled(),
             )? {
-                return eval_scalar_function_with_context(lower, &positional, ctx, collation);
+                return eval_scalar_function_with_context(&identity, &positional, ctx, collation);
             }
         }
         if let Some(engine) = ctx.engine.filter(|_| allow_dynamic_dispatch) {
-            if let Some(result) = engine.call_user_function(lower, &call_args) {
+            if let Some(result) = engine.call_user_function(&identity, &call_args) {
                 return result;
             }
         }
-        return Err(unresolved_call_error(lower, &call_args, returns_set));
+        return Err(unresolved_call_error(&identity, &call_args, returns_set));
     }
 
     // Sequence functions use engine-owned session state and therefore precede pure built-in dispatch.
@@ -284,7 +284,10 @@ fn eval_function_call_inner(
         .engine
         .filter(|engine| allow_dynamic_dispatch && engine.has_scalar_functions())
     {
-        if let Some(result) = engine.call_scalar_function(lower, evaluated) {
+        if let Some(result) = engine.call_scalar_function(
+            crate::semantics::normalized_builtin_dispatch_name(&identity),
+            evaluated,
+        ) {
             return result;
         }
     }
@@ -296,30 +299,17 @@ fn eval_function_call_inner(
     if let Some(result) = temporal::extract_session_zone(lower, evaluated, ctx) {
         return result;
     }
-    if let Some(kind) = crate::ast::ConditionalExpression::from_name(lower) {
-        return super::scalar_core::selection_with_context(
-            kind,
-            evaluated,
-            &uqa_core::memory::ProductionControl::uncontrolled(),
-            ctx,
-        )
-        .map(|value| {
-            value
-                .into_uncontrolled()
-                .expect("ordinary selection result")
-        });
-    }
-    match eval_scalar_function_with_context(lower, evaluated, ctx, collation) {
+    match eval_scalar_function_with_context(&identity, evaluated, ctx, collation) {
         // Unknown built-in: fall through to user-defined functions,
         // mirroring PostgreSQL's search-path order.
         Err(SQLError::UnknownFunction(_)) => {
             let call_args = moved.into_pairs(&control)?;
             if let Some(engine) = ctx.engine.filter(|_| allow_dynamic_dispatch) {
-                if let Some(result) = engine.call_user_function(lower, &call_args) {
+                if let Some(result) = engine.call_user_function(&identity, &call_args) {
                     return result;
                 }
             }
-            Err(unresolved_call_error(lower, &call_args, returns_set))
+            Err(unresolved_call_error(&identity, &call_args, returns_set))
         }
         other => other,
     }

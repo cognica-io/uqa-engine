@@ -11,7 +11,7 @@ use crate::schema::namespaces::locking as namespace_locking;
 use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::{catalog_role::RoleIdentity, catalog_schema::SchemaTupleIdentity};
 use uqa_sql::{
-    ast::{AclRoleSpecification, AlterDefaultPrivilegesStmt},
+    ast::{AlterDefaultPrivilegesStmt, RoleRecipient},
     catalog::{
         dependencies::DEFAULT_ACL_CLASS,
         roles::{resolve_role_specification, role_inherits, RoleReference},
@@ -53,12 +53,10 @@ impl DefaultAclContext<'_> {
             .grantees
             .iter()
             .map(|spec| match spec {
-                AclRoleSpecification::Public => Ok(None),
-                AclRoleSpecification::Role(role) => {
-                    resolve_role_specification(self.schemas.names, role)
-                        .bind(&definitions)
-                        .map(Some)
-                }
+                RoleRecipient::Public => Ok(None),
+                RoleRecipient::Role(role) => resolve_role_specification(self.schemas.names, role)
+                    .bind(&definitions)
+                    .map(Some),
             })
             .collect()
     }

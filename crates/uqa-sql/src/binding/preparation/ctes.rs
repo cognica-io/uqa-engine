@@ -18,6 +18,19 @@ use super::{error, Preparation, RowSchema, SQLError};
 use crate::plan::{CtePlan, CtePlanBody, RelationalPlan};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    fn declare_cte(
+        &mut self,
+        cte: &CtePlan,
+        schema: Option<RowSchema>,
+        previous: &mut super::super::ctes::CteScopeStack,
+    ) -> Result<(), SQLError> {
+        previous.push(self.scope.install_cte_schema(cte, schema)?);
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.declare_cte(&cte.name, &self.scope.control())?;
+        }
+        Ok(())
+    }
+
     pub(super) fn ctes(
         &mut self,
         ctes: &[CtePlan],
@@ -68,7 +81,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                         &self.parameters.values()?,
                         &control,
                     )?;
-                    previous.push(self.scope.install_cte_schema(cte, Some(schema))?);
+                    self.declare_cte(cte, Some(schema), &mut previous)?;
                     let step = self.query_output(right, outer, true)?;
                     self.set_output(seed, step, *kind, *all)?
                         .schema(&self.scope.control())?
@@ -82,7 +95,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     .map_err(|error| {
                         super::super::ctes::future_cte_reference_error(error, &ctes[index..])
                     })?;
-                    previous.push(self.scope.install_cte_schema(cte, None)?);
+                    self.declare_cte(cte, None, &mut previous)?;
                     schema
                 };
                 let schema = rename_schema_with_control(&schema, &cte.columns, None, &control)?;

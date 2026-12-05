@@ -50,6 +50,7 @@ mod routine_attributes;
 mod routine_security;
 mod routine_source;
 mod routines;
+mod row_policy;
 mod security_labels;
 mod sequence;
 mod sequence_declaration;
@@ -62,7 +63,7 @@ mod type_privileges;
 mod types;
 pub(crate) use types::builtin_array_element_name;
 
-pub use acl_role_specification::AclRoleSpecification;
+pub use acl_role_specification::RoleRecipient;
 pub use array_access::{ArrayAccess, ArraySliceBounds, MAX_ARRAY_SUBSCRIPT_DIMENSIONS};
 pub use assignment_target::{
     AssignmentBinding, AssignmentPathStep, AssignmentStep, AssignmentTarget, AssignmentTargets,
@@ -100,6 +101,7 @@ pub use routine_attributes::*;
 pub use routine_security::*;
 pub use routine_source::RoutineBodyOrigin;
 pub use routines::*;
+pub use row_policy::RowPolicyClauses;
 pub use security_labels::{
     CatalogObjectTarget, ObjectComment, SecurityLabelStmt, SecurityLabelTarget,
 };
@@ -111,6 +113,8 @@ pub use transforms::*;
 pub use type_lifecycle::*;
 pub use type_privileges::*;
 pub use types::*;
+/// The original public name for a GRANT or REVOKE recipient.
+pub use RoleRecipient as AclRoleSpecification;
 
 const fn default_include_descendants() -> bool {
     true
@@ -454,6 +458,20 @@ pub struct SetConstraintName {
     pub catalog: Option<String>,
     pub schema: Option<String>,
     pub name: String,
+}
+
+/// The qualified catalog name shared by constraint selection and policy commands. Its stored representation and decoding diagnostics use the original public declaration.
+pub use SetConstraintName as CatalogObjectName;
+
+impl CatalogObjectName {
+    /// Resolve the database component when the statement opens its target relation.
+    pub fn local_relation_name(&self) -> Result<String, crate::SQLError> {
+        crate::compiler::local_relation_name(
+            self.catalog.as_deref().unwrap_or_default(),
+            self.schema.as_deref().unwrap_or_default(),
+            &self.name,
+        )
+    }
 }
 
 /// One parser-normalized `VACUUM` option. Execution validates options before rejecting transaction blocks, then resolves relation targets, matching `PostgreSQL`'s diagnostic order.
@@ -858,7 +876,7 @@ pub struct AlterForeignServer {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserMappingStmt {
-    pub role: AclRoleSpecification,
+    pub role: RoleRecipient,
     pub server: String,
     pub action: UserMappingAction,
 }

@@ -73,7 +73,7 @@ fn failed_view_binding_retires_recursion_keys_and_restores_deferred_ctes() {
     let occupied = memory.reserve(memory.available() - (32 << 10)).unwrap();
     assert_eq!(
         scope
-            .bind_relation_source(&NoRoutines, source, &[], None)
+            .bind_relation_source(&NoRoutines, source, &[], None, &mut |_, _, _| Ok(()))
             .unwrap_err()
             .sqlstate(),
         Some("53200")
@@ -87,7 +87,7 @@ fn failed_view_binding_retires_recursion_keys_and_restores_deferred_ctes() {
     };
     column_aliases.clear();
     let schema = scope
-        .bind_relation_source(&NoRoutines, source, &[], None)
+        .bind_relation_source(&NoRoutines, source, &[], None, &mut |_, _, _| Ok(()))
         .unwrap();
     assert_eq!(schema.columns(), &["n"]);
     assert!(scope.deferred_ctes.contains_key("c"));

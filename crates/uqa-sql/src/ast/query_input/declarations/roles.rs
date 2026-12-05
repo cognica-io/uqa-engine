@@ -5,7 +5,7 @@
 //
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
-use crate::ast::{AclRoleSpecification, RoleSpecification};
+use crate::ast::{RoleRecipient, RoleSpecification};
 
 struct Tagged<'a> {
     kind: uqa_core::memory::Produced<String>,
@@ -83,7 +83,7 @@ impl Stored for RoleSpecification {
     }
 }
 
-impl Stored for AclRoleSpecification {
+impl Stored for RoleRecipient {
     fn read<'a>(
         input: &mut Input<'a, '_>,
         token: JsonToken<'a>,

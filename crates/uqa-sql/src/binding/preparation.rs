@@ -6,6 +6,7 @@
 
 //! Preparation-time semantic analysis with ordered parameter coercion.
 
+mod aggregate_levels;
 mod array_access;
 mod collations;
 pub(super) use collations::PendingCollations;
@@ -67,7 +68,9 @@ use crate::ScalarExpr;
 use crate::{ColumnType, SQLError};
 pub(super) use ownership::AnalysisIdentity;
 use parameters::{error, ExpressionType, InputCatalogs, LiteralInput, ParameterTypes};
-use schema_expressions::{SchemaContext, SchemaExpressionContext, SchemaExpressionKind};
+use schema_expressions::{
+    SchemaAnalysis, SchemaContext, SchemaExpressionContext, SchemaExpressionKind,
+};
 
 #[derive(Debug)]
 pub(crate) struct PreparedInputAnalysis {
@@ -299,6 +302,21 @@ pub(crate) fn analyze_table_check(
     )
 }
 
+pub(crate) fn analyze_row_policy(
+    catalog: &dyn crate::schema::SchemaExpressionCatalog,
+    expression: &mut crate::plan::ExpressionPlan,
+    input: &RowSchema,
+    binding: &BindingContext<'_>,
+) -> Result<Option<ColumnType>, SQLError> {
+    analyze_schema_expression(
+        catalog,
+        expression,
+        input,
+        binding,
+        SchemaExpressionKind::RowPolicy,
+    )
+}
+
 fn analyze_schema_expression(
     catalog: &dyn crate::schema::SchemaExpressionCatalog,
     expression: &mut crate::plan::ExpressionPlan,
@@ -360,10 +378,13 @@ fn analyze_expression_inputs<'a>(
     binding: &BindingContext<'_>,
     schema_expression: Option<SchemaExpressionContext<'a>>,
 ) -> Result<(Option<ColumnType>, u32), SQLError> {
+    let mut scope = SchemaScope::for_analysis(binding)?;
+    let schema_expression =
+        schema_expression.map(|context| SchemaAnalysis::new(context, &scope.control()));
     let mut analysis = Preparation {
         bound_condition_queries: None,
         routines,
-        scope: &mut SchemaScope::for_analysis(binding)?,
+        scope: &mut scope,
         parameters: ParameterTypes::with_input_constants(
             &[],
             Some(aliases),
@@ -402,7 +423,7 @@ fn retain_compute_kinds(routines: &dyn RoutineResolution, plan: &mut UnifiedPlan
     });
 }
 
-struct Preparation<'a, I = InputCatalogs<'a>, C = Option<SchemaExpressionContext<'a>>> {
+struct Preparation<'a, I = InputCatalogs<'a>, C = Option<SchemaAnalysis<'a>>> {
     routines: &'a dyn RoutineResolution,
     scope: &'a mut SchemaScope,
     parameters: ParameterTypes<'a, I>,

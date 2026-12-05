@@ -543,12 +543,7 @@ pub fn rule_definition(
     pretty: bool,
 ) -> Result<String, SQLError> {
     let deparser = event_deparser(output, catalog, resolution, pretty);
-    let event = match definition.event {
-        uqa_sql::ast::RuleEvent::Select => "SELECT",
-        uqa_sql::ast::RuleEvent::Update => "UPDATE",
-        uqa_sql::ast::RuleEvent::Insert => "INSERT",
-        uqa_sql::ast::RuleEvent::Delete => "DELETE",
-    };
+    let event = definition.event.sql_name();
     let mut rendered = format!(
         "CREATE RULE {} AS\n    ON {event} TO {relation}",
         quote_ident(&definition.name)

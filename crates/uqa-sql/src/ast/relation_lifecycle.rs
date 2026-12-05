@@ -6,7 +6,7 @@
 
 //! Relation persistence, view options, and sequence lifecycle nodes.
 
-use super::{AclRoleSpecification, RoleSpecification};
+use super::{RoleRecipient, RoleSpecification};
 use serde::{Deserialize, Serialize};
 
 /// `PostgreSQL`'s `pg_class.relpersistence` contract.
@@ -419,7 +419,7 @@ pub struct GrantTableStmt {
     pub grant_option_only: bool,
     pub privileges: Vec<TablePrivilegeSpec>,
     pub target: GrantTableTarget,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<RoleSpecification>,
     #[serde(default)]
@@ -449,7 +449,7 @@ pub struct GrantSequenceStmt {
     pub grant_option_only: bool,
     pub privileges: Vec<SequencePrivilege>,
     pub target: GrantSequenceTarget,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<RoleSpecification>,
     #[serde(default)]
@@ -481,7 +481,7 @@ pub struct GrantDatabaseStmt {
     pub grant_option_only: bool,
     pub privileges: Vec<DatabasePrivilege>,
     pub databases: Vec<String>,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<RoleSpecification>,
     #[serde(default)]
@@ -512,7 +512,7 @@ pub struct GrantSchemaStmt {
     pub grant_option_only: bool,
     pub privileges: Vec<SchemaPrivilege>,
     pub schemas: Vec<String>,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<RoleSpecification>,
     #[serde(default)]

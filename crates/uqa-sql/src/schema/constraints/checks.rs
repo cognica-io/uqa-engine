@@ -114,6 +114,62 @@ pub fn validate_check_expression_with_type(
 ) -> Result<(), SQLError> {
     let relation = crate::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
     let schema = check_row_schema(&relation.name, columns, row_type)?;
+    bind_table_predicate(
+        context,
+        &relation,
+        (table, qualifier),
+        columns,
+        expression,
+        &schema,
+        TablePredicate::Check,
+    )?;
+    crate::schema::check_inheritance::remove_identity_casts(expression, columns)
+}
+
+enum TablePredicate {
+    Check,
+    Policy,
+}
+
+/// Bind a policy predicate to the declaring table. Subqueries establish an independent SQL scope.
+pub fn bind_row_policy(
+    context: &SchemaBindingContext<'_, '_>,
+    relation: &crate::RelationIdentity,
+    columns: &[ColumnDef],
+    expression: &mut Expr,
+) -> Result<(), SQLError> {
+    let table = relation.qualified_name();
+    let row_type = crate::FunctionTypeResolver::resolve_type_name(context.catalog, &table)?
+        .ok_or_else(|| SQLError::UnknownTable(table.clone()))?;
+    let schema = check_row_schema(&relation.name, columns, &row_type)?;
+    let scope = RowSchema::with_virtual_columns_with_control(
+        &schema,
+        [
+            (None, "xmin", Some(&ColumnType::Xid)),
+            (Some(relation.name.as_str()), "xmin", Some(&ColumnType::Xid)),
+        ],
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
+    bind_table_predicate(
+        context,
+        relation,
+        (&table, &relation.name),
+        columns,
+        expression,
+        &scope,
+        TablePredicate::Policy,
+    )
+}
+
+fn bind_table_predicate(
+    context: &SchemaBindingContext<'_, '_>,
+    relation: &crate::RelationIdentity,
+    (table, qualifier): (&str, &str),
+    columns: &[ColumnDef],
+    expression: &mut Expr,
+    schema: &RowSchema,
+    kind: TablePredicate,
+) -> Result<(), SQLError> {
     *expression = super::super::expressions::bind_relation_row_references(
         expression,
         table,
@@ -121,22 +177,48 @@ pub fn validate_check_expression_with_type(
         &relation.name,
         columns,
     )?;
-    bind_whole_row_fields(expression, &schema)?;
+    bind_whole_row_fields(expression, schema)?;
     let original = crate::plan::ExpressionPlan::lower(expression.clone());
     let mut plan = original.clone();
-    let ty =
-        crate::binding::analyze_table_check(context.catalog, &mut plan, &schema, context.binding)?;
+    let (construct, ty) = match kind {
+        TablePredicate::Check => (
+            "CHECK",
+            crate::binding::analyze_table_check(
+                context.catalog,
+                &mut plan,
+                schema,
+                context.binding,
+            )?,
+        ),
+        TablePredicate::Policy => (
+            "POLICY",
+            crate::binding::analyze_row_policy(
+                context.catalog,
+                &mut plan,
+                schema,
+                context.binding,
+            )?,
+        ),
+    };
     let sites = crate::binding::syntax_sites::expression_syntax_sites(&original, &plan)?;
     crate::catalog::stored_ast::bind_stored_expression_sites(expression, &sites)?;
-    require_boolean(context, expression, ty.as_ref())?;
-    crate::schema::defaults::bind_stored_schema_expression_with_schema(
+    require_boolean(context, expression, ty.as_ref(), construct)?;
+    use crate::schema::dependencies::oid_alias::StoredExpressionScope;
+    let scope = match kind {
+        TablePredicate::Check => StoredExpressionScope::ScalarDeclaration,
+        TablePredicate::Policy => StoredExpressionScope::QueryPredicate,
+    };
+    crate::binding::stored_routines::StoredCallOrigin::Definition.bind_expression_in_scope(
         context,
         expression,
         expression.clone(),
-        &schema,
+        schema,
+        scope,
     )?;
-    crate::schema::generated::bind_schema_column_references(expression, &relation.name);
-    crate::schema::check_inheritance::remove_identity_casts(expression, columns)
+    if matches!(kind, TablePredicate::Check) {
+        crate::schema::generated::bind_schema_column_references(expression, &relation.name);
+    }
+    Ok(())
 }
 
 /// Selecting a field of the declaring row denotes that column, not a dependency on every field of a composite value.
@@ -170,6 +252,7 @@ fn require_boolean(
     context: &SchemaBindingContext<'_, '_>,
     expression: &mut Expr,
     ty: Option<&ColumnType>,
+    construct: &str,
 ) -> Result<(), SQLError> {
     if let Some(mut ty) = ty {
         while let ColumnType::Domain { base, .. } = ty {
@@ -179,7 +262,7 @@ fn require_boolean(
             return Err(SQLError::Routine {
                 sqlstate: "42804".into(),
                 message: format!(
-                    "argument of CHECK must be type boolean, not type {}",
+                    "argument of {construct} must be type boolean, not type {}",
                     ty.regtype_name()
                 ),
             });

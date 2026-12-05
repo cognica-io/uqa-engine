@@ -31,7 +31,7 @@ pub(super) fn compile_lock_table(lock: &pg_query::protobuf::LockStmt) -> Result<
                 ));
             };
             Ok(LockTableTarget {
-                name: range_var_name(relation),
+                name: range_var_name(relation)?,
                 include_descendants: relation.inh,
             })
         })

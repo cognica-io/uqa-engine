@@ -70,6 +70,7 @@ pub(super) use memberships::memberships;
 pub(super) use parameters::parameter_grants;
 pub(crate) use plans::StoredSyntaxRetirement;
 pub(super) use plans::{read_routines as routines, read_rules as rules};
+pub(crate) use plans::{read_table_row_security_image, read_table_row_security_image_from};
 pub use plans::{CapturedExpressionPlan, CapturedPlan, CapturedQuery, CapturedStatement};
 pub(super) use role_settings::role_settings;
 pub(super) use roles::roles;

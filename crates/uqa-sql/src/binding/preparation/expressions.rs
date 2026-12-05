@@ -229,6 +229,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 work,
             )
             .await?;
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.observe(expression, input, &control)?;
+        }
         if let Some(replacement) = replacement {
             self.parameters
                 .retain_stored_expansion(expression, replacement)?;
@@ -783,15 +786,25 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             order_by.len(),
         );
         let ordered: &[crate::ScalarOrder] = if within_group { order_by } else { &[] };
-        let arguments = self.observe_function_arguments(name, args, ordered, input, subqueries)?;
-        self.finish_function_expression(
-            expression,
-            input,
-            subqueries,
-            calls,
-            within_group,
-            arguments,
-        )
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.enter_call(within_group, &self.scope.control())?;
+        }
+        let result = self
+            .observe_function_arguments(name, args, ordered, input, subqueries)
+            .and_then(|arguments| {
+                self.finish_function_expression(
+                    expression,
+                    input,
+                    subqueries,
+                    calls,
+                    within_group,
+                    arguments,
+                )
+            });
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.leave_call();
+        }
+        result
     }
 
     // Observe child calls before entering the frame that owns overload selection and result construction. Parent selection scratch must not remain on every recursive argument frame.

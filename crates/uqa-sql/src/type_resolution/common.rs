@@ -505,8 +505,7 @@ impl CommonTypeContext {
 
     /// The context of a function whose arguments share a common type.
     pub fn function(name: &str) -> Option<Self> {
-        crate::ast::ConditionalExpression::from_name(&local_routine_name(name))
-            .and_then(Self::conditional)
+        crate::ast::ConditionalExpression::from_name(name).and_then(Self::conditional)
     }
 
     pub(crate) fn conditional(kind: crate::ast::ConditionalExpression) -> Option<Self> {
