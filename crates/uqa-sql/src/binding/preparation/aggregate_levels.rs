@@ -7,20 +7,40 @@
 //! An aggregate belongs to the nearest query that supplies an argument or filter variable. Observe the references while their actual SQL namespaces and selected overloads are available.
 
 use super::{error, ownership::AnalysisVec};
+use crate::binding::production::BindingNameSet;
 use crate::semantics::sets::placement::SetPlacement;
 use crate::{RowSchema, SQLError, ScalarExpr};
-use uqa_core::memory::ProductionControl;
+use uqa_core::memory::{Produced, ProductionControl};
 
 struct QueryLevel {
     outer: Option<RowSchema>,
     source: Option<RowSchema>,
     enclosing_clause: SetPlacement,
+    ctes: BindingNameSet,
 }
 
 #[derive(Default)]
 struct References {
     variable: Option<usize>,
     aggregate: Option<usize>,
+    cte: Option<(usize, Produced<String>)>,
+}
+
+impl References {
+    fn check_cte(&self, owner: usize) -> Result<(), SQLError> {
+        if let Some((_, alias)) = self.cte.as_ref().filter(|(depth, _)| *depth > owner) {
+            return Err(SQLError::Diagnostic {
+                sqlstate: "0A000".into(),
+                message: "outer-level aggregate cannot use a nested CTE".into(),
+                detail: Some(format!(
+                    "CTE \"{}\" is below the aggregate's semantic level.",
+                    alias.as_str()
+                )),
+                hint: None,
+            });
+        }
+        Ok(())
+    }
 }
 
 struct Call {
@@ -51,6 +71,7 @@ impl Call {
                 "aggregate function calls cannot be nested".into(),
             ));
         }
+        self.arguments.check_cte(level)?;
         if self.direct.variable.is_some_and(|direct| direct > level) {
             return Err(error("42803", "outer-level aggregate cannot contain a lower-level variable in its direct arguments".into()));
         }
@@ -60,6 +81,7 @@ impl Call {
                 "aggregate function calls cannot be nested".into(),
             ));
         }
+        self.direct.check_cte(level)?;
         Ok(level)
     }
 }
@@ -88,6 +110,7 @@ impl AggregateLevels {
                 outer: outer.cloned(),
                 source: None,
                 enclosing_clause,
+                ctes: BindingNameSet::new(),
             },
             control,
         )
@@ -99,6 +122,49 @@ impl AggregateLevels {
 
     pub(super) fn replace_source(&mut self, source: Option<RowSchema>) -> Option<RowSchema> {
         std::mem::replace(&mut self.queries.last_mut()?.source, source)
+    }
+
+    pub(super) fn declare_cte(
+        &mut self,
+        name: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if let Some(query) = self.queries.last_mut() {
+            query.ctes.insert_with_control(name, control)?;
+        }
+        Ok(())
+    }
+
+    /// Record the visible WITH declaration selected by relation binding. A CTE local to an argument subquery has no bearing on the enclosing call.
+    pub(super) fn read_cte(
+        &mut self,
+        name: &str,
+        alias: &str,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.calls.is_empty() {
+            return Ok(());
+        }
+        for (index, query) in self.queries.iter().enumerate().rev() {
+            control.check()?;
+            if query.ctes.contains(name) {
+                let level = index + 1;
+                for call in &mut self.calls {
+                    control.check()?;
+                    if let Some(references) = call.references(level) {
+                        if references
+                            .cte
+                            .as_ref()
+                            .is_none_or(|(prior, _)| level > *prior)
+                        {
+                            references.cte = Some((level, control.copy_text(alias)?));
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn enter_call(

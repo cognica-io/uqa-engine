@@ -14,17 +14,50 @@ use crate::{
     SQLError, SQLParam,
 };
 
+type CTERead<'a> =
+    dyn FnMut(&str, &str, &uqa_core::memory::ProductionControl<'_>) -> Result<(), SQLError> + 'a;
+
 impl SchemaScope {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "preserves ordered CTE, sequence, view and relation selection in one scope"
-    )]
     pub(in crate::binding) fn bind_relation_source(
         &mut self,
         routines: &dyn RoutineResolution,
         source: &SourcePlan,
         params: &[SQLParam],
         outer: Option<&RowSchema>,
+        observe_cte: &mut CTERead<'_>,
+    ) -> Result<RowSchema, SQLError> {
+        #[cfg(test)]
+        crate::binding::SOURCE_BINDINGS.with(|count| count.set(count.get() + 1));
+        let previous = matches!(
+            source,
+            SourcePlan::Table {
+                bound_columns: Some(_),
+                ..
+            }
+        )
+        .then(|| {
+            self.resolution
+                .set_lookup_mode(crate::catalog::resolution::RelationLookupMode::Bound)
+        });
+        let result =
+            self.bind_selected_relation_source(routines, source, params, outer, observe_cte);
+        if let Some(previous) = previous {
+            self.resolution.set_lookup_mode(previous);
+        }
+        result
+    }
+
+    #[expect(
+        clippy::too_many_lines,
+        reason = "preserves ordered CTE, sequence, view and relation selection in one scope"
+    )]
+    fn bind_selected_relation_source(
+        &mut self,
+        routines: &dyn RoutineResolution,
+        source: &SourcePlan,
+        params: &[SQLParam],
+        outer: Option<&RowSchema>,
+        observe_cte: &mut CTERead<'_>,
     ) -> Result<RowSchema, SQLError> {
         let SourcePlan::Table {
             name,
@@ -44,13 +77,14 @@ impl SchemaScope {
             .filter(|reference| reference.schema.is_none())
             .map(|reference| control.format(format_args!("{}", reference.name)))
             .transpose()?;
-        if let Some(schema) = cte_name.as_ref().and_then(|name| self.ctes.get(name)) {
-            if let Some(name) = cte_name
-                .as_ref()
-                .filter(|name| self.non_returning_ctes.contains(name))
-            {
+        if let Some((name, schema)) = cte_name
+            .as_ref()
+            .and_then(|name| self.ctes.get(name).map(|schema| (name, schema)))
+        {
+            if self.non_returning_ctes.contains(name) {
                 return Err(non_returning_cte_error(name));
             }
+            observe_cte(name, qualifier, &control)?;
             return alias_table_schema(schema, qualifier, column_aliases, &control);
         }
         if let Some(plan) = cte_name
@@ -76,7 +110,9 @@ impl SchemaScope {
                     result
                 });
             self.deferred_ctes.append(retained);
-            return result;
+            let schema = result?;
+            observe_cte(name, qualifier, &control)?;
+            return Ok(schema);
         }
         if self
             .catalog
