@@ -48,10 +48,26 @@ pub fn statement_commands<S: Clone>(
     if let Some(statement) = inherited.and_then(CTEScope::statement_commands) {
         return Ok((Arc::clone(statement), None));
     }
-    let resources = context.production_resources()?;
-    let statement = StatementCommands::with_control(&resources.control())?;
+    let statement = context.start_statement()?;
     let running = enter_statement(Arc::clone(&statement));
     Ok((statement, Some(running)))
+}
+
+/// Return the writing statement's output command, including when a nested call on another database is running on this thread. A direct row write starts its own command in the target transaction.
+pub fn tuple_write_command(
+    transaction: &Arc<crate::query::scope::TransactionCommandCounter>,
+) -> Result<u32, SQLError> {
+    let running = RUNNING_STATEMENTS.with(|statements| {
+        statements
+            .borrow()
+            .iter()
+            .rev()
+            .find_map(|owner| owner.output_command_for(transaction))
+    });
+    match running {
+        Some(number) => Ok(number),
+        None => transaction.allocate().map(|command| command.number()),
+    }
 }
 
 /// Whether a statement started the running one, whose writes it then finds modified by a later command.

@@ -638,6 +638,7 @@ mod tests {
     fn row_version(offset: u16) -> DocumentMetadata {
         DocumentMetadata::with_tuple_xmin(u32::MAX)
             .with_tuple_location(uqa_core::TupleLocation::new(27, offset).unwrap())
+            .with_tuple_command_id(u32::from(offset))
     }
 
     fn rewrite() -> PreparedDocumentRewrite {

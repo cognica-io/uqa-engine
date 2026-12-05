@@ -8,6 +8,7 @@ use super::*;
 use crate::mvcc::native::tests::{
     diskann::remove_empty_changes, materialization::with, namespace_upgrade::preserved,
 };
+use crate::mvcc::native::use_original_document_columns;
 use rusqlite::types::ValueRef;
 use uqa_storage::{
     diskann_index::format::{DiskANNCanonicalOrigin, DiskANNVectorVersion},
@@ -29,16 +30,15 @@ fn native_diskann_change_upgrade_preserves_origin_only_history_and_rolls_back_sc
         let _permit = schema::WritePermit::acquire(sqlite)?;
         let transaction = schema::begin(sqlite)?;
         remove_empty_changes(&transaction)?;
-        transaction.execute_batch(
-            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
-        )?;
-        transaction.execute_batch(FORMAT_ELEVEN)?;
+        use_original_document_columns(&transaction)?;
+        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(&format_definition(11))?;
         transaction.execute(
             "INSERT INTO _uqa_mvcc_native_format VALUES(1,11,49,?1)",
             [namespace.as_bytes().as_slice()],
         )?;
         for action in ["INSERT", "UPDATE", "DELETE"] {
-            transaction.execute_batch(&schema::trigger(TABLES[0].0, action).1)?;
+            transaction.execute_batch(&schema::trigger(FORMAT_TABLE, action).1)?;
         }
         transaction.commit()?;
         validate_format(sqlite, 11)?;

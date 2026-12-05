@@ -5,6 +5,7 @@
 //
 
 use super::*;
+use crate::mvcc::native::use_original_document_columns;
 use crate::{Catalog, ManagedConnection, SQLiteRecordStore};
 
 mod changes;
@@ -159,6 +160,65 @@ fn fresh_native_catalog_and_mapping_bootstrap_atomically() {
 }
 
 #[test]
+fn document_command_upgrade_preserves_addressed_records_and_their_namespace() {
+    use crate::mvcc::native::tests::{
+        materialization::{initialize, with},
+        namespace_upgrade::preserved,
+    };
+    let connection = ManagedConnection::open_in_memory().unwrap();
+    initialize(&connection);
+    let address = uqa_storage::TupleLocation::new(17, 31)
+        .unwrap()
+        .to_le_bytes();
+    with(&connection, |sqlite| {
+        assert_eq!(
+            sqlite.execute(
+                "UPDATE _documents SET tuple_xmin=42, tuple_location=?1 WHERE doc_id=1",
+                [address]
+            )?,
+            1
+        );
+        Ok(())
+    });
+    let control = StorageReadControl::with_limit(1 << 22);
+    let records = SQLiteRecordStore::for_native(&connection, &control).unwrap();
+    let namespace = records.native_namespace().unwrap();
+    with(&connection, |sqlite| {
+        let _permit = schema::WritePermit::acquire(sqlite)?;
+        let transaction = schema::begin(sqlite)?;
+        transaction.execute_batch("ALTER TABLE _documents DROP COLUMN tuple_command_id; DROP TABLE _uqa_mvcc_native_format")?;
+        transaction.execute_batch(&format_definition(TUPLE_LOCATION_VERSION))?;
+        transaction.execute(
+            "INSERT INTO _uqa_mvcc_native_format VALUES (1, ?1, ?2, ?3)",
+            params![
+                TUPLE_LOCATION_VERSION,
+                NATIVE_CATALOG_VERSION,
+                namespace.as_bytes().as_slice()
+            ],
+        )?;
+        for action in ["INSERT", "UPDATE", "DELETE"] {
+            transaction.execute_batch(&schema::trigger(FORMAT_TABLE, action).1)?;
+        }
+        transaction.commit()?;
+        validate_format(sqlite, TUPLE_LOCATION_VERSION)?;
+        Ok(())
+    });
+    let original = preserved(&connection);
+    let reopened = SQLiteRecordStore::for_native(&connection, &control).unwrap();
+    assert_eq!(reopened.native_namespace().unwrap(), namespace);
+    assert_eq!(preserved(&connection), original);
+    with(&connection, |sqlite| {
+        validate_format(sqlite, CURRENT_VERSION)?;
+        let has_command: bool = sqlite.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('_documents') WHERE name='tuple_command_id' AND type='INTEGER')",
+            [], |row| row.get(0)
+        )?;
+        assert!(has_command);
+        Ok(())
+    });
+}
+
+#[test]
 fn native_vector_mapping_rejects_prior_writers_and_rollback_restores_the_old_marker() {
     let connection = ManagedConnection::open_in_memory().unwrap();
     Catalog::open(connection.clone()).unwrap();
@@ -171,16 +231,17 @@ fn native_vector_mapping_rejects_prior_writers_and_rollback_restores_the_old_mar
             crate::mvcc::native::tests::standalone_graph::remove_empty_tables(&transaction)
                 .unwrap();
             crate::mvcc::native::tests::diskann::remove_empty_table(&transaction).unwrap();
+            use_original_document_columns(&transaction).unwrap();
             transaction
-                .execute_batch("ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format")
+                .execute_batch("DROP TABLE _uqa_mvcc_native_format")
                 .unwrap();
-            transaction.execute_batch(FORMAT_SIX).unwrap();
+            transaction.execute_batch(&format_definition(6)).unwrap();
             transaction
                 .execute("INSERT INTO _uqa_mvcc_native_format VALUES (1,6,49)", [])
                 .unwrap();
             for action in ["INSERT", "UPDATE", "DELETE"] {
                 transaction
-                    .execute_batch(&schema::trigger(TABLES[0].0, action).1)
+                    .execute_batch(&schema::trigger(FORMAT_TABLE, action).1)
                     .unwrap();
             }
             transaction.commit().unwrap();

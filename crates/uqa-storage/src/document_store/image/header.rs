@@ -6,12 +6,18 @@
 
 //! The same tuple metadata travels in document images and prepared row writes.
 
-use super::{invalid, DocumentMetadata, StorageBackendResult, TupleLocation, LOCATED_MAGIC, MAGIC};
+use super::{
+    invalid, DocumentMetadata, StorageBackendResult, TupleLocation, HEADER_MAGIC, LOCATED_MAGIC,
+    MAGIC,
+};
 use std::mem::size_of;
 use uqa_core::{image_io::AsyncImageInput, TupleIdentifierBytes};
 
 const PREFIX: usize = MAGIC.len() + 1;
-const MAX_PAYLOAD: usize = size_of::<u32>() + size_of::<TupleIdentifierBytes>();
+const MAX_PAYLOAD: usize = 2 * size_of::<u32>() + size_of::<TupleIdentifierBytes>();
+const XMIN: u8 = 1;
+const LOCATION: u8 = 1 << 1;
+const COMMAND: u8 = 1 << 2;
 
 /// The versioned metadata prefix of an evaluated document, without its field map.
 pub struct DocumentImageHeader {
@@ -23,21 +29,30 @@ impl From<DocumentMetadata> for DocumentImageHeader {
     fn from(metadata: DocumentMetadata) -> Self {
         let location = metadata.tuple_location();
         let xmin = metadata.tuple_xmin();
+        let command = metadata.tuple_command_id();
         let mut header = Self {
             bytes: [0; PREFIX + MAX_PAYLOAD],
             length: PREFIX,
         };
-        header.bytes[..MAGIC.len()].copy_from_slice(if location.is_some() {
+        let mut flags = u8::from(xmin.is_some());
+        let magic = if command.is_some() {
+            flags |= COMMAND | (u8::from(location.is_some()) * LOCATION);
+            HEADER_MAGIC
+        } else if location.is_some() {
             LOCATED_MAGIC
         } else {
             MAGIC
-        });
-        header.bytes[MAGIC.len()] = u8::from(xmin.is_some());
+        };
+        header.bytes[..MAGIC.len()].copy_from_slice(magic);
+        header.bytes[MAGIC.len()] = flags;
         if let Some(xmin) = xmin {
             header.append(&xmin.to_le_bytes());
         }
         if let Some(location) = location {
             header.append(&location.to_le_bytes());
+        }
+        if let Some(command) = command {
+            header.append(&command.to_le_bytes());
         }
         header
     }
@@ -91,22 +106,35 @@ impl DocumentImageHeader {
 struct HeaderFields {
     xmin: bool,
     location: bool,
+    command: bool,
 }
 
 impl HeaderFields {
     fn from_prefix(prefix: &[u8; PREFIX]) -> StorageBackendResult<Self> {
+        let flags = prefix[MAGIC.len()];
+        if &prefix[..MAGIC.len()] == HEADER_MAGIC
+            && flags & COMMAND != 0
+            && flags & !(XMIN | LOCATION | COMMAND) == 0
+        {
+            return Ok(Self {
+                xmin: flags & XMIN != 0,
+                location: flags & LOCATION != 0,
+                command: true,
+            });
+        }
         let location = &prefix[..MAGIC.len()] == LOCATED_MAGIC;
-        if (!location && &prefix[..MAGIC.len()] != MAGIC) || prefix[MAGIC.len()] > 1 {
+        if (!location && &prefix[..MAGIC.len()] != MAGIC) || flags > XMIN {
             return Err(invalid("document image version or metadata flag"));
         }
         Ok(Self {
-            xmin: prefix[MAGIC.len()] != 0,
+            xmin: flags != 0,
             location,
+            command: false,
         })
     }
 
     fn width(&self) -> usize {
-        usize::from(self.xmin) * size_of::<u32>()
+        (usize::from(self.xmin) + usize::from(self.command)) * size_of::<u32>()
             + usize::from(self.location) * size_of::<TupleIdentifierBytes>()
     }
 
@@ -123,13 +151,18 @@ impl HeaderFields {
         } else {
             (DocumentMetadata::default(), payload)
         };
-        if self.location {
-            let bytes = rest.try_into().expect("validated location width");
-            let location = TupleLocation::from_le_bytes(bytes)
+        let (metadata, rest) = if self.location {
+            let (bytes, rest) = rest.split_first_chunk().expect("validated location width");
+            let location = TupleLocation::from_le_bytes(*bytes)
                 .ok_or_else(|| invalid("invalid document tuple location"))?;
-            Ok(metadata.with_tuple_location(location))
+            (metadata.with_tuple_location(location), rest)
         } else {
-            Ok(metadata)
+            (metadata, rest)
+        };
+        if self.command {
+            let command = u32::from_le_bytes(rest.try_into().expect("validated command width"));
+            return Ok(metadata.with_tuple_command_id(command));
         }
+        Ok(metadata)
     }
 }

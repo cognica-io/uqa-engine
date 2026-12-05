@@ -349,6 +349,8 @@ struct TransactionFrame {
     fixed_catalog_baseline: Option<FixedTransactionCatalogBaseline>,
     /// `PostgreSQL` transaction/subtransaction IDs along the active frame path. The first slot belongs to this frame and each following slot to the correspondingly indexed SQL savepoint.
     xid_levels: Vec<Option<row_locks::TransactionLock>>,
+    /// The outer transaction's tuple command sequence, shared across all of its savepoints.
+    tuple_commands: Option<Arc<uqa_execution::query::scope::TransactionCommandCounter>>,
     /// The outer frame owns the virtual transaction until completion or top-level abort.
     virtual_transaction: Option<Arc<row_locks::TransactionLock>>,
     savepoints: Vec<TransactionSavepoint>,

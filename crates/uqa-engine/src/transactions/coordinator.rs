@@ -297,6 +297,7 @@ impl Engine {
             fixed_catalog_records: None,
             fixed_catalog_baseline: None,
             xid_levels: vec![None],
+            tuple_commands: None,
             virtual_transaction,
             savepoints: Vec::new(),
             session_snapshot,
@@ -359,6 +360,18 @@ impl Engine {
             return Ok(xid);
         }
         self.row_locks.allocate_transaction_xid()
+    }
+
+    pub(crate) fn transaction_command_counter(
+        &self,
+    ) -> std::sync::Arc<uqa_execution::query::scope::TransactionCommandCounter> {
+        self.session
+            .transactions
+            .lock()
+            .first_mut()
+            .map_or_else(std::sync::Arc::default, |outer| {
+                std::sync::Arc::clone(outer.tuple_commands.get_or_insert_default())
+            })
     }
 
     /// Successful row marks and writes share the XID of the active frame. Direct operations with no frame have no transaction-level lock to retain.

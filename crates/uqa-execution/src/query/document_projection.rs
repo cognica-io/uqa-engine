@@ -147,6 +147,11 @@ fn tuple_field(column: &str, definitions: &[ColumnDef]) -> Option<TupleField> {
                 .tuple_xmin()
                 .map_or(Value::Null, |xid| Value::Int(i64::from(xid)))
         },
+        SystemAttribute::InsertingCommand | SystemAttribute::DeletingCommand => |metadata| {
+            metadata
+                .tuple_command_id()
+                .map_or(Value::Null, |command| Value::Int(i64::from(command)))
+        },
         SystemAttribute::TupleLocation => |metadata| {
             metadata.tuple_location().map_or(Value::Null, |location| {
                 Value::TupleIdentifier(location.identifier())

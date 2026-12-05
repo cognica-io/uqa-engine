@@ -27,6 +27,8 @@ const LEGACY_USER_XMIN_MARKER: &str = "\0uqa.user.xmin";
 struct StoredDocumentV2<Fields = Document> {
     fields: Fields,
     tuple_xmin: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tuple_command_id: Option<u32>,
 }
 
 struct DocumentRecord<'a> {
@@ -102,6 +104,7 @@ pub(super) fn encode_stored_document_value(
         &StoredDocumentV2 {
             fields: document.fields(),
             tuple_xmin: document.metadata().tuple_xmin(),
+            tuple_command_id: document.metadata().tuple_command_id(),
         },
     )?;
     Ok(encoded)
@@ -113,6 +116,9 @@ pub(super) fn decode_stored_document_value(bytes: &[u8]) -> StorageBackendResult
         let metadata = stored
             .tuple_xmin
             .map_or_else(DocumentMetadata::default, DocumentMetadata::with_tuple_xmin);
+        let metadata = stored
+            .tuple_command_id
+            .map_or(metadata, |id| metadata.with_tuple_command_id(id));
         return Ok(StoredDocument::with_metadata(
             stored.fields,
             record.metadata(metadata),

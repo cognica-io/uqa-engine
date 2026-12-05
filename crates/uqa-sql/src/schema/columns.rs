@@ -32,9 +32,11 @@ impl SystemAttribute {
     ];
 
     /// Attributes supplied by a physical table generation and its stored row versions.
-    pub const ROW_ATTRIBUTES: [Self; 3] = [
+    pub const ROW_ATTRIBUTES: [Self; 5] = [
         Self::TableOID,
         Self::InsertingTransaction,
+        Self::InsertingCommand,
+        Self::DeletingCommand,
         Self::TupleLocation,
     ];
 

@@ -278,7 +278,7 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
     assert_eq!(identity.family(), NativeRecordFamily::Documents);
     assert_eq!(record.row(), &*encode_row(&row, &control).unwrap());
     let mut normalized = row.to_vec();
-    normalized.push(ValueRef::Null);
+    normalized.extend([ValueRef::Null, ValueRef::Null]);
     assert_eq!(&*decoded, normalized);
     assert_eq!(
         NativeRecord::encode(
@@ -291,6 +291,40 @@ fn native_record_fixture_pins_family_and_owner_encoding_and_checks_the_row_key()
         .row(),
         record.row()
     );
+    let location = uqa_storage::TupleLocation::new(27, 13)
+        .unwrap()
+        .to_le_bytes();
+    normalized[4] = ValueRef::Blob(&location);
+    for (width, command) in [
+        (5, ValueRef::Null),
+        (6, ValueRef::Integer(0)),
+        (6, ValueRef::Integer(i64::from(u32::MAX))),
+    ] {
+        normalized[5] = command;
+        let record = NativeRecord::encode(
+            NativeRecordFamily::Documents,
+            owner(),
+            &normalized[..width],
+            &control,
+        )
+        .unwrap();
+        assert_eq!(
+            record.row(),
+            &*encode_row(&normalized[..width], &control).unwrap()
+        );
+        let (_, decoded) = decode_record(record.key(), record.row(), &control).unwrap();
+        assert_eq!(&*decoded, normalized);
+    }
+    for command in [-1, i64::from(u32::MAX) + 1] {
+        normalized[5] = ValueRef::Integer(command);
+        assert!(NativeRecord::encode(
+            NativeRecordFamily::Documents,
+            owner(),
+            &normalized,
+            &control
+        )
+        .is_err());
+    }
     for length in 0..record.key().len() {
         assert!(decode_record(&record.key()[..length], record.row(), &control).is_err());
     }

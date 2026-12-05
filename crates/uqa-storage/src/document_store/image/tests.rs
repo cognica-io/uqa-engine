@@ -22,7 +22,12 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
         DocumentMetadata::with_tuple_xmin(u32::MAX),
     ] {
         let located = legacy.with_tuple_location(location);
-        for (metadata, version) in [(legacy, MAGIC), (located, LOCATED_MAGIC)] {
+        for (metadata, version) in [
+            (legacy, MAGIC),
+            (located, LOCATED_MAGIC),
+            (legacy.with_tuple_command_id(0), HEADER_MAGIC),
+            (located.with_tuple_command_id(u32::MAX - 1), HEADER_MAGIC),
+        ] {
             let mut bytes = Vec::new();
             write(
                 fields.iter().map(|(name, value)| (name.as_str(), value)),
@@ -44,10 +49,17 @@ fn image_versions_preserve_legacy_rows_and_the_location_of_each_new_tuple() {
                 metadata
             );
             assert!(DocumentImageHeader::decode(&bytes).is_err());
+            if version == HEADER_MAGIC {
+                for flag in [0, u8::MAX] {
+                    let mut invalid = header.as_ref().to_vec();
+                    invalid[HEADER_MAGIC.len()] = flag;
+                    assert!(DocumentImageHeader::decode(&invalid).is_err());
+                }
+            }
             for length in 0..header.as_ref().len() {
                 assert!(DocumentImageHeader::split(&bytes[..length]).is_err());
             }
-            if version == LOCATED_MAGIC {
+            if metadata.tuple_location().is_some() {
                 let offset = 9 + 4 * usize::from(legacy.tuple_xmin().is_some());
                 for length in 0..6 {
                     assert!(decode_document_image(&bytes[..offset + length], &control).is_err());

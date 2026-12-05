@@ -27,6 +27,7 @@ pub trait RecursiveTerm: Send {
 }
 
 pub trait CTEBodyExecutor<S: Clone>: Sync {
+    fn allocate_tuple_command(&self) -> Result<crate::query::scope::TupleOutputCommand, SQLError>;
     fn retain_recursive_term(
         &self,
         query: &QueryPlan,
@@ -118,6 +119,15 @@ pub struct CTEExecutionContext<'a, S: Clone> {
 impl<S: Clone> Copy for CTEExecutionContext<'_, S> {}
 
 impl<S: Clone> CTEExecutionContext<'_, S> {
+    pub(crate) fn start_statement(
+        &self,
+    ) -> Result<std::sync::Arc<crate::query::scope::StatementCommands>, SQLError> {
+        let resources = self.production_resources()?;
+        crate::query::scope::StatementCommands::with_control(&resources.control(), || {
+            self.queries.allocate_tuple_command()
+        })
+    }
+
     /// Retain the original query allowance and both cancellation owners for private execution inputs.
     pub fn production_resources(
         &self,

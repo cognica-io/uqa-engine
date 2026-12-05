@@ -95,7 +95,12 @@ impl Engine {
                     &error,
                 )
             })?;
-        Ok(DocumentMetadata::with_tuple_xmin(xid).with_tuple_location(location))
+        let command = uqa_execution::mutation::statement_end::tuple_write_command(
+            &self.transaction_command_counter(),
+        )?;
+        Ok(DocumentMetadata::with_tuple_xmin(xid)
+            .with_tuple_location(location)
+            .with_tuple_command_id(command))
     }
 
     pub(crate) fn get_query_document_metadata(

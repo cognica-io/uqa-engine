@@ -187,6 +187,85 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn tuple_output_commands_follow_sql_statement_lifetimes_through_restore(
+    #[case] provider: Provider,
+) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer)",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                    SELECT count(*) FROM located;
+                    INSERT INTO located VALUES(1,10),(2,20);
+                    UPDATE located SET n=99 WHERE id=8;
+                    SELECT id FROM located;
+                    INSERT INTO located VALUES(3,30);
+                    SAVEPOINT before_changes;
+                    INSERT INTO located VALUES(7,70);
+                    UPDATE located SET n=n+1 WHERE id=7;
+                    ROLLBACK TO before_changes;
+                    SELECT id FROM located WHERE id=1 FOR KEY SHARE;
+                    INSERT INTO located VALUES(4,40);
+                    COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                    UPDATE located SET n=30 WHERE id=3;
+                    DELETE FROM located WHERE id=2;
+                    WITH first_write AS (INSERT INTO located VALUES(5,50) RETURNING id)
+                    INSERT INTO located SELECT id+1,60 FROM first_write;
+                    COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let rows = db
+                .sql(
+                    "SELECT id, cmin, located.cmax FROM located ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(
+                &rows.column_types[1..],
+                &[
+                    Some(uqa_sql::ColumnType::CommandId),
+                    Some(uqa_sql::ColumnType::CommandId)
+                ]
+            );
+            rows.rows
+                .into_iter()
+                .map(|row| {
+                    let Value::Int(id) = row["id"] else {
+                        panic!("expected an integer row key")
+                    };
+                    let header = metadata(db, DocId::try_from(id).unwrap()).unwrap();
+                    let command = header.tuple_command_id().expect("tuple insertion command");
+                    assert_eq!(row["cmin"], Value::Int(i64::from(command)));
+                    assert_eq!(row["cmax"], row["cmin"]);
+                    (id, command)
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(original, [(1, 0), (2, 0), (3, 2), (4, 6)]);
+    assert_eq!(changed, [(1, 0), (3, 0), (4, 6), (5, 2), (6, 2)]);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn returning_observes_the_version_that_the_statement_publishes(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let db = std::sync::Arc::new(provider.open(&directory.path().join("source")));

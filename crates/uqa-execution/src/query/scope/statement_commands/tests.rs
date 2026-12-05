@@ -5,9 +5,50 @@
 //
 
 use super::*;
-use std::sync::Arc;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 use uqa_sql::plan::{CTEPlan, UnifiedPlan};
+
+fn isolated_output() -> Result<TupleOutputCommand, SQLError> {
+    Arc::<TransactionCommandCounter>::default().allocate()
+}
+
+#[test]
+fn nested_writes_use_the_running_statement_of_their_own_transaction() {
+    use crate::mutation::statement_end::{enter_statement, tuple_write_command};
+    let budget = MemoryBudget::new(1 << 20);
+    let token = CancellationToken::new();
+    let control = ProductionControl::new(&budget, &token, &token);
+    let first = Arc::<TransactionCommandCounter>::default();
+    let second = Arc::<TransactionCommandCounter>::default();
+    let start = |counter: &Arc<TransactionCommandCounter>| {
+        enter_statement(StatementCommands::with_control(&control, || counter.allocate()).unwrap())
+    };
+    let outer = start(&first);
+    assert_eq!(tuple_write_command(&first).unwrap(), 0);
+    assert_eq!(tuple_write_command(&second).unwrap(), 0);
+    {
+        let _different = start(&second);
+        assert_eq!(tuple_write_command(&second).unwrap(), 1);
+        assert_eq!(tuple_write_command(&first).unwrap(), 0);
+        let _nested = start(&first);
+        assert_eq!(tuple_write_command(&first).unwrap(), 1);
+        assert_eq!(tuple_write_command(&second).unwrap(), 1);
+    }
+    assert_eq!(tuple_write_command(&first).unwrap(), 0);
+    drop(outer);
+    assert_eq!(tuple_write_command(&first).unwrap(), 2);
+    assert_eq!(tuple_write_command(&second).unwrap(), 2);
+    assert_eq!(budget.used(), 0);
+}
+
+#[test]
+fn exhausted_transaction_command_ids_never_wrap() {
+    let counter = Arc::new(TransactionCommandCounter(AtomicU32::new(u32::MAX - 1)));
+    assert_eq!(counter.allocate().unwrap().number(), u32::MAX - 1);
+    for _ in 0..2 {
+        assert_eq!(counter.allocate().err().unwrap().sqlstate(), Some("54000"));
+    }
+}
 
 fn plans(sql: &str) -> Vec<CTEPlan> {
     let UnifiedPlan::Query(query) = UnifiedPlan::lower(uqa_sql::compile(sql).unwrap().remove(0))
@@ -30,7 +71,7 @@ fn postponed_cte_readers_keep_plan_owners_after_once_only_schedule_transfer() {
     let budget = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&budget, &token, &token);
-    let commands = StatementCommands::with_control(&control).unwrap();
+    let commands = StatementCommands::with_control(&control, isolated_output).unwrap();
     assert_eq!(budget.used(), size_of::<StatementCommands>());
     commands
         .begin_data_modifying_with(
@@ -71,7 +112,7 @@ fn rejected_postponed_replacement_preserves_prior_schedule_and_releases_partial_
     let original = CancellationToken::new();
     let invoking = CancellationToken::new();
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let commands = StatementCommands::with_control(&control).unwrap();
+    let commands = StatementCommands::with_control(&control, isolated_output).unwrap();
     commands
         .begin_data_modifying_with([scheduled(&input[0], true)], &control)
         .unwrap();
@@ -132,7 +173,7 @@ fn statement_owner_and_empty_schedule_admission_precede_state_publication() {
     let too_small = MemoryBudget::new(size_of::<StatementCommands>() - 1);
     let control = ProductionControl::new(&too_small, &original, &invoking);
     assert_eq!(
-        StatementCommands::with_control(&control)
+        StatementCommands::with_control(&control, isolated_output)
             .err()
             .unwrap()
             .sqlstate(),
@@ -142,7 +183,7 @@ fn statement_owner_and_empty_schedule_admission_precede_state_publication() {
     let ancestor = MemoryBudget::new(64 << 10);
     let budget = ancestor.child(64 << 10);
     let control = ProductionControl::new(&budget, &original, &invoking);
-    let commands = StatementCommands::with_control(&control).unwrap();
+    let commands = StatementCommands::with_control(&control, isolated_output).unwrap();
     let baseline = budget.used();
     for token in [&original, &invoking] {
         token.cancel();
@@ -158,7 +199,7 @@ fn statement_owner_and_empty_schedule_admission_precede_state_publication() {
         assert_eq!(budget.used(), baseline);
         assert_eq!(ancestor.used(), baseline);
         assert_eq!(
-            StatementCommands::with_control(&control)
+            StatementCommands::with_control(&control, isolated_output)
                 .err()
                 .unwrap()
                 .sqlstate(),

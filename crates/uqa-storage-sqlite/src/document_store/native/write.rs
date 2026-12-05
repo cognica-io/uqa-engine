@@ -126,6 +126,11 @@ impl NativeDocumentRead<'_> {
             location
                 .as_ref()
                 .map_or(ValueRef::Null, |bytes| ValueRef::Blob(bytes)),
+            metadata
+                .tuple_command_id()
+                .map_or(ValueRef::Null, |command| {
+                    ValueRef::Integer(i64::from(command))
+                }),
         ];
         if unused {
             self.snapshot

@@ -6,6 +6,7 @@
 
 //! Upgrade the old native format without replacing source histories or their original commit boundaries.
 
+use crate::mvcc::native::use_original_document_columns;
 use rusqlite::types::Value;
 use uqa_storage::mvcc::{CommitReceipt, RecordWrite};
 
@@ -32,8 +33,9 @@ pub(super) fn restore_format_one(connection: &ManagedConnection, control: &Stora
                 params![i64::try_from(prefix.len()).unwrap(), &prefix[..]],
             )?;
         }
+        use_original_document_columns(&transaction)?;
         transaction.execute_batch(
-            "DROP TABLE _uqa_mvcc_native_graph_lookup; ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format; DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _occurrence_skips; DROP TABLE _occurrence_block_max;",
+            "DROP TABLE _uqa_mvcc_native_graph_lookup; DROP TABLE _uqa_mvcc_native_format; DROP TABLE _uqa_mvcc_native_ivf_guards; DROP TABLE _uqa_mvcc_native_occurrence_guards; DROP TABLE _occurrence_skips; DROP TABLE _occurrence_block_max;",
         )?;
         transaction.execute_batch(OLD_FORMAT)?;
         transaction.execute("INSERT INTO _uqa_mvcc_native_format VALUES (1, 1, 49)", [])?;

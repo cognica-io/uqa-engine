@@ -11,6 +11,7 @@ use super::{
     persistence::connection,
     *,
 };
+use crate::mvcc::native::use_original_document_columns;
 use crate::{mvcc::schema, SQLiteRecordStore};
 use rusqlite::types::Value;
 use uqa_storage::mvcc::{CommitStatus, PreparedRecordCommit, VersionedPersistence};
@@ -26,9 +27,8 @@ fn downgrade(connection: &ManagedConnection, version: u32) {
         if version == 5 {
             transaction.execute_batch("DROP TABLE _uqa_mvcc_native_ivf_guards")?;
         }
-        transaction.execute_batch(
-            "ALTER TABLE _documents DROP COLUMN tuple_location; DROP TABLE _uqa_mvcc_native_format",
-        )?;
+        use_original_document_columns(&transaction)?;
+        transaction.execute_batch("DROP TABLE _uqa_mvcc_native_format")?;
         transaction
             .execute_batch(&PREVIOUS.replace("format = 5", &format!("format = {version}")))?;
         transaction.execute(

@@ -25,8 +25,8 @@ mod points;
 /// Bodies of at most this many bytes are read with their row. The selected byte length bounds `SQLite`'s copy before the body is evaluated; a larger body is admitted and then read by itself.
 const INLINE_BODY_BYTES: u16 = 16 * 1024;
 
-const ROWS: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
-const ROWS_AFTER: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location FROM _documents WHERE table_name = ?1 AND doc_id > ?3 ORDER BY doc_id";
+const ROWS: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location, tuple_command_id FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
+const ROWS_AFTER: &str = "SELECT doc_id, octet_length(body), CASE WHEN octet_length(body) <= ?2 THEN body END, tuple_xmin, tuple_location, tuple_command_id FROM _documents WHERE table_name = ?1 AND doc_id > ?3 ORDER BY doc_id";
 const BODY: &str = "SELECT body FROM _documents WHERE table_name = ?1 AND doc_id = ?2";
 const COUNT: &str = "SELECT count(*) FROM _documents WHERE table_name = ?1";
 const IDS: &str = "SELECT doc_id FROM _documents WHERE table_name = ?1 ORDER BY doc_id";
@@ -376,6 +376,7 @@ fn visit_stored_row(
     let length = payload_length(row.get(1)?)?;
     let xmin = row.get_ref(3)?;
     let location = row.get_ref(4)?;
+    let command = row.get_ref(5)?;
     match row.get_ref(2)? {
         ValueRef::Text(body) if body.len() == length => Ok(visit(&[
             ValueRef::Text(table.as_bytes()),
@@ -383,6 +384,7 @@ fn visit_stored_row(
             ValueRef::Text(body),
             xmin,
             location,
+            command,
         ])?),
         ValueRef::Null if length > usize::from(INLINE_BODY_BYTES) => {
             let mut body_rows = body_statement.query(params![table, id])?;
@@ -396,6 +398,7 @@ fn visit_stored_row(
                     ValueRef::Text(body),
                     xmin,
                     location,
+                    command,
                 ])?),
                 _ => Err(VersionError::InvalidEncoding(
                     "native document body changed within a read",

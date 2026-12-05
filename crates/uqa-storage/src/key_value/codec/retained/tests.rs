@@ -21,7 +21,9 @@ fn located_records_preserve_the_address_and_reject_truncated_or_invalid_location
     use crate::TupleLocation;
 
     let location = TupleLocation::new(u32::MAX - 1, 17).unwrap();
-    let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX).with_tuple_location(location);
+    let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX)
+        .with_tuple_location(location)
+        .with_tuple_command_id(17);
     let source = StoredDocument::with_metadata(
         Document::from([("tuple_location".into(), Value::Int(-4))]),
         metadata,
@@ -80,6 +82,13 @@ fn current_records_preserve_user_fields_metadata_and_sequence_envelopes() {
         r#"{"fields":{"x":[1,2]},"tuple_xmin":null}"#,
         r#"{"fields":{"xmin":71,"\u0000uqa.system.xmin":7},"tuple_xmin":4294967295}"#,
         r#"{"tuple_xmin":0,"fields":{"$uqa_type":"void"}}"#,
+        r#"{"tuple_command_id":0,"fields":{"tuple_command_id":17}}"#,
+        r#"{"fields":{},"tuple_xmin":5,"tuple_command_id":4294967295}"#,
+        r#"{"fields":{},"tuple_command_id":null,"tuple_command_id":0}"#,
+        r#"{"fields":{},"tuple_command_id":-1}"#,
+        r#"{"fields":{},"tuple_command_id":4294967296}"#,
+        r#"[{},0,4294967295]"#,
+        r#"[{},0,null,9]"#,
         r#"[{"$uqa_type":"row","values":[1,2]},9]"#,
         "[{},null]",
         r#"{"unknown":1e999999999,"fields":{"body":"x"}}"#,

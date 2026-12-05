@@ -50,6 +50,7 @@ pub type Document = BTreeMap<FieldName, Value>;
 pub struct DocumentMetadata {
     tuple_xmin: Option<u32>,
     tuple_location: Option<TupleLocation>,
+    tuple_command_id: Option<u32>,
 }
 
 impl DocumentMetadata {
@@ -58,6 +59,7 @@ impl DocumentMetadata {
         Self {
             tuple_xmin: Some(tuple_xmin),
             tuple_location: None,
+            tuple_command_id: None,
         }
     }
 
@@ -77,6 +79,20 @@ impl DocumentMetadata {
     #[must_use]
     pub const fn tuple_location(self) -> Option<TupleLocation> {
         self.tuple_location
+    }
+
+    /// The raw command word of this physical row version.
+    #[must_use]
+    pub const fn tuple_command_id(self) -> Option<u32> {
+        self.tuple_command_id
+    }
+
+    #[must_use]
+    pub const fn with_tuple_command_id(self, command_id: u32) -> Self {
+        Self {
+            tuple_command_id: Some(command_id),
+            ..self
+        }
     }
 }
 

@@ -19,6 +19,7 @@ use uqa_core::{
 
 const MAGIC: &[u8; 8] = b"UQADOC01";
 const LOCATED_MAGIC: &[u8; 8] = b"UQADOC02";
+const HEADER_MAGIC: &[u8; 8] = b"UQADOC03";
 
 mod header;
 pub use header::DocumentImageHeader;

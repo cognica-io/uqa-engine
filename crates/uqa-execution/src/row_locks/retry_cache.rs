@@ -300,7 +300,9 @@ mod tests {
     #[test]
     fn retry_images_preserve_all_document_id_bits_and_the_stored_version() {
         let location = TupleLocation::new(u32::MAX - 1, TupleLocation::MAX_OFFSET).unwrap();
-        let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX).with_tuple_location(location);
+        let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX)
+            .with_tuple_location(location)
+            .with_tuple_command_id(u32::MAX - 1);
         let fields = Document::from([("field".into(), uqa_core::Value::Null)]);
         let original = StoredDocument::with_metadata(fields, metadata);
         let encoded = encode_override(&RetryRowOverride::Present {

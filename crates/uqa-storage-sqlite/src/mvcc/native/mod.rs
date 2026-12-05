@@ -58,6 +58,24 @@ pub use key::{NativeRecordIdentity, NativeRecordOwner};
 pub use layout::{NativeColumnType, NativeRecordLayout};
 pub use row::{decode_row, encode_row};
 
+/// Restore the original document shape when constructing predecessor database fixtures.
+#[cfg(test)]
+pub(super) fn use_original_document_columns(
+    connection: &rusqlite::Connection,
+) -> rusqlite::Result<()> {
+    let layout = NativeRecordFamily::Documents.layout();
+    for column in layout.columns[NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS..]
+        .iter()
+        .rev()
+    {
+        connection.execute_batch(&format!(
+            "ALTER TABLE {} DROP COLUMN {column}",
+            layout.table
+        ))?;
+    }
+    Ok(())
+}
+
 use rusqlite::types::ValueRef;
 use uqa_core::memory::BudgetedVec;
 use uqa_storage::mvcc::{CommitSequence, DatabaseId, RecordWrite, VersionError, VersionResult};
@@ -89,13 +107,15 @@ impl NativeRecord {
         control.cancellation().check()?;
         let layout = family.layout();
         let identity = NativeRecordIdentity::new(family, owner)?;
-        let expanded;
-        let values = match (family, values) {
-            (NativeRecordFamily::Documents, [table, id, body, xmin]) => {
-                expanded = [*table, *id, *body, *xmin, ValueRef::Null];
-                expanded.as_slice()
-            }
-            _ => values,
+        let mut expanded = [ValueRef::Null; layout::DOCUMENT_COLUMNS.len()];
+        let values = if family == NativeRecordFamily::Documents
+            && (NativeRecordLayout::ORIGINAL_DOCUMENT_COLUMNS..expanded.len())
+                .contains(&values.len())
+        {
+            expanded[..values.len()].copy_from_slice(values);
+            &expanded[..]
+        } else {
+            values
         };
         identity.validate_row(values)?;
         let mut components = BudgetedVec::new(control.memory());
