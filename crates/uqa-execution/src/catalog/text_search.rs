@@ -272,6 +272,49 @@ impl TextSearchContext<'_> {
         )
     }
 
+    pub(crate) fn reassign_configuration(
+        &self,
+        oid: u32,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        let initial = self.publication.text_search_definitions();
+        let config = initial
+            .configuration(oid)
+            .ok_or_else(|| error("42704", "text search configuration disappeared"))?;
+        if config.owner == owner.identity() {
+            return Ok(());
+        }
+        let control =
+            ProductionControl::new(initial.budget(), self.cancellation, self.cancellation);
+        let current = self.catalog.current_role();
+        {
+            let definitions = self.creation.roles.role_definitions();
+            uqa_sql::catalog::roles::require_set_role(
+                &definitions,
+                &self.creation.roles.role_memberships(),
+                &current,
+                owner.require_name(&definitions)?,
+            )?;
+            if !uqa_sql::catalog::roles::memberships::role_is_superuser(&definitions, &current) {
+                crate::catalog::namespaces::require_schema_privilege_with_control(
+                    &self.catalog.catalog_read_view(),
+                    &self.creation.state.temporary_schema_name(),
+                    config.schema,
+                    &owner.identity(),
+                    uqa_sql::catalog::security::schema::SchemaACLPrivilege::Create,
+                    &control,
+                )?;
+            }
+        }
+        self.define(
+            oid,
+            config.identity(),
+            owner.identity(),
+            config.parser,
+            config.copy_mappings(&control)?,
+        )
+    }
+
     pub fn relocate_schema(&self, source: &str, destination: &str) -> Result<(), SQLError> {
         let initial = self.publication.text_search_definitions();
         let control =

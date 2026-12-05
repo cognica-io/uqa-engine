@@ -781,6 +781,7 @@ pub enum Statement {
     CommentObject(ObjectComment),
     TextSearch(TextSearchStmt),
     Collation(CollationStmt),
+    ReassignOwned(ReassignOwnedStmt),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

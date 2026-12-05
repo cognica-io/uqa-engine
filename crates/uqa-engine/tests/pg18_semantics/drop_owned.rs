@@ -23,6 +23,18 @@ fn drop_owned_matches_postgresql(#[case] provider: usize) {
 #[case::sqlite_native(1)]
 #[case::sqlite_key_value(2)]
 #[case::redb(3)]
+fn reassign_owned_matches_postgresql(#[case] provider: usize) {
+    compare(
+        provider,
+        include_str!("../../../../tests/parity/pg18/reassign_owned_oracle.expected.json"),
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
 fn default_privileges_match_postgresql(#[case] provider: usize) {
     compare(
         provider,

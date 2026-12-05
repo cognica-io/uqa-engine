@@ -121,6 +121,7 @@ impl CommandPlan {
             | Self::DropRole(_)
             | Self::AlterDefaultPrivileges(_)
             | Self::DropOwned(_)
+            | Self::ReassignOwned(_)
             | Self::CreateTrigger(_)
             | Self::DropTrigger(_)
             | Self::CreateRule(_)

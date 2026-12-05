@@ -209,36 +209,56 @@ impl CollationContext<'_> {
                 let new_owner = new_owner
                     .as_ref()
                     .expect("OWNER TO binds its role before the object");
-                let owner = new_owner.identity();
-                if owner == row.owner {
-                    return Ok(());
-                }
-                let view = self.catalog.catalog_read_view();
-                let definitions = &view.snapshot().definitions;
-                let current = self.catalog.current_role();
-                if !uqa_sql::catalog::roles::memberships::role_is_superuser(
-                    &definitions.roles,
-                    &current,
-                ) {
-                    self.require_owner(row, row.name, false, control)?;
-                    require_set_role(
-                        &definitions.roles,
-                        &definitions.role_memberships,
-                        &current,
-                        new_owner.require_name(&definitions.roles)?,
-                    )?;
-                    namespaces::require_schema_privilege_with_control(
-                        &view,
-                        &self.creation.state.temporary_schema_name(),
-                        row.schema,
-                        &owner,
-                        SchemaACLPrivilege::Create,
-                        control,
-                    )?;
-                }
-                self.publish_row(CollationRef { owner, ..row })
+                self.change_owner(row, new_owner, control)
             }
         }
+    }
+
+    pub(crate) fn reassign_owner(
+        &self,
+        oid: u32,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        let definitions = self.publication.collation_definitions();
+        let row = definitions
+            .collation(oid)
+            .ok_or_else(|| error("42704", "collation disappeared during owner transfer"))?;
+        let control =
+            ProductionControl::new(definitions.budget(), self.cancellation, self.cancellation);
+        self.change_owner(row, owner, &control)
+    }
+
+    fn change_owner(
+        &self,
+        row: CollationRef<'_>,
+        new_owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        let owner = new_owner.identity();
+        if owner == row.owner {
+            return Ok(());
+        }
+        let view = self.catalog.catalog_read_view();
+        let definitions = &view.snapshot().definitions;
+        let current = self.catalog.current_role();
+        if !uqa_sql::catalog::roles::memberships::role_is_superuser(&definitions.roles, &current) {
+            self.require_owner(row, row.name, false, control)?;
+            require_set_role(
+                &definitions.roles,
+                &definitions.role_memberships,
+                &current,
+                new_owner.require_name(&definitions.roles)?,
+            )?;
+            namespaces::require_schema_privilege_with_control(
+                &view,
+                &self.creation.state.temporary_schema_name(),
+                row.schema,
+                &owner,
+                SchemaACLPrivilege::Create,
+                control,
+            )?;
+        }
+        self.publish_row(CollationRef { owner, ..row })
     }
 
     fn rename(

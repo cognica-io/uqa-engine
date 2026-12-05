@@ -23,6 +23,12 @@ Creating a table, view, materialized view, foreign table, sequence, schema, func
 
 `DROP OWNED BY role [, ...] [RESTRICT | CASCADE]` revokes the named roles’ grants and drops their objects in the current database. The roles themselves survive. The caller must have the privileges of each named role. With the default `RESTRICT`, a dependency from an object outside the drop set prevents the entire command. Listing both owners makes their objects part of the same drop set. `CASCADE` also removes dependent objects owned by other roles. Rolling back the command restores both objects and privileges.
 
+## Transferring objects to another role
+
+`REASSIGN OWNED BY role [, ...] TO new_owner` transfers the objects owned by the listed roles in the current database. Role entries may use `CURRENT_ROLE`, `CURRENT_USER` or `SESSION_USER`. The invoking role must have the privileges of each source role and of the recipient. A transfer of a table includes its indexes, row type and owned sequences. Transferring a relation or type this way permits a recipient without `CREATE` on its schema. Objects with additional ownership requirements still apply them. For example, a foreign-data wrapper requires a superuser as its new owner.
+
+The command preserves object identities and data. It replaces the old owner in grants on the transferred object and combines any grant paths that now have the same grantor and recipient. The source roles keep their grants on other objects and their default privileges. The operation is transactional and ownership changes are included in full and incremental backups.
+
 ## Shared object descriptions
 
 `COMMENT ON ROLE`, `COMMENT ON DATABASE` and `COMMENT ON TABLESPACE` store a description for the original object's OID. Use `IS NULL` or an empty string to remove a description. Renaming a role preserves its description. Dropping the role removes it. These changes participate in transactions, full backups and incremental backups.

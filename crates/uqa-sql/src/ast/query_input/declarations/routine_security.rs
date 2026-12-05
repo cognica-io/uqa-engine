@@ -10,9 +10,9 @@ use crate::ast::routine_security::{
     AlterDefaultPrivilegesStmt, AlterRoleSettingStmt, AlterRoleStmt, AlterRoutineKind,
     AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultACLObject, DropOwnedStmt,
     DropRoleStmt, FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt,
-    RenameRoleStmt, RenameRoutineStmt, RoleAttribute, RoleCredentialOptions, RoleMembershipAction,
-    RoleMembershipOptions, RolePassword, RoleSettingTarget, RoutineConfigAction, RoutinePrivilege,
-    RoutineRevokeBehavior, RoutineSecurityAttributes,
+    ReassignOwnedStmt, RenameRoleStmt, RenameRoutineStmt, RoleAttribute, RoleCredentialOptions,
+    RoleMembershipAction, RoleMembershipOptions, RolePassword, RoleSettingTarget,
+    RoutineConfigAction, RoutinePrivilege, RoutineRevokeBehavior, RoutineSecurityAttributes,
 };
 
 stored_enum!(RoleSettingTarget {
@@ -95,6 +95,11 @@ stored_struct!(AlterDefaultPrivilegesStmt {
 stored_struct!(DropOwnedStmt {
     roles: required,
     cascade: required
+});
+
+stored_struct!(ReassignOwnedStmt {
+    roles: required,
+    new_owner: required,
 });
 
 stored_struct!(DropRoleStmt {

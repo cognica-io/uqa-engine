@@ -4,25 +4,61 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Acquire the transaction's deletion locks by catalog object or relation identity before removing any definitions.
+//! Retain whole-object and relation locks while changing the objects selected from a catalog snapshot.
 
-use super::plan::DeletionPlan;
 use super::CatalogRemovalContext;
 use crate::row_locks::{binding::lock_any_relation_identity, RelationLockMode};
 use std::collections::BTreeSet;
-use uqa_sql::SQLError;
+use uqa_core::RelationIdentity;
+use uqa_sql::{catalog::dependencies::ObjectAddress, SQLError};
+
+/// Transaction-retained locks and writer admission for catalog targets discovered from a snapshot.
+#[derive(Default)]
+pub(crate) struct CatalogChangeLocks {
+    objects: BTreeSet<ObjectAddress>,
+    relations: BTreeSet<[u8; 16]>,
+    writer: bool,
+}
+
+impl CatalogChangeLocks {
+    /// A wait releases the read snapshot. The caller rediscovers its targets before using it.
+    pub(crate) fn lock_objects(
+        &mut self,
+        context: &CatalogRemovalContext<'_>,
+        objects: impl IntoIterator<Item = ObjectAddress>,
+    ) -> Result<bool, SQLError> {
+        lock_catalog_objects(context, objects, &mut self.objects)
+    }
+
+    /// Acquire relation locks before taking the storage writer, then rediscover targets against the writable snapshot.
+    pub(crate) fn prepare_write(
+        &mut self,
+        context: &CatalogRemovalContext<'_>,
+        relations: impl IntoIterator<Item = RelationIdentity>,
+    ) -> Result<bool, SQLError> {
+        if lock_relations(context, relations, &mut self.relations)? {
+            return Ok(true);
+        }
+        if self.writer {
+            return Ok(false);
+        }
+        context.locks.prepare_definition_write()?;
+        self.writer = true;
+        Ok(true)
+    }
+}
 
 /// Take the whole-object deletion lock for each non-relation target. Foreign mapping DDL serializes writes on its catalog tuple.
-pub(super) fn lock_catalog_objects(
+fn lock_catalog_objects(
     context: &CatalogRemovalContext<'_>,
-    targets: &uqa_sql::catalog::dependencies::DeletionTargets,
-    locked: &mut BTreeSet<uqa_sql::catalog::dependencies::ObjectAddress>,
+    objects: impl IntoIterator<Item = ObjectAddress>,
+    locked: &mut BTreeSet<ObjectAddress>,
 ) -> Result<bool, SQLError> {
     use crate::row_locks::shared_objects::SharedCatalogLock;
     use uqa_sql::catalog::dependencies::{RELATION_CLASS, USER_MAPPING_CLASS};
     let mut acquired = false;
-    for target in targets.targets() {
-        let object = target.object.whole_object();
+    for object in objects {
+        let object = object.whole_object();
         let lock = match object.class_id {
             RELATION_CLASS => continue,
             USER_MAPPING_CLASS => SharedCatalogLock::Tuple {
@@ -44,20 +80,19 @@ pub(super) fn lock_catalog_objects(
     }
     if acquired {
         context.shared_locks.refresh_shared_catalog()?;
-        context.locks.prepare_definition_write()?;
     }
     Ok(acquired)
 }
 
 /// Lock the plan's relations that are not locked yet. Returns whether any lock was newly taken: waiting for one may have let other sessions change the catalog, so the caller searches again.
-pub(super) fn lock_relations(
+fn lock_relations(
     context: &CatalogRemovalContext<'_>,
-    plan: &DeletionPlan,
+    relations: impl IntoIterator<Item = RelationIdentity>,
     locked: &mut BTreeSet<[u8; 16]>,
 ) -> Result<bool, SQLError> {
     // The identities are those the search saw: a wait for one lock can give another relation's name to a new relation.
     let mut identities = Vec::new();
-    for relation in plan.relations() {
+    for relation in relations {
         let name = relation.qualified_name();
         // A relation that has already disappeared leaves the next search without it.
         if let Some(object_id) = context.identities.relation_object_id(&name)? {
@@ -76,9 +111,6 @@ pub(super) fn lock_relations(
             )?;
             acquired = true;
         }
-    }
-    if acquired {
-        context.locks.prepare_definition_write()?;
     }
     Ok(acquired)
 }

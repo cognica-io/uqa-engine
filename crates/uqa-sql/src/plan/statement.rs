@@ -550,6 +550,9 @@ impl UnifiedPlan {
                 Self::Command(Box::new(CommandPlan::AlterDefaultPrivileges(value)))
             }
             Statement::DropOwned(value) => Self::Command(Box::new(CommandPlan::DropOwned(value))),
+            Statement::ReassignOwned(value) => {
+                Self::Command(Box::new(CommandPlan::ReassignOwned(value)))
+            }
             Statement::CreateTrigger(value) => {
                 Self::Command(Box::new(CommandPlan::CreateTrigger(value)))
             }
@@ -680,6 +683,7 @@ impl CommandPlan {
             Self::DropRole(_) => "DropRole",
             Self::AlterDefaultPrivileges(_) => "AlterDefaultPrivileges",
             Self::DropOwned(_) => "DropOwned",
+            Self::ReassignOwned(_) => "ReassignOwned",
             Self::CreateTrigger(_) => "CreateTrigger",
             Self::DropTrigger(_) => "DropTrigger",
             Self::CreateRule(_) => "CreateRule",

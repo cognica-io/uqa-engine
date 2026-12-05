@@ -24,6 +24,45 @@ use uqa_sql::{
 };
 
 impl ForeignCreationContext<'_> {
+    pub(crate) fn reassign_wrapper_owner(
+        &self,
+        mut wrapper: ForeignWrapperDefinition,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        use uqa_sql::catalog::roles::memberships::role_is_superuser;
+        let definitions = self.creation.roles.role_definitions();
+        let current = self.creation.names.current_role();
+        let hint = if !role_is_superuser(&definitions, &current) {
+            Some("Must be superuser to change owner of a foreign-data wrapper.")
+        } else if !role_is_superuser(&definitions, owner) {
+            Some("The owner of a foreign-data wrapper must be a superuser.")
+        } else {
+            None
+        };
+        if let Some(hint) = hint {
+            return Err(SQLError::Diagnostic {
+                sqlstate: "42501".into(),
+                message: format!(
+                    "permission denied to change owner of foreign-data wrapper \"{}\"",
+                    wrapper.name
+                ),
+                detail: None,
+                hint: Some(hint.into()),
+            });
+        }
+        drop(definitions);
+        if wrapper.owner == owner.identity() {
+            return Ok(());
+        }
+        uqa_sql::catalog::security::object_acl::rewrite_owner(
+            &mut wrapper.usage_acl,
+            wrapper.owner,
+            owner.identity(),
+        );
+        wrapper.owner = owner.identity();
+        ForeignTarget::Wrapper(wrapper).publish(self.registry, self.catalog, self.changes)
+    }
+
     pub fn register_foreign_wrapper_statement(
         &self,
         statement: &CreateForeignWrapper,

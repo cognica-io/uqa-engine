@@ -8,6 +8,7 @@
 
 mod labels;
 mod locking;
+pub(crate) use locking::CatalogChangeLocks;
 mod plan;
 mod removal;
 
@@ -99,8 +100,7 @@ fn delete_objects(
     cascade: bool,
     quiet: bool,
 ) -> Result<(), SQLError> {
-    let mut locked_relations = std::collections::BTreeSet::new();
-    let mut locked_objects = std::collections::BTreeSet::new();
+    let mut locks = CatalogChangeLocks::default();
     loop {
         let dependencies = catalog_dependencies(&context.catalog)?;
         let originals = originals(&dependencies)?;
@@ -113,11 +113,14 @@ fn delete_objects(
         };
         let describe = |object| dependencies.describe(&context.catalog, object);
         let targets = DeletionTargets::collect(dependencies.graph(), &originals, &describe)?;
-        if locking::lock_catalog_objects(context, &targets, &mut locked_objects)? {
+        if locks.lock_objects(
+            context,
+            targets.targets().iter().map(|target| target.object),
+        )? {
             continue;
         }
         let plan = DeletionPlan::new(&dependencies, &targets)?;
-        if locking::lock_relations(context, &plan, &mut locked_relations)? {
+        if locks.prepare_write(context, plan.relations())? {
             // Waiting for a lock may have let other sessions change what depends on the objects.
             continue;
         }
