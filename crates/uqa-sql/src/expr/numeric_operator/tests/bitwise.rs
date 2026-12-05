@@ -8,8 +8,16 @@ use super::*;
 
 #[test]
 fn integer_bitwise_values_types_and_diagnostics_match_postgresql() {
-    let reference: serde_json::Value =
-        serde_json::from_str(include_str!("pg18_bitwise.json")).unwrap();
+    compare_expressions(include_str!("pg18_bitwise.json"));
+}
+
+#[test]
+fn packed_bitwise_values_types_and_diagnostics_match_postgresql() {
+    compare_expressions(include_str!("pg18_packed_bitwise.json"));
+}
+
+fn compare_expressions(fixture: &str) {
+    let reference: serde_json::Value = serde_json::from_str(fixture).unwrap();
     for case in reference["cases"].as_array().unwrap() {
         let sql = case["expression"].as_str().unwrap();
         let expression = expression(sql);

@@ -8,7 +8,7 @@
 
 use uqa_core::Value;
 use uqa_sql::{
-    ast::{FunctionBody, FunctionParallel, FunctionVolatility},
+    ast::{FunctionBody, FunctionParallel},
     expr::quote_ident,
     routines::{builtin_routine_support_oid, definition_output},
     SQLError,
@@ -56,11 +56,7 @@ fn attributes(routine: &Routine) -> Result<Attributes<'_>, SQLError> {
             Attributes {
                 kind: if def.is_procedure { "p" } else { "f" },
                 language: &def.language,
-                volatility: match def.volatility {
-                    FunctionVolatility::Immutable => "i",
-                    FunctionVolatility::Stable => "s",
-                    FunctionVolatility::Volatile => "v",
-                },
+                volatility: def.volatility.catalog_code(),
                 parallel: match def.parallel {
                     FunctionParallel::Safe => "s",
                     FunctionParallel::Restricted => "r",

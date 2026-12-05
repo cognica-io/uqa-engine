@@ -4,7 +4,7 @@ This chapter is a name-level catalog of built-in expression functions. Most sign
 
 ## Operators and conditional expressions
 
-Implemented expression families include arithmetic, integer bitwise operations, comparison, Boolean logic, NULL tests, `BETWEEN`, `IN`, `EXISTS`, `LIKE`, `ILIKE`, regular-expression matching, `SIMILAR TO`, concatenation, array construction and subscripting, casts, and searched or simple `CASE`.
+Implemented expression families include arithmetic, bitwise operations on integers and bit strings, comparison, Boolean logic, NULL tests, `BETWEEN`, `IN`, `EXISTS`, `LIKE`, `ILIKE`, regular-expression matching, `SIMILAR TO`, concatenation, array construction and subscripting, casts, and searched or simple `CASE`.
 
 `expression IS [NOT] TRUE`, `expression IS [NOT] FALSE` and `expression IS [NOT] UNKNOWN` accept a Boolean expression, including a Boolean domain, and always return a non-NULL Boolean. Unknown literals and undeclared parameters receive Boolean context; explicitly declared non-Boolean operands and set-valued operands fail with `42804`, and invalid Boolean input fails with `22P02`. Analysis checks these requirements before runtime short circuits. A reached operand evaluates once, preserving its errors and effects. NULL `IS NOT TRUE` and NULL `IS NOT FALSE` are true, while NULL `IS NOT UNKNOWN` is false. Stored views and constraints retain the predicate and its selected operand types across reopening.
 

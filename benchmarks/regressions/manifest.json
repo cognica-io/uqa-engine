@@ -14670,14 +14670,14 @@
       "invariant": "Forward declared names and reverse catalog identities share one canonical mapping."
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "catalog_call_signatures_match_postgresql",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-execution/src/catalog/projection/builtin_routines/tests/call_signatures.rs",
+      "source": "crates/uqa-sql/src/catalog/builtin_routines/tests/call_signatures.rs",
       "capability": "Builtin routine signature metadata",
       "workload": "Four independently captured PostgreSQL pg_proc signatures: array_append, array_length, concat and concat_ws.",
       "invariant": "Declared argument/result OIDs, wildcard variadic modes, strictness, volatility, parallel safety, leakproof status and native source names match PostgreSQL without changing invocation or resource allowances."
@@ -14800,14 +14800,14 @@
       "invariant": "Argument values keep their actual types without conversion; unconstrained parameters do not claim an exact-match score."
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "type_introspection_metadata_matches_postgresql",
       "cases": 1,
       "case_names": [
         ""
       ],
-      "source": "crates/uqa-execution/src/catalog/projection/builtin_routines/tests.rs",
+      "source": "crates/uqa-sql/src/catalog/builtin_routines/tests.rs",
       "capability": "Unconstrained routine arguments",
       "workload": "Fourteen pg_typeof catalog fields captured from an independent PostgreSQL 18.4 instance.",
       "invariant": "The ordinary builtin metadata retains the actual routine and pseudo-type identities, strictness, volatility, parallel safety and source name."
@@ -21956,11 +21956,11 @@
       ]
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "range_subtype_distance_metadata_matches_postgresql",
       "cases": 1,
-      "source": "crates/uqa-execution/src/catalog/projection/builtin_routines/tests/range_subtype_distance.rs",
+      "source": "crates/uqa-sql/src/catalog/builtin_routines/tests/range_subtype_distance.rs",
       "capability": "Native range subtype distance and date bounds",
       "workload": "Independent PostgreSQL distance bits and date boundaries, selected call and catalog identities, owned physical bytes, bounded numeric intermediates and cancellation.",
       "invariant": "Preserve PostgreSQL conversion order, full finite date input/output, exact diagnostics and fixed routine signatures without exceeding the original production allowance.",
@@ -22267,11 +22267,11 @@
       ]
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "substring_metadata_and_sql_body_match_postgresql",
       "cases": 1,
-      "source": "crates/uqa-execution/src/catalog/projection/builtin_routines/tests.rs",
+      "source": "crates/uqa-sql/src/catalog/builtin_routines/tests.rs",
       "capability": "Substring pattern forms",
       "workload": "Independent PostgreSQL 18.4 POSIX and SQL regular-expression substring cases, NULL and planning-time translation order, prepared parameters, stored views and CHECK constraints across provider reopening, catalog identities, insufficient output allowance and cancellation.",
       "invariant": "Resolved substring(text, text) and substring(text, text, text) signatures select regular-expression extraction with PostgreSQL's inlined NULL and error order; positional forms, catalog identities of other routines, admitted output reservations and both cancellation scopes are unchanged.",
@@ -22715,11 +22715,11 @@
       ]
     },
     {
-      "package": "uqa-execution",
+      "package": "uqa-sql",
       "kind": "lib",
       "test": "regexp_matches_metadata_and_set_estimates_match_postgresql",
       "cases": 1,
-      "source": "crates/uqa-execution/src/catalog/projection/builtin_routines/tests.rs",
+      "source": "crates/uqa-sql/src/catalog/builtin_routines/tests.rs",
       "capability": "Set-returning regexp_matches",
       "workload": "Independent PostgreSQL 18.4 regexp_matches rows in FROM, LATERAL, ROWS FROM, WITH ORDINALITY and select lists, empty-match advancement, NULL arguments, named arguments, prepared parameters, stored views and table rows across provider reopening, global-option diagnostics, catalog identities, insufficient output allowance and cancellation.",
       "invariant": "regexp_matches finds every match as PostgreSQL's first call does and returns one text[] row per match in order, admitting each row under the requesting allowance, and no rows for no match or a NULL argument; single-result regular-expression functions reject g after validating every flag, and both cancellation scopes are observed.",

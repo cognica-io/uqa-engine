@@ -369,13 +369,13 @@ fn project_pg_metadata_rows(
 
 mod ag_catalog;
 pub(crate) use ag_catalog::named_label_relation_oid;
-mod builtin_routines;
 pub(crate) use builtin_routines::PG18_BUILTIN_ROUTINE_GROUPS;
 pub use builtin_routines::{
     builtin_routine_identities, builtin_routine_identity, BuiltinRoutineIdentity,
 };
 pub(crate) use builtin_routines::{native_foreign_handlers, BuiltinRoutineCatalogEntry};
 pub use regtypes::{catalog_routine_type_oid, catalog_routine_type_oid_with_control};
+use uqa_sql::catalog::builtin_routines;
 mod cursors;
 mod dependencies;
 mod timezones;
