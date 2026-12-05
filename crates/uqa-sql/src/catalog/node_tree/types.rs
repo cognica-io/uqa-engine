@@ -18,6 +18,48 @@ impl Field {
     }
 }
 
+/// The analyzed operand and physical attribute selected by a FIELDSELECT node.
+pub(super) struct SelectedField<'a> {
+    pub input: &'a Node,
+    pub number: i16,
+    pub result_type: u32,
+    pub collation: u32,
+    pub input_type: u32,
+}
+
+impl<'a> SelectedField<'a> {
+    pub fn read(node: &'a Node) -> Result<Self, SQLError> {
+        let number = i16::try_from(node.integer("fieldnum")?)
+            .ok()
+            .filter(|number| *number > 0)
+            .ok_or_else(|| invalid("invalid composite field number"))?;
+        let input = node.field("arg")?.as_node()?;
+        let input_type = result_type(input)?;
+        Ok(Self {
+            input,
+            number,
+            result_type: result_type(node)?,
+            collation: node.oid("resultcollid")?,
+            input_type,
+        })
+    }
+
+    pub fn anonymous_row(&self) -> bool {
+        self.input.kind == "ROWEXPR"
+            && i64::from(self.input_type)
+                == crate::catalog::type_metadata::pg_type_oid(&crate::ColumnType::Record)
+    }
+}
+
+pub(super) fn composite_type(
+    ty: Option<&crate::ColumnType>,
+) -> Option<&crate::ast::CompositeTypeReference> {
+    match crate::type_resolution::base_type(ty?) {
+        crate::ColumnType::Composite(reference) => Some(reference),
+        _ => None,
+    }
+}
+
 fn scalar_target(node: &Node) -> Result<Option<&Node>, SQLError> {
     use super::select::{target_entries, SubLinkType};
     let (kind, query) = SubLinkType::read(node)?;

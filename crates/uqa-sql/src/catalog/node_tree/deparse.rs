@@ -6,7 +6,7 @@
 
 //! Reconstruct SQL from typed catalog nodes using the caller's catalog names.
 
-use super::{invalid, list, types, values, values::prefix, Field, Node};
+use super::{invalid, list, number_list, types, values, values::prefix, Field, Node};
 use crate::SQLError;
 
 mod aggregates;
@@ -396,33 +396,6 @@ fn atom<'a>(node: &'a Node, name: &str) -> Result<&'a str, SQLError> {
         Field::Atom(value) | Field::String(value) => Ok(value),
         _ => Err(invalid(format!("expected token in {name}"))),
     }
-}
-
-/// Integer and OID lists in a stored node carry their element tag before the values.
-fn number_list<T: std::str::FromStr>(
-    node: &Node,
-    name: &str,
-    tag: &str,
-) -> Result<Vec<T>, SQLError> {
-    let values = list(node, name)?;
-    if values.is_empty() {
-        return Ok(Vec::new());
-    }
-    let [Field::Atom(kind), values @ ..] = values else {
-        return Err(invalid(format!("invalid {name} list")));
-    };
-    if kind != tag {
-        return Err(invalid(format!("invalid {name} list tag")));
-    }
-    values
-        .iter()
-        .map(|item| match item {
-            Field::Atom(value) => value
-                .parse()
-                .map_err(|_| invalid(format!("invalid {name} element"))),
-            _ => Err(invalid(format!("invalid {name} element"))),
-        })
-        .collect()
 }
 
 fn parentheses(text: String, required: bool) -> String {

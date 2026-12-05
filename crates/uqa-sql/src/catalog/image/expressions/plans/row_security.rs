@@ -37,11 +37,17 @@ image_struct!(PolicyRange {
     relation_oid,
     columns
 });
+image_struct!(crate::catalog::dependencies::ObjectAddress {
+    class_id,
+    object_id,
+    sub_id
+});
 image_struct!(StoredPolicyPredicate {
     expression,
     catalog_node,
     owner,
-    sources
+    sources,
+    dependencies
 });
 image_struct!(StoredRowPolicy {
     oid,

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use uqa_core::RelationIdentity;
 
 use crate::ast::Expr;
+use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::node_tree::{
     expressions::{ExpressionContext, ExpressionRelations, StoredRangeRelation},
     parse, Field,
@@ -52,15 +53,17 @@ pub struct StoredPolicyPredicate {
     pub owner: PolicyRange,
     /// Physical FROM items in stored syntax order. Local CTE references have no catalog identity.
     pub sources: Vec<PolicyRange>,
+    /// Distinct addresses selected in the defining snapshot, including OID alias constants whose targets existed there.
+    pub dependencies: Vec<ObjectAddress>,
 }
 
 impl StoredPolicyPredicate {
     /// Capture physical ranges in the same catalog lookups that produce the node's OIDs and attribute numbers.
-    pub fn bind(
+    pub fn bind<C: ExpressionRelations + crate::catalog::node_tree::ExpressionDependencyCatalog>(
         mut expression: Expr,
         owner: &RelationIdentity,
         context: &ExpressionContext<'_>,
-        relations: &dyn ExpressionRelations,
+        relations: &C,
     ) -> Result<Self, SQLError> {
         let name = owner.qualified_name();
         let owner = PolicyRange::capture(&name, &relations.range_relation(&name)?);
@@ -68,8 +71,12 @@ impl StoredPolicyPredicate {
             relations,
             sources: RefCell::default(),
         };
-        let node =
-            context.expression_with_relations(&expression, Some(&ColumnType::Boolean), &capture)?;
+        let node = Field::Node(context.expression_with_relations(
+            &expression,
+            Some(&ColumnType::Boolean),
+            &capture,
+        )?);
+        let dependencies = node.dependencies(Some(owner.relation_oid), relations)?;
         let selected = capture.sources.into_inner();
         let mut sources = Vec::new();
         crate::catalog::stored_ast::visit_expression_sources(
@@ -96,20 +103,12 @@ impl StoredPolicyPredicate {
             catalog_node: node.to_string(),
             owner,
             sources,
+            dependencies,
         })
     }
 
     pub fn node(&self) -> Result<Field, SQLError> {
         parse(&self.catalog_node)
-    }
-
-    /// Visit the tables and physical attributes used by this clause at definition time.
-    pub fn visit_relation_dependencies(
-        &self,
-        visit: impl FnMut(crate::catalog::dependencies::ObjectAddress),
-    ) -> Result<(), SQLError> {
-        self.node()?
-            .visit_relation_dependencies(self.owner.relation_oid, visit)
     }
 }
 

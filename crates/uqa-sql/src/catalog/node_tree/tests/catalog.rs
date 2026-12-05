@@ -106,6 +106,24 @@ impl Catalog<'_> {
     }
 }
 
+impl crate::catalog::node_tree::ExpressionDependencyCatalog for Catalog<'_> {
+    fn dependency_type(&self, oid: u32) -> Result<Option<ColumnType>, SQLError> {
+        self.value_type_by_oid(oid)
+    }
+
+    fn oid_alias_target_exists(
+        &self,
+        target: crate::catalog::dependencies::ObjectAddress,
+    ) -> Result<bool, SQLError> {
+        use crate::catalog::dependencies::{RELATION_CLASS, TYPE_CLASS};
+        Ok(match target.class_id {
+            TYPE_CLASS => self.value_type_exists(target.object_id)?,
+            RELATION_CLASS => self.0.iter().any(|ty| ty.relation_oid == target.object_id),
+            _ => false,
+        })
+    }
+}
+
 impl SQLValueCatalog for Catalog<'_> {
     fn value_type_by_oid(&self, oid: u32) -> Result<Option<ColumnType>, SQLError> {
         Ok(self.0.iter().find_map(|item| {

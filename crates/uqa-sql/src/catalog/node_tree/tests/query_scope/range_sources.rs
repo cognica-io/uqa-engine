@@ -66,6 +66,28 @@ struct Attribute {
     alignment: char,
 }
 
+impl crate::catalog::node_tree::ExpressionDependencyCatalog for Fixture {
+    fn dependency_type(&self, oid: u32) -> Result<Option<ColumnType>, SQLError> {
+        let relation = self
+            .relations
+            .iter()
+            .find(|(_, relation)| relation.r#type == oid);
+        relation
+            .map(|(name, _)| {
+                self.range_relation(name)
+                    .map(|relation| ColumnType::Composite(relation.row_type))
+            })
+            .transpose()
+    }
+
+    fn oid_alias_target_exists(&self, target: ObjectAddress) -> Result<bool, SQLError> {
+        Ok(self.relations.values().any(|relation| {
+            ObjectAddress::whole(crate::catalog::dependencies::RELATION_CLASS, relation.oid)
+                == target
+        }))
+    }
+}
+
 impl ExpressionRelations for Fixture {
     fn range_relation(&self, name: &str) -> Result<StoredRangeRelation, SQLError> {
         let identity =
@@ -306,11 +328,12 @@ fn check(fixture: &Fixture, cases: &[Case]) {
                     );
                 }
             }
-            let mut references = Vec::new();
-            predicate
-                .visit_relation_dependencies(|address| references.push(address))
-                .unwrap();
-            let mut actual = ObjectAddress::distinct_references(references);
+            let mut actual: Vec<_> = predicate
+                .dependencies
+                .iter()
+                .copied()
+                .filter(|address| address.class_id == crate::catalog::dependencies::RELATION_CLASS)
+                .collect();
             let mut expected: Vec<_> = case
                 .relation_dependencies
                 .iter()

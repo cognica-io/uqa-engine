@@ -10,8 +10,9 @@ use std::fmt;
 
 use crate::SQLError;
 
+mod dependencies;
+pub use dependencies::ExpressionDependencyCatalog;
 mod read;
-mod relation_dependencies;
 mod select;
 pub use read::parse;
 pub mod deparse;
@@ -108,6 +109,10 @@ impl Node {
         }
     }
 
+    fn oid(&self, name: &str) -> Result<u32, SQLError> {
+        u32::try_from(self.integer(name)?).map_err(|_| invalid(format!("invalid OID in {name}")))
+    }
+
     pub fn boolean(&self, name: &str) -> Result<bool, SQLError> {
         match self.field(name)? {
             Field::Atom(value) if value == "true" => Ok(true),
@@ -115,6 +120,33 @@ impl Node {
             _ => Err(invalid(format!("invalid boolean field {name}"))),
         }
     }
+}
+
+/// Integer and OID lists in a stored node carry their element tag before the values.
+fn number_list<T: std::str::FromStr>(
+    node: &Node,
+    name: &str,
+    tag: &str,
+) -> Result<Vec<T>, SQLError> {
+    let values = list(node, name)?;
+    if values.is_empty() {
+        return Ok(Vec::new());
+    }
+    let [Field::Atom(kind), values @ ..] = values else {
+        return Err(invalid(format!("invalid {name} list")));
+    };
+    if kind != tag {
+        return Err(invalid(format!("invalid {name} list tag")));
+    }
+    values
+        .iter()
+        .map(|item| match item {
+            Field::Atom(value) => value
+                .parse()
+                .map_err(|_| invalid(format!("invalid {name} element"))),
+            _ => Err(invalid(format!("invalid {name} element"))),
+        })
+        .collect()
 }
 
 impl From<i64> for Field {

@@ -702,15 +702,48 @@ pub fn type_privilege_oid(context: &CatalogContext<'_>, oid: i64) -> Result<Opti
     ))
 }
 
+/// Membership for a stored OID alias uses the defining catalog snapshot, including objects outside the search path.
+pub(super) fn oid_alias_target_exists(
+    context: &CatalogContext<'_>,
+    class: u32,
+    oid: i64,
+) -> Result<bool, SQLError> {
+    use uqa_sql::catalog::dependencies::{
+        COLLATION_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, TYPE_CLASS,
+    };
+    let catalog = regtype_output_catalog(context)?;
+    Ok(match class {
+        RELATION_CLASS => catalog.classes.contains_key(&oid),
+        PROCEDURE_CLASS => catalog.procs.contains_key(&oid),
+        TYPE_CLASS => catalog.types.contains_key(&oid),
+        NAMESPACE_CLASS => catalog.namespaces.contains_key(&oid),
+        COLLATION_CLASS => u32::try_from(oid)
+            .ok()
+            .and_then(|oid| catalog.collations.collation(oid))
+            .is_some(),
+        _ => {
+            return Err(SQLError::Internal(format!(
+                "no OID alias for catalog {class}"
+            )))
+        }
+    })
+}
+
 /// Catalog membership is independent of whether a SQL value carrier represents the type.
 pub fn type_oid_exists(context: &CatalogContext<'_>, oid: u32) -> Result<bool, SQLError> {
-    Ok(regtype_output_catalog(context)?
-        .types
-        .contains_key(&i64::from(oid)))
+    oid_alias_target_exists(
+        context,
+        uqa_sql::catalog::dependencies::TYPE_CLASS,
+        i64::from(oid),
+    )
 }
 
 pub fn routine_oid_exists(context: &CatalogContext<'_>, oid: i64) -> Result<bool, SQLError> {
-    Ok(regtype_output_catalog(context)?.procs.contains_key(&oid))
+    oid_alias_target_exists(
+        context,
+        uqa_sql::catalog::dependencies::PROCEDURE_CLASS,
+        oid,
+    )
 }
 
 fn namespace_name(catalog: &RegtypeOutputCatalog, oid: i64) -> Option<&str> {

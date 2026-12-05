@@ -23,6 +23,10 @@ pub const INIT_PRIVS_CLASS: u32 = 3394;
 /// `pg_cast`.
 pub const CAST_CLASS: u32 = 2605;
 pub const OPCLASS_CLASS: u32 = 2616;
+/// `pg_operator`.
+pub const OPERATOR_CLASS: u32 = 2617;
+/// `pg_opfamily`.
+pub const OPFAMILY_CLASS: u32 = 2753;
 /// `pg_constraint`.
 pub const CONSTRAINT_CLASS: u32 = 2606;
 /// `pg_attrdef`: column defaults and generation expressions.
@@ -73,7 +77,9 @@ pub const EVENT_TRIGGER_CLASS: u32 = 3466;
 pub const LARGE_OBJECT_CLASS: u32 = 2613;
 
 /// The catalog holding an object's row, the row's OID, and for a column of a relation its column number; zero names the whole object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct ObjectAddress {
     pub class_id: u32,
     pub object_id: u32,
@@ -96,6 +102,19 @@ impl ObjectAddress {
             class_id,
             object_id,
             sub_id: 0,
+        }
+    }
+
+    /// Catalog that owns the object referenced by a constant of this OID alias type.
+    pub fn oid_alias_class(ty: &crate::ColumnType) -> Option<u32> {
+        use crate::ColumnType;
+        match ty {
+            ColumnType::Regclass => Some(RELATION_CLASS),
+            ColumnType::Regtype => Some(TYPE_CLASS),
+            ColumnType::Regproc | ColumnType::Regprocedure => Some(PROCEDURE_CLASS),
+            ColumnType::Regnamespace => Some(NAMESPACE_CLASS),
+            ColumnType::Regcollation => Some(COLLATION_CLASS),
+            _ => None,
         }
     }
 

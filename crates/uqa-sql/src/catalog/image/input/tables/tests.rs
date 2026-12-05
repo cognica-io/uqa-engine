@@ -118,6 +118,17 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             .unwrap(),
             catalog_node: case["node"].as_str().unwrap().into(),
             owner: range("entries"),
+            dependencies: case["relation_dependencies"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    crate::catalog::dependencies::ObjectAddress::column(
+                        range(entry[0].as_str().unwrap()).relation_oid,
+                        i32::try_from(entry[1].as_i64().unwrap()).unwrap(),
+                    )
+                })
+                .collect(),
             sources: vec![range("permitted_ids")],
         }))
     };
