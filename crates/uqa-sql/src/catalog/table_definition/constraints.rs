@@ -51,7 +51,6 @@ pub struct NativeTableConstraints {
     pub hierarchy: TableDefinition<TableHierarchy>,
     pub catalog_oids: Option<RelationCatalogOids>,
     pub row_type_array_name: TableMetadata<Option<String>>,
-    pub row_security: TableDefinition<crate::catalog::row_security::TableRowSecurity>,
 }
 
 impl NativeTableConstraints {
@@ -68,7 +67,6 @@ impl NativeTableConstraints {
             hierarchy: TableDefinition::new(&value.hierarchy)?,
             catalog_oids: value.catalog_oids,
             row_type_array_name: TableMetadata::new(value.row_type_array_name),
-            row_security: TableDefinition::new(&value.row_security)?,
         })
     }
 }
@@ -178,14 +176,6 @@ impl StoredTableConstraints {
                 ),
                 &control,
                 &self.original,
-            )?,
-            row_security: TableDefinition::from_decoded_parts(
-                Budgeted::new(
-                    self.parsed.value.row_security,
-                    self.parsed.memory.row_security,
-                ),
-                0,
-                &control,
             )?,
         };
         control.check()?;

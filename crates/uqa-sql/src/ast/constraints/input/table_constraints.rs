@@ -45,7 +45,6 @@ impl<'a> Input<'a, '_> {
                 "hierarchy",
                 "catalog_oids",
                 "row_type_array_name",
-                "row_security",
             ],
             0,
             0,
@@ -85,15 +84,9 @@ impl<'a> Input<'a, '_> {
                     }
                     8 if token == JsonToken::Null => (),
                     8 => constraints.catalog_oids = Some(input.relation_oids(token)?),
-                    9 => {
+                    _ => {
                         constraints.row_type_array_name =
                             retain(&mut memory.row_type_array_name, input.optional_text(token)?);
-                    }
-                    _ => {
-                        constraints.row_security = retain(
-                            &mut memory.row_security,
-                            input.table_row_security(token, values)?,
-                        );
                     }
                 }
                 Ok(())

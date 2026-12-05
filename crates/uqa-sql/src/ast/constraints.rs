@@ -441,12 +441,6 @@ pub struct TableConstraintSet {
     /// The generated row-array type name, which can move independently when an explicit type takes its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row_type_array_name: Option<String>,
-    /// Row security and its policies follow the logical table across rename and reopen.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::catalog::row_security::TableRowSecurity::is_default"
-    )]
-    pub row_security: crate::catalog::row_security::TableRowSecurity,
 }
 
 /// `CHECK (expr)` constraint with an optional name (`CONSTRAINT <name>
