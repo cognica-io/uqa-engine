@@ -14,7 +14,7 @@ use uqa_sql::ast::{CreateFunction, Expr, FunctionBinding, FunctionBody, Statemen
 use uqa_sql::catalog::dependencies::{
     DependencyKind, ObjectAddress, LANGUAGE_CLASS, PROCEDURE_CLASS,
 };
-use uqa_sql::catalog::stored_ast::StoredAstVisitor;
+use uqa_sql::catalog::stored_ast::StoredASTVisitor;
 use uqa_sql::SQLError;
 
 impl DependencyBuilder<'_> {
@@ -140,7 +140,7 @@ impl DependencyBuilder<'_> {
             }
             Ok(())
         };
-        StoredAstVisitor {
+        StoredASTVisitor {
             source: None,
             merge: None,
             expression: Some(&mut expression),
