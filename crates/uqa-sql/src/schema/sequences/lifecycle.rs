@@ -96,7 +96,9 @@ pub fn validate_sequence_lifecycle_target(
                 message: "cannot move objects into or out of temporary schemas".into(),
             });
         }
-        if source.schema == "pg_toast" || target.schema == "pg_toast" {
+        if source.schema == crate::catalog::temporary_namespace::TOAST_SCHEMA
+            || target.schema == crate::catalog::temporary_namespace::TOAST_SCHEMA
+        {
             return Err(SQLError::Routine {
                 sqlstate: "0A000".into(),
                 message: "cannot move objects into or out of TOAST schema".into(),

@@ -16,7 +16,7 @@ use uqa_sql::catalog::roles::RoleIdentity;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{catalog::roles::guards::RoleCatalogGuards, SQLError};
 
-pub const ROLE_CATALOG_CLASS_ID: u32 = 1260;
+pub use uqa_sql::catalog::dependencies::ROLE_CLASS as ROLE_CATALOG_CLASS_ID;
 
 pub use uqa_sql::catalog::roles::identity::RoleBinding;
 
@@ -41,7 +41,7 @@ impl RoleDependencyLocks {
                 message: format!("role \"{name}\" does not exist"),
             })?;
             // The bootstrap role is pinned and has no shared dependency entry.
-            if role.oid == 10 {
+            if role.oid == RoleIdentity::BOOTSTRAP.oid {
                 continue;
             }
             let bound = RoleBinding::from_definition(role)?;

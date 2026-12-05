@@ -12,6 +12,8 @@ use std::cmp::Ordering;
 pub const RELATION_CLASS: u32 = 1259;
 /// `pg_type`.
 pub const TYPE_CLASS: u32 = 1247;
+/// `pg_enum` labels.
+pub const ENUM_CLASS: u32 = 3501;
 /// `pg_proc`.
 pub const PROCEDURE_CLASS: u32 = 1255;
 /// `pg_aggregate`.

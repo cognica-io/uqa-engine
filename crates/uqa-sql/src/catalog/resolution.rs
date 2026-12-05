@@ -143,6 +143,14 @@ impl RelationKind {
         }
     }
 
+    /// `get_relkind_objtype` uses the type that owns a composite relation in ownership errors.
+    pub const fn ownership_description(self) -> &'static str {
+        match self {
+            Self::CompositeType => "type",
+            kind => kind.description(),
+        }
+    }
+
     pub const fn drop_kind(self) -> crate::ast::DropKind {
         use crate::ast::DropKind;
         match self {

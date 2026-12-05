@@ -24,7 +24,7 @@ impl TablePrivilegeContext<'_> {
         relation: &RelationIdentity,
         kind: RelationKind,
     ) -> Result<(), SQLError> {
-        self.ensure_relation_owner_as(relation, kind, kind.description())
+        self.ensure_relation_owner_as(relation, kind, kind)
     }
 
     /// Some relation commands report table ownership while resolving another relation kind.
@@ -32,7 +32,7 @@ impl TablePrivilegeContext<'_> {
         &self,
         relation: &RelationIdentity,
         kind: RelationKind,
-        diagnostic_kind: &str,
+        diagnostic_kind: RelationKind,
     ) -> Result<(), SQLError> {
         let owner = self.relation_owner(relation, kind)?;
         let roles = self.roles.role_definitions();
@@ -40,7 +40,7 @@ impl TablePrivilegeContext<'_> {
         let memberships = self.roles.role_memberships();
         require_relation_ownership(
             &relation.name,
-            diagnostic_kind,
+            diagnostic_kind.ownership_description(),
             role_inherits(&roles, &memberships, &self.names.current_role(), &owner),
         )
     }

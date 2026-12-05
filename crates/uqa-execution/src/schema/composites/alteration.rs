@@ -86,10 +86,11 @@ fn resolve(
         &mut |_| {},
     )?
     .ok_or_else(|| SQLError::UnknownTable(name.to_owned()))?;
-    context
-        .binding
-        .authority
-        .ensure_relation_owner_as(&target.relation, target.kind, "table")?;
+    context.binding.authority.ensure_relation_owner_as(
+        &target.relation,
+        target.kind,
+        RelationKind::Table,
+    )?;
     uqa_sql::catalog::security::ownership::reject_system_relation_alter(&target.relation)?;
     target.require_kind(RelationKind::CompositeType)?;
     context
