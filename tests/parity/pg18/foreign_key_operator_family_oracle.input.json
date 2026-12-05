@@ -1,0 +1,180 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "p0",
+      "sql": "CREATE TABLE p0 (k pg_catalog.\"char\" PRIMARY KEY)"
+    },
+    {
+      "id": "c0_0",
+      "sql": "CREATE TABLE c0_0(v \"char\" REFERENCES p0)"
+    },
+    {
+      "id": "c0_1",
+      "sql": "CREATE TABLE c0_1(v name REFERENCES p0)"
+    },
+    {
+      "id": "c0_2",
+      "sql": "CREATE TABLE c0_2(v text REFERENCES p0)"
+    },
+    {
+      "id": "c0_3",
+      "sql": "CREATE TABLE c0_3(v varchar(8) REFERENCES p0)"
+    },
+    {
+      "id": "c0_4",
+      "sql": "CREATE TABLE c0_4(v char(8) REFERENCES p0)"
+    },
+    {
+      "id": "c0_5",
+      "sql": "CREATE TABLE c0_5(v integer REFERENCES p0)"
+    },
+    {
+      "id": "p1",
+      "sql": "CREATE TABLE p1 (k name PRIMARY KEY)"
+    },
+    {
+      "id": "c1_0",
+      "sql": "CREATE TABLE c1_0(v \"char\" REFERENCES p1)"
+    },
+    {
+      "id": "c1_1",
+      "sql": "CREATE TABLE c1_1(v name REFERENCES p1)"
+    },
+    {
+      "id": "c1_2",
+      "sql": "CREATE TABLE c1_2(v text REFERENCES p1)"
+    },
+    {
+      "id": "c1_3",
+      "sql": "CREATE TABLE c1_3(v varchar(8) REFERENCES p1)"
+    },
+    {
+      "id": "c1_4",
+      "sql": "CREATE TABLE c1_4(v char(8) REFERENCES p1)"
+    },
+    {
+      "id": "c1_5",
+      "sql": "CREATE TABLE c1_5(v integer REFERENCES p1)"
+    },
+    {
+      "id": "p2",
+      "sql": "CREATE TABLE p2 (k text PRIMARY KEY)"
+    },
+    {
+      "id": "c2_0",
+      "sql": "CREATE TABLE c2_0(v \"char\" REFERENCES p2)"
+    },
+    {
+      "id": "c2_1",
+      "sql": "CREATE TABLE c2_1(v name REFERENCES p2)"
+    },
+    {
+      "id": "c2_2",
+      "sql": "CREATE TABLE c2_2(v text REFERENCES p2)"
+    },
+    {
+      "id": "c2_3",
+      "sql": "CREATE TABLE c2_3(v varchar(8) REFERENCES p2)"
+    },
+    {
+      "id": "c2_4",
+      "sql": "CREATE TABLE c2_4(v char(8) REFERENCES p2)"
+    },
+    {
+      "id": "c2_5",
+      "sql": "CREATE TABLE c2_5(v integer REFERENCES p2)"
+    },
+    {
+      "id": "p3",
+      "sql": "CREATE TABLE p3 (k varchar(8) PRIMARY KEY)"
+    },
+    {
+      "id": "c3_0",
+      "sql": "CREATE TABLE c3_0(v \"char\" REFERENCES p3)"
+    },
+    {
+      "id": "c3_1",
+      "sql": "CREATE TABLE c3_1(v name REFERENCES p3)"
+    },
+    {
+      "id": "c3_2",
+      "sql": "CREATE TABLE c3_2(v text REFERENCES p3)"
+    },
+    {
+      "id": "c3_3",
+      "sql": "CREATE TABLE c3_3(v varchar(8) REFERENCES p3)"
+    },
+    {
+      "id": "c3_4",
+      "sql": "CREATE TABLE c3_4(v char(8) REFERENCES p3)"
+    },
+    {
+      "id": "c3_5",
+      "sql": "CREATE TABLE c3_5(v integer REFERENCES p3)"
+    },
+    {
+      "id": "p4",
+      "sql": "CREATE TABLE p4 (k char(8) PRIMARY KEY)"
+    },
+    {
+      "id": "c4_0",
+      "sql": "CREATE TABLE c4_0(v \"char\" REFERENCES p4)"
+    },
+    {
+      "id": "c4_1",
+      "sql": "CREATE TABLE c4_1(v name REFERENCES p4)"
+    },
+    {
+      "id": "c4_2",
+      "sql": "CREATE TABLE c4_2(v text REFERENCES p4)"
+    },
+    {
+      "id": "c4_3",
+      "sql": "CREATE TABLE c4_3(v varchar(8) REFERENCES p4)"
+    },
+    {
+      "id": "c4_4",
+      "sql": "CREATE TABLE c4_4(v char(8) REFERENCES p4)"
+    },
+    {
+      "id": "c4_5",
+      "sql": "CREATE TABLE c4_5(v integer REFERENCES p4)"
+    },
+    {
+      "id": "p5",
+      "sql": "CREATE TABLE p5 (k integer PRIMARY KEY)"
+    },
+    {
+      "id": "c5_0",
+      "sql": "CREATE TABLE c5_0(v \"char\" REFERENCES p5)"
+    },
+    {
+      "id": "c5_1",
+      "sql": "CREATE TABLE c5_1(v name REFERENCES p5)"
+    },
+    {
+      "id": "c5_2",
+      "sql": "CREATE TABLE c5_2(v text REFERENCES p5)"
+    },
+    {
+      "id": "c5_3",
+      "sql": "CREATE TABLE c5_3(v varchar(8) REFERENCES p5)"
+    },
+    {
+      "id": "c5_4",
+      "sql": "CREATE TABLE c5_4(v char(8) REFERENCES p5)"
+    },
+    {
+      "id": "c5_5",
+      "sql": "CREATE TABLE c5_5(v integer REFERENCES p5)"
+    },
+    {
+      "id": "operators",
+      "sql": "SELECT conrelid::regclass::text AS child,(op.oprleft::regtype)::text AS pk_operand,(op.oprright::regtype)::text AS fk_operand FROM pg_constraint JOIN pg_operator op ON op.oid=conpfeqop[1] WHERE contype='f' ORDER BY 1"
+    }
+  ]
+}

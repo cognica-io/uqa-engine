@@ -60,6 +60,13 @@ pub const BTREE: AccessMethod = index(
     "bthandler",
 );
 
+pub const GIST: AccessMethod = index(
+    AccessMethodOid(783),
+    "gist",
+    HandlerRoutineOid(332),
+    "gisthandler",
+);
+
 /// The three native vector methods and their handlers have fixed bootstrap OIDs below the user allocation range.
 pub const ACCESS_METHODS: &[AccessMethod] = &[
     HEAP,
@@ -70,12 +77,7 @@ pub const ACCESS_METHODS: &[AccessMethod] = &[
         HandlerRoutineOid(331),
         "hashhandler",
     ),
-    index(
-        AccessMethodOid(783),
-        "gist",
-        HandlerRoutineOid(332),
-        "gisthandler",
-    ),
+    GIST,
     index(
         AccessMethodOid(2742),
         "gin",

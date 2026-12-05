@@ -110,3 +110,58 @@ fn reject_archive(
     assert_eq!(control.memory().used(), 0);
     assert!(matches!(job.publish(), Err(BackupError::Finished)));
 }
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn foreign_key_operator_identities_survive_full_and_incremental_restore(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = super::providers::compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE parent_codes (byte pg_catalog.\"char\" PRIMARY KEY);
+                CREATE TABLE parent_pairs (a smallint, b integer, PRIMARY KEY (b,a));
+                CREATE TABLE child_codes (c pg_catalog.\"char\" CONSTRAINT old_code REFERENCES parent_codes);
+                CREATE TABLE child_pairs (p bigint,q smallint,
+                    CONSTRAINT stable_pair FOREIGN KEY (p,q) REFERENCES parent_pairs(a,b));
+                INSERT INTO parent_codes VALUES ('x');
+                INSERT INTO child_codes VALUES ('x')", &[]).unwrap();
+        },
+        |db| {
+            db.sql("ALTER TABLE child_codes DROP CONSTRAINT old_code;
+                ALTER TABLE child_codes ADD CONSTRAINT new_code FOREIGN KEY(c) REFERENCES parent_codes;
+                CREATE TABLE parent_names (n name PRIMARY KEY);
+                CREATE TABLE child_names (n text CONSTRAINT new_name REFERENCES parent_names);
+                INSERT INTO parent_names VALUES ('value');
+                INSERT INTO child_names VALUES ('value')", &[]).unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT conname::text AS name, conpfeqop::text AS p_f, conppeqop::text AS p_p,
+                conffeqop::text AS f_f FROM pg_constraint WHERE contype='f' ORDER BY conname",
+                &[],
+            )
+            .unwrap()
+            .rows
+        },
+    );
+    let fields =
+        |row: &uqa_sql::ResultRow| ["name", "p_f", "p_p", "f_f"].map(|key| row[key].clone());
+    let expected = |values: [&str; 4]| values.map(|value| uqa_core::Value::Str(value.into()));
+    let pair = expected(["stable_pair", "{1862,533}", "{94,96}", "{410,94}"]);
+    assert_eq!(
+        initial.iter().map(fields).collect::<Vec<_>>(),
+        [expected(["old_code", "{92}", "{92}", "{92}"]), pair.clone(),]
+    );
+    assert_eq!(
+        changed.iter().map(fields).collect::<Vec<_>>(),
+        [
+            expected(["new_code", "{92}", "{92}", "{92}"]),
+            expected(["new_name", "{254}", "{93}", "{98}"]),
+            pair,
+        ]
+    );
+}

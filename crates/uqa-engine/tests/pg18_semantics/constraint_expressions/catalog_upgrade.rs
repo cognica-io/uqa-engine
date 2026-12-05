@@ -7,6 +7,7 @@
 //! Existing definitions acquire physical rows atomically during initial restoration.
 
 use std::sync::Arc;
+use uqa_core::Value;
 use uqa_engine::Engine;
 use uqa_storage::PersistentStorageProvider;
 
@@ -29,6 +30,7 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
     for sql in [
         "CREATE TABLE upgrade_relation(n integer CONSTRAINT upgrade_not_null NOT NULL,CONSTRAINT upgrade_primary PRIMARY KEY(n),CONSTRAINT upgrade_check CHECK(n>0))",
         "INSERT INTO upgrade_relation VALUES(3)",
+        "CREATE TABLE referencing(n bigint CONSTRAINT upgrade_reference REFERENCES upgrade_relation(n))",
         "CREATE DOMAIN upgrade_domain AS integer CONSTRAINT upgrade_domain_check CHECK(VALUE>0)",
         "CREATE FOREIGN DATA WRAPPER memory",
         "CREATE SERVER upgrade_server FOREIGN DATA WRAPPER memory",
@@ -36,9 +38,16 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
         "CREATE FUNCTION upgrade_trigger_function() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$",
         "CREATE CONSTRAINT TRIGGER upgrade_trigger AFTER INSERT ON upgrade_relation FOR EACH ROW EXECUTE FUNCTION upgrade_trigger_function()",
     ] { engine.sql(sql, &[]).unwrap(); }
-    let query = "SELECT conname,contype,conkey::text,conbin IS NOT NULL AS has_node FROM pg_constraint WHERE conname LIKE 'upgrade_%' ORDER BY conname";
+    let query = "SELECT conname,contype,conkey::text,conbin IS NOT NULL AS has_node, conpfeqop::text AS parent_child, conppeqop::text AS parent_parent, conffeqop::text AS child_child FROM pg_constraint WHERE conname LIKE 'upgrade_%' ORDER BY conname";
     let expected = engine.sql(query, &[]).unwrap().rows;
-    assert_eq!(expected.len(), 6);
+    assert_eq!(expected.len(), 7);
+    let key = expected
+        .iter()
+        .find(|row| row["contype"] == Value::Str("f".into()))
+        .unwrap();
+    assert_eq!(key["parent_child"], Value::Str("{15}".into()));
+    assert_eq!(key["parent_parent"], Value::Str("{96}".into()));
+    assert_eq!(key["child_child"], Value::Str("{410}".into()));
     drop(engine);
 
     // Model the preceding format's absence of physical catalog records, retaining its definitions and row data.
@@ -56,7 +65,10 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
     session.backend.commit_transaction().unwrap();
     drop(session);
 
-    for _ in 0..2 {
+    for reopen in 0..3 {
+        if reopen == 1 {
+            store_first_format_foreign_key(provider.as_ref(), "upgrade_reference");
+        }
         let engine = Engine::from_persistent_provider(provider.clone()).unwrap();
         assert_eq!(engine.sql(query, &[]).unwrap().rows, expected);
         assert_eq!(
@@ -73,7 +85,7 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
                 .get_metadata("uqa.sql.catalog.constraint.format")
                 .unwrap()
                 .as_deref(),
-            Some("1")
+            Some("2")
         );
         assert!(session
             .catalog
@@ -81,4 +93,36 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
             .unwrap()
             .is_empty());
     }
+}
+
+/// Write the former physical tuple with its three null operator arrays, retaining its MVCC identity.
+fn store_first_format_foreign_key(provider: &dyn PersistentStorageProvider, name: &str) {
+    let session = provider.open_session().unwrap();
+    session.backend.begin_transaction().unwrap();
+    let name = serde_json::to_value(Value::Str(name.into())).unwrap();
+    let mut found = 0;
+    for (key, value) in session
+        .catalog
+        .metadata_with_prefix("uqa.sql.catalog.tuple.v1:")
+        .unwrap()
+    {
+        let mut record: serde_json::Value = serde_json::from_str(&value).unwrap();
+        let fields = &mut record["payload"]["fields"];
+        if fields["conname"] == name {
+            for column in ["conpfeqop", "conppeqop", "conffeqop"] {
+                fields[column] = serde_json::to_value(Value::Null).unwrap();
+            }
+            session
+                .catalog
+                .set_metadata(&key, &record.to_string())
+                .unwrap();
+            found += 1;
+        }
+    }
+    assert_eq!(found, 1);
+    session
+        .catalog
+        .set_metadata("uqa.sql.catalog.constraint.format", "1")
+        .unwrap();
+    session.backend.commit_transaction().unwrap();
 }

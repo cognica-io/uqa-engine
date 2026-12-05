@@ -8,7 +8,7 @@
 
 use crate::ast::{ColumnType, ColumnTypeInputWork};
 use crate::catalog::{
-    index::operator_classes::default_btree_operator_class,
+    index::operator_classes::{default_btree_operator_class, BuiltinBTreeOperatorClass},
     type_metadata,
     work::{inline, ReferenceWork},
 };
@@ -156,10 +156,95 @@ pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Er
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
+    Ok(bind_foreign_key(referencing, referenced, control, work)
+        .await?
+        .map(|binding| binding.comparison))
+}
+
+/// The three operator identities recorded in each position of a foreign key's catalog tuple.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ForeignKeyOperators {
+    pub parent_child: u32,
+    pub parent_parent: u32,
+    pub child_child: u32,
+}
+
+struct BoundForeignKey {
+    comparison: Produced<ColumnType>,
+    family: Option<(&'static BuiltinBTreeOperatorClass, u32)>,
+}
+
+/// Project the same operator selection used for admission and comparison. Engine-specific types without a `PostgreSQL` operator family have no catalog operator identity.
+pub fn foreign_key_operators(
+    referencing: &ColumnType,
+    referenced: &ColumnType,
+    period_column: bool,
+) -> Result<Option<ForeignKeyOperators>, SQLError> {
+    use crate::catalog::{
+        access_methods::GIST,
+        index::{
+            operator_classes::builtin_operator_classes,
+            operator_families::{
+                search_operator, BTREE_EQUAL_STRATEGY, GIST_RANGE_OVERLAP_STRATEGY,
+            },
+        },
+    };
+    let control = ProductionControl::uncontrolled();
+    let binding = inline(bind_foreign_key(
+        referencing,
+        referenced,
+        &control,
+        &mut ReferenceWork {
+            control: &control,
+            work: &mut (),
+        },
+    ))?
+    .ok_or_else(|| undefined_equality_operator(referenced, referencing))?;
+    let Some((class, child)) = binding.family else {
+        return Ok(None);
+    };
+    let parent = class.input_type_oid;
+    let (family, strategy) = if period_column {
+        let gist = builtin_operator_classes()
+            .find(|item| item.default && item.method == GIST.oid.0 && item.input == parent)
+            .ok_or_else(|| {
+                SQLError::Internal("PERIOD foreign key lacks a range operator class".into())
+            })?;
+        (gist.family, GIST_RANGE_OVERLAP_STRATEGY)
+    } else {
+        (class.family_oid, BTREE_EQUAL_STRATEGY)
+    };
+    let operator = |left, right| {
+        search_operator(family, left, right, strategy).ok_or_else(|| {
+            SQLError::Internal(format!(
+                "operator family {family} lacks strategy {strategy} for {left} and {right}"
+            ))
+        })
+    };
+    let parent_parent = operator(parent, parent)?;
+    let (parent_child, child_child) = if parent == child {
+        (parent_parent, parent_parent)
+    } else {
+        (operator(parent, child)?, operator(child, child)?)
+    };
+    Ok(Some(ForeignKeyOperators {
+        parent_child,
+        parent_parent,
+        child_child,
+    }))
+}
+
+async fn bind_foreign_key<W: ColumnTypeInputWork<Error = SQLError>>(
+    referencing: &ColumnType,
+    referenced: &ColumnType,
+    control: &ProductionControl<'_>,
+    work: &mut W,
+) -> Result<Option<BoundForeignKey>, SQLError> {
     control.check()?;
     let referencing = base_type_with_work(referencing, control, work).await?;
     let referenced = base_type_with_work(referenced, control, work).await?;
-    let scalar_class = default_btree_operator_class(referenced)
+    let parent_class = default_btree_operator_class(referenced);
+    let scalar_class = parent_class
         .filter(|class| {
             type_metadata::routine_pseudo_type_name(i64::from(class.input_type_oid)).is_none()
         })
@@ -180,14 +265,25 @@ pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Er
         let fk_oid = u32::try_from(oid).map_err(|_| {
             SQLError::Internal("foreign-key operand OID outside the catalog range".into())
         })?;
-        if fk_oid != input_oid && class.equality_operator(input_oid, fk_oid).is_some() {
-            return equality_with_work(referencing, input, control, work).await;
+        if fk_oid != input_oid
+            && class.equality_operator(input_oid, fk_oid).is_some()
+            && class.equality_operator(fk_oid, fk_oid).is_some()
+        {
+            return Ok(equality_with_work(referencing, input, control, work)
+                .await?
+                .map(|comparison| BoundForeignKey {
+                    comparison,
+                    family: Some((class, fk_oid)),
+                }));
         }
         if fk_oid == input_oid
             || super::cast_catalog_entry_with_control(referencing, input, control)?
                 .is_some_and(|cast| cast.context == b'i')
         {
-            return input.clone_with_input_work(control, work).await.map(Some);
+            return Ok(Some(BoundForeignKey {
+                comparison: input.clone_with_input_work(control, work).await?,
+                family: Some((class, input_oid)),
+            }));
         }
         return Ok(None);
     }
@@ -198,7 +294,10 @@ pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Er
     let referencing_name = canonical_column_type_name_with_work(referencing, control, work).await?;
     let referenced_name = canonical_column_type_name_with_work(referenced, control, work).await?;
     if implicit_cast_with_work(&referencing_name, &referenced_name, control, work).await? {
-        return Ok(Some(comparison));
+        return Ok(Some(BoundForeignKey {
+            comparison,
+            family: parent_class.map(|class| (class, class.input_type_oid)),
+        }));
     }
     ColumnType::retire_with_work(comparison, control, work).await?;
     Ok(None)

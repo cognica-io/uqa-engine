@@ -555,6 +555,39 @@ fn foreign_key_type_resolution_uses_the_referenced_operator_family() {
 }
 
 #[test]
+fn foreign_key_operator_identities_use_polymorphic_and_period_families() {
+    use crate::ast::{EnumTypeReference, RangeSubtype};
+    let enumeration = ColumnType::Enum(EnumTypeReference {
+        schema: "public".into(),
+        name: "priority".into(),
+        oid: 90_000,
+        array_oid: 90_001,
+    });
+    // Operator OIDs from the corresponding PostgreSQL 18 foreign-key catalog rows.
+    for (ty, period, oid) in [
+        (
+            ColumnType::Array(Box::new(ColumnType::Integer)),
+            false,
+            1070,
+        ),
+        (enumeration, false, 3516),
+        (ColumnType::Record, false, 2988),
+        (ColumnType::Range(RangeSubtype::Integer), true, 3888),
+        (ColumnType::Multirange(RangeSubtype::Integer), true, 2868),
+    ] {
+        assert_eq!(
+            foreign_key_operators(&ty, &ty, period).unwrap(),
+            Some(ForeignKeyOperators {
+                parent_child: oid,
+                parent_parent: oid,
+                child_child: oid,
+            }),
+            "{ty:?}"
+        );
+    }
+}
+
+#[test]
 fn values_type_resolution_uses_declared_casts_instead_of_runtime_values() {
     let rows = vec![
         vec![ScalarExpr::Cast {

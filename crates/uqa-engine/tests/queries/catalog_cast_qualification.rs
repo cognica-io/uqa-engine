@@ -6,22 +6,19 @@
 
 //! Public catalog-selected casts retain identity through sessions and durable reopening.
 
+use crate::open_test_provider;
 use uqa_engine::Engine;
 
-fn open(provider: usize, path: &std::path::Path) -> Engine {
-    match provider {
-        0 => Engine::new(),
-        1 => Engine::open(path).unwrap(),
-        2 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_sqlite::SQLiteKeyValueStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        3 => Engine::from_persistent_provider(std::sync::Arc::new(
-            uqa_storage_redb::RedbStorage::open(path).unwrap(),
-        ))
-        .unwrap(),
-        _ => unreachable!(),
-    }
+#[rstest::rstest]
+fn foreign_key_operator_families_match_postgresql(#[values(0, 1, 2, 3)] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = open_test_provider(provider, &directory.path().join("source"));
+    crate::pg18_oracle::verify(
+        &engine,
+        include_str!(
+            "../../../../tests/parity/pg18/foreign_key_operator_family_oracle.expected.json"
+        ),
+    );
 }
 
 #[rstest::rstest]
@@ -32,13 +29,13 @@ fn open(provider: usize, path: &std::path::Path) -> Engine {
 fn pseudo_type_casts_match_postgresql(#[case] provider: usize) {
     let files = tempfile::tempdir().unwrap();
     let path = files.path().join("pseudo-casts.db");
-    let engine = open(provider, &path);
+    let engine = open_test_provider(provider, &path);
     let oracle =
         include_str!("../../../../tests/parity/pg18/pseudo_type_casts_oracle.expected.json");
     crate::pg18_oracle::verify(&engine, oracle);
     if provider != 0 {
         drop(engine);
-        let reopened = open(provider, &path);
+        let reopened = open_test_provider(provider, &path);
         let query =
             "SELECT pg_typeof(v)='pc_int'::regtype AS identity,v::integer AS value FROM pc_bound";
         let result = reopened.sql(query, &[]).unwrap();
@@ -55,7 +52,7 @@ fn pseudo_type_casts_match_postgresql(#[case] provider: usize) {
 fn catalog_cast_qualification_matches_postgresql(#[case] provider: usize) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("catalog-casts.db");
-    let engine = open(provider, &path);
+    let engine = open_test_provider(provider, &path);
     let reference: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../tests/parity/pg18/catalog_cast_qualification_oracle.expected.json"
     ))
@@ -70,7 +67,7 @@ fn catalog_cast_qualification_matches_postgresql(#[case] provider: usize) {
         engine
     } else {
         drop(engine);
-        open(provider, &path)
+        open_test_provider(provider, &path)
     };
     let mut durable = reference;
     durable["cases"]
