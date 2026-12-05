@@ -9,7 +9,7 @@
 use crate::mutation::candidate::PhysicalDocumentIdentity;
 use crate::mutation::triggers::queue::AfterTriggerQueue;
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use uqa_core::memory::{MemoryReservation, Produced, ProductionControl, ProductionVec};
 use uqa_sql::{plan::RetainedCTEPlan, semantics::cte_strategy::ScheduledCTE, SQLError};
@@ -18,7 +18,30 @@ type PostponedCTEs = Produced<Vec<(RetainedCTEPlan, bool)>>;
 
 /// One sequence per top-level transaction. Savepoints and nested statements allocate from the same sequence.
 #[derive(Default)]
-pub struct TransactionCommandCounter(AtomicU32);
+pub struct TransactionCommandCounter(parking_lot::Mutex<CommandVisibility>);
+
+#[derive(Default)]
+struct CommandVisibility {
+    current: u32,
+    used: bool,
+}
+
+impl CommandVisibility {
+    fn advance(&mut self) -> Result<(), SQLError> {
+        if self.used {
+            self.current = self
+                .current
+                .checked_add(1)
+                .filter(|next| *next != u32::MAX)
+                .ok_or_else(|| SQLError::Routine {
+                    sqlstate: "54000".into(),
+                    message: "cannot have more than 2^32-2 commands in a transaction".into(),
+                })?;
+            self.used = false;
+        }
+        Ok(())
+    }
+}
 
 /// The output command recorded by one modifying or row-marking SQL statement.
 pub struct TupleOutputCommand {
@@ -27,19 +50,23 @@ pub struct TupleOutputCommand {
 }
 
 impl TransactionCommandCounter {
+    /// A catalog tuple written in the current visibility group uses the same command as its siblings.
+    pub fn record_catalog_write(&self) {
+        self.0.lock().used = true;
+    }
+
+    /// Make writes from the preceding command visible before starting work that can observe them.
+    pub fn advance(&self) -> Result<(), SQLError> {
+        self.0.lock().advance()
+    }
+
     pub fn allocate(self: &Arc<Self>) -> Result<TupleOutputCommand, SQLError> {
-        let number = self
-            .0
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-                next.checked_add(1)
-            })
-            .map_err(|_| SQLError::Routine {
-                sqlstate: "54000".into(),
-                message: "cannot have more than 2^32-2 commands in a transaction".into(),
-            })?;
+        let mut visibility = self.0.lock();
+        visibility.advance()?;
+        visibility.used = true;
         Ok(TupleOutputCommand {
             transaction: Arc::clone(self),
-            number,
+            number: visibility.current,
         })
     }
 }

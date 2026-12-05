@@ -374,6 +374,26 @@ impl Engine {
             })
     }
 
+    pub(crate) fn record_catalog_tuple_write(&self) {
+        if let Some(outer) = self.session.transactions.lock().first_mut() {
+            outer
+                .tuple_commands
+                .get_or_insert_default()
+                .record_catalog_write();
+        }
+    }
+
+    pub(crate) fn advance_command_visibility(&self) -> Result<(), SQLError> {
+        let stack = self.session.transactions.lock();
+        if let Some(counter) = stack
+            .first()
+            .and_then(|outer| outer.tuple_commands.as_ref())
+        {
+            counter.advance()?;
+        }
+        Ok(())
+    }
+
     /// Successful row marks and writes share the XID of the active frame. Direct operations with no frame have no transaction-level lock to retain.
     pub(crate) fn assign_tuple_xid_in_frame(&self) -> Result<Option<u32>, SQLError> {
         let mut stack = self.session.transactions.lock();

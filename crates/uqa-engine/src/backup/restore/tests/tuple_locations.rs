@@ -228,37 +228,123 @@ fn tuple_output_commands_follow_sql_statement_lifetimes_through_restore(
             )
             .unwrap();
         },
-        |db| {
-            let rows = db
-                .sql(
-                    "SELECT id, cmin, located.cmax FROM located ORDER BY id",
-                    &[],
-                )
-                .unwrap();
-            assert_eq!(
-                &rows.column_types[1..],
-                &[
-                    Some(uqa_sql::ColumnType::CommandId),
-                    Some(uqa_sql::ColumnType::CommandId)
-                ]
-            );
-            rows.rows
-                .into_iter()
-                .map(|row| {
-                    let Value::Int(id) = row["id"] else {
-                        panic!("expected an integer row key")
-                    };
-                    let header = metadata(db, DocId::try_from(id).unwrap()).unwrap();
-                    let command = header.tuple_command_id().expect("tuple insertion command");
-                    assert_eq!(row["cmin"], Value::Int(i64::from(command)));
-                    assert_eq!(row["cmax"], row["cmin"]);
-                    (id, command)
-                })
-                .collect::<Vec<_>>()
-        },
+        located_commands,
     );
     assert_eq!(original, [(1, 0), (2, 0), (3, 2), (4, 6)]);
     assert_eq!(changed, [(1, 0), (3, 0), (4, 6), (5, 2), (6, 2)]);
+}
+
+fn located_commands(db: &Engine) -> Vec<(i64, u32)> {
+    let rows = db
+        .sql(
+            "SELECT id, cmin, located.cmax FROM located ORDER BY id",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        &rows.column_types[1..],
+        &[
+            Some(uqa_sql::ColumnType::CommandId),
+            Some(uqa_sql::ColumnType::CommandId)
+        ]
+    );
+    rows.rows
+        .into_iter()
+        .map(|row| {
+            let Value::Int(id) = row["id"] else {
+                panic!("expected an integer row key")
+            };
+            let header = metadata(db, DocId::try_from(id).unwrap()).unwrap();
+            let command = header.tuple_command_id().expect("tuple insertion command");
+            assert_eq!(row["cmin"], Value::Int(i64::from(command)));
+            assert_eq!(row["cmax"], row["cmin"]);
+            (id, command)
+        })
+        .collect()
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn catalog_writes_share_the_tuple_command_sequence_through_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql("CREATE TABLE located(id integer PRIMARY KEY)", &[])
+                .unwrap();
+            db.sql(
+                "BEGIN;
+                INSERT INTO located VALUES (1);
+                SET LOCAL work_mem = '8MB';
+                INSERT INTO located VALUES (2);
+                SAVEPOINT before_catalog;
+                CREATE TABLE sample(a integer);
+                INSERT INTO located VALUES (3);
+                CREATE INDEX sample_ix ON sample(a);
+                INSERT INTO located VALUES (4);
+                ALTER TABLE sample ADD COLUMN b integer;
+                INSERT INTO located VALUES (5);
+                ROLLBACK TO before_catalog;
+                INSERT INTO located VALUES (6);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql("DELETE FROM located WHERE id = 2", &[]).unwrap();
+            db.sql(
+                "BEGIN;
+                SELECT 1;
+                INSERT INTO located VALUES (100);
+                CREATE TABLE IF NOT EXISTS sample(a integer);
+                INSERT INTO located VALUES (101);
+                CREATE TABLE IF NOT EXISTS sample(a integer);
+                INSERT INTO located VALUES (102);
+                ALTER TABLE sample ADD COLUMN IF NOT EXISTS b integer;
+                INSERT INTO located VALUES (103);
+                ALTER TABLE sample ADD COLUMN IF NOT EXISTS b integer;
+                INSERT INTO located VALUES (104);
+                CREATE INDEX IF NOT EXISTS sample_ix ON sample(a);
+                INSERT INTO located VALUES (105);
+                CREATE INDEX IF NOT EXISTS sample_ix ON sample(a);
+                INSERT INTO located VALUES (106);
+                CREATE INDEX sample_second_ix ON sample(b);
+                INSERT INTO located VALUES (107);
+                INSERT INTO sample VALUES (2,5);
+                INSERT INTO located VALUES (108);
+                SELECT a FROM sample;
+                INSERT INTO located VALUES (109);
+                DROP INDEX IF EXISTS absent_ix;
+                INSERT INTO located VALUES (110);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        located_commands,
+    );
+    assert_eq!(original, [(1, 0), (2, 1), (6, 9)]);
+    assert_eq!(
+        changed,
+        [
+            (1, 0),
+            (6, 9),
+            (100, 0),
+            (101, 2),
+            (102, 3),
+            (103, 5),
+            (104, 6),
+            (105, 9),
+            (106, 10),
+            (107, 13),
+            (108, 15),
+            (109, 16),
+            (110, 17),
+        ]
+    );
 }
 
 #[rstest::rstest]

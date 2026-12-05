@@ -43,11 +43,32 @@ fn nested_writes_use_the_running_statement_of_their_own_transaction() {
 
 #[test]
 fn exhausted_transaction_command_ids_never_wrap() {
-    let counter = Arc::new(TransactionCommandCounter(AtomicU32::new(u32::MAX - 1)));
+    let counter = Arc::new(TransactionCommandCounter(parking_lot::Mutex::new(
+        CommandVisibility {
+            current: u32::MAX - 1,
+            used: false,
+        },
+    )));
     assert_eq!(counter.allocate().unwrap().number(), u32::MAX - 1);
     for _ in 0..2 {
         assert_eq!(counter.allocate().err().unwrap().sqlstate(), Some("54000"));
     }
+}
+
+#[test]
+fn only_used_command_ids_advance_at_visibility_boundaries() {
+    let counter = Arc::<TransactionCommandCounter>::default();
+    counter.advance().unwrap();
+    counter.record_catalog_write();
+    counter.record_catalog_write();
+    counter.advance().unwrap();
+    counter.advance().unwrap();
+    let statement = counter.allocate().unwrap();
+    counter.record_catalog_write();
+    counter.advance().unwrap();
+    counter.record_catalog_write();
+    assert_eq!(statement.number(), 1);
+    assert_eq!(counter.allocate().unwrap().number(), 3);
 }
 
 fn plans(sql: &str) -> Vec<CTEPlan> {

@@ -93,6 +93,9 @@ impl Engine {
         security: &BoundTableSecurity,
         kind: TablePublicationKind,
     ) -> StorageBackendResult<()> {
+        if kind != TablePublicationKind::ExpressionNames {
+            self.record_catalog_tuple_write();
+        }
         if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
             if kind != TablePublicationKind::ExpressionNames {
                 self.note_prepared_table_change(table);
