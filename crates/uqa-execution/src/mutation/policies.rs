@@ -12,10 +12,11 @@ use crate::{
         catalog_expression::PreparedCatalogExpression, relational::QueryExpressionFactory,
         row_security, CteScope,
     },
+    OwnedPhysicalRow, PhysicalRow, RowSchema,
 };
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionVec},
-    DocId, Value,
+    memory::{OwnedProductionControl, Produced, ProductionControl, ProductionVec},
+    DocId,
 };
 use uqa_sql::{
     ast::RowCommand,
@@ -23,7 +24,6 @@ use uqa_sql::{
         roles::RoleReference,
         row_security::{PolicyPredicate, PolicyQualifiers},
     },
-    expr::RowLookup,
     ColumnType, SQLError,
 };
 use uqa_storage::document_store::Document;
@@ -61,6 +61,7 @@ struct Clause<'a> {
 
 struct TableChecks<'a> {
     qualifier: Produced<String>,
+    resources: OwnedProductionControl,
     visible: Option<row_security::ReadPolicies<'a>>,
     clauses: Produced<Vec<Clause<'a>>>,
 }
@@ -188,6 +189,7 @@ impl<'a> MutationPolicies<'a> {
         }
         Ok(Self(Some(TableChecks {
             qualifier: control.copy_text(&relation.name)?,
+            resources: control.capture(),
             visible,
             clauses: clauses.finish()?,
         })))
@@ -197,17 +199,14 @@ impl<'a> MutationPolicies<'a> {
         self.0.as_ref().is_some_and(|table| table.visible.is_some())
     }
 
-    pub(crate) fn allows_target(&self, row: &dyn RowLookup) -> Result<bool, SQLError> {
+    pub(crate) fn allows_target(&self, row: &OwnedPhysicalRow) -> Result<bool, SQLError> {
         let Some(table) = &self.0 else {
             return Ok(true);
         };
         let Some(policies) = &table.visible else {
             return Ok(true);
         };
-        policies.allows(&PolicyTargetRow {
-            relation: &table.qualifier,
-            row,
-        })
+        policies.allows(&table.target_schema(&row.schema)?, &row.row)
     }
 
     pub(crate) fn check_document(
@@ -242,20 +241,14 @@ impl<'a> MutationPolicies<'a> {
                 document,
             )?,
         };
-        checks.check(kind, &row.view())
+        checks.check(kind, &row.schema, &row.row)
     }
 
-    pub(crate) fn check_target(&self, kind: Check, row: &dyn RowLookup) -> Result<(), SQLError> {
+    pub(crate) fn check_target(&self, kind: Check, row: &OwnedPhysicalRow) -> Result<(), SQLError> {
         let Some(checks) = &self.0 else {
             return Ok(());
         };
-        checks.check(
-            kind,
-            &PolicyTargetRow {
-                relation: &checks.qualifier,
-                row,
-            },
-        )
+        checks.check(kind, &checks.target_schema(&row.schema)?, &row.row)
     }
 
     pub(crate) fn check_update_route(
@@ -286,9 +279,21 @@ impl<'a> MutationPolicies<'a> {
 }
 
 impl TableChecks<'_> {
-    fn check(&self, kind: Check, row: &dyn RowLookup) -> Result<(), SQLError> {
+    /// Stored policies see the declaring table name even when the DML statement aliases its target.
+    fn target_schema(&self, schema: &RowSchema) -> Result<RowSchema, SQLError> {
+        if schema.has_qualifier(&self.qualifier) {
+            return Ok(schema.clone());
+        }
+        RowSchema::with_relation_qualifier_with_control(
+            schema,
+            &self.qualifier,
+            &self.resources.control(),
+        )
+    }
+
+    fn check(&self, kind: Check, schema: &RowSchema, row: &PhysicalRow) -> Result<(), SQLError> {
         for clause in self.clauses.iter().filter(|clause| clause.kind == kind) {
-            if !row_security::matches_any(&clause.alternatives, row)? {
+            if !row_security::matches_any(&clause.alternatives, schema, row)? {
                 let name = clause
                     .policy
                     .as_ref()
@@ -308,27 +313,5 @@ impl TableChecks<'_> {
             }
         }
         Ok(())
-    }
-}
-
-/// A policy binds the declaring relation even when the DML statement gives its target an alias.
-struct PolicyTargetRow<'a> {
-    relation: &'a str,
-    row: &'a dyn RowLookup,
-}
-
-impl RowLookup for PolicyTargetRow<'_> {
-    fn column(&self, name: &str) -> Option<&Value> {
-        self.row.column(name)
-    }
-
-    fn qualified_column(&self, qualifier: &str, column: &str) -> Option<&Value> {
-        (qualifier == self.relation)
-            .then(|| self.row.column(column))
-            .flatten()
-    }
-
-    fn visit_columns(&self, visitor: &mut dyn FnMut(&str, &Value)) {
-        self.row.visit_columns(visitor);
     }
 }

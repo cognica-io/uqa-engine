@@ -11,7 +11,6 @@ use super::{
     sources::SourceContext, CteScope,
 };
 use crate::{
-    batch::RowSchemaExecution,
     catalog::{CatalogReadView, CatalogTableSnapshot, RelationNameResolution},
     ExecResult, PhysicalRow, RowPredicate, RowSchema,
 };
@@ -27,7 +26,6 @@ use uqa_sql::{
             PolicyPredicate, PolicyQualifier, PolicyQualifiers, RowSecurityMode, RowSecurityStatus,
         },
     },
-    expr::RowLookup,
     SQLError,
 };
 
@@ -131,9 +129,9 @@ impl<'a> ReadPolicies<'a> {
         })
     }
 
-    pub(crate) fn allows(&self, row: &dyn RowLookup) -> Result<bool, SQLError> {
+    pub(crate) fn allows(&self, schema: &RowSchema, row: &PhysicalRow) -> Result<bool, SQLError> {
         for clause in self.clauses.iter() {
-            if !matches_any(clause, row)? {
+            if !matches_any(clause, schema, row)? {
                 return Ok(false);
             }
         }
@@ -164,10 +162,11 @@ pub(crate) fn lower<'a, S: Clone + 'static>(
 
 pub(crate) fn matches_any(
     clause: &[PreparedCatalogExpression<'_>],
-    row: &dyn RowLookup,
+    schema: &RowSchema,
+    row: &PhysicalRow,
 ) -> Result<bool, SQLError> {
     for expression in clause {
-        if uqa_sql::expr::truthy(&expression.evaluate_value(row)?)? {
+        if uqa_sql::expr::truthy(&expression.evaluate_physical(schema, row)?)? {
             return Ok(true);
         }
     }
@@ -176,6 +175,6 @@ pub(crate) fn matches_any(
 
 impl RowPredicate for ReadPolicies<'_> {
     fn keep_physical(&self, schema: &RowSchema, row: &PhysicalRow) -> ExecResult<bool> {
-        Ok(self.allows(&schema.view(row))?)
+        Ok(self.allows(schema, row)?)
     }
 }

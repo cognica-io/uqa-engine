@@ -45,6 +45,22 @@ fn restored_policies_keep_their_identities_expressions_roles_and_effects(
 }
 
 #[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_correlated_policies_use_the_current_target_tuple(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        create_entries,
+        alter_policies,
+        policy_effects,
+    );
+    assert_eq!(initial, [Value::Int(2), Value::Int(3), Value::Int(4)]);
+    assert_eq!(changed, [Value::Int(2), Value::Int(4)]);
+}
+
+#[rstest::rstest]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
@@ -70,10 +86,14 @@ fn create_entries(db: &Engine) {
     db.sql(
         "CREATE TABLE entries(id integer PRIMARY KEY);
         INSERT INTO entries VALUES (1), (2), (3), (4), (5);
+        CREATE TABLE permitted_ids(id integer PRIMARY KEY);
+        INSERT INTO permitted_ids VALUES (2), (3), (4), (5);
         CREATE ROLE entry_reader;
         GRANT SELECT, INSERT, UPDATE, DELETE ON entries TO entry_reader;
+        GRANT SELECT ON permitted_ids TO entry_reader;
         ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
-        CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING (id >= 2);
+        CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING
+            ((SELECT count(k.id) FROM permitted_ids k WHERE k.id = entries.id) > 0);
         CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING (id < 5);
         CREATE POLICY edits ON entries FOR UPDATE USING (id > 0) WITH CHECK (id <= 4)",
         &[],
@@ -82,9 +102,16 @@ fn create_entries(db: &Engine) {
 }
 
 fn alter_policies(db: &Engine) {
+    let invalid = db.sql(
+        "ALTER POLICY permitted ON entries USING ((SELECT count(entries.id) FROM permitted_ids) > 0)",
+        &[],
+    ).unwrap_err();
+    assert_eq!(invalid.sqlstate(), Some("42803"));
     db.sql(
         "DROP POLICY cap ON entries;
-        ALTER POLICY permitted ON entries USING (id % 2 = 0);
+        DELETE FROM permitted_ids WHERE id IN (3, 5);
+        ALTER POLICY permitted ON entries USING
+            ((SELECT count(*) FILTER (WHERE k.id = entries.id) FROM permitted_ids k) > 0);
         ALTER POLICY permitted ON entries RENAME TO even_ids;
         CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING (id <= 5);
         ALTER TABLE entries FORCE ROW LEVEL SECURITY",
@@ -106,6 +133,10 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
         )
         .unwrap()
         .rows;
+    (policies, flags, policy_effects(db))
+}
+
+fn policy_effects(db: &Engine) -> Vec<Value> {
     db.sql("SET ROLE entry_reader", &[]).unwrap();
     let visible: Vec<_> = db
         .sql("SELECT id FROM entries ORDER BY id", &[])
@@ -117,7 +148,7 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
     db.sql("BEGIN", &[]).unwrap();
     let updated: Vec<_> = db
         .sql(
-            "WITH updated AS (UPDATE entries SET id=id RETURNING id) SELECT id FROM updated ORDER BY id",
+            "WITH updated AS (UPDATE entries AS e SET id=e.id RETURNING e.id) SELECT id FROM updated ORDER BY id",
             &[],
         )
         .unwrap()
@@ -144,5 +175,5 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
         );
     }
     db.sql("RESET ROLE", &[]).unwrap();
-    (policies, flags, visible)
+    visible
 }
