@@ -13,9 +13,9 @@ use crate::{
     ColumnType, SQLError, Statement,
 };
 
-struct Names<'a> {
-    relation: &'a str,
-    columns: &'a [ColumnDef],
+pub(super) struct Names<'a> {
+    pub(super) relation: &'a str,
+    pub(super) columns: &'a [ColumnDef],
 }
 
 impl deparse::ExpressionNames for Names<'_> {

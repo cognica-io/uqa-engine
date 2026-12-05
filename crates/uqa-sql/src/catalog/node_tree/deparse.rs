@@ -6,7 +6,7 @@
 
 //! Reconstruct SQL from typed catalog nodes using the caller's catalog names.
 
-use super::{invalid, values, Field, Node};
+use super::{invalid, list, values, Field, Node};
 use crate::SQLError;
 
 mod bodies;
@@ -17,6 +17,7 @@ mod operators;
 mod partition;
 mod relation;
 mod rows;
+mod subqueries;
 mod subscripts;
 mod types;
 
@@ -67,6 +68,7 @@ pub fn expression(
         names,
         pretty,
         indent: 0,
+        query_depth: 0,
     };
     match value {
         Field::List(values) => values
@@ -82,6 +84,7 @@ struct Renderer<'a> {
     names: &'a dyn ExpressionNames,
     pretty: bool,
     indent: usize,
+    query_depth: i64,
 }
 
 impl Renderer<'_> {
@@ -101,6 +104,7 @@ impl Renderer<'_> {
         match node.kind.as_str() {
             "COERCETODOMAINVALUE" => Ok("VALUE".into()),
             "VAR" => self.variable(node),
+            "SUBLINK" => Ok(parentheses(self.sublink(node)?, self.pretty && !outer)),
             "PARAM" => self.parameter(node),
             "SUBSCRIPTINGREF" => self.array_access(node),
             "FIELDSELECT" => self.field_select(node),
@@ -187,19 +191,31 @@ impl Renderer<'_> {
     }
 
     fn variable(&self, node: &Node) -> Result<String, SQLError> {
-        if node.integer("varno")? != 1 || node.integer("varlevelsup")? != 0 {
+        if node.integer("varno")? != 1 || node.integer("varlevelsup")? != self.query_depth {
             return Err(invalid("invalid varno in stored expression"));
         }
-        match node.integer("varattno")? {
-            0 => self
-                .names
-                .relation_name()
-                .map(|name| format!("{}.*", crate::expr::quote_ident(&name))),
+        let attribute = node.integer("varattno")?;
+        if attribute == 0 {
+            return Ok(format!(
+                "{}.*",
+                crate::expr::quote_ident(&self.names.relation_name()?)
+            ));
+        }
+        let column = crate::expr::quote_ident(&self.column_name(attribute)?);
+        if self.query_depth == 0 {
+            Ok(column)
+        } else {
+            Ok(format!(
+                "{}.{column}",
+                crate::expr::quote_ident(&self.names.relation_name()?)
+            ))
+        }
+    }
+
+    fn column_name(&self, attribute: i64) -> Result<String, SQLError> {
+        match attribute {
             -6 => Ok("tableoid".into()),
-            attribute => self
-                .names
-                .column(attribute)
-                .map(|name| crate::expr::quote_ident(&name)),
+            _ => self.names.column(attribute),
         }
     }
 
@@ -341,14 +357,6 @@ impl Renderer<'_> {
             );
         }
         Ok(output)
-    }
-}
-
-fn list<'a>(node: &'a Node, name: &str) -> Result<&'a [Field], SQLError> {
-    match node.field(name)? {
-        Field::List(values) => Ok(values),
-        Field::Null => Ok(&[]),
-        _ => Err(invalid(format!("expected node list in {name}"))),
     }
 }
 

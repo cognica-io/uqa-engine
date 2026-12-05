@@ -6,11 +6,19 @@
 
 use super::{deparse, parse};
 
+fn reference() -> serde_json::Value {
+    serde_json::from_str(include_str!("query_scope.json")).unwrap()
+}
+
 #[test]
 fn subquery_variables_require_only_their_owning_relation() {
-    let reference: serde_json::Value =
-        serde_json::from_str(include_str!("query_scope.json")).unwrap();
-    for case in reference["cases"].as_array().unwrap() {
+    let reference = reference();
+    for case in reference["table_free_queries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(reference["queries_with_sources"].as_array().unwrap())
+    {
         let node = parse(case["node"].as_str().unwrap()).unwrap();
         let expression = case["expression"].as_str().unwrap();
         deparse::validate_relation(&node, true)
@@ -27,6 +35,30 @@ fn subquery_variables_require_only_their_owning_relation() {
         } else {
             assert!(case["without_relation"].is_string(), "{expression}");
             without.unwrap_or_else(|error| panic!("{expression}: {error}"));
+        }
+    }
+}
+
+#[test]
+fn table_free_sublinks_render_their_targets_filters_and_correlated_columns() {
+    let reference = reference();
+    let mut id = crate::ast::ColumnDef::nullable("id", crate::ColumnType::Integer);
+    id.attribute_number = Some(1);
+    let names = super::relation_scope::Names {
+        relation: "entries",
+        columns: &[id],
+    };
+    let cases = reference["table_free_queries"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let node = parse(case["node"].as_str().unwrap()).unwrap();
+        for (pretty, key) in [(false, "sql"), (true, "pretty")] {
+            assert_eq!(
+                deparse::expression(&node, &names, pretty).unwrap(),
+                case[key].as_str().unwrap(),
+                "{}",
+                case["expression"]
+            );
         }
     }
 }

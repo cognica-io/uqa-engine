@@ -11,6 +11,7 @@ use std::fmt;
 use crate::SQLError;
 
 mod read;
+mod select;
 pub use read::parse;
 pub mod deparse;
 pub mod expressions;
@@ -150,6 +151,14 @@ impl fmt::Display for Field {
                 output.write_str(" ]")
             }
         }
+    }
+}
+
+fn list<'a>(node: &'a Node, name: &str) -> Result<&'a [Field], SQLError> {
+    match node.field(name)? {
+        Field::List(values) => Ok(values),
+        Field::Null => Ok(&[]),
+        _ => Err(invalid(format!("expected node list in {name}"))),
     }
 }
 

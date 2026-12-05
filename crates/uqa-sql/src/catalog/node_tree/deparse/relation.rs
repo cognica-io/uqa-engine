@@ -25,15 +25,17 @@ pub fn validate_relation(value: &Field, has_relation: bool) -> Result<(), SQLErr
 fn validate_variables(value: &Field, has_relation: bool, query_depth: i64) -> Result<(), SQLError> {
     match value {
         Field::Node(node) if node.kind == "VAR" => {
-            if node.integer("varlevelsup")? == query_depth {
-                validate_range_entry(node.integer("varno")?, has_relation)?;
-                validate_nulling_relations(node, has_relation)?;
+            if node.integer("varlevelsup")? != query_depth {
+                return Ok(());
             }
+            validate_range_entry(node.integer("varno")?, has_relation)?;
+            validate_nulling_relations(node, has_relation)?;
         }
         Field::Node(node) if node.kind == "CURRENTOFEXPR" => {
-            if query_depth == 0 {
-                validate_range_entry(node.integer("cvarno")?, has_relation)?;
+            if query_depth != 0 {
+                return Ok(());
             }
+            validate_range_entry(node.integer("cvarno")?, has_relation)?;
         }
         Field::Node(node) => {
             let depth = query_depth + i64::from(node.kind == "QUERY");

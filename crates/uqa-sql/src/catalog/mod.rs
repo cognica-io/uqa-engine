@@ -36,6 +36,7 @@ pub mod namespace_names;
 pub mod node_tree;
 pub mod oids;
 pub mod operators;
+pub mod query_layout;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;

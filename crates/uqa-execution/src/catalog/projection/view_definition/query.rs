@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 
 use uqa_core::Value;
 use uqa_sql::ast::{CteMaterialization, LockWait, NullsOrder, SetOpKind};
+use uqa_sql::catalog::query_layout::QueryLayout;
 use uqa_sql::ir::ScalarExpr;
 use uqa_sql::plan::{OrderPlan, QueryBlockPlan, QueryPlan, RelationalPlan};
 
@@ -315,51 +316,11 @@ impl Deparser<'_> {
                 _ if scope.column_names_visible => None,
                 _ => Some("?column?"),
             };
-            if own_name != Some(name.as_str()) {
-                write!(expression, " AS {}", quote_ident(&name))
-                    .expect("writing to a String cannot fail");
-            }
-            self.projection(rendered, &expression, index, scope.indent);
+            QueryLayout::target_name(&mut expression, own_name, &name);
+            self.query_layout()
+                .projection(rendered, &expression, index, scope.indent);
         }
         Ok(())
-    }
-
-    fn projection(&self, rendered: &mut String, expression: &str, index: usize, indent: usize) {
-        if !self.indent {
-            rendered.push_str(if index == 0 { " " } else { ", " });
-            rendered.push_str(expression);
-            return;
-        }
-        if expression.starts_with('\n') {
-            if index > 0 {
-                rendered.push(',');
-            }
-            rendered.push_str(expression);
-            return;
-        }
-        if index == 0 {
-            rendered.push(' ');
-        } else {
-            rendered.push(',');
-            let current = rendered
-                .rsplit('\n')
-                .next()
-                .unwrap_or(rendered)
-                .chars()
-                .count();
-            let length = current + 1 + expression.chars().count();
-            if self.wrap < 0
-                || (self.wrap > 0
-                    && i64::try_from(length).is_ok_and(|length| length <= self.wrap)
-                    && !expression.contains('\n'))
-            {
-                rendered.push(' ');
-            } else {
-                rendered.push('\n');
-                rendered.push_str(&" ".repeat(indent + 4));
-            }
-        }
-        rendered.push_str(expression);
     }
 
     fn group_having(
@@ -553,17 +514,15 @@ fn cte_columns(cte: &uqa_sql::plan::CtePlan) -> Result<Vec<String>, SQLError> {
 }
 
 impl Deparser<'_> {
-    /// `appendContextKeyword`: a clause starts a new line indented by the keyword's column, or follows on the same line without `PRETTYFLAG_INDENT`.
     pub fn clause(&self, rendered: &mut String, keyword: &str, body: &str, indent: usize) {
-        if self.indent {
-            rendered.push('\n');
-            rendered.push_str(&" ".repeat(indent));
-            rendered.push_str(keyword);
-        } else {
-            rendered.push(' ');
-            rendered.push_str(keyword.trim_start());
+        self.query_layout().clause(rendered, keyword, body, indent);
+    }
+
+    fn query_layout(&self) -> QueryLayout {
+        QueryLayout {
+            indent: self.indent,
+            wrap: self.wrap,
         }
-        rendered.push_str(body);
     }
 }
 

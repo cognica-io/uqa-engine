@@ -20,44 +20,11 @@ pub fn return_body(value: &Field, names: &dyn ExpressionNames) -> Result<String,
     {
         return Err(invalid("expected a scalar SELECT RETURN query"));
     }
-    for field in [
-        "cteList",
-        "rtable",
-        "groupClause",
-        "groupingSets",
-        "windowClause",
-        "distinctClause",
-        "sortClause",
-        "rowMarks",
-        "returningList",
-    ] {
-        if !list(query, field)?.is_empty() {
-            return Err(invalid(format!(
-                "unsupported {field} in scalar RETURN query"
-            )));
-        }
+    let from = super::subqueries::select_clauses(query, "scalar RETURN query")?;
+    if !list(query, "rtable")?.is_empty() {
+        return Err(invalid("unsupported rtable in scalar RETURN query"));
     }
-    for field in [
-        "utilityStmt",
-        "onConflict",
-        "havingQual",
-        "limitOffset",
-        "limitCount",
-        "setOperations",
-    ] {
-        if query.field(field)? != &Field::Null {
-            return Err(invalid(format!(
-                "unsupported {field} in scalar RETURN query"
-            )));
-        }
-    }
-    let Field::Node(from) = query.field("jointree")? else {
-        return Err(invalid("expected an empty FROMEXPR in scalar RETURN query"));
-    };
-    if from.kind != "FROMEXPR"
-        || !list(from, "fromlist")?.is_empty()
-        || from.field("quals")? != &Field::Null
-    {
+    if !list(from, "fromlist")?.is_empty() || from.field("quals")? != &Field::Null {
         return Err(invalid("expected an empty FROMEXPR in scalar RETURN query"));
     }
     let [Field::Node(target)] = list(query, "targetList")? else {
