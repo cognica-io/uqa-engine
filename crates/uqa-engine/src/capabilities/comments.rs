@@ -44,7 +44,7 @@ impl ObjectCommentTransactions for Engine {
                     shared: engine,
                     names: engine,
                     types: engine,
-                    command: "COMMENT",
+                    command: uqa_execution::catalog::object_annotation::AnnotationCommand::Comment,
                 },
                 comments: engine,
                 notices: engine,

@@ -196,7 +196,7 @@ pub fn ensure_relation_namespace_writable(
 ) -> Result<(), SQLError> {
     let schema = relation.schema.as_str();
     if schema == "pg_catalog"
-        || schema == "pg_toast"
+        || schema == crate::catalog::temporary_namespace::TOAST_SCHEMA
         || schema == temporary_toast_schema_name(temporary_schema)
     {
         return Err(SQLError::Diagnostic {

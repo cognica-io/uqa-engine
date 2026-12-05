@@ -43,7 +43,9 @@ pub fn check_set_namespace(
             message: "cannot move objects into or out of temporary schemas".into(),
         });
     }
-    if source == "pg_toast" || target == "pg_toast" {
+    if source == crate::catalog::temporary_namespace::TOAST_SCHEMA
+        || target == crate::catalog::temporary_namespace::TOAST_SCHEMA
+    {
         return Err(crate::SQLError::Routine {
             sqlstate: "0A000".into(),
             message: "cannot move objects into or out of TOAST schema".into(),

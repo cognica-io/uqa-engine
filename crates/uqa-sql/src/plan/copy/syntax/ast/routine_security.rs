@@ -64,6 +64,7 @@ syntax_struct!(crate::ast::CreateRoleStmt {
 
 syntax_struct!(crate::ast::DropRoleStmt { names, if_exists });
 syntax_struct!(crate::ast::DropOwnedStmt { roles, cascade });
+syntax_struct!(crate::ast::ReassignOwnedStmt { roles, new_owner });
 syntax_enum!(crate::ast::DefaultACLObject {
     Table,
     Sequence,

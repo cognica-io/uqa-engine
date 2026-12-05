@@ -113,6 +113,30 @@ pub(crate) fn remove_role_grants(
     publish(context, current.successor(&next)?, &roles)
 }
 
+pub(crate) fn reassign_owner(
+    context: &DatabasePrivilegeContext<'_>,
+    owner: uqa_core::catalog_role::RoleIdentity,
+) -> Result<(), SQLError> {
+    context.publication.prepare_writer()?;
+    let current = context.registry.security_read().clone();
+    if current.role_owner == owner {
+        return Ok(());
+    }
+    let mut next = current.as_ref().clone();
+    uqa_sql::catalog::security::object_acl::rewrite_bound_acl_owner(
+        &mut next.acl,
+        next.role_owner,
+        owner,
+        uqa_sql::catalog::security::database::DatabasePrivileges::insert,
+    );
+    next.role_owner = owner;
+    publish(
+        context,
+        current.successor(&next)?,
+        &context.roles.role_definitions(),
+    )
+}
+
 fn publish(
     context: &DatabasePrivilegeContext<'_>,
     next: DatabaseAuthority,

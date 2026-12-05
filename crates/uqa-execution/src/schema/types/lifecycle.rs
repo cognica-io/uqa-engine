@@ -353,6 +353,20 @@ fn set_owner(
     Ok(())
 }
 
+pub(crate) fn reassign_type_owner(
+    context: &TypeLifecycleContext<'_>,
+    oid: u32,
+    new_owner: uqa_sql::catalog::roles::RoleIdentity,
+) -> Result<(), SQLError> {
+    let object = current_definition(context, oid)?;
+    let previous = object.owner();
+    if previous != new_owner {
+        publish_type_owner(context, object, previous, new_owner)?;
+        context.changes.catalog_registry_changed();
+    }
+    Ok(())
+}
+
 fn publish_type_owner(
     context: &TypeLifecycleContext<'_>,
     object: TypeObject,

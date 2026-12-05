@@ -97,7 +97,8 @@ syntax_enum!(crate::plan::CommandPlan {
     CreateTransform(value0),
     DropTransform(value0),
     SecurityLabel(value0),
-    CommentObject(value0)
+    CommentObject(value0),
+    ReassignOwned(value0)
 });
 
 impl SyntaxCopy for crate::plan::InsertPlan {

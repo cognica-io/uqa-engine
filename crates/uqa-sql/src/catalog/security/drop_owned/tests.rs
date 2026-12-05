@@ -8,6 +8,25 @@ use super::*;
 use crate::ast::{RoleSpecification, Statement};
 
 #[test]
+fn reassign_owned_keeps_role_order_and_distinguishes_quoted_role_keywords() {
+    let sql = r#"REASSIGN OWNED BY CURRENT_USER, "CURRENT_USER", SESSION_USER, reader, reader TO CURRENT_ROLE"#;
+    let Statement::ReassignOwned(statement) = crate::compile(sql).unwrap().remove(0) else {
+        panic!("expected REASSIGN OWNED")
+    };
+    assert_eq!(
+        statement.roles,
+        [
+            RoleSpecification::CurrentUser,
+            RoleSpecification::Named("CURRENT_USER".into()),
+            RoleSpecification::SessionUser,
+            RoleSpecification::Named("reader".into()),
+            RoleSpecification::Named("reader".into()),
+        ]
+    );
+    assert_eq!(statement.new_owner, RoleSpecification::CurrentUser);
+}
+
+#[test]
 fn drop_owned_compiles_role_specifications_and_drop_behavior() {
     for (suffix, cascade) in [("", false), (" RESTRICT", false), (" CASCADE", true)] {
         let sql =

@@ -28,13 +28,28 @@ use uqa_sql::{
 
 mod targets;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AnnotationCommand {
+    Comment,
+    SecurityLabel,
+}
+
+impl AnnotationCommand {
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Comment => "COMMENT",
+            Self::SecurityLabel => "SECURITY LABEL",
+        }
+    }
+}
+
 pub struct ObjectAnnotationContext<'a> {
     pub catalog: &'a CatalogContext<'a>,
     pub relations: &'a dyn RelationDefinitionSession,
     pub shared: &'a dyn SharedObjectLockSession,
     pub names: &'a dyn RoutineNameCatalog,
     pub types: &'a dyn RoutineTypeCatalog,
-    pub command: &'static str,
+    pub command: AnnotationCommand,
 }
 
 pub(crate) struct AnnotatedObject {
@@ -133,13 +148,13 @@ impl ObjectAnnotationContext<'_> {
         &self,
         target: &CatalogObjectTarget,
     ) -> Result<AnnotatedObject, SQLError> {
-        if let Some((name, kind, column)) = targets::relation_spec(target) {
+        if let Some((name, target)) = targets::relation_spec(target) {
             let binding = bind_relation(
                 self.relations,
                 RelationLockMode::ShareUpdateExclusive,
                 false,
                 || {
-                    let (object, canonical) = targets::relation(self.catalog, name, kind, column)?;
+                    let (object, canonical) = targets::relation(self.catalog, name, target)?;
                     Ok(Some(RelationBinding {
                         name: canonical,
                         object_id: object.incarnation,

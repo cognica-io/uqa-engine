@@ -167,35 +167,7 @@ impl ForeignCreationContext<'_> {
             if owner.identity() == server.metadata.owner {
                 return Ok(());
             }
-            let current = self.creation.names.current_role();
-            let superuser = uqa_sql::catalog::roles::memberships::role_is_superuser(
-                &self.creation.roles.role_definitions(),
-                &current,
-            );
-            if !superuser {
-                require_owner(&server, self.creation.names, self.creation.roles)?;
-                uqa_sql::catalog::roles::require_set_role(
-                    &self.creation.roles.role_definitions(),
-                    &self.creation.roles.role_memberships(),
-                    &current,
-                    &owner.name,
-                )?;
-                let wrappers = self.registry.wrappers();
-                uqa_sql::schema::foreign_wrappers::ensure_wrapper_usage(
-                    server.bound_wrapper(&wrappers)?,
-                    &uqa_sql::catalog::roles::RoleReference::Bound(std::sync::Arc::new(
-                        owner.clone(),
-                    )),
-                    self.creation.roles,
-                )?;
-            }
-            self.creation.retain_owner(&owner)?;
-            uqa_sql::catalog::security::object_acl::rewrite_owner(
-                &mut server.metadata.usage_acl,
-                server.metadata.owner,
-                owner.identity(),
-            );
-            server.metadata.owner = owner.identity();
+            self.prepare_server_owner(&mut server, &owner)?;
         } else {
             require_owner(&server, self.creation.names, self.creation.roles)?;
         }
@@ -217,6 +189,61 @@ impl ForeignCreationContext<'_> {
                 Some(options.iter().map(|(name, _)| name.clone()).collect());
             server.options = options.into_iter().collect();
         }
+        self.publish_altered_server(server)
+    }
+
+    fn prepare_server_owner(
+        &self,
+        server: &mut ForeignServerDefinition,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        let current = self.creation.names.current_role();
+        let superuser = uqa_sql::catalog::roles::memberships::role_is_superuser(
+            &self.creation.roles.role_definitions(),
+            &current,
+        );
+        if !superuser {
+            uqa_sql::schema::foreign_servers::require_owner(
+                server,
+                self.creation.names,
+                self.creation.roles,
+            )?;
+            uqa_sql::catalog::roles::require_set_role(
+                &self.creation.roles.role_definitions(),
+                &self.creation.roles.role_memberships(),
+                &current,
+                &owner.name,
+            )?;
+            let wrappers = self.registry.wrappers();
+            uqa_sql::schema::foreign_wrappers::ensure_wrapper_usage(
+                server.bound_wrapper(&wrappers)?,
+                &uqa_sql::catalog::roles::RoleReference::Bound(std::sync::Arc::new(owner.clone())),
+                self.creation.roles,
+            )?;
+        }
+        self.creation.retain_owner(owner)?;
+        uqa_sql::catalog::security::object_acl::rewrite_owner(
+            &mut server.metadata.usage_acl,
+            server.metadata.owner,
+            owner.identity(),
+        );
+        server.metadata.owner = owner.identity();
+        Ok(())
+    }
+
+    pub(crate) fn reassign_server_owner(
+        &self,
+        mut server: ForeignServerDefinition,
+        owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    ) -> Result<(), SQLError> {
+        if server.metadata.owner == owner.identity() {
+            return Ok(());
+        }
+        self.prepare_server_owner(&mut server, owner)?;
+        self.publish_altered_server(server)
+    }
+
+    fn publish_altered_server(&self, mut server: ForeignServerDefinition) -> Result<(), SQLError> {
         crate::catalog::foreign::servers::ServerTuple::from(&server).lock(
             &server.name,
             self.creation.locks,

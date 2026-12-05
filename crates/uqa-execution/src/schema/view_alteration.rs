@@ -126,7 +126,15 @@ fn execute_alter_view(
     let canonical = &target.canonical;
     let expected_kind = target.kind.description();
     if let AlterViewAction::OwnerTo(owner) = &statement.action {
-        return alter_view_role_owner(context, relation, canonical, expected_kind, owner);
+        let owner = context.roles.bind(owner)?;
+        return change_view_owner(
+            context,
+            relation,
+            canonical,
+            target.kind,
+            &owner,
+            super::relation_alteration::RelationOwnerAction::Alter,
+        );
     }
     context.locks.prepare_definition_write()?;
     match &statement.action {
@@ -201,14 +209,14 @@ fn publish_altered_view(
     Ok(())
 }
 
-fn alter_view_role_owner(
+pub(crate) fn change_view_owner(
     context: &ViewAlterContext<'_>,
     relation: &RelationIdentity,
     canonical_name: &str,
-    kind: &str,
-    requested_owner: &uqa_sql::ast::RoleSpecification,
+    kind: uqa_sql::catalog::resolution::RelationKind,
+    owner: &uqa_sql::catalog::roles::identity::RoleBinding,
+    action: super::relation_alteration::RelationOwnerAction,
 ) -> Result<(), SQLError> {
-    let owner = context.roles.bind(requested_owner)?;
     let current_user = context.roles.session.current_role();
     let RoleDependencyCandidate {
         roles,
@@ -217,7 +225,7 @@ fn alter_view_role_owner(
         ..
     } = prepare_role_owner(
         context.roles.lock_context(),
-        &owner,
+        owner,
         || context.locks.prepare_definition_write(),
         |roles, memberships, new_owner| {
             let view = context.catalog.view(relation).ok_or_else(|| {
@@ -235,8 +243,13 @@ fn alter_view_role_owner(
                 new_owner,
             };
             let mut security = view.security.resolve(roles).map_err(SQLError::Internal)?;
-            authority.require_owner_change(&security.role_owner, kind, &relation.name)?;
-            authority.require_schema_create(context.roles.schemas, &relation.schema)?;
+            action.authorize(
+                &authority,
+                context.roles.schemas,
+                &security.role_owner,
+                relation,
+                kind,
+            )?;
             rewrite_acl_owner(&mut security, new_owner);
             let output_columns = view.output_columns.as_deref().ok_or_else(|| {
                 SQLError::Internal(format!(
@@ -259,7 +272,7 @@ fn alter_view_role_owner(
         &mut security,
     )?;
     view.set_security(security);
-    publish_altered_view(context, relation, canonical_name, kind, view)?;
+    publish_altered_view(context, relation, canonical_name, kind.description(), view)?;
     drop(memberships);
     drop(roles);
     context.changes.catalog_registry_changed();

@@ -108,7 +108,7 @@ virtual_relations! {
     PgOpfamily => ("pg_catalog", "pg_opfamily", Table, i64::from(dependencies::OPFAMILY_CLASS), 38, 913; 10_011, 10_010, 0x1F),
     PgAm => ("pg_catalog", "pg_am", Table, 2601, 39, 929; 10_015, 10_014, 0xF),
     PgRange => ("pg_catalog", "pg_range", Table, 3541, 40, 945; 10_101, 10_100, 0x7F),
-    PgEnum => ("pg_catalog", "pg_enum", Table, 3501, 41, 961; 10_045, 10_044, 0xF),
+    PgEnum => ("pg_catalog", "pg_enum", Table, i64::from(dependencies::ENUM_CLASS), 41, 961; 10_045, 10_044, 0xF),
     PgProc => ("pg_catalog", "pg_proc", Table, i64::from(dependencies::PROCEDURE_CLASS), 42, 977; 81, 272, 0x020F_FFFF),
     PgAggregate => ("pg_catalog", "pg_aggregate", Table, i64::from(dependencies::AGGREGATE_CLASS), 43, 1017; 10_027, 10_026, 0x000F_FFFF),
     PgLanguage => ("pg_catalog", "pg_language", Table, i64::from(dependencies::LANGUAGE_CLASS), 44, 1049),

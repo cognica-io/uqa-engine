@@ -370,7 +370,8 @@ syntax_enum!(crate::ast::Statement {
     Collation(value0),
     DropTransform(value0),
     SecurityLabel(value0),
-    CommentObject(value0)
+    CommentObject(value0),
+    ReassignOwned(value0)
 });
 
 syntax_struct!(crate::ast::TransactionCharacteristics {

@@ -28,6 +28,32 @@ use uqa_sql::{
     },
     SQLError,
 };
+impl uqa_execution::catalog::security::role_lifecycle::owned::ReassignOwnedTransaction for Engine {
+    fn reassign_owned(&self, statement: &uqa_sql::ast::ReassignOwnedStmt) -> Result<(), SQLError> {
+        use uqa_execution::catalog::security::role_lifecycle::owned::ReassignOwnedContext;
+        use uqa_execution::schema::deletion::CatalogRemovalInputs;
+
+        self.with_definition_publication(|engine| {
+            ReassignOwnedContext {
+                roles: engine.role_execution_context(),
+                objects: engine.catalog_removal_context(),
+                tables: engine.table_ownership_context(),
+                views: engine.view_alter_context(),
+                foreign_tables: engine.foreign_table_alter_context(),
+                sequences: engine.sequence_role_ownership_context(),
+                schemas: engine.schema_owner_context(),
+                routines: engine.routine_privilege_context(),
+                types: engine.type_lifecycle_context(),
+                collations: engine.collation_context(),
+                text_search: engine.text_search_context(),
+                foreign: engine.foreign_creation_context(),
+                database: engine.database_privilege_context(),
+            }
+            .execute(statement)
+        })
+    }
+}
+
 impl uqa_execution::catalog::security::roles::RoleCatalogGuards for Engine {
     fn role_definitions(&self) -> uqa_execution::catalog::security::roles::RoleDefinitionRead<'_> {
         Box::new(self.durable.roles.read())

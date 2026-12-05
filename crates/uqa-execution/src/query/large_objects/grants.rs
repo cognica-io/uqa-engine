@@ -41,12 +41,36 @@ impl LargeObjectContext<'_> {
         oid: u32,
         roles: &BTreeSet<RoleIdentity>,
     ) -> Result<(), SQLError> {
+        self.change_authority(oid, |object| object.remove_role_grants(roles))
+    }
+
+    pub(crate) fn reassign_owner(&self, oid: u32, owner: RoleIdentity) -> Result<(), SQLError> {
+        self.change_authority(oid, |object| {
+            uqa_sql::catalog::security::object_acl::rewrite_bound_acl_owner(
+                &mut object.acl,
+                object.owner,
+                owner,
+                |kept, additional| {
+                    kept.select |= additional.select;
+                    kept.update |= additional.update;
+                },
+            );
+            object.owner = owner;
+            Ok(())
+        })
+    }
+
+    fn change_authority(
+        &self,
+        oid: u32,
+        change: impl FnOnce(&mut LargeObjectMetadata) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
         self.lock_object(oid)?;
         self.writer.prepare_writer()?;
         let mut objects = self.state.objects_write();
         let current = objects.require_object(oid)?;
         let mut next = current.clone();
-        next.remove_role_grants(roles)?;
+        change(&mut next)?;
         if next != *current {
             if let Some(catalog) = self.catalog {
                 persist(catalog, oid, Some(&next))?;

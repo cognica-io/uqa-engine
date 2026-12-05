@@ -537,6 +537,10 @@ impl<'engine, 'params, S: Clone + Send + Sync + 'static> UnifiedPlanExecutor<'en
                     context.execute(statement)?;
                     Ok(SQLResult::empty())
                 })),
+            CommandPlan::ReassignOwned(statement) => {
+                self.context.role_ownership.reassign_owned(statement)?;
+                Ok(SQLResult::empty())
+            }
             CommandPlan::DropRole(statement) => {
                 crate::catalog::security::role_lifecycle::drop_roles(
                     &self.context.roles,

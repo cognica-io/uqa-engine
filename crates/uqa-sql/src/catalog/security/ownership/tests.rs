@@ -11,20 +11,23 @@ use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 
 #[test]
 fn relation_ownership_errors_name_the_actual_kind() {
-    for kind in [
-        "table",
-        "view",
-        "materialized view",
-        "foreign table",
-        "index",
-        "sequence",
+    use crate::catalog::resolution::RelationKind;
+    for (kind, expected) in [
+        (RelationKind::Table, "table"),
+        (RelationKind::View, "view"),
+        (RelationKind::MaterializedView, "materialized view"),
+        (RelationKind::ForeignTable, "foreign table"),
+        (RelationKind::Index, "index"),
+        (RelationKind::Sequence, "sequence"),
+        (RelationKind::CompositeType, "type"),
     ] {
-        require_relation_ownership("target", kind, true).unwrap();
-        let error = require_relation_ownership("target", kind, false).unwrap_err();
+        require_relation_ownership("target", kind.ownership_description(), true).unwrap();
+        let error =
+            require_relation_ownership("target", kind.ownership_description(), false).unwrap_err();
         assert_eq!(error.sqlstate(), Some("42501"));
         assert!(error
             .to_string()
-            .contains(&format!("must be owner of {kind} target")));
+            .contains(&format!("must be owner of {expected} target")));
     }
 }
 

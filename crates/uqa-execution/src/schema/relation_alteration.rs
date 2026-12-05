@@ -18,7 +18,7 @@ use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
     catalog::roles::{self, RoleReferenceNames},
-    catalog::security::ownership::RelationOwnerSchemas,
+    catalog::security::ownership::{OwnerChangeAuthority, RelationOwnerSchemas},
     SQLError,
 };
 use uqa_storage::{StorageBackendError, StorageBackendResult};
@@ -76,6 +76,34 @@ pub struct RoleTransferContext<'a> {
     pub session: &'a dyn RoleReferenceNames,
     pub schemas: &'a dyn RelationOwnerSchemas,
     pub locks: &'a dyn SharedObjectLockSession,
+}
+
+/// Direct ALTER checks the object's owner and schema. REASSIGN OWNED authorizes the source and destination roles before visiting their relations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RelationOwnerAction {
+    Alter,
+    ReassignOwned,
+}
+
+impl RelationOwnerAction {
+    pub(crate) fn authorize(
+        self,
+        authority: &OwnerChangeAuthority<'_>,
+        schemas: &dyn RelationOwnerSchemas,
+        current_owner: &str,
+        relation: &RelationIdentity,
+        kind: uqa_sql::catalog::resolution::RelationKind,
+    ) -> Result<(), SQLError> {
+        if self == Self::Alter {
+            authority.require_owner_change(
+                current_owner,
+                kind.ownership_description(),
+                &relation.name,
+            )?;
+            authority.require_schema_create(schemas, &relation.schema)?;
+        }
+        Ok(())
+    }
 }
 
 impl<'a> RoleTransferContext<'a> {

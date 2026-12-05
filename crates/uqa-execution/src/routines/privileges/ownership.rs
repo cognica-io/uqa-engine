@@ -17,7 +17,10 @@ use crate::{
 use uqa_core::RelationIdentity;
 use uqa_sql::{
     ast::AlterRoutineOwnerStmt,
-    catalog::roles::{require_set_role, resolve_role_specification, role_inherits},
+    catalog::dependencies::PROCEDURE_CLASS,
+    catalog::roles::{
+        identity::RoleBinding, require_set_role, resolve_role_specification, role_inherits,
+    },
     catalog::security::ownership::OwnerChangeAuthority,
     routines::{
         declaration::resolve_alter_routine_identity_types,
@@ -42,6 +45,15 @@ pub fn alter_sql_routine_owner(
     let identity = analysis::routine_owner_identity(stmt);
     let requested_types = resolve_alter_routine_identity_types(context.types, &identity)?;
     let target = lock_owner_target(context, stmt, requested_types.as_deref())?;
+    change_routine_owner(context, &target, &stmt.name, &owner)
+}
+
+pub(crate) fn change_routine_owner(
+    context: &RoutinePrivilegeContext<'_>,
+    target: &uqa_sql::routines::SQLRoutine,
+    display_name: &str,
+    owner: &RoleBinding,
+) -> Result<(), SQLError> {
     let current_user = context.catalog.names.current_role();
     let RoleDependencyCandidate {
         roles,
@@ -49,8 +61,11 @@ pub fn alter_sql_routine_owner(
         value,
         ..
     } = prepare_role_owner(
-        locks,
-        &owner,
+        RoleLockContext {
+            roles: context.catalog.roles,
+            session: context.locks,
+        },
+        owner,
         || context.catalog.writer.prepare_writer(),
         |roles, memberships, new_owner| {
             let registry = context.catalog.registry.routines_write();
@@ -67,7 +82,7 @@ pub fn alter_sql_routine_owner(
                 })
                 .ok_or_else(|| SQLError::Routine {
                     sqlstate: "42883".into(),
-                    message: format!("routine {} does not exist", stmt.name),
+                    message: format!("routine {display_name} does not exist"),
                 })?;
             let previous_owner = analysis::bound_routine_owner(&existing.def)?;
             if previous_owner == owner.identity() {
@@ -140,7 +155,7 @@ fn lock_owner_target(
         let oid = crate::catalog::projection::user_routine_catalog_oid(&initial)?;
         let guard = context.locks.acquire_shared_catalog(
             SharedCatalogLock::Object {
-                class_id: 1255,
+                class_id: PROCEDURE_CLASS,
                 oid: u32::try_from(oid)
                     .map_err(|_| SQLError::Internal("invalid routine OID".into()))?,
             },

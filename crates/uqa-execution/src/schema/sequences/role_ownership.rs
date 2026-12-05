@@ -18,8 +18,9 @@ use crate::catalog::sequence::registry::SequenceCatalog;
 use crate::row_locks::binding::RelationDefinitionSession;
 use crate::row_locks::shared_objects::SharedObjectLockSession;
 use crate::schema::publication::dependencies::CatalogPublicationChanges;
+use crate::schema::relation_alteration::RelationOwnerAction;
 use uqa_core::RelationIdentity;
-use uqa_sql::catalog::roles::RoleDefinitions;
+use uqa_sql::catalog::roles::{identity::RoleBinding, RoleDefinitions};
 use uqa_sql::{
     catalog::roles::{self, RoleReferenceNames},
     catalog::security::ownership::{OwnerChangeAuthority, RelationOwnerSchemas},
@@ -60,6 +61,16 @@ pub fn alter_sequence_role_owner(
         session: context.locks,
     };
     let owner = locks.bind(&new_owner)?;
+    change_sequence_owner(context, name, relation, &owner, RelationOwnerAction::Alter)
+}
+
+pub(crate) fn change_sequence_owner(
+    context: &SequenceRoleOwnershipContext<'_>,
+    name: &str,
+    relation: &RelationIdentity,
+    owner: &RoleBinding,
+    action: RelationOwnerAction,
+) -> Result<(), SQLError> {
     let current_user = context.session.current_role();
     let RoleDependencyCandidate {
         roles,
@@ -67,8 +78,11 @@ pub fn alter_sequence_role_owner(
         value,
         ..
     } = prepare_role_owner(
-        locks,
-        &owner,
+        RoleLockContext {
+            roles: context.roles,
+            session: context.locks,
+        },
+        owner,
         || context.writer.prepare_definition_write(),
         |roles, memberships, new_owner| {
             let security = context.security.security(relation).ok_or_else(|| {
@@ -82,15 +96,25 @@ pub fn alter_sequence_role_owner(
                 .metadata
                 .state(relation)?
                 .ok_or_else(|| SQLError::Internal(format!("sequence `{name}` disappeared")))?;
-            ownership::reject_owned_sequence_role_change(&relation.name, state.owner.is_some())?;
+            if action == RelationOwnerAction::Alter {
+                ownership::reject_owned_sequence_role_change(
+                    &relation.name,
+                    state.owner.is_some(),
+                )?;
+            }
             let authority = OwnerChangeAuthority {
                 roles,
                 memberships,
                 current_user: &current_user,
                 new_owner,
             };
-            authority.require_owner_change(&security.role_owner, "sequence", &relation.name)?;
-            authority.require_schema_create(context.schemas, &relation.schema)?;
+            action.authorize(
+                &authority,
+                context.schemas,
+                &security.role_owner,
+                relation,
+                uqa_sql::catalog::resolution::RelationKind::Sequence,
+            )?;
             crate::catalog::security::sequence::rewrite_acl_owner(&mut security, new_owner);
             Ok(Some(
                 BoundSequenceSecurity::bind(&security, roles).map_err(SQLError::Internal)?,

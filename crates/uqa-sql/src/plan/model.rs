@@ -910,6 +910,7 @@ pub enum CommandPlan {
     CommentObject(crate::ast::ObjectComment),
     TextSearch(crate::ast::TextSearchStmt),
     Collation(crate::ast::CollationStmt),
+    ReassignOwned(crate::ast::ReassignOwnedStmt),
 }
 
 /// Classification hook for engine-registered aggregate functions. Built-in
