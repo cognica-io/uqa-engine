@@ -7,7 +7,7 @@
 //! Stored plans and syntax keep selected type identities: user-defined types by OID and builtins by qualified catalog identifier, so renames, schema moves and `search_path` changes cannot reinterpret a binding.
 
 use crate::ast::{ColumnType, Expr, Statement, UserTypeIdentity};
-use crate::catalog::stored_ast::StoredAstVisitor;
+use crate::catalog::stored_ast::StoredASTVisitor;
 use crate::ir::ScalarExpr;
 use crate::plan::QueryPlan;
 use crate::SQLError;
@@ -98,7 +98,7 @@ fn bind_plan_type_identities(
 fn visit_type_names(
     resolve: &mut TypeNameResolver<'_>,
     visit: impl FnOnce(
-        &mut StoredAstVisitor<
+        &mut StoredASTVisitor<
             '_,
             fn(&mut String) -> Result<(), SQLError>,
             fn(
@@ -124,7 +124,7 @@ fn visit_type_names(
             Err(error) => failure = Some(error),
         }
     };
-    visit(&mut StoredAstVisitor {
+    visit(&mut StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -267,7 +267,7 @@ type BindingCallback<'a> = &'a mut dyn FnMut(
 fn upgrade_syntax(
     upgrade: &TypeNameUpgrade<'_, '_>,
     visit: impl FnOnce(
-        &mut StoredAstVisitor<'_, fn(&mut String) -> Result<(), SQLError>, BindingCallback<'_>>,
+        &mut StoredASTVisitor<'_, fn(&mut String) -> Result<(), SQLError>, BindingCallback<'_>>,
     ) -> Result<(), SQLError>,
 ) -> Result<(), SQLError> {
     let mut relation: fn(&mut String) -> Result<(), SQLError> = |_| Ok(());
@@ -280,7 +280,7 @@ fn upgrade_syntax(
         };
     let mut routine: BindingCallback<'_> = &mut rewrite_binding;
     let mut ty = |name: &mut String| upgrade.rename(name);
-    visit(&mut StoredAstVisitor {
+    visit(&mut StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,

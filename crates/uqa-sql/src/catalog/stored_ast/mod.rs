@@ -39,7 +39,7 @@ pub type ProjectionCallback<'a> =
     &'a mut dyn FnMut(&mut crate::ast::Projection) -> Result<(), SQLError>;
 pub type SourceCallback<'a> = &'a mut dyn FnMut(&mut FromClause) -> Result<(), SQLError>;
 
-pub struct StoredAstVisitor<'a, R, F> {
+pub struct StoredASTVisitor<'a, R, F> {
     pub source: Option<SourceCallback<'a>>,
     pub merge: Option<MergeCallback<'a>>,
     pub expression: Option<ExpressionCallback<'a>>,
@@ -50,7 +50,7 @@ pub struct StoredAstVisitor<'a, R, F> {
     pub routine: &'a mut F,
 }
 
-impl<'a, R, F> StoredAstVisitor<'a, R, F>
+impl<'a, R, F> StoredASTVisitor<'a, R, F>
 where
     R: FnMut(&mut String) -> Result<(), SQLError>,
     F: FnMut(&mut String, Option<&mut Option<crate::ast::FunctionBinding>>) -> Result<(), SQLError>,

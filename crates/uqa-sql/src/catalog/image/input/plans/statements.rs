@@ -53,12 +53,14 @@ syntax_nodes! {
     TargetsList: Vec<AssignmentTarget>, Steps: Vec<AssignmentStep<Expr>>, MergeActions: Vec<MergeWhen>,
     Rule: crate::ast::CreateRule, RowSecurity: crate::catalog::row_security::TableRowSecurity,
     Policy: crate::catalog::row_security::StoredRowPolicy, Policies: Vec<crate::catalog::row_security::StoredRowPolicy>,
+    PolicyPredicate: crate::catalog::row_security::StoredPolicyPredicate, PolicyRange: crate::catalog::row_security::PolicyRange, PolicyRanges: Vec<crate::catalog::row_security::PolicyRange>,
     PolicyRoles: crate::catalog::row_security::PolicyRoles, Routine: crate::ast::CreateFunction, RoutineParam: crate::ast::FunctionParam,
     RoutineBody: crate::ast::FunctionBody, RoutineParams: Vec<crate::ast::FunctionParam>, Statements: Vec<Statement>,
 }
 
 syntax_members! {
     crate::catalog::row_security::TableRowSecurity, crate::catalog::row_security::StoredRowPolicy, Vec<crate::catalog::row_security::StoredRowPolicy>, crate::catalog::row_security::PolicyRoles,
+    crate::catalog::row_security::StoredPolicyPredicate, crate::catalog::row_security::PolicyRange, Vec<crate::catalog::row_security::PolicyRange>,
     Statement, SelectStmt, FromClause, Expr, SetOp, CteCycleClause,
     InsertStmt, UpdateStmt, DeleteStmt, MergeStmt, OnConflict, crate::ast::ConflictTargetConstraint, OnConflictAction, MergeWhen,
     AssignmentTarget, AssignmentTargets, AssignmentStep<Expr>, MultipleAssignmentTargets<Expr>,

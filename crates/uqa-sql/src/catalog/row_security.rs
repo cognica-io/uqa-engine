@@ -12,6 +12,11 @@ use crate::{SQLError, SQLNotice};
 use serde::{Deserialize, Serialize};
 use uqa_core::catalog_role::RoleIdentity;
 
+mod predicate;
+mod selection;
+pub use predicate::{PolicyRange, PolicyRowBinding, StoredPolicyPredicate};
+pub use selection::{PolicyCheckClause, PolicyPredicate, PolicyQualifier, PolicyQualifiers};
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TableRowSecurity {
     pub enabled: bool,
@@ -32,8 +37,8 @@ pub struct StoredRowPolicy {
     pub command: Option<RowCommand>,
     pub permissive: bool,
     pub roles: PolicyRoles,
-    pub using: Option<Box<Expr>>,
-    pub with_check: Option<Box<Expr>>,
+    pub using: Option<Box<StoredPolicyPredicate>>,
+    pub with_check: Option<Box<StoredPolicyPredicate>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,17 +83,35 @@ impl PolicyRoles {
         Ok(Self::Roles(bound))
     }
 
-    pub fn includes(&self, inherits: impl FnMut(&RoleIdentity) -> bool) -> bool {
-        match self {
-            Self::Public => true,
-            Self::Roles(roles) => roles.iter().any(inherits),
+    pub fn includes(&self, mut inherits: impl FnMut(&RoleIdentity) -> bool) -> bool {
+        self.try_includes(|role| Ok::<_, std::convert::Infallible>(inherits(role)))
+            .expect("infallible role membership lookup")
+    }
+
+    fn try_includes<E>(
+        &self,
+        mut inherits: impl FnMut(&RoleIdentity) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let Self::Roles(roles) = self else {
+            return Ok(true);
+        };
+        for role in roles {
+            if inherits(role)? {
+                return Ok(true);
+            }
         }
+        Ok(false)
     }
 }
 
 impl StoredRowPolicy {
     /// WITH CHECK defaults to USING. A missing predicate contributes no qualifier.
     pub fn check_expression(&self) -> Option<&Expr> {
+        self.check_predicate()
+            .map(|predicate| &predicate.expression)
+    }
+
+    pub fn check_predicate(&self) -> Option<&StoredPolicyPredicate> {
         self.with_check.as_deref().or(self.using.as_deref())
     }
 
@@ -109,10 +132,10 @@ pub enum PolicyDefinitionChange {
 }
 
 impl PolicyDefinitionChange {
-    pub fn validate(
+    pub fn validate<P>(
         self,
         command: Option<RowCommand>,
-        clauses: &RowPolicyClauses,
+        clauses: &RowPolicyClauses<P>,
     ) -> Result<(), SQLError> {
         let message = match command {
             Some(RowCommand::Insert) if clauses.using.is_some() => {

@@ -6,7 +6,7 @@
 
 //! Independently typed callbacks let native input suspend with the retained catalog owner while ordinary callers keep their original closures.
 
-use super::{Expr, FromClause, SQLError, StoredAstVisitor, Work};
+use super::{Expr, FromClause, SQLError, StoredASTVisitor, Work};
 use crate::ast::{FunctionBinding, MergeStmt, Projection};
 use std::future::{ready, Future};
 use uqa_core::memory::ProductionControl;
@@ -143,7 +143,7 @@ impl<W> Actions<W> for SendSyncActions<'_> {
     }
 }
 
-impl<W, R, F> Actions<W> for StoredAstVisitor<'_, R, F>
+impl<W, R, F> Actions<W> for StoredASTVisitor<'_, R, F>
 where
     R: FnMut(&mut String) -> Result<(), SQLError>,
     F: FnMut(&mut String, Option<&mut Option<FunctionBinding>>) -> Result<(), SQLError>,

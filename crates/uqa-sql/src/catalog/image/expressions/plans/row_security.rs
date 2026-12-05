@@ -5,7 +5,9 @@
 //
 
 use super::{fields, variant, DefinitionImageReader, Frame, ImageFrame, Node, Part, SQLError};
-use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+use crate::catalog::row_security::{
+    PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 /// Stream table policies with the stored-statement expression grammar, including correlated queries.
@@ -29,6 +31,17 @@ image_struct!(TableRowSecurity {
     enabled,
     forced,
     policies
+});
+image_struct!(PolicyRange {
+    name,
+    relation_oid,
+    columns
+});
+image_struct!(StoredPolicyPredicate {
+    expression,
+    catalog_node,
+    owner,
+    sources
 });
 image_struct!(StoredRowPolicy {
     oid,

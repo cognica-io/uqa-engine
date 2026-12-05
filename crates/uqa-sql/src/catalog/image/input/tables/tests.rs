@@ -84,13 +84,42 @@ fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
 #[test]
 fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
     use crate::ast::RowCommand;
-    use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+    use crate::catalog::row_security::{
+        PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+    };
     use uqa_core::catalog_role::RoleIdentity;
 
-    let predicate = |source| {
-        Some(Box::new(
-            crate::plpgsql::compile_expression_text(source).unwrap(),
-        ))
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../node_tree/tests/query_scope/range_sources.json"
+    ))
+    .unwrap();
+    let range = |name: &str| {
+        let relation = &fixture["relations"][name];
+        PolicyRange {
+            name: name.into(),
+            relation_oid: serde_json::from_value(relation["oid"].clone()).unwrap(),
+            columns: relation["attributes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|attribute| {
+                    (!attribute["dropped"].as_bool().unwrap())
+                        .then(|| attribute["name"].as_str().unwrap().to_owned())
+                })
+                .collect(),
+        }
+    };
+    let predicate = |index: usize| {
+        let case = &fixture["cases"][index];
+        Some(Box::new(StoredPolicyPredicate {
+            expression: crate::plpgsql::compile_expression_text(
+                case["expression"].as_str().unwrap(),
+            )
+            .unwrap(),
+            catalog_node: case["node"].as_str().unwrap().into(),
+            owner: range("entries"),
+            sources: vec![range("permitted_ids")],
+        }))
     };
     let policies = vec![
         StoredRowPolicy {
@@ -99,7 +128,7 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             command: None,
             permissive: true,
             roles: PolicyRoles::Public,
-            using: predicate("EXISTS (SELECT 1 FROM allowed WHERE allowed.id = saved.id)"),
+            using: predicate(0),
             with_check: None,
         },
         StoredRowPolicy {
@@ -108,8 +137,8 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             command: Some(RowCommand::Update),
             permissive: false,
             roles: PolicyRoles::Roles(vec![RoleIdentity::BOOTSTRAP]),
-            using: predicate("id > 3"),
-            with_check: predicate("id < 10"),
+            using: predicate(1),
+            with_check: predicate(2),
         },
     ];
     let security = TableRowSecurity {

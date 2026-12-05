@@ -7,7 +7,7 @@
 //! Expression traversal shared by stored statement dependency binding.
 
 use super::{
-    BTreeSet, Expr, ExpressionCallback, ProjectionCallback, SQLError, Statement, StoredAstVisitor,
+    BTreeSet, Expr, ExpressionCallback, ProjectionCallback, SQLError, Statement, StoredASTVisitor,
 };
 
 pub(crate) enum StoredExpressionRoot<'a> {
@@ -104,7 +104,7 @@ pub fn visit_stored_statement_projections(
     projection: ProjectionCallback<'_>,
     expression: ExpressionCallback<'_>,
 ) -> Result<(), SQLError> {
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: Some(expression),
@@ -128,7 +128,7 @@ pub fn same_stored_expression(left: &Expr, right: &Expr) -> bool {
 
 fn without_input_collations(expression: &Expr) -> Result<Expr, SQLError> {
     let mut expression = expression.clone();
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,

@@ -6,11 +6,11 @@
 
 //! Type references in stored expressions and SQL-standard routine bodies.
 
-use super::{BTreeSet, Expr, SQLError, Statement, StoredAstVisitor};
+use super::{BTreeSet, Expr, SQLError, Statement, StoredASTVisitor};
 
 pub fn stored_statement_relation_names(statement: &Statement) -> Result<Vec<String>, SQLError> {
     let mut names = Vec::new();
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -34,7 +34,7 @@ pub fn stored_statement_type_names(statement: &Statement) -> Result<Vec<String>,
     collect_type_names(|visitor| visitor.bind_statement(&mut statement.clone()))
 }
 
-type TypeVisitor<'a> = StoredAstVisitor<
+type TypeVisitor<'a> = StoredASTVisitor<
     'a,
     fn(&mut String) -> Result<(), SQLError>,
     fn(&mut String, Option<&mut Option<crate::ast::FunctionBinding>>) -> Result<(), SQLError>,
@@ -50,7 +50,7 @@ fn collect_type_names(
         Option<&mut Option<crate::ast::FunctionBinding>>,
     ) -> Result<(), SQLError> = |_, _| Ok(());
     let mut collect = |name: &mut String| names.push(name.clone());
-    visit(&mut StoredAstVisitor {
+    visit(&mut StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,

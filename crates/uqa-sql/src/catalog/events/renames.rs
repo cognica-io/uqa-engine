@@ -6,7 +6,7 @@
 
 //! Rewrite bound relation identities in rule actions, conditions, and event catalogs.
 use super::{RuleCatalog, StoredRule, TriggerCatalog};
-use crate::{ast::Statement, catalog::stored_ast::StoredAstVisitor, SQLError};
+use crate::{ast::Statement, catalog::stored_ast::StoredASTVisitor, SQLError};
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
 pub fn rewrite_stored_statement_relation(
@@ -27,7 +27,7 @@ pub fn rewrite_stored_statement_relation(
     let mut ignore_routine = |_: &mut String,
                               _: Option<&mut Option<crate::ast::FunctionBinding>>|
      -> Result<(), SQLError> { Ok(()) };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -84,7 +84,7 @@ pub fn rewrite_stored_rule_relation(
         let mut ignore_routine = |_: &mut String,
                                   _: Option<&mut Option<crate::ast::FunctionBinding>>|
          -> Result<(), SQLError> { Ok(()) };
-        StoredAstVisitor {
+        StoredASTVisitor {
             source: None,
             merge: None,
             expression: None,
