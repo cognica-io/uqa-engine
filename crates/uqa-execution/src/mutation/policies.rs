@@ -15,12 +15,15 @@ use crate::{
 };
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
-    DocId,
+    DocId, Value,
 };
 use uqa_sql::{
     ast::RowCommand,
-    catalog::row_security::{PolicyPredicate, PolicyQualifiers},
-    plan::InsertPlan,
+    catalog::{
+        roles::RoleReference,
+        row_security::{PolicyPredicate, PolicyQualifiers},
+    },
+    expr::RowLookup,
     ColumnType, SQLError,
 };
 use uqa_storage::document_store::Document;
@@ -40,31 +43,40 @@ struct Clause<'a> {
 
 struct TableChecks<'a> {
     qualifier: Produced<String>,
+    visible: Option<row_security::ReadPolicies<'a>>,
     clauses: Produced<Vec<Clause<'a>>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Command {
+    Insert { updates: bool },
+    Update,
+    Delete,
 }
 
 /// Prepared for the effective privilege subject once per statement, including streaming inputs.
 pub struct MutationPolicies<'a>(Option<TableChecks<'a>>);
 
 impl<'a> MutationPolicies<'a> {
-    pub(crate) fn for_insert<S: Clone + 'static>(
+    pub(crate) fn prepare<S: Clone + 'static>(
         factory: &'a dyn QueryExpressionFactory<S>,
         scope: &CteScope<S>,
-        statement: &InsertPlan,
+        table_name: &str,
+        target_subject: Option<&RoleReference>,
+        command: Command,
         reads_target: bool,
-        updates: bool,
         control: &ProductionControl<'_>,
     ) -> Result<Self, SQLError> {
         let catalog = scope.catalog_read_view()?;
         let resolution = scope.relation_name_resolution_with_control(control)?;
-        let subject = match &statement.target_privilege_subject {
+        let subject = match target_subject {
             Some(subject) => subject,
             None => scope.privilege_subject()?,
         };
         let Some((relation, table)) = row_security::protected_table(
             &catalog,
             &resolution,
-            &statement.table,
+            table_name,
             subject,
             scope,
             control,
@@ -73,7 +85,7 @@ impl<'a> MutationPolicies<'a> {
             return Ok(Self(None));
         };
         let mut scope = scope.returning_statement_snapshot_scope_with_control(control)?;
-        if let Some(subject) = &statement.target_privilege_subject {
+        if let Some(subject) = target_subject {
             scope.set_privilege_subject_with_control(Some(subject), control)?;
         }
         let row_type = table
@@ -95,6 +107,24 @@ impl<'a> MutationPolicies<'a> {
         let select = reads_target
             .then(|| qualifiers(RowCommand::Select, PolicyPredicate::Using))
             .transpose()?;
+        let visibility_command = match command {
+            Command::Delete => Some(RowCommand::Delete),
+            Command::Update => Some(RowCommand::Update),
+            Command::Insert { .. } => None,
+        };
+        let visible = match visibility_command {
+            Some(command) => {
+                let using = qualifiers(command, PolicyPredicate::Using)?;
+                let clauses = PolicyQualifiers::using_clauses(
+                    std::iter::once(&using).chain(select.iter()),
+                    control,
+                )?;
+                Some(row_security::ReadPolicies::from_clauses(
+                    factory, &scope, &schema, &clauses, control,
+                )?)
+            }
+            None => None,
+        };
         let mut clauses = ProductionVec::new(*control);
         let mut add = |kind, command, predicate| -> Result<(), SQLError> {
             let command = qualifiers(command, predicate)?;
@@ -121,13 +151,17 @@ impl<'a> MutationPolicies<'a> {
             }
             Ok(())
         };
-        add(
-            Check::Insert,
-            RowCommand::Insert,
-            PolicyPredicate::WithCheck,
-        )?;
-        if updates {
+        if let Command::Insert { .. } = command {
+            add(
+                Check::Insert,
+                RowCommand::Insert,
+                PolicyPredicate::WithCheck,
+            )?;
+        }
+        if matches!(command, Command::Insert { updates: true }) {
             add(Check::Conflict, RowCommand::Update, PolicyPredicate::Using)?;
+        }
+        if matches!(command, Command::Update | Command::Insert { updates: true }) {
             add(
                 Check::Update,
                 RowCommand::Update,
@@ -136,8 +170,26 @@ impl<'a> MutationPolicies<'a> {
         }
         Ok(Self(Some(TableChecks {
             qualifier: control.copy_text(&relation.name)?,
+            visible,
             clauses: clauses.finish()?,
         })))
+    }
+
+    pub(crate) fn filters_target(&self) -> bool {
+        self.0.as_ref().is_some_and(|table| table.visible.is_some())
+    }
+
+    pub(crate) fn allows_target(&self, row: &dyn RowLookup) -> Result<bool, SQLError> {
+        let Some(table) = &self.0 else {
+            return Ok(true);
+        };
+        let Some(policies) = &table.visible else {
+            return Ok(true);
+        };
+        policies.allows(&PolicyTargetRow {
+            relation: &table.qualifier,
+            row,
+        })
     }
 
     pub(crate) fn check_document(
@@ -191,5 +243,27 @@ impl<'a> MutationPolicies<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// A policy binds the declaring relation even when the DML statement gives its target an alias.
+struct PolicyTargetRow<'a> {
+    relation: &'a str,
+    row: &'a dyn RowLookup,
+}
+
+impl RowLookup for PolicyTargetRow<'_> {
+    fn column(&self, name: &str) -> Option<&Value> {
+        self.row.column(name)
+    }
+
+    fn qualified_column(&self, qualifier: &str, column: &str) -> Option<&Value> {
+        (qualifier == self.relation)
+            .then(|| self.row.column(column))
+            .flatten()
+    }
+
+    fn visit_columns(&self, visitor: &mut dyn FnMut(&str, &Value)) {
+        self.row.visit_columns(visitor);
     }
 }

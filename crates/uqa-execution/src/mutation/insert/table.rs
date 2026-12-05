@@ -337,12 +337,15 @@ pub fn run_table_insert<S: Clone + Send + Sync + 'static>(
             // Resolve the column that names an inserted row: the table's single PRIMARY KEY column, whether a sequence generates its values or not, and otherwise the conventional legacy `id` slot of a table without declared columns. Both VALUES and SELECT sources must derive the internal doc id from this same column or later primary-key rewrites can address a different row than the one that was inserted.
             let (auto_id_col, id_column, identity_source) =
                 insert_identity_columns(mutation.identities, &stmt.table, "INSERT")?;
-            let policies = crate::mutation::policies::MutationPolicies::for_insert(
+            let policies = crate::mutation::policies::MutationPolicies::prepare(
                 read_assignment.expressions.expressions,
                 scope,
-                stmt,
+                &stmt.table,
+                stmt.target_privilege_subject.as_ref(),
+                crate::mutation::policies::Command::Insert {
+                    updates: conflict_update_columns.is_some(),
+                },
                 reads_target,
-                conflict_update_columns.is_some(),
                 &control,
             )?;
             // INSERT ... SELECT: the query executor feeds each positional physical row directly into the INSERT sink. Ordinary source scans and scalar subqueries retain the statement snapshot, while a VOLATILE callback observes the logical mutations staged by preceding rows of this command.

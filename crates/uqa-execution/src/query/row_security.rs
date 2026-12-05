@@ -82,7 +82,7 @@ pub(crate) fn qualifiers<'p>(
     )
 }
 
-pub(super) struct ReadPolicies<'a> {
+pub(crate) struct ReadPolicies<'a> {
     clauses: Produced<Vec<Vec<PreparedCatalogExpression<'a>>>>,
 }
 
@@ -112,13 +112,32 @@ impl<'a> ReadPolicies<'a> {
         let update = locks_rows.then(|| select(RowCommand::Update)).transpose()?;
         let read = select(RowCommand::Select)?;
         let clauses = PolicyQualifiers::using_clauses(update.iter().chain([&read]), &control)?;
-        let mut prepared = ProductionVec::new(control);
-        for clause in clauses.iter() {
-            prepared.push_produced(lower(factory, scope, schema, clause, &control)?)?;
+        Self::from_clauses(factory, scope, schema, &clauses, &control)
+    }
+
+    pub(crate) fn from_clauses<S: Clone + 'static>(
+        factory: &'a dyn QueryExpressionFactory<S>,
+        scope: &CteScope<S>,
+        schema: &RowSchema,
+        clauses: &[&[PolicyQualifier<'_>]],
+        control: &ProductionControl<'_>,
+    ) -> Result<Self, SQLError> {
+        let mut prepared = ProductionVec::new(*control);
+        for clause in clauses {
+            prepared.push_produced(lower(factory, scope, schema, clause, control)?)?;
         }
         Ok(Self {
             clauses: prepared.finish()?,
         })
+    }
+
+    pub(crate) fn allows(&self, row: &dyn RowLookup) -> Result<bool, SQLError> {
+        for clause in self.clauses.iter() {
+            if !matches_any(clause, row)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -157,12 +176,6 @@ pub(crate) fn matches_any(
 
 impl RowPredicate for ReadPolicies<'_> {
     fn keep_physical(&self, schema: &RowSchema, row: &PhysicalRow) -> ExecResult<bool> {
-        let row = schema.view(row);
-        for clause in self.clauses.iter() {
-            if !matches_any(clause, &row)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        Ok(self.allows(&schema.view(row))?)
     }
 }
