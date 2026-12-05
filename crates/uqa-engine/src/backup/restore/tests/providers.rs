@@ -56,10 +56,27 @@ pub(super) fn compare_full_and_incremental_restores<T: std::fmt::Debug + Partial
     change: impl FnOnce(&Engine),
     observe: impl Fn(&Engine) -> T,
 ) -> (T, T) {
+    compare_source_restores(
+        provider,
+        |path| {
+            let source = provider.open(path);
+            setup(&source);
+            source
+        },
+        change,
+        observe,
+    )
+}
+
+pub(super) fn compare_source_restores<T: std::fmt::Debug + PartialEq>(
+    provider: Provider,
+    open_source: impl FnOnce(&Path) -> Engine,
+    change: impl FnOnce(&Engine),
+    observe: impl Fn(&Engine) -> T,
+) -> (T, T) {
     let directory = tempfile::tempdir().unwrap();
     let repository = repository(&directory.path().join("repository"));
-    let source = provider.open(&directory.path().join("source"));
-    setup(&source);
+    let source = open_source(&directory.path().join("source"));
     let initial = observe(&source);
     let parent = capture(&source, &repository, None);
     let unchanged = capture(&source, &repository, Some(parent.backup()));

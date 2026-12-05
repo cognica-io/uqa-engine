@@ -9,6 +9,7 @@ use crate::{
     ast::{ColumnDef, ForeignKey, ForeignKeyMatch},
     catalog::collations::KeyCollations,
     semantics::partition::PartitionCatalog,
+    type_resolution::ForeignKeyUse,
     ColumnType, ResultRow as Document, SQLError,
 };
 use uqa_core::Value;
@@ -109,10 +110,12 @@ pub(crate) fn comparison_type(
     key: &ForeignKey,
     local: &ColumnDef,
     parent: &ColumnDef,
+    usage: ForeignKeyUse,
 ) -> Result<ColumnType, SQLError> {
     let comparison = crate::type_resolution::matching_foreign_key_operand_type(
         &local.ty,
         &parent.ty,
+        usage,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
     .ok_or_else(|| {
@@ -176,7 +179,7 @@ pub fn foreign_key_comparison_types(
             .ok_or_else(|| {
                 SQLError::UnknownColumn(format!("{}.{referenced_column}", fk.ref_table))
             })?;
-        let comparison_type = comparison_type(fk, local, parent)?;
+        let comparison_type = comparison_type(fk, local, parent, ForeignKeyUse::Stored)?;
         equality_collations.select(position, Some(&comparison_type), parent.collation_oid);
         exact_reference_lookup &= comparison_type == parent.ty;
         exact_local_lookup &= comparison_type == local.ty;

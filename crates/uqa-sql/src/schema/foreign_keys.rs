@@ -246,6 +246,7 @@ fn validate_key_columns(
             foreign_key,
             local_definition,
             referenced_definition,
+            crate::type_resolution::ForeignKeyUse::Definition,
         )?;
         validate_column_collations(
             context.values,

@@ -312,7 +312,7 @@ fn foreign_key_operator_arrays(
         .zip(&key.column_ordinals)
         .enumerate()
     {
-        let selected = uqa_sql::type_resolution::foreign_key_operators(
+        let selected = uqa_sql::type_resolution::stored_foreign_key_operators(
             foreign_operand(&local.columns, child.table_ordinal)?,
             foreign_operand(&parent.columns, *referenced)?,
             constraint.period && position + 1 == constraint.columns.len(),

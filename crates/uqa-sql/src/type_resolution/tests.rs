@@ -555,6 +555,45 @@ fn foreign_key_type_resolution_uses_the_referenced_operator_family() {
 }
 
 #[test]
+fn stored_foreign_keys_retain_preceding_character_comparisons() {
+    use crate::type_resolution::{matching_foreign_key_operand_type, ForeignKeyUse};
+    use uqa_core::memory::ProductionControl;
+
+    for (child, parent, comparison) in [
+        (
+            ColumnType::Name,
+            ColumnType::Character(8),
+            ColumnType::Bpchar,
+        ),
+        (ColumnType::Text, ColumnType::InternalChar, ColumnType::Text),
+        (ColumnType::InternalChar, ColumnType::Name, ColumnType::Text),
+    ] {
+        assert!(foreign_key_operand_type(&child, &parent).is_err());
+        let bound = matching_foreign_key_operand_type(
+            &child,
+            &parent,
+            ForeignKeyUse::Stored,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(*bound, comparison);
+        assert_eq!(
+            stored_foreign_key_operators(&child, &parent, false).unwrap(),
+            stored_foreign_key_operators(&comparison, &comparison, false).unwrap()
+        );
+    }
+    assert!(matching_foreign_key_operand_type(
+        &ColumnType::Integer,
+        &ColumnType::Boolean,
+        ForeignKeyUse::Stored,
+        &ProductionControl::uncontrolled(),
+    )
+    .unwrap()
+    .is_none());
+}
+
+#[test]
 fn foreign_key_operator_identities_use_polymorphic_and_period_families() {
     use crate::ast::{EnumTypeReference, RangeSubtype};
     let enumeration = ColumnType::Enum(EnumTypeReference {
@@ -576,7 +615,7 @@ fn foreign_key_operator_identities_use_polymorphic_and_period_families() {
         (ColumnType::Multirange(RangeSubtype::Integer), true, 2868),
     ] {
         assert_eq!(
-            foreign_key_operators(&ty, &ty, period).unwrap(),
+            stored_foreign_key_operators(&ty, &ty, period).unwrap(),
             Some(ForeignKeyOperators {
                 parent_child: oid,
                 parent_parent: oid,

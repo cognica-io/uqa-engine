@@ -96,6 +96,7 @@ impl<'a> Catalog<'a> {
             let comparison = match crate::type_resolution::foreign_key_operand_type_with_work(
                 &source.ty,
                 &destination.ty,
+                crate::type_resolution::ForeignKeyUse::Stored,
                 input.control,
                 input,
             )

@@ -129,19 +129,28 @@ pub fn foreign_key_operand_type_with_control(
     referenced: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<ColumnType>, SQLError> {
-    matching_foreign_key_operand_type(referencing, referenced, control)?
+    matching_foreign_key_operand_type(referencing, referenced, ForeignKeyUse::Definition, control)?
         .ok_or_else(|| undefined_equality_operator(base_type(referencing), base_type(referenced)))
+}
+
+/// Stored references can predate operator-family admission. A new declaration always binds against the current index family.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForeignKeyUse {
+    Definition,
+    Stored,
 }
 
 /// A missing operator is a type mismatch. Errors from binding and admitting its operands propagate separately.
 pub(crate) fn matching_foreign_key_operand_type(
     referencing: &ColumnType,
     referenced: &ColumnType,
+    usage: ForeignKeyUse,
     control: &ProductionControl<'_>,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
     inline(foreign_key_operand_type_with_work(
         referencing,
         referenced,
+        usage,
         control,
         &mut ReferenceWork {
             control,
@@ -153,12 +162,15 @@ pub(crate) fn matching_foreign_key_operand_type(
 pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Error = SQLError>>(
     referencing: &ColumnType,
     referenced: &ColumnType,
+    usage: ForeignKeyUse,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Option<Produced<ColumnType>>, SQLError> {
-    Ok(bind_foreign_key(referencing, referenced, control, work)
-        .await?
-        .map(|binding| binding.comparison))
+    Ok(
+        bind_foreign_key(referencing, referenced, usage, control, work)
+            .await?
+            .map(|binding| binding.comparison),
+    )
 }
 
 /// The three operator identities recorded in each position of a foreign key's catalog tuple.
@@ -174,8 +186,8 @@ struct BoundForeignKey {
     family: Option<(&'static BuiltinBTreeOperatorClass, u32)>,
 }
 
-/// Project the same operator selection used for admission and comparison. Engine-specific types without a `PostgreSQL` operator family have no catalog operator identity.
-pub fn foreign_key_operators(
+/// Project the operators used to enforce a stored reference. Engine-specific types without a `PostgreSQL` operator family have no catalog operator identity.
+pub fn stored_foreign_key_operators(
     referencing: &ColumnType,
     referenced: &ColumnType,
     period_column: bool,
@@ -193,6 +205,7 @@ pub fn foreign_key_operators(
     let binding = inline(bind_foreign_key(
         referencing,
         referenced,
+        ForeignKeyUse::Stored,
         &control,
         &mut ReferenceWork {
             control: &control,
@@ -237,12 +250,44 @@ pub fn foreign_key_operators(
 async fn bind_foreign_key<W: ColumnTypeInputWork<Error = SQLError>>(
     referencing: &ColumnType,
     referenced: &ColumnType,
+    usage: ForeignKeyUse,
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Option<BoundForeignKey>, SQLError> {
     control.check()?;
     let referencing = base_type_with_work(referencing, control, work).await?;
     let referenced = base_type_with_work(referenced, control, work).await?;
+    if let Some(binding) = bind_foreign_key_family(referencing, referenced, control, work).await? {
+        return Ok(Some(binding));
+    }
+    // Earlier catalog declarations allowed pairs of character-string types and compared both values as blank-padded character or text. Their column types are the complete stored binding for these pairs.
+    if usage == ForeignKeyUse::Stored
+        && referencing.is_character_string()
+        && referenced.is_character_string()
+    {
+        let comparison = if matches!(referencing, ColumnType::Bpchar | ColumnType::Character(_))
+            || matches!(referenced, ColumnType::Bpchar | ColumnType::Character(_))
+        {
+            ColumnType::Bpchar
+        } else {
+            ColumnType::Text
+        };
+        let family =
+            default_btree_operator_class(&comparison).map(|class| (class, class.input_type_oid));
+        return Ok(Some(BoundForeignKey {
+            comparison: control.finish(comparison, control.empty_reservation())?,
+            family,
+        }));
+    }
+    Ok(None)
+}
+
+async fn bind_foreign_key_family<W: ColumnTypeInputWork<Error = SQLError>>(
+    referencing: &ColumnType,
+    referenced: &ColumnType,
+    control: &ProductionControl<'_>,
+    work: &mut W,
+) -> Result<Option<BoundForeignKey>, SQLError> {
     let parent_class = default_btree_operator_class(referenced);
     let scalar_class = parent_class
         .filter(|class| {

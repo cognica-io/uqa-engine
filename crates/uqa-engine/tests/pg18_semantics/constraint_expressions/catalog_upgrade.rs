@@ -31,6 +31,9 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
         "CREATE TABLE upgrade_relation(n integer CONSTRAINT upgrade_not_null NOT NULL,CONSTRAINT upgrade_primary PRIMARY KEY(n),CONSTRAINT upgrade_check CHECK(n>0))",
         "INSERT INTO upgrade_relation VALUES(3)",
         "CREATE TABLE referencing(n bigint CONSTRAINT upgrade_reference REFERENCES upgrade_relation(n))",
+        "CREATE TABLE padded_parent(k character(8) PRIMARY KEY)",
+        "CREATE TABLE named_child(v character(8) CONSTRAINT stored_reference REFERENCES padded_parent(k))",
+        "INSERT INTO padded_parent VALUES ('x')",
         "CREATE DOMAIN upgrade_domain AS integer CONSTRAINT upgrade_domain_check CHECK(VALUE>0)",
         "CREATE FOREIGN DATA WRAPPER memory",
         "CREATE SERVER upgrade_server FOREIGN DATA WRAPPER memory",
@@ -67,10 +70,48 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
 
     for reopen in 0..3 {
         if reopen == 1 {
-            store_first_format_foreign_key(provider.as_ref(), "upgrade_reference");
+            store_first_format_foreign_keys(provider.as_ref());
         }
         let engine = Engine::from_persistent_provider(provider.clone()).unwrap();
         assert_eq!(engine.sql(query, &[]).unwrap().rows, expected);
+        if reopen == 1 {
+            engine
+                .sql("INSERT INTO named_child VALUES ('x  ')", &[])
+                .unwrap();
+            for sql in [
+                "INSERT INTO named_child VALUES ('missing')",
+                "DELETE FROM padded_parent WHERE k='x'",
+            ] {
+                assert_eq!(
+                    engine.sql(sql, &[]).unwrap_err().sqlstate(),
+                    Some("23503"),
+                    "{sql}"
+                );
+            }
+            assert_eq!(
+                engine
+                    .sql(
+                        "CREATE TABLE fresh_child(v name REFERENCES padded_parent(k))",
+                        &[]
+                    )
+                    .unwrap_err()
+                    .sqlstate(),
+                Some("42804")
+            );
+        }
+        if reopen >= 1 {
+            let row = &engine
+                .sql(
+                    "SELECT pg_typeof(v)::text AS child_type, v::text AS value FROM named_child",
+                    &[],
+                )
+                .unwrap()
+                .rows[0];
+            assert_eq!(row["child_type"], Value::Str("name".into()));
+            assert_eq!(row["value"], Value::Str("x  ".into()));
+            let row = &engine.sql("SELECT conpfeqop::text AS operator FROM pg_constraint WHERE conname='stored_reference'", &[]).unwrap().rows[0];
+            assert_eq!(row["operator"], Value::Str("{1054}".into()));
+        }
         assert_eq!(
             engine
                 .sql("SELECT n FROM upgrade_relation", &[])
@@ -95,11 +136,12 @@ fn physical_constraint_initialization_preserves_all_definition_owners(#[case] pr
     }
 }
 
-/// Write the former physical tuple with its three null operator arrays, retaining its MVCC identity.
-fn store_first_format_foreign_key(provider: &dyn PersistentStorageProvider, name: &str) {
+/// Reconstruct both former physical tuples and a name-to-character reference admitted by that format.
+fn store_first_format_foreign_keys(provider: &dyn PersistentStorageProvider) {
     let session = provider.open_session().unwrap();
     session.backend.begin_transaction().unwrap();
-    let name = serde_json::to_value(Value::Str(name.into())).unwrap();
+    let names = ["upgrade_reference", "stored_reference"]
+        .map(|name| serde_json::to_value(Value::Str(name.into())).unwrap());
     let mut found = 0;
     for (key, value) in session
         .catalog
@@ -108,7 +150,7 @@ fn store_first_format_foreign_key(provider: &dyn PersistentStorageProvider, name
     {
         let mut record: serde_json::Value = serde_json::from_str(&value).unwrap();
         let fields = &mut record["payload"]["fields"];
-        if fields["conname"] == name {
+        if names.contains(&fields["conname"]) {
             for column in ["conpfeqop", "conppeqop", "conffeqop"] {
                 fields[column] = serde_json::to_value(Value::Null).unwrap();
             }
@@ -119,7 +161,19 @@ fn store_first_format_foreign_key(provider: &dyn PersistentStorageProvider, name
             found += 1;
         }
     }
-    assert_eq!(found, 1);
+    assert_eq!(found, names.len());
+    let mut table = session
+        .catalog
+        .load_tables()
+        .unwrap()
+        .into_iter()
+        .find(|table| table.relation == uqa_core::RelationIdentity::new("public", "named_child"))
+        .unwrap();
+    let mut columns: Vec<uqa_sql::ast::ColumnDef> =
+        serde_json::from_str(&table.columns_json).unwrap();
+    columns[0].ty = uqa_sql::ColumnType::Name;
+    table.columns_json = serde_json::to_string(&columns).unwrap();
+    session.catalog.save_table(&table).unwrap();
     session
         .catalog
         .set_metadata("uqa.sql.catalog.constraint.format", "1")
