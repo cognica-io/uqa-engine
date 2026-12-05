@@ -31,7 +31,7 @@ RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z
 SERDE_ATTRIBUTE = re.compile(r"#\s*\[\s*serde\s*\(([^]]*)\)\s*\]")
 SERDE_NAME_OPTION = re.compile(r"\b(?:(?:rename|alias)\s*=|rename\s*\(\s*(?:(?:serialize|deserialize)\s*=\s*,\s*)?(?:serialize|deserialize)\s*=)\s*\Z")
 PRIVATE_HOST = re.compile(r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9][A-Za-z0-9_-]*\.)+(?:internal|local)(?![A-Za-z0-9_.(-])|https?://(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)")
-RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|"''')
+RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|(?:\b[bc])?"''')
 BLOCK_TOKEN = re.compile(r"/\*|\*/")
 STRING_TOKEN = re.compile(r'\\[\s\S]|"')
 SCANNERS = {"scripts/check-public-repository-hygiene.sh", "scripts/check-public-repository-hygiene.py"}

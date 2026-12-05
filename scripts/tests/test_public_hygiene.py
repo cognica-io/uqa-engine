@@ -105,11 +105,16 @@ class PublicHygieneTest(unittest.TestCase):
                 '// "OldXyTag" is prose here.\n'
                 'const DESCRIPTION: &str = "ReadXyTag entries";\n'
                 'const OTHER: &str = "FakeXyTag";\n'
+                'const TEXT: &str = r#"DiskXyTag"#;\n'
+                'const BYTES: &[u8] = b"DiskXyTag";\n'
+                'const RAW_BYTES: &[u8] = br#"DiskXyTag"#;\n'
+                'const C_STRING: &CStr = c"DiskXyTag";\n'
+                'const RAW_C_STRING: &CStr = cr#"DiskXyTag"#;\n'
             )
             (root / "reader.rs").write_text(source)
             self.assertEqual(
                 [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
-                [["reader.rs", "3"], ["reader.rs", "4"], ["reader.rs", "5"], ["reader.rs", "6"], ["types.rs", "7"]],
+                [["reader.rs", str(line)] for line in (3, 4, 5, 6, 8, 9, 10, 11)] + [["types.rs", "7"]],
             )
 
     def test_line_numbers_survive_multiline_literals_comments_and_character_tokens(self):
