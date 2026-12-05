@@ -13,7 +13,8 @@ use std::sync::Arc;
 use tempfile::TempDir;
 use uqa_core::DocId;
 use uqa_sql::SQLError;
-use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument, TupleLocation};
+use uqa_storage::document_store::{image::DocumentImageHeader, Document};
+use uqa_storage::StoredDocument;
 
 pub trait CommittedRowSource {
     fn get_committed_document(
@@ -151,51 +152,36 @@ impl RowLockRetryCache {
     }
 }
 
-/// The private spill record borrows fields when writing and owns them when reading.
-type RetryImage<D> = Option<(
-    DocId,
-    D,
-    Option<u32>,
-    Option<uqa_core::TupleIdentifierBytes>,
-)>;
-
 fn encode_override(row: &RetryRowOverride) -> Result<Vec<u8>, SQLError> {
-    let image: RetryImage<&Document> = match row {
-        RetryRowOverride::Deleted => None,
-        RetryRowOverride::Present { doc_id, document } => {
-            let metadata = document.metadata();
-            Some((
-                *doc_id,
-                document.fields(),
-                metadata.tuple_xmin(),
-                metadata.tuple_location().map(TupleLocation::to_le_bytes),
-            ))
-        }
+    let (image, header) = match row {
+        RetryRowOverride::Deleted => (None, None),
+        RetryRowOverride::Present { doc_id, document } => (
+            Some((*doc_id, document.fields())),
+            Some(DocumentImageHeader::from(document.metadata())),
+        ),
     };
     let mut encoded = Vec::new();
     ciborium::ser::into_writer(&image, &mut encoded)
         .map_err(|error| SQLError::Internal(format!("encode row-lock retry override: {error}")))?;
+    if let Some(header) = header {
+        encoded.extend_from_slice(header.as_ref());
+    }
     Ok(encoded)
 }
 
 fn decode_override(mut bytes: &[u8]) -> Result<RetryRowOverride, SQLError> {
-    let image: RetryImage<Document> = ciborium::de::from_reader(&mut bytes)
+    let image: Option<(DocId, Document)> = ciborium::de::from_reader(&mut bytes)
         .map_err(|error| SQLError::Internal(format!("decode row-lock retry override: {error}")))?;
-    if !bytes.is_empty() {
-        return Err(SQLError::Internal(
-            "trailing row-lock retry override bytes".into(),
-        ));
-    }
-    let Some((doc_id, fields, xmin, address)) = image else {
+    let Some((doc_id, fields)) = image else {
+        if !bytes.is_empty() {
+            return Err(SQLError::Internal(
+                "trailing row-lock retry override bytes".into(),
+            ));
+        }
         return Ok(RetryRowOverride::Deleted);
     };
-    let mut metadata =
-        xmin.map_or_else(DocumentMetadata::default, DocumentMetadata::with_tuple_xmin);
-    if let Some(address) = address {
-        let location = TupleLocation::from_le_bytes(address)
-            .ok_or_else(|| SQLError::Internal("invalid row-lock retry tuple location".into()))?;
-        metadata = metadata.with_tuple_location(location);
-    }
+    let metadata = DocumentImageHeader::decode(bytes)
+        .map_err(|error| SQLError::Internal(format!("decode row-lock retry header: {error}")))?;
     Ok(RetryRowOverride::Present {
         doc_id,
         document: StoredDocument::with_metadata(fields, metadata),
@@ -309,17 +295,22 @@ impl DiskRetryCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uqa_storage::{DocumentMetadata, TupleLocation};
 
     #[test]
     fn retry_images_preserve_all_document_id_bits_and_the_stored_version() {
         let location = TupleLocation::new(u32::MAX - 1, TupleLocation::MAX_OFFSET).unwrap();
         let metadata = DocumentMetadata::with_tuple_xmin(u32::MAX).with_tuple_location(location);
-        let document = StoredDocument::with_metadata(Document::new(), metadata);
+        let fields = Document::from([("field".into(), uqa_core::Value::Null)]);
+        let original = StoredDocument::with_metadata(fields, metadata);
         let encoded = encode_override(&RetryRowOverride::Present {
             doc_id: u64::MAX,
-            document,
+            document: original.clone(),
         })
         .unwrap();
+        let header = DocumentImageHeader::from(metadata);
+        assert!(encoded.ends_with(header.as_ref()));
+        assert!(decode_override(&encoded[..encoded.len() - 1]).is_err());
         let mut disk = DiskRetryCache::new().unwrap();
         disk.insert(b"row", &encoded).unwrap();
         for bytes in [encoded, disk.lookup(b"row").unwrap().unwrap()] {
@@ -328,7 +319,27 @@ mod tests {
                 panic!("missing row")
             };
             assert_eq!(doc_id, u64::MAX);
-            assert_eq!(document.metadata(), metadata);
+            assert_eq!(document, original);
+        }
+    }
+
+    #[test]
+    fn retry_images_reject_trailing_bytes_for_present_and_deleted_rows() {
+        for row in [
+            RetryRowOverride::Deleted,
+            RetryRowOverride::Present {
+                doc_id: 0,
+                document: StoredDocument::new(Document::new()),
+            },
+        ] {
+            let mut encoded = encode_override(&row).unwrap();
+            let decoded = decode_override(&encoded).unwrap();
+            assert_eq!(
+                std::mem::discriminant(&decoded),
+                std::mem::discriminant(&row)
+            );
+            encoded.push(0);
+            assert!(decode_override(&encoded).is_err());
         }
     }
 
