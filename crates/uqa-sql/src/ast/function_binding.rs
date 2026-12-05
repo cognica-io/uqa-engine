@@ -284,9 +284,32 @@ pub enum TypeSupportOperation {
     Output,
     Send,
     Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Compare,
+    Smaller,
+    Larger,
+    Hash,
+    ExtendedHash,
 }
 
 impl TypeSupportOperation {
+    pub(crate) const fn predicate(self) -> Option<super::ComparisonOperator> {
+        use super::ComparisonOperator as C;
+        match self {
+            Self::Equal => Some(C::Equal),
+            Self::NotEqual => Some(C::NotEqual),
+            Self::Less => Some(C::Less),
+            Self::LessEqual => Some(C::LessEqual),
+            Self::Greater => Some(C::Greater),
+            Self::GreaterEqual => Some(C::GreaterEqual),
+            _ => None,
+        }
+    }
+
     /// Return the SQL result type of the operation bound to this catalog type.
     pub(crate) fn result_type(
         self,
@@ -294,10 +317,17 @@ impl TypeSupportOperation {
     ) -> Result<&'static super::ColumnType, crate::SQLError> {
         use crate::catalog::{operators::OperandType, type_metadata::builtin_scalar_type};
         let result_oid = match self {
-            Self::Input => type_oid,
+            Self::Input | Self::Smaller | Self::Larger => type_oid,
             Self::Output => super::ExpressionPseudoType::CString as u32,
             Self::Send => OperandType::Bytea as u32,
-            Self::Equal => OperandType::Bool as u32,
+            Self::Equal
+            | Self::NotEqual
+            | Self::Less
+            | Self::LessEqual
+            | Self::Greater
+            | Self::GreaterEqual => OperandType::Bool as u32,
+            Self::Compare | Self::Hash => OperandType::Int4 as u32,
+            Self::ExtendedHash => OperandType::Int8 as u32,
         };
         builtin_scalar_type(result_oid).ok_or_else(|| {
             crate::SQLError::Internal(format!("unknown type support OID {result_oid}"))

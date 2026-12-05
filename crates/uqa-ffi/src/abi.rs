@@ -136,6 +136,7 @@ pub const UQA_TYPE_COMPOSITE: u32 = 49;
 pub const UQA_TYPE_XML: u32 = 50;
 pub const UQA_TYPE_TSVECTOR: u32 = 51;
 pub const UQA_TYPE_CID: u32 = 52;
+pub const UQA_TYPE_TID: u32 = 53;
 
 pub const UQA_CAP_NORI: u64 = 1 << 0;
 pub const UQA_CAP_KUROMOJI: u64 = 1 << 1;

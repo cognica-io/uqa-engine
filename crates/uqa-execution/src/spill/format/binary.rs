@@ -8,6 +8,7 @@
 
 // A spill row containing catalog tuples tags each origin. Document-only rows retain their original encoding.
 const TYPED_ORIGINS: u64 = 1 << 63;
+const TUPLE_IDENTIFIER_TAG: u8 = 26;
 
 mod collations;
 mod decode;

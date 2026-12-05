@@ -9,7 +9,10 @@
 use crate::{
     ast::TypeSupportOperation,
     catalog::type_metadata::builtin_scalar_type,
-    expr::{cast_value_from_with_control, values_equal_with_control, SQLValueCatalog},
+    expr::{
+        cast_value_from_with_control, compare_with_control, eval_comparison_truth_with_control,
+        SQLValueCatalog,
+    },
     result::{
         format_postgres_binary_with_catalog_and_control,
         format_postgres_text_with_catalog_and_control,
@@ -34,6 +37,13 @@ pub(super) fn evaluate(
     if arguments.contains(&Value::Null) {
         return Ok(control.finish(Value::Null, control.empty_reservation())?);
     }
+    if let (Some(predicate), [left, right]) = (operation.predicate(), arguments) {
+        let truth = eval_comparison_truth_with_control(predicate.binary(), left, right, control)?;
+        return Ok(control.finish(
+            truth.map_or(Value::Null, Value::Bool),
+            control.empty_reservation(),
+        )?);
+    }
     match (operation, arguments) {
         (TypeSupportOperation::Input, [value]) => {
             let name = ty.sql_name_with_control(control)?;
@@ -51,9 +61,34 @@ pub(super) fn evaluate(
                     .into_parts();
             Ok(control.finish(Value::Bytes(bytes), memory)?)
         }
-        (TypeSupportOperation::Equal, [left, right]) => {
-            let equal = values_equal_with_control(left, right, control)?;
-            Ok(control.finish(Value::Bool(equal), control.empty_reservation())?)
+        (TypeSupportOperation::Compare, [left, right]) => {
+            let ordering = compare_with_control(left, right, control)?;
+            Ok(control.finish(
+                Value::Int(i64::from(ordering as i8)),
+                control.empty_reservation(),
+            )?)
+        }
+        (TypeSupportOperation::Smaller | TypeSupportOperation::Larger, [left, right]) => {
+            let ordering = compare_with_control(left, right, control)?;
+            let take_left = if operation == TypeSupportOperation::Smaller {
+                ordering.is_le()
+            } else {
+                ordering.is_ge()
+            };
+            Ok(control.copy_value(if take_left { left } else { right })?)
+        }
+        (TypeSupportOperation::Hash, [Value::TupleIdentifier(value)]) => {
+            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
+            let hash = crate::expr::hashing::hash_bytes(&bytes);
+            Ok(control.finish(
+                Value::Int(i64::from(hash.cast_signed())),
+                control.empty_reservation(),
+            )?)
+        }
+        (TypeSupportOperation::ExtendedHash, [Value::TupleIdentifier(value), Value::Int(seed)]) => {
+            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
+            let hash = crate::expr::hashing::hash_bytes_extended(&bytes, seed.cast_unsigned());
+            Ok(control.finish(Value::Int(hash.cast_signed()), control.empty_reservation())?)
         }
         _ => Err(SQLError::Internal(
             "type support routine argument count".into(),

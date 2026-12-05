@@ -93,7 +93,17 @@ projected_enum!(TypeSupportOperation {
     Input,
     Output,
     Send,
-    Equal
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    Compare,
+    Smaller,
+    Larger,
+    Hash,
+    ExtendedHash
 });
 
 projected_enum!(ObjectPrivilegeFunction {

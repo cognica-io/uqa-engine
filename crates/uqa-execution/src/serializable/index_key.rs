@@ -38,6 +38,7 @@ pub enum ScalarIndexDomain {
     Temporal(TemporalIndexDomain),
     JsonBinary,
     LegacyVector(LegacyVectorKind),
+    TupleIdentifier,
 }
 
 pub struct IndexKeyRange {
@@ -83,6 +84,7 @@ impl ScalarIndexDomain {
             | ColumnType::Multirange(_) => Self::Text,
             ColumnType::Bpchar | ColumnType::Character(_) => Self::FixedChar,
             ColumnType::Bytea => Self::Bytes,
+            ColumnType::TupleIdentifier => Self::TupleIdentifier,
             ColumnType::Json => Self::JsonText,
             ColumnType::JsonB => Self::JsonBinary,
             ColumnType::Int2Vector => Self::LegacyVector(LegacyVectorKind::SmallInteger),
@@ -104,6 +106,7 @@ impl ScalarIndexDomain {
             Self::Temporal(_) => 8,
             Self::JsonBinary => 9,
             Self::LegacyVector(_) => 12,
+            Self::TupleIdentifier => 13,
         }
     }
 
@@ -127,6 +130,11 @@ impl ScalarIndexDomain {
                 self.text_key(value.trim_end_matches(' ').as_bytes(), control)
             }
             (Self::Bytes, Value::Bytes(value)) => self.text_key(value, control),
+            (Self::TupleIdentifier, Value::TupleIdentifier(value)) => {
+                let mut key = self.start_key(control)?;
+                extend(&mut key, &value.to_be_bytes())?;
+                Ok(key)
+            }
             (Self::Temporal(_), Value::Temporal(value)) => {
                 let mut key = self.start_key(control)?;
                 value.write_comparison_key(|part| extend(&mut key, part))?;
@@ -354,6 +362,7 @@ impl ScalarIndexDomain {
             (Self::Text, Value::Str(_))
             | (Self::FixedChar, Value::FixedChar(_))
             | (Self::Bytes, Value::Bytes(_))
+            | (Self::TupleIdentifier, Value::TupleIdentifier(_))
             | (Self::JsonText, Value::Json(_))
             | (Self::JsonBinary, Value::JsonB(_))
             | (Self::LegacyVector(_), Value::LegacyVector(_))
@@ -364,6 +373,10 @@ impl ScalarIndexDomain {
                     Self::Text => Value::Str(String::new()),
                     Self::FixedChar => Value::FixedChar(String::new()),
                     Self::Bytes => Value::Bytes(Vec::new()),
+                    Self::TupleIdentifier => Value::TupleIdentifier(uqa_core::TupleIdentifier {
+                        block: 0,
+                        offset: 0,
+                    }),
                     Self::JsonText => Value::Json(String::new()),
                     Self::JsonBinary => Value::JsonB(String::new()),
                     Self::Temporal(domain) => Value::Temporal(domain.sample()),

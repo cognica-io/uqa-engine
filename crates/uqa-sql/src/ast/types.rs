@@ -167,6 +167,8 @@ pub enum ColumnType {
     TsVector,
     /// `PostgreSQL` command identifier (`pg_catalog.cid`).
     CommandId,
+    /// `PostgreSQL` tuple identifier (`pg_catalog.tid`).
+    TupleIdentifier,
 }
 
 pub(crate) fn builtin_array_element_name(type_name: &str) -> Option<&'static str> {

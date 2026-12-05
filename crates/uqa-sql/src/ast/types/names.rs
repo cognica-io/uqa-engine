@@ -121,6 +121,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::BigInteger => f.write_str("bigint"),
             ColumnType::Oid => f.write_str("oid"),
             ColumnType::Xid => f.write_str("xid"),
+            ColumnType::TupleIdentifier => {
+                f.write_str(crate::catalog::operators::OperandType::Tid.catalog_name())
+            }
             ColumnType::CommandId => {
                 f.write_str(crate::catalog::operators::OperandType::Cid.catalog_name())
             }

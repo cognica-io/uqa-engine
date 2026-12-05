@@ -124,6 +124,23 @@ async fn convert<W: Work>(
         return Ok(Value::Temporal(value));
     }
     match tag.as_str() {
+        super::TUPLE_IDENTIFIER_TAG => {
+            if let (3, Some(block), Some(offset)) = (
+                map.len(),
+                int_field(&map, "block"),
+                int_field(&map, "offset"),
+            ) {
+                return Ok(Value::TupleIdentifier(crate::TupleIdentifier {
+                    block,
+                    offset,
+                }));
+            }
+            return Err(ValueRetentionError::Malformed {
+                kind: super::TUPLE_IDENTIFIER_TAG,
+                reason: "expected an unsigned block number and item offset".into(),
+            }
+            .into());
+        }
         "bit_string" => {
             return bit_string::decode(&map, workspace, work)
                 .await

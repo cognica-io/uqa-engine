@@ -51,7 +51,6 @@ const fn definition(
 
 #[rustfmt::skip]
 const TYPES: &[Definition] = &[
-    definition(OperandType::Tid, (1010, "_tid"), (6, false, "s", "p"), ("U", false), ",", 0, [48, 49, 2438, 2439]),
     definition(OperandType::Point, (1017, "_point"), (16, false, "d", "p"), ("G", false), ",", 701, [117, 118, 2428, 2429]),
     definition(OperandType::Lseg, (1018, "_lseg"), (32, false, "d", "p"), ("G", false), ",", 600, [119, 120, 2480, 2481]),
     definition(OperandType::Path, (1019, "_path"), (-1, false, "d", "x"), ("G", false), ",", 0, [121, 122, 2482, 2483]),

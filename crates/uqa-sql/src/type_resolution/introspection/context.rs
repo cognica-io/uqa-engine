@@ -226,6 +226,7 @@ impl BinderContext<'_> {
                     | ColumnType::Oid
                     | ColumnType::Xid
                     | ColumnType::CommandId
+                    | ColumnType::TupleIdentifier
                     | ColumnType::Int2Vector
                     | ColumnType::OidVector
                     | ColumnType::InternalChar

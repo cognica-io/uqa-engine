@@ -200,6 +200,23 @@ pub fn cast_value_from_with_control(
             )?;
             return Ok(control.copy_value(v)?);
         }
+        name if name == crate::catalog::operators::OperandType::Tid.catalog_name() => {
+            let source = canonical_cast_source_with_control(source_ty, v, control)?;
+            match v {
+                Value::TupleIdentifier(_)
+                    if crate::catalog::type_metadata::builtin_scalar_type_by_name(&source)
+                        == Some(&crate::ColumnType::TupleIdentifier) =>
+                {
+                    return Ok(control.copy_value(v)?)
+                }
+                Value::Str(text) | Value::FixedChar(text)
+                    if binary_oid::accepts_identifier_input(&source) =>
+                {
+                    super::tuple_identifier::input(text, control).map(Value::TupleIdentifier)
+                }
+                _ => Err(undefined_cast(postgres_type_display_name(&source), name)),
+            }
+        }
         "void" | "pg_catalog.void" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             if matches!(
@@ -696,6 +713,7 @@ fn canonical_cast_source_with_control(
         Value::Decimal(_) => "numeric",
         Value::Bytes(_) => "bytea",
         Value::BitString(_) => "bit",
+        Value::TupleIdentifier(_) => crate::catalog::operators::OperandType::Tid.catalog_name(),
         Value::Temporal(TemporalValue::Date { .. }) => "date",
         Value::Temporal(TemporalValue::Time { .. }) => "time without time zone",
         Value::Temporal(TemporalValue::TimeTz { .. }) => "time with time zone",

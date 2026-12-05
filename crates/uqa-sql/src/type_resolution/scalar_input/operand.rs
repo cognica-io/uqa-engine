@@ -243,6 +243,9 @@ fn read_operand<T>(
         ScalarExpr::Literal(Value::Int(_)) => return bound(&ColumnType::BigInteger).map(Some),
         ScalarExpr::Literal(Value::Bytes(_)) => return bound(&ColumnType::Bytea).map(Some),
         ScalarExpr::Literal(Value::BitString(_)) => return bound(&ColumnType::Bit(None)).map(Some),
+        ScalarExpr::Literal(Value::TupleIdentifier(_)) => {
+            return bound(&ColumnType::TupleIdentifier).map(Some)
+        }
         ScalarExpr::Literal(Value::Str(_) | Value::FixedChar(_)) => return Ok(None),
         _ => None,
     };

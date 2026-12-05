@@ -66,6 +66,7 @@ pub enum ColumnType {
     Oid,
     Xid,
     CommandId,
+    TupleIdentifier,
     Real,
     DoublePrecision,
     Numeric {

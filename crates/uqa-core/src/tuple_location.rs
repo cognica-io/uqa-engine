@@ -9,7 +9,9 @@
 use std::num::NonZeroU16;
 
 /// The block and item offset of a SQL tuple identifier. Every bit pattern is a valid SQL value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct TupleIdentifier {
     pub block: u32,
     pub offset: u16,

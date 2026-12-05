@@ -26,6 +26,7 @@ impl<'a> Fields<'a> {
             ColumnType::Oid => self.scalar([TypeTag::Oid as u8]),
             ColumnType::Xid => self.scalar([TypeTag::Xid as u8]),
             ColumnType::CommandId => self.scalar([TypeTag::CommandId as u8]),
+            ColumnType::TupleIdentifier => self.scalar([TypeTag::TupleIdentifier as u8]),
             ColumnType::Boolean => self.scalar([TypeTag::Boolean as u8]),
             ColumnType::Void => self.scalar([TypeTag::Void as u8]),
             ColumnType::Text => self.scalar([TypeTag::Text as u8]),

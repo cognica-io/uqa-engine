@@ -160,17 +160,22 @@ pub fn convert_declared_value_to_column_type(
         {
             crate::expr::cast_value_from(&value, "oid", Some(column_type_name(source)))
         }
-        (ColumnType::Xid, ColumnType::Xid) | (ColumnType::CommandId, ColumnType::CommandId) => {
-            Ok(value)
-        }
+        (ColumnType::TupleIdentifier, ColumnType::TupleIdentifier)
+        | (ColumnType::Xid, ColumnType::Xid)
+        | (ColumnType::CommandId, ColumnType::CommandId) => Ok(value),
         (ColumnType::Bytea, ColumnType::Bytea) => Ok(value),
-        (_, ColumnType::Oid | ColumnType::Xid | ColumnType::CommandId | ColumnType::Bytea) => {
-            Err(SQLError::TypeMismatch(format!(
-                "column cannot be cast automatically from type {} to type {}",
-                column_type_name(source_ty),
-                column_type_name(target_ty)
-            )))
-        }
+        (
+            _,
+            ColumnType::Oid
+            | ColumnType::Xid
+            | ColumnType::CommandId
+            | ColumnType::TupleIdentifier
+            | ColumnType::Bytea,
+        ) => Err(SQLError::TypeMismatch(format!(
+            "column cannot be cast automatically from type {} to type {}",
+            column_type_name(source_ty),
+            column_type_name(target_ty)
+        ))),
         _ => convert_value_to_column_type_with_context_from(
             context,
             value,

@@ -281,6 +281,10 @@ fn schema_literal_text(value: &Value) -> Result<String, SQLError> {
         Value::Str(value) | Value::FixedChar(value) => {
             format!("'{}'", value.replace('\'', "''"))
         }
+        Value::TupleIdentifier(id) => format!(
+            "'{id}'::{}",
+            super::operators::OperandType::Tid.catalog_name()
+        ),
         Value::BitString(_) => format!("B'{}'", crate::expr::value_to_string(value)?),
         Value::Bytes(value) => {
             let mut hex = String::new();

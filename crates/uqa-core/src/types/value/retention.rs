@@ -254,7 +254,8 @@ fn payload(value: &Value) -> Result<(usize, Option<Children<'_>>), MemoryError> 
         | Value::Bool(_)
         | Value::Int(_)
         | Value::Float(_)
-        | Value::Temporal(_) => (0, None),
+        | Value::Temporal(_)
+        | Value::TupleIdentifier(_) => (0, None),
         Value::Str(text) | Value::FixedChar(text) | Value::Json(text) | Value::JsonB(text) => {
             (text.capacity(), None)
         }

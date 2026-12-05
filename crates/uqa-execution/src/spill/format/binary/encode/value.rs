@@ -128,6 +128,10 @@ fn write_value(writer: &mut impl ValueWriter, value: &Value, depth: usize) -> Ex
             write_tag(writer, 5)?;
             write_bytes(writer, value)
         }
+        Value::TupleIdentifier(value) => {
+            write_tag(writer, super::super::TUPLE_IDENTIFIER_TAG)?;
+            write_raw(writer, &value.to_le_bytes(), "tuple identifier")
+        }
         Value::BitString(value) => {
             write_tag(writer, 24)?;
             write_raw(writer, &value.bit_len().to_le_bytes(), "bit length")?;

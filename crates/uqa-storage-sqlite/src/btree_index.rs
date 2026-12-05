@@ -71,6 +71,7 @@ enum StoredValue {
     Enum(EnumValue),
     Datum(uqa_core::DatumValue),
     BitString(uqa_core::BitStringValue),
+    TupleIdentifier(uqa_core::TupleIdentifier),
 }
 
 impl From<&Value> for StoredValue {
@@ -111,6 +112,7 @@ impl From<&Value> for StoredValue {
             ),
             Value::Enum(value) => Self::Enum(value.clone()),
             Value::Datum(value) => Self::Datum(value.clone()),
+            Value::TupleIdentifier(value) => Self::TupleIdentifier(*value),
         }
     }
 }
@@ -152,6 +154,7 @@ impl StoredValue {
             ),
             Self::Enum(value) => Value::Enum(value),
             Self::Datum(value) => Value::Datum(value),
+            Self::TupleIdentifier(value) => Value::TupleIdentifier(value),
         }
     }
 }

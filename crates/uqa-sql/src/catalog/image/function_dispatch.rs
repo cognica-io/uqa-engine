@@ -130,7 +130,17 @@ operation_tags!(
     Input = 0,
     Output = 1,
     Send = 2,
-    Equal = 3
+    Equal = 3,
+    NotEqual = 4,
+    Less = 5,
+    LessEqual = 6,
+    Greater = 7,
+    GreaterEqual = 8,
+    Compare = 9,
+    Smaller = 10,
+    Larger = 11,
+    Hash = 12,
+    ExtendedHash = 13,
 );
 operation_tags!(
     crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction,

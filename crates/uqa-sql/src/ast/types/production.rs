@@ -117,6 +117,7 @@ impl ColumnType {
             Self::Oid => Self::Oid,
             Self::Xid => Self::Xid,
             Self::CommandId => Self::CommandId,
+            Self::TupleIdentifier => Self::TupleIdentifier,
             Self::Boolean => Self::Boolean,
             Self::Void => Self::Void,
             Self::Text => Self::Text,

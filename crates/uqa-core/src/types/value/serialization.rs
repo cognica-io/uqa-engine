@@ -202,6 +202,7 @@ impl Serialize for ControlledValue<'_, '_> {
             | Value::Str(_)
             | Value::FixedChar(_)
             | Value::Temporal(_)
+            | Value::TupleIdentifier(_)
             | Value::Json(_)
             | Value::JsonB(_)
             | Value::Enum(_) => self.value.serialize(serializer),

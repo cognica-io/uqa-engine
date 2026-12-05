@@ -103,6 +103,7 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::Oid => UQA_TYPE_OID,
         ColumnType::Xid => UQA_TYPE_XID,
         ColumnType::CommandId => UQA_TYPE_CID,
+        ColumnType::TupleIdentifier => crate::abi::UQA_TYPE_TID,
         ColumnType::Name => UQA_TYPE_NAME,
         ColumnType::InternalChar => UQA_TYPE_INTERNAL_CHAR,
         ColumnType::RefCursor => UQA_TYPE_REFCURSOR,

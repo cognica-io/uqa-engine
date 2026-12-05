@@ -125,6 +125,13 @@ pub(super) fn cast_named_oid(
     }
 }
 
+pub(super) fn accepts_identifier_input(source: &str) -> bool {
+    crate::ast::ExpressionPseudoType::from_name(source)
+        == Some(crate::ast::ExpressionPseudoType::Unknown)
+        || crate::catalog::type_metadata::builtin_scalar_type_by_name(source)
+            .is_some_and(crate::type_resolution::is_string_io_type)
+}
+
 pub(super) fn cast_unsigned_identifier(
     value: &Value,
     source_ty: Option<&str>,
@@ -133,18 +140,8 @@ pub(super) fn cast_unsigned_identifier(
 ) -> Result<Value> {
     let source = canonical_cast_source_with_control(source_ty, value, control)?;
     let declared = crate::catalog::type_metadata::builtin_scalar_type_by_name(&source);
-    let text_input = matches!(
-        declared,
-        Some(
-            crate::ColumnType::Text
-                | crate::ColumnType::Varchar(_)
-                | crate::ColumnType::Bpchar
-                | crate::ColumnType::Name
-        )
-    ) || crate::ast::ExpressionPseudoType::from_name(&source)
-        == Some(crate::ast::ExpressionPseudoType::Unknown);
     match value {
-        Value::Str(text) | Value::FixedChar(text) if text_input => {
+        Value::Str(text) | Value::FixedChar(text) if accepts_identifier_input(&source) => {
             parse_uint32_input(text, target.catalog_name(), control)
         }
         Value::Int(value)

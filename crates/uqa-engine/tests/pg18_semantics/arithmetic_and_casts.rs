@@ -320,3 +320,14 @@ fn command_identifiers_match_postgresql(#[case] provider: usize) {
     let engine = crate::open_test_provider(provider, &directory.path().join("commands.db"));
     crate::pg18_oracle::verify(&engine, include_str!("command_identifiers.json"));
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn tuple_identifiers_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("locations.db"));
+    crate::pg18_oracle::verify(&engine, include_str!("tuple_identifiers.json"));
+}

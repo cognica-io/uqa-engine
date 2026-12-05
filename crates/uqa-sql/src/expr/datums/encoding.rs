@@ -73,6 +73,14 @@ pub(crate) fn encode<'a>(
                 length: 16,
             })
         }
+        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => {
+            let bytes = crate::expr::tuple_identifier::datum_bytes(*value);
+            inline[..bytes.len()].copy_from_slice(&bytes);
+            Ok(EncodedDatum::Inline {
+                bytes: inline,
+                length: bytes.len(),
+            })
+        }
         (Value::Temporal(value), _) if matches!(length, 12 | 16) => {
             let (encoded, length) =
                 crate::catalog::node_tree::encode_temporal_datum_inline(value, pg_type_oid(ty))?;

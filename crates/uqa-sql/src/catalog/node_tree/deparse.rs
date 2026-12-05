@@ -294,6 +294,9 @@ impl Renderer<'_> {
             return Err(invalid("invalid by-value Datum length"));
         }
         let quoted = |value: &str| self.constant_literal(value, node, show_type);
+        if oid == i64::from(crate::catalog::operators::OperandType::Tid as u32) {
+            return quoted(&values::scalar_text(node)?);
+        }
         match oid {
             705 => self.constant_literal(values::unknown_text(node)?, node, false),
             16 => match bytes.first() {

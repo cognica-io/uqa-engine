@@ -37,7 +37,11 @@ pub fn convert_value_to_column_type_from_with_control(
             .map(|normalized| normalized.unwrap_or(value));
     }
     if let (
-        ColumnType::InternalChar | ColumnType::Oid | ColumnType::Xid | ColumnType::CommandId,
+        ColumnType::InternalChar
+        | ColumnType::Oid
+        | ColumnType::Xid
+        | ColumnType::CommandId
+        | ColumnType::TupleIdentifier,
         Some(source),
     ) = (ty, source)
     {
@@ -109,6 +113,9 @@ pub fn convert_value_to_column_type_with_control(
         ColumnType::BigInteger => cast_value_from_with_control(&value, "bigint", None, control),
         // `oidin` reads the text, so its diagnostics name `oid`.
         ColumnType::Oid => cast_value_from_with_control(&value, "oid", None, control),
+        ColumnType::TupleIdentifier => {
+            cast_value_from_with_control(&value, column_type_name(ty), None, control)
+        }
         ColumnType::Xid | ColumnType::CommandId => {
             let target = column_type_name(ty);
             let source = matches!(&*value, Value::Int(_)).then_some(target);

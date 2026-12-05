@@ -306,6 +306,28 @@ fn byte_and_text_domains_preserve_prefixes_embedded_zeros_and_padding() {
 }
 
 #[test]
+fn tuple_identifiers_order_block_and_offset_as_unsigned_values() {
+    let domain =
+        ScalarIndexDomain::from_column_type(&uqa_sql::ColumnType::TupleIdentifier).unwrap();
+    let mut values: Vec<_> = [
+        (0, 0),
+        (0, 2),
+        (0, 10),
+        (0, u16::MAX),
+        (1, 0),
+        (0x8000_0000, 0),
+        (u32::MAX, u16::MAX),
+    ]
+    .into_iter()
+    .map(|(block, offset)| Value::TupleIdentifier(uqa_core::TupleIdentifier { block, offset }))
+    .collect();
+    values.push(Value::Null);
+    let mut targets = values.clone();
+    targets.push(Value::Str("(0,2)".into()));
+    verify(domain, &values, &targets);
+}
+
+#[test]
 fn empty_and_open_intervals_keep_their_exact_endpoints() {
     for (low, high) in [(1, 2), (2, 1), (i64::MIN, i64::MAX)] {
         let predicate = Predicate::Between {

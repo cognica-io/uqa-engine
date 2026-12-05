@@ -22,6 +22,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Oid, "oid"),
     (ColumnType::Xid, "xid"),
     (
+        ColumnType::TupleIdentifier,
+        crate::catalog::operators::OperandType::Tid.catalog_name(),
+    ),
+    (
         ColumnType::CommandId,
         crate::catalog::operators::OperandType::Cid.catalog_name(),
     ),

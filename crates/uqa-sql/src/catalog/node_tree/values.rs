@@ -173,6 +173,9 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             varlena(&crate::expr::range_datum::encode(text, representation)?)?
         }
         (Value::Str(value), ColumnType::Uuid) => crate::expr::parse_uuid_bytes(value)?.to_vec(),
+        (Value::TupleIdentifier(value), ColumnType::TupleIdentifier) => {
+            crate::expr::tuple_identifier::datum_bytes(*value).to_vec()
+        }
         (Value::Json(value), ColumnType::Json) => varlena(value.as_bytes())?,
         (Value::JsonB(value), ColumnType::JsonB) => {
             varlena(&crate::expr::encode_jsonb_datum(value)?)?
@@ -240,6 +243,16 @@ pub(super) fn scalar_text(node: &Node) -> Result<String, SQLError> {
     let Field::Datum { length, bytes } = node.field("constvalue")? else {
         return Err(invalid("constant has no Datum"));
     };
+    if *ty == ColumnType::TupleIdentifier {
+        if *length != bytes.len() {
+            return Err(invalid("invalid tid Datum length"));
+        }
+        let bytes = bytes
+            .as_slice()
+            .try_into()
+            .map_err(|_| invalid("invalid tid Datum length"))?;
+        return Ok(crate::expr::tuple_identifier::from_datum_bytes(bytes).to_string());
+    }
     if *ty == ColumnType::Uuid {
         if *length != 16 {
             return Err(invalid("invalid UUID Datum length"));

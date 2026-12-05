@@ -52,6 +52,46 @@ pub(crate) const CID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
         CID_SEND.oid,
     );
 
+pub(crate) const TID_INPUT: BuiltinRoutineCatalogEntry = routine(
+    48,
+    "tidin",
+    &[ExpressionPseudoType::CString as i64],
+    OperandType::Tid as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
+    49,
+    "tidout",
+    &[OperandType::Tid as i64],
+    ExpressionPseudoType::CString as i64,
+    "i",
+    false,
+);
+const TID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
+    2438,
+    "tidrecv",
+    &[2281],
+    OperandType::Tid as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_SEND: BuiltinRoutineCatalogEntry = routine(
+    2439,
+    "tidsend",
+    &[OperandType::Tid as i64],
+    OperandType::Bytea as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
+    crate::catalog::type_metadata::PgTypeRoutineOids::new(
+        TID_INPUT.oid,
+        TID_OUTPUT.oid,
+        TID_RECEIVE.oid,
+        TID_SEND.oid,
+    );
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(31, "byteaout", &[17], 2275, "i", false),
     routine(34, "namein", &[2275], 19, "i", false),
@@ -66,8 +106,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(45, "regprocout", &[24], 2275, "s", false),
     routine(46, "textin", &[2275], 25, "i", false),
     routine(47, "textout", &[25], 2275, "i", false),
-    routine(48, "tidin", &[2275], 27, "i", false),
-    routine(49, "tidout", &[27], 2275, "i", false),
+    TID_INPUT,
+    TID_OUTPUT,
     CID_INPUT,
     CID_OUTPUT,
     routine(54, "oidvectorin", &[2275], 30, "i", false),
@@ -181,8 +221,8 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2433, "varcharsend", &[1043], 17, "s", false),
     routine(2436, "boolrecv", &[2281], 16, "i", false),
     routine(2437, "boolsend", &[16], 17, "i", false),
-    routine(2438, "tidrecv", &[2281], 27, "i", false),
-    routine(2439, "tidsend", &[27], 17, "i", false),
+    TID_RECEIVE,
+    TID_SEND,
     CID_RECEIVE,
     CID_SEND,
     routine(2444, "regprocrecv", &[2281], 24, "i", false),

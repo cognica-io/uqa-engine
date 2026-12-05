@@ -51,6 +51,7 @@ pub fn immutable_cast_type(ty: &ColumnType) -> bool {
         | ColumnType::Oid
         | ColumnType::Xid
         | ColumnType::CommandId
+        | ColumnType::TupleIdentifier
         | ColumnType::Boolean
         | ColumnType::Text
         | ColumnType::Name

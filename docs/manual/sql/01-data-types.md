@@ -10,6 +10,7 @@ UQA Engine maps PostgreSQL 18 type identities to the value carriers implemented 
 | `INT2`, `INT4`, `INT8`, `INT` | PostgreSQL aliases preserving the corresponding declared width |
 | `SMALLSERIAL`, `SERIAL2`, `SERIAL`, `SERIAL4`, `BIGSERIAL`, `SERIAL8` | Width-preserving integer column with generated sequence behavior |
 | `OID`, `XID`, `CID` | Unsigned 32-bit PostgreSQL object, transaction and command identifiers |
+| `TID` | Tuple identifier written as `(block,offset)`, ordered by unsigned 32-bit block number and then unsigned 16-bit item offset |
 | `INT2VECTOR`, `OIDVECTOR` | Distinct catalog-vector carriers with one zero-based dimension, including empty values; atomic elements inside an outer SQL array |
 | `REGTYPE` | Type-catalog OID over the integer carrier; cast to text or use PostgreSQL result formatting for its visible SQL name |
 | `REGCOLLATION` | Collation-catalog OID over the integer carrier; supports numeric casts, quoted catalog names, arrays and durable values |

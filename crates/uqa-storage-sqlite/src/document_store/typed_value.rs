@@ -38,6 +38,7 @@ pub(super) enum StoredValue {
     Enum(uqa_core::EnumValue),
     Datum(uqa_core::DatumValue),
     BitString(uqa_core::BitStringValue),
+    TupleIdentifier(uqa_core::TupleIdentifier),
 }
 
 impl StoredValue {
@@ -76,6 +77,7 @@ impl StoredValue {
             ),
             Value::Enum(value) => Self::Enum(value),
             Value::Datum(value) => Self::Datum(value),
+            Value::TupleIdentifier(value) => Self::TupleIdentifier(value),
         }
     }
 
@@ -115,6 +117,7 @@ impl StoredValue {
             ),
             Self::Enum(value) => Value::Enum(value),
             Self::Datum(value) => Value::Datum(value),
+            Self::TupleIdentifier(value) => Value::TupleIdentifier(value),
         }
     }
 }
@@ -143,6 +146,7 @@ pub(super) fn value_requires_typed_encoding(value: &Value) -> bool {
         | Value::LegacyVector(_)
         | Value::Bytes(_)
         | Value::BitString(_)
+        | Value::TupleIdentifier(_)
         | Value::Json(_)
         | Value::JsonB(_) => true,
         _ => false,

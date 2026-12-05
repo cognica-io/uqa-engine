@@ -17,6 +17,7 @@ projected_enum!(ColumnType {
     Oid,
     Xid,
     CommandId,
+    TupleIdentifier,
     Boolean,
     Void,
     Text,

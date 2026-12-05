@@ -141,6 +141,7 @@ impl<'a> Walker<'a> {
             | ColumnType::Oid
             | ColumnType::Xid
             | ColumnType::CommandId
+            | ColumnType::TupleIdentifier
             | ColumnType::Boolean
             | ColumnType::Void
             | ColumnType::Text

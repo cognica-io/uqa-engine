@@ -255,6 +255,7 @@ pub(super) fn rust_scalar_column_type(
         "oid" => Ok(ColumnType::Oid),
         "xid" => Ok(ColumnType::Xid),
         "cid" => Ok(ColumnType::CommandId),
+        "tid" => Ok(ColumnType::TupleIdentifier),
         "regclass" => Ok(ColumnType::Regclass),
         "regcollation" => Ok(ColumnType::Regcollation),
         "regnamespace" => Ok(ColumnType::Regnamespace),

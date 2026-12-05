@@ -19,6 +19,95 @@ pub(crate) const CID_EQUAL: BuiltinRoutineCatalogEntry = routine(
     true,
 );
 
+pub(crate) const TID_EQUAL: BuiltinRoutineCatalogEntry = routine(
+    1292,
+    "tideq",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_NOT_EQUAL: BuiltinRoutineCatalogEntry = routine(
+    1265,
+    "tidne",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_LESS: BuiltinRoutineCatalogEntry = routine(
+    2791,
+    "tidlt",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_LESS_EQUAL: BuiltinRoutineCatalogEntry = routine(
+    2793,
+    "tidle",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_GREATER: BuiltinRoutineCatalogEntry = routine(
+    2790,
+    "tidgt",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_GREATER_EQUAL: BuiltinRoutineCatalogEntry = routine(
+    2792,
+    "tidge",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Bool as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_COMPARE: BuiltinRoutineCatalogEntry = routine(
+    2794,
+    "bttidcmp",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Int4 as i64,
+    "i",
+    true,
+);
+pub(crate) const TID_SMALLER: BuiltinRoutineCatalogEntry = routine(
+    2796,
+    "tidsmaller",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Tid as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_LARGER: BuiltinRoutineCatalogEntry = routine(
+    2795,
+    "tidlarger",
+    &[OperandType::Tid as i64; 2],
+    OperandType::Tid as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_HASH: BuiltinRoutineCatalogEntry = routine(
+    2233,
+    "hashtid",
+    &[OperandType::Tid as i64],
+    OperandType::Int4 as i64,
+    "i",
+    false,
+);
+pub(crate) const TID_HASH_EXTENDED: BuiltinRoutineCatalogEntry = routine(
+    2234,
+    "hashtidextended",
+    &[OperandType::Tid as i64, OperandType::Int8 as i64],
+    OperandType::Int8 as i64,
+    "i",
+    false,
+);
+
 mod sql_bodies;
 pub(super) use sql_bodies::sql_body;
 
@@ -452,7 +541,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(1254, "textregexeq", &[25, 25], 16, "i", false),
     routine(1256, "textregexne", &[25, 25], 16, "i", false),
     routine(1258, "textcat", &[25, 25], 25, "i", false),
-    routine(1265, "tidne", &[27, 27], 16, "i", true),
+    TID_NOT_EQUAL,
     BuiltinRoutineCatalogEntry { source: "datetime_timestamp", ..routine(1272, "datetime_pl", &[1082, 1083], 1114, "i", false) },
     routine(1274, "int84pl", &[20, 23], 20, "i", false),
     routine(1275, "int84mi", &[20, 23], 20, "i", false),
@@ -462,7 +551,7 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(1279, "int48mi", &[23, 20], 20, "i", false),
     routine(1280, "int48mul", &[23, 20], 20, "i", false),
     routine(1281, "int48div", &[23, 20], 20, "i", false),
-    routine(1292, "tideq", &[27, 27], 16, "i", true),
+    TID_EQUAL,
     BuiltinRoutineCatalogEntry { source: "", ..routine(1296, "timedate_pl", &[1083, 1082], 1114, "i", false) },
     BuiltinRoutineCatalogEntry { source: "datetimetz_timestamptz", ..routine(1297, "datetimetz_pl", &[1082, 1266], 1184, "i", false) },
     BuiltinRoutineCatalogEntry { source: "", ..routine(1298, "timetzdate_pl", &[1266, 1082], 1184, "i", false) },
@@ -695,8 +784,8 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2193, "btint82cmp", &[20, 21], 23, "i", true),
     routine(2194, "btfloat48cmp", &[700, 701], 23, "i", true),
     routine(2195, "btfloat84cmp", &[701, 700], 23, "i", true),
-    routine(2233, "hashtid", &[27], 23, "i", false),
-    routine(2234, "hashtidextended", &[27, 20], 20, "i", false),
+    TID_HASH,
+    TID_HASH_EXTENDED,
     routine(2338, "date_lt_timestamp", &[1082, 1114], 16, "i", false),
     routine(2339, "date_le_timestamp", &[1082, 1114], 16, "i", false),
     routine(2340, "date_eq_timestamp", &[1082, 1114], 16, "i", false),
@@ -777,11 +866,13 @@ pub(super) const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(2748, "arraycontains", &[2277, 2277], 16, "i", false),
     routine(2749, "arraycontained", &[2277, 2277], 16, "i", false),
     routine(2774, "ginqueryarrayextract", &[2277, 2281, 21, 2281, 2281, 2281, 2281], 2281, "i", false),
-    routine(2790, "tidgt", &[27, 27], 16, "i", true),
-    routine(2791, "tidlt", &[27, 27], 16, "i", true),
-    routine(2792, "tidge", &[27, 27], 16, "i", true),
-    routine(2793, "tidle", &[27, 27], 16, "i", true),
-    routine(2794, "bttidcmp", &[27, 27], 23, "i", true),
+    TID_GREATER,
+    TID_LESS,
+    TID_GREATER_EQUAL,
+    TID_LESS_EQUAL,
+    TID_COMPARE,
+    TID_LARGER,
+    TID_SMALLER,
     routine(2954, "uuid_lt", &[2950, 2950], 16, "i", true),
     routine(2955, "uuid_le", &[2950, 2950], 16, "i", true),
     routine(2956, "uuid_eq", &[2950, 2950], 16, "i", true),

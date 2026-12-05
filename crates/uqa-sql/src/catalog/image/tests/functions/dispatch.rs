@@ -87,9 +87,24 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         &[46, 1],
     );
     use crate::ast::TypeSupportOperation as S;
-    for (tag, operation) in [S::Input, S::Output, S::Send, S::Equal]
-        .into_iter()
-        .enumerate()
+    for (tag, operation) in [
+        S::Input,
+        S::Output,
+        S::Send,
+        S::Equal,
+        S::NotEqual,
+        S::Less,
+        S::LessEqual,
+        S::Greater,
+        S::GreaterEqual,
+        S::Compare,
+        S::Smaller,
+        S::Larger,
+        S::Hash,
+        S::ExtendedHash,
+    ]
+    .into_iter()
+    .enumerate()
     {
         let type_oid = crate::catalog::operators::OperandType::Cid as u32;
         let mut payload = vec![48, tag as u8];

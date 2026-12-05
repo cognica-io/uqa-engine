@@ -10,7 +10,11 @@ use super::{overloads, Declaration, Signature};
 use crate::{
     ast::{ColumnType, FunctionDispatch, TypeSupportOperation},
     catalog::{
-        builtin_routines::{CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND},
+        builtin_routines::{
+            CID_EQUAL, CID_INPUT, CID_OUTPUT, CID_SEND, TID_COMPARE, TID_EQUAL, TID_GREATER,
+            TID_GREATER_EQUAL, TID_HASH, TID_HASH_EXTENDED, TID_INPUT, TID_LARGER, TID_LESS,
+            TID_LESS_EQUAL, TID_NOT_EQUAL, TID_OUTPUT, TID_SEND, TID_SMALLER,
+        },
         type_metadata::builtin_scalar_type,
     },
 };
@@ -58,4 +62,18 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
     declaration!(CID_OUTPUT, Output),
     declaration!(CID_SEND, Send),
     declaration!(CID_EQUAL, Equal),
+    declaration!(TID_INPUT, Input),
+    declaration!(TID_OUTPUT, Output),
+    declaration!(TID_SEND, Send),
+    declaration!(TID_EQUAL, Equal),
+    declaration!(TID_NOT_EQUAL, NotEqual),
+    declaration!(TID_LESS, Less),
+    declaration!(TID_LESS_EQUAL, LessEqual),
+    declaration!(TID_GREATER, Greater),
+    declaration!(TID_GREATER_EQUAL, GreaterEqual),
+    declaration!(TID_COMPARE, Compare),
+    declaration!(TID_SMALLER, Smaller),
+    declaration!(TID_LARGER, Larger),
+    declaration!(TID_HASH, Hash),
+    declaration!(TID_HASH_EXTENDED, ExtendedHash),
 ];

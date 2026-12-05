@@ -732,6 +732,10 @@ fn encode_leaf(
             output.push_byte(3)?;
             encode_bytes(value, output)
         }
+        Value::TupleIdentifier(value) => {
+            output.push_byte(23)?;
+            output.extend_bytes(&value.to_be_bytes())
+        }
         Value::BitString(value) => {
             output.push_byte(20)?;
             output.extend_bytes(&value.bit_len().to_be_bytes())?;

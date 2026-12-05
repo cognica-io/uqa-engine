@@ -106,6 +106,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Oid => 26,
         ColumnType::Xid => OperandType::Xid as i64,
         ColumnType::CommandId => OperandType::Cid as i64,
+        ColumnType::TupleIdentifier => OperandType::Tid as i64,
         ColumnType::Boolean => 16,
         ColumnType::Void => 2278,
         ColumnType::Text => 25,
@@ -368,6 +369,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ) => -1,
         ColumnType::Pseudo(_) => 4,
         ColumnType::SmallInteger => 2,
+        ColumnType::TupleIdentifier => 6,
         ColumnType::Void
         | ColumnType::Integer
         | ColumnType::Oid
@@ -448,7 +450,7 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
             unreachable!("unresolved declaration type {name} reached catalog projection")
         }
         ColumnType::Boolean | ColumnType::InternalChar | ColumnType::Name | ColumnType::Uuid => "c",
-        ColumnType::SmallInteger => "s",
+        ColumnType::SmallInteger | ColumnType::TupleIdentifier => "s",
         ColumnType::BigInteger
         | ColumnType::DoublePrecision
         | ColumnType::ACLItem
@@ -533,6 +535,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Oid => 1028,
         ColumnType::Xid => 1011,
         ColumnType::CommandId => 1012,
+        ColumnType::TupleIdentifier => 1010,
         ColumnType::Boolean => 1000,
         ColumnType::Void => 0,
         ColumnType::Text => 1009,
@@ -811,6 +814,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
+        ColumnType::TupleIdentifier => super::builtin_routines::TID_IO,
         ColumnType::CommandId => super::builtin_routines::CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
@@ -885,6 +889,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Oid => "oid",
         ColumnType::Xid => "xid",
         ColumnType::CommandId => OperandType::Cid.catalog_name(),
+        ColumnType::TupleIdentifier => OperandType::Tid.catalog_name(),
         ColumnType::Boolean => "boolean",
         ColumnType::Void => "void",
         ColumnType::Text => "text",

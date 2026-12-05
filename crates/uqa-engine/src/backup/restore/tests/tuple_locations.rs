@@ -73,6 +73,81 @@ fn declared_command_identifiers_survive_full_and_incremental_restore(#[case] pro
     );
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn declared_tuple_identifiers_survive_full_and_incremental_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE TABLE addresses(id integer PRIMARY KEY, location tid DEFAULT '(0,0)'::tid, copies tid[]);
+                 CREATE INDEX addresses_location ON addresses(location);
+                 INSERT INTO addresses VALUES (1,'(305419896,39612)',ARRAY['(2,0)'::tid,NULL]),(2,'(0,10)',NULL),(3,DEFAULT,NULL);
+                 CREATE VIEW address_output AS SELECT id,location,copies,pg_catalog.tidout(location)::text AS printed,
+                   encode(pg_catalog.tidsend(location),'hex') AS encoded FROM addresses",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine.sql(
+                "UPDATE addresses SET location='(4294967295,65535)',copies=ARRAY['(0,0)'::tid] WHERE id=2;
+                 DELETE FROM addresses WHERE id=3;
+                 INSERT INTO addresses(id) VALUES (4)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            let result = engine
+                .sql(
+                    "SELECT * FROM address_output WHERE location >= '(0,0)'::tid ORDER BY id",
+                    &[],
+                )
+                .unwrap();
+            assert_eq!(
+                result.column_types[1],
+                Some(uqa_sql::ColumnType::TupleIdentifier)
+            );
+            assert_eq!(
+                result.column_types[2],
+                Some(uqa_sql::ColumnType::Array(Box::new(
+                    uqa_sql::ColumnType::TupleIdentifier
+                )))
+            );
+            result.rows
+        },
+    );
+    assert_eq!(original[0], changed[0]);
+    let observed: Vec<_> = changed
+        .iter()
+        .map(|row| (&row["id"], &row["location"], &row["encoded"]))
+        .collect();
+    let location =
+        |block, offset| Value::TupleIdentifier(uqa_core::TupleIdentifier { block, offset });
+    assert_eq!(
+        observed,
+        [
+            (
+                &Value::Int(1),
+                &location(0x1234_5678, 0x9abc),
+                &Value::Str("123456789abc".into())
+            ),
+            (
+                &Value::Int(2),
+                &location(u32::MAX, u16::MAX),
+                &Value::Str("ffffffffffff".into())
+            ),
+            (
+                &Value::Int(4),
+                &location(0, 0),
+                &Value::Str("000000000000".into())
+            ),
+        ]
+    );
+}
+
 fn greatest_id(provider: Provider) -> DocId {
     match provider {
         Provider::SQLiteNative => i64::MAX as u64,

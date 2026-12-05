@@ -287,6 +287,9 @@ pub(crate) fn add_value_size(total: &mut usize, value: &Value, depth: usize) -> 
         Value::Null | Value::Void => Ok(()),
         Value::Bool(_) => add_size(total, 1, "boolean value"),
         Value::Int(_) | Value::Float(_) => add_size(total, 8, "numeric value"),
+        Value::TupleIdentifier(value) => {
+            add_size(total, value.to_le_bytes().len(), "tuple identifier")
+        }
         _ => add_variable_value_size(total, value, depth),
     }
 }
@@ -299,7 +302,12 @@ fn add_variable_value_size(total: &mut usize, value: &Value, depth: usize) -> Ex
             add_size(total, 16, "datum identity, offset and length")?;
             add_size(total, value.bytes().len(), "datum bytes")
         }
-        Value::Null | Value::Void | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {
+        Value::Null
+        | Value::Void
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Float(_)
+        | Value::TupleIdentifier(_) => {
             unreachable!("fixed-width scalar sizing does not enter the recursive path")
         }
         Value::Str(value) => add_string_size(total, value, "string value"),

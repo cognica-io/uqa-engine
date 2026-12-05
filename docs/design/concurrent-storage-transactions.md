@@ -182,6 +182,12 @@ A PostgreSQL command identifier belongs to the domain $C=\{0,\ldots,2^{32}-1\}$.
 
 Text output writes the base-ten expansion of $c$. Reading that expansion in the identifier input function gives $c$ for every $c\in C$, including zero. The four bytes of binary output are the base-256 digits of $c$ in decreasing significance. The sum of those digits weighted by their place values recovers $c$. In a stored array, record or table, the type descriptor selects the same input and output functions after reconstruction. A full image and an incremental image reconstructed at the same snapshot recover the same descriptor and integer for each surviving field, so projection and equality give the same results after either restore.
 
+### Tuple identifiers
+
+A SQL `tid` holds a block number and an item offset. Its domain is the Cartesian product of all unsigned 32-bit blocks and unsigned 16-bit offsets. A stored row location maps to the SQL value by copying both coordinates. An offset of zero and the all-ones block number are valid SQL inputs. The storage allocator validates addresses when assigning a physical row location.
+
+Equality compares both coordinates, and ordering compares the block first and the offset second. The six-byte wire representation writes each coordinate in network byte order. The native PostgreSQL Datum stores the high and low 16-bit words of the block followed by the offset. Each encoding recovers the original coordinates, so nested values, table rows and indexes preserve the same equality and ordering after a full or incremental restore.
+
 ## Conflict handling and isolation
 
 | SQL mode | Required snapshot and conflict behavior |

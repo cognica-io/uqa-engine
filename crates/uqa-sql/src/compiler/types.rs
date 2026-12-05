@@ -270,6 +270,7 @@ pub(super) fn compile_pg_type_name(
             "oid" => Ok(ColumnType::Oid),
             "xid" => Ok(ColumnType::Xid),
             "cid" => Ok(ColumnType::CommandId),
+            "tid" => Ok(ColumnType::TupleIdentifier),
             "void" => Ok(ColumnType::Void),
             "text" => Ok(ColumnType::Text),
             "refcursor" => Ok(ColumnType::RefCursor),

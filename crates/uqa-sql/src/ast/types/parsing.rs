@@ -217,6 +217,7 @@ impl ColumnType {
             "oid" => Ok(Self::Oid),
             "xid" => Ok(Self::Xid),
             "cid" => Ok(Self::CommandId),
+            "tid" => Ok(Self::TupleIdentifier),
             "boolean" | "bool" => Ok(Self::Boolean),
             "void" => Ok(Self::Void),
             "text" => Ok(Self::Text),
