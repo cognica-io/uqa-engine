@@ -68,6 +68,19 @@ fn encode_with_schema(
     .expression_with_relations(expression, expected, &context)
 }
 
+impl uqa_sql::catalog::node_tree::ExpressionDependencyCatalog for CatalogContext<'_> {
+    fn dependency_type(&self, oid: u32) -> Result<Option<ColumnType>, SQLError> {
+        Ok(super::resolve_catalog_user_type_by_oid(self, oid))
+    }
+
+    fn oid_alias_target_exists(
+        &self,
+        target: uqa_sql::catalog::dependencies::ObjectAddress,
+    ) -> Result<bool, SQLError> {
+        super::regtypes::oid_alias_target_exists(self, target.class_id, i64::from(target.object_id))
+    }
+}
+
 impl uqa_sql::catalog::node_tree::expressions::ExpressionRelations for CatalogContext<'_> {
     fn range_relation(
         &self,

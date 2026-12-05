@@ -15,7 +15,8 @@ use crate::catalog::query_layout::{relation_alias, JoinQualification, JoinSource
 use crate::expr::quote_ident;
 
 mod columns;
-use columns::{range_index, Columns, Names, Namespace};
+use super::super::select::range_index;
+use columns::{Columns, Names, Namespace};
 
 pub(super) struct QueryScope<'a> {
     pub(super) parent: Option<&'a Self>,

@@ -11,7 +11,7 @@ use crate::catalog::context::CatalogContext;
 use std::collections::BTreeSet;
 use uqa_core::Value;
 use uqa_sql::ast::{ColumnDef, ColumnType, Expr, FunctionBinding};
-use uqa_sql::catalog::dependencies::{ObjectAddress, COLLATION_CLASS, NAMESPACE_CLASS};
+use uqa_sql::catalog::dependencies::{ObjectAddress, COLLATION_CLASS};
 use uqa_sql::catalog::stored_ast::StoredASTVisitor;
 use uqa_sql::SQLError;
 
@@ -233,12 +233,11 @@ pub(super) fn add_constant_reference(ty: &str, oid: i64, references: &mut Refere
     let Ok(oid) = u32::try_from(oid) else {
         return;
     };
-    match ColumnType::from_sql_name(ty) {
-        Ok(ColumnType::Regclass) => references.add_relation(oid),
-        Ok(ColumnType::Regtype) => references.add_type(oid),
-        Ok(ColumnType::Regproc | ColumnType::Regprocedure) => references.add_routine(oid),
-        Ok(ColumnType::Regnamespace) => references.add(ObjectAddress::whole(NAMESPACE_CLASS, oid)),
-        Ok(ColumnType::Regcollation) => references.add(ObjectAddress::whole(COLLATION_CLASS, oid)),
-        _ => {}
+    if let Some(class) = ColumnType::from_sql_name(ty)
+        .ok()
+        .as_ref()
+        .and_then(ObjectAddress::oid_alias_class)
+    {
+        references.add(ObjectAddress::whole(class, oid));
     }
 }

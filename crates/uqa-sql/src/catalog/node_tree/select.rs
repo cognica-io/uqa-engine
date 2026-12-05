@@ -10,6 +10,13 @@ use super::{invalid, Field, Node};
 use crate::ast::Quantifier;
 use crate::SQLError;
 
+pub(super) fn range_index(value: i64) -> Result<usize, SQLError> {
+    usize::try_from(value)
+        .ok()
+        .and_then(|number| number.checked_sub(1))
+        .ok_or_else(|| invalid("invalid stored range table index"))
+}
+
 /// Stored trees use the `PostgreSQL` discriminant preceding its generated protobuf value.
 pub(super) fn native_discriminant(value: impl Into<i32>) -> Field {
     (i64::from(value.into()) - 1).into()

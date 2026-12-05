@@ -64,7 +64,25 @@ fn typed_composite_field_nodes_preserve_identity_through_attribute_rename() {
             expected,
             parse(case["renamed"]["conbin"].as_str().unwrap()).unwrap()
         );
+        let mut expected_fields = Vec::new();
+        for pair in case["field_dependencies"].as_array().unwrap() {
+            let Some(crate::ColumnType::Composite(ref row)) =
+                catalog.named(pair[0].as_str().unwrap())
+            else {
+                panic!("expected a composite type in the PostgreSQL reference");
+            };
+            expected_fields.push(crate::catalog::dependencies::ObjectAddress::column(
+                row.relation_oid,
+                i32::try_from(pair[1].as_i64().unwrap()).unwrap(),
+            ));
+        }
+        expected_fields.sort_unstable();
         for (names, output) in [(&catalog, case), (&renamed, &case["renamed"])] {
+            let mut fields = actual.dependencies(None, names).unwrap();
+            fields
+                .retain(|address| address.class_id == crate::catalog::dependencies::RELATION_CLASS);
+            fields.sort_unstable();
+            assert_eq!(fields, expected_fields, "{label}");
             for (pretty, key) in [(false, "sql"), (true, "pretty")] {
                 let expected = output[key].as_str().unwrap();
                 match deparse::expression(&actual, names, pretty) {
@@ -77,6 +95,58 @@ fn typed_composite_field_nodes_preserve_identity_through_attribute_rename() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn oid_alias_constants_capture_only_targets_in_the_defining_catalog() {
+    use crate::catalog::dependencies::{ObjectAddress, RELATION_CLASS, TYPE_CLASS};
+    use crate::ColumnType;
+    use uqa_core::Value;
+
+    let fixture: Fixture = serde_json::from_str(include_str!("fields.json")).unwrap();
+    let catalog = Catalog(&fixture.catalog, false);
+    let empty = Catalog(&[], false);
+    let Some(ColumnType::Composite(ref row)) = catalog.named("node_inner") else {
+        panic!("expected the fixture's composite type");
+    };
+    let node = |value: &Value, ty: &ColumnType| {
+        Field::Node(crate::catalog::node_tree::constant(value, ty, None, None).unwrap())
+    };
+    for (alias, target) in [
+        (
+            ColumnType::Regclass,
+            ObjectAddress::whole(RELATION_CLASS, row.relation_oid),
+        ),
+        (
+            ColumnType::Regtype,
+            ObjectAddress::whole(TYPE_CLASS, row.oid),
+        ),
+    ] {
+        let expression = node(&Value::Int(i64::from(target.object_id)), &alias);
+        assert!(!expression
+            .dependencies(None, &empty)
+            .unwrap()
+            .contains(&target));
+        assert!(expression
+            .dependencies(None, &catalog)
+            .unwrap()
+            .contains(&target));
+    }
+    let role_type = ColumnType::Regrole;
+    let named_role = node(
+        &Value::Int(uqa_core::catalog_role::RoleIdentity::BOOTSTRAP.oid),
+        &role_type,
+    );
+    assert_eq!(
+        named_role
+            .dependencies(None, &catalog)
+            .unwrap_err()
+            .sqlstate(),
+        Some("0A000")
+    );
+    assert!(node(&Value::Null, &role_type)
+        .dependencies(None, &catalog)
+        .is_ok());
 }
 
 #[test]

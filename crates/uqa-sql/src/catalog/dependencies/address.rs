@@ -23,6 +23,10 @@ pub const INIT_PRIVS_CLASS: u32 = 3394;
 /// `pg_cast`.
 pub const CAST_CLASS: u32 = 2605;
 pub const OPCLASS_CLASS: u32 = 2616;
+/// `pg_operator`.
+pub const OPERATOR_CLASS: u32 = 2617;
+/// `pg_opfamily`.
+pub const OPFAMILY_CLASS: u32 = 2753;
 /// `pg_constraint`.
 pub const CONSTRAINT_CLASS: u32 = 2606;
 /// `pg_attrdef`: column defaults and generation expressions.
@@ -73,7 +77,9 @@ pub const EVENT_TRIGGER_CLASS: u32 = 3466;
 pub const LARGE_OBJECT_CLASS: u32 = 2613;
 
 /// The catalog holding an object's row, the row's OID, and for a column of a relation its column number; zero names the whole object.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct ObjectAddress {
     pub class_id: u32,
     pub object_id: u32,
@@ -99,6 +105,19 @@ impl ObjectAddress {
         }
     }
 
+    /// Catalog that owns the object referenced by a constant of this OID alias type.
+    pub fn oid_alias_class(ty: &crate::ColumnType) -> Option<u32> {
+        use crate::ColumnType;
+        match ty {
+            ColumnType::Regclass => Some(RELATION_CLASS),
+            ColumnType::Regtype => Some(TYPE_CLASS),
+            ColumnType::Regproc | ColumnType::Regprocedure => Some(PROCEDURE_CLASS),
+            ColumnType::Regnamespace => Some(NAMESPACE_CLASS),
+            ColumnType::Regcollation => Some(COLLATION_CLASS),
+            _ => None,
+        }
+    }
+
     /// A column of a relation.
     #[must_use]
     pub const fn column(relation: u32, column_number: i32) -> Self {
@@ -117,6 +136,29 @@ impl ObjectAddress {
 
     pub(super) const fn same_object(self, other: Self) -> bool {
         self.class_id == other.class_id && self.object_id == other.object_id
+    }
+
+    /// Distinct references of one expression in catalog dependency order. A reference to an
+    /// individual column supersedes a whole-object reference to the same relation.
+    pub fn distinct_references(mut addresses: Vec<Self>) -> Vec<Self> {
+        addresses.sort_unstable_by(Self::deletion_order);
+        let mut distinct: Vec<Self> = Vec::with_capacity(addresses.len());
+        for address in addresses {
+            if let Some(prior) = distinct
+                .last_mut()
+                .filter(|prior| prior.same_object(address))
+            {
+                if prior.sub_id == address.sub_id {
+                    continue;
+                }
+                if prior.sub_id == 0 {
+                    *prior = address;
+                    continue;
+                }
+            }
+            distinct.push(address);
+        }
+        distinct
     }
 
     /// `object_address_comparator`: newer objects, by descending OID, come first, then catalog and column in ascending order with the whole object before its columns.
