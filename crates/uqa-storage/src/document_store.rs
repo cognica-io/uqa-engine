@@ -48,49 +48,49 @@ pub type Document = BTreeMap<FieldName, Value>;
 /// Storage-owned tuple metadata that must never share the user field namespace.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DocumentMetadata {
-    tuple_xmin: Option<u32>,
-    tuple_location: Option<TupleLocation>,
-    tuple_command_id: Option<u32>,
+    xmin: Option<u32>,
+    location: Option<TupleLocation>,
+    command_id: Option<u32>,
 }
 
 impl DocumentMetadata {
     #[must_use]
-    pub const fn with_tuple_xmin(tuple_xmin: u32) -> Self {
+    pub const fn with_tuple_xmin(xmin: u32) -> Self {
         Self {
-            tuple_xmin: Some(tuple_xmin),
-            tuple_location: None,
-            tuple_command_id: None,
+            xmin: Some(xmin),
+            location: None,
+            command_id: None,
         }
     }
 
     #[must_use]
     pub const fn tuple_xmin(self) -> Option<u32> {
-        self.tuple_xmin
+        self.xmin
     }
 
     #[must_use]
     pub const fn with_tuple_location(self, location: TupleLocation) -> Self {
         Self {
-            tuple_location: Some(location),
+            location: Some(location),
             ..self
         }
     }
 
     #[must_use]
     pub const fn tuple_location(self) -> Option<TupleLocation> {
-        self.tuple_location
+        self.location
     }
 
     /// The raw command word of this physical row version.
     #[must_use]
     pub const fn tuple_command_id(self) -> Option<u32> {
-        self.tuple_command_id
+        self.command_id
     }
 
     #[must_use]
     pub const fn with_tuple_command_id(self, command_id: u32) -> Self {
         Self {
-            tuple_command_id: Some(command_id),
+            command_id: Some(command_id),
             ..self
         }
     }
