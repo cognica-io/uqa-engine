@@ -136,7 +136,7 @@ impl<'a> RuleRowTypeResolver<'a> {
                     sqlstate: "42P17".into(),
                     message: format!(
                         "ON {} rule cannot use {}",
-                        rule_event_name(self.event),
+                        self.event.sql_name(),
                         qualifier.to_ascii_uppercase()
                     ),
                 });
@@ -208,15 +208,6 @@ impl VariableResolver for RuleRowTypeResolver<'_> {
         Ok(self
             .validate_row_qualifier(qualifier)?
             .then(|| Expr::Literal(Value::Record(Vec::new().into()))))
-    }
-}
-
-const fn rule_event_name(event: RuleEvent) -> &'static str {
-    match event {
-        RuleEvent::Select => "SELECT",
-        RuleEvent::Insert => "INSERT",
-        RuleEvent::Update => "UPDATE",
-        RuleEvent::Delete => "DELETE",
     }
 }
 

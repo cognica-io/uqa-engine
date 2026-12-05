@@ -6,7 +6,7 @@
 
 use super::{Copying, Result, SyntaxCopy};
 
-syntax_enum!(crate::ast::AclRoleSpecification {
+syntax_enum!(crate::ast::RoleRecipient {
     Public,
     Role(value0)
 });

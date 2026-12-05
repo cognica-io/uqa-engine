@@ -33,7 +33,7 @@ pub(super) fn compile_create_sequence(
             "CREATE SEQUENCE: identity-owned sequences are not supported".into(),
         ));
     }
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     let declaration = collect_sequence_options(
         option_elements(&stmt.options, "CREATE SEQUENCE")?,
         "CREATE SEQUENCE",
@@ -127,6 +127,7 @@ pub(super) fn compile_alter_sequence(
         .sequence
         .as_ref()
         .map(range_var_name)
+        .transpose()?
         .ok_or_else(|| SQLError::Internal("ALTER SEQUENCE without name".into()))?;
     let mut alter = AlterSequence {
         name,

@@ -16,11 +16,11 @@ pub(in crate::compiler) use default_privileges::compile_default_privileges;
 pub(in crate::compiler) fn compile_acl_role_specification(
     role: &pg_query::protobuf::RoleSpec,
     context: &str,
-) -> Result<crate::ast::AclRoleSpecification> {
+) -> Result<crate::ast::RoleRecipient> {
     if role.roletype() == pg_query::protobuf::RoleSpecType::RolespecPublic {
-        Ok(crate::ast::AclRoleSpecification::Public)
+        Ok(crate::ast::RoleRecipient::Public)
     } else {
-        compile_role_specification(role, context).map(crate::ast::AclRoleSpecification::Role)
+        compile_role_specification(role, context).map(crate::ast::RoleRecipient::Role)
     }
 }
 
@@ -214,17 +214,23 @@ pub(in crate::compiler) fn compile_usage_grant<K>(
 
 fn compile_acl_grantees(
     statement: &pg_query::protobuf::GrantStmt,
-) -> Result<Vec<crate::ast::AclRoleSpecification>> {
-    statement
-        .grantees
+) -> Result<Vec<crate::ast::RoleRecipient>> {
+    compile_role_recipients(&statement.grantees, "GRANT/REVOKE")
+}
+
+pub(in crate::compiler) fn compile_role_recipients(
+    nodes: &[pg_query::protobuf::Node],
+    context: &str,
+) -> Result<Vec<crate::ast::RoleRecipient>> {
+    nodes
         .iter()
         .map(|grantee| {
             let Some(NodeEnum::RoleSpec(role)) = grantee.node.as_ref() else {
-                return Err(SQLError::Internal(
-                    "GRANT/REVOKE contains a malformed grantee".into(),
-                ));
+                return Err(SQLError::Internal(format!(
+                    "{context} contains a malformed grantee"
+                )));
             };
-            compile_acl_role_specification(role, "GRANT/REVOKE")
+            compile_acl_role_specification(role, context)
         })
         .collect()
 }
@@ -289,7 +295,7 @@ fn compile_grant_table_target(
                         "GRANT/REVOKE contains a malformed table target".into(),
                     ));
                 };
-                names.push(range_var_name(relation));
+                names.push(range_var_name(relation)?);
             }
             Ok(GrantTableTarget::Relations { names })
         }
@@ -586,7 +592,7 @@ fn compile_grant_sequence_target(
                         "GRANT/REVOKE contains a malformed sequence target".into(),
                     ));
                 };
-                names.push(range_var_name(relation));
+                names.push(range_var_name(relation)?);
             }
             Ok(GrantSequenceTarget::Sequences { names })
         }

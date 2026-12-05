@@ -62,6 +62,13 @@ pub(crate) fn normalized_builtin_dispatch_name(identity: &str) -> &str {
     }
 }
 
+/// Borrow the local name to try against native routine implementations. The caller retains the folded SQL identity for syntax, catalog resolution and diagnostics.
+pub(crate) fn native_routine_candidate(identity: &str) -> &str {
+    identity
+        .strip_prefix("pg_catalog.")
+        .unwrap_or_else(|| normalized_builtin_dispatch_name(identity))
+}
+
 pub(crate) fn is_pg_catalog_function_name(local: &str) -> bool {
     crate::registry::is_registered(local)
         || crate::type_resolution::is_fixed_builtin(local)

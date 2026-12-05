@@ -68,7 +68,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let outer = input.as_ref();
         match source {
             crate::plan::SourcePlan::RetainedRows(source) => return Ok(source.schema().clone()),
-            SourcePlan::Table { .. } => {}
+            SourcePlan::Table { .. } => return self.relation_source(source, outer),
             SourcePlan::Values {
                 rows,
                 alias,
@@ -157,6 +157,25 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             subqueries,
             &self.parameters.values()?,
             outer,
+        )
+    }
+
+    fn relation_source(
+        &mut self,
+        source: &SourcePlan,
+        outer: Option<&RowSchema>,
+    ) -> Result<RowSchema, SQLError> {
+        self.scope.bind_relation_source(
+            self.routines,
+            source,
+            &self.parameters.values()?,
+            outer,
+            &mut |name, alias, control| {
+                if let Some(levels) = self.schema_expression.aggregate_levels() {
+                    levels.read_cte(name, alias, control)?;
+                }
+                Ok(())
+            },
         )
     }
 

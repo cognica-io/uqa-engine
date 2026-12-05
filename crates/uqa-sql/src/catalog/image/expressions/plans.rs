@@ -116,6 +116,8 @@ mod mutations;
 mod primitives;
 mod queries;
 mod routines;
+mod row_security;
+pub use row_security::table_row_security_image_reader;
 mod rules;
 mod sources;
 mod statements;

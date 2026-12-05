@@ -95,11 +95,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         preserve_unknown: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.enter_query(plan, outer, self.scope.set_placement, &self.scope.control())?;
+        }
         let saved = self.enter_query_level();
         let result = self
             .query_level_output(plan, outer, preserve_unknown, work)
             .await;
         self.restore_query_level(saved);
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.leave_query();
+        }
         result
     }
 
@@ -117,7 +123,21 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         };
         let lookup = self.scope.resolution.set_lookup_mode(mode);
         let result = async {
+            use super::aggregate_levels::QueryField;
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                levels.replace_field(QueryField::CTEList);
+            }
             let previous = self.ctes(&plan.ctes, outer)?;
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                // Set operands and VALUES rows are stored in the analyzed query's range table.
+                let field = match &plan.root {
+                    RelationalPlan::QueryBlock(_) => QueryField::TargetList,
+                    RelationalPlan::Values { .. } | RelationalPlan::SetOp { .. } => {
+                        QueryField::RangeTable
+                    }
+                };
+                levels.replace_field(field);
+            }
             let result = self
                 .root_with_work(&plan.root, outer, preserve_unknown, work)
                 .await;
@@ -318,13 +338,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<QueryOutput, SQLError> {
         let source = match &block.from {
             Some(source) => {
-                self.source_in_scope_with_work(
-                    source,
-                    &block.subqueries,
-                    crate::binding::SourceScope::new(outer),
-                    work,
-                )
-                .await?
+                let previous = self.enter_placement(SetPlacement::FromSubquery);
+                let result = self
+                    .source_in_scope_with_work(
+                        source,
+                        &block.subqueries,
+                        crate::binding::SourceScope::new(outer),
+                        work,
+                    )
+                    .await;
+                self.restore_placement(previous);
+                result?
             }
             None => RowSchema::empty_with_control(&self.scope.control())?,
         };
@@ -443,10 +467,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
         let enclosing = self.enter_query_level();
+        let previous_source = self
+            .schema_expression
+            .aggregate_levels()
+            .and_then(|levels| levels.replace_source(Some(source.clone())));
         let result = self
             .block_level_output(block, source, outer, preserve_unknown, work)
             .await;
         self.restore_query_level(enclosing);
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.replace_source(previous_source);
+        }
         result
     }
 
@@ -462,19 +493,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         BLOCK_ANALYSES.with(|count| count.set(count.get() + 1));
         let input = overlay_outer_schema_with_control(source, outer, &self.scope.control())?;
         let input = self.scope.with_stored_outer_internal_aliases(&input)?;
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.grouped_outputs(block, &input, outer, &self.scope.control())?;
+        }
         let mut output = self
             .projections_with_work(&block.projections, source, &input, &block.subqueries, work)
             .await?;
-        if let Some(predicate) = &block.r#where {
-            self.in_placement(SetPlacement::Where, |analysis| {
-                analysis.require_boolean(predicate, &input, &block.subqueries, "WHERE")
-            })?;
-        }
-        if let Some(having) = &block.having {
-            self.in_placement(SetPlacement::Having, |analysis| {
-                analysis.require_boolean(having, &input, &block.subqueries, "HAVING")
-            })?;
-        }
+        self.query_predicates(block, &input)?;
         let owner = self.scope.control().capture();
         let control = owner.control();
         let projected = output.schema(&control)?;
@@ -558,6 +583,29 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(output)
     }
 
+    fn query_predicates(
+        &mut self,
+        block: &QueryBlockPlan,
+        input: &RowSchema,
+    ) -> Result<(), SQLError> {
+        for (placement, predicate) in [
+            (SetPlacement::Where, &block.r#where),
+            (SetPlacement::Having, &block.having),
+        ] {
+            if let Some(predicate) = predicate {
+                self.in_placement(placement, |analysis| {
+                    analysis.require_boolean(
+                        predicate,
+                        input,
+                        &block.subqueries,
+                        placement.clause(),
+                    )
+                })?;
+            }
+        }
+        Ok(())
+    }
+
     async fn grouping_inputs<'a, W: Work + Send>(
         &mut self,
         block: &'a QueryBlockPlan,
@@ -607,7 +655,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     &control,
                 )?;
                 grouping_inputs.push_copy(expression)?;
-                let mut value = self.expression(expression, input, &block.subqueries)?;
+                let mut value = self.in_placement(SetPlacement::GroupBy, |analysis| {
+                    analysis.expression(expression, input, &block.subqueries)
+                })?;
                 self.parameters
                     .coerce_unknown(&mut value, &ColumnType::Text)?;
                 if let Some(ty) = &value.ty {

@@ -1,0 +1,712 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "transcript_sha256": [
+    "d8ce08d7850664eb643d25ef59d8351b5e39eee7e3d0db35ef2bf25ab536adb6",
+    "8d3803685153213a482409315af090ef4e050168f543351c2c4f892d747059bb",
+    "d5dcc21604d4cc6c64bdfb77b0a81e2fb2b8b46d6542e1d555fff7ce2b5b602e",
+    "85c28d8daaec1a5ab497bc370334a55cf793e948fe9700ba886a50a79b461f59",
+    "596d5abadcc43cff05a117f62ba39c9195d38f45668c2f8b9542f61554ec4ca1"
+  ],
+  "cases": [
+    {
+      "expression": "(SELECT count(secured.id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT true FROM allowed a WHERE count(secured.id)>0 LIMIT 1)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(a.id) FROM allowed a WHERE a.id=secured.id)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(a.id + secured.id) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(*) FROM allowed a WHERE a.id=secured.id)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(*))>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured.id) FROM allowed secured)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT (SELECT count(secured.id)))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(*) FILTER (WHERE secured.id>0) FROM allowed a)>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured.id) FILTER (WHERE a.id>0) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(abs(secured.id)))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT i.id FROM allowed i LIMIT 1))) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((SELECT secured.id FROM allowed i LIMIT 1))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT i.id + secured.id FROM allowed i LIMIT 1))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT a.id + secured.id)) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((SELECT sum(i.id + secured.id) FROM allowed i))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(count(*) + secured.id) FROM allowed a) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT (SELECT count(a.id + secured.id)) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured) FROM allowed secured) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured) FROM (SELECT) secured) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(1 ORDER BY secured.id)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured.id ORDER BY a.id) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secured.id)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT percentile_cont(secured.id::double precision) WITHIN GROUP (ORDER BY a.id) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT percentile_cont(a.id::double precision) WITHIN GROUP (ORDER BY secured.id) FROM allowed a) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "outer-level aggregate cannot contain a lower-level variable in its direct arguments",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT percentile_cont(secured.id::double precision) WITHIN GROUP (ORDER BY 1)) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured.tableoid)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(a.tableoid) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(tableoid) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(xmin)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(x) FROM LATERAL (SELECT count(secured.id) AS x) q) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT x FROM allowed a, LATERAL (SELECT count(a.id + secured.id) AS x) q LIMIT 1) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FROM clause of their own query level",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT x.id FROM allowed x JOIN allowed y ON x.id=y.id LIMIT 1))) > 0",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE count(a.id)>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE (SELECT count(a.id + secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE (SELECT count(secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT (SELECT 1 WHERE count(a.id)>0) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON count(a.id)>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON (SELECT count(a.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON (SELECT count(secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a HAVING (SELECT count(a.id))>0)",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT count(*) FILTER (WHERE (SELECT count(a.id))>0) FROM allowed a)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a LIMIT count(a.id))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a LIMIT (SELECT count(a.id)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (VALUES (count(*)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a GROUP BY (SELECT count(a.id)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT (SELECT count(a.id)) FROM allowed a)",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((secured).id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT c.n FROM c)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"c\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT flag.n FROM c AS flag)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"flag\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT count(secured.id) FILTER (WHERE EXISTS (SELECT FROM c AS flag)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"flag\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT percentile_cont((SELECT n::float8 FROM c AS p)) WITHIN GROUP (ORDER BY secured.id))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(a.id + (SELECT c.n FROM c)) FROM allowed a)",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT sum(secured.id + (WITH c AS (SELECT 1 AS n) SELECT n FROM c)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT (SELECT sum(a.id + (SELECT n FROM c))) FROM allowed a)",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT (SELECT sum(secured.id + (SELECT n FROM c))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"c\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT (SELECT sum(secured.id + (WITH c AS (SELECT 2 AS n) SELECT n FROM c))))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH allowed AS (SELECT 1 AS id) SELECT sum(secured.id + (SELECT id FROM public.allowed LIMIT 1)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n), b AS (SELECT 2 AS n) SELECT sum(secured.id + (SELECT a.n + z.n FROM b AS a, c AS z)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"a\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT (WITH d AS (SELECT 2 AS n) SELECT sum(secured.id + (SELECT a.n + b.n FROM c AS a, d AS b))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"b\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT count(count(*) + (SELECT n FROM c)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH RECURSIVE c(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM c WHERE n<2) SELECT sum(secured.id + (SELECT n FROM c LIMIT 1)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"c\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (WITH d AS (SELECT n FROM c AS inside) SELECT n FROM d)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"inside\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p) FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f WHERE EXISTS(SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p) FROM c AS f WHERE EXISTS (SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT f.n FROM c AS f, c AS s)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f HAVING (SELECT 1 FROM c AS h) > 0)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"h\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (WITH d AS (SELECT n FROM c AS w) SELECT 1 FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (WITH d AS (SELECT n FROM c AS w) SELECT (SELECT n FROM c AS p) FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f) + (SELECT (SELECT n FROM c AS p))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f)) FILTER (WHERE EXISTS(SELECT 1 FROM c AS w)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT 1 FROM c AS p) FROM allowed a JOIN allowed b ON EXISTS (SELECT 1 FROM c AS j))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM allowed a JOIN allowed b ON EXISTS (SELECT 1 FROM c AS j) WHERE EXISTS (SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"j\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) OFFSET (SELECT n FROM c AS o))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 LIMIT (SELECT n FROM c AS l) OFFSET (SELECT n FROM c AS o))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"o\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM (SELECT n FROM c AS s) a, c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"s\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) ORDER BY (SELECT n FROM c AS s))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"s\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 GROUP BY (SELECT n FROM c AS g) LIMIT (SELECT n FROM c AS l))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"l\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) AS group_key WHERE EXISTS(SELECT n FROM c AS w) GROUP BY group_key)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) WHERE EXISTS(SELECT n FROM c AS w) GROUP BY 1)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) WHERE EXISTS(SELECT n FROM c AS w) GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"g\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    }
+  ]
+}

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::{AclRoleSpecification, CreateFunction, RoleSpecification, Statement};
+use crate::ast::{CreateFunction, RoleRecipient, RoleSpecification, Statement};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
@@ -136,7 +136,7 @@ fn stored_statement_input_preserves_tagged_and_legacy_roles() {
         r#"{"kind":"public","role":"reader"}"#,
     ] {
         compare::<RoleSpecification>(text);
-        compare::<AclRoleSpecification>(text);
+        compare::<RoleRecipient>(text);
     }
 }
 

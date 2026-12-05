@@ -158,6 +158,27 @@ fn validate(sql: &str) -> Result<(), SQLError> {
 }
 
 #[test]
+fn conditional_set_operands_follow_the_selected_operation() {
+    let mut query = block("SELECT coalesce(generate_series(1, 2), 0)");
+    let validate = |query: &QueryBlockPlan| {
+        validate_query_set_contexts(&NoRoutines, &NoRoutines, query, &RowSchema::default(), &[])
+    };
+    let crate::ScalarExpr::Func { name, .. } = &mut query.projections[0].expr else {
+        panic!("expected the parsed conditional expression");
+    };
+    *name = "display_name".into();
+    assert_eq!(validate(&query).unwrap_err().sqlstate(), Some("0A000"));
+    let crate::ScalarExpr::Func { name, binding, .. } = &mut query.projections[0].expr else {
+        unreachable!();
+    };
+    *name = "coalesce".into();
+    let mut routine = builtin("public.coalesce");
+    routine.builtin = false;
+    *binding = Some(routine);
+    validate(&query).unwrap();
+}
+
+#[test]
 fn execution_validation_checks_inner_constructs_first_with_postgresql_diagnostics() {
     let hint =
         Some("You might be able to move the set-returning function into a LATERAL FROM item.");

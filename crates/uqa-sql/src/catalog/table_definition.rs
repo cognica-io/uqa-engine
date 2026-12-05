@@ -43,6 +43,7 @@ macro_rules! definition {
 definition!(
     Vec<crate::ast::ColumnDef>,
     Vec<crate::ast::TableCheck>,
+    crate::catalog::row_security::TableRowSecurity,
     crate::ast::TableHierarchy
 );
 

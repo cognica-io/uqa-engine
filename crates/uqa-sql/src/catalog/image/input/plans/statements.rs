@@ -27,7 +27,9 @@ mod expressions;
 mod metadata;
 mod mutations;
 mod queries;
+mod row_security;
 mod rules;
+pub(crate) use row_security::{read_table_row_security_image, read_table_row_security_image_from};
 pub(in crate::catalog::image) use rules::read as read_rules;
 mod routines;
 pub(in crate::catalog::image) use routines::read as read_routines;
@@ -49,11 +51,14 @@ syntax_nodes! {
     Projections: Vec<Projection>, Orders: Vec<OrderBy>, Functions: Vec<TableFunction>,
     Windows: Vec<WindowDefinition>, Assignments: Vec<(AssignmentTargets, Expr)>,
     TargetsList: Vec<AssignmentTarget>, Steps: Vec<AssignmentStep<Expr>>, MergeActions: Vec<MergeWhen>,
-    Rule: crate::ast::CreateRule, Routine: crate::ast::CreateFunction, RoutineParam: crate::ast::FunctionParam,
+    Rule: crate::ast::CreateRule, RowSecurity: crate::catalog::row_security::TableRowSecurity,
+    Policy: crate::catalog::row_security::StoredRowPolicy, Policies: Vec<crate::catalog::row_security::StoredRowPolicy>,
+    PolicyRoles: crate::catalog::row_security::PolicyRoles, Routine: crate::ast::CreateFunction, RoutineParam: crate::ast::FunctionParam,
     RoutineBody: crate::ast::FunctionBody, RoutineParams: Vec<crate::ast::FunctionParam>, Statements: Vec<Statement>,
 }
 
 syntax_members! {
+    crate::catalog::row_security::TableRowSecurity, crate::catalog::row_security::StoredRowPolicy, Vec<crate::catalog::row_security::StoredRowPolicy>, crate::catalog::row_security::PolicyRoles,
     Statement, SelectStmt, FromClause, Expr, SetOp, CteCycleClause,
     InsertStmt, UpdateStmt, DeleteStmt, MergeStmt, OnConflict, crate::ast::ConflictTargetConstraint, OnConflictAction, MergeWhen,
     AssignmentTarget, AssignmentTargets, AssignmentStep<Expr>, MultipleAssignmentTargets<Expr>,

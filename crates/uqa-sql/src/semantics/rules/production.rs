@@ -74,7 +74,7 @@ pub fn validate_rule_returning_contract_with_control(
             message: "cannot have RETURNING lists in multiple rules".into(),
         });
     }
-    let event = super::rule_event_name(event);
+    let event = event.sql_name();
     Err(SQLError::Diagnostic {
         sqlstate: "0A000".into(),
         message: format!(

@@ -8,7 +8,7 @@
 
 use crate::catalog::roles::RoleDefinitions;
 use crate::{
-    ast::{AclRoleSpecification, RoleSpecification},
+    ast::{RoleRecipient, RoleSpecification},
     catalog::roles::{
         identity::RoleBinding, resolve_acl_role_specification, resolve_role_specification,
         RoleReference, RoleReferenceNames,
@@ -75,7 +75,7 @@ impl AclCommandRoles {
         &mut self,
         names: &dyn RoleReferenceNames,
         roles: &RoleDefinitions,
-        grantees: &[AclRoleSpecification],
+        grantees: &[RoleRecipient],
         grantor: Option<&RoleSpecification>,
     ) -> Result<ResolvedAclRoles, SQLError> {
         self.resolve_validated(names, roles, grantees, grantor, |resolved| {
@@ -92,7 +92,7 @@ impl AclCommandRoles {
         &mut self,
         names: &dyn RoleReferenceNames,
         roles: &RoleDefinitions,
-        grantees: &[AclRoleSpecification],
+        grantees: &[RoleRecipient],
         grantor: Option<&RoleSpecification>,
         validate: impl FnOnce(&ResolvedAclRoles) -> Result<(), SQLError>,
     ) -> Result<ResolvedAclRoles, SQLError> {

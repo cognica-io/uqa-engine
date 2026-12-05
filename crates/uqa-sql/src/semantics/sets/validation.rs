@@ -283,6 +283,7 @@ fn validate_set_context(
         ScalarExpr::Func {
             name,
             args,
+            binding,
             order_by,
             filter,
             ..
@@ -316,9 +317,11 @@ fn validate_set_context(
                         )
                     },
                 )?;
-            } else if crate::semantics::builtin_function_dispatch_name(name) == "coalesce" {
+            } else if let Some(message) =
+                super::placement::conditional_set_restriction(name, binding.as_ref())
+            {
                 reject_set_descendant(engine, resolver, args, schema, params, || {
-                    conditional_set_error("set-returning functions are not allowed in COALESCE")
+                    conditional_set_error(message)
                 })?;
             }
         }

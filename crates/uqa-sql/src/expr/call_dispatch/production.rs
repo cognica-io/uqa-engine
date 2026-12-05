@@ -138,19 +138,18 @@ fn evaluate(
             control.finish(value, None)?
         }
         BuiltinEvaluation::Admitted => {
-            let normalized =
-                super::super::call_arguments::normalized_function_name_with_control(name, control)?;
-            let name = normalized.as_ref();
+            let identity = crate::semantics::lowercase_function_name_with_control(name, control)?;
+            let name = crate::semantics::native_routine_candidate(&identity);
             if arguments.iter().any(|(name, _)| name.is_some()) {
                 let Some(positional) = builtin_named_args(name, &arguments, control)? else {
                     return Err(super::super::diagnostics::unknown_function_error(
                         name, &arguments,
                     ));
                 };
-                eval_scalar(name, &positional, control, context, collation)?
+                eval_scalar(&identity, &positional, control, context, collation)?
             } else {
                 let evaluated = MovedArguments::new(arguments, control)?;
-                eval_scalar(name, &evaluated.values, control, context, collation)?
+                eval_scalar(&identity, &evaluated.values, control, context, collation)?
             }
         }
     };
@@ -233,12 +232,13 @@ fn eval_dispatched(
 }
 
 fn eval_scalar(
-    name: &str,
+    identity: &str,
     arguments: &[Value],
     control: &ProductionControl<'_>,
     context: &super::EvalContext<'_>,
     collation: u32,
 ) -> Result<Produced<Value>> {
+    let name = crate::semantics::native_routine_candidate(identity);
     if let Some(command) = crate::semantics::graph_commands::AgeLifecycleCommand::named(name) {
         let value = super::age_lifecycle_value(command, arguments, context)?;
         return Ok(control.finish(value, None)?);
@@ -248,13 +248,8 @@ fn eval_scalar(
             name, arguments, context, control,
         );
     }
-    if let Some(kind) = crate::ast::ConditionalExpression::from_name(name) {
-        return super::super::scalar_core::selection_with_context(
-            kind, arguments, control, context,
-        );
-    }
     super::super::scalar_dispatch::eval_generated_scalar_function_with_context(
-        name, arguments, control, context, collation,
+        identity, arguments, control, context, collation,
     )
 }
 

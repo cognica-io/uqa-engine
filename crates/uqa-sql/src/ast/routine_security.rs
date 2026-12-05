@@ -8,9 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    AclRoleSpecification, FunctionVolatility, RoleSpecification, RoutineColumnTypeReference,
-};
+use super::{FunctionVolatility, RoleRecipient, RoleSpecification, RoutineColumnTypeReference};
 
 /// `PARALLEL UNSAFE`, `PARALLEL RESTRICTED`, or `PARALLEL SAFE` routine metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -171,7 +169,7 @@ pub struct GrantRoutineStmt {
     /// Empty means `ALL PRIVILEGES`, also the legacy representation of `EXECUTE`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub privileges: Vec<RoutinePrivilege>,
-    pub grantees: Vec<AclRoleSpecification>,
+    pub grantees: Vec<RoleRecipient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<RoleSpecification>,
     #[serde(default)]
@@ -304,7 +302,7 @@ pub struct AlterDefaultPrivilegesStmt {
     pub owners: Vec<RoleSpecification>,
     pub schemas: Vec<String>,
     pub object: DefaultAclObject,
-    pub grantees: Vec<crate::ast::AclRoleSpecification>,
+    pub grantees: Vec<crate::ast::RoleRecipient>,
     pub privileges: Vec<crate::ast::TablePrivilegeSpec>,
     pub is_grant: bool,
     pub grant_option: bool,

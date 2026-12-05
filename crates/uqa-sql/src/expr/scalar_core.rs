@@ -86,14 +86,6 @@ pub(super) fn eval_core_functions_with_control(
     args: &[Value],
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
-    if let Some(kind) = crate::ast::ConditionalExpression::from_name(name) {
-        return Some(selection_with_context(
-            kind,
-            args,
-            control,
-            &EvalContext::new(None, &[]),
-        ));
-    }
     let evaluate = match name {
         "concat" | "concat_ws" => concat,
         "abs" | "round" | "ceil" | "ceiling" | "floor" | "power" | "pow" | "sqrt" | "mod"
@@ -119,6 +111,17 @@ fn plain(value: Value, control: &ProductionControl<'_>) -> Result<Produced<Value
 fn string(value: Produced<String>, control: &ProductionControl<'_>) -> Result<Produced<Value>> {
     let (value, memory) = value.into_parts();
     Ok(control.finish(Value::Str(value), memory)?)
+}
+
+/// Evaluate a conditional represented by an unbound scalar name. Only its full, unqualified spelling denotes parser syntax.
+pub(super) fn unbound_selection(
+    identity: &str,
+    args: &[Value],
+    control: &ProductionControl<'_>,
+    context: &EvalContext<'_>,
+) -> Option<Result<Produced<Value>>> {
+    let kind = crate::ast::ConditionalExpression::from_name(identity)?;
+    Some(selection_with_context(kind, args, control, context))
 }
 
 pub(super) fn selection_with_context(

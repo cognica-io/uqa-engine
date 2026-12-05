@@ -130,7 +130,7 @@ fn session_temporal(
     context: &EvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Option<Result<Produced<Value>>> {
-    match name.strip_prefix("pg_catalog.").unwrap_or(name) {
+    match name {
         "timezone" => Some(super::time::eval_timezone(args, Some(context), control)),
         "overlaps" => Some(super::time::overlaps(args, Some(context), control)),
         _ => None,
@@ -178,7 +178,10 @@ fn evaluate_with_context(
     collation: u32,
     session_functions: bool,
 ) -> Result<Produced<Value>> {
-    let name = name.strip_prefix("pg_catalog.").unwrap_or(name);
+    if let Some(value) = super::scalar_core::unbound_selection(name, args, control, context) {
+        return value;
+    }
+    let name = crate::semantics::native_routine_candidate(name);
     if session_functions && name == "uuidv7" {
         return Ok(control.finish(super::uuid::eval_uuid_v7(args, Some(context))?, None)?);
     }
@@ -209,7 +212,13 @@ pub(super) fn eval_generated_scalar_function(
     control: &ProductionControl<'_>,
     collation: u32,
 ) -> Result<Produced<Value>> {
-    evaluate_families(name, args, collation.into(), control, None)
+    eval_generated_scalar_function_with_context(
+        name,
+        args,
+        control,
+        &EvalContext::new(None, &[]),
+        collation,
+    )
 }
 
 /// The generated-expression validator admits the native families. Ordinary SQL can additionally call volatile and catalog-dependent functions through its session.
@@ -221,7 +230,6 @@ fn evaluate_families(
     session: Option<&EvalContext<'_>>,
 ) -> Result<Produced<Value>> {
     control.check()?;
-    let name = name.strip_prefix("pg_catalog.").unwrap_or(name);
     if super::builtin_scalar_function_strictness(name, args.len()) == Some(true)
         && args.iter().any(|argument| matches!(argument, Value::Null))
     {

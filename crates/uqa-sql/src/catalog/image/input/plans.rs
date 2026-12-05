@@ -53,6 +53,7 @@ pub use api::{CapturedExpressionPlan, CapturedQuery};
 pub use statements::CapturedStatement;
 pub(crate) use statements::StoredSyntaxRetirement;
 pub(in crate::catalog::image) use statements::{read_routines, read_rules};
+pub(crate) use statements::{read_table_row_security_image, read_table_row_security_image_from};
 pub use unified::CapturedPlan;
 
 use super::{invalid, Fields, Input};

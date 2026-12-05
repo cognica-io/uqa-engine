@@ -19,7 +19,7 @@ pub(in crate::compiler) fn compile_insert(
         .relation
         .as_ref()
         .ok_or_else(|| SQLError::Internal("INSERT without relation".into()))?;
-    let table = range_var_name(relation);
+    let table = range_var_name(relation)?;
     let target_qualifier = relation
         .alias
         .as_ref()

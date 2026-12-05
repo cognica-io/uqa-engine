@@ -14,8 +14,10 @@ const LATERAL_HINT: &str =
 /// The kind of expression under analysis, as `PostgreSQL`'s `check_srf_call_placement` distinguishes them by `ParseExprKind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SetPlacement {
-    /// A target list entry or a clause processed like one: GROUP BY, ORDER BY, DISTINCT ON, a window's PARTITION BY and ORDER BY, and the single row of `INSERT ... VALUES` or of a MERGE INSERT action. A set-returning call there expands the rows.
+    /// A target list entry or another clause where a set-returning call expands the rows, including ORDER BY, DISTINCT ON and the single row of an INSERT or MERGE INSERT action.
     Expanding,
+    GroupBy,
+    FromSubquery,
     /// An argument of a function in FROM, which may not itself contain a set-returning call.
     FromFunction,
     JoinCondition,
@@ -44,10 +46,35 @@ pub enum SetPlacement {
 impl SetPlacement {
     /// Admit a set-returning call in this kind of expression; `nested` reports whether the call's own arguments contain one.
     pub fn admit(self, nested: bool) -> Result<(), SQLError> {
-        let context = match self {
-            Self::Expanding => return Ok(()),
+        match self {
+            Self::Expanding | Self::GroupBy | Self::FromSubquery => return Ok(()),
             Self::FromFunction if nested => return Err(top_level_from()),
             Self::FromFunction => return Ok(()),
+            _ => {}
+        }
+        Err(feature_not_supported(format!(
+            "set-returning functions are not allowed in {}",
+            self.clause()
+        )))
+    }
+
+    /// Check the clause of the query that supplies the aggregate's arguments.
+    pub(crate) fn admit_aggregate(self) -> Result<(), SQLError> {
+        if matches!(self, Self::Expanding | Self::Having) {
+            return Ok(());
+        }
+        Err(SQLError::Routine {
+            sqlstate: "42803".into(),
+            message: format!("aggregate functions are not allowed in {}", self.clause()),
+        })
+    }
+
+    pub(crate) fn clause(self) -> &'static str {
+        match self {
+            Self::Expanding => "SELECT",
+            Self::GroupBy => "GROUP BY",
+            Self::FromSubquery => "FROM clause of their own query level",
+            Self::FromFunction => "functions in FROM",
             Self::JoinCondition => "JOIN conditions",
             Self::Where => "WHERE",
             Self::Having => "HAVING",
@@ -64,16 +91,23 @@ impl SetPlacement {
             Self::ExecuteParameter => "EXECUTE parameters",
             Self::TriggerWhen => "trigger WHEN conditions",
             Self::CallArgument => "CALL arguments",
-        };
-        Err(feature_not_supported(format!(
-            "set-returning functions are not allowed in {context}"
-        )))
+        }
     }
 }
 
 /// A set-returning call nested in a function in FROM.
 pub fn top_level_from() -> SQLError {
     feature_not_supported("set-returning functions must appear at top level of FROM".into())
+}
+
+/// Restriction carried by a conditional expression when an operand returns a set.
+pub(crate) fn conditional_set_restriction(
+    name: &str,
+    binding: Option<&crate::ast::FunctionBinding>,
+) -> Option<&'static str> {
+    use crate::ast::ConditionalExpression;
+    (ConditionalExpression::for_call(name, binding) == Some(ConditionalExpression::Coalesce))
+        .then_some("set-returning functions are not allowed in COALESCE")
 }
 
 /// A construct that evaluates its inputs conditionally or once per group or window, and so cannot contain a set-returning call: `CASE` and `COALESCE`, and the arguments of an aggregate or window function call.

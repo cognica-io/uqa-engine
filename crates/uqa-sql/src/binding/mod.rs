@@ -70,9 +70,9 @@ pub(crate) use preparation::{
     prepare_routine_body_inputs, read_procedure_inputs,
 };
 pub(crate) use preparation::{
-    analyze_domain_check, analyze_stored_expression_inputs, analyze_table_check,
-    assign_stored_input_collations, inference_result_collation, read_prepared_inputs,
-    retain_prepared_input_metadata,
+    analyze_domain_check, analyze_row_policy, analyze_stored_expression_inputs,
+    analyze_table_check, assign_stored_input_collations, inference_result_collation,
+    read_prepared_inputs, retain_prepared_input_metadata,
 };
 pub use preparation::{
     bind_executable_expression, bind_expression_plan_routines_for_storage_owned, BoundExpression,
@@ -517,14 +517,18 @@ impl SchemaScope {
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
         #[cfg(test)]
-        SOURCE_BINDINGS.with(|count| count.set(count.get() + 1));
+        if !matches!(source, SourcePlan::Table { .. }) {
+            SOURCE_BINDINGS.with(|count| count.set(count.get() + 1));
+        }
         let input = (!matches!(source, SourcePlan::Join { .. }))
             .then(|| scope.input_with_control(source, &self.control()))
             .transpose()?
             .flatten();
         let outer = input.as_ref();
         match source {
-            SourcePlan::Table { .. } => self.bind_relation_source(routines, source, params, outer),
+            SourcePlan::Table { .. } => {
+                self.bind_relation_source(routines, source, params, outer, &mut |_, _, _| Ok(()))
+            }
             SourcePlan::Values {
                 rows,
                 alias,

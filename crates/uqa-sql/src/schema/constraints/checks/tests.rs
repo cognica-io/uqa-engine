@@ -17,7 +17,11 @@ struct Catalog;
 
 impl FunctionTypeResolver for Catalog {
     fn resolve_type_name(&self, name: &str) -> Result<Option<ColumnType>, SQLError> {
-        Ok(matches!(name, "foreign_named" | "public.foreign_named").then(|| row_type(name)))
+        Ok(matches!(
+            name,
+            "foreign_named" | "public.foreign_named" | "public.secured" | "public.allowed"
+        )
+        .then(|| row_type(name)))
     }
 
     fn resolve_function_type(
@@ -155,4 +159,112 @@ fn check_row_scope_retains_real_identity_without_exposing_system_attributes_as_f
     assert!(empty.has_qualifier("scoped"));
     assert!(empty.columns().is_empty());
     assert_eq!(empty.whole_row_type("scoped"), Some(&row_type));
+}
+
+#[test]
+fn policy_predicates_apply_boolean_and_function_rules_at_the_declaring_query_level() {
+    let Statement::CreateTable(table) = crate::compile("CREATE TABLE foreign_named(id integer)")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("CREATE TABLE");
+    };
+    let binding = crate::binding::fixture::empty_binding_context();
+    let context = SchemaBindingContext {
+        catalog: &Catalog,
+        binding: &binding,
+    };
+    let relation = crate::RelationIdentity::new("public", "foreign_named");
+    for (source, expected) in [
+        ("id > 0", None),
+        ("(SELECT count(*) FROM (VALUES (1)) AS r(x)) > 0", None),
+        ("foreign_named.id IS NOT NULL", None),
+        ("tableoid IS NOT NULL", None),
+        ("xmin IS NOT NULL", None),
+        (
+            "count(*) > 0",
+            Some((
+                "42803",
+                "aggregate functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "row_number() OVER () > 0",
+            Some((
+                "42P20",
+                "window functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "generate_series(1,2) > 0",
+            Some((
+                "0A000",
+                "set-returning functions are not allowed in policy expressions",
+            )),
+        ),
+        (
+            "id",
+            Some((
+                "42804",
+                "argument of POLICY must be type boolean, not type integer",
+            )),
+        ),
+    ] {
+        let mut predicate = crate::plpgsql::compile_expression_text(source).unwrap();
+        let result = bind_row_policy(&context, &relation, &table.columns, &mut predicate);
+        match expected {
+            None => result.unwrap_or_else(|error| panic!("{source}: {error}")),
+            Some((state, message)) => {
+                let error = result.unwrap_err();
+                assert_eq!(error.sqlstate(), Some(state), "{source}");
+                assert_eq!(error.to_string(), message, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn policy_aggregate_ownership_matches_postgresql_for_correlated_inputs() {
+    use crate::binding::fixture;
+
+    let Statement::CreateTable(table) = crate::compile("CREATE TABLE secured(id integer)")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("CREATE TABLE")
+    };
+    let target = crate::RelationIdentity::new("public", "secured");
+    let peer = crate::RelationIdentity::new("public", "allowed");
+    let definition = fixture::table_definition(table.columns.clone());
+    let mut binding = fixture::empty_binding_context();
+    binding.catalog =
+        fixture::catalog([(target.clone(), definition.clone()), (peer, definition)].into());
+    let context = SchemaBindingContext {
+        catalog: &Catalog,
+        binding: &binding,
+    };
+    let capture: serde_json::Value =
+        serde_json::from_str(include_str!("tests/policy_aggregates.json")).unwrap();
+    let cases = capture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty(), "expected PostgreSQL reference cases");
+    let mut differences = Vec::new();
+    for case in cases {
+        let source = case["expression"].as_str().unwrap();
+        let mut predicate = crate::plpgsql::compile_expression_text(source).unwrap();
+        let actual = bind_row_policy(&context, &target, &table.columns, &mut predicate)
+            .err()
+            .map_or(serde_json::Value::Null, |error| {
+                serde_json::json!({
+                    "sqlstate": error.sqlstate(),
+                    "message": error.to_string(),
+                    "detail": error.detail(),
+                    "hint": error.hint(),
+                })
+            });
+        let expected = &case["error"];
+        if &actual != expected {
+            differences.push((source, expected, actual));
+        }
+    }
+    assert!(differences.is_empty(), "{differences:#?}");
 }

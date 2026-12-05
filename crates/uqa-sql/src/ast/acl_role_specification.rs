@@ -4,37 +4,42 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Object-privilege recipients preserve PUBLIC separately from named and session roles.
+//! SQL recipients distinguish PUBLIC from a spelled role or session keyword.
 
 use super::RoleSpecification;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", content = "role", rename_all = "snake_case")]
-pub enum AclRoleSpecification {
+#[serde(
+    rename = "AclRoleSpecification",
+    tag = "kind",
+    content = "role",
+    rename_all = "snake_case"
+)]
+pub enum RoleRecipient {
     Public,
     Role(RoleSpecification),
 }
 
-impl From<RoleSpecification> for AclRoleSpecification {
+impl From<RoleSpecification> for RoleRecipient {
     fn from(role: RoleSpecification) -> Self {
         Self::Role(role)
     }
 }
 
-impl From<String> for AclRoleSpecification {
+impl From<String> for RoleRecipient {
     fn from(name: String) -> Self {
         Self::Role(RoleSpecification::Named(name))
     }
 }
 
-impl From<&str> for AclRoleSpecification {
+impl From<&str> for RoleRecipient {
     fn from(name: &str) -> Self {
         Self::from(name.to_owned())
     }
 }
 
-impl<'de> Deserialize<'de> for AclRoleSpecification {
+impl<'de> Deserialize<'de> for RoleRecipient {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(
@@ -73,19 +78,19 @@ mod tests {
     #[test]
     fn quoted_role_names_public_and_session_keywords_remain_distinct() {
         let specifications = [
-            AclRoleSpecification::Public,
-            AclRoleSpecification::from("PUBLIC"),
-            AclRoleSpecification::from("CURRENT_USER"),
-            AclRoleSpecification::from("SESSION_USER"),
-            AclRoleSpecification::from(RoleSpecification::CurrentUser),
-            AclRoleSpecification::from(RoleSpecification::SessionUser),
+            RoleRecipient::Public,
+            RoleRecipient::from("PUBLIC"),
+            RoleRecipient::from("CURRENT_USER"),
+            RoleRecipient::from("SESSION_USER"),
+            RoleRecipient::from(RoleSpecification::CurrentUser),
+            RoleRecipient::from(RoleSpecification::SessionUser),
         ];
         let mut encodings = std::collections::BTreeSet::new();
         for specification in specifications {
             let json = serde_json::to_string(&specification).unwrap();
             assert!(encodings.insert(json.clone()));
             assert_eq!(
-                serde_json::from_str::<AclRoleSpecification>(&json).unwrap(),
+                serde_json::from_str::<RoleRecipient>(&json).unwrap(),
                 specification
             );
         }
@@ -94,14 +99,14 @@ mod tests {
     #[test]
     fn legacy_object_grant_statements_keep_their_previous_keyword_meanings() {
         for (name, expected) in [
-            ("PUBLIC", AclRoleSpecification::Public),
+            ("PUBLIC", RoleRecipient::Public),
             ("CURRENT_USER", RoleSpecification::CurrentUser.into()),
             ("SESSION_USER", RoleSpecification::SessionUser.into()),
-            ("reader", AclRoleSpecification::from("reader")),
+            ("reader", RoleRecipient::from("reader")),
         ] {
             let json = serde_json::to_string(name).unwrap();
             assert_eq!(
-                serde_json::from_str::<AclRoleSpecification>(&json).unwrap(),
+                serde_json::from_str::<RoleRecipient>(&json).unwrap(),
                 expected
             );
         }
@@ -115,7 +120,7 @@ mod tests {
             "null",
         ] {
             assert!(
-                serde_json::from_str::<AclRoleSpecification>(json).is_err(),
+                serde_json::from_str::<RoleRecipient>(json).is_err(),
                 "{json}"
             );
         }

@@ -142,14 +142,14 @@ pub fn resolve_role_specification(
 
 pub fn resolve_acl_role_specification(
     names: &dyn RoleReferenceNames,
-    specification: &crate::ast::AclRoleSpecification,
+    specification: &crate::ast::RoleRecipient,
     roles: &RoleDefinitions,
 ) -> Result<uqa_core::catalog_acl::AclGrantee, crate::SQLError> {
-    use crate::ast::AclRoleSpecification;
+    use crate::ast::RoleRecipient;
     use uqa_core::catalog_acl::AclGrantee;
     match specification {
-        AclRoleSpecification::Public => Ok(AclGrantee::Public),
-        AclRoleSpecification::Role(role) => resolve_role_specification(names, role)
+        RoleRecipient::Public => Ok(AclGrantee::Public),
+        RoleRecipient::Role(role) => resolve_role_specification(names, role)
             .catalog_name(roles)
             .map(AclGrantee::Role),
     }

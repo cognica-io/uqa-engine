@@ -33,7 +33,7 @@ pub(in crate::compiler) fn compile_create_table(
     let persistence = crate::compiler::relation_persistence(relation, "CREATE TABLE")?;
     let on_commit = crate::compiler::compile_on_commit(stmt.oncommit(), persistence)?;
     let hierarchy = crate::compiler::compile_table_hierarchy(stmt)?;
-    let name = range_var_name(relation);
+    let name = range_var_name(relation)?;
     if name.is_empty() {
         return Err(SQLError::Internal("CREATE TABLE without name".into()));
     }
@@ -114,9 +114,14 @@ pub(in crate::compiler) fn compile_create_table(
                             ));
                     }
                     let local_columns = extract_strings(&cstr.fk_attrs)?;
-                    let ref_table = cstr.pktable.as_ref().map(range_var_name).ok_or_else(|| {
-                        SQLError::Internal("FOREIGN KEY without referenced table".into())
-                    })?;
+                    let ref_table = cstr
+                        .pktable
+                        .as_ref()
+                        .map(range_var_name)
+                        .transpose()?
+                        .ok_or_else(|| {
+                            SQLError::Internal("FOREIGN KEY without referenced table".into())
+                        })?;
                     let ref_columns = extract_strings(&cstr.pk_attrs)?;
                     if local_columns.is_empty() {
                         return Err(SQLError::Internal(
@@ -449,10 +454,12 @@ pub(in crate::compiler) fn compile_column_def_with_type(
                                 .into(),
                         ));
                     }
-                    let table =
-                        cstr.pktable.as_ref().map(range_var_name).ok_or_else(|| {
-                            SQLError::Internal("REFERENCES without a table".into())
-                        })?;
+                    let table = cstr
+                        .pktable
+                        .as_ref()
+                        .map(range_var_name)
+                        .transpose()?
+                        .ok_or_else(|| SQLError::Internal("REFERENCES without a table".into()))?;
                     let columns = extract_strings(&cstr.pk_attrs)?;
                     if columns.len() > 1 {
                         return Err(SQLError::TypeMismatch(
@@ -614,6 +621,7 @@ pub(in crate::compiler) fn compile_create_index(
         .relation
         .as_ref()
         .map(range_var_name)
+        .transpose()?
         .ok_or_else(|| SQLError::Internal("CREATE INDEX without table".into()))?;
     let access_method = stmt.access_method.clone();
     let mut columns = Vec::new();

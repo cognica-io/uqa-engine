@@ -311,30 +311,14 @@ impl SchemaScope {
         scope: SourceScope<'_>,
         work: &mut W,
     ) -> Result<RowSchema, SQLError> {
-        let bound = matches!(
-            source,
-            SourcePlan::Table {
-                bound_columns: Some(_),
-                ..
-            }
-        );
-        let previous = bound.then(|| {
-            self.resolution
-                .set_lookup_mode(crate::catalog::resolution::RelationLookupMode::Bound)
-        });
-        let result = self
+        let schema = self
             .bind_source_inner_with_work(routines, source, subqueries, params, scope, work)
-            .await;
-        if let Some(previous) = previous {
-            self.resolution.set_lookup_mode(previous);
+            .await?;
+        if scope.retain_names {
+            SourceScope::describe_output_with_control(source, schema, &self.control())
+        } else {
+            Ok(schema)
         }
-        result.and_then(|schema| {
-            if scope.retain_names {
-                SourceScope::describe_output_with_control(source, schema, &self.control())
-            } else {
-                Ok(schema)
-            }
-        })
     }
 }
 
