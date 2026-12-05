@@ -27,8 +27,8 @@ pub mod legacy_patterns;
 mod merge_scopes;
 pub(crate) mod ordered_calls;
 mod preparation;
-pub(crate) use preparation::analyze_stored_routine_statement;
 pub(crate) use preparation::analyze_stored_scalar_with_work;
+pub(crate) use preparation::analyze_stored_statement_output;
 pub(crate) use preparation::validate_stored_rule_condition_with_work;
 pub mod production;
 pub use production::{

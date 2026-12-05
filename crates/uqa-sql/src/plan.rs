@@ -33,6 +33,7 @@ pub mod input_projection;
 mod memory;
 mod model;
 mod mutable;
+pub(crate) use mutable::construction::{empty_projection_block, empty_projection_query};
 pub use mutable::OwnedScopedPlanVisitor;
 pub use mutable::{
     CommandAssignmentSlot, CommandQuerySlot, CommandScalarSlot, MutableCommandPlan,

@@ -160,7 +160,7 @@ macro_rules! binding_syntax {
     };
 }
 binding_syntax!(DefaultExpression, crate::plan::ExpressionPlan, expression);
-binding_syntax!(StatementQuery, crate::plan::QueryPlan, query);
+binding_syntax!(StatementSyntax, UnifiedPlan, statement);
 
 impl DefaultExpression {
     pub(crate) fn new(
@@ -175,14 +175,8 @@ impl DefaultExpression {
 pub(crate) struct StatementWorkspace<'a>(Option<&'a Context>);
 
 impl StatementWorkspace<'_> {
-    pub(crate) fn query(&self, value: Produced<crate::plan::QueryPlan>) -> StatementQuery {
-        StatementQuery::from_context(value, self.0)
-    }
-}
-
-impl AsMut<crate::plan::QueryPlan> for StatementQuery {
-    fn as_mut(&mut self) -> &mut crate::plan::QueryPlan {
-        &mut self.plan
+    pub(crate) fn statement(&self, value: Produced<UnifiedPlan>) -> StatementSyntax {
+        StatementSyntax::from_context(value, self.0)
     }
 }
 
@@ -397,14 +391,7 @@ pub(crate) async fn capture<'s>(
     work: construction::Work<'s>,
 ) -> CaptureResult<Captured<crate::plan::UnifiedPlan>> {
     let mut input = Input::new(control, work);
-    let plan = match plan {
-        crate::plan::UnifiedPlan::Query(query) => {
-            crate::plan::UnifiedPlan::Query(input.field(query).await?)
-        }
-        crate::plan::UnifiedPlan::Command(command) => {
-            crate::plan::UnifiedPlan::Command(input.field(command).await?)
-        }
-    };
+    let plan = plan.fields(&mut input).await?;
     input.finish(plan)
 }
 
@@ -445,10 +432,13 @@ impl BindingSyntax for crate::plan::MutableExpressionPlan {
     }
 }
 
-impl BindingSyntax for crate::plan::QueryPlan {
+impl BindingSyntax for UnifiedPlan {
     type Output = Self;
     async fn fields<'s>(&'s self, input: &mut Input<'s>) -> CaptureResult<Self> {
-        input.field(self).await
+        Ok(match self {
+            Self::Query(query) => Self::Query(input.field(query).await?),
+            Self::Command(command) => Self::Command(input.field(command).await?),
+        })
     }
 }
 
