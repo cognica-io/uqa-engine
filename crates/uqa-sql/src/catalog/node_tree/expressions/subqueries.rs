@@ -42,12 +42,23 @@ impl Encoder<'_> {
         } else {
             (BinaryOp::Equal, Quantifier::Any)
         };
+        self.comparison_sublink(left, query, op.into(), Some(quantifier), None)
+    }
+
+    pub(super) fn comparison_sublink(
+        &self,
+        left: &Expr,
+        query: &SelectStmt,
+        op: BinaryOperatorInput<'_>,
+        quantifier: Option<Quantifier>,
+        test: Option<&crate::ir::BoundSubqueryTest>,
+    ) -> Result<TypedNode, SQLError> {
         self.sublink(
             SubqueryInput::Comparison {
-                op: op.into(),
+                op,
                 left,
-                quantifier: Some(quantifier),
-                test: None,
+                quantifier,
+                test,
             },
             query,
         )
