@@ -77,6 +77,63 @@ fn restored_correlated_policies_use_the_current_target_tuple(#[case] provider: P
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn reassign_owned_transfers_the_table_and_preserves_the_policy_recipient(
+    #[case] provider: Provider,
+) {
+    let state = |db: &Engine| {
+        db.sql(
+            "SELECT pg_get_userbyid(c.relowner)::text AS owner, c.oid::text AS relation_id,
+                    p.oid::text AS policy_id, pg_get_userbyid(d.refobjid)::text AS recipient
+             FROM pg_class c JOIN pg_policy p ON p.polrelid=c.oid
+             JOIN pg_shdepend d ON d.classid='pg_policy'::regclass AND d.objid=p.oid
+                 AND d.refclassid='pg_authid'::regclass
+             WHERE c.oid='ledger'::regclass AND p.polname='visible'",
+            &[],
+        )
+        .unwrap()
+        .rows
+    };
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE ROLE prior_owner; CREATE ROLE next_owner; CREATE TABLE ledger(n integer);
+                 ALTER TABLE ledger OWNER TO prior_owner; ALTER TABLE ledger ENABLE ROW LEVEL SECURITY;
+                 CREATE POLICY visible ON ledger TO prior_owner USING (n>0)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let original = state(db);
+            db.sql(
+                "BEGIN; REASSIGN OWNED BY prior_owner TO next_owner; ROLLBACK",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(state(db), original);
+            db.sql("REASSIGN OWNED BY prior_owner TO next_owner", &[])
+                .unwrap();
+        },
+        state,
+    );
+    assert_eq!(before.len(), 1);
+    assert_eq!(after.len(), 1);
+    let original = &before[0];
+    let transferred = &after[0];
+    assert_eq!(original["owner"], Value::Str("prior_owner".into()));
+    assert_eq!(transferred["owner"], Value::Str("next_owner".into()));
+    assert_eq!(original["recipient"], Value::Str("prior_owner".into()));
+    for column in ["relation_id", "policy_id", "recipient"] {
+        assert_eq!(transferred[column], original[column], "{column}");
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_policies_keep_role_dependencies_after_drop_owned(#[case] provider: Provider) {
     let members = |db: &Engine| {
         db.sql("SELECT p.polname::text || '/' || coalesce(r.rolname::text,'PUBLIC') AS member,
