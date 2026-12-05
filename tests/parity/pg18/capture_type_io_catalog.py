@@ -28,7 +28,7 @@ def main():
     names = ",".join("'" + name + "'" for name in TYPES)
     query = "SELECT json_agg(row_to_json(p) ORDER BY p.oid) FROM (SELECT DISTINCT p.oid::int8, p.proname, p.prokind::text, p.proisstrict, p.provolatile::text, p.proparallel::text, p.proleakproof, p.prorettype::int8, string_to_array(p.proargtypes::text,' ')::int8[] AS args, p.prosrc FROM pg_type t CROSS JOIN LATERAL unnest(ARRAY[t.typinput,t.typoutput,t.typreceive,t.typsend,t.typmodin,t.typmodout]) o(oid) JOIN pg_proc p ON p.oid=o.oid WHERE t.typname IN (" + names + ")) p"
     rows = json.loads(sql(query))
-    path = Path(__file__).resolve().parents[3] / "crates/uqa-execution/src/catalog/projection/builtin_routines/tests/type_io.json"
+    path = Path(__file__).resolve().parents[3] / "crates/uqa-sql/src/catalog/builtin_routines/tests/type_io.json"
     path.write_text(json.dumps({"version": version, "routines": rows}, indent=2) + "\n")
     print(f"Captured {len(rows)} native type I/O identities from {version}")
 

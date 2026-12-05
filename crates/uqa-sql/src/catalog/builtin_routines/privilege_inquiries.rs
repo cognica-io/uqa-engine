@@ -7,7 +7,7 @@
 //! Project the same privilege inquiry overloads the SQL binder selects.
 
 use super::{strict_scalar, BuiltinRoutineCatalogEntry};
-use uqa_sql::catalog::security::privilege_inquiries::{InquiryOverload, ObjectPrivilegeFunction};
+use crate::catalog::security::privilege_inquiries::{InquiryOverload, ObjectPrivilegeFunction};
 
 pub(super) const fn entry(
     function: ObjectPrivilegeFunction,

@@ -34,7 +34,7 @@ const fn routine(
 }
 
 pub(super) const fn syntax_routine(
-    declaration: uqa_sql::catalog::function_syntax::SyntaxRoutine,
+    declaration: crate::catalog::function_syntax::SyntaxRoutine,
 ) -> BuiltinRoutineCatalogEntry {
     routine(
         declaration.oid,

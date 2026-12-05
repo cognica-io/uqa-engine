@@ -13,6 +13,59 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_view_evaluates_packed_bit_operators(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE bit_inputs(id integer PRIMARY KEY, bits bit varying, amount integer);
+                     INSERT INTO bit_inputs VALUES (1,B'101',1),(2,B'111100000',-2),(3,B'1',0);
+                     CREATE VIEW shifted_bits AS
+                     SELECT id, ~bits AS inverted, bits << amount AS moved FROM bit_inputs",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE bit_inputs SET bits=B'010011110', amount=2 WHERE id=1;
+                     DELETE FROM bit_inputs WHERE id=3;
+                     INSERT INTO bit_inputs VALUES (4,B'',2147483647)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let rows = engine
+                .sql(
+                    "SELECT inverted::text || '/' || moved::text AS result
+                     FROM shifted_bits ORDER BY id",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            rows.into_iter()
+                .map(|mut row| row.remove("result").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        ["010/010", "000011111/001111000", "0/1"].map(|v| Value::Str(v.into()))
+    );
+    assert_eq!(
+        changed,
+        ["101100001/001111000", "000011111/001111000", "/"].map(|v| Value::Str(v.into()))
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider) {
     let (initial, changed) = compare_full_and_incremental_restores(
         provider,
