@@ -499,16 +499,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut output = self
             .projections_with_work(&block.projections, source, &input, &block.subqueries, work)
             .await?;
-        if let Some(predicate) = &block.r#where {
-            self.in_placement(SetPlacement::Where, |analysis| {
-                analysis.require_boolean(predicate, &input, &block.subqueries, "WHERE")
-            })?;
-        }
-        if let Some(having) = &block.having {
-            self.in_placement(SetPlacement::Having, |analysis| {
-                analysis.require_boolean(having, &input, &block.subqueries, "HAVING")
-            })?;
-        }
+        self.query_predicates(block, &input)?;
         let owner = self.scope.control().capture();
         let control = owner.control();
         let projected = output.schema(&control)?;
@@ -590,6 +581,29 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             self.resolve_targets(&mut output)?;
         }
         Ok(output)
+    }
+
+    fn query_predicates(
+        &mut self,
+        block: &QueryBlockPlan,
+        input: &RowSchema,
+    ) -> Result<(), SQLError> {
+        for (placement, predicate) in [
+            (SetPlacement::Where, &block.r#where),
+            (SetPlacement::Having, &block.having),
+        ] {
+            if let Some(predicate) = predicate {
+                self.in_placement(placement, |analysis| {
+                    analysis.require_boolean(
+                        predicate,
+                        input,
+                        &block.subqueries,
+                        placement.clause(),
+                    )
+                })?;
+            }
+        }
+        Ok(())
     }
 
     async fn grouping_inputs<'a, W: Work + Send>(
