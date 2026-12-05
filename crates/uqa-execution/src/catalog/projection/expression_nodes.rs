@@ -113,6 +113,58 @@ impl uqa_sql::catalog::node_tree::expressions::ExpressionRelations for CatalogCo
     }
 }
 
+impl CatalogContext<'_> {
+    /// Bind a table-owned policy predicate to the same snapshot as its row type, ranges and routines.
+    pub fn bind_policy_predicate(
+        &self,
+        owner: &uqa_core::RelationIdentity,
+        expression: Expr,
+    ) -> Result<uqa_sql::catalog::row_security::StoredPolicyPredicate, SQLError> {
+        let catalog = self.catalog_read_view();
+        let context = CatalogContext {
+            catalog: &catalog,
+            ..*self
+        };
+        let table = catalog
+            .snapshot()
+            .tables
+            .get(owner)
+            .ok_or_else(|| SQLError::UnknownTable(owner.qualified_name()))?;
+        let row_type = table
+            .catalog_oids
+            .row_type_reference(owner)
+            .map(ColumnType::Composite)
+            .ok_or_else(|| SQLError::Internal("policy owner has no row type".into()))?;
+        uqa_sql::catalog::row_security::StoredPolicyPredicate::bind(
+            expression,
+            owner,
+            &ExpressionContext {
+                schema: &ColumnTypeSchema::with_relation(&table.columns, &owner.name, &row_type)?,
+                domain_value: None,
+                types: Some(context.routines),
+                routines: &routines::Routines(&context),
+            },
+            &context,
+        )
+    }
+
+    /// Select the current identity and numbered live attributes for a stored range-table OID.
+    pub fn stored_range_by_oid(&self, oid: i64) -> Result<deparse::RangeRelation, SQLError> {
+        let identity = super::regtypes::relation_identity_by_oid(self, oid)?
+            .ok_or_else(|| SQLError::Internal(format!("unknown catalog relation OID {oid}")))?;
+        let catalog = self.catalog_read_view();
+        let mut resolution = self.session_execution_view().relation_name_resolution();
+        resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Dynamic);
+        let columns = relation_columns(self, &catalog, &resolution, &identity)?
+            .ok_or_else(|| SQLError::UnknownTable(identity.qualified_name()))?;
+        Ok(deparse::RangeRelation {
+            visible: catalog.relation_is_visible(&resolution, &identity)?,
+            columns: uqa_sql::catalog::relation_attributes::column_names(&columns)?,
+            identity,
+        })
+    }
+}
+
 pub(super) fn constraint_node(
     context: &CatalogContext<'_>,
     catalog: &CatalogReadView,
@@ -317,21 +369,7 @@ impl deparse::ExpressionNames for Names<'_, '_> {
     }
 
     fn range_relation(&self, oid: i64) -> Result<deparse::RangeRelation, SQLError> {
-        let identity = super::regtypes::relation_identity_by_oid(self.context, oid)?
-            .ok_or_else(|| SQLError::Internal(format!("unknown catalog relation OID {oid}")))?;
-        let catalog = self.context.catalog_read_view();
-        let mut resolution = self
-            .context
-            .session_execution_view()
-            .relation_name_resolution();
-        resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Dynamic);
-        let columns = relation_columns(self.context, &catalog, &resolution, &identity)?
-            .ok_or_else(|| SQLError::UnknownTable(identity.qualified_name()))?;
-        Ok(deparse::RangeRelation {
-            visible: catalog.relation_is_visible(&resolution, &identity)?,
-            columns: uqa_sql::catalog::relation_attributes::column_names(&columns)?,
-            identity,
-        })
+        self.context.stored_range_by_oid(oid)
     }
     fn column(&self, attribute: i64) -> Result<String, SQLError> {
         uqa_sql::catalog::relation_attributes::column_by_number(self.columns, attribute)

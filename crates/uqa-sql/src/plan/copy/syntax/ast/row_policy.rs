@@ -13,6 +13,17 @@ syntax_struct!(crate::ast::RowPolicyClauses {
 });
 
 syntax_enum!(crate::catalog::row_security::PolicyRoles { Public, Roles(value) });
+syntax_struct!(crate::catalog::row_security::PolicyRange {
+    name,
+    relation_oid,
+    columns
+});
+syntax_struct!(crate::catalog::row_security::StoredPolicyPredicate {
+    expression,
+    catalog_node,
+    owner,
+    sources
+});
 syntax_struct!(crate::catalog::row_security::StoredRowPolicy {
     oid,
     name,

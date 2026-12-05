@@ -20,7 +20,7 @@ use crate::{
     catalog::{
         events::RuleDependencies,
         resolution::{RelationLookupMode, RelationResolution},
-        stored_ast::StoredAstVisitor,
+        stored_ast::StoredASTVisitor,
     },
     SQLError,
 };
@@ -149,7 +149,7 @@ pub fn bind_rule_action_relation_dependencies(
     let mut ignore_routine = |_: &mut String,
                               _: Option<&mut Option<crate::ast::FunctionBinding>>|
      -> Result<(), SQLError> { Ok(()) };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,
@@ -184,7 +184,7 @@ pub fn bind_rule_condition_relation_dependencies(
     let mut ignore_routine = |_: &mut String,
                               _: Option<&mut Option<crate::ast::FunctionBinding>>|
      -> Result<(), SQLError> { Ok(()) };
-    StoredAstVisitor {
+    StoredASTVisitor {
         source: None,
         merge: None,
         expression: None,

@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use uqa_core::Value;
 use uqa_sql::ast::{ColumnDef, ColumnType, Expr, FunctionBinding};
 use uqa_sql::catalog::dependencies::{ObjectAddress, COLLATION_CLASS, NAMESPACE_CLASS};
-use uqa_sql::catalog::stored_ast::StoredAstVisitor;
+use uqa_sql::catalog::stored_ast::StoredASTVisitor;
 use uqa_sql::SQLError;
 
 /// The columns an expression may name.
@@ -103,7 +103,7 @@ impl ExpressionReferences<'_> {
             }
             Ok(())
         };
-        StoredAstVisitor {
+        StoredASTVisitor {
             source: None,
             merge: None,
             expression: Some(&mut expression_nodes),
