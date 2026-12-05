@@ -68,7 +68,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let outer = input.as_ref();
         match source {
             crate::plan::SourcePlan::RetainedRows(source) => return Ok(source.schema().clone()),
-            SourcePlan::Table { .. } => {}
+            SourcePlan::Table { .. } => {
+                return self.scope.bind_relation_source(
+                    self.routines,
+                    source,
+                    &self.parameters.values()?,
+                    outer,
+                    &mut |name, alias, control| {
+                        if let Some(levels) = self.schema_expression.aggregate_levels() {
+                            levels.read_cte(name, alias, control)?;
+                        }
+                        Ok(())
+                    },
+                );
+            }
             SourcePlan::Values {
                 rows,
                 alias,

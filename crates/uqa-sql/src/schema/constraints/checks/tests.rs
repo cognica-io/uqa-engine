@@ -253,21 +253,23 @@ fn policy_aggregate_ownership_matches_postgresql_for_correlated_inputs() {
     let capture: serde_json::Value =
         serde_json::from_str(include_str!("tests/policy_aggregates.json")).unwrap();
     let cases = capture["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 50);
+    assert_eq!(cases.len(), 66);
     let mut differences = Vec::new();
     for case in cases {
         let source = case["expression"].as_str().unwrap();
         let mut predicate = crate::plpgsql::compile_expression_text(source).unwrap();
         let actual = bind_row_policy(&context, &target, &table.columns, &mut predicate)
             .err()
-            .map(|e| (e.sqlstate().unwrap_or_default().to_owned(), e.to_string()));
-        let expected = case["error"].as_object().map(|error| {
-            (
-                error["sqlstate"].as_str().unwrap().to_owned(),
-                error["message"].as_str().unwrap().to_owned(),
-            )
-        });
-        if actual != expected {
+            .map_or(serde_json::Value::Null, |error| {
+                serde_json::json!({
+                    "sqlstate": error.sqlstate(),
+                    "message": error.to_string(),
+                    "detail": error.detail(),
+                    "hint": error.hint(),
+                })
+            });
+        let expected = &case["error"];
+        if &actual != expected {
             differences.push((source, expected, actual));
         }
     }
