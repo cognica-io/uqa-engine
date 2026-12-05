@@ -69,6 +69,7 @@ fn simple_input(argument: &Field) -> Result<bool, SQLError> {
         | "PARAM"
         | "COERCETODOMAINVALUE"
         | "CONST"
+        | "AGGREF"
         | "FUNCEXPR"
         | "NULLIFEXPR"
         | "COALESCEEXPR"

@@ -39,3 +39,32 @@ pub(crate) fn ordinary_function_name(name: &str) -> &str {
         name
     }
 }
+
+/// Compose a routine call after its arguments, ordering expressions and optional filter have been rendered in the caller's namespace.
+pub(crate) fn call_sql(
+    name: &str,
+    mut arguments: String,
+    distinct: bool,
+    order: Option<&str>,
+    within_group: bool,
+    filter: Option<&str>,
+) -> String {
+    use std::fmt::Write;
+    if distinct {
+        arguments.insert_str(0, "DISTINCT ");
+    }
+    if let Some(order) = order.filter(|_| !within_group) {
+        if !arguments.is_empty() {
+            arguments.push(' ');
+        }
+        write!(arguments, "ORDER BY {order}").expect("String write");
+    }
+    let mut call = format!("{name}({arguments})");
+    if let Some(order) = order.filter(|_| within_group) {
+        write!(call, " WITHIN GROUP (ORDER BY {order})").expect("String write");
+    }
+    if let Some(filter) = filter {
+        write!(call, " FILTER (WHERE {filter})").expect("String write");
+    }
+    call
+}
