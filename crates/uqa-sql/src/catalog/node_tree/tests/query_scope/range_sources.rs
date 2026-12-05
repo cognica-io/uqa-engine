@@ -372,35 +372,7 @@ fn stored_policy_ranges_keep_their_selected_objects_and_aliased_slots_after_rena
     let memory = MemoryBudget::new(4 << 20);
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&memory, &cancellation, &cancellation);
-    {
-        // A new column takes the old spelling. Its physical number is different.
-        let mut owner =
-            ExpressionNames::range_relation(&fixture, i64::from(predicate.owner.relation_oid))
-                .unwrap();
-        owner.identity = RelationIdentity::new("public", "renamed_entries");
-        owner.columns = vec![(1, "value".into()), (2, "id".into())];
-        let mut live_columns = vec![
-            ColumnDef::nullable("value", ColumnType::Integer),
-            ColumnDef::nullable("id", ColumnType::Text),
-        ];
-        for (position, column) in live_columns.iter_mut().enumerate() {
-            column.attribute_number = Some(i16::try_from(position + 1).unwrap());
-        }
-        let live = RowSchema::with_column_definitions(Some(&owner.identity.name), &live_columns);
-        let old = predicate
-            .owner
-            .bind_row(&owner, &control)
-            .unwrap()
-            .unwrap()
-            .row_schema(&live, &control)
-            .unwrap();
-        assert_eq!(
-            old.qualified_position("entries", "id")
-                .and_then(|at| old.physical_slot(at)),
-            Some(0)
-        );
-        assert_eq!(old.column_type(0), Some(&ColumnType::Integer));
-    }
+    check_renamed_policy_owner(&fixture, &predicate.owner, &control);
     let (mut expression, lease) = predicate
         .execution_expression(
             |oid| ExpressionNames::range_relation(&fixture, i64::from(oid)),
@@ -456,4 +428,38 @@ fn stored_policy_ranges_keep_their_selected_objects_and_aliased_slots_after_rena
     assert!(predicate
         .execution_expression(|_| panic!("cancelled before catalog lookup"), &control)
         .is_err());
+}
+
+fn check_renamed_policy_owner(
+    fixture: &Fixture,
+    range: &crate::catalog::row_security::PolicyRange,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) {
+    use crate::catalog::node_tree::deparse::ExpressionNames;
+    use uqa_core::RelationIdentity;
+    // A new column takes the old spelling. Its physical number is different.
+    let mut owner =
+        ExpressionNames::range_relation(fixture, i64::from(range.relation_oid)).unwrap();
+    owner.identity = RelationIdentity::new("public", "renamed_entries");
+    owner.columns = vec![(1, "value".into()), (2, "id".into())];
+    let mut live_columns = vec![
+        ColumnDef::nullable("value", ColumnType::Integer),
+        ColumnDef::nullable("id", ColumnType::Text),
+    ];
+    for (position, column) in live_columns.iter_mut().enumerate() {
+        column.attribute_number = Some(i16::try_from(position + 1).unwrap());
+    }
+    let live = RowSchema::with_column_definitions(Some(&owner.identity.name), &live_columns);
+    let old = range
+        .bind_row(&owner, control)
+        .unwrap()
+        .unwrap()
+        .row_schema(&live, control)
+        .unwrap();
+    assert_eq!(
+        old.qualified_position("entries", "id")
+            .and_then(|at| old.physical_slot(at)),
+        Some(0)
+    );
+    assert_eq!(old.column_type(0), Some(&ColumnType::Integer));
 }
