@@ -38,8 +38,8 @@ pub use source_shape::*;
 
 pub const DOC_ID_COLUMN: &str = "_doc_id";
 pub const SCORE_COLUMN: &str = "_score";
-pub const TABLE_OID_COLUMN: &str = "tableoid";
-pub const XMIN_COLUMN: &str = "xmin";
+pub const TABLE_OID_COLUMN: &str = crate::schema::columns::SystemAttribute::TableOID.name();
+pub const XMIN_COLUMN: &str = crate::schema::columns::SystemAttribute::InsertingTransaction.name();
 pub const META_QUALIFIER: &str = "_meta";
 pub const META_DOC_ID_COLUMN: &str = "doc_id";
 pub const META_SCORE_COLUMN: &str = "score";

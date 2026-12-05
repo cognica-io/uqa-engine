@@ -91,17 +91,17 @@ impl ScoreOrigin {
 pub(super) enum HiddenColumn {
     DocId,
     Score,
-    TableOid,
+    TableOID,
 }
 
 impl HiddenColumn {
-    const ALL: [Self; 3] = [Self::DocId, Self::Score, Self::TableOid];
+    const ALL: [Self; 3] = [Self::DocId, Self::Score, Self::TableOID];
 
     fn bit(self) -> u8 {
         match self {
             Self::DocId => 1,
             Self::Score => 2,
-            Self::TableOid => 4,
+            Self::TableOID => 4,
         }
     }
 
@@ -109,7 +109,7 @@ impl HiddenColumn {
         match self {
             Self::DocId => DOC_ID_COLUMN,
             Self::Score => SCORE_COLUMN,
-            Self::TableOid => TABLE_OID_COLUMN,
+            Self::TableOID => TABLE_OID_COLUMN,
         }
     }
 }
@@ -194,7 +194,7 @@ impl ScoredRowMetadata {
 
     pub(super) fn table_oid(self) -> Option<Value> {
         self.columns
-            .contains(HiddenColumn::TableOid)
+            .contains(HiddenColumn::TableOID)
             .then(|| self.table_oid.map_or(Value::Null, Value::Int))
     }
 

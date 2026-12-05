@@ -25,7 +25,7 @@ pub fn builtin_operator_classes() -> impl Iterator<Item = BuiltinOperatorClass> 
         .map(|btree| {
             class(
                 btree.oid,
-                403,
+                crate::catalog::access_methods::BTREE.oid.0,
                 btree.name,
                 btree.family_oid,
                 btree.input_type_oid,

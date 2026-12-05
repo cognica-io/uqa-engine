@@ -48,18 +48,11 @@ impl AttributeStorage {
         let Some(oid) = class.and_then(|class| class.storage_type_oid()) else {
             return Ok(Self::declared(ty));
         };
-        let layout = routine_and_operator_types()
-            .find(|layout| layout.oid == i64::from(oid))
+        uqa_sql::catalog::type_metadata::builtin_scalar_type(oid)
+            .map(Self::declared)
             .ok_or_else(|| {
                 uqa_sql::SQLError::Internal(format!("missing B-tree key storage type {oid}"))
-            })?;
-        Ok(Self {
-            oid: layout.oid,
-            len: layout.len,
-            by_value: layout.by_value,
-            align: layout.align,
-            storage: layout.storage,
-        })
+            })
     }
 }
 

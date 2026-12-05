@@ -140,6 +140,27 @@ pub fn table_access_method(name: &str) -> Result<Option<AccessMethodOid>, crate:
     }
 }
 
+/// Resolve the method of a `CREATE INDEX` statement in `pg_am` before asking its handler for index capabilities.
+pub(crate) fn resolve_index_method(name: &str) -> Result<AccessMethod, crate::SQLError> {
+    if name.is_empty() {
+        return Ok(BTREE);
+    }
+    let method = access_method(name).ok_or_else(|| crate::SQLError::Routine {
+        sqlstate: "42704".into(),
+        message: format!("access method \"{name}\" does not exist"),
+    })?;
+    if method.kind != AccessMethodKind::Index {
+        return Err(crate::SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: format!(
+                "index access method handler function {} did not return an IndexAmRoutine struct",
+                method.handler_oid.0
+            ),
+        });
+    }
+    Ok(method)
+}
+
 /// Stored index definitions with an omitted method use the default B-tree method.
 pub fn stored_index_method(name: &str) -> Option<&'static AccessMethod> {
     if name.is_empty() {
