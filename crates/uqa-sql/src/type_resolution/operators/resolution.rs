@@ -116,7 +116,7 @@ fn select_binary_operator_types(
     let exact_left = arguments[0].as_ref().or(arguments[1].as_ref());
     let exact_right = arguments[1].as_ref().or(arguments[0].as_ref());
     if let (Some(lhs), Some(rhs)) = (exact_left, exact_right) {
-        for &(_, left, right, output, _, _) in catalog::named(name) {
+        for (_, left, right, output, _, _) in catalog::named(name) {
             control.check()?;
             if scalar_catalog_type(left) == Some(lhs) && scalar_catalog_type(right) == Some(rhs) {
                 if let Some(output) = scalar_catalog_type(output) {
@@ -192,7 +192,7 @@ fn candidates(
 ) -> Result<Produced<Vec<BuiltinFunctionOverload>>, SQLError> {
     control.check()?;
     let mut candidates = ProductionVec::new(*control);
-    for &(_, lhs, rhs, result, _, _) in catalog::named(name) {
+    for (_, lhs, rhs, result, _, _) in catalog::named(name) {
         control.check()?;
         if let Some([left, right, result]) =
             declared_types([lhs, rhs, result], [left, right], control)?
@@ -201,7 +201,7 @@ fn candidates(
         }
     }
     if let Some(shared) = shared_polymorphic_input(left, right, control)? {
-        for &(_, lhs, rhs, result, _, _) in catalog::named(name) {
+        for (_, lhs, rhs, result, _, _) in catalog::named(name) {
             control.check()?;
             if let Some([left, right, result]) =
                 shared_types([lhs, rhs, result], [left, right], shared, control)?

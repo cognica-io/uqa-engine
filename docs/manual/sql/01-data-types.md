@@ -65,6 +65,8 @@ UQA Engine 0.7.0 supports `BIT(n)`, `BIT VARYING(n)` and its alias `VARBIT(n)`. 
 
 Assignment to `BIT(n)` requires exactly `n` bits, while assignment to `BIT VARYING(n)` accepts at most `n`. An explicit cast to `BIT(n)` truncates excess bits on the right or pads with zeroes on the right; a varying-length cast truncates excess bits without padding. Text output contains exactly the logical binary digits, preserving leading zeroes and empty values. Arrays and composite fields retain that value and their declared fixed/varying type. Equality compares the bit sequence; ordering is lexicographic with zero before one and a shorter prefix before its extension. Grouping, joins and indexes preserve the same equality classes.
 
+Bit-string operators preserve the length of the left operand and return `bit`. Prefix `~` complements each bit, so `~B'101'` yields `B'010'`. AND (`&`), OR (`|`) and XOR (`#`) require equal lengths and report `22026` for unequal lengths. Shifts (`<<` and `>>`) accept an integer count and fill vacated positions with zero. A negative count reverses the direction. A NULL operand yields NULL.
+
 Writes retain the ordinary transaction and rollback contract, including persistent reopening. Existing databases require the [0.6.0 all-owner upgrade](../reference/10-upgrading.md#060). The declared length must be from 1 through 83,886,080; invalid lengths report `22023`. A fixed-length assignment mismatch reports `22026`, an overlong varying assignment reports `22001`, and an invalid binary or hexadecimal digit reports `22P02`. Explicit casts validate the entire input before truncating it.
 
 ```sql execute

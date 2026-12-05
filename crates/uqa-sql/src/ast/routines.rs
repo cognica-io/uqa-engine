@@ -147,6 +147,23 @@ pub enum FunctionVolatility {
     Volatile,
 }
 
+impl FunctionVolatility {
+    /// Value exposed by `pg_proc.provolatile`.
+    pub const fn catalog_code(self) -> &'static str {
+        match self {
+            Self::Immutable => "i",
+            Self::Stable => "s",
+            Self::Volatile => "v",
+        }
+    }
+
+    pub(crate) fn from_catalog_code(code: &str) -> Option<Self> {
+        [Self::Immutable, Self::Stable, Self::Volatile]
+            .into_iter()
+            .find(|volatility| volatility.catalog_code() == code)
+    }
+}
+
 impl std::str::FromStr for FunctionVolatility {
     type Err = String;
 

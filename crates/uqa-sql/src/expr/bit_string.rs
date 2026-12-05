@@ -13,6 +13,7 @@ use uqa_core::{
 };
 
 mod integer;
+pub(super) mod operators;
 pub use integer::{from_integer_with_control, to_bigint, to_integer};
 
 /// `PostgreSQL`'s largest admitted bit-string payload length, independent of a declared column modifier.
@@ -142,13 +143,7 @@ pub fn from_packed_with_control(
     let mut bytes = ProductionVec::new(*control);
     bytes.reserve(input.len())?;
     bytes.extend_from_slice(input)?;
-    if let Some(last) = bytes
-        .as_mut_slice()
-        .last_mut()
-        .filter(|_| !length.is_multiple_of(8))
-    {
-        *last &= u8::MAX << (8 - length % 8);
-    }
+    clear_padding(bytes.as_mut_slice(), length);
     finish_bits(bytes, length, control)
 }
 
@@ -178,12 +173,9 @@ pub fn coerce_with_control(
     let mut bytes = ProductionVec::new(*control);
     bytes.reserve(byte_length)?;
     for position in 0..byte_length {
-        let mut byte = value.as_bytes().get(position).copied().unwrap_or(0);
-        if position + 1 == byte_length && !length.is_multiple_of(8) {
-            byte &= u8::MAX << (8 - length % 8);
-        }
-        bytes.push_copy(byte)?;
+        bytes.push_copy(value.as_bytes().get(position).copied().unwrap_or(0))?;
     }
+    clear_padding(bytes.as_mut_slice(), length);
     finish_bits(bytes, length, control)
 }
 
@@ -203,6 +195,12 @@ pub fn output_with_control(
         }
     }
     Ok(output.finish()?)
+}
+
+fn clear_padding(bytes: &mut [u8], length: u32) {
+    if let Some(last) = bytes.last_mut().filter(|_| !length.is_multiple_of(8)) {
+        *last &= u8::MAX << (8 - length % 8);
+    }
 }
 
 fn finish_bits(

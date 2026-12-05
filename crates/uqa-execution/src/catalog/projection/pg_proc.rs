@@ -276,11 +276,7 @@ pub(super) fn build_requested_pg_proc(
             uqa_sql::ast::FunctionBody::Source(source) => source.clone(),
             uqa_sql::ast::FunctionBody::Statements(_) => String::new(),
         };
-        let volatile = match def.volatility {
-            uqa_sql::ast::FunctionVolatility::Immutable => "i",
-            uqa_sql::ast::FunctionVolatility::Stable => "s",
-            uqa_sql::ast::FunctionVolatility::Volatile => "v",
-        };
+        let volatile = def.volatility.catalog_code();
         let input_params = def.identity_params();
         let defaults = input_params
             .clone()

@@ -123,7 +123,12 @@ fn evaluate_converted(
         | NumericOperator::BitNot
         | NumericOperator::ShiftLeft
         | NumericOperator::ShiftRight => {
-            return bitwise::evaluate(operator, arguments, result, control)
+            return match result {
+                ColumnType::Bit(_) => {
+                    super::bit_string::operators::evaluate(operator, arguments, control)
+                }
+                _ => bitwise::evaluate(operator, arguments, result, control),
+            }
         }
     };
     super::scalar_core::eval_core_functions_with_control(name, arguments, control)

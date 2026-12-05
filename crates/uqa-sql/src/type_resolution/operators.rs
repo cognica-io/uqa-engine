@@ -37,27 +37,29 @@ pub struct UnaryOperatorCatalogEntry {
 
 #[must_use]
 pub fn unary_operator_by_oid(oid: i64) -> Option<UnaryOperatorCatalogEntry> {
-    catalog::UNARY_MINUS
-        .iter()
-        .find_map(|&(symbol, name, candidate, function_oid)| {
-            (candidate == oid).then(|| UnaryOperatorCatalogEntry {
-                name: symbol,
-                operand_type: resolution::catalog_type(name).expect("static unary operator type"),
-                oid,
-                function_oid,
-            })
-        })
-        .or_else(|| numeric::prefix_by_oid(oid))
+    use crate::catalog::operators::{builtin_operator, OperatorKind};
+    let op = builtin_operator(u32::try_from(oid).ok()?)?;
+    (op.operator_kind() == OperatorKind::Prefix).then_some(())?;
+    Some(UnaryOperatorCatalogEntry {
+        name: op.name,
+        operand_type: resolution::catalog_type(op.right.catalog_name())?,
+        oid,
+        function_oid: i64::from(op.function),
+    })
 }
 
 pub fn unary_minus_catalog_entry(ty: &ColumnType) -> Result<UnaryOperatorCatalogEntry, SQLError> {
     let operand = unary_minus_result_type(ty)?;
     let name = super::canonical_column_type_name(&operand);
-    let oid = catalog::UNARY_MINUS
-        .iter()
-        .find_map(|&(_, candidate, oid, _)| (candidate == name).then_some(oid))
+    let op = catalog::prefix(BinaryOp::Subtract.sql())
+        .find(|op| op.right.catalog_name() == name)
         .ok_or_else(|| SQLError::Internal("missing unary operator identity".into()))?;
-    Ok(unary_operator_by_oid(oid).expect("resolved unary operator identity"))
+    Ok(UnaryOperatorCatalogEntry {
+        name: op.name,
+        operand_type: operand,
+        oid: i64::from(op.oid),
+        function_oid: i64::from(op.function),
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -73,18 +75,10 @@ impl BinaryOperatorCatalogEntry {
     /// Volatility of this exact built-in overload, from `PostgreSQL` 18 `pg_proc`.
     #[must_use]
     pub fn volatility(&self) -> FunctionVolatility {
-        match self.function_oid {
-            1189
-            | 1190
-            | 2003
-            | 2004
-            | 2549
-            | 2351..=2356
-            | 2377..=2382
-            | 2520..=2525
-            | 2527..=2532 => FunctionVolatility::Stable,
-            _ => FunctionVolatility::Immutable,
-        }
+        let routine = crate::catalog::builtin_routines::bootstrap_routine_by_oid(self.function_oid)
+            .expect("bootstrap operator procedure");
+        FunctionVolatility::from_catalog_code(routine.volatility)
+            .expect("bootstrap procedure volatility")
     }
 }
 
@@ -99,7 +93,7 @@ pub fn binary_operator_volatility(
 }
 
 pub fn binary_operator_by_oid(oid: i64) -> Option<BinaryOperatorCatalogEntry> {
-    let &(name, left, right, result_type, _, function_oid) = catalog::by_oid(oid)?;
+    let (name, left, right, result_type, _, function_oid) = catalog::by_oid(oid)?;
     Some(BinaryOperatorCatalogEntry {
         name,
         operand_types: [left, right],
