@@ -268,6 +268,7 @@ impl Engine {
             database_security: durable.database_security.clone(),
             default_acls: durable.default_acls.clone(),
             role_settings: durable.role_settings.clone(),
+            parameter_grants: durable.parameter_grants.clone(),
             security_labels: durable.security_labels.clone(),
             transforms: durable.transforms.clone(),
             large_objects: durable.large_objects.clone(),

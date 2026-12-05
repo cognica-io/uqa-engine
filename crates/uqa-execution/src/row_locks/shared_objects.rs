@@ -73,7 +73,8 @@ impl CatalogTupleKey {
     pub fn role_setting(database: u32, role: u32) -> Self {
         use uqa_sql::catalog::VirtualRelation;
         Self::Named {
-            class_id: u32::try_from(VirtualRelation::PgDbRoleSetting.oid()).expect("catalog OID"),
+            class_id: u32::try_from(VirtualRelation::PgDatabaseRoleSetting.oid())
+                .expect("catalog OID"),
             name: format!("{database}:{role}").into(),
         }
     }
@@ -181,7 +182,7 @@ impl CatalogTupleKey {
             };
             return Ok(Self::security_label(relation, object, provider));
         }
-        if relation == uqa_sql::catalog::VirtualRelation::PgDbRoleSetting {
+        if relation == uqa_sql::catalog::VirtualRelation::PgDatabaseRoleSetting {
             return Ok(Self::role_setting(oid("setdatabase")?, oid("setrole")?));
         }
         if let [column] = columns {

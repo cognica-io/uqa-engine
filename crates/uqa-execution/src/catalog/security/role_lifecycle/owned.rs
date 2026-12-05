@@ -28,8 +28,8 @@ use uqa_sql::{
     ast::DropOwnedStmt,
     catalog::{
         dependencies::{
-            ObjectAddress, SharedDependencyKind, DATABASE_CLASS, PROCEDURE_CLASS, RELATION_CLASS,
-            ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
+            ObjectAddress, SharedDependencyKind, DATABASE_CLASS, PARAMETER_ACL_CLASS,
+            PROCEDURE_CLASS, RELATION_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
         },
         roles::{identity::RoleBinding, resolve_role_specification, role_inherits},
         DATABASE_OID,
@@ -157,6 +157,18 @@ impl DropOwnedContext<'_> {
         match address.class_id {
             DATABASE_CLASS => {
                 return database_lifecycle::remove_role_grants(&self.database, &targets.names)
+            }
+            PARAMETER_ACL_CLASS => {
+                let name = catalog
+                    .parameter_acl_name(address.object_id)
+                    .ok_or_else(|| {
+                        SQLError::Internal("missing parameter ACL in dependency snapshot".into())
+                    })?;
+                return self.tables.remove_parameter_role_grants(
+                    name,
+                    address.object_id,
+                    &targets.identities,
+                );
             }
             ROLE_MEMBERSHIP_CLASS => {
                 return self.remove_membership(address.object_id, &targets.identities)

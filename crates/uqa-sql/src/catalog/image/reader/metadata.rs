@@ -256,6 +256,7 @@ impl<'a> CatalogImageReader<'a> {
             | Entries::Memberships(_)
             | Entries::Schemas(_)
             | Entries::Database(_)
+            | Entries::ParameterGrants(_)
             | Entries::DefaultAcls(_)
             | Entries::LargeObjects(_)
             | Entries::BuiltinRoutines(_)

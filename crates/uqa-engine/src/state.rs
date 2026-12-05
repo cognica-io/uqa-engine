@@ -14,6 +14,7 @@ use uqa_sql::catalog::roles::settings::{CapturedRoleSettings, RoleSettings};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::catalog::security::database::{CapturedDatabaseAuthority, DatabaseAuthority};
 use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjects};
+use uqa_sql::catalog::security::parameters::{CapturedParameterGrants, ParameterGrants};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
@@ -210,6 +211,7 @@ pub(super) struct DurableCatalogState {
     >,
     pub(super) database_security: CatalogCell<DatabaseAuthority, CapturedDatabaseAuthority>,
     pub(super) role_settings: CatalogCell<RoleSettings, CapturedRoleSettings>,
+    pub(super) parameter_grants: CatalogCell<ParameterGrants, CapturedParameterGrants>,
     pub(super) security_labels: CatalogCell<SecurityLabels, CapturedSecurityLabels>,
     pub(super) transforms: CatalogCell<Transforms, CapturedTransforms>,
     pub(super) large_objects: CatalogCell<LargeObjects, CapturedLargeObjects>,
@@ -303,6 +305,7 @@ pub(super) struct DurableCatalogSnapshot {
         CatalogGeneration<uqa_execution::catalog::index::registry::CatalogIndexes>,
     pub(super) database_security: CatalogGeneration<DatabaseAuthority>,
     pub(super) role_settings: CatalogGeneration<RoleSettings>,
+    pub(super) parameter_grants: CatalogGeneration<ParameterGrants>,
     pub(super) security_labels: CatalogGeneration<SecurityLabels>,
     pub(super) transforms: CatalogGeneration<Transforms>,
     pub(super) large_objects: CatalogGeneration<LargeObjects>,
@@ -357,6 +360,7 @@ impl DurableCatalogState {
             ),
             database_security: CatalogCell::new(DatabaseAuthority::bootstrap()),
             role_settings: CatalogCell::new(RoleSettings::new()),
+            parameter_grants: CatalogCell::new(ParameterGrants::new()),
             security_labels: CatalogCell::new(SecurityLabels::new()),
             transforms: CatalogCell::new(Transforms::new()),
             large_objects: CatalogCell::new(LargeObjects::new()),
@@ -431,6 +435,8 @@ impl DurableCatalogState {
             .track_view_revision(&self.view_revision);
         self.default_acls.track_view_revision(&self.view_revision);
         self.role_settings.track_view_revision(&self.view_revision);
+        self.parameter_grants
+            .track_view_revision(&self.view_revision);
         self.security_labels
             .track_view_revision(&self.view_revision);
         self.transforms.track_view_revision(&self.view_revision);
@@ -470,6 +476,7 @@ impl DurableCatalogState {
             database_security: self.database_security.snapshot(),
             default_acls: self.default_acls.snapshot(),
             role_settings: self.role_settings.snapshot(),
+            parameter_grants: self.parameter_grants.snapshot(),
             security_labels: self.security_labels.snapshot(),
             transforms: self.transforms.snapshot(),
             large_objects: self.large_objects.snapshot(),
@@ -514,6 +521,7 @@ impl DurableCatalogState {
         self.database_security.restore(&snapshot.database_security);
         self.default_acls.restore(&snapshot.default_acls);
         self.role_settings.restore(&snapshot.role_settings);
+        self.parameter_grants.restore(&snapshot.parameter_grants);
         self.security_labels.restore(&snapshot.security_labels);
         self.transforms.restore(&snapshot.transforms);
         self.large_objects.restore(&snapshot.large_objects);

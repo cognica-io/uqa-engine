@@ -563,7 +563,27 @@ static PARAMETERS: &[ParameterDefinition] = &[
 ];
 
 /// The names that `PostgreSQL` still accepts for renamed parameters (`map_old_guc_names`).
-const OLD_NAMES: &[(&str, &str)] = &[("sort_mem", "work_mem")];
+const OLD_NAMES: &[(&str, &str)] = &[
+    ("sort_mem", "work_mem"),
+    ("vacuum_mem", "maintenance_work_mem"),
+    ("ssl_ecdh_curve", "ssl_groups"),
+];
+
+/// Resolve a former configuration name before definition lookup or ACL key folding.
+pub fn current_parameter_name(name: &str) -> &str {
+    OLD_NAMES
+        .iter()
+        .find(|(old, _)| old.eq_ignore_ascii_case(name))
+        .map_or(name, |(_, current)| *current)
+}
+
+/// The shared privilege catalog uses the same ASCII case folding for defined and custom names.
+pub fn parameter_key_with_control<'a>(
+    name: &'a str,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<crate::semantics::names::FoldedName<'a>, uqa_core::ValueRetentionError> {
+    crate::semantics::names::lowercase_name_with_control(current_parameter_name(name), control)
+}
 
 /// Every parameter the engine defines, in `SHOW ALL` order.
 pub fn parameter_definitions() -> &'static [ParameterDefinition] {
@@ -572,10 +592,7 @@ pub fn parameter_definitions() -> &'static [ParameterDefinition] {
 
 /// The parameter `name` refers to, in any case and under a former name.
 pub fn find_parameter(name: &str) -> Option<&'static ParameterDefinition> {
-    let name = OLD_NAMES
-        .iter()
-        .find(|(old, _)| old.eq_ignore_ascii_case(name))
-        .map_or(name, |(_, current)| current);
+    let name = current_parameter_name(name);
     PARAMETERS
         .iter()
         .find(|definition| definition.name.eq_ignore_ascii_case(name))

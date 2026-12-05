@@ -110,6 +110,10 @@ impl CatalogDependencies {
         self.objects.catalog_object(address)
     }
 
+    pub(crate) fn parameter_acl_name(&self, oid: u32) -> Option<&str> {
+        self.objects.parameter_names.get(&oid).map(String::as_str)
+    }
+
     /// The address of a relation, or of one of its columns.
     pub fn relation_address(
         &self,

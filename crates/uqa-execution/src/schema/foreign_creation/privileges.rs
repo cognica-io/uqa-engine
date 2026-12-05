@@ -9,7 +9,7 @@
 use super::ForeignCreationContext;
 use crate::{
     catalog::security::roles::{
-        dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
+        dependencies::{prepare_role_dependencies_with_notices, RoleDependencyCandidate},
         locking::RoleLockContext,
     },
     row_locks::{shared_objects::SharedCatalogLock, RelationLockMode},
@@ -57,8 +57,7 @@ impl ForeignCreationContext<'_> {
             guard.retain();
         }
         let mut command_roles = AclCommandRoles::default();
-        let mut notices = Vec::new();
-        let candidate = prepare_role_dependencies(
+        let candidate = prepare_role_dependencies_with_notices(
             &RoleLockContext {
                 roles: self.creation.roles,
                 session: self.creation.locks,
@@ -68,15 +67,10 @@ impl ForeignCreationContext<'_> {
                     .runtime
                     .fence_catalog_writer_and_refresh_snapshot()
             },
-            || {
-                notices.clear();
-                self.foreign_acl_candidate(statement, &mut command_roles, &mut notices)
-            },
-        );
-        for notice in notices {
-            self.notices.push(notice);
-        }
-        for target in candidate?.value {
+            |notices| self.foreign_acl_candidate(statement, &mut command_roles, notices),
+            |notice| self.notices.push(notice),
+        )?;
+        for target in candidate.value {
             target.publish(self.registry, self.catalog, self.changes)?;
         }
         Ok(())

@@ -26,7 +26,7 @@ use uqa_core::{
     json::{decode_json_string_with_control, JsonReadError, JsonReader, JsonToken},
     memory::{Produced, ProductionControl},
 };
-pub(crate) use values::{boolean, unit};
+pub(crate) use values::{boolean, unit, unit_name};
 
 pub(crate) struct Input<'a, 'c> {
     reader: JsonReader<'a, 'c>,
@@ -172,12 +172,21 @@ impl<'a, 'c> Input<'a, 'c> {
     }
 
     pub fn unit_tag(&mut self, first: JsonToken<'a>) -> Result<Produced<String>, InputError> {
+        self.unit_tag_with(first, Ok)
+    }
+
+    pub fn unit_tag_with<T>(
+        &mut self,
+        first: JsonToken<'a>,
+        read: impl FnOnce(Produced<String>) -> Result<T, InputError>,
+    ) -> Result<T, InputError> {
         let (tag, object) = self.tag(first)?;
+        let value = read(tag)?;
         if object && self.next()? != JsonToken::Null {
             return Err(invalid());
         }
         self.close_tag(object)?;
-        Ok(tag)
+        Ok(value)
     }
 
     /// Serde's recognized containers consume recursion depth; ignored values do not.

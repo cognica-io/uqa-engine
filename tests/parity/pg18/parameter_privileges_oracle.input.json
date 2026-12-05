@@ -1,0 +1,380 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "descriptors",
+      "sql": "SELECT a.attnum, a.attname, t.typname, a.attnotnull FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid WHERE a.attrelid = 'pg_catalog.pg_parameter_acl'::regclass AND a.attnum > 0 ORDER BY a.attnum"
+    },
+    {
+      "id": "shared",
+      "sql": "SELECT c.relisshared, c.relkind, c.relhasindex, c.relrowsecurity, c.reltype = 'pg_catalog.pg_parameter_acl'::regtype FROM pg_class c WHERE c.oid = 'pg_catalog.pg_parameter_acl'::regclass"
+    },
+    {
+      "id": "catalog_indexes",
+      "sql": "SELECT indexrelid::regclass::text, indisunique, indisprimary, indkey::text FROM pg_index WHERE indrelid='pg_catalog.pg_parameter_acl'::regclass ORDER BY indexrelid"
+    },
+    {
+      "id": "signatures",
+      "sql": "SELECT oid, proname::text, prosrc, proargtypes::text, prorettype::regtype::text, provolatile, proisstrict FROM pg_catalog.pg_proc WHERE proname IN ('has_parameter_privilege','has_largeobject_privilege') ORDER BY oid"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT parname FROM pg_catalog.pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "default_inquiry",
+      "sql": "SELECT has_parameter_privilege(CURRENT_USER, 'lo_compat_privileges', 'SET'), has_parameter_privilege(CURRENT_USER, 'lo_compat_privileges', 'ALTER SYSTEM')"
+    },
+    {
+      "id": "role",
+      "sql": "CREATE ROLE uqa_parameter_owner"
+    },
+    {
+      "id": "child",
+      "sql": "CREATE ROLE uqa_parameter_reader"
+    },
+    {
+      "id": "set_role",
+      "sql": "SET ROLE uqa_parameter_owner"
+    },
+    {
+      "id": "ordinary_defaults",
+      "sql": "SELECT has_parameter_privilege('lo_compat_privileges', 'SET'), has_parameter_privilege('work_mem', 'SET'), has_parameter_privilege('work_mem', 'ALTER SYSTEM')"
+    },
+    {
+      "id": "ordinary_set",
+      "sql": "SET lo_compat_privileges = on"
+    },
+    {
+      "id": "ordinary_cannot_grant",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_reader"
+    },
+    {
+      "id": "reset_role",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "missing_name",
+      "sql": "GRANT SET ON PARAMETER uqa_missing_parameter_example TO uqa_parameter_owner"
+    },
+    {
+      "id": "bad_privilege",
+      "sql": "GRANT SELECT ON PARAMETER lo_compat_privileges TO uqa_parameter_owner"
+    },
+    {
+      "id": "grant",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_owner WITH GRANT OPTION"
+    },
+    {
+      "id": "grant_again",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_owner WITH GRANT OPTION"
+    },
+    {
+      "id": "grant_alter",
+      "sql": "GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO uqa_parameter_owner"
+    },
+    {
+      "id": "grant_work",
+      "sql": "GRANT SET ON PARAMETER work_mem TO uqa_parameter_reader"
+    },
+    {
+      "id": "custom",
+      "sql": "GRANT SET ON PARAMETER uqa_acl.tracking TO uqa_parameter_owner"
+    },
+    {
+      "id": "rows",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "already_granted",
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_owner', 'LO_COMPAT_PRIVILEGES', 'SET WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_owner', 'lo_compat_privileges', 'ALTER SYSTEM WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET')"
+    },
+    {
+      "id": "bad_inquiry",
+      "sql": "SELECT has_parameter_privilege('lo_compat_privileges', 'SELECT')"
+    },
+    {
+      "id": "unknown_inquiry",
+      "sql": "SELECT has_parameter_privilege('uqa_missing_parameter_example', 'SET')"
+    },
+    {
+      "id": "delegated_role",
+      "sql": "SET ROLE uqa_parameter_owner"
+    },
+    {
+      "id": "set_after_grant",
+      "sql": "SET lo_compat_privileges = on"
+    },
+    {
+      "id": "show_value",
+      "sql": "SHOW lo_compat_privileges"
+    },
+    {
+      "id": "delegate",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO uqa_parameter_reader"
+    },
+    {
+      "id": "delegated_rows",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "ordinary_inquiry",
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET')"
+    },
+    {
+      "id": "restore_superuser",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "undo_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "restrict",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER lo_compat_privileges FROM uqa_parameter_owner RESTRICT"
+    },
+    {
+      "id": "undo_restrict",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "cascade_begin",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cascade",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER lo_compat_privileges FROM uqa_parameter_owner CASCADE"
+    },
+    {
+      "id": "after_cascade",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "undo_cascade",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "after_rollback",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "inherit_grants",
+      "sql": "GRANT uqa_parameter_owner TO uqa_parameter_reader"
+    },
+    {
+      "id": "inherited",
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'SET WITH GRANT OPTION'), has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'ALTER SYSTEM')"
+    },
+    {
+      "id": "cleanup_member",
+      "sql": "REVOKE uqa_parameter_owner FROM uqa_parameter_reader"
+    },
+    {
+      "id": "grant_public",
+      "sql": "GRANT ALTER SYSTEM ON PARAMETER lo_compat_privileges TO PUBLIC"
+    },
+    {
+      "id": "public_inquiry",
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader', 'lo_compat_privileges', 'ALTER SYSTEM')"
+    },
+    {
+      "id": "revoke_public",
+      "sql": "REVOKE ALTER SYSTEM ON PARAMETER lo_compat_privileges FROM PUBLIC"
+    },
+    {
+      "id": "shared_edges",
+      "sql": "SELECT d.dbid, pg_describe_object(d.classid,d.objid,d.objsubid), r.rolname::text, d.deptype FROM pg_shdepend d JOIN pg_roles r ON r.oid=d.refobjid WHERE d.classid='pg_parameter_acl'::regclass AND d.refclassid='pg_authid'::regclass ORDER BY 2,3,4"
+    },
+    {
+      "id": "parameter_description",
+      "sql": "SELECT pg_describe_object('pg_parameter_acl'::regclass,oid,1) FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "by_role_oid",
+      "sql": "SELECT has_parameter_privilege('uqa_parameter_reader'::regrole::oid,'work_mem','SET'), has_parameter_privilege(NULL::oid,'work_mem','SET'), has_parameter_privilege(NULL::text,'SET')"
+    },
+    {
+      "id": "parameter_dependencies",
+      "sql": "DROP ROLE uqa_parameter_owner"
+    },
+    {
+      "id": "drop_owned",
+      "sql": "DROP OWNED BY uqa_parameter_owner CASCADE"
+    },
+    {
+      "id": "after_owned",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "drop_other_owned",
+      "sql": "DROP OWNED BY uqa_parameter_reader"
+    },
+    {
+      "id": "removed",
+      "sql": "SELECT parname, paracl::text FROM pg_parameter_acl ORDER BY parname"
+    },
+    {
+      "id": "shadow_schema",
+      "sql": "CREATE SCHEMA privilege_api"
+    },
+    {
+      "id": "shadow_function",
+      "sql": "CREATE FUNCTION privilege_api.has_parameter_privilege(text,text) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false'"
+    },
+    {
+      "id": "shadow_search_path",
+      "sql": "SET search_path TO privilege_api, pg_catalog"
+    },
+    {
+      "id": "shadowed_inquiry",
+      "sql": "SELECT has_parameter_privilege('work_mem','SET') AS user_function, pg_catalog.has_parameter_privilege('work_mem','SET') AS builtin"
+    },
+    {
+      "id": "reset_search_path",
+      "sql": "RESET search_path"
+    },
+    {
+      "id": "drop_shadow_function",
+      "sql": "DROP FUNCTION privilege_api.has_parameter_privilege(text,text)"
+    },
+    {
+      "id": "drop_shadow_schema",
+      "sql": "DROP SCHEMA privilege_api"
+    },
+    {
+      "id": "drop_roles",
+      "sql": "DROP ROLE uqa_parameter_owner, uqa_parameter_reader"
+    },
+    {
+      "id": "vertical_tab_inquiries",
+      "sql": "SELECT has_parameter_privilege('work_mem', chr(11) || 'Set' || chr(11)) AS parameter, has_type_privilege('int4', chr(11) || 'USAGE' || chr(11)) AS typ, has_function_privilege('version()', chr(11) || 'EXECUTE' || chr(11)) AS routine, has_database_privilege(current_database(), chr(11) || 'TEMP' || chr(11)) AS db, has_schema_privilege('pg_catalog', chr(11) || 'USAGE' || chr(11)) AS ns, has_table_privilege('pg_catalog.pg_class', chr(11) || 'SELECT' || chr(11)) AS tbl, has_column_privilege('pg_catalog.pg_class', 'oid', chr(11) || 'SELECT' || chr(11)) AS col"
+    },
+    {
+      "id": "preserve_internal_whitespace",
+      "sql": "SELECT has_parameter_privilege('work_mem','SET'||chr(11)||'WITH GRANT OPTION')"
+    },
+    {
+      "id": "reject_non_c_whitespace",
+      "sql": "SELECT has_type_privilege('int4',chr(160)||'USAGE')"
+    },
+    {
+      "id": "ordered_column_privileges",
+      "sql": "SELECT has_column_privilege('pg_catalog.pg_class','oid','DELETE,unknown')"
+    },
+    {
+      "id": "doubled_grant_option_space",
+      "sql": "SELECT has_schema_privilege('pg_catalog','USAGE  WITH GRANT OPTION')"
+    },
+    {
+      "id": "delegate_role",
+      "sql": "CREATE ROLE acl_delegate"
+    },
+    {
+      "id": "alternate_role",
+      "sql": "CREATE ROLE acl_alternate"
+    },
+    {
+      "id": "final_role",
+      "sql": "CREATE ROLE acl_recipient"
+    },
+    {
+      "id": "initial_options",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_delegate, acl_alternate WITH GRANT OPTION"
+    },
+    {
+      "id": "use_delegate",
+      "sql": "SET ROLE acl_delegate"
+    },
+    {
+      "id": "delegated_access",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_recipient"
+    },
+    {
+      "id": "reset_delegate",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "use_recipient",
+      "sql": "SET ROLE acl_recipient"
+    },
+    {
+      "id": "ineffective_public_option",
+      "sql": "GRANT SET ON PARAMETER work_mem TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "ordinary_grant_warning",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_alternate"
+    },
+    {
+      "id": "unprivileged_public_option",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "reset_recipient",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "alternate_without_inheritance",
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT FALSE"
+    },
+    {
+      "id": "restrict_without_inheritance",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT"
+    },
+    {
+      "id": "enable_inheritance",
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT TRUE"
+    },
+    {
+      "id": "test_cascade",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cascade_preserves_inherited_option",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate CASCADE"
+    },
+    {
+      "id": "after_inherited_cascade",
+      "sql": "SELECT paracl::text FROM pg_parameter_acl WHERE parname='work_mem'"
+    },
+    {
+      "id": "undo_inherited_cascade",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restrict_preserves_inherited_option",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT"
+    },
+    {
+      "id": "remove_alternate_membership",
+      "sql": "REVOKE acl_alternate FROM acl_delegate"
+    },
+    {
+      "id": "revoke_alternate",
+      "sql": "REVOKE SET ON PARAMETER work_mem FROM acl_alternate RESTRICT"
+    },
+    {
+      "id": "historical_grantor",
+      "sql": "SELECT paracl::text, has_parameter_privilege('acl_recipient','work_mem','SET') AS recipient, has_parameter_privilege('acl_delegate','work_mem','SET WITH GRANT OPTION') AS grantor FROM pg_parameter_acl WHERE parname='work_mem'"
+    },
+    {
+      "id": "create_large_object",
+      "sql": "SELECT lo_create(27213) AS oid"
+    },
+    {
+      "id": "denied_large_object_role",
+      "sql": "SET ROLE acl_recipient"
+    },
+    {
+      "id": "denied_large_object_grant",
+      "sql": "GRANT SELECT ON LARGE OBJECT 27213 TO acl_alternate"
+    },
+    {
+      "id": "reset_large_object_role",
+      "sql": "RESET ROLE"
+    }
+  ]
+}

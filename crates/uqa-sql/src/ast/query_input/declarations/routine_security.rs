@@ -149,14 +149,14 @@ stored_struct!(RenameRoutineStmt {
     set_schema: defaulted,
 });
 
-stored_enum!(RoleAttribute {
+projected_units!(RoleAttribute {
     Superuser,
     Inherit,
     CreateRole,
-    CreateDb,
+    CreateDatabase,
     Login,
     Replication,
-    BypassRls,
+    BypassRLS
 });
 
 stored_enum!(RoleMembershipAction { Add, Drop });

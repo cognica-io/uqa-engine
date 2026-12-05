@@ -88,6 +88,16 @@ impl Engine {
             self.durable.role_settings.read().budget(),
         )?;
         self.durable.role_settings.write().replace_durable(settings);
+        let grants = uqa_execution::catalog::security::parameters::restore(
+            catalog,
+            &self.durable.roles.read(),
+            self.durable.parameter_grants.read().budget(),
+            &self.runtime.cancellation,
+        )?;
+        self.durable
+            .parameter_grants
+            .write()
+            .replace_durable(grants);
         let labels = uqa_execution::catalog::security_labels::restore(
             catalog,
             self.durable.security_labels.read().budget(),

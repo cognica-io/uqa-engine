@@ -40,7 +40,35 @@ pub(crate) fn boolean(token: JsonToken<'_>) -> Result<bool, InputError> {
 }
 
 pub(crate) fn unit<T: DeserializeOwned + Copy>(tag: &str) -> Result<T, InputError> {
-    T::deserialize(StrDeserializer::<InputError>::new(tag)).map_err(|_| invalid())
+    unit_name(tag).map_err(|_| invalid())
+}
+
+/// Serde supplies the declared spellings, including renames. Projected readers copy the rejected name under their own memory budget.
+pub(crate) fn unit_name<T: DeserializeOwned + Copy>(
+    tag: &str,
+) -> Result<T, &'static [&'static str]> {
+    T::deserialize(StrDeserializer::<ExpectedVariants>::new(tag)).map_err(|error| error.0)
+}
+
+#[derive(Debug)]
+struct ExpectedVariants(&'static [&'static str]);
+
+impl std::fmt::Display for ExpectedVariants {
+    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        output.write_str("invalid stored enum variant")
+    }
+}
+
+impl std::error::Error for ExpectedVariants {}
+
+impl serde::de::Error for ExpectedVariants {
+    fn custom<T: std::fmt::Display>(_: T) -> Self {
+        Self(&[])
+    }
+
+    fn unknown_variant(_: &str, expected: &'static [&'static str]) -> Self {
+        Self(expected)
+    }
 }
 
 impl<'a> Input<'a, '_> {

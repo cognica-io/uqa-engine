@@ -11,8 +11,9 @@ use crate::state::SnapshotCut;
 use uqa_core::{memory::Budgeted, RelationIdentity};
 use uqa_storage::{
     backup::{
-        memory_image_namespace, BackupResult, MemoryImageFamily, MemoryImageHeader, MemoryImageKey,
-        NativeImageEntries, NativeImageStep, NativeImageUnit, UnitKind,
+        memory_image_namespace, BackupResult, MemoryCatalogSlot, MemoryImageFamily,
+        MemoryImageHeader, MemoryImageKey, NativeImageEntries, NativeImageStep, NativeImageUnit,
+        UnitKind,
     },
     image_io::ImageReader,
     read_control::StorageReadControl,
@@ -32,7 +33,7 @@ pub(super) struct Entries {
     source: SnapshotCut,
     header: MemoryImageHeader,
     stage: Stage,
-    catalog: u16,
+    catalog: usize,
     field: Option<Budgeted<field_analyzers::Key>>,
     resource_kind: u8,
     resource: Option<Budgeted<String>>,
@@ -47,7 +48,7 @@ impl Entries {
             source,
             header,
             stage: Stage::Header,
-            catalog: 1,
+            catalog: 0,
             field: None,
             resource_kind: 1,
             resource: None,
@@ -151,13 +152,12 @@ impl NativeImageEntries for Entries {
                 ))
             }
             Stage::Catalogs => {
-                if self.catalog > catalogs::CATALOG_COUNT {
+                let Some(&slot) = MemoryCatalogSlot::ALL.get(self.catalog) else {
                     self.stage = Stage::Fields;
                     return Ok(NativeImageStep::Pending);
-                }
-                let key = MemoryImageKey::catalog(self.catalog, control)?;
-                let reader = catalogs::image(&self.source, self.catalog, control)?
-                    .expect("known catalog slot");
+                };
+                let key = MemoryImageKey::catalog(slot.number(), control)?;
+                let reader = catalogs::image(&self.source, slot, control)?;
                 self.catalog += 1;
                 Ok(unit(
                     MemoryImageFamily::Catalog,

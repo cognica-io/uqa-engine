@@ -39,6 +39,7 @@ pub mod explain;
 pub mod expr;
 pub mod fts_query;
 pub mod ir;
+mod lexical;
 pub mod notice;
 pub mod params;
 pub mod parser;

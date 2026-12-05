@@ -7,26 +7,10 @@
 //! `aclexplode(aclitem[])`: one row per granted privilege of each ACL item, in item order and then in `AclMode` bit order, as `aclexplode` reports them.
 
 use uqa_core::Value;
-use uqa_sql::SQLError;
-
-/// Privilege letters in `AclMode` bit order with the names `convert_aclright_to_string` reports.
-const PRIVILEGES: &[(char, &str)] = &[
-    ('a', "INSERT"),
-    ('r', "SELECT"),
-    ('w', "UPDATE"),
-    ('d', "DELETE"),
-    ('D', "TRUNCATE"),
-    ('x', "REFERENCES"),
-    ('t', "TRIGGER"),
-    ('X', "EXECUTE"),
-    ('U', "USAGE"),
-    ('C', "CREATE"),
-    ('T', "TEMPORARY"),
-    ('c', "CONNECT"),
-    ('s', "SET"),
-    ('A', "ALTER SYSTEM"),
-    ('m', "MAINTAIN"),
-];
+use uqa_sql::{
+    catalog::security::rights::{ObjectRights, Privilege},
+    SQLError,
+};
 
 pub fn aclexplode_rows(
     role_oid: &dyn Fn(&str) -> Result<Option<i64>, SQLError>,
@@ -62,19 +46,15 @@ pub fn aclexplode_rows(
             Some(name) => role_oid(name)?.ok_or_else(|| missing_role(name))?,
         };
         let grantor = role_oid(&parsed.grantor)?.ok_or_else(|| missing_role(&parsed.grantor))?;
-        for (letter, name) in PRIVILEGES {
-            let Some(grantable) = parsed
-                .privileges
-                .iter()
-                .find_map(|(privilege, grantable)| (privilege == letter).then_some(*grantable))
-            else {
+        for &right in Privilege::ALL {
+            if !parsed.privileges.contains(right) {
                 continue;
-            };
+            }
             rows.push(crate::PhysicalRow::from_values(vec![
                 Value::Int(grantor),
                 Value::Int(grantee),
-                Value::Str((*name).into()),
-                Value::Bool(grantable),
+                Value::Str(right.name().into()),
+                Value::Bool(parsed.grant_options.contains(right)),
             ]));
         }
     }
@@ -91,7 +71,8 @@ fn missing_role(name: &str) -> SQLError {
 /// The text form `grantee=privileges/grantor` of an ACL item; an empty grantee is PUBLIC and `*` marks a grantable privilege.
 struct AclItemText {
     grantee: Option<String>,
-    privileges: Vec<(char, bool)>,
+    privileges: ObjectRights,
+    grant_options: ObjectRights,
     grantor: String,
 }
 
@@ -104,22 +85,15 @@ impl AclItemText {
         let (grantee, rest) = identifier(text).ok_or_else(invalid)?;
         let rest = rest.strip_prefix('=').ok_or_else(invalid)?;
         let (privileges, grantor) = rest.split_once('/').ok_or_else(invalid)?;
-        let mut parsed = Vec::new();
-        let mut letters = privileges.chars().peekable();
-        while let Some(letter) = letters.next() {
-            if !PRIVILEGES.iter().any(|(candidate, _)| *candidate == letter) {
-                return Err(invalid());
-            }
-            let grantable = letters.next_if_eq(&'*').is_some();
-            parsed.push((letter, grantable));
-        }
+        let (privileges, grant_options) = ObjectRights::from_letters(privileges)?;
         let (grantor, rest) = identifier(grantor).ok_or_else(invalid)?;
         if !rest.is_empty() || grantor.is_empty() {
             return Err(invalid());
         }
         Ok(Self {
             grantee: (!grantee.is_empty()).then_some(grantee),
-            privileges: parsed,
+            privileges,
+            grant_options,
             grantor,
         })
     }
@@ -156,11 +130,11 @@ mod tests {
     fn acl_items_parse_public_quoted_and_grantable_entries() {
         let public = AclItemText::parse("=U/tl_owner").unwrap();
         assert_eq!(public.grantee, None);
-        assert_eq!(public.privileges, vec![('U', false)]);
+        assert_eq!(public.privileges.letters(public.grant_options), "U");
         assert_eq!(public.grantor, "tl_owner");
         let quoted = AclItemText::parse("\"Odd\"\"Role\"=U*r/\"Grant Or\"").unwrap();
         assert_eq!(quoted.grantee.as_deref(), Some("Odd\"Role"));
-        assert_eq!(quoted.privileges, vec![('U', true), ('r', false)]);
+        assert_eq!(quoted.privileges.letters(quoted.grant_options), "rU*");
         assert_eq!(quoted.grantor, "Grant Or");
         assert!(AclItemText::parse("user=Q/owner").is_err());
         assert!(AclItemText::parse("user=U").is_err());

@@ -166,3 +166,32 @@ fn definitions_report_postgres_names_and_former_names() {
         "read committed"
     );
 }
+
+#[test]
+fn parameter_keys_resolve_former_names_and_borrow_normalized_input() {
+    use crate::semantics::parameters::catalog::parameter_key_with_control;
+    use uqa_core::{
+        memory::{MemoryBudget, ProductionControl},
+        CancellationToken,
+    };
+    let control = ProductionControl::uncontrolled();
+    assert_eq!(
+        parameter_key_with_control("VACUUM_MEM", &control)
+            .unwrap()
+            .as_str(),
+        "maintenance_work_mem"
+    );
+    assert_eq!(
+        parameter_key_with_control("SSL_ECDH_CURVE", &control)
+            .unwrap()
+            .as_str(),
+        "ssl_groups"
+    );
+    let budget = MemoryBudget::new(0);
+    let token = CancellationToken::new();
+    let limited = ProductionControl::new(&budget, &token, &token);
+    assert!(parameter_key_with_control("ext.already_lower", &limited).is_ok());
+    assert!(parameter_key_with_control("EXT.Mixed", &limited).is_err());
+    token.cancel();
+    assert!(parameter_key_with_control("ext.lower", &limited).is_err());
+}

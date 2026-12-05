@@ -202,10 +202,12 @@ pub enum RoleAttribute {
     Superuser,
     Inherit,
     CreateRole,
-    CreateDb,
+    #[serde(rename = "CreateDb")]
+    CreateDatabase,
     Login,
     Replication,
-    BypassRls,
+    #[serde(rename = "BypassRls")]
+    BypassRLS,
 }
 
 /// Options carried by CREATE and ALTER ROLE until the catalog writer resolves them.

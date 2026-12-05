@@ -50,6 +50,20 @@ SECURITY LABEL FOR classification ON COLUMN invoices.amount IS NULL;
 
 `IS NULL` removes that provider's label. A provider can accept an empty string as a label. `pg_seclabel` stores database-local object and column labels, and `pg_shseclabel` stores labels on shared objects such as roles. The `pg_seclabels` view resolves each address to its current name. Renames preserve the label, rollback restores its previous value, and dropping the object removes its labels. Full and incremental backups retain durable label rows. A restored session can query them before registering a provider.
 
+## Configuration parameter privileges
+
+`GRANT SET ON PARAMETER` lets a role change a setting that normally requires a superuser. Grant options let the recipient delegate the privilege. `ALTER SYSTEM` is a separate grant. Use `has_parameter_privilege` to test either grant for a role. The function checks the ACL even for a setting that any user can already change.
+
+```sql execute
+CREATE ROLE parameter_reader_example;
+GRANT SET ON PARAMETER lo_compat_privileges TO parameter_reader_example WITH GRANT OPTION;
+SELECT has_parameter_privilege('parameter_reader_example', 'lo_compat_privileges', 'SET WITH GRANT OPTION');
+REVOKE SET ON PARAMETER lo_compat_privileges FROM parameter_reader_example;
+DROP ROLE parameter_reader_example;
+```
+
+`pg_catalog.pg_parameter_acl` contains one row per setting whose ACL differs from the default. Restoring the default removes the row. If a grantor still inherits the grant option when its direct grant is revoked, privileges it has already granted survive both `RESTRICT` and `CASCADE`. Removing that role membership later leaves those grants in place. The grants participate in transactions, `DROP OWNED`, full backups and incremental backups.
+
 ## Default privileges
 
 `ALTER DEFAULT PRIVILEGES` grants or revokes privileges for objects created later by a specified role. Omit `FOR ROLE` to use the current role. To change another role’s defaults, the current role must have that role’s privileges. An object uses its creator’s defaults at creation time. Changing role membership or a default leaves the ACLs of existing objects intact.
@@ -65,6 +79,8 @@ SELECT has_table_privilege('acl_reader_example', 'acl_reports_example.monthly', 
 Defaults can apply to tables (including views and foreign tables), sequences, functions or routines, types, schemas, and large objects. `IN SCHEMA` adds privileges for objects created in the listed schemas. A schema-specific revoke can undo a schema-specific grant. Changing a database-wide grant requires a database-wide revoke. Schema and large-object defaults are database-wide. Use `WITH GRANT OPTION` to let a named grantee delegate the privilege.
 
 `pg_catalog.pg_default_acl` exposes the creating role, namespace, object class and ACL for each customized default. A zero namespace OID identifies a database-wide default. Dropping a schema removes its defaults. `DROP OWNED BY` removes defaults owned by the named roles and their entries in other roles’ defaults. These changes participate in transactions and savepoints.
+
+`aclexplode(aclitem[])` returns one row per privilege in each ACL entry, with the grantor and grantee OIDs, the privilege name and whether the grantee may delegate it. A grantee OID of zero identifies `PUBLIC`. Repeating a privilege letter in an ACL entry produces a single row. If any occurrence carries `*`, that row has `is_grantable = true`.
 
 ## Schemas
 

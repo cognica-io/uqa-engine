@@ -15,6 +15,7 @@ use uqa_sql::catalog::roles::{
     RoleDefinitions, RoleMemberships,
 };
 use uqa_sql::catalog::security::large_objects::{CapturedLargeObjects, LargeObjects};
+use uqa_sql::catalog::security::parameters::{CapturedParameterGrants, ParameterGrants};
 use uqa_sql::catalog::security::schema_registry::SchemaRegistry;
 use uqa_sql::catalog::security_labels::{CapturedSecurityLabels, SecurityLabels};
 use uqa_sql::catalog::{
@@ -81,6 +82,7 @@ catalog_sources! {
     role_memberships: RoleMemberships => uqa_sql::catalog::roles::CapturedRoleMemberships, RoleMemberships::capture;
     database_security: DatabaseAuthority => CapturedDatabaseAuthority, DatabaseAuthority::capture;
     role_settings: RoleSettings => CapturedRoleSettings, RoleSettings::capture;
+    parameter_grants: ParameterGrants => CapturedParameterGrants, ParameterGrants::capture;
     security_labels: SecurityLabels => CapturedSecurityLabels, SecurityLabels::capture;
     transforms: Transforms => CapturedTransforms, Transforms::capture;
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;

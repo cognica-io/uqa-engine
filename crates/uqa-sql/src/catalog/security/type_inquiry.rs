@@ -165,20 +165,5 @@ impl TypePrivilegeInquiry<'_> {
 
 /// `convert_type_priv_string`: a comma-separated list of `USAGE` and `USAGE WITH GRANT OPTION`.
 fn parse_privileges(value: &str) -> Result<Vec<bool>, SQLError> {
-    value
-        .split(',')
-        .map(|item| {
-            let item = item.trim_matches(|ch: char| ch.is_ascii_whitespace());
-            if item.eq_ignore_ascii_case("USAGE") {
-                Ok(false)
-            } else if item.eq_ignore_ascii_case("USAGE WITH GRANT OPTION") {
-                Ok(true)
-            } else {
-                Err(SQLError::Routine {
-                    sqlstate: "22023".into(),
-                    message: format!("unrecognized privilege type: \"{item}\""),
-                })
-            }
-        })
-        .collect()
+    crate::catalog::security::rights::Privilege::Usage.inquiry_options(value)
 }

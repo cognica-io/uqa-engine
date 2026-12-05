@@ -60,6 +60,9 @@ pub(super) async fn validate(
     authority
         .large_objects_with_work(&definitions.large_objects, work)
         .await?;
+    authority
+        .parameter_grants_with_work(&definitions.parameter_grants, work)
+        .await?;
     for (key, _) in definitions.role_settings.iter() {
         authority.checkpoint(work).await?;
         if let Some(identity) = key.role {

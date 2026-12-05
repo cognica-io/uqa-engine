@@ -7,6 +7,7 @@
 //! The configuration state of a session that transactions do not restore.
 
 use std::collections::{BTreeMap, BTreeSet};
+use uqa_sql::semantics::names::lowercase_name_with_control;
 
 /// Source reported in `pg_settings` for a setting installed at login.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,7 +54,7 @@ impl SessionParameterRegistry {
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<&str>, uqa_core::ValueRetentionError> {
-        let key = folded_key(name, control)?;
+        let key = lowercase_name_with_control(name, control)?;
         Ok(self.placeholders.get(key.as_str()).map(String::as_str))
     }
 
@@ -104,7 +105,7 @@ impl SessionParameterRegistry {
         name: &str,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<Option<&str>, uqa_core::ValueRetentionError> {
-        let key = folded_key(name, control)?;
+        let key = lowercase_name_with_control(name, control)?;
         Ok(self
             .startup_settings
             .get(key.as_str())
@@ -119,17 +120,4 @@ impl SessionParameterRegistry {
     pub(crate) fn take_startup_setting(&mut self, name: &str) -> Option<(String, StartupSource)> {
         self.startup_settings.remove(&name.to_ascii_lowercase())
     }
-}
-
-fn folded_key(
-    name: &str,
-    control: &uqa_core::memory::ProductionControl<'_>,
-) -> Result<uqa_core::memory::Produced<String>, uqa_core::ValueRetentionError> {
-    let mut key = uqa_core::memory::ProductionString::new(*control);
-    key.reserve(name.len())?;
-    for character in name.chars() {
-        control.check()?;
-        key.push(character.to_ascii_lowercase())?;
-    }
-    key.finish()
 }

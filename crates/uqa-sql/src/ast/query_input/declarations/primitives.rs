@@ -64,6 +64,17 @@ impl Stored for Value {
     }
 }
 
+impl Stored for RoleAttribute {
+    fn read<'a>(
+        input: &mut Input<'a, '_>,
+        token: JsonToken<'a>,
+        _: &Values<'_>,
+    ) -> Result<Native<Self>, InputError> {
+        let value = input.unit_tag_with(token, |tag| crate::ast::stored_input::unit(&tag))?;
+        Native::new(input.scalar(value)?, input.control)
+    }
+}
+
 impl Stored for OwnedSet<RoleAttribute> {
     fn read<'a>(
         input: &mut Input<'a, '_>,

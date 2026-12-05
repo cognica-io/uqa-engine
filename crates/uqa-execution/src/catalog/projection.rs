@@ -145,7 +145,6 @@ fn select_relation_rows(
     request: &CatalogRequest,
 ) -> Result<CatalogRows, SQLError> {
     let output = CatalogOutput(*context);
-    let output = Some(&output as &dyn uqa_sql::expr::EngineHook);
     Ok(CatalogRows::Materialized(match relation {
         VirtualRelation::InformationSchemaCatalogName
         | VirtualRelation::InformationSchemata
@@ -165,11 +164,11 @@ fn select_relation_rows(
             context, catalog, resolution, session, relation, request,
         )?,
         VirtualRelation::PgTrigger => build_pg_trigger(context, catalog, resolution)?,
-        VirtualRelation::PgRewrite => build_pg_rewrite(output, catalog, resolution)?,
-        VirtualRelation::PgRules => build_pg_rules(output, catalog, resolution)?,
+        VirtualRelation::PgRewrite => build_pg_rewrite(Some(&output), catalog, resolution)?,
+        VirtualRelation::PgRules => build_pg_rules(Some(&output), catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,
-        VirtualRelation::PgViews => build_pg_views(output, catalog, resolution)?,
-        VirtualRelation::PgIndexes => build_pg_indexes(output, catalog, resolution)?,
+        VirtualRelation::PgViews => build_pg_views(Some(&output), catalog, resolution)?,
+        VirtualRelation::PgIndexes => build_pg_indexes(Some(&output), catalog, resolution)?,
         VirtualRelation::PgCast => pg_catalog::casts::rows(catalog),
         VirtualRelation::PgConversion => pg_catalog::conversions::rows(),
         VirtualRelation::PgLargeObjectMetadata => large_objects::metadata(catalog)?,
@@ -211,9 +210,10 @@ fn select_relation_rows(
         | VirtualRelation::PgDatabase
         | VirtualRelation::PgTablespace
         | VirtualRelation::PgAuthid
-        | VirtualRelation::PgDbRoleSetting
+        | VirtualRelation::PgDatabaseRoleSetting
         | VirtualRelation::PgAuthMembers
         | VirtualRelation::PgDefaultAcl
+        | VirtualRelation::PgParameterACL
         | VirtualRelation::PgInitPrivs
         | VirtualRelation::PgSecLabel
         | VirtualRelation::PgShSecLabel
@@ -237,7 +237,7 @@ fn select_relation_rows(
         VirtualRelation::PgLocks => locks::rows(context)?,
         VirtualRelation::PgWaitEvents => wait_events::rows(),
         VirtualRelation::PgCursors => cursors::rows(session),
-        VirtualRelation::PgMatviews => build_pg_matviews(output, catalog, resolution)?,
+        VirtualRelation::PgMatviews => build_pg_matviews(Some(&output), catalog, resolution)?,
         VirtualRelation::PgCollation => pg_catalog::collations::build_pg_collation(catalog),
         VirtualRelation::PgSequence => pg_catalog::build_pg_sequence(catalog)?,
         VirtualRelation::PgSequences => build_pg_sequences(catalog, session)?,
@@ -334,10 +334,11 @@ fn project_pg_metadata_rows(
         }
         VirtualRelation::PgDatabase => build_pg_database(catalog)?,
         VirtualRelation::PgTablespace => pg_catalog::build_pg_tablespace(),
-        VirtualRelation::PgDbRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
+        VirtualRelation::PgDatabaseRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
         VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,
+        VirtualRelation::PgParameterACL => pg_catalog::parameter_acl::rows(catalog)?,
         VirtualRelation::PgInitPrivs => pg_catalog::init_privs::rows(catalog)?,
         VirtualRelation::PgSecLabel => security_labels::storage_rows(catalog, false),
         VirtualRelation::PgShSecLabel => security_labels::storage_rows(catalog, true),

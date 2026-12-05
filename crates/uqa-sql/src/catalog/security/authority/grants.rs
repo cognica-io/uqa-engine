@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Every granted privilege has an owner-rooted grant-option path.
+//! Validate stored ACL entries and the grant-option paths of catalogs that retain them.
 
 use super::{invalid, AuthorityCatalog, RoleIdentity, SQLError, Work};
 use uqa_core::memory::{BudgetedMap, BudgetedVec};
@@ -24,16 +24,16 @@ struct Link {
 }
 
 impl AuthorityCatalog<'_> {
-    pub(super) async fn grants(
+    /// A grant records the grantor at issue time. Removing an inherited grant option later can leave that grantor's previously issued privileges in the ACL.
+    pub(super) async fn grant_entries(
         &self,
         owner: RoleIdentity,
-        entries: impl Iterator<Item = Grant> + Clone,
-        inherited: impl Iterator<Item = Grant>,
+        entries: impl Iterator<Item = Grant>,
         work: &mut impl Work,
     ) -> Result<(), SQLError> {
         self.role(owner)?;
         let mut paths = BudgetedMap::new(self.memory);
-        for grant in entries.clone() {
+        for grant in entries {
             self.checkpoint(work).await?;
             self.role(grant.grantor)?;
             if let Some(grantee) = grant.grantee {
@@ -47,8 +47,18 @@ impl AuthorityCatalog<'_> {
                 return Err(invalid("invalid or duplicate ACL grant path"));
             }
         }
+        crate::catalog::work::retire_entries(paths.into_entries(), &self.control(), work).await
+    }
+
+    pub(super) async fn grants(
+        &self,
+        owner: RoleIdentity,
+        entries: impl Iterator<Item = Grant> + Clone,
+        inherited: impl Iterator<Item = Grant>,
+        work: &mut impl Work,
+    ) -> Result<(), SQLError> {
+        self.grant_entries(owner, entries.clone(), work).await?;
         let control = self.control();
-        crate::catalog::work::retire_entries(paths.into_entries(), &control, work).await?;
         let mut heads = BudgetedMap::new(self.memory);
         let mut links = BudgetedVec::new(self.memory);
         for grant in entries.clone().chain(inherited) {
