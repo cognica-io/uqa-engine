@@ -490,6 +490,46 @@ fn foreign_key_type_resolution_uses_the_referenced_operator_family() {
         precision: None,
         scale: None,
     };
+    for (local, parent, expected) in [
+        (
+            ColumnType::InternalChar,
+            ColumnType::InternalChar,
+            ColumnType::InternalChar,
+        ),
+        (ColumnType::Name, ColumnType::Name, ColumnType::Name),
+        (ColumnType::Name, ColumnType::Text, ColumnType::Text),
+        (ColumnType::Text, ColumnType::Name, ColumnType::Text),
+        (
+            ColumnType::Varchar(Some(8)),
+            ColumnType::Name,
+            ColumnType::Name,
+        ),
+        (ColumnType::Character(8), ColumnType::Text, ColumnType::Text),
+        (
+            ColumnType::Varchar(Some(8)),
+            ColumnType::Text,
+            ColumnType::Text,
+        ),
+    ] {
+        assert_eq!(foreign_key_operand_type(&local, &parent).unwrap(), expected);
+    }
+    for (local, parent) in [
+        (ColumnType::Named("pending".into()), ColumnType::Integer),
+        (
+            ColumnType::Array(Box::new(ColumnType::Named("pending".into()))),
+            ColumnType::Integer,
+        ),
+        (ColumnType::Text, ColumnType::InternalChar),
+        (ColumnType::InternalChar, ColumnType::Name),
+        (ColumnType::Name, ColumnType::Character(8)),
+    ] {
+        assert_eq!(
+            foreign_key_operand_type(&local, &parent)
+                .unwrap_err()
+                .sqlstate(),
+            Some("42883")
+        );
+    }
     assert_eq!(
         foreign_key_operand_type(&ColumnType::Integer, &numeric).unwrap(),
         numeric

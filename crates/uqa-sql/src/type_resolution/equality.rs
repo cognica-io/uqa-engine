@@ -7,7 +7,11 @@
 //! `PostgreSQL` equality-operator operand binding.
 
 use crate::ast::{ColumnType, ColumnTypeInputWork};
-use crate::catalog::work::{inline, ReferenceWork};
+use crate::catalog::{
+    index::operator_classes::default_btree_operator_class,
+    type_metadata,
+    work::{inline, ReferenceWork},
+};
 use crate::SQLError;
 use uqa_core::memory::{Produced, ProductionControl};
 
@@ -66,15 +70,34 @@ async fn equality_with_work<W: ColumnTypeInputWork<Error = SQLError>>(
         return Ok(None);
     }
     if left.is_character_string() && right.is_character_string() {
-        let comparison = if matches!(left, ColumnType::Bpchar | ColumnType::Character(_))
-            || matches!(right, ColumnType::Bpchar | ColumnType::Character(_))
+        // Two columns represented by strings can have their own equality operator. A binary-compatible declaration such as varchar uses the input of its class.
+        let left_class = default_btree_operator_class(left);
+        if let Some(class) =
+            left_class.filter(|class| Some(*class) == default_btree_operator_class(right))
         {
-            ColumnType::Bpchar
-        } else {
-            ColumnType::Text
+            if let Some(input) = type_metadata::builtin_scalar_type(class.input_type_oid) {
+                return input.clone_with_input_work(control, work).await.map(Some);
+            }
+        }
+        let operands = match super::operators::binary_operator_types_with_control(
+            crate::ast::BinaryOp::Equal,
+            Some(left),
+            Some(right),
+            control,
+        ) {
+            Ok(operands) => operands,
+            Err(error) if error.sqlstate() == Some("42883") => return Ok(None),
+            Err(error) => return Err(error),
         };
+        if operands[0] == operands[1] {
+            return operands[0]
+                .clone_with_input_work(control, work)
+                .await
+                .map(Some);
+        }
+        // The name/text cross-type operators compare both complete strings without narrowing the text to name.
         return Ok(Some(
-            control.finish(comparison, control.empty_reservation())?,
+            control.finish(ColumnType::Text, control.empty_reservation())?,
         ));
     }
     match common_type_with_control(left, right, control) {
@@ -136,40 +159,49 @@ pub(crate) async fn foreign_key_operand_type_with_work<W: ColumnTypeInputWork<Er
     control.check()?;
     let referencing = base_type_with_work(referencing, control, work).await?;
     let referenced = base_type_with_work(referenced, control, work).await?;
+    let scalar_class = default_btree_operator_class(referenced)
+        .filter(|class| {
+            type_metadata::routine_pseudo_type_name(i64::from(class.input_type_oid)).is_none()
+        })
+        .and_then(|class| {
+            type_metadata::builtin_scalar_type(class.input_type_oid).map(|input| (class, input))
+        });
+    if let Some((class, input)) = scalar_class {
+        let input_oid = class.input_type_oid;
+        let (element, dimensions) = referencing.array_shape_with_work(control, work).await?;
+        if matches!(element, ColumnType::Named(_)) {
+            return Ok(None);
+        }
+        let oid = if dimensions == 0 {
+            type_metadata::pg_type_oid(element)
+        } else {
+            type_metadata::pg_type_array_oid(element)
+        };
+        let fk_oid = u32::try_from(oid).map_err(|_| {
+            SQLError::Internal("foreign-key operand OID outside the catalog range".into())
+        })?;
+        if fk_oid != input_oid && class.equality_operator(input_oid, fk_oid).is_some() {
+            return equality_with_work(referencing, input, control, work).await;
+        }
+        if fk_oid == input_oid
+            || super::cast_catalog_entry_with_control(referencing, input, control)?
+                .is_some_and(|cast| cast.context == b'i')
+        {
+            return input.clone_with_input_work(control, work).await.map(Some);
+        }
+        return Ok(None);
+    }
+    // Polymorphic classes retain the actual array, record, range or enum identity. Extension types can supply equality without a PostgreSQL class OID.
     let Some(comparison) = equality_with_work(referencing, referenced, control, work).await? else {
         return Ok(None);
     };
     let referencing_name = canonical_column_type_name_with_work(referencing, control, work).await?;
     let referenced_name = canonical_column_type_name_with_work(referenced, control, work).await?;
-    let shared_operator_family = is_integral(referencing) && is_integral(referenced)
-        || is_float(referencing) && is_float(referenced)
-        || is_date_timestamp(referencing) && is_date_timestamp(referenced)
-        || referencing.is_character_string() && referenced.is_character_string();
-    if implicit_cast_with_work(&referencing_name, &referenced_name, control, work).await?
-        || shared_operator_family
-    {
+    if implicit_cast_with_work(&referencing_name, &referenced_name, control, work).await? {
         return Ok(Some(comparison));
     }
     ColumnType::retire_with_work(comparison, control, work).await?;
     Ok(None)
-}
-
-fn is_integral(ty: &ColumnType) -> bool {
-    matches!(
-        ty,
-        ColumnType::SmallInteger | ColumnType::Integer | ColumnType::BigInteger
-    )
-}
-
-fn is_float(ty: &ColumnType) -> bool {
-    matches!(ty, ColumnType::Real | ColumnType::DoublePrecision)
-}
-
-fn is_date_timestamp(ty: &ColumnType) -> bool {
-    matches!(
-        ty,
-        ColumnType::Date | ColumnType::Timestamp | ColumnType::TimestampTz
-    )
 }
 
 fn undefined_equality_operator(left: &ColumnType, right: &ColumnType) -> SQLError {

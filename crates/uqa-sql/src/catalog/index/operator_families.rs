@@ -12,6 +12,9 @@ pub use members::{FamilyOperator, FAMILY_OPERATORS};
 pub(crate) use procedures::btree_comparison_oid;
 pub use procedures::{SupportProcedure, SUPPORT_PROCEDURES};
 
+/// PostgreSQL B-tree strategy number for equality.
+pub(crate) const BTREE_EQUAL_STRATEGY: i16 = 3;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OperatorFamily {
     pub oid: u32,

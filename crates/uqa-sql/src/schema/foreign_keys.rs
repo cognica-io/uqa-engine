@@ -271,9 +271,10 @@ fn validate_column_collations(
         return Ok(());
     }
     if local_oid == 0 || parent_oid == 0 {
-        return Err(SQLError::Internal(
-            "key columns are not both collatable".into(),
-        ));
+        return Err(SQLError::Routine {
+            sqlstate: "XX000".into(),
+            message: "key columns are not both collatable".into(),
+        });
     }
     InputCollation::new(local_oid, Some(catalog)).with_entry("foreign key", |local_entry| {
         InputCollation::new(parent_oid, Some(catalog)).with_entry("foreign key", |parent_entry| {
