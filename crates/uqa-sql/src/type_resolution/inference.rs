@@ -324,7 +324,7 @@ pub(super) fn field_selection_type(
 }
 
 /// Quantified sublinks compare the fields of a transformed row constructor. Ordinary binary comparisons retain their original record operands.
-pub(super) fn quantified_row_casts(
+pub(crate) fn quantified_row_casts(
     expression: &ScalarExpr,
     schema: &dyn ScalarTypeSchema,
     params: &[SQLParam],

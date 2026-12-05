@@ -17,7 +17,59 @@ mod inputs;
 mod named;
 mod stored;
 
+pub(super) enum ComparisonField<'a> {
+    Expression(&'a Expr),
+    Converted(TypedNode),
+}
+
 impl Encoder<'_> {
+    /// Use the same transformed operand as SQL analysis, including the definition-time layout of a named ROW.
+    pub(super) fn subquery_comparison_fields<'a>(
+        &self,
+        left: &'a Expr,
+    ) -> Result<Vec<ComparisonField<'a>>, SQLError> {
+        let mut row = left;
+        if matches!(left, Expr::Cast { .. }) {
+            let plan = crate::plan::ExpressionPlan::lower(left.clone());
+            let Some(depth) = crate::type_resolution::quantified_row_casts(
+                &plan.scalar,
+                self.context.schema,
+                &[],
+                self.context.types,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            else {
+                return Ok(vec![ComparisonField::Expression(left)]);
+            };
+            for _ in 0..depth {
+                let Expr::Cast { expr, .. } = row else {
+                    return Err(super::super::invalid("invalid transformed row cast"));
+                };
+                row = expr;
+            }
+        }
+        let fields = match row {
+            Expr::Row(fields) => {
+                return Ok(fields.iter().map(ComparisonField::Expression).collect())
+            }
+            Expr::CompositeRow { items, binding } => self.stored_row_fields(items, binding)?,
+            Expr::Cast { expr, ty, .. } => {
+                let target = self.resolve_type(ty)?;
+                let ColumnType::Composite(reference) = &target else {
+                    return Err(super::super::invalid(
+                        "expected a named composite constructor",
+                    ));
+                };
+                let fields = self
+                    .anonymous_row_elements(expr)?
+                    .ok_or_else(|| super::super::invalid("expected a row constructor"))?;
+                self.named_row_fields(fields, &target, reference.oid)?
+            }
+            _ => return Ok(vec![ComparisonField::Expression(row)]),
+        };
+        Ok(fields.into_iter().map(ComparisonField::Converted).collect())
+    }
+
     pub(super) fn row(&self, elements: &[Expr]) -> Result<TypedNode, SQLError> {
         inputs::anonymous_row(self.row_inputs(elements)?)
     }

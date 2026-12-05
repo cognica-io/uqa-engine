@@ -20,6 +20,48 @@ fn encoded(context: &ExpressionContext<'_>, predicate: &str) -> Result<String, S
         .map(|node| node.to_string())
 }
 
+fn relation_type(relation: &str, ids: &[serde_json::Value]) -> ColumnType {
+    let oid = |i: usize| ids[i].as_str().unwrap().parse().unwrap();
+    ColumnType::Composite(CompositeTypeReference {
+        schema: "public".into(),
+        name: relation.into(),
+        relation_oid: oid(0),
+        oid: oid(1),
+        array_oid: oid(2),
+    })
+}
+
+#[test]
+fn membership_sublinks_encode_the_selected_operators_and_parameters() {
+    let reference: serde_json::Value =
+        serde_json::from_str(include_str!("quantified.json")).unwrap();
+    let relation = "entries";
+    let row = relation_type(relation, reference["relation_oids"].as_array().unwrap());
+    let mut id = crate::ast::ColumnDef::nullable("id", ColumnType::Integer);
+    id.attribute_number = Some(1);
+    let mut label = crate::ast::ColumnDef::nullable("label", ColumnType::Text);
+    label.attribute_number = Some(2);
+    let columns = [id, label];
+    let declared = ColumnTypeSchema::with_relation(&columns, relation, &row).unwrap();
+    let physical = RowSchema::with_column_definitions(Some(relation), &columns)
+        .with_relation_row_type(relation, row.clone())
+        .unwrap();
+    for schema in [&declared as &dyn ExpressionSchema, &physical] {
+        let context = ExpressionContext {
+            schema,
+            domain_value: None,
+            types: None,
+            routines: &super::super::Routines,
+        };
+        for case in reference["membership"].as_array().unwrap() {
+            let predicate = case["expression"].as_str().unwrap();
+            let node =
+                encoded(&context, predicate).unwrap_or_else(|error| panic!("{predicate}: {error}"));
+            assert_eq!(node, case["node"].as_str().unwrap(), "{predicate}");
+        }
+    }
+}
+
 #[test]
 fn subquery_targets_and_outer_attributes_encode_like_postgresql() {
     let reference = super::reference();
@@ -31,14 +73,7 @@ fn subquery_targets_and_outer_attributes_encode_like_postgresql() {
     let ids = targets["relation_oids"].as_array().unwrap();
     assert_eq!(reference["tables"][relation], ids[0]);
     assert_eq!(reference["row_types"][relation], ids[1]);
-    let oid = |i: usize| ids[i].as_str().unwrap().parse().unwrap();
-    let row = ColumnType::Composite(CompositeTypeReference {
-        schema: "public".into(),
-        name: relation.into(),
-        relation_oid: oid(0),
-        oid: oid(1),
-        array_oid: oid(2),
-    });
+    let row = relation_type(relation, ids);
     let declared = ColumnTypeSchema::with_relation(&columns, relation, &row).unwrap();
     let physical = RowSchema::with_column_definitions(Some(relation), &columns)
         .with_relation_row_type(relation, row.clone())

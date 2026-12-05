@@ -81,7 +81,12 @@ fn quantified_subqueries_render_the_selected_operators_and_outer_fields() {
         columns: &[id, label],
         routines: &super::Routines,
     };
-    for case in fixture["cases"].as_array().unwrap() {
+    for case in fixture["membership"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(fixture["other_operators"].as_array().unwrap())
+    {
         let field = parse(case["node"].as_str().unwrap()).unwrap();
         for (pretty, key) in [(false, "sql"), (true, "pretty")] {
             let predicate = case["expression"].as_str().unwrap();

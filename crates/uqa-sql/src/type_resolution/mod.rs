@@ -59,6 +59,7 @@ pub(crate) use functions::builtin_function_argument_targets_with_control;
 pub(crate) use functions::builtin_function_type_with_resolver_and_control;
 mod gamma;
 mod inference;
+pub(crate) use inference::quantified_row_casts;
 mod production;
 use inference::scalar_type_inner_with_control;
 mod introspection;

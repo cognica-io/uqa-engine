@@ -10,7 +10,7 @@ use super::super::select::{native_discriminant, SubLinkType};
 use super::{
     common_context_expression_type, ColumnType, Encoder, Field, Node, SQLError, TypedNode,
 };
-use crate::ast::{BinaryOp, Expr, Projection, SelectStmt};
+use crate::ast::{BinaryOp, Expr, Projection, Quantifier, SelectStmt};
 use crate::plan::{ExpressionPlan, ProjectionPlan, QueryPlan, RelationalPlan};
 use crate::semantics::scalar_subquery_target;
 use crate::type_resolution::CallInputTypes;
@@ -22,10 +22,35 @@ use uqa_core::memory::ProductionControl;
 pub(super) enum SubqueryInput<'a> {
     Scalar,
     Exists,
-    RowComparison(BinaryOp, &'a [Expr]),
+    Comparison {
+        op: BinaryOp,
+        left: &'a Expr,
+        quantifier: Option<Quantifier>,
+    },
 }
 
 impl Encoder<'_> {
+    pub(super) fn membership_sublink(
+        &self,
+        left: &Expr,
+        query: &SelectStmt,
+        negated: bool,
+    ) -> Result<TypedNode, SQLError> {
+        let (op, quantifier) = if negated {
+            (BinaryOp::NotEqual, Quantifier::All)
+        } else {
+            (BinaryOp::Equal, Quantifier::Any)
+        };
+        self.sublink(
+            SubqueryInput::Comparison {
+                op,
+                left,
+                quantifier: Some(quantifier),
+            },
+            query,
+        )
+    }
+
     pub(super) fn scalar_type(
         &self,
         expression: &ScalarExpr,
@@ -126,10 +151,14 @@ impl Encoder<'_> {
                 Field::Null,
                 Field::Null,
             ),
-            SubqueryInput::RowComparison(op, left) => (
-                SubLinkType::RowComparison,
+            SubqueryInput::Comparison {
+                op,
+                left,
+                quantifier,
+            } => (
+                quantifier.map_or(SubLinkType::RowComparison, SubLinkType::Quantified),
                 ColumnType::Boolean,
-                self.row_subquery_test(op, left, &targets)?.into(),
+                self.subquery_test(op, left, &targets)?.into(),
                 Field::List(vec![Field::StringValue(op.sql().into())]),
             ),
         };
@@ -156,26 +185,43 @@ impl Encoder<'_> {
         })
     }
 
-    fn row_subquery_test(
+    fn subquery_test(
         &self,
         op: BinaryOp,
-        left: &[Expr],
+        left: &Expr,
         targets: &[(Node, ColumnType)],
     ) -> Result<Node, SQLError> {
-        crate::type_resolution::row_comparison::validate_subquery_width(left.len(), targets.len())?;
-        let comparisons = left.iter().zip(targets).map(|(lhs, (target, ty))| {
-            let left_type = self.expression_type(lhs)?;
-            Self::binary_with_inputs(op, [left_type.as_ref(), Some(ty)], |lhs_type, rhs_type| {
-                Ok([
-                    self.encode(lhs, Some(lhs_type))?,
-                    Self::coerce(
-                        target_parameter(target, ty)?,
-                        rhs_type,
-                        CoercionForm::CoerceImplicitCast,
-                    )?,
-                ])
-            })
-        });
+        use super::rows::ComparisonField;
+        let fields = self.subquery_comparison_fields(left)?;
+        crate::type_resolution::row_comparison::validate_subquery_width(
+            fields.len(),
+            targets.len(),
+        )?;
+        let comparisons = fields
+            .into_iter()
+            .zip(targets)
+            .map(|(field, (target, ty))| {
+                let left_type = match &field {
+                    ComparisonField::Expression(expr) => self.expression_type(expr)?,
+                    ComparisonField::Converted(value) => value.ty.clone(),
+                };
+                Self::binary_with_inputs(op, [left_type.as_ref(), Some(ty)], |left, right| {
+                    let argument = match field {
+                        ComparisonField::Expression(expr) => self.encode(expr, Some(left))?,
+                        ComparisonField::Converted(value) => {
+                            Self::coerce(value, left, CoercionForm::CoerceImplicitCast)?
+                        }
+                    };
+                    Ok([
+                        argument,
+                        Self::coerce(
+                            target_parameter(target, ty)?,
+                            right,
+                            CoercionForm::CoerceImplicitCast,
+                        )?,
+                    ])
+                })
+            });
         Ok(Self::row_comparison_operators(comparisons)?.node)
     }
 

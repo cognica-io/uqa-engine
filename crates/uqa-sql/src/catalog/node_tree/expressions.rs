@@ -164,6 +164,11 @@ impl Encoder<'_> {
                 list,
                 negated,
             } => self.in_list(expr, list, *negated)?,
+            Expr::InSubquery {
+                expr,
+                body,
+                negated,
+            } => self.membership_sublink(expr, body, *negated)?,
             Expr::Case {
                 base,
                 when,
@@ -366,8 +371,15 @@ impl Encoder<'_> {
     }
 
     fn binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
-        if let (Expr::Row(left), Expr::ScalarSubquery(query)) = (lhs, rhs) {
-            return self.sublink(SubqueryInput::RowComparison(op, left), query);
+        if let (Expr::Row(_), Expr::ScalarSubquery(query)) = (lhs, rhs) {
+            return self.sublink(
+                SubqueryInput::Comparison {
+                    op,
+                    left: lhs,
+                    quantifier: None,
+                },
+                query,
+            );
         }
         if let (Expr::Row(left), Expr::Row(right)) = (lhs, rhs) {
             return self.row_comparison(op, left, right);
