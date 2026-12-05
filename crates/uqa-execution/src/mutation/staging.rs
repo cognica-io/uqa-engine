@@ -16,20 +16,26 @@ use super::{
 };
 use uqa_core::DocId;
 use uqa_sql::{SQLError, SQLParam};
-use uqa_storage::document_store::Document;
+use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument};
 pub trait MutationCommandRows {
     fn stage_shared_command_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<std::sync::Arc<Document>>,
+        document: Option<(std::sync::Arc<Document>, DocumentMetadata)>,
     ) -> Result<(), SQLError>;
     fn stage_command_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<Document>,
-    ) -> Result<(), SQLError>;
+        document: Option<StoredDocument>,
+    ) -> Result<(), SQLError> {
+        let shared = document.map(|row| {
+            let (fields, metadata) = row.into_parts();
+            (std::sync::Arc::new(fields), metadata)
+        });
+        self.stage_shared_command_document(table, doc_id, shared)
+    }
 }
 #[derive(Clone, Copy)]
 pub struct MutationStagingContext<'a> {
@@ -105,7 +111,7 @@ pub fn stage_prepared_document_rewrite(
             context.commands.stage_command_document(
                 destination_table,
                 *destination_doc_id,
-                Some(prepared.new_document.clone()),
+                Some(prepared.replacement()),
             )?;
             *destination_doc_id
         } else {
@@ -127,7 +133,7 @@ pub fn stage_prepared_document_rewrite(
             context.commands.stage_command_document(
                 &prepared.table,
                 rewritten_doc_id,
-                Some(prepared.new_document.clone()),
+                Some(prepared.replacement()),
             )?;
             rewritten_doc_id
         };

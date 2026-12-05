@@ -187,6 +187,54 @@ fn location(db: &Engine, id: DocId) -> TupleLocation {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn returning_observes_the_version_that_the_statement_publishes(#[case] provider: Provider) {
+    let directory = tempfile::tempdir().unwrap();
+    let db = std::sync::Arc::new(provider.open(&directory.path().join("source")));
+    db.sql(
+        "CREATE TABLE located(id integer PRIMARY KEY, value integer)",
+        &[],
+    )
+    .unwrap();
+    let session = std::sync::Arc::downgrade(&db);
+    db.register_scalar_function("staged_location", move |args: &[Value]| {
+        let [Value::Int(key)] = args else {
+            panic!("expected a row key")
+        };
+        let session = session.upgrade().unwrap();
+        let metadata =
+            session.get_query_document_metadata("located", DocId::try_from(*key).unwrap())?;
+        Ok(metadata
+            .and_then(DocumentMetadata::tuple_location)
+            .map_or(Value::Null, |location| {
+                Value::TupleIdentifier(location.identifier())
+            }))
+    })
+    .unwrap();
+    let mut versions = std::collections::BTreeSet::new();
+    for (statement, affected) in [
+        ("INSERT INTO located VALUES (1,10),(2,20)", 2),
+        ("INSERT INTO located SELECT 3,30", 1),
+        ("UPDATE located SET value=value+1 WHERE id IN (1,2)", 2),
+        ("INSERT INTO located VALUES(2,40) ON CONFLICT(id) DO UPDATE SET value=excluded.value", 1),
+        ("UPDATE located SET id=4 WHERE id=3", 1),
+        ("MERGE INTO located USING (VALUES(1,90),(5,50)) AS s(k,v) ON located.id=s.k WHEN MATCHED THEN UPDATE SET value=s.v WHEN NOT MATCHED THEN INSERT VALUES(s.k,s.v)", 2),
+    ] {
+        let result = db.sql(&format!("{statement} RETURNING located.id, staged_location(located.id) AS address"), &[]).unwrap();
+        assert_eq!(result.rows.len(), affected, "{statement}");
+        for row in result.rows {
+            let Value::Int(id) = row["id"] else { panic!("expected a row key") };
+            let published = location(&db, DocId::try_from(id).unwrap());
+            assert_eq!(row["address"], Value::TupleIdentifier(published.identifier()), "{statement}");
+            assert!(versions.insert(published), "{statement} reused a tuple version");
+        }
+    }
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn online_backups_restore_committed_versions_while_the_source_holds_row_marks(
     #[case] provider: Provider,
 ) {

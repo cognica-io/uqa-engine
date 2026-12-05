@@ -880,62 +880,16 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
+        document: uqa_storage::StoredDocument,
         vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
+        index_fts: bool,
     ) -> Result<(), SQLError> {
         self.with_inserted_row_write_transaction(table, doc_id, inserted, |engine| {
-            engine.add_prepared_document_with_vector_values_inner(
-                table, doc_id, document, vectors, inserted,
+            engine.add_prepared_stored_document_with_vector_values_inner(
+                table, doc_id, document, vectors, inserted, index_fts,
             )
         })
-    }
-
-    pub(crate) fn add_prepared_document_with_vector_values_deferred_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
-        vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
-        inserted: uqa_execution::mutation::publication::InsertedIdentity,
-    ) -> Result<(), SQLError> {
-        self.with_inserted_row_write_transaction(table, doc_id, inserted, |engine| {
-            engine.add_prepared_document_with_vector_values_deferred_fts_inner(
-                table, doc_id, document, vectors, inserted,
-            )
-        })
-    }
-
-    pub(crate) fn add_prepared_document_with_vector_values_deferred_fts_inner(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
-        vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
-        inserted: uqa_execution::mutation::publication::InsertedIdentity,
-    ) -> Result<(), SQLError> {
-        self.validate_vector_values(table, &vectors)?;
-        self.add_prepared_document_without_fts_impl(table, doc_id, document, inserted)?;
-        for (field, vectors) in vectors {
-            self.add_vector_values_inner(table, doc_id, &field, vectors)?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn add_prepared_document_with_vector_values_inner(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
-        vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
-        inserted: uqa_execution::mutation::publication::InsertedIdentity,
-    ) -> Result<(), SQLError> {
-        self.validate_vector_values(table, &vectors)?;
-        self.add_prepared_document_impl(table, doc_id, document, inserted)?;
-        for (field, vectors) in vectors {
-            self.add_vector_values_inner(table, doc_id, &field, vectors)?;
-        }
-        Ok(())
     }
 
     pub(crate) fn add_prepared_stored_document_with_vector_values_inner(
@@ -945,9 +899,10 @@ impl Engine {
         document: uqa_storage::StoredDocument,
         vectors: BTreeMap<FieldName, Vec<Vec<f32>>>,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
+        index_fts: bool,
     ) -> Result<(), SQLError> {
         self.validate_vector_values(table, &vectors)?;
-        self.add_prepared_stored_document_impl(table, doc_id, document, inserted)?;
+        self.add_prepared_stored_document_impl(table, doc_id, document, inserted, index_fts)?;
         for (field, vectors) in vectors {
             self.add_vector_values_inner(table, doc_id, &field, vectors)?;
         }

@@ -26,6 +26,7 @@ impl SuppliedIdentities {
         let PreparedInsertConflict::Insert {
             doc_id,
             supplied: true,
+            ..
         } = prepared
         else {
             return;

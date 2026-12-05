@@ -261,6 +261,8 @@ mod tests {
             table: "public.items".into(),
             doc_id: 11,
             document: target_document(),
+            metadata: uqa_storage::DocumentMetadata::with_tuple_xmin(41)
+                .with_tuple_location(uqa_core::TupleLocation::new(7, 13).unwrap()),
         });
         let row = OwnedPhysicalRow::new(
             prepared_mutation_action_schema(),

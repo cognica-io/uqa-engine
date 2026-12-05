@@ -113,32 +113,32 @@ impl Engine {
         Ok(changed)
     }
 
+    #[cfg(test)]
     pub(crate) fn stage_command_document(
         &self,
         table: &str,
         doc_id: DocId,
         document: Option<Document>,
     ) -> Result<(), SQLError> {
-        self.stage_shared_command_document(table, doc_id, document.map(Arc::new))
+        use uqa_execution::mutation::rows::context::MutationTupleMetadata;
+        let staged = match document {
+            Some(fields) => Some((Arc::new(fields), self.allocate_tuple_version(table)?)),
+            None => None,
+        };
+        self.stage_shared_command_document(table, doc_id, staged)
     }
 
     pub(crate) fn stage_shared_command_document(
         &self,
         table: &str,
         doc_id: DocId,
-        document: Option<Arc<Document>>,
+        document: Option<(Arc<Document>, DocumentMetadata)>,
     ) -> Result<(), SQLError> {
         let table = self.command_overlay_table_name(table)?;
         let control = self.query_retention_control()?;
         let document = document
-            .map(|fields| -> Result<_, SQLError> {
-                self.command_indexed_document(
-                    &table,
-                    fields,
-                    // Publication replaces this command preview with the stored version and its allocated location.
-                    DocumentMetadata::with_tuple_xmin(self.tuple_version_xid()?),
-                    &control,
-                )
+            .map(|(fields, metadata)| {
+                self.command_indexed_document(&table, fields, metadata, &control)
             })
             .transpose()?;
         let mut overlays = self.session.command_mutation_overlays.lock();

@@ -62,7 +62,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Read only user fields for a tuple rewrite. A successful rewrite receives fresh tuple metadata at the storage publication boundary.
+    /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
     pub(crate) fn get_document_for_mutation(
         &self,
         table: &str,
@@ -537,25 +537,7 @@ impl Engine {
         &self,
         table: &str,
         doc_id: DocId,
-        document: Document,
-    ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document_with_fts(table, doc_id, document, true)
-    }
-
-    pub(crate) fn rewrite_prepared_document_deferred_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
-    ) -> Result<(), SQLError> {
-        self.rewrite_prepared_document_with_fts(table, doc_id, document, false)
-    }
-
-    fn rewrite_prepared_document_with_fts(
-        &self,
-        table: &str,
-        doc_id: DocId,
-        document: Document,
+        document: StoredDocument,
         index_fts: bool,
     ) -> Result<(), SQLError> {
         let table_name = self
@@ -566,7 +548,7 @@ impl Engine {
             .try_table(&table_name)
             .map_err(|error| SQLError::Internal(format!("resolve table `{table}`: {error}")))?
             .ok_or_else(|| SQLError::UnknownTable(table_name.clone()))?;
-        let mut vectors = Self::document_vector_values(&table_state, &document)?;
+        let mut vectors = Self::document_vector_values(&table_state, document.fields())?;
         // The SQL row and its tuple metadata are still rewritten. Retain an
         // index only when its actual canonical values match the replacement;
         // comparing document fields alone would miss direct index API writes.
@@ -594,23 +576,14 @@ impl Engine {
             }
         }
         self.with_prepared_row_write_transaction(&table_name, |engine| {
-            if index_fts {
-                engine.add_prepared_document_with_vector_values_inner(
-                    &table_name,
-                    doc_id,
-                    document,
-                    vectors,
-                    uqa_execution::mutation::publication::InsertedIdentity::Unknown,
-                )
-            } else {
-                engine.add_prepared_document_with_vector_values_deferred_fts_inner(
-                    &table_name,
-                    doc_id,
-                    document,
-                    vectors,
-                    uqa_execution::mutation::publication::InsertedIdentity::Unknown,
-                )
-            }
+            engine.add_prepared_stored_document_with_vector_values_inner(
+                &table_name,
+                doc_id,
+                document,
+                vectors,
+                uqa_execution::mutation::publication::InsertedIdentity::Unknown,
+                index_fts,
+            )
         })
     }
 

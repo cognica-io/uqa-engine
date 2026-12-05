@@ -223,6 +223,7 @@ impl Engine {
         self.add_prepared_document_impl_with_fts(table, doc_id, document, inserted, true, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn add_prepared_document_without_fts_impl(
         &self,
         table: &str,
@@ -239,6 +240,7 @@ impl Engine {
         doc_id: DocId,
         document: uqa_storage::StoredDocument,
         inserted: uqa_execution::mutation::publication::InsertedIdentity,
+        index_fts: bool,
     ) -> Result<(), SQLError> {
         let (fields, metadata) = document.into_parts();
         self.add_prepared_document_impl_with_fts(
@@ -246,7 +248,7 @@ impl Engine {
             doc_id,
             fields,
             inserted,
-            true,
+            index_fts,
             Some(metadata),
         )
     }

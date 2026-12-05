@@ -398,8 +398,12 @@ impl<S: Clone + 'static> InsertSelectConsumer<S> {
             )?;
             PreparedInsertConflict::Unresolved
         };
-        let mut prepared_conflict =
-            attach_prepared_insert_identity(prepared_conflict, insert_identity);
+        let mut prepared_conflict = attach_prepared_insert_identity(
+            prepared_conflict,
+            insert_identity,
+            &target_table,
+            services.rows.referential.assignment.rows.tuples,
+        )?;
         let prepared_effect = !matches!(&prepared_conflict, PreparedInsertConflict::Skip);
         let (returning, row_after_events) = stage_prepared_insert_row(
             PreparedInsertRowContext {

@@ -13,7 +13,7 @@ use crate::mutation::{
 use crate::schema::keys::KeyValidationContext;
 use uqa_core::DocId;
 use uqa_sql::SQLError;
-use uqa_storage::StorageBackendResult;
+use uqa_storage::{StorageBackendResult, StoredDocument};
 pub trait GeneratedRewriteState {
     fn advance_next_id(&self, table: &str, id: DocId) -> StorageBackendResult<()>;
 }
@@ -44,10 +44,15 @@ pub fn update_rewritten_fields<S: Clone + 'static>(
         &document,
     )?;
     replacement_vectors.extend(vectors);
+    let metadata = context
+        .assignment
+        .rows
+        .tuples
+        .allocate_tuple_version(table)?;
     context.storage.insert_document(
         table,
         id,
-        document,
+        StoredDocument::with_metadata(document, metadata),
         replacement_vectors,
         crate::mutation::publication::InsertedIdentity::Unknown,
     )?;
@@ -201,10 +206,15 @@ fn publish_rewritten_rows<S: Clone + 'static>(
             table,
             &document,
         )?;
+        let metadata = context
+            .assignment
+            .rows
+            .tuples
+            .allocate_tuple_version(table)?;
         context.storage.insert_document(
             table,
             new_doc_id,
-            document,
+            StoredDocument::with_metadata(document, metadata),
             vectors,
             crate::mutation::publication::InsertedIdentity::Vacant,
         )?;

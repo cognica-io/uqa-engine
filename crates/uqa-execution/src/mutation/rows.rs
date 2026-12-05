@@ -116,14 +116,6 @@ pub fn existing_tuple_metadata(
         })
 }
 
-pub fn new_tuple_metadata(
-    context: MutationRowContext<'_>,
-) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-    Ok(uqa_storage::DocumentMetadata::with_tuple_xmin(
-        context.tuples.tuple_version_xid()?,
-    ))
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "keeps mutation identity and tuple metadata explicit"
@@ -216,26 +208,6 @@ pub fn target_row_for_storage_optional_with_metadata(
         RowSchema::with_qualified_types(qualifier, columns, types),
         PhysicalRow::from_values(values),
     ))
-}
-
-pub fn new_target_row_for_storage(
-    context: MutationRowContext<'_>,
-    table: &str,
-    storage_table: &str,
-    qualifier: &str,
-    doc_id: DocId,
-    document: &Document,
-) -> Result<OwnedPhysicalRow, SQLError> {
-    target_row_for_storage_optional_with_metadata(
-        context,
-        table,
-        Some(storage_table),
-        qualifier,
-        Some(doc_id),
-        document,
-        None,
-        uqa_storage::DocumentMetadata::with_tuple_xmin(context.tuples.tuple_version_xid()?),
-    )
 }
 
 pub fn null_target_row(

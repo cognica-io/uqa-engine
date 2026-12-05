@@ -44,7 +44,7 @@ use crate::{
         returning::{dml_returning_result_with_projections, DmlReturningShape},
         row_images::{MutationRowImage, MutationRowImages},
         rows::{
-            existing_tuple_metadata, join_rows as dml_join_rows, new_tuple_metadata,
+            existing_tuple_metadata, join_rows as dml_join_rows,
             null_target_row as dml_null_target_row,
             target_row_for_storage as dml_target_row_for_storage,
         },
@@ -486,6 +486,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             target_qualifier: &target_qual,
                             doc_id: checked_doc_id,
                             document: &prepared.new_document,
+                            metadata: prepared.new_metadata,
                             checks: &stmt.view_checks,
                             params,
                             scope: &snapshot_ctes,
@@ -495,7 +496,6 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             &prepared.table,
                             prepared.doc_id,
                         )?;
-                        let new_metadata = new_tuple_metadata(assignment.rows)?;
                         let rewritten_doc_id = stage_prepared_document_rewrite(
                             preparation.staging,
                             &mut prepared,
@@ -522,7 +522,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                                 storage_table: new_storage_table,
                                                 doc_id: rewritten_doc_id,
                                                 document: &prepared.new_document,
-                                                metadata: new_metadata,
+                                                metadata: prepared.new_metadata,
                                             }),
                                         },
                                         returning_aliases: &stmt.returning_aliases,
@@ -734,6 +734,10 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             params,
                             None,
                         )?;
+                        let metadata = assignment
+                            .rows
+                            .tuples
+                            .allocate_tuple_version(&storage_table)?;
                         validate_view_checks(ViewCheckContext {
                             services: assignment,
                             constraints,
@@ -743,6 +747,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             target_qualifier: &target_qual,
                             doc_id,
                             document: &document,
+                            metadata,
                             checks: &stmt.view_checks,
                             params,
                             scope: &snapshot_ctes,
@@ -750,7 +755,10 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                         preparation.staging.commands.stage_command_document(
                             &storage_table,
                             doc_id,
-                            Some(document.clone()),
+                            Some(uqa_storage::StoredDocument::with_metadata(
+                                document.clone(),
+                                metadata,
+                            )),
                         )?;
                         if let Some(event) =
                             crate::mutation::triggers::AfterRowTriggerEvent::prepare(
@@ -793,7 +801,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                                 storage_table: storage_table.clone(),
                                                 doc_id,
                                                 document: &document,
-                                                metadata: new_tuple_metadata(assignment.rows)?,
+                                                metadata,
                                             }),
                                         },
                                         returning_aliases: &stmt.returning_aliases,
@@ -818,6 +826,7 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                 table: storage_table,
                                 doc_id,
                                 document,
+                                metadata,
                             }),
                         )?;
                     }

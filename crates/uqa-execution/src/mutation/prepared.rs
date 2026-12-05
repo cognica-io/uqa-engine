@@ -12,6 +12,7 @@ use super::candidate::PhysicalDocumentIdentity;
 use uqa_core::{DocId, Value};
 use uqa_sql::SQLError;
 use uqa_storage::document_store::Document;
+use uqa_storage::{document_store::image::DocumentImageHeader, DocumentMetadata};
 
 mod rows;
 pub use rows::{
@@ -19,7 +20,7 @@ pub use rows::{
     push_prepared_mutation_action,
 };
 
-const PREPARED_MUTATION_CODEC_VERSION: i64 = 4;
+const PREPARED_MUTATION_CODEC_VERSION: i64 = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedDocumentRewrite {
@@ -33,12 +34,19 @@ pub struct PreparedDocumentRewrite {
     pub partition_move_delete: Option<Box<PreparedDocumentDelete>>,
     pub old_document: Document,
     pub new_document: Document,
+    /// Tuple header of the arriving row in its destination relation. A trigger-suppressed partition insertion has no arriving row.
+    pub new_metadata: DocumentMetadata,
     pub capture_partition_move_update_transition: bool,
     /// The referential action that prepared the rewrite, if one did.
     pub referential_action: Option<Box<ReferentialRewrite>>,
 }
 
 impl PreparedDocumentRewrite {
+    /// The version staged in the command overlay and written to the destination relation.
+    pub fn replacement(&self) -> uqa_storage::StoredDocument {
+        uqa_storage::StoredDocument::with_metadata(self.new_document.clone(), self.new_metadata)
+    }
+
     pub fn is_partition_move_delete(&self) -> bool {
         self.partition_move_delete.is_some()
     }
@@ -72,6 +80,7 @@ pub struct PreparedDocumentInsert {
     pub table: String,
     pub doc_id: DocId,
     pub document: Document,
+    pub metadata: DocumentMetadata,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,7 +120,11 @@ impl PreparedMutationAction {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PreparedInsertConflict {
     Unresolved,
-    Insert { doc_id: DocId, supplied: bool },
+    Insert {
+        doc_id: DocId,
+        supplied: bool,
+        metadata: DocumentMetadata,
+    },
     Skip,
     Updated(PreparedDocumentRewrite),
 }
@@ -154,6 +167,21 @@ fn reject_unknown_fields(fields: &BTreeMap<String, Value>, context: &str) -> Res
     )))
 }
 
+fn encode_metadata(metadata: DocumentMetadata) -> Value {
+    Value::Bytes(DocumentImageHeader::from(metadata).as_ref().to_vec())
+}
+
+fn take_metadata(fields: &mut BTreeMap<String, Value>) -> Result<DocumentMetadata, SQLError> {
+    let Some(Value::Bytes(bytes)) = fields.remove("tuple_header") else {
+        return Err(SQLError::Internal(
+            "prepared row has no tuple header".into(),
+        ));
+    };
+    DocumentImageHeader::decode(&bytes).map_err(|error| {
+        crate::storage_errors::storage_error("decode prepared tuple header", &error)
+    })
+}
+
 pub fn encode_prepared_document_rewrite(prepared: PreparedDocumentRewrite) -> Value {
     Value::Map(BTreeMap::from([
         (
@@ -191,6 +219,10 @@ pub fn encode_prepared_document_rewrite(prepared: PreparedDocumentRewrite) -> Va
         ),
         ("old".into(), Value::Map(prepared.old_document)),
         ("new".into(), Value::Map(prepared.new_document)),
+        (
+            "tuple_header".into(),
+            encode_metadata(prepared.new_metadata),
+        ),
         (
             "capture_partition_move_update_transition".into(),
             Value::Bool(prepared.capture_partition_move_update_transition),
@@ -299,6 +331,7 @@ pub fn decode_prepared_document_rewrite(value: Value) -> Result<PreparedDocument
             ))
         }
     };
+    let new_metadata = take_metadata(&mut fields)?;
     let capture_partition_move_update_transition = match fields
         .remove("capture_partition_move_update_transition")
     {
@@ -328,6 +361,7 @@ pub fn decode_prepared_document_rewrite(value: Value) -> Result<PreparedDocument
         partition_move_delete,
         old_document,
         new_document,
+        new_metadata,
         capture_partition_move_update_transition,
         referential_action,
     })
@@ -425,10 +459,15 @@ pub fn encode_prepared_insert_conflict(prepared: PreparedInsertConflict) -> Valu
         PreparedInsertConflict::Unresolved => {
             fields.insert("kind".into(), Value::Str("unresolved".into()));
         }
-        PreparedInsertConflict::Insert { doc_id, supplied } => {
+        PreparedInsertConflict::Insert {
+            doc_id,
+            supplied,
+            metadata,
+        } => {
             fields.insert("kind".into(), Value::Str("insert".into()));
             fields.insert("doc_id".into(), encode_prepared_doc_id(doc_id));
             fields.insert("supplied".into(), Value::Bool(supplied));
+            fields.insert("tuple_header".into(), encode_metadata(metadata));
         }
         PreparedInsertConflict::Skip => {
             fields.insert("kind".into(), Value::Str("skip".into()));
@@ -459,6 +498,7 @@ pub fn decode_prepared_insert_conflict(value: Value) -> Result<PreparedInsertCon
     let prepared = match kind.as_str() {
         "unresolved" => PreparedInsertConflict::Unresolved,
         "insert" => PreparedInsertConflict::Insert {
+            metadata: take_metadata(&mut fields)?,
             doc_id: decode_prepared_doc_id(
                 fields.remove("doc_id").ok_or_else(|| {
                     SQLError::Internal("prepared INSERT payload has no document identity".into())
@@ -498,6 +538,7 @@ pub fn encode_prepared_mutation_action(action: PreparedMutationAction) -> Value 
                 ("table".into(), Value::Str(insert.table)),
                 ("doc_id".into(), encode_prepared_doc_id(insert.doc_id)),
                 ("document".into(), Value::Map(insert.document)),
+                ("tuple_header".into(), encode_metadata(insert.metadata)),
             ])),
         ),
         PreparedMutationAction::Rewrite(rewrite) => {
@@ -565,11 +606,13 @@ pub fn decode_prepared_mutation_action(value: Value) -> Result<PreparedMutationA
                     ))
                 }
             };
+            let metadata = take_metadata(&mut fields)?;
             reject_unknown_fields(&fields, "prepared insert action plan")?;
             Ok(PreparedMutationAction::Insert(PreparedDocumentInsert {
                 table,
                 doc_id,
                 document,
+                metadata,
             }))
         }
         "rewrite" => Ok(PreparedMutationAction::Rewrite(
@@ -592,6 +635,11 @@ mod tests {
         BTreeMap::from([(key.to_string(), Value::Int(value))])
     }
 
+    fn row_version(offset: u16) -> DocumentMetadata {
+        DocumentMetadata::with_tuple_xmin(u32::MAX)
+            .with_tuple_location(uqa_core::TupleLocation::new(27, offset).unwrap())
+    }
+
     fn rewrite() -> PreparedDocumentRewrite {
         PreparedDocumentRewrite {
             table: "public.source".into(),
@@ -606,6 +654,7 @@ mod tests {
             })),
             old_document: document("value", 1),
             new_document: document("value", 2),
+            new_metadata: DocumentMetadata::default(),
             capture_partition_move_update_transition: true,
             referential_action: None,
         }
@@ -621,6 +670,7 @@ mod tests {
             partition_move_delete: None,
             old_document: document("parent", 7),
             new_document: document("parent", 9),
+            new_metadata: row_version(5),
             capture_partition_move_update_transition: false,
             referential_action: Some(Box::new(ReferentialRewrite {
                 relation: "public.child".into(),
@@ -704,6 +754,7 @@ mod tests {
             PreparedInsertConflict::Insert {
                 doc_id: 23,
                 supplied: true,
+                metadata: row_version(9),
             },
             PreparedInsertConflict::Skip,
             PreparedInsertConflict::Updated(rewrite()),
@@ -723,6 +774,7 @@ mod tests {
             match encode_prepared_insert_conflict(PreparedInsertConflict::Insert {
                 doc_id: 23,
                 supplied: false,
+                metadata: row_version(11),
             }) {
                 Value::Map(fields) => fields,
                 _ => unreachable!(),
@@ -746,6 +798,7 @@ mod tests {
                 table: "public.items".into(),
                 doc_id: 29,
                 document: document("id", 29),
+                metadata: row_version(13),
             }),
             PreparedMutationAction::Rewrite(rewrite()),
             PreparedMutationAction::Delete(PreparedDocumentDelete {
