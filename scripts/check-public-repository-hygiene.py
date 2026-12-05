@@ -26,7 +26,7 @@ RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\
 CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
-DEFINITION = re.compile(r"\b([A-Z]{2,})[ \t]+\(([A-Za-z]+(?:[ \t-]+[A-Za-z]+)+)\)|\(([A-Z]{2,})\)")
+DEFINITION = re.compile(r"\b([A-Z]{2,})[ \t]+\(([A-Za-z]+(?:[ \t-]+[A-Za-z]+)*)\)|\(([A-Z]{2,})\)")
 PREVIOUS_WORD = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z]+)[ \t-]+\Z")
 MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 MARKDOWN_CODE = re.compile(r"(`+)(.*?)\1")
@@ -153,11 +153,31 @@ def documented_types(lines, index):
             break
 
 
+def preceding_words(prose, end):
+    while word := PREVIOUS_WORD.search(prose, 0, end):
+        yield word[1]
+        end = word.start()
+
+
+def matches_expansion(term, words_in_reverse, *, entire, title_case):
+    """Match each word's initials, or the capitalized words of a formal title."""
+    remaining = term
+    for word in words_in_reverse:
+        if title_case and word[0].islower():
+            if remaining == term or not remaining:
+                return False
+            continue
+        initials = word[0].upper() + "".join(re.findall(r"(?<=[a-z])[A-Z]", word))
+        if not remaining.endswith(initials):
+            return False
+        remaining = remaining[:-len(initials)]
+        if not remaining and not entire:
+            return True
+    return not remaining
+
+
 def expanded_initialisms(source: str):
     """Read an initialism explicitly paired with its full name in prose."""
-    def initials(word):
-        return word[0].upper() + "".join(re.findall(r"(?<=[a-z])[A-Z]", word))
-
     fence = ""
     for line in source.splitlines():
         marker = MARKDOWN_FENCE.match(line)
@@ -173,21 +193,13 @@ def expanded_initialisms(source: str):
         prose = MARKDOWN_CODE.sub(lambda m: m[2] if DOCUMENTED_TERM.fullmatch(m[2]) else "|", line)
         for match in DEFINITION.finditer(prose):
             leading, expansion, trailing = match.groups()
-            if leading:
-                words = re.findall(r"[A-Za-z]+", expansion)
-                if leading == "".join(initials(word) for word in words):
-                    yield leading
-                continue
-            remaining = trailing
-            end = match.start()
-            while remaining and (word := PREVIOUS_WORD.search(prose, 0, end)):
-                letters = initials(word[1])
-                if not remaining.endswith(letters):
+            term = leading or trailing
+            for title_case in (False, True):
+                words = (reversed(re.findall(r"[A-Za-z]+", expansion)) if leading
+                         else preceding_words(prose, match.start()))
+                if matches_expansion(term, words, entire=bool(leading), title_case=title_case):
+                    yield term
                     break
-                remaining = remaining[:-len(letters)]
-                end = word.start()
-            if not remaining:
-                yield trailing
 
 
 def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):

@@ -118,6 +118,23 @@ class PublicHygieneTest(unittest.TestCase):
         )
         self.assertEqual(set(HYGIENE.expanded_initialisms(text)), {"QSF", "BNF"})
 
+    def test_formal_titles_take_the_initials_of_their_capitalized_words(self):
+        for name, term in (
+            ("International Components for Unicode", "ICU"),
+            ("Register of the Sample Tokens", "RST"),
+            ("QuickStream", "QS"),
+        ):
+            for definition in (f"{name} ({term})", f"{term} ({name})"):
+                with self.subTest(definition=definition):
+                    self.assertEqual(list(HYGIENE.expanded_initialisms(definition)), [term])
+        for text in (
+            "Register unrelated tokens (RST)",
+            "RST (Register of the Sample Tables including others)",
+            "RST (example Register of the Sample Tables)",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(list(HYGIENE.expanded_initialisms(text)), [])
+
     def test_declared_wire_names_apply_only_to_complete_rust_literals(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
