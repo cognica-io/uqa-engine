@@ -69,7 +69,7 @@ impl SetPlacement {
         })
     }
 
-    fn clause(self) -> &'static str {
+    pub(crate) fn clause(self) -> &'static str {
         match self {
             Self::Expanding => "SELECT",
             Self::GroupBy => "GROUP BY",
