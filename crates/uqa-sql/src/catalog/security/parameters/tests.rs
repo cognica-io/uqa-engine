@@ -43,9 +43,11 @@ fn apply(
     assert_eq!(names.len(), 1);
     let rights = ParameterGrants::requested(&command)?;
     let key = parameter_key_with_control(&names[0], &ProductionControl::uncontrolled())?;
-    grants.change_acl(&key, &command, rights, subjects, |_| {
+    let mut notices = Vec::new();
+    grants.change_acl(&key, &command, rights, subjects, &mut notices, |_| {
         Ok(oid.expect("new catalog row"))
-    })
+    })?;
+    Ok(notices.pop())
 }
 
 #[test]
@@ -260,8 +262,15 @@ fn parameter_metadata_and_image_restore_the_same_grant_and_reject_damaged_record
         );
     }
     assert_eq!(memory.used(), before);
-    let mut forged = row;
-    forged.acl[0].grantor = roles.get("writer").unwrap().identity();
-    decoded.insert(name.into(), forged).unwrap();
-    assert!(authority.parameter_grants(&decoded).is_err());
+    for grantor in [false, true] {
+        let mut damaged = row.clone();
+        let endpoint = if grantor {
+            &mut damaged.acl[0].grantor
+        } else {
+            damaged.acl[0].role.as_mut().unwrap()
+        };
+        endpoint.object_id = [7; 16];
+        decoded.insert(name.into(), damaged).unwrap();
+        assert!(authority.parameter_grants(&decoded).is_err());
+    }
 }

@@ -1469,6 +1469,472 @@
       "results": [],
       "notices": [],
       "id": "doubled_grant_option_space"
+    },
+    {
+      "sql": "CREATE ROLE acl_delegate",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegate_role"
+    },
+    {
+      "sql": "CREATE ROLE acl_alternate",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "alternate_role"
+    },
+    {
+      "sql": "CREATE ROLE acl_recipient",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "final_role"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_delegate, acl_alternate WITH GRANT OPTION",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "initial_options"
+    },
+    {
+      "sql": "SET ROLE acl_delegate",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "use_delegate"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_recipient",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "delegated_access"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_delegate"
+    },
+    {
+      "sql": "SET ROLE acl_recipient",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "use_recipient"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER work_mem TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0LP01",
+        "message": "grant options can only be granted to roles",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"work_mem\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "ineffective_public_option"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_alternate",
+      "command_tags": [
+        "GRANT"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [
+        {
+          "severity": "WARNING",
+          "sqlstate": "01007",
+          "message": "no privileges were granted for \"work_mem\"",
+          "detail": null,
+          "hint": null
+        }
+      ],
+      "id": "ordinary_grant_warning"
+    },
+    {
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO PUBLIC WITH GRANT OPTION",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for parameter lo_compat_privileges",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unprivileged_public_option"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_recipient"
+    },
+    {
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT FALSE",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "alternate_without_inheritance"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "2BP01",
+        "message": "dependent privileges exist",
+        "detail": null,
+        "hint": "Use CASCADE to revoke them too."
+      },
+      "results": [],
+      "notices": [],
+      "id": "restrict_without_inheritance"
+    },
+    {
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT TRUE",
+      "command_tags": [
+        "GRANT ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "enable_inheritance"
+    },
+    {
+      "sql": "BEGIN",
+      "command_tags": [
+        "BEGIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "test_cascade"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate CASCADE",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "cascade_preserves_inherited_option"
+    },
+    {
+      "sql": "SELECT paracl::text FROM pg_parameter_acl WHERE parname='work_mem'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "paracl"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "{uqa=sA/uqa,acl_delegate=s/uqa,acl_alternate=s*/uqa,acl_recipient=s/acl_delegate}"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "after_inherited_cascade"
+    },
+    {
+      "sql": "ROLLBACK",
+      "command_tags": [
+        "ROLLBACK"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "undo_inherited_cascade"
+    },
+    {
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "restrict_preserves_inherited_option"
+    },
+    {
+      "sql": "REVOKE acl_alternate FROM acl_delegate",
+      "command_tags": [
+        "REVOKE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_alternate_membership"
+    },
+    {
+      "sql": "REVOKE SET ON PARAMETER work_mem FROM acl_alternate RESTRICT",
+      "command_tags": [
+        "REVOKE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "revoke_alternate"
+    },
+    {
+      "sql": "SELECT paracl::text, has_parameter_privilege('acl_recipient','work_mem','SET') AS recipient, has_parameter_privilege('acl_delegate','work_mem','SET WITH GRANT OPTION') AS grantor FROM pg_parameter_acl WHERE parname='work_mem'",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "paracl",
+            "recipient",
+            "grantor"
+          ],
+          "type_oids": [
+            25,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "{uqa=sA/uqa,acl_delegate=s/uqa,acl_recipient=s/acl_delegate}",
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "historical_grantor"
+    },
+    {
+      "sql": "SELECT lo_create(27213) AS oid",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "oid"
+          ],
+          "type_oids": [
+            26
+          ],
+          "rows": [
+            [
+              "27213"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "create_large_object"
+    },
+    {
+      "sql": "SET ROLE acl_recipient",
+      "command_tags": [
+        "SET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "denied_large_object_role"
+    },
+    {
+      "sql": "GRANT SELECT ON LARGE OBJECT 27213 TO acl_alternate",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42501",
+        "message": "permission denied for large object large object 27213",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "denied_large_object_grant"
+    },
+    {
+      "sql": "RESET ROLE",
+      "command_tags": [
+        "RESET"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "reset_large_object_role"
     }
   ]
 }

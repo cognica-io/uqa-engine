@@ -41,6 +41,7 @@ impl LargeObjectMetadata {
         ObjectGrants {
             owner: self.owner,
             acl: self.acl.as_deref(),
+            rights: crate::ast::DefaultAclObject::LargeObject.rights(),
         }
     }
 

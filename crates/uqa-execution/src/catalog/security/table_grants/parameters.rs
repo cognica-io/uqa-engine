@@ -6,14 +6,14 @@
 
 //! Bind parameter names and their shared catalog tuples before publishing an ACL command.
 
-use super::{prepared::resolve_roles, TableGrantContext};
+use super::TableGrantContext;
 use crate::{
     catalog::{
         identity::reserve_new_catalog_oid,
         security::{
             parameters::persist,
             roles::{
-                dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
+                dependencies::{prepare_role_dependencies_with_notices, RoleDependencyCandidate},
                 locking::RoleLockContext,
             },
         },
@@ -143,12 +143,17 @@ impl TableGrantContext<'_> {
             roles: self.roles,
             session: self.shared_locks,
         };
-        let prepared = prepare_role_dependencies(
+        let prepared = prepare_role_dependencies_with_notices(
             &role_locks,
             || self.writer.prepare_writer(),
-            || {
+            |notices| {
                 let roles = self.roles.role_definitions();
-                let resolved = resolve_roles(self, statement, &mut command_roles, &roles)?;
+                let resolved = command_roles.resolve(
+                    self.names,
+                    &roles,
+                    &statement.grantees,
+                    statement.grantor.as_ref(),
+                )?;
                 let grantees = bind_grantees(&resolved.grantees, &roles)?;
                 let rights = ParameterGrants::requested(statement)?;
                 let memberships = self.roles.role_memberships();
@@ -160,23 +165,18 @@ impl TableGrantContext<'_> {
                 };
                 let registry = self.parameters.parameter_grants_write();
                 let mut next = registry.clone();
-                let mut notices = Vec::new();
                 let mut dependencies = BTreeSet::new();
                 for target in targets.iter() {
                     control.check()?;
                     let name = target.as_str();
                     let before = registry.get(name).map(|row| &row.acl[..]);
-                    if let Some(warning) =
-                        next.change_acl(name, statement, rights, &subjects, |_| {
-                            oids.get(name).copied().flatten().ok_or_else(|| {
-                                SQLError::Internal(
-                                    "parameter ACL creation requires its reserved OID".into(),
-                                )
-                            })
-                        })?
-                    {
-                        notices.push(warning);
-                    }
+                    next.change_acl(name, statement, rights, &subjects, notices, |_| {
+                        oids.get(name).copied().flatten().ok_or_else(|| {
+                            SQLError::Internal(
+                                "parameter ACL creation requires its reserved OID".into(),
+                            )
+                        })
+                    })?;
                     let after = next.get(name).map(|row| &row.acl[..]);
                     let references = |acl| {
                         crate::catalog::security::referenced_acl_roles(
@@ -192,20 +192,18 @@ impl TableGrantContext<'_> {
                     }
                 }
                 Ok(RoleDependencyCandidate {
-                    value: (registry, next, notices),
+                    value: (registry, next),
                     memberships,
                     roles,
                     dependencies,
                 })
             },
+            |notice| self.notices.notice(notice),
         )?;
-        let (registry, next, notices) = prepared.value;
+        let (registry, next) = prepared.value;
         drop(prepared.memberships);
         drop(prepared.roles);
         self.publish_parameter_grants(registry, next, oids.iter().map(|(name, _)| *name))?;
-        for notice in notices {
-            self.notices.notice(notice);
-        }
         Ok(())
     }
 

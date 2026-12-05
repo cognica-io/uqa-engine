@@ -11,7 +11,9 @@ use crate::{
     catalog::{
         large_objects::persist,
         notices::CatalogNotices,
-        security::roles::dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
+        security::roles::dependencies::{
+            prepare_role_dependencies_with_notices, RoleDependencyCandidate,
+        },
     },
     row_locks::{
         binding::{acquire_relation, RelationLockSession},
@@ -28,7 +30,6 @@ use uqa_sql::{
             acl_command::{validate_requested_grantor, AclCommandRoles},
             large_objects::{LargeObjectMetadata, LargeObjectPrivileges},
             object_acl::{bind_grantees, UsageGrantRoles},
-            table_grants::validate_table_acl_roles,
         },
     },
     SQLError,
@@ -83,37 +84,27 @@ impl LargeObjectContext<'_> {
         )?
         .retain();
         let mut command_roles = AclCommandRoles::default();
-        let candidate = prepare_role_dependencies(
+        let candidate = prepare_role_dependencies_with_notices(
             &self.roles,
             || self.writer.prepare_writer(),
-            || {
+            |warnings| {
                 let roles = self.roles.roles.role_definitions();
-                let resolved = command_roles.resolve_validated(
+                let resolved = command_roles.resolve(
                     self.names,
                     &roles,
                     &statement.grantees,
                     statement.grantor.as_ref(),
-                    |resolved| {
-                        validate_table_acl_roles(
-                            statement,
-                            &resolved.grantees,
-                            resolved.requested_grantor.as_deref(),
-                            &resolved.current_user,
-                            &roles,
-                        )
-                    },
                 )?;
                 let grantees = bind_grantees(&resolved.grantees, &roles)?;
                 let requested = LargeObjectPrivileges::requested(statement)?;
                 let memberships = self.roles.roles.role_memberships();
                 let guard = self.state.objects_write();
                 let mut next = guard.clone();
-                let mut warnings = Vec::new();
                 let mut dependencies = BTreeSet::new();
                 for &oid in &oids {
                     let original = next.require_object(oid)?;
                     let mut object = original.clone();
-                    if let Some(warning) = object.change_acl(
+                    object.change_acl(
                         oid,
                         statement,
                         requested,
@@ -123,9 +114,8 @@ impl LargeObjectContext<'_> {
                             roles: &roles,
                             memberships: &memberships,
                         },
-                    )? {
-                        warnings.push(warning);
-                    }
+                        warnings,
+                    )?;
                     let before = referenced_roles(original);
                     for role in referenced_roles(&object).difference(&before) {
                         let name = role.role_name(&roles).ok_or_else(|| {
@@ -136,14 +126,15 @@ impl LargeObjectContext<'_> {
                     next.insert(oid, object)?;
                 }
                 Ok(RoleDependencyCandidate {
-                    value: (guard, next, warnings),
+                    value: (guard, next),
                     memberships,
                     roles,
                     dependencies,
                 })
             },
+            |warning| notices.notice(warning),
         )?;
-        let (mut guard, next, warnings) = candidate.value;
+        let (mut guard, next) = candidate.value;
         if let Some(catalog) = self.catalog {
             for &oid in &oids {
                 persist(catalog, oid, Some(next.require_object(oid)?))?;
@@ -154,9 +145,6 @@ impl LargeObjectContext<'_> {
         drop(candidate.memberships);
         drop(candidate.roles);
         self.changes.catalog_registry_changed();
-        for warning in warnings {
-            notices.notice(warning);
-        }
         Ok(())
     }
 }

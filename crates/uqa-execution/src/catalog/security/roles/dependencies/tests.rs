@@ -113,7 +113,9 @@ impl SharedObjectLockSession for Catalog {
 #[test]
 fn added_dependencies_after_writer_preparation_release_guards_and_prepare_again() {
     let catalog = Catalog::new();
-    let result = prepare_role_dependencies(
+    let mut attempts = 0;
+    let mut notices = Vec::new();
+    let result = prepare_role_dependencies_with_notices(
         &RoleLockContext {
             roles: &catalog,
             session: &catalog,
@@ -123,11 +125,21 @@ fn added_dependencies_after_writer_preparation_release_guards_and_prepare_again(
             catalog.writer.set(catalog.writer.get() + 1);
             Ok(())
         },
-        || Ok(catalog.candidate()),
+        |notices| {
+            attempts += 1;
+            notices.push(SQLNotice::warning(format!("evaluation {attempts}")));
+            Ok(catalog.candidate())
+        },
+        |notice| notices.push(notice),
     )
     .unwrap();
     assert_eq!(catalog.acquired.get(), 2);
     assert_eq!(catalog.writer.get(), 2);
+    assert!(attempts > 1);
+    assert_eq!(
+        notices,
+        [SQLNotice::warning(format!("evaluation {attempts}"))]
+    );
     assert!(catalog.roles.try_borrow_mut().is_err());
     assert!(catalog.memberships.try_borrow_mut().is_err());
     assert!(catalog.object.try_borrow_mut().is_err());
@@ -139,13 +151,17 @@ fn added_dependencies_after_writer_preparation_release_guards_and_prepare_again(
 fn preparation_rejects_the_original_role_replaced_during_refresh_before_writer_admission() {
     let catalog = Catalog::new();
     catalog.replace.set(true);
-    let result = prepare_role_dependencies(
+    let result = prepare_role_dependencies_with_notices(
         &RoleLockContext {
             roles: &catalog,
             session: &catalog,
         },
         || panic!("a replaced role must fail before writer admission"),
-        || Ok(catalog.candidate()),
+        |notices| {
+            notices.push(SQLNotice::warning("before the role refresh"));
+            Ok(catalog.candidate())
+        },
+        |notice| panic!("a discarded ACL evaluation published {notice:?}"),
     );
     assert_eq!(result.err().unwrap().sqlstate(), Some("42704"));
     catalog.assert_released();

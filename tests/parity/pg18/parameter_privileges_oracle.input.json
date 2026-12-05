@@ -267,6 +267,114 @@
     {
       "id": "doubled_grant_option_space",
       "sql": "SELECT has_schema_privilege('pg_catalog','USAGE  WITH GRANT OPTION')"
+    },
+    {
+      "id": "delegate_role",
+      "sql": "CREATE ROLE acl_delegate"
+    },
+    {
+      "id": "alternate_role",
+      "sql": "CREATE ROLE acl_alternate"
+    },
+    {
+      "id": "final_role",
+      "sql": "CREATE ROLE acl_recipient"
+    },
+    {
+      "id": "initial_options",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_delegate, acl_alternate WITH GRANT OPTION"
+    },
+    {
+      "id": "use_delegate",
+      "sql": "SET ROLE acl_delegate"
+    },
+    {
+      "id": "delegated_access",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_recipient"
+    },
+    {
+      "id": "reset_delegate",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "use_recipient",
+      "sql": "SET ROLE acl_recipient"
+    },
+    {
+      "id": "ineffective_public_option",
+      "sql": "GRANT SET ON PARAMETER work_mem TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "ordinary_grant_warning",
+      "sql": "GRANT SET ON PARAMETER work_mem TO acl_alternate"
+    },
+    {
+      "id": "unprivileged_public_option",
+      "sql": "GRANT SET ON PARAMETER lo_compat_privileges TO PUBLIC WITH GRANT OPTION"
+    },
+    {
+      "id": "reset_recipient",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "alternate_without_inheritance",
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT FALSE"
+    },
+    {
+      "id": "restrict_without_inheritance",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT"
+    },
+    {
+      "id": "enable_inheritance",
+      "sql": "GRANT acl_alternate TO acl_delegate WITH INHERIT TRUE"
+    },
+    {
+      "id": "test_cascade",
+      "sql": "BEGIN"
+    },
+    {
+      "id": "cascade_preserves_inherited_option",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate CASCADE"
+    },
+    {
+      "id": "after_inherited_cascade",
+      "sql": "SELECT paracl::text FROM pg_parameter_acl WHERE parname='work_mem'"
+    },
+    {
+      "id": "undo_inherited_cascade",
+      "sql": "ROLLBACK"
+    },
+    {
+      "id": "restrict_preserves_inherited_option",
+      "sql": "REVOKE GRANT OPTION FOR SET ON PARAMETER work_mem FROM acl_delegate RESTRICT"
+    },
+    {
+      "id": "remove_alternate_membership",
+      "sql": "REVOKE acl_alternate FROM acl_delegate"
+    },
+    {
+      "id": "revoke_alternate",
+      "sql": "REVOKE SET ON PARAMETER work_mem FROM acl_alternate RESTRICT"
+    },
+    {
+      "id": "historical_grantor",
+      "sql": "SELECT paracl::text, has_parameter_privilege('acl_recipient','work_mem','SET') AS recipient, has_parameter_privilege('acl_delegate','work_mem','SET WITH GRANT OPTION') AS grantor FROM pg_parameter_acl WHERE parname='work_mem'"
+    },
+    {
+      "id": "create_large_object",
+      "sql": "SELECT lo_create(27213) AS oid"
+    },
+    {
+      "id": "denied_large_object_role",
+      "sql": "SET ROLE acl_recipient"
+    },
+    {
+      "id": "denied_large_object_grant",
+      "sql": "GRANT SELECT ON LARGE OBJECT 27213 TO acl_alternate"
+    },
+    {
+      "id": "reset_large_object_role",
+      "sql": "RESET ROLE"
     }
   ]
 }

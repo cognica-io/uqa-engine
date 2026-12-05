@@ -110,6 +110,7 @@ impl ParameterGrants {
         ObjectGrants {
             owner: RoleIdentity::BOOTSTRAP,
             acl: self.get(name).map(|row| row.acl.as_slice()),
+            rights: PARAMETER_RIGHTS,
         }
     }
 
@@ -168,22 +169,18 @@ impl ParameterGrants {
         statement: &GrantTableStmt,
         requested: ObjectRights,
         subjects: &UsageGrantRoles<'_>,
+        notices: &mut Vec<SQLNotice>,
         new_oid: impl FnOnce(&Self) -> Result<u32, SQLError>,
-    ) -> Result<Option<SQLNotice>, SQLError> {
+    ) -> Result<(), SQLError> {
         let previous_oid = self.get(name).map(|row| row.oid);
         if previous_oid.is_none() && !statement.is_grant {
-            return Ok(None);
+            return Ok(());
         }
-        let (acl, warning) = self.access(name).change(
-            statement,
-            requested,
-            subjects,
-            PARAMETER_RIGHTS,
-            "parameter",
-            name,
-        )?;
+        let acl =
+            self.access(name)
+                .change(statement, requested, subjects, "parameter", name, notices)?;
         if self.get(name).is_some_and(|row| row.acl == acl) {
-            return Ok(warning);
+            return Ok(());
         }
         if ParameterPermissions::is_default(&acl) {
             self.remove(name)?;
@@ -194,7 +191,7 @@ impl ParameterGrants {
             };
             self.insert(name.to_owned(), ParameterPermissions { oid, acl })?;
         }
-        Ok(warning)
+        Ok(())
     }
 }
 

@@ -32,6 +32,7 @@ pub(super) use inquiry::InquiryArguments;
 pub(super) struct ObjectGrants<'a, P> {
     pub owner: RoleIdentity,
     pub acl: Option<&'a [BoundAclEntry<P>]>,
+    pub rights: ObjectRights,
 }
 
 impl<P: Copy + Into<ObjectRights>> ObjectGrants<'_, P> {
@@ -118,14 +119,14 @@ impl<P: Copy + Into<ObjectRights> + From<ObjectRights>> ObjectGrants<'_, P> {
         statement: &GrantTableStmt,
         requested: ObjectRights,
         subjects: &UsageGrantRoles<'_>,
-        all: ObjectRights,
         kind: &str,
         name: &str,
-    ) -> Result<(Vec<BoundAclEntry<P>>, Option<SQLNotice>), SQLError> {
+        notices: &mut Vec<SQLNotice>,
+    ) -> Result<Vec<BoundAclEntry<P>>, SQLError> {
         let (grantor, available) = self.best_grantor(subjects, requested)?;
         if available.is_empty() {
             let mut permitted = false;
-            for right in all.iter() {
+            for right in self.rights.iter() {
                 if self.allows(
                     subjects.roles,
                     subjects.memberships,
@@ -145,55 +146,73 @@ impl<P: Copy + Into<ObjectRights> + From<ObjectRights>> ObjectGrants<'_, P> {
                 });
             }
         }
-        let warning = (available.is_empty()
-            || (!statement.privileges.is_empty() && available != requested))
-            .then(|| acl_warning(statement.is_grant, !available.is_empty(), name));
+        if available.is_empty() || (!statement.privileges.is_empty() && available != requested) {
+            notices.push(acl_warning(statement.is_grant, !available.is_empty(), name));
+        }
         let mut next = self.acl.map_or_else(
             || {
                 vec![BoundAclEntry {
                     role: Some(self.owner),
                     grantor: self.owner,
-                    privileges: all.into(),
+                    privileges: self.rights.into(),
                     grant_options: ObjectRights::default().into(),
                 }]
             },
             <[_]>::to_vec,
         );
-        for right in available.iter() {
-            let mut paths = Some(grant_paths(&next, right));
-            for &recipient in subjects.grantees {
+        let mut grants: Vec<_> = available
+            .iter()
+            .map(|right| (right, Some(grant_paths(&next, right))))
+            .collect();
+        for &recipient in subjects.grantees {
+            let option_recipient = if statement.is_grant && statement.grant_option {
+                Some(object_acl::grant_option_recipient(recipient)?)
+            } else {
+                None
+            };
+            for (_, paths) in &mut grants {
                 if statement.is_grant {
-                    if statement.grant_option {
-                        object_acl::check_grant_option_recipient(
+                    if let Some(grantee) = option_recipient {
+                        object_acl::check_independent_grant_option(
                             self.owner,
                             paths.as_deref(),
-                            recipient,
-                            Some(grantor),
+                            grantee,
+                            grantor,
                             subjects.roles,
                             subjects.memberships,
                         )?;
                     }
                     object_acl::grant(
                         self.owner,
-                        &mut paths,
+                        paths,
                         recipient,
                         grantor,
                         statement.grant_option,
                     );
                 } else {
-                    object_acl::revoke(
+                    object_acl::revoke_with_inheritance(
                         self.owner,
-                        &mut paths,
+                        paths,
                         recipient,
                         grantor,
                         statement.grant_option_only,
                         statement.revoke_behavior == TableRevokeBehavior::Cascade,
+                        |member, role| {
+                            crate::catalog::roles::role_inherits(
+                                subjects.roles,
+                                subjects.memberships,
+                                member,
+                                role,
+                            )
+                        },
                     )?;
                 }
             }
+        }
+        for (right, paths) in grants {
             merge_paths(&mut next, right, paths.as_deref().expect("explicit ACL"));
         }
-        Ok((next, warning))
+        Ok(next)
     }
 }
 

@@ -65,16 +65,17 @@ impl LargeObjectMetadata {
         statement: &GrantTableStmt,
         requested: LargeObjectPrivileges,
         subjects: &UsageGrantRoles<'_>,
-    ) -> Result<Option<SQLNotice>, SQLError> {
-        let (next, warning) = self.grants().change(
+        notices: &mut Vec<SQLNotice>,
+    ) -> Result<(), SQLError> {
+        let next = self.grants().change(
             statement,
             requested.into(),
             subjects,
-            DefaultAclObject::LargeObject.rights(),
             "large object",
             &format!("large object {oid}"),
+            notices,
         )?;
         self.acl = Some(next);
-        Ok(warning)
+        Ok(())
     }
 }

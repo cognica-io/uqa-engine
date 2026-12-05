@@ -70,6 +70,23 @@ pub struct ResolvedAclRoles {
 }
 
 impl AclCommandRoles {
+    /// Bind the role arguments while leaving the privilege and grant-option checks to each object's ACL.
+    pub fn resolve(
+        &mut self,
+        names: &dyn RoleReferenceNames,
+        roles: &RoleDefinitions,
+        grantees: &[AclRoleSpecification],
+        grantor: Option<&RoleSpecification>,
+    ) -> Result<ResolvedAclRoles, SQLError> {
+        self.resolve_validated(names, roles, grantees, grantor, |resolved| {
+            validate_grantor(
+                resolved.requested_grantor.as_deref(),
+                &resolved.current_user,
+                roles,
+            )
+        })
+    }
+
     /// Preserve each object's validation order before retaining the complete command's role arguments.
     pub fn resolve_validated(
         &mut self,

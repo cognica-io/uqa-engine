@@ -205,10 +205,9 @@ impl<'a> AuthorityCatalog<'a> {
         value: &super::large_objects::LargeObjectMetadata,
         work: &mut impl Work,
     ) -> Result<(), SQLError> {
-        self.grants(
+        self.grant_entries(
             value.owner,
             acl(value.acl.as_deref(), |rights| u16::from(rights.mask())),
-            std::iter::empty(),
             work,
         )
         .await
@@ -228,10 +227,9 @@ impl<'a> AuthorityCatalog<'a> {
     ) -> Result<(), SQLError> {
         for row in grants.values() {
             self.checkpoint(work).await?;
-            self.grants(
+            self.grant_entries(
                 RoleIdentity::BOOTSTRAP,
                 acl(Some(&row.acl), |rights| rights.0),
-                std::iter::empty(),
                 work,
             )
             .await?;

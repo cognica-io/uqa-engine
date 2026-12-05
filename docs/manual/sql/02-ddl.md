@@ -62,7 +62,7 @@ REVOKE SET ON PARAMETER lo_compat_privileges FROM parameter_reader_example;
 DROP ROLE parameter_reader_example;
 ```
 
-`pg_catalog.pg_parameter_acl` contains one row per setting whose ACL differs from the default. Restoring the default removes the row. The grants participate in transactions, `DROP OWNED`, full backups and incremental backups.
+`pg_catalog.pg_parameter_acl` contains one row per setting whose ACL differs from the default. Restoring the default removes the row. If a grantor still inherits the grant option when its direct grant is revoked, privileges it has already granted survive both `RESTRICT` and `CASCADE`. Removing that role membership later leaves those grants in place. The grants participate in transactions, `DROP OWNED`, full backups and incremental backups.
 
 ## Default privileges
 
