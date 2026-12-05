@@ -811,10 +811,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
-        ColumnType::CommandId => {
-            use super::builtin_routines::{CID_INPUT, CID_OUTPUT, CID_RECEIVE, CID_SEND};
-            PgTypeRoutineOids::new(CID_INPUT.oid, CID_OUTPUT.oid, CID_RECEIVE.oid, CID_SEND.oid)
-        }
+        ColumnType::CommandId => super::builtin_routines::CID_IO,
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),

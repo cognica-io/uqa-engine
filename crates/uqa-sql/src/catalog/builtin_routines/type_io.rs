@@ -27,7 +27,7 @@ pub(crate) const CID_OUTPUT: BuiltinRoutineCatalogEntry = routine(
     "i",
     false,
 );
-pub(crate) const CID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
+const CID_RECEIVE: BuiltinRoutineCatalogEntry = routine(
     2442,
     "cidrecv",
     &[2281],
@@ -43,6 +43,14 @@ pub(crate) const CID_SEND: BuiltinRoutineCatalogEntry = routine(
     "i",
     false,
 );
+
+pub(crate) const CID_IO: crate::catalog::type_metadata::PgTypeRoutineOids =
+    crate::catalog::type_metadata::PgTypeRoutineOids::new(
+        CID_INPUT.oid,
+        CID_OUTPUT.oid,
+        CID_RECEIVE.oid,
+        CID_SEND.oid,
+    );
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(31, "byteaout", &[17], 2275, "i", false),
