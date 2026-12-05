@@ -11,6 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "src/catalog/aggregates/bootstrap.rs"]
+mod aggregate_catalog;
+
 // Isolate the statically linked parser, including its allocator globals, from a host's libxml2.
 // The pinned upstream sources remain unchanged; every C translation unit receives the same map.
 fn private_symbols(root: &Path, names: &mut BTreeSet<String>, macros: &mut BTreeSet<String>) {
@@ -94,6 +97,8 @@ fn configure_runtime(build: &mut cmake::Config, target: &str) {
 }
 
 fn main() {
+    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output"));
+    aggregate_catalog::compile(&output);
     build_libc_collation();
     build_xml();
 }

@@ -6,6 +6,8 @@
 
 //! Built-in `pg_aggregate` rows matching `PostgreSQL` 18.
 
+pub(super) mod signatures;
+
 /// One built-in aggregate entry in `pg_catalog.pg_aggregate`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltinAggregate {
