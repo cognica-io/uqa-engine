@@ -31,6 +31,15 @@ impl DependencyBuilder<'_> {
                     ObjectAddress::whole(RELATION_CLASS, relation),
                     DependencyKind::Auto,
                 );
+                for predicate in [policy.using.as_deref(), policy.with_check.as_deref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    for &dependency in &predicate.dependencies {
+                        self.recorder
+                            .record(address, dependency, DependencyKind::Normal);
+                    }
+                }
                 if let PolicyRoles::Roles(roles) = &policy.roles {
                     for role in roles {
                         self.record_role(database, address, role.oid, SharedDependencyKind::Policy);

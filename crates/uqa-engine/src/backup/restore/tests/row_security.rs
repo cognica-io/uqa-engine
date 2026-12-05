@@ -35,9 +35,21 @@ fn restored_policies_keep_their_identities_expressions_roles_and_effects(
     assert_eq!(after.len(), 3);
     assert_eq!(before[1], after[0]);
     assert_eq!(before[1]["name"], Value::Str("edits".into()));
+    assert_eq!(
+        before[1]["dependencies"],
+        Value::Str("column id of table entries|column id of table entries".into())
+    );
     assert_eq!(before[2]["name"], Value::Str("permitted".into()));
     assert_eq!(after[1]["name"], Value::Str("even_ids".into()));
     assert_eq!(before[2]["id"], after[1]["id"]);
+    assert_eq!(
+        before[2]["dependencies"],
+        Value::Str("column id of table entries|column id of table permitted_ids".into())
+    );
+    assert_eq!(
+        after[1]["dependencies"],
+        Value::Str("column id of table entries|column entry_key of table permitted_keys".into())
+    );
     assert_ne!(before[2]["qual"], after[1]["qual"]);
     assert_eq!(before[0]["name"], Value::Str("cap".into()));
     assert_eq!(after[2]["name"], Value::Str("upper_bound".into()));
@@ -206,8 +218,10 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
             polcmd::text AS command, polpermissive AS permissive, polroles::text AS roles,
             polqual::text AS qual_node, polwithcheck::text AS check_node,
             pg_get_expr(polqual, polrelid, true) AS pretty_qual,
-            pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS check_expr
-        FROM pg_catalog.pg_policy WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
+            pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS check_expr,
+            (SELECT string_agg(pg_describe_object(d.refclassid,d.refobjid,d.refobjsubid), '|' ORDER BY d.refobjid,d.refobjsubid)
+             FROM pg_catalog.pg_depend d WHERE d.classid='pg_policy'::regclass AND d.objid=p.oid AND d.deptype='n') AS dependencies
+        FROM pg_catalog.pg_policy p WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
     let flags = db
         .sql(
             "SELECT relrowsecurity AS enabled, relforcerowsecurity AS forced
@@ -216,6 +230,20 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
         )
         .unwrap()
         .rows;
+    assert_eq!(
+        db.sql("DROP TABLE policy_bounds", &[])
+            .unwrap_err()
+            .sqlstate(),
+        Some("2BP01")
+    );
+    db.sql("BEGIN; DROP TABLE policy_bounds CASCADE", &[])
+        .unwrap();
+    let surviving = db.sql("SELECT polname::text AS name FROM pg_policy WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
+    db.sql("ROLLBACK", &[]).unwrap();
+    assert!(surviving.iter().map(|row| &row["name"]).eq(policies
+        .iter()
+        .filter(|row| row["permissive"] == Value::Bool(true))
+        .map(|row| &row["name"])));
     (policies, flags, policy_effects(db))
 }
 
