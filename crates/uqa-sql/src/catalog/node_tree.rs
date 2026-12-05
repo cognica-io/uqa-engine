@@ -15,6 +15,7 @@ mod select;
 pub use read::parse;
 pub mod deparse;
 pub mod expressions;
+mod types;
 mod values;
 pub use values::constant_with_source as constant;
 #[cfg(test)]
@@ -49,6 +50,31 @@ pub enum Field {
         length: usize,
         bytes: Vec<u8>,
     },
+}
+
+impl Field {
+    /// Visit expression nodes at their SQL query depth. Returning false skips the children of a node already accounted for.
+    fn visit_query_nodes(
+        &self,
+        depth: usize,
+        visit: &mut impl FnMut(&Node, usize) -> Result<bool, SQLError>,
+    ) -> Result<(), SQLError> {
+        match self {
+            Self::Node(node) if visit(node, depth)? => {
+                let child_depth = depth + usize::from(node.kind == "QUERY");
+                for (_, child) in &node.fields {
+                    child.visit_query_nodes(child_depth, visit)?;
+                }
+            }
+            Self::List(items) => {
+                for item in items {
+                    item.visit_query_nodes(depth, visit)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 impl Node {

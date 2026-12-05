@@ -17,6 +17,44 @@ impl<T: RoutineResolution + AggregateClassifier + ?Sized> SetFunctionCatalog for
 
 pub type PhysicalProjection = (ProjectionTarget, ScalarExpr);
 
+/// Absolute query levels read by one aggregate's ordinary arguments or by its direct arguments.
+#[derive(Default)]
+pub(crate) struct AggregateReferences {
+    pub variable: Option<usize>,
+    pub aggregate: Option<usize>,
+}
+
+impl AggregateReferences {
+    pub(crate) fn owner(&self, current: usize) -> Result<usize, SQLError> {
+        let level = self.variable.max(self.aggregate).unwrap_or(current);
+        if self.aggregate == Some(level) {
+            return Err(Self::grouping_error(
+                "aggregate function calls cannot be nested",
+            ));
+        }
+        Ok(level)
+    }
+
+    pub(crate) fn validate_direct(&self, owner: usize) -> Result<(), SQLError> {
+        if self.variable.is_some_and(|level| level > owner) {
+            return Err(Self::grouping_error("outer-level aggregate cannot contain a lower-level variable in its direct arguments"));
+        }
+        if self.aggregate.is_some_and(|level| level >= owner) {
+            return Err(Self::grouping_error(
+                "aggregate function calls cannot be nested",
+            ));
+        }
+        Ok(())
+    }
+
+    fn grouping_error(message: &str) -> SQLError {
+        SQLError::Routine {
+            sqlstate: "42803".into(),
+            message: message.into(),
+        }
+    }
+}
+
 pub mod placement;
 pub mod placement_scope;
 pub mod rewrite;

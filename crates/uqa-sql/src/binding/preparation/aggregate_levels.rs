@@ -6,10 +6,7 @@
 
 //! An aggregate belongs to the nearest query that supplies an argument or filter variable. Observe the references while their actual SQL namespaces and selected overloads are available.
 
-use super::{
-    error,
-    ownership::{AnalysisIdentity, AnalysisVec},
-};
+use super::ownership::{AnalysisIdentity, AnalysisVec};
 use crate::binding::production::BindingNameSet;
 use crate::plan::{QueryBlockPlan, QueryPlan};
 use crate::semantics::sets::placement::SetPlacement;
@@ -87,8 +84,7 @@ struct CTERead {
 
 #[derive(Default)]
 struct References {
-    variable: Option<usize>,
-    aggregate: Option<usize>,
+    levels: crate::semantics::sets::AggregateReferences,
     cte: Option<CTERead>,
 }
 
@@ -151,27 +147,9 @@ impl Call {
     }
 
     fn owner(&self) -> Result<usize, SQLError> {
-        let level = self
-            .arguments
-            .variable
-            .max(self.arguments.aggregate)
-            .unwrap_or(self.depth);
-        if self.arguments.aggregate == Some(level) {
-            return Err(error(
-                "42803",
-                "aggregate function calls cannot be nested".into(),
-            ));
-        }
+        let level = self.arguments.levels.owner(self.depth)?;
         self.arguments.check_cte(level)?;
-        if self.direct.variable.is_some_and(|direct| direct > level) {
-            return Err(error("42803", "outer-level aggregate cannot contain a lower-level variable in its direct arguments".into()));
-        }
-        if self.direct.aggregate.is_some_and(|direct| direct >= level) {
-            return Err(error(
-                "42803",
-                "aggregate function calls cannot be nested".into(),
-            ));
-        }
+        self.direct.levels.validate_direct(level)?;
         self.direct.check_cte(level)?;
         Ok(level)
     }
@@ -365,7 +343,7 @@ impl AggregateLevels {
         for call in &mut self.calls {
             control.check()?;
             if let Some(references) = call.references(level) {
-                references.variable = references.variable.max(Some(level));
+                references.levels.variable = references.levels.variable.max(Some(level));
             }
         }
         Ok(())
@@ -390,7 +368,7 @@ impl AggregateLevels {
         for parent in enclosing {
             control.check()?;
             if let Some(references) = parent.references(level) {
-                references.aggregate = references.aggregate.max(Some(level));
+                references.levels.aggregate = references.levels.aggregate.max(Some(level));
             }
         }
         Ok(level)

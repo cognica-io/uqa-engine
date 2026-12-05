@@ -230,3 +230,50 @@ pub enum JoinKind {
     Full,
     Cross,
 }
+
+impl JoinKind {
+    pub(crate) fn from_node(node: pg_query::protobuf::JoinType, qualified: bool) -> Option<Self> {
+        use pg_query::protobuf::JoinType;
+        match node {
+            JoinType::JoinInner => Some(if qualified { Self::Inner } else { Self::Cross }),
+            JoinType::JoinLeft => Some(Self::Left),
+            JoinType::JoinRight => Some(Self::Right),
+            JoinType::JoinFull => Some(Self::Full),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn node_type(self) -> pg_query::protobuf::JoinType {
+        use pg_query::protobuf::JoinType;
+        match self {
+            Self::Inner | Self::Cross => JoinType::JoinInner,
+            Self::Left => JoinType::JoinLeft,
+            Self::Right => JoinType::JoinRight,
+            Self::Full => JoinType::JoinFull,
+        }
+    }
+
+    pub(crate) fn range_name(alias: Option<&str>) -> &str {
+        alias.unwrap_or("unnamed_join")
+    }
+
+    /// Which inputs can acquire nulls from this join or an enclosing join.
+    pub fn input_nullability(self, inherited: bool) -> (bool, bool) {
+        match self {
+            Self::Left => (inherited, true),
+            Self::Right => (true, inherited),
+            Self::Full => (true, true),
+            Self::Inner | Self::Cross => (inherited, inherited),
+        }
+    }
+
+    pub fn sql_keyword(self, qualified: bool) -> &'static str {
+        match self {
+            Self::Inner if qualified => "JOIN",
+            Self::Inner | Self::Cross => "CROSS JOIN",
+            Self::Left => "LEFT JOIN",
+            Self::Right => "RIGHT JOIN",
+            Self::Full => "FULL JOIN",
+        }
+    }
+}

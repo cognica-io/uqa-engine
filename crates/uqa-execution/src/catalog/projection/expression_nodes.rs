@@ -65,7 +65,52 @@ fn encode_with_schema(
         types: Some(context.routines),
         routines: &routines::Routines(&context),
     }
-    .expression(expression, expected)
+    .expression_with_relations(expression, expected, &context)
+}
+
+impl uqa_sql::catalog::node_tree::expressions::ExpressionRelations for CatalogContext<'_> {
+    fn range_relation(
+        &self,
+        reference: &str,
+    ) -> Result<uqa_sql::catalog::node_tree::expressions::StoredRangeRelation, SQLError> {
+        use uqa_sql::catalog::{
+            node_tree::expressions::StoredRangeRelation,
+            resolution::{bound_relation_identity, RelationKind},
+        };
+        let identity = bound_relation_identity(reference)?;
+        let catalog = self.catalog_read_view();
+        let snapshot = catalog.snapshot();
+        let (oids, kind, partitioned) = if let Some(table) = snapshot.tables.get(&identity) {
+            (
+                table.catalog_oids,
+                RelationKind::Table,
+                table.hierarchy.partition_spec.is_some(),
+            )
+        } else if let Some(view) = snapshot.definitions.views.get(&identity) {
+            (
+                view.relation_oids(),
+                RelationKind::from(view.definition.kind),
+                false,
+            )
+        } else if let Some(foreign) = snapshot.definitions.foreign_tables.get(&identity) {
+            (foreign.relation_oids(), RelationKind::ForeignTable, false)
+        } else {
+            return Err(SQLError::UnknownTable(reference.into()));
+        };
+        let row_type = oids.row_type_reference(&identity).ok_or_else(|| {
+            SQLError::Internal(format!("missing row type for relation {reference}"))
+        })?;
+        let descriptor = crate::catalog::composite_type::relations::descriptor(self, row_type.oid)?
+            .ok_or_else(|| {
+                SQLError::Internal(format!("missing descriptor for relation {reference}"))
+            })?;
+        Ok(StoredRangeRelation {
+            row_type,
+            descriptor,
+            kind,
+            partitioned,
+        })
+    }
 }
 
 pub(super) fn constraint_node(

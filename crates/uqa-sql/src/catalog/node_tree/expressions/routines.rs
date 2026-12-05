@@ -8,20 +8,78 @@
 
 use super::{ColumnType, RoutineIdentity, SQLError};
 use crate::ast::RoutineVariadicMode;
+use crate::catalog::{
+    aggregates::AggregateSignature, builtin_routines::BuiltinRoutineCatalogEntry,
+    type_metadata::routine_declared_type,
+};
 use crate::type_resolution::{
     function_resolution_error, match_routine_signature, rank_function_matches,
     MatchedRoutineSignature, RankedFunctionMatch, RoutineCallDescriptor,
     RoutineParameterDescriptor,
 };
 
+#[derive(Clone, Copy)]
+pub enum CatalogRoutineKind {
+    Function,
+    Aggregate(AggregateSignature),
+    Other(char),
+}
+
 pub struct RoutineDeclaration {
     pub oid: i64,
-    /// The selected overload's `pg_proc.prokind` value.
-    pub kind: char,
+    /// The declared procedure kind and aggregate argument layout for this overload.
+    pub kind: CatalogRoutineKind,
     /// The selected overload's `pg_proc.proretset` value.
     pub returns_set: bool,
     pub parameters: Vec<RoutineParameterDescriptor>,
     pub return_type: String,
+}
+
+impl RoutineDeclaration {
+    /// Read the argument identities, defaults, variadic parameter and routine kind from the same bootstrap overload.
+    pub fn builtin(
+        entry: &BuiltinRoutineCatalogEntry,
+        user_type: impl Fn(u32) -> Option<ColumnType>,
+    ) -> Result<Self, SQLError> {
+        let kind = match entry.kind {
+            "f" => CatalogRoutineKind::Function,
+            "a" => {
+                let row = crate::catalog::aggregates::by_routine(entry.oid)
+                    .ok_or_else(|| super::super::invalid("aggregate has no pg_aggregate entry"))?;
+                CatalogRoutineKind::Aggregate(row.signature())
+            }
+            kind => CatalogRoutineKind::Other(
+                kind.parse()
+                    .map_err(|_| super::super::invalid("invalid declared routine kind"))?,
+            ),
+        };
+        let parameters = entry
+            .argument_types
+            .iter()
+            .enumerate()
+            .map(|(index, &oid)| {
+                let (type_name, column_type) = routine_declared_type(oid, &user_type)?;
+                Ok(RoutineParameterDescriptor {
+                    name: entry
+                        .argument_names
+                        .get(index)
+                        .map(|name| (*name).to_owned()),
+                    type_name,
+                    column_type,
+                    has_default: index >= entry.argument_types.len() - entry.default_arguments,
+                    default_type: None,
+                    variadic: entry.variadic_type() != 0 && index + 1 == entry.argument_types.len(),
+                })
+            })
+            .collect::<Result<_, SQLError>>()?;
+        Ok(Self {
+            oid: entry.oid,
+            kind,
+            returns_set: entry.returns_set(),
+            parameters,
+            return_type: routine_declared_type(entry.return_type, user_type)?.0,
+        })
+    }
 }
 
 struct Candidate<'a> {
@@ -49,9 +107,9 @@ impl RankedFunctionMatch for Candidate<'_> {
 }
 
 /// Select a declared catalog signature while retaining supplied positions and concrete polymorphic targets.
-pub fn select_routine(
+pub fn select_routine<'a>(
     name: &str,
-    declarations: &[RoutineDeclaration],
+    declarations: impl IntoIterator<Item = &'a RoutineDeclaration>,
     call: RoutineCallDescriptor<'_>,
 ) -> Result<RoutineIdentity, SQLError> {
     let mut candidates = Vec::new();
@@ -92,12 +150,15 @@ pub fn select_routine(
         matched,
         wildcard,
     } = candidates.pop().expect("one selected catalog routine");
-    if declaration.kind != 'f' {
-        return Err(SQLError::Unsupported(format!(
-            "stored expression for routine kind {}",
-            declaration.kind
-        )));
-    }
+    let aggregate = match declaration.kind {
+        CatalogRoutineKind::Function => None,
+        CatalogRoutineKind::Aggregate(kind) => Some(kind),
+        CatalogRoutineKind::Other(kind) => {
+            return Err(SQLError::Unsupported(format!(
+                "stored expression for routine kind {kind}"
+            )))
+        }
+    };
     let result_type = matched
         .substitute_type(&declaration.return_type)
         .ok_or_else(|| SQLError::Internal("unresolved catalog routine result type".into()))?;
@@ -123,6 +184,7 @@ pub fn select_routine(
     }
     Ok(RoutineIdentity {
         oid: declaration.oid,
+        aggregate,
         returns_set: declaration.returns_set,
         invocation,
         result_type,

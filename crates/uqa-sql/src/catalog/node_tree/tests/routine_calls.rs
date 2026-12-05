@@ -20,11 +20,12 @@ pub(super) struct Calls(Vec<(String, RoutineDeclaration)>);
 
 impl Calls {
     pub(super) fn captured(fixture: &serde_json::Value) -> Self {
+        Self::rows(fixture["routines"].as_array().unwrap())
+    }
+
+    pub(super) fn rows(rows: &[serde_json::Value]) -> Self {
         Self(
-            fixture["routines"]
-                .as_array()
-                .unwrap()
-                .iter()
+            rows.iter()
                 .map(|row| {
                     let types = row["proargtypes"]
                         .as_str()
@@ -85,10 +86,31 @@ impl Calls {
                         str::to_owned,
                     );
                     (
-                        row["proname"].as_str().unwrap().to_owned(),
+                        row["identity"]
+                            .as_str()
+                            .or_else(|| row["proname"].as_str())
+                            .unwrap()
+                            .to_owned(),
                         RoutineDeclaration {
                             oid: row["oid"].as_str().unwrap().parse().unwrap(),
-                            kind: row["prokind"].as_str().unwrap_or("f").parse().unwrap(),
+                            kind: match row["prokind"].as_str().unwrap_or("f") {
+                                "f" => expressions::CatalogRoutineKind::Function,
+                                "a" => expressions::CatalogRoutineKind::Aggregate(
+                                    crate::catalog::aggregates::AggregateSignature {
+                                        kind: crate::catalog::aggregates::AggregateKind::read(
+                                            row["aggkind"].as_str().unwrap(),
+                                        )
+                                        .unwrap(),
+                                        direct_arguments: serde_json::from_value(
+                                            row["direct"].clone(),
+                                        )
+                                        .unwrap(),
+                                    },
+                                ),
+                                kind => {
+                                    expressions::CatalogRoutineKind::Other(kind.parse().unwrap())
+                                }
+                            },
                             returns_set: row["proretset"].as_bool().unwrap_or(false),
                             parameters,
                             return_type,
@@ -107,13 +129,11 @@ impl ExpressionRoutines for Calls {
         _: Option<&FunctionBinding>,
         call: RoutineCallDescriptor<'_>,
     ) -> Result<RoutineIdentity, SQLError> {
-        let declaration = &self
+        let declarations = self
             .0
             .iter()
-            .find(|(candidate, _)| candidate == name)
-            .expect("captured routine")
-            .1;
-        expressions::select_routine(name, std::slice::from_ref(declaration), call)
+            .filter_map(|(candidate, routine)| (candidate == name).then_some(routine));
+        expressions::select_routine(name, declarations, call)
     }
 }
 

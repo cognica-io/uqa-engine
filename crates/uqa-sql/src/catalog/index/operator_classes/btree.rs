@@ -36,6 +36,24 @@ impl BuiltinBTreeOperatorClass {
         search_operator(self.family_oid, left_type, right_type, BTREE_EQUAL_STRATEGY)
     }
 
+    /// The default ascending or descending sort operator from this class's B-tree family.
+    pub(crate) fn ordering_operator(&self, descending: bool) -> Option<u32> {
+        use super::super::operator_families::search_operator;
+        use pg_query::protobuf::CompareType;
+        let direction = if descending {
+            CompareType::CompareGt
+        } else {
+            CompareType::CompareLt
+        };
+        let strategy = i16::try_from(direction as i32 - 1).expect("B-tree comparison strategy");
+        search_operator(
+            self.family_oid,
+            self.input_type_oid,
+            self.input_type_oid,
+            strategy,
+        )
+    }
+
     /// The B-tree packs `name` keys as `cstring`. Other classes retain their declared type.
     pub const fn storage_type_oid(self) -> Option<u32> {
         if self.input_type_oid == 19 {

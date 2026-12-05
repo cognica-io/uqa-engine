@@ -6,9 +6,10 @@
 
 //! Reconstruct SQL from typed catalog nodes using the caller's catalog names.
 
-use super::{invalid, list, values, Field, Node};
+use super::{invalid, list, types, values, values::prefix, Field, Node};
 use crate::SQLError;
 
+mod aggregates;
 mod bodies;
 mod coercions;
 mod control;
@@ -20,7 +21,6 @@ mod relation;
 mod rows;
 mod subqueries;
 mod subscripts;
-mod types;
 
 pub use bodies::return_body;
 pub use relation::validate_relation;
@@ -144,6 +144,7 @@ impl Renderer<'_> {
                 ))
             }
             "FUNCEXPR" => self.function(node),
+            "AGGREF" => self.aggregate(node),
             "NAMEDARGEXPR" => Ok(format!(
                 "{} => {}",
                 crate::expr::quote_ident(atom(node, "name")?),
@@ -221,7 +222,7 @@ impl Renderer<'_> {
                 .parent;
         }
         if let Some(target) = target {
-            return target.variable(index, number, self.scope.is_some_and(|scope| scope.qualify));
+            return target.variable(node, self.scope.is_some_and(|scope| scope.qualify));
         }
         if index != 1 {
             return Err(invalid("invalid varno in stored expression"));
@@ -397,11 +398,31 @@ fn atom<'a>(node: &'a Node, name: &str) -> Result<&'a str, SQLError> {
     }
 }
 
-fn prefix<const N: usize>(bytes: &[u8]) -> Result<[u8; N], SQLError> {
-    bytes
-        .get(..N)
-        .and_then(|prefix| prefix.try_into().ok())
-        .ok_or_else(|| invalid("truncated constant Datum"))
+/// Integer and OID lists in a stored node carry their element tag before the values.
+fn number_list<T: std::str::FromStr>(
+    node: &Node,
+    name: &str,
+    tag: &str,
+) -> Result<Vec<T>, SQLError> {
+    let values = list(node, name)?;
+    if values.is_empty() {
+        return Ok(Vec::new());
+    }
+    let [Field::Atom(kind), values @ ..] = values else {
+        return Err(invalid(format!("invalid {name} list")));
+    };
+    if kind != tag {
+        return Err(invalid(format!("invalid {name} list tag")));
+    }
+    values
+        .iter()
+        .map(|item| match item {
+            Field::Atom(value) => value
+                .parse()
+                .map_err(|_| invalid(format!("invalid {name} element"))),
+            _ => Err(invalid(format!("invalid {name} element"))),
+        })
+        .collect()
 }
 
 fn parentheses(text: String, required: bool) -> String {

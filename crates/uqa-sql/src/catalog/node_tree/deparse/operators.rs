@@ -6,7 +6,7 @@
 
 //! Operator grouping and explicit or implicit function notation.
 
-use super::{atom, invalid, list, parentheses, prefix, values, Field, Node, Renderer, SQLError};
+use super::{atom, invalid, list, parentheses, values, Field, Node, Renderer, SQLError};
 use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
@@ -98,17 +98,7 @@ impl Renderer<'_> {
             let arg = args
                 .first()
                 .ok_or_else(|| invalid("cast function has no argument"))?;
-            let modifier = match args.get(1) {
-                Some(Field::Node(constant))
-                    if constant.kind == "CONST" && constant.integer("consttype")? == 23 =>
-                {
-                    let Field::Datum { bytes, .. } = constant.field("constvalue")? else {
-                        return Err(invalid("cast modifier has no Datum"));
-                    };
-                    i64::from(i32::from_le_bytes(prefix(bytes)?))
-                }
-                _ => -1,
-            };
+            let modifier = super::types::result_modifier(node)?;
             return self.cast(arg, node.integer("funcresulttype")?, modifier);
         }
         if format == CoercionForm::CoerceSqlSyntax {
@@ -125,24 +115,36 @@ impl Renderer<'_> {
         if format != CoercionForm::CoerceExplicitCall {
             return Err(invalid("invalid function coercion format"));
         }
-        let name = self
-            .names
-            .routine(node.integer("funcid")?)?
-            .iter()
-            .map(|part| crate::expr::quote_ident(part))
-            .collect::<Vec<_>>()
-            .join(".");
+        let name = self.routine_name(node.integer("funcid")?)?;
         let mut arguments = args
             .iter()
             .map(|arg| self.field(arg, self.pretty))
             .collect::<Result<Vec<_>, _>>()?;
-        if node.boolean("funcvariadic")? {
-            let last = arguments
-                .last_mut()
-                .ok_or_else(|| invalid("variadic call has no argument"))?;
-            last.insert_str(0, "VARIADIC ");
-        }
+        Self::variadic_argument(&mut arguments, node.boolean("funcvariadic")?)?;
         Ok(format!("{name}({})", arguments.join(", ")))
+    }
+
+    pub(super) fn routine_name(&self, oid: i64) -> Result<String, SQLError> {
+        Ok(self
+            .names
+            .routine(oid)?
+            .iter()
+            .map(|part| crate::expr::quote_ident(part))
+            .collect::<Vec<_>>()
+            .join("."))
+    }
+
+    pub(super) fn variadic_argument(
+        arguments: &mut [String],
+        variadic: bool,
+    ) -> Result<(), SQLError> {
+        if variadic {
+            arguments
+                .last_mut()
+                .ok_or_else(|| invalid("variadic call has no argument"))?
+                .insert_str(0, "VARIADIC ");
+        }
+        Ok(())
     }
 
     fn extract(&self, arguments: &[Field]) -> Result<String, SQLError> {

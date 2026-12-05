@@ -77,15 +77,17 @@ pub enum IndexOwner {
 
 /// A system column that is a key attribute needs an operator class of the index's access method for its type. The transaction and command identifiers of `xmin`, `xmax`, `cmin` and `cmax` have one only for a hash index, and the tuple identifier of `ctid` has one for a btree and a hash index; the object identifier of `tableoid` is ordered wherever integers are.
 pub fn resolve_system_key_attribute(name: &str, access_method: &str) -> Result<(), SQLError> {
-    let type_name = match name {
-        "xmin" | "xmax" => "xid",
-        "cmin" | "cmax" => "cid",
-        "ctid" => "tid",
-        _ => return Ok(()),
+    use crate::catalog::operators::OperandType;
+    let Some((_, ty)) = crate::schema::columns::system_attribute(name) else {
+        return Ok(());
     };
+    if ty == OperandType::Oid {
+        return Ok(());
+    }
+    let type_name = ty.catalog_name();
     let ordered = match access_method {
         "hash" => true,
-        "" | "btree" => type_name == "tid",
+        "" | "btree" => ty == OperandType::Tid,
         _ => false,
     };
     if ordered {

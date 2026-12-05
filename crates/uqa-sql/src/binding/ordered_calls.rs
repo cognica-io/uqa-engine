@@ -6,7 +6,6 @@
 
 //! Ordinary WITHIN GROUP lookup keeps declared signatures and modifier checks separate from input coercion.
 
-mod catalog;
 mod production;
 pub(super) use production::resolve_with_control;
 
@@ -15,7 +14,7 @@ use crate::type_resolution::ResolvedFunctionOverload;
 use crate::{FunctionTypeResolver, SQLError};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Ordinary,
     Aggregate,
     OrderedSet { direct: usize, polymorphic: bool },
@@ -23,7 +22,24 @@ pub(super) enum Kind {
     Window,
 }
 
-pub(super) fn uses_ordered_arguments(
+impl Kind {
+    pub(crate) fn from_aggregate(
+        signature: crate::catalog::aggregates::AggregateSignature,
+        ordered_type: Option<&str>,
+    ) -> Self {
+        use crate::catalog::aggregates::AggregateKind;
+        match signature.kind {
+            AggregateKind::Normal => Self::Aggregate,
+            AggregateKind::OrderedSet => Self::OrderedSet {
+                direct: signature.direct_arguments,
+                polymorphic: ordered_type.is_some_and(is_polymorphic),
+            },
+            AggregateKind::Hypothetical => Self::Hypothetical,
+        }
+    }
+}
+
+pub(crate) fn uses_ordered_arguments(
     syntax: FunctionOrderSyntax,
     name: &str,
     binding: Option<&FunctionBinding>,
@@ -37,10 +53,10 @@ pub(super) fn uses_ordered_arguments(
 }
 
 pub(super) fn is_ordered_set(name: &str) -> bool {
-    matches!(
-        crate::semantics::builtin_function_dispatch_name(name).as_ref(),
-        "mode" | "percentile_cont" | "percentile_disc"
-    )
+    let name = crate::semantics::builtin_function_dispatch_name(name);
+    crate::catalog::aggregates::overloads(&name).any(|(_, signature)| {
+        signature.kind == crate::catalog::aggregates::AggregateKind::OrderedSet
+    })
 }
 
 /// Resolve declared signatures together with SQL catalog routines. Ordered inputs
@@ -73,14 +89,12 @@ pub(super) fn resolve(
 }
 
 pub(super) fn is_polymorphic(name: &str) -> bool {
-    matches!(
-        name,
-        "any" | "anyelement" | "anyarray" | "anynonarray" | "anyenum" | "anycompatible"
-    )
+    name == crate::ast::ExpressionPseudoType::Any.name()
+        || crate::type_resolution::polymorphic_type_from_canonical(name).is_some()
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum DirectArguments {
+pub(crate) enum DirectArguments {
     Values(usize),
     Star,
 }
@@ -96,7 +110,7 @@ impl From<&[crate::ScalarExpr]> for DirectArguments {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Modifiers {
+pub(crate) struct Modifiers {
     pub direct: DirectArguments,
     pub ordered: usize,
     pub within_group: bool,
@@ -104,7 +118,7 @@ pub(super) struct Modifiers {
     pub filtered: bool,
 }
 
-pub(super) fn validate(
+pub(crate) fn validate(
     name: &str,
     kind: Kind,
     modifiers: Modifiers,
@@ -208,24 +222,28 @@ pub(super) fn validate_builtin_aggregate_arguments(
         return Ok(());
     }
     let local = crate::semantics::builtin_aggregate_dispatch_name(selected);
-    let argument_count = match DirectArguments::from(arguments) {
+    let direct = DirectArguments::from(arguments);
+    let argument_count = match direct {
         DirectArguments::Values(count) => count,
         DirectArguments::Star => 0,
     };
-    let accepts = if local.eq_ignore_ascii_case("count") {
-        argument_count <= 1
-    } else if ["string_agg", "json_object_agg", "jsonb_object_agg"]
-        .iter()
-        .any(|expected| local.eq_ignore_ascii_case(expected))
-    {
-        argument_count == 2
-    } else {
-        argument_count == 1
-    };
+    let local = crate::semantics::builtin_function_dispatch_name(local);
+    let accepts = crate::catalog::aggregates::overloads(&local).any(|(entry, _)| {
+        let width = entry.argument_types.len();
+        if entry.variadic_type() == 0 {
+            (width - entry.default_arguments..=width).contains(&argument_count)
+        } else {
+            argument_count >= width.saturating_sub(1)
+        }
+    });
     if !accepts {
         return Err(missing_signature());
     }
-    if argument_count == 0 && !matches!(arguments, [crate::ScalarExpr::Star]) {
+    validate_parameterless(name, direct)
+}
+
+pub(crate) fn validate_parameterless(name: &str, direct: DirectArguments) -> Result<(), SQLError> {
+    if matches!(direct, DirectArguments::Values(0)) {
         return Err(SQLError::Routine {
             sqlstate: "42809".into(),
             message: format!("{name}(*) must be used to call a parameterless aggregate function"),

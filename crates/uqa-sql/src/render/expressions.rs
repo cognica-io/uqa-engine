@@ -159,33 +159,19 @@ pub(super) fn render_expr_in(
                     )),
                 };
             }
-            let mut arguments = expr_list(args)?;
-            if *distinct {
-                arguments = format!("DISTINCT {arguments}");
-            }
-            if !order_by.is_empty() && *order_syntax != crate::ast::FunctionOrderSyntax::WithinGroup
-            {
-                if !arguments.is_empty() {
-                    arguments.push(' ');
-                }
-                arguments.push_str("ORDER BY ");
-                arguments.push_str(&order_by_sql(order_by)?);
-            }
-            let name = super::function_syntax::ordinary_function_name(name);
-            let mut rendered = format!("{name}({arguments})");
-            if *order_syntax == crate::ast::FunctionOrderSyntax::WithinGroup {
-                write!(
-                    &mut rendered,
-                    " WITHIN GROUP (ORDER BY {})",
-                    order_by_sql(order_by)?
-                )
-                .expect("writing to a String cannot fail");
-            }
-            if let Some(filter) = filter {
-                write!(&mut rendered, " FILTER (WHERE {})", render_expr(filter)?)
-                    .expect("writing to a String cannot fail");
-            }
-            rendered
+            let arguments = expr_list(args)?;
+            let within_group = *order_syntax == crate::ast::FunctionOrderSyntax::WithinGroup;
+            let order = (within_group || !order_by.is_empty())
+                .then(|| order_by_sql(order_by))
+                .transpose()?;
+            super::function_syntax::call_sql(
+                super::function_syntax::ordinary_function_name(name),
+                arguments,
+                *distinct,
+                order.as_deref(),
+                within_group,
+                filter.as_deref().map(render_expr).transpose()?.as_deref(),
+            )
         }
         Expr::Array(items) => format!("ARRAY[{}]", expr_list(items)?),
         Expr::CompositeRow { items, binding } => {

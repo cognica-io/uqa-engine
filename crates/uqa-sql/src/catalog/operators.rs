@@ -16,6 +16,10 @@ macro_rules! operand_types {
             pub const fn catalog_name(self) -> &'static str {
                 match self { $(Self::$variant => $name),* }
             }
+
+            pub(crate) const fn from_oid(oid: u32) -> Option<Self> {
+                match oid { $($oid => Some(Self::$variant),)* _ => None }
+            }
         }
     };
 }

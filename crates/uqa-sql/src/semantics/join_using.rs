@@ -39,6 +39,32 @@ struct ResolvedJoinColumn {
     output_type: Option<ColumnType>,
 }
 
+#[derive(Clone, Copy)]
+enum JoinColumnOwner {
+    Left(usize),
+    Right(usize),
+    Both,
+}
+
+impl ResolvedJoinColumn {
+    /// An inner join prefers the first uncoerced input, preserving representations that compare equal.
+    fn owner(&self, kind: JoinKind, left: &RowSchema, right: &RowSchema) -> JoinColumnOwner {
+        match kind {
+            JoinKind::Inner
+                if self.output_type.is_some()
+                    && left.column_type(self.left) != self.output_type.as_ref()
+                    && right.column_type(self.right) == self.output_type.as_ref() =>
+            {
+                JoinColumnOwner::Right(self.right)
+            }
+            JoinKind::Inner | JoinKind::Left => JoinColumnOwner::Left(self.left),
+            JoinKind::Right => JoinColumnOwner::Right(self.right),
+            JoinKind::Full => JoinColumnOwner::Both,
+            JoinKind::Cross => unreachable!("qualified cross join rejected by column selection"),
+        }
+    }
+}
+
 fn missing_using_column(column: &str, side: &str) -> SQLError {
     SQLError::Routine {
         sqlstate: "42703".into(),
@@ -78,6 +104,38 @@ pub fn resolve_join_using(
 }
 
 impl ResolvedJoinUsing {
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = (&str, usize, usize)> {
+        self.columns
+            .iter()
+            .map(|col| (col.name.as_str(), col.left, col.right))
+    }
+
+    /// Visit the original input positions in the same order as the merged SQL output.
+    pub(crate) fn visit_output_inputs(
+        &self,
+        kind: JoinKind,
+        left: usize,
+        right: usize,
+        mut visit: impl FnMut([Option<usize>; 2]) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        production::visit_column_order(
+            kind,
+            left,
+            right,
+            self,
+            &ProductionControl::uncontrolled(),
+            |field| {
+                visit(match field {
+                    production::OutputColumn::Merged(column) => {
+                        [Some(column.left), Some(column.right)]
+                    }
+                    production::OutputColumn::Left(pos) => [Some(pos), None],
+                    production::OutputColumn::Right(pos) => [None, Some(pos)],
+                })
+            },
+        )
+    }
+
     /// Borrow the physical inputs consumed by the USING equality predicates without constructing their scalar trees. Logical positions and NULL slots resolve through the original child layouts, with cancellation checked even when a pair contributes no physical input.
     pub fn visit_input_slots(
         &self,

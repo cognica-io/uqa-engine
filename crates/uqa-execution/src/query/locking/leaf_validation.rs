@@ -259,7 +259,7 @@ pub(super) fn validate_propagated_source<S: Clone + Send + Sync + 'static>(
         SourcePlan::Join {
             left, right, kind, ..
         } => {
-            let (left_nullable, right_nullable) = join_nullability(*kind, nullable);
+            let (left_nullable, right_nullable) = kind.input_nullability(nullable);
             validate_propagated_source(context, left, strength, left_nullable, owner, control)?;
             validate_propagated_source(context, right, strength, right_nullable, owner, control)
         }
@@ -270,16 +270,6 @@ pub(super) fn validate_propagated_source<S: Clone + Send + Sync + 'static>(
         | SourcePlan::Values { .. }
         | SourcePlan::Function { .. }
         | SourcePlan::FunctionGroup { .. } => Ok(()),
-    }
-}
-
-fn join_nullability(kind: uqa_sql::ast::JoinKind, nullable: bool) -> (bool, bool) {
-    use uqa_sql::ast::JoinKind;
-    match kind {
-        JoinKind::Left => (nullable, true),
-        JoinKind::Right => (true, nullable),
-        JoinKind::Full => (true, true),
-        JoinKind::Inner | JoinKind::Cross => (nullable, nullable),
     }
 }
 

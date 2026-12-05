@@ -1,0 +1,189 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! Declared result identities shared by stored expression analysis and rendering.
+
+use super::{invalid, list, Field, Node, SQLError};
+use pg_query::protobuf::CoercionForm;
+
+impl Field {
+    pub(super) fn as_node(&self) -> Result<&Node, SQLError> {
+        match self {
+            Self::Node(node) => Ok(node),
+            _ => Err(invalid("expected an expression node")),
+        }
+    }
+}
+
+fn scalar_target(node: &Node) -> Result<Option<&Node>, SQLError> {
+    use super::select::{target_entries, SubLinkType};
+    let (kind, query) = SubLinkType::read(node)?;
+    if kind != SubLinkType::Scalar {
+        return Ok(None);
+    }
+    let mut targets = target_entries(query)?;
+    let target = targets
+        .next()
+        .transpose()?
+        .ok_or_else(|| invalid("missing scalar subquery target"))?;
+    if targets.next().transpose()?.is_some() {
+        return Err(invalid("expected one scalar subquery target"));
+    }
+    target.field("expr")?.as_node().map(Some)
+}
+
+pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
+    let field = match node.kind.as_str() {
+        "VAR" => "vartype",
+        "PARAM" => "paramtype",
+        "SUBLINK" => {
+            return scalar_target(node)?.map_or(
+                Ok(crate::catalog::operators::OperandType::Bool as u32),
+                result_type,
+            );
+        }
+        "CONST" => "consttype",
+        "COERCETODOMAINVALUE" | "CASETESTEXPR" => "typeId",
+        "ROWEXPR" => "row_typeid",
+        "FIELDSELECT" | "RELABELTYPE" | "COERCEVIAIO" | "COERCETODOMAIN" | "ARRAYCOERCEEXPR" => {
+            "resulttype"
+        }
+        "SUBSCRIPTINGREF" => "refrestype",
+        "FUNCEXPR" => "funcresulttype",
+        "AGGREF" => "aggtype",
+        "OPEXPR" | "NULLIFEXPR" => "opresulttype",
+        "ARRAYEXPR" => "array_typeid",
+        "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "DISTINCTEXPR" | "SCALARARRAYOPEXPR"
+        | "ROWCOMPAREEXPR" => return Ok(16),
+        "CASEEXPR" => "casetype",
+        "COALESCEEXPR" => "coalescetype",
+        "MINMAXEXPR" => "minmaxtype",
+        "COLLATEEXPR" | "NAMEDARGEXPR" => {
+            let Field::Node(inner) = node.field("arg")? else {
+                return Err(invalid("invalid collated expression"));
+            };
+            return result_type(inner);
+        }
+        _ => return Err(invalid("unknown expression result type")),
+    };
+    u32::try_from(node.integer(field)?)
+        .ok()
+        .filter(|oid| *oid != 0)
+        .ok_or_else(|| invalid("invalid expression result identity"))
+}
+
+/// Type modifier of a stored expression, including the argument of a length coercion.
+pub(super) fn result_modifier(node: &Node) -> Result<i64, SQLError> {
+    match node.kind.as_str() {
+        "VAR" => node.integer("vartypmod"),
+        "CONST" => node.integer("consttypmod"),
+        "PARAM" => node.integer("paramtypmod"),
+        "CASETESTEXPR" | "COERCETODOMAINVALUE" => node.integer("typeMod"),
+        "SUBSCRIPTINGREF" => node.integer("reftypmod"),
+        "FIELDSELECT" | "RELABELTYPE" | "ARRAYCOERCEEXPR" | "COERCETODOMAIN" => {
+            node.integer("resulttypmod")
+        }
+        "COLLATEEXPR" | "NAMEDARGEXPR" => result_modifier(node.field("arg")?.as_node()?),
+        "SUBLINK" => scalar_target(node)?.map_or(Ok(-1), result_modifier),
+        "NULLIFEXPR" => list(node, "args")?
+            .first()
+            .ok_or_else(|| invalid("missing NULLIF argument"))?
+            .as_node()
+            .and_then(result_modifier),
+        "FUNCEXPR" => {
+            if !matches!(
+                node.native_enum::<CoercionForm>("funcformat")?,
+                CoercionForm::CoerceExplicitCast | CoercionForm::CoerceImplicitCast
+            ) {
+                return Ok(-1);
+            }
+            let args = list(node, "args")?;
+            let [_, Field::Node(modifier), ..] = args else {
+                return Ok(-1);
+            };
+            if args.len() > 3
+                || modifier.kind != "CONST"
+                || modifier.integer("consttype")?
+                    != i64::from(crate::catalog::operators::OperandType::Int4 as u32)
+                || modifier.boolean("constisnull")?
+            {
+                return Ok(-1);
+            }
+            let Field::Datum { bytes, .. } = modifier.field("constvalue")? else {
+                return Err(invalid("cast modifier has no Datum"));
+            };
+            Ok(i64::from(i32::from_le_bytes(super::values::prefix(bytes)?)))
+        }
+        "MINMAXEXPR" | "COALESCEEXPR" => common_modifier(
+            result_type(node)?,
+            list(node, "args")?.iter().map(Field::as_node),
+        ),
+        "ARRAYEXPR" => {
+            let ty = node.integer(if node.boolean("multidims")? {
+                "array_typeid"
+            } else {
+                "element_typeid"
+            })?;
+            common_modifier(
+                u32::try_from(ty).map_err(|_| invalid("invalid array element OID"))?,
+                list(node, "elements")?.iter().map(Field::as_node),
+            )
+        }
+        "CASEEXPR" => {
+            if node.field("defresult")? == &Field::Null {
+                return Ok(-1);
+            }
+            let results = list(node, "args")?
+                .iter()
+                .map(|arm| arm.as_node()?.field("result")?.as_node());
+            common_modifier(
+                result_type(node)?,
+                std::iter::once(node.field("defresult")?.as_node()).chain(results),
+            )
+        }
+        _ => Ok(-1),
+    }
+}
+
+fn common_modifier<'a>(
+    oid: u32,
+    values: impl Iterator<Item = Result<&'a Node, SQLError>>,
+) -> Result<i64, SQLError> {
+    let mut common = None;
+    for value in values {
+        let value = value?;
+        let modifier = result_modifier(value)?;
+        if modifier < 0
+            || result_type(value)? != oid
+            || common.is_some_and(|prior| prior != modifier)
+        {
+            return Ok(-1);
+        }
+        common = Some(modifier);
+    }
+    Ok(common.unwrap_or(-1))
+}
+
+pub(super) fn implicit_argument(node: &Node) -> Result<Option<&Field>, SQLError> {
+    let format = match node.kind.as_str() {
+        "FUNCEXPR" => "funcformat",
+        "RELABELTYPE" => "relabelformat",
+        "COERCEVIAIO" | "ARRAYCOERCEEXPR" => "coerceformat",
+        "COERCETODOMAIN" => "coercionformat",
+        _ => return Ok(None),
+    };
+    if node.native_enum::<CoercionForm>(format)? != CoercionForm::CoerceImplicitCast {
+        return Ok(None);
+    }
+    if node.kind == "FUNCEXPR" {
+        list(node, "args")?
+            .first()
+            .map(Some)
+            .ok_or_else(|| invalid("cast function has no argument"))
+    } else {
+        node.field("arg").map(Some)
+    }
+}

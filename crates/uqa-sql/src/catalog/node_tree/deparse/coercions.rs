@@ -6,8 +6,7 @@
 
 //! Coercion grouping follows the original typed child even when an implicit cast is hidden.
 
-use super::{invalid, list, parentheses, Field, Node, Renderer, SQLError};
-use pg_query::protobuf::CoercionForm;
+use super::{invalid, parentheses, Field, Node, Renderer, SQLError};
 
 impl Renderer<'_> {
     pub(super) fn coercion(&self, node: &Node, outer: bool) -> Result<String, SQLError> {
@@ -69,6 +68,7 @@ fn simple_input(argument: &Field) -> Result<bool, SQLError> {
         | "PARAM"
         | "COERCETODOMAINVALUE"
         | "CONST"
+        | "AGGREF"
         | "FUNCEXPR"
         | "NULLIFEXPR"
         | "COALESCEEXPR"
@@ -93,25 +93,5 @@ pub(super) fn implicit_cast_input(mut argument: &Field) -> Result<&Field, SQLErr
 }
 
 fn implicit_input(argument: &Field) -> Result<Option<&Field>, SQLError> {
-    let Field::Node(node) = argument else {
-        return Err(invalid("cast operand is not an expression"));
-    };
-    let format = match node.kind.as_str() {
-        "FUNCEXPR" => "funcformat",
-        "RELABELTYPE" => "relabelformat",
-        "COERCEVIAIO" | "ARRAYCOERCEEXPR" => "coerceformat",
-        "COERCETODOMAIN" => "coercionformat",
-        _ => return Ok(None),
-    };
-    if node.native_enum::<CoercionForm>(format)? != CoercionForm::CoerceImplicitCast {
-        return Ok(None);
-    }
-    if node.kind == "FUNCEXPR" {
-        list(node, "args")?
-            .first()
-            .map(Some)
-            .ok_or_else(|| invalid("cast function has no argument"))
-    } else {
-        node.field("arg").map(Some)
-    }
+    super::types::implicit_argument(argument.as_node()?)
 }

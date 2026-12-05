@@ -165,15 +165,7 @@ impl Encoder<'_> {
             .map(|arg| self.encode(arg, Some(&ty)).map(|value| value.node.into()))
             .collect::<Result<Vec<_>, _>>()?;
         let node = if kind == crate::ast::ConditionalExpression::Coalesce {
-            Node::new(
-                "COALESCEEXPR",
-                [
-                    ("coalescetype", pg_type_oid(&ty).into()),
-                    ("coalescecollid", pg_type_collation_oid(&ty).into()),
-                    ("args", Field::List(arguments)),
-                    ("location", (-1).into()),
-                ],
-            )
+            return Ok(TypedNode::coalesce(ty, arguments));
         } else {
             Node::new(
                 "MINMAXEXPR",
@@ -345,5 +337,20 @@ impl Encoder<'_> {
             ),
             ty: Some(ty),
         })
+    }
+}
+
+impl TypedNode {
+    pub(super) fn coalesce(ty: ColumnType, arguments: Vec<Field>) -> Self {
+        let node = Node::new(
+            "COALESCEEXPR",
+            [
+                ("coalescetype", pg_type_oid(&ty).into()),
+                ("coalescecollid", pg_type_collation_oid(&ty).into()),
+                ("args", Field::List(arguments)),
+                ("location", (-1).into()),
+            ],
+        );
+        Self { node, ty: Some(ty) }
     }
 }

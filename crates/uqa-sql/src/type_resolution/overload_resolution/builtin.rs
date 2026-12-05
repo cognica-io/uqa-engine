@@ -24,6 +24,51 @@ use uqa_core::{
     ValueRetentionError,
 };
 
+impl BuiltinFunctionOverload {
+    pub(crate) fn from_catalog_types(
+        local: &str,
+        labels: &[&str],
+        arguments: Produced<Vec<ColumnType>>,
+        result: Produced<ColumnType>,
+        default_arguments: usize,
+        variadic: bool,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Self>, ValueRetentionError> {
+        let name = control.format(format_args!("pg_catalog.{local}"))?;
+        let mut names = ProductionVec::new(*control);
+        names.reserve(arguments.len())?;
+        for index in 0..arguments.len() {
+            let label = labels
+                .get(index)
+                .map(|name| control.copy_text(name))
+                .transpose()?;
+            let (value, memory) = label.map_or((None, control.empty_reservation()), |label| {
+                let (name, memory) = label.into_parts();
+                (Some(name), memory)
+            });
+            names.push_produced(control.finish(value, memory)?)?;
+        }
+        let (name, identity_memory) = name.into_parts();
+        let (argument_names, label_memory) = names.finish()?.into_parts();
+        let (argument_types, types_memory) = arguments.into_parts();
+        let (return_type, result_memory) = result.into_parts();
+        control.finish(
+            Self {
+                variadic,
+                name,
+                argument_names,
+                argument_types,
+                default_arguments,
+                return_type,
+            },
+            control.combine(
+                control.combine(identity_memory, label_memory),
+                control.combine(types_memory, result_memory),
+            ),
+        )
+    }
+}
+
 impl SignatureParameters for BuiltinFunctionOverload {
     fn accepts_polymorphic_types(&self) -> bool {
         true
