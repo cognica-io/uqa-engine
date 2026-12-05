@@ -14,7 +14,78 @@ pub struct QueryLayout {
     pub wrap: i64,
 }
 
+pub enum JoinQualification<'a> {
+    None,
+    On(&'a str),
+    Using(&'a [String], Option<&'a str>),
+}
+
+pub struct JoinSource<'a> {
+    pub kind: crate::ast::JoinKind,
+    pub left: &'a str,
+    pub right: &'a str,
+    pub lateral: bool,
+    pub qualification: JoinQualification<'a>,
+    pub alias: Option<&'a str>,
+    pub column_aliases: &'a [String],
+}
+
 impl QueryLayout {
+    /// Render an analyzed join. The right operand of another join needs parentheses to retain its association.
+    pub fn join(
+        &self,
+        source: JoinSource<'_>,
+        indent: usize,
+        pretty: bool,
+        right_operand: bool,
+    ) -> String {
+        use crate::ast::JoinKind;
+        let keyword = source
+            .kind
+            .sql_keyword(!matches!(source.qualification, JoinQualification::None));
+        let mut sql = source.left.to_owned();
+        if self.indent {
+            sql.push('\n');
+            sql.push_str(&" ".repeat(indent + 5));
+        } else {
+            sql.push(' ');
+        }
+        sql.push_str(keyword);
+        sql.push(' ');
+        if source.lateral {
+            sql.push_str("LATERAL ");
+        }
+        sql.push_str(source.right);
+        match source.qualification {
+            JoinQualification::On(condition) if pretty => {
+                write!(sql, " ON {condition}").expect("writing to a String");
+            }
+            JoinQualification::On(condition) => {
+                write!(sql, " ON ({condition})").expect("writing to a String");
+            }
+            JoinQualification::Using(columns, alias) => {
+                write!(sql, " USING ({})", identifier_list(columns)).expect("writing to a String");
+                if let Some(alias) = alias {
+                    write!(sql, " AS {}", crate::expr::quote_ident(alias))
+                        .expect("writing to a String");
+                }
+            }
+            JoinQualification::None => {
+                if matches!(
+                    source.kind,
+                    JoinKind::Left | JoinKind::Right | JoinKind::Full
+                ) {
+                    sql.push_str(" ON TRUE");
+                }
+            }
+        }
+        if !pretty || right_operand || source.alias.is_some() {
+            sql = format!("({sql})");
+        }
+        relation_alias(&mut sql, source.alias, source.column_aliases);
+        sql
+    }
+
     /// Print an analyzed target's label when its expression would produce a different name.
     pub fn target_name(expression: &mut String, own_name: Option<&str>, name: &str) {
         if own_name != Some(name) {

@@ -6,6 +6,39 @@
 
 //! Built-in `pg_aggregate` rows matching `PostgreSQL` 18.
 
+pub(super) mod signatures;
+
+/// Argument layout declared by `pg_aggregate.aggkind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AggregateKind {
+    Normal,
+    OrderedSet,
+    Hypothetical,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AggregateSignature {
+    pub kind: AggregateKind,
+    pub direct_arguments: usize,
+}
+
+impl AggregateKind {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Normal => "n",
+            Self::OrderedSet => "o",
+            Self::Hypothetical => "h",
+        }
+    }
+
+    pub(crate) fn read(code: impl AsRef<[u8]>) -> Option<Self> {
+        let code = code.as_ref();
+        [Self::Normal, Self::OrderedSet, Self::Hypothetical]
+            .into_iter()
+            .find(|kind| kind.code().as_bytes() == code)
+    }
+}
+
 /// One built-in aggregate entry in `pg_catalog.pg_aggregate`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BuiltinAggregate {
@@ -36,6 +69,39 @@ pub struct BuiltinAggregate {
 /// All 161 built-in `PostgreSQL` 18 `pg_aggregate` entries in `aggfnoid` order.
 pub fn builtin_aggregates() -> impl Iterator<Item = BuiltinAggregate> {
     BUILTIN_AGGREGATES.iter().copied()
+}
+
+pub(crate) fn by_routine(oid: i64) -> Option<&'static BuiltinAggregate> {
+    let oid = u32::try_from(oid).ok()?;
+    BUILTIN_AGGREGATES
+        .binary_search_by_key(&oid, |row| row.fn_oid)
+        .ok()
+        .map(|position| &BUILTIN_AGGREGATES[position])
+}
+
+impl BuiltinAggregate {
+    pub(crate) fn signature(self) -> AggregateSignature {
+        AggregateSignature {
+            kind: AggregateKind::read([self.kind]).expect("valid pg_aggregate kind"),
+            direct_arguments: usize::try_from(self.num_direct_args)
+                .expect("nonnegative direct argument count"),
+        }
+    }
+}
+
+/// Look up an aggregate name at the binding boundary. The OID join supplies both sides of each overload.
+pub(crate) fn overloads(
+    name: &str,
+) -> impl Iterator<
+    Item = (
+        &'static super::builtin_routines::BuiltinRoutineCatalogEntry,
+        AggregateSignature,
+    ),
+> {
+    super::builtin_routines::bootstrap_routines_named(name)
+        .iter()
+        .copied()
+        .filter_map(|routine| by_routine(routine.oid).map(|row| (routine, row.signature())))
 }
 
 #[expect(

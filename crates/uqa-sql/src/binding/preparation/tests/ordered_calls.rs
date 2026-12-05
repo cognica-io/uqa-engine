@@ -30,6 +30,26 @@ fn ordinary_within_group_resolves_ordered_arguments_before_modifiers_and_inputs(
             "sum is not an ordered-set aggregate, so it cannot have WITHIN GROUP",
         ),
         (
+            "SELECT corr() WITHIN GROUP (ORDER BY 1::double precision, 2::double precision)",
+            "42809",
+            "corr is not an ordered-set aggregate, so it cannot have WITHIN GROUP",
+        ),
+        (
+            "SELECT corr() WITHIN GROUP (ORDER BY 1::double precision)",
+            "42883",
+            "function corr(double precision) does not exist",
+        ),
+        (
+            "SELECT floor() WITHIN GROUP (ORDER BY 1::numeric)",
+            "42809",
+            "WITHIN GROUP specified, but floor is not an aggregate function",
+        ),
+        (
+            "SELECT first_value() WITHIN GROUP (ORDER BY 1)",
+            "42809",
+            "window function first_value requires an OVER clause",
+        ),
+        (
             "SELECT percentile_cont(0.5, 1)",
             "42809",
             "WITHIN GROUP is required for ordered-set aggregate percentile_cont",

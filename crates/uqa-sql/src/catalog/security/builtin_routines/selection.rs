@@ -42,26 +42,18 @@ pub fn select_set_call(
             .argument_types
             .iter()
             .map(|oid| {
-                let name = match oid {
-                    700 => "real",
-                    3500 => "anyenum",
-                    _ => crate::catalog::type_metadata::catalog_type_name(*oid),
-                };
-                if name == "USER-DEFINED" {
-                    return Err(SQLError::Internal(format!(
-                        "aggregate declaration has unknown type OID {oid}"
-                    )));
-                }
+                let (type_name, column_type) =
+                    crate::catalog::type_metadata::routine_declared_type(*oid, |_| None)?;
                 Ok(RoutineParameterDescriptor {
                     name: None,
-                    type_name: name.into(),
-                    column_type: ColumnType::from_sql_name(name).ok(),
+                    type_name,
+                    column_type,
                     has_default: false,
                     default_type: None,
                     variadic: false,
                 })
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, SQLError>>()?;
         let call = RoutineCallDescriptor {
             argument_names: &names,
             argument_types: arguments,

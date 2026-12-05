@@ -6,7 +6,12 @@
 
 //! Ordered-call candidates admit their declaration fields before sharing the ordinary matcher.
 
-use super::{catalog, is_polymorphic, Kind};
+use super::Kind;
+use crate::catalog::{
+    aggregates::by_routine,
+    builtin_routines::{bootstrap_routines_named, BuiltinRoutineCatalogEntry},
+    type_metadata::{builtin_routine_type_with_control, routine_pseudo_type_name},
+};
 use crate::type_resolution::{
     BuiltinFunctionOverload, ResolvedFunctionOverload, RoutineCallDescriptor,
 };
@@ -23,49 +28,37 @@ pub(in crate::binding) fn resolve_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<(Produced<ResolvedFunctionOverload>, Kind)>, SQLError> {
     let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+    let overloads = bootstrap_routines_named(&lower);
+    if !overloads
+        .iter()
+        .any(|entry| matches!(entry.kind, "a" | "w"))
+    {
+        // Ordinary calls use the scalar binder, which also owns argument observation and coercion.
+        return Ok(None);
+    }
     let mut declarations = ProductionVec::new(*control);
     let mut kinds = ProductionVec::new(*control);
-    for declaration in catalog::SIGNATURES.lines() {
+    for entry in overloads {
         control.check()?;
-        let mut fields = declaration.split('|');
-        if fields.next() != Some(lower.as_ref()) {
-            continue;
-        }
-        let [arguments, result, proc_kind, aggregate_kind, direct] =
-            std::array::from_fn(|_| fields.next().expect("catalog signature field"));
-        let kind = match (proc_kind, aggregate_kind) {
-            ("w", _) => Kind::Window,
-            (_, "o") => Kind::OrderedSet {
-                direct: direct.parse().expect("catalog direct count"),
-                polymorphic: arguments.contains("anyelement"),
-            },
-            (_, "h") => {
-                if types.is_empty() {
-                    continue;
-                }
-                Kind::Hypothetical
+        let kind = match entry.kind {
+            "a" => {
+                let signature = by_routine(entry.oid)
+                    .ok_or_else(|| SQLError::Internal("missing aggregate catalog entry".into()))?
+                    .signature();
+                let ordered_type = entry
+                    .argument_types
+                    .last()
+                    .and_then(|oid| routine_pseudo_type_name(*oid));
+                Kind::from_aggregate(signature, ordered_type)
             }
-            _ => Kind::Aggregate,
+            "w" => Kind::Window,
+            "f" => Kind::Ordinary,
+            _ => continue,
         };
-        let arguments = if matches!(kind, Kind::Hypothetical) {
-            candidate_types(std::iter::repeat_n("any", types.len()), control)?
-        } else {
-            candidate_types(
-                arguments.split(", ").filter(|name| !name.is_empty()),
-                control,
-            )?
-        };
-        declarations.push_produced(candidate(&lower, arguments, result, control)?)?;
-        kinds.push_copy(kind)?;
-    }
-    if matches!(lower.as_ref(), "lower" | "upper" | "initcap") {
-        declarations.push_produced(candidate(
-            &lower,
-            candidate_types(["text"].into_iter(), control)?,
-            "text",
-            control,
-        )?)?;
-        kinds.push_copy(Kind::Ordinary)?;
+        if let Some(overload) = candidate(entry, types.len(), control)? {
+            declarations.push_produced(overload)?;
+            kinds.push_copy(kind)?;
+        }
     }
     if declarations.is_empty() {
         return Ok(None);
@@ -87,7 +80,7 @@ pub(in crate::binding) fn resolve_with_control(
             RoutineCallDescriptor {
                 argument_names: names,
                 argument_types: types,
-                explicit_variadic: false,
+                explicit_variadic: variadic,
             },
             &declarations,
             control,
@@ -112,58 +105,44 @@ pub(in crate::binding) fn resolve_with_control(
     Ok(Some((selected, kind)))
 }
 
-fn candidate_types<'a>(
-    names: impl Iterator<Item = &'a str>,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<Vec<ColumnType>>, SQLError> {
-    let mut output = ProductionVec::new(*control);
-    output.reserve(names.size_hint().0)?;
-    for name in names {
-        output.push_produced(parse_type(name, control)?)?;
-    }
-    Ok(output.finish()?)
-}
-fn parse_type(
-    name: &str,
-    control: &ProductionControl<'_>,
-) -> Result<Produced<ColumnType>, SQLError> {
-    if is_polymorphic(name) || matches!(name, "money" | "pg_lsn" | "tid" | "xid8") {
-        let (name, memory) = control.copy_text(name)?.into_parts();
-        Ok(control.finish(ColumnType::Named(name), memory)?)
-    } else {
-        ColumnType::from_sql_name_with_control(name, control)
-    }
-}
 fn candidate(
-    name: &str,
-    arguments: Produced<Vec<ColumnType>>,
-    result: &str,
+    entry: &BuiltinRoutineCatalogEntry,
+    supplied: usize,
     control: &ProductionControl<'_>,
-) -> Result<Produced<BuiltinFunctionOverload>, SQLError> {
-    let name = control.format(format_args!("pg_catalog.{name}"))?;
-    let result = parse_type(result, control)?;
-    let mut names = ProductionVec::new(*control);
-    names.reserve(arguments.len())?;
-    for _ in 0..arguments.len() {
-        names.push_produced(control.finish(None, control.empty_reservation())?)?;
+) -> Result<Option<Produced<BuiltinFunctionOverload>>, SQLError> {
+    let variadic_type = entry.variadic_type();
+    let wildcard = variadic_type == crate::ast::ExpressionPseudoType::Any as i64;
+    if wildcard && supplied < entry.argument_types.len() {
+        return Ok(None);
     }
-    let names = names.finish()?;
-    let (name, name_memory) = name.into_parts();
-    let (argument_types, types_memory) = arguments.into_parts();
-    let (argument_names, labels_memory) = names.into_parts();
-    let (return_type, result_memory) = result.into_parts();
-    Ok(control.finish(
-        BuiltinFunctionOverload {
-            variadic: false,
-            name,
-            argument_names,
-            argument_types,
-            default_arguments: 0,
-            return_type,
-        },
-        control.combine(
-            name_memory,
-            control.combine(types_memory, control.combine(labels_memory, result_memory)),
-        ),
-    )?)
+    let count = if wildcard {
+        supplied
+    } else {
+        entry.argument_types.len()
+    };
+    let declared_type = |oid: i64| {
+        let oid = u32::try_from(oid)
+            .map_err(|_| SQLError::Internal("invalid bootstrap type OID".into()))?;
+        builtin_routine_type_with_control(oid, control)?
+            .ok_or_else(|| SQLError::Internal(format!("unknown bootstrap routine type OID {oid}")))
+    };
+    let mut arguments = ProductionVec::new(*control);
+    arguments.reserve(count)?;
+    for index in 0..count {
+        let oid = entry
+            .argument_types
+            .get(index)
+            .copied()
+            .unwrap_or(variadic_type);
+        arguments.push_produced(declared_type(oid)?)?;
+    }
+    Ok(Some(BuiltinFunctionOverload::from_catalog_types(
+        entry.name,
+        entry.argument_names,
+        arguments.finish()?,
+        declared_type(entry.return_type)?,
+        entry.default_arguments,
+        variadic_type != 0 && !wildcard,
+        control,
+    )?))
 }

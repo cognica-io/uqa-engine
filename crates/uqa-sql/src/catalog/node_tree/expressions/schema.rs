@@ -16,13 +16,80 @@ pub struct ColumnReference<'a> {
     pub collation_oid: i64,
 }
 
+/// A physical column together with the query-level address of its range table entry.
+pub struct VariableReference<'a> {
+    pub column: ColumnReference<'a>,
+    pub range: i64,
+    pub levels_up: i64,
+    /// Range and attribute written in SQL when a join alias hides the underlying source.
+    pub syntactic: Option<(i64, i64)>,
+    /// Outer joins whose unmatched side can supply NULL for this reference.
+    pub nulling_relations: &'a [i64],
+}
+
+/// A range reference can select one variable or the fields exposed by a column-list alias.
+pub enum ExpressionReference<'a> {
+    Variable(VariableReference<'a>),
+    Row(Vec<(&'a str, VariableReference<'a>)>),
+}
+
+impl ExpressionReference<'_> {
+    pub(super) fn into_nested_scope(mut self) -> Self {
+        match &mut self {
+            Self::Variable(reference) => reference.levels_up += 1,
+            Self::Row(columns) => {
+                for (_, reference) in columns {
+                    reference.levels_up += 1;
+                }
+            }
+        }
+        self
+    }
+}
+
 /// Stored expression encoding needs the original attribute identity and collation as well as its type. Borrow declarations directly when those identities are available; an execution-only schema retains its existing positional contract.
 pub trait ExpressionSchema: ScalarTypeSchema {
+    fn query_depth(&self) -> usize {
+        0
+    }
+
+    fn record_aggregate(&self, _owner: usize) {}
+
     fn column_reference(
         &self,
         name: &str,
         qualifier: Option<&str>,
     ) -> Result<ColumnReference<'_>, SQLError>;
+
+    fn expression_reference(
+        &self,
+        name: &str,
+        qualifier: Option<&str>,
+        whole_row: bool,
+    ) -> Result<ExpressionReference<'_>, SQLError> {
+        let column = if whole_row
+            || (qualifier.is_none()
+                && !self.has_unqualified_column(name)
+                && self.whole_row_type(name).is_some())
+        {
+            self.whole_row_reference(name)?
+        } else {
+            self.column_reference(name, qualifier)?
+        };
+        Ok(ExpressionReference::Variable(VariableReference {
+            column,
+            range: 1,
+            levels_up: 0,
+            syntactic: None,
+            nulling_relations: &[],
+        }))
+    }
+
+    fn variable_relation_oid(&self, range: i64, attribute: i64, levels_up: i64) -> Option<u32> {
+        (range == 1 && levels_up == 0)
+            .then(|| self.attribute_relation_oid(attribute))
+            .flatten()
+    }
 
     /// Origin of a selected ordinary or system attribute, when its physical relation is known.
     fn attribute_relation_oid(&self, _attribute: i64) -> Option<u32> {

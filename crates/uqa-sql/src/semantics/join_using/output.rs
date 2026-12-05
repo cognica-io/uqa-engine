@@ -8,8 +8,8 @@
 
 use super::{
     production::{visit_column_order, OutputColumn},
-    ColumnIdentity, JoinKind, JoinOutputSource, JoinUsingLayout, ProductionControl,
-    ResolvedJoinColumn, ResolvedJoinUsing, RowSchema, SQLError,
+    ColumnIdentity, JoinColumnOwner, JoinKind, JoinOutputSource, JoinUsingLayout,
+    ProductionControl, ResolvedJoinColumn, ResolvedJoinUsing, RowSchema, SQLError,
 };
 use uqa_core::memory::{Produced, ProductionVec};
 
@@ -108,30 +108,27 @@ fn merged_source(
     right: &RowSchema,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<JoinOutputSource>, SQLError> {
-    if kind == JoinKind::Full {
-        return match &column.output_type {
-            Some(ty) => {
-                let (ty, memory) = ty.clone_with_control(control)?.into_parts();
-                Ok(control.finish(
-                    JoinOutputSource::Coalesce {
-                        left: column.left,
-                        right: left.len() + column.right,
-                        ty,
-                    },
-                    memory,
-                )?)
+    let (position, source) = match column.owner(kind, left, right) {
+        JoinColumnOwner::Left(position) => (position, left.column_type(position)),
+        JoinColumnOwner::Right(position) => (left.len() + position, right.column_type(position)),
+        JoinColumnOwner::Both => {
+            return match &column.output_type {
+                Some(ty) => {
+                    let (ty, memory) = ty.clone_with_control(control)?.into_parts();
+                    Ok(control.finish(
+                        JoinOutputSource::Coalesce {
+                            left: column.left,
+                            right: left.len() + column.right,
+                            ty,
+                        },
+                        memory,
+                    )?)
+                }
+                None => Ok(control.finish(
+                    JoinOutputSource::Input(column.left),
+                    control.empty_reservation(),
+                )?),
             }
-            None => Ok(control.finish(
-                JoinOutputSource::Input(column.left),
-                control.empty_reservation(),
-            )?),
-        };
-    }
-    let (position, source) = match kind {
-        JoinKind::Inner | JoinKind::Left => (column.left, left.column_type(column.left)),
-        JoinKind::Right => (left.len() + column.right, right.column_type(column.right)),
-        JoinKind::Full | JoinKind::Cross => {
-            unreachable!("qualified cross join rejected by column selection")
         }
     };
     if let (Some(source), Some(target)) = (source, column.output_type.as_ref()) {
@@ -157,6 +154,43 @@ mod tests {
     use super::*;
     use crate::{ast::JoinUsing, semantics::resolve_join_using, ColumnType};
     use uqa_core::{memory::MemoryBudget, CancellationToken};
+
+    #[test]
+    fn inner_join_uses_the_first_input_that_already_has_the_output_type() {
+        let numeric = ColumnType::Numeric {
+            precision: None,
+            scale: None,
+        };
+        for (left, right, expected) in [
+            (ColumnType::Integer, numeric.clone(), 1),
+            (numeric.clone(), ColumnType::Integer, 0),
+            (numeric.clone(), numeric, 0),
+        ] {
+            let left = RowSchema::with_qualified_types("l", vec!["n".into()], vec![Some(left)]);
+            let right = RowSchema::with_qualified_types("r", vec!["n".into()], vec![Some(right)]);
+            let clause = JoinUsing {
+                columns: vec!["n".into()],
+                alias: Some("merged".into()),
+            };
+            let using = resolve_join_using(Some(&clause), false, &left, &right)
+                .unwrap()
+                .unwrap();
+            let layout =
+                super::super::join_using_layout(JoinKind::Inner, &left, &right, &using).unwrap();
+            assert_eq!(layout.0[0].2, JoinOutputSource::Input(expected));
+            let (left, right) = super::super::join_alias_input_schemas(
+                JoinKind::Inner,
+                &left,
+                &right,
+                Some(&using),
+                "joined",
+                &[],
+            )
+            .unwrap();
+            assert_eq!(left.has_qualified_column("joined", "n"), expected == 0);
+            assert_eq!(right.has_qualified_column("joined", "n"), expected == 1);
+        }
+    }
 
     #[test]
     fn using_output_payloads_retain_exact_allocated_storage_and_retire_scratch() {

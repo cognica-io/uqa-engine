@@ -100,20 +100,26 @@ pub(super) fn anonymous_row(fields: Vec<RowInput<'_>>) -> Result<TypedNode, SQLE
         .into_iter()
         .map(|field| field.into_node().map(Field::Node))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(TypedNode {
-        node: Node::new(
-            "ROWEXPR",
-            [
-                ("args", node_list(arguments)),
-                (
-                    "row_typeid",
-                    pg_type_oid(const { &ColumnType::Record }).into(),
-                ),
-                ("row_format", CoercionForm::CoerceImplicitCast.into()),
-                ("colnames", node_list(names)),
-                ("location", (-1).into()),
-            ],
-        ),
-        ty: Some(ColumnType::Record),
-    })
+    Ok(TypedNode::record(arguments, names))
+}
+
+impl TypedNode {
+    pub(in super::super) fn record(arguments: Vec<Field>, names: Vec<Field>) -> Self {
+        Self {
+            node: Node::new(
+                "ROWEXPR",
+                [
+                    ("args", node_list(arguments)),
+                    (
+                        "row_typeid",
+                        pg_type_oid(const { &ColumnType::Record }).into(),
+                    ),
+                    ("row_format", CoercionForm::CoerceImplicitCast.into()),
+                    ("colnames", node_list(names)),
+                    ("location", (-1).into()),
+                ],
+            ),
+            ty: Some(ColumnType::Record),
+        }
+    }
 }

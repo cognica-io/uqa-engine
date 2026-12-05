@@ -329,19 +329,35 @@ fn scalar_element(mut ty: &ColumnType) -> &ColumnType {
 
 fn relabel(value: TypedNode, target: &ColumnType, format: CoercionForm) -> TypedNode {
     TypedNode {
-        node: Node::new(
-            "RELABELTYPE",
-            [
-                ("arg", value.node.into()),
-                ("resulttype", pg_type_oid(target).into()),
-                ("resulttypmod", pg_type_modifier(target).into()),
-                ("resultcollid", pg_type_collation_oid(target).into()),
-                ("relabelformat", format.into()),
-                ("location", (-1).into()),
-            ],
+        node: relabel_node(
+            value.node.into(),
+            pg_type_oid(target),
+            pg_type_modifier(target),
+            pg_type_collation_oid(target),
+            format,
         ),
         ty: Some(target.clone()),
     }
+}
+
+pub(super) fn relabel_node(
+    value: Field,
+    oid: i64,
+    modifier: i64,
+    collation: i64,
+    format: CoercionForm,
+) -> Node {
+    Node::new(
+        "RELABELTYPE",
+        [
+            ("arg", value),
+            ("resulttype", oid.into()),
+            ("resulttypmod", modifier.into()),
+            ("resultcollid", collation.into()),
+            ("relabelformat", format.into()),
+            ("location", (-1).into()),
+        ],
+    )
 }
 
 fn cast_function(

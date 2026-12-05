@@ -6,19 +6,22 @@
 
 //! Bind catalog expression nodes to declared column and domain-value types.
 
+mod aggregates;
 mod coercion;
 mod collations;
 mod constructs;
 mod fields;
 mod functions;
 mod operators;
+mod ranges;
 mod routines;
 mod rows;
 mod schema;
 mod subqueries;
 mod subscripts;
-pub use routines::{select_routine, RoutineDeclaration};
-pub use schema::{ColumnReference, ExpressionSchema};
+pub use ranges::{ExpressionRelations, StoredRangeRelation};
+pub use routines::{select_routine, CatalogRoutineKind, RoutineDeclaration};
+pub use schema::{ColumnReference, ExpressionReference, ExpressionSchema, VariableReference};
 
 use self::subqueries::SubqueryInput;
 use super::{values, Field, Node};
@@ -36,6 +39,7 @@ pub struct RoutineIdentity {
     pub invocation: RoutineInvocationBinding,
     pub result_type: ColumnType,
     pub returns_set: bool,
+    pub aggregate: Option<crate::catalog::aggregates::AggregateSignature>,
 }
 
 pub trait ExpressionRoutines {
@@ -56,7 +60,7 @@ pub struct ExpressionContext<'a> {
 
 struct Encoder<'a> {
     context: &'a ExpressionContext<'a>,
-    levels_up: i64,
+    relations: Option<&'a dyn ExpressionRelations>,
     has_sublinks: std::cell::Cell<bool>,
     has_set_calls: std::cell::Cell<bool>,
 }
@@ -79,7 +83,7 @@ impl ExpressionContext<'_> {
     fn encoder(&self) -> Encoder<'_> {
         Encoder {
             context: self,
-            levels_up: 0,
+            relations: None,
             has_sublinks: std::cell::Cell::new(false),
             has_set_calls: std::cell::Cell::new(false),
         }
@@ -95,7 +99,30 @@ impl ExpressionContext<'_> {
         expression: &Expr,
         expected: Option<&ColumnType>,
     ) -> Result<Node, SQLError> {
-        let mut value = self.encoder().encode(expression, expected)?;
+        self.encode_expression(expression, expected, None)
+    }
+
+    /// Encode a stored expression with the relation descriptors from its catalog snapshot.
+    pub fn expression_with_relations(
+        &self,
+        expression: &Expr,
+        expected: Option<&ColumnType>,
+        relations: &dyn ExpressionRelations,
+    ) -> Result<Node, SQLError> {
+        self.encode_expression(expression, expected, Some(relations))
+    }
+
+    fn encode_expression(
+        &self,
+        expression: &Expr,
+        expected: Option<&ColumnType>,
+        relations: Option<&dyn ExpressionRelations>,
+    ) -> Result<Node, SQLError> {
+        let encoder = Encoder {
+            relations,
+            ..self.encoder()
+        };
+        let mut value = encoder.encode(expression, expected)?;
         collations::assign(&mut value.node)?;
         Ok(value.node)
     }
@@ -129,9 +156,7 @@ impl Encoder<'_> {
         let value = match expression {
             Expr::Column(column) => self.column(column, None)?,
             Expr::QualifiedColumn { qualifier, column } => self.column(column, Some(qualifier))?,
-            Expr::QualifiedStar(qualifier) => {
-                self.variable(self.context.schema.whole_row_reference(qualifier)?)
-            }
+            Expr::QualifiedStar(qualifier) => self.whole_row(qualifier)?,
             Expr::Literal(value) => self.literal(expression, value, expected)?,
             Expr::RetainedLiteral(literal) => self.encode(&literal.materialize()?, expected)?,
             Expr::TypedLiteral {
@@ -148,14 +173,7 @@ impl Encoder<'_> {
             Expr::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs)?,
             Expr::UnaryMinus(argument) => self.unary_minus(argument)?,
             Expr::ScalarSubquery(query) => self.sublink(SubqueryInput::Scalar, query)?,
-            Expr::Exists { body, negated } => {
-                let link = self.sublink(SubqueryInput::Exists, body)?;
-                if *negated {
-                    boolean_node("not", vec![link.node.into()])
-                } else {
-                    link
-                }
-            }
+            Expr::Exists { body, negated } => self.exists_sublink(body, *negated)?,
             Expr::Array(elements) => self.array(elements, expected)?,
             Expr::Row(elements) => self.row(elements)?,
             Expr::CompositeRow { items, binding } => self.stored_row(items, binding)?,
@@ -197,20 +215,25 @@ impl Encoder<'_> {
                 boolean_node("and", vec![low.node.into(), high.node.into()])
             }
             Expr::Func {
-                order_syntax,
                 name,
                 binding,
                 args,
-                distinct: false,
+                distinct,
                 order_by,
-                filter: None,
-            } if order_by.is_empty() => {
-                if let Some(value) = self.construct(expression, name, binding.as_ref(), args)? {
-                    value
-                } else {
-                    self.function(name, binding.as_ref(), args, *order_syntax)?
-                }
-            }
+                order_syntax,
+                filter,
+            } => self.function(
+                expression,
+                functions::Call {
+                    name,
+                    binding: binding.as_ref(),
+                    arguments: args,
+                    distinct: *distinct,
+                    order: order_by,
+                    syntax: *order_syntax,
+                    filter: filter.as_deref(),
+                },
+            )?,
             Expr::Cast { expr, ty, implicit } => self.cast_expression(expr, ty, *implicit)?,
             _ => {
                 return Err(SQLError::Unsupported(
@@ -345,27 +368,62 @@ impl Encoder<'_> {
                 ty: Some(ty.clone()),
             });
         }
-        let column = self.context.schema.column_reference(name, qualifier)?;
-        Ok(self.variable(column))
+        self.reference(name, qualifier, false)
     }
 
-    fn variable(&self, column: ColumnReference<'_>) -> TypedNode {
+    fn whole_row(&self, qualifier: &str) -> Result<TypedNode, SQLError> {
+        self.reference(qualifier, None, true)
+    }
+
+    fn reference(
+        &self,
+        name: &str,
+        qualifier: Option<&str>,
+        whole_row: bool,
+    ) -> Result<TypedNode, SQLError> {
+        match self
+            .context
+            .schema
+            .expression_reference(name, qualifier, whole_row)?
+        {
+            ExpressionReference::Variable(variable) => Ok(Self::variable(variable)),
+            ExpressionReference::Row(columns) => {
+                let (names, arguments) = columns
+                    .into_iter()
+                    .map(|(name, variable)| {
+                        (
+                            Field::StringValue(name.to_owned()),
+                            Self::variable(variable).node.into(),
+                        )
+                    })
+                    .unzip();
+                Ok(TypedNode::record(arguments, names))
+            }
+        }
+    }
+
+    fn variable(variable: schema::VariableReference<'_>) -> TypedNode {
+        let column = variable.column;
         let ty = column.ty;
         let ordinal = column.attribute_number;
+        let (syntax_range, syntax_column) = variable.syntactic.unwrap_or((variable.range, ordinal));
         TypedNode {
             node: Node::new(
                 "VAR",
                 [
-                    ("varno", 1.into()),
+                    ("varno", variable.range.into()),
                     ("varattno", ordinal.into()),
                     ("vartype", pg_type_oid(ty).into()),
                     ("vartypmod", pg_type_modifier(ty).into()),
                     ("varcollid", column.collation_oid.into()),
-                    ("varnullingrels", Field::List(vec![Field::Atom("b".into())])),
-                    ("varlevelsup", self.levels_up.into()),
+                    (
+                        "varnullingrels",
+                        ranges::bitmap(variable.nulling_relations.iter().copied()),
+                    ),
+                    ("varlevelsup", variable.levels_up.into()),
                     ("varreturningtype", 0.into()),
-                    ("varnosyn", 1.into()),
-                    ("varattnosyn", ordinal.into()),
+                    ("varnosyn", syntax_range.into()),
+                    ("varattnosyn", syntax_column.into()),
                     ("location", (-1).into()),
                 ],
             ),

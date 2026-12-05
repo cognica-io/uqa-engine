@@ -20,6 +20,13 @@ use crate::expr::composites::{
 use crate::{ColumnType, SQLError};
 use uqa_core::Value;
 
+pub(super) fn prefix<const N: usize>(bytes: &[u8]) -> Result<[u8; N], SQLError> {
+    bytes
+        .get(..N)
+        .and_then(|prefix| prefix.try_into().ok())
+        .ok_or_else(|| invalid("truncated constant Datum"))
+}
+
 /// Unresolved ROW fields retain `PostgreSQL`'s unknown/cstring Datum until a consumer selects a type.
 pub(super) fn unknown_constant(value: &Value) -> Result<Node, SQLError> {
     let bytes = match value {

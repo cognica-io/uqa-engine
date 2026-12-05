@@ -6,10 +6,8 @@
 
 //! Query namespaces and catalog-visible relation names for view SQL.
 
-use std::fmt::Write as _;
-
 use uqa_sql::ast::JoinKind;
-use uqa_sql::catalog::query_layout::{identifier_list, relation_alias};
+use uqa_sql::catalog::query_layout::{relation_alias, JoinQualification, JoinSource};
 use uqa_sql::plan::{QueryPlan, SourcePlan, TableFunctionPlan};
 
 use super::{query_columns, quote_ident, Column, Deparser, RelationIdentity, SQLError, Scope};
@@ -192,10 +190,7 @@ impl Deparser<'_> {
         let using = using.as_ref().map_or_else(
             || {
                 if *natural {
-                    left.iter()
-                        .filter(|column| right.iter().any(|other| column.name == other.name))
-                        .map(|column| column.name.clone())
-                        .collect()
+                    natural_columns(&left, &right)
                 } else {
                     Vec::new()
                 }
@@ -273,7 +268,7 @@ impl Deparser<'_> {
                 relation_alias(&mut rendered, alias.as_deref(), column_aliases);
                 Ok(rendered)
             }
-            SourcePlan::Join { .. } => self.join(source, scope, subqueries),
+            SourcePlan::Join { .. } => self.join(source, scope, subqueries, false),
             SourcePlan::Function {
                 name,
                 binding,
@@ -342,6 +337,7 @@ impl Deparser<'_> {
         source: &SourcePlan,
         scope: &Scope,
         subqueries: &[QueryPlan],
+        right_operand: bool,
     ) -> Result<String, SQLError> {
         let SourcePlan::Join {
             comma,
@@ -360,13 +356,14 @@ impl Deparser<'_> {
             unreachable!()
         };
         let left_sql = self.source(left, scope, subqueries)?;
-        let right_sql = self.source(right, scope, subqueries)?;
-        let lateral = if *lateral && !right.is_explicitly_lateral() {
-            "LATERAL "
+        let right_sql = if matches!(right.as_ref(), SourcePlan::Join { comma: false, .. }) {
+            self.join(right, scope, subqueries, !*comma)?
         } else {
-            ""
+            self.source(right, scope, subqueries)?
         };
+        let lateral = *lateral && !right.is_explicitly_lateral();
         if *comma {
+            let lateral = if lateral { "LATERAL " } else { "" };
             return Ok(if self.indent {
                 format!(
                     "{left_sql},\n{}    {lateral}{right_sql}",
@@ -376,57 +373,50 @@ impl Deparser<'_> {
                 format!("{left_sql}, {lateral}{right_sql}")
             });
         }
-        let keyword = match kind {
-            JoinKind::Inner if on.is_none() && using.is_none() && !*natural => "CROSS JOIN",
-            JoinKind::Inner => "JOIN",
-            JoinKind::Left => "LEFT JOIN",
-            JoinKind::Right => "RIGHT JOIN",
-            JoinKind::Full => "FULL JOIN",
-            JoinKind::Cross => "CROSS JOIN",
-        };
-        let mut rendered = if self.indent {
-            format!(
-                "{left_sql}\n{}     {keyword} {lateral}{right_sql}",
-                " ".repeat(scope.indent)
-            )
-        } else {
-            format!("{left_sql} {keyword} {lateral}{right_sql}")
-        };
-        if let Some(on) = on {
-            let condition = self.expression(on, scope, subqueries)?;
-            if self.pretty {
-                write!(rendered, " ON {condition}").expect("writing to a String cannot fail");
-            } else {
-                write!(rendered, " ON ({condition})").expect("writing to a String cannot fail");
-            }
+        let condition = on
+            .as_ref()
+            .map(|on| self.expression(on, scope, subqueries))
+            .transpose()?;
+        let common;
+        let qualification = if let Some(condition) = &condition {
+            JoinQualification::On(condition)
         } else if let Some(using) = using {
-            write!(rendered, " USING ({})", identifier_list(&using.columns))
-                .expect("writing to a String cannot fail");
-            if let Some(alias) = &using.alias {
-                write!(rendered, " AS {}", quote_ident(alias))
-                    .expect("writing to a String cannot fail");
-            }
+            JoinQualification::Using(&using.columns, using.alias.as_deref())
         } else if *natural {
-            let left = self.source_columns(left, scope)?;
-            let right = self.source_columns(right, scope)?;
-            let common = left
-                .iter()
-                .filter(|column| right.iter().any(|other| column.name == other.name))
-                .map(|column| column.name.clone())
-                .collect::<Vec<_>>();
+            common = natural_columns(
+                &self.source_columns(left, scope)?,
+                &self.source_columns(right, scope)?,
+            );
             if common.is_empty() {
-                rendered.push_str(" ON (true)");
+                JoinQualification::None
             } else {
-                write!(rendered, " USING ({})", identifier_list(&common))
-                    .expect("writing to a String cannot fail");
+                JoinQualification::Using(&common, None)
             }
-        }
-        if !self.pretty || alias.is_some() {
-            rendered = format!("({rendered})");
-        }
-        relation_alias(&mut rendered, alias.as_deref(), column_aliases);
-        Ok(rendered)
+        } else {
+            JoinQualification::None
+        };
+        Ok(self.query_layout().join(
+            JoinSource {
+                kind: *kind,
+                left: &left_sql,
+                right: &right_sql,
+                lateral,
+                qualification,
+                alias: alias.as_deref(),
+                column_aliases,
+            },
+            scope.indent,
+            self.pretty,
+            right_operand,
+        ))
     }
+}
+
+fn natural_columns(left: &[Column], right: &[Column]) -> Vec<String> {
+    left.iter()
+        .filter(|column| right.iter().any(|other| column.name == other.name))
+        .map(|column| column.name.clone())
+        .collect()
 }
 
 fn merged_columns(

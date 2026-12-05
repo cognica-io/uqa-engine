@@ -160,6 +160,7 @@ fn visit(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLErro
             Ok(Derivation::Explicit(node.integer("collOid")?))
         }
         "CASEEXPR" => case(node, case_value),
+        "AGGREF" => aggregate(node, case_value),
         _ => ordinary(node, case_value),
     }
 }
@@ -177,6 +178,7 @@ fn result_field(kind: &str) -> Result<Option<&'static str>, SQLError> {
         "ROWEXPR" | "ROWCOMPAREEXPR" => None,
         "OPEXPR" | "NULLIFEXPR" | "DISTINCTEXPR" => Some("opcollid"),
         "FUNCEXPR" => Some("funccollid"),
+        "AGGREF" => Some("aggcollid"),
         "RELABELTYPE" | "COERCEVIAIO" | "COERCETODOMAIN" | "ARRAYCOERCEEXPR" => {
             Some("resultcollid")
         }
@@ -186,6 +188,79 @@ fn result_field(kind: &str) -> Result<Option<&'static str>, SQLError> {
         "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "SCALARARRAYOPEXPR" => None,
         _ => return Err(super::super::invalid("unknown fresh expression node")),
     })
+}
+
+fn aggregate(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLError> {
+    use crate::catalog::aggregates::AggregateKind;
+    let Field::Atom(code) = node.field("aggkind")? else {
+        return Err(super::super::invalid("missing aggregate kind"));
+    };
+    let kind =
+        AggregateKind::read(code).ok_or_else(|| super::super::invalid("invalid aggregate kind"))?;
+    let variadic =
+        crate::catalog::builtin_routines::bootstrap_routine_by_oid(node.integer("aggfnoid")?)
+            .is_some_and(|routine| routine.variadic_type() != 0);
+    let mut input = Derivation::None;
+    let mut direct = Vec::new();
+    for arg in list_mut(node, "aggdirectargs")? {
+        let state = visit_field(arg, case_value)?;
+        if kind == AggregateKind::Hypothetical {
+            direct.push(state);
+        } else {
+            input = input.merge(state)?;
+        }
+    }
+    let targets = list_mut(node, "args")?;
+    let merge_order = targets.len() == 1 && !variadic;
+    let paired = if kind == AggregateKind::Hypothetical {
+        let extra = direct
+            .len()
+            .checked_sub(targets.len())
+            .ok_or_else(|| super::super::invalid("missing hypothetical arguments"))?;
+        let (unpaired, paired) = direct.split_at(extra);
+        for state in unpaired {
+            input = input.merge(*state)?;
+        }
+        paired
+    } else {
+        &[][..]
+    };
+    for (index, field) in targets.iter_mut().enumerate() {
+        let Field::Node(target) = field else {
+            return Err(super::super::invalid("invalid aggregate target"));
+        };
+        let argument = field_mut(target, "expr")?;
+        let mut state = visit_field(argument, case_value)?;
+        if let Some(direct) = paired.get(index) {
+            state = direct.merge(state)?.key();
+            state.validate()?;
+            let source = argument.as_node()?;
+            if state.oid() != 0 && result_oid(source)? != state.oid() {
+                let oid = super::super::types::result_type(source)?;
+                let modifier = super::super::types::result_modifier(source)?;
+                let value = std::mem::replace(argument, Field::Null);
+                *argument = super::coercion::relabel_node(
+                    value,
+                    i64::from(oid),
+                    modifier,
+                    state.oid(),
+                    pg_query::protobuf::CoercionForm::CoerceImplicitCast,
+                )
+                .into();
+            }
+        }
+        if target.integer("ressortgroupref")? != 0 {
+            state.key().validate()?;
+        }
+        if !target.boolean("resjunk")? && (kind == AggregateKind::Normal || merge_order) {
+            input = input.merge(state)?;
+        }
+    }
+    visit_field(field_mut(node, "aggfilter")?, case_value)?;
+    let result = input.result(node.integer("aggcollid")?);
+    *field_mut(node, "aggcollid")? = result.oid().into();
+    *field_mut(node, "inputcollid")? = input.oid().into();
+    Ok(result)
 }
 
 fn ordinary(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLError> {
