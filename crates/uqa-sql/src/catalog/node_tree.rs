@@ -11,6 +11,7 @@ use std::fmt;
 use crate::SQLError;
 
 mod read;
+mod relation_dependencies;
 mod select;
 pub use read::parse;
 pub mod deparse;

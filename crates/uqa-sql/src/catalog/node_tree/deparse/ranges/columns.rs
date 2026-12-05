@@ -8,7 +8,9 @@
 
 use std::collections::{btree_map::Entry, BTreeMap, HashMap, HashSet};
 
-use super::{invalid, list, read_alias, string_value, unique_name, Field, Node, Range, SQLError};
+use super::{
+    invalid, list, range_index, read_alias, string_value, unique_name, Field, Node, Range, SQLError,
+};
 
 #[derive(Default)]
 pub(super) struct Names {
@@ -34,13 +36,6 @@ struct JoinDeclaration<'a> {
     alias: Option<&'a Node>,
     inputs: JoinInputs,
     requires_unique_names: bool,
-}
-
-pub(super) fn range_index(value: i64) -> Result<usize, SQLError> {
-    usize::try_from(value)
-        .ok()
-        .and_then(|number| number.checked_sub(1))
-        .ok_or_else(|| invalid("invalid stored range table index"))
 }
 
 impl Namespace {

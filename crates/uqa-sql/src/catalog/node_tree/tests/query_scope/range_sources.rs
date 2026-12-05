@@ -11,6 +11,7 @@ use super::super::expressions::{
     RoutineDeclaration, RoutineIdentity, StoredRangeRelation,
 };
 use crate::ast::{ColumnDef, CompositeTypeReference};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::{resolution::RelationKind, type_metadata::builtin_scalar_type};
 use crate::expr::composites::{
     CompositeAttribute, CompositeTypeDescriptor, DroppedCompositeAttribute,
@@ -39,6 +40,7 @@ struct Renamed {
 #[derive(Deserialize)]
 struct Case {
     expression: String,
+    relation_dependencies: Vec<(String, i32)>,
     node: String,
     sql: Option<String>,
     pretty: Option<String>,
@@ -304,6 +306,19 @@ fn check(fixture: &Fixture, cases: &[Case]) {
                     );
                 }
             }
+            let mut references = Vec::new();
+            predicate
+                .visit_relation_dependencies(|address| references.push(address))
+                .unwrap();
+            let mut actual = ObjectAddress::distinct_references(references);
+            let mut expected: Vec<_> = case
+                .relation_dependencies
+                .iter()
+                .map(|(name, number)| ObjectAddress::column(fixture.relations[name].oid, *number))
+                .collect();
+            actual.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(actual, expected, "{}", case.expression);
             let node = predicate.catalog_node;
             // PostgreSQL prints Datum bytes using the host's C char signedness.
             let expected = crate::catalog::node_tree::parse(&case.node)

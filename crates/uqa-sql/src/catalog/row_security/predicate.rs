@@ -102,6 +102,15 @@ impl StoredPolicyPredicate {
     pub fn node(&self) -> Result<Field, SQLError> {
         parse(&self.catalog_node)
     }
+
+    /// Visit the tables and physical attributes used by this clause at definition time.
+    pub fn visit_relation_dependencies(
+        &self,
+        visit: impl FnMut(crate::catalog::dependencies::ObjectAddress),
+    ) -> Result<(), SQLError> {
+        self.node()?
+            .visit_relation_dependencies(self.owner.relation_oid, visit)
+    }
 }
 
 struct PolicyRelations<'a> {

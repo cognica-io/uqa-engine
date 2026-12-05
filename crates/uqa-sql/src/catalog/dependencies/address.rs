@@ -119,6 +119,29 @@ impl ObjectAddress {
         self.class_id == other.class_id && self.object_id == other.object_id
     }
 
+    /// Distinct references of one expression in catalog dependency order. A reference to an
+    /// individual column supersedes a whole-object reference to the same relation.
+    pub fn distinct_references(mut addresses: Vec<Self>) -> Vec<Self> {
+        addresses.sort_unstable_by(Self::deletion_order);
+        let mut distinct: Vec<Self> = Vec::with_capacity(addresses.len());
+        for address in addresses {
+            if let Some(prior) = distinct
+                .last_mut()
+                .filter(|prior| prior.same_object(address))
+            {
+                if prior.sub_id == address.sub_id {
+                    continue;
+                }
+                if prior.sub_id == 0 {
+                    *prior = address;
+                    continue;
+                }
+            }
+            distinct.push(address);
+        }
+        distinct
+    }
+
     /// `object_address_comparator`: newer objects, by descending OID, come first, then catalog and column in ascending order with the whole object before its columns.
     pub(super) fn deletion_order(&self, other: &Self) -> Ordering {
         other
