@@ -11,9 +11,9 @@ use std::fmt::Write as _;
 use uqa_core::{TemporalValue, Value};
 
 use crate::ast::{
-    CteBody, CteMaterialization, Expr, FromClause, JoinKind, LockWait, NullsOrder,
-    OperatorJoinRelations, OrderBy, Projection, ReturningAliases, SelectStmt, SetOpKind, Statement,
-    TableFunction, WindowDefinition, CTE,
+    CteBody, CteMaterialization, Expr, FromClause, LockWait, NullsOrder, OperatorJoinRelations,
+    OrderBy, Projection, ReturningAliases, SelectStmt, SetOpKind, Statement, TableFunction,
+    WindowDefinition, CTE,
 };
 use crate::SQLError;
 
@@ -237,14 +237,7 @@ fn from_sql(source: &FromClause) -> Result<String, SQLError> {
             if *natural {
                 rendered.push_str("NATURAL ");
             }
-            rendered.push_str(match kind {
-                JoinKind::Inner if on.is_none() && using.is_none() && !*natural => "CROSS JOIN",
-                JoinKind::Inner => "JOIN",
-                JoinKind::Left => "LEFT JOIN",
-                JoinKind::Right => "RIGHT JOIN",
-                JoinKind::Full => "FULL JOIN",
-                JoinKind::Cross => "CROSS JOIN",
-            });
+            rendered.push_str(kind.sql_keyword(on.is_some() || using.is_some() || *natural));
             rendered.push(' ');
             if *lateral && !right.is_explicitly_lateral() {
                 rendered.push_str("LATERAL ");

@@ -519,7 +519,7 @@ impl Deparser<'_> {
         self.query_layout().clause(rendered, keyword, body, indent);
     }
 
-    fn query_layout(&self) -> QueryLayout {
+    pub(super) fn query_layout(&self) -> QueryLayout {
         QueryLayout {
             indent: self.indent,
             wrap: self.wrap,

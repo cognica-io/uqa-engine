@@ -130,7 +130,7 @@ impl Renderer<'_> {
             return Err(invalid("expected one scalar subquery target"));
         }
         for (index, source) in list(from, "fromlist")?.iter().enumerate() {
-            let source = scope.source(source)?;
+            let source = scope.source(source, self, layout, false)?;
             if index == 0 {
                 layout.clause(&mut text, "   FROM ", &source, self.indent);
             } else {

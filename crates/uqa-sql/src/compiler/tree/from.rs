@@ -215,20 +215,9 @@ pub(in crate::compiler) fn compile_from_node(node: &Node) -> Result<FromClause> 
                 .rarg
                 .as_ref()
                 .ok_or_else(|| SQLError::Internal("JOIN missing right".into()))?;
-            let kind = match j.jointype() {
-                pg_query::protobuf::JoinType::JoinInner
-                    if j.quals.is_none() && j.using_clause.is_empty() && !j.is_natural =>
-                {
-                    JoinKind::Cross
-                }
-                pg_query::protobuf::JoinType::JoinInner => JoinKind::Inner,
-                pg_query::protobuf::JoinType::JoinLeft => JoinKind::Left,
-                pg_query::protobuf::JoinType::JoinRight => JoinKind::Right,
-                pg_query::protobuf::JoinType::JoinFull => JoinKind::Full,
-                other => {
-                    return Err(SQLError::Unsupported(format!("JOIN type {other:?}")));
-                }
-            };
+            let qualified = j.quals.is_some() || !j.using_clause.is_empty() || j.is_natural;
+            let kind = JoinKind::from_node(j.jointype(), qualified)
+                .ok_or_else(|| SQLError::Unsupported(format!("JOIN type {:?}", j.jointype())))?;
             let on = j.quals.as_deref().map(compile_expr).transpose()?;
             let using = if j.using_clause.is_empty() {
                 None

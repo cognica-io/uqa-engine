@@ -230,3 +230,26 @@ pub enum JoinKind {
     Full,
     Cross,
 }
+
+impl JoinKind {
+    pub(crate) fn from_node(node: pg_query::protobuf::JoinType, qualified: bool) -> Option<Self> {
+        use pg_query::protobuf::JoinType;
+        match node {
+            JoinType::JoinInner => Some(if qualified { Self::Inner } else { Self::Cross }),
+            JoinType::JoinLeft => Some(Self::Left),
+            JoinType::JoinRight => Some(Self::Right),
+            JoinType::JoinFull => Some(Self::Full),
+            _ => None,
+        }
+    }
+
+    pub fn sql_keyword(self, qualified: bool) -> &'static str {
+        match self {
+            Self::Inner if qualified => "JOIN",
+            Self::Inner | Self::Cross => "CROSS JOIN",
+            Self::Left => "LEFT JOIN",
+            Self::Right => "RIGHT JOIN",
+            Self::Full => "FULL JOIN",
+        }
+    }
+}

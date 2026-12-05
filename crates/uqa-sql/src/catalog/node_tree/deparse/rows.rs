@@ -146,20 +146,8 @@ impl Renderer<'_> {
 }
 
 fn oid_list(node: &Node, name: &str) -> Result<Vec<i64>, SQLError> {
-    let [Field::Atom(tag), values @ ..] = list(node, name)? else {
-        return Err(invalid("invalid ROW comparison OID list"));
-    };
-    if tag != "o" {
-        return Err(invalid("invalid ROW comparison OID list tag"));
-    }
-    values
-        .iter()
-        .map(|value| match value {
-            Field::Atom(value) => value
-                .parse::<u32>()
-                .map(i64::from)
-                .map_err(|_| invalid("invalid ROW comparison OID")),
-            _ => Err(invalid("invalid ROW comparison OID")),
-        })
-        .collect()
+    Ok(super::number_list::<u32>(node, name, "o")?
+        .into_iter()
+        .map(i64::from)
+        .collect())
 }

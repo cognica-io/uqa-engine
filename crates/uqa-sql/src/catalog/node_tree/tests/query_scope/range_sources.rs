@@ -22,15 +22,26 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Fixture {
     relations: BTreeMap<String, Relation>,
+    renamed: Option<Renamed>,
     cases: Vec<Case>,
+    #[serde(default)]
     aggregates: Vec<Case>,
+    #[serde(default)]
     routines: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Renamed {
+    relations: BTreeMap<String, Relation>,
+    output: Vec<[String; 2]>,
 }
 
 #[derive(Deserialize)]
 struct Case {
     expression: String,
     node: String,
+    sql: Option<String>,
+    pretty: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +111,50 @@ impl ExpressionRelations for Fixture {
 
 struct Routines(super::super::routine_calls::Calls);
 
+impl crate::catalog::node_tree::deparse::ExpressionNames for Fixture {
+    fn enclosing_relation(&self) -> Option<&str> {
+        Some("entries")
+    }
+
+    fn column(&self, number: i64) -> Result<String, SQLError> {
+        self.relations["entries"]
+            .attributes
+            .iter()
+            .find(|attr| !attr.dropped && i64::from(attr.number) == number)
+            .map(|attr| attr.name.clone())
+            .ok_or_else(|| SQLError::UnknownColumn(number.to_string()))
+    }
+
+    fn range_relation(
+        &self,
+        oid: i64,
+    ) -> Result<crate::catalog::node_tree::deparse::RangeRelation, SQLError> {
+        let (name, relation) = self
+            .relations
+            .iter()
+            .find(|(_, relation)| i64::from(relation.oid) == oid)
+            .ok_or_else(|| SQLError::UnknownTable(oid.to_string()))?;
+        Ok(crate::catalog::node_tree::deparse::RangeRelation {
+            identity: uqa_core::RelationIdentity::new("public", name),
+            visible: true,
+            columns: relation
+                .attributes
+                .iter()
+                .filter(|attr| !attr.dropped)
+                .map(|attr| (attr.number, attr.name.clone()))
+                .collect(),
+        })
+    }
+
+    fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
+        super::super::Routines.routine(oid)
+    }
+
+    fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError> {
+        super::super::Routines.type_name(oid, modifier)
+    }
+}
+
 impl ExpressionRoutines for Routines {
     fn resolve(
         &self,
@@ -130,6 +185,37 @@ fn stored_ranges_match_physical_attributes_permissions_and_query_levels() {
 fn stored_aggregate_calls_match_selected_types_arguments_order_and_query_levels() {
     let fixture: Fixture = serde_json::from_str(include_str!("range_sources.json")).unwrap();
     check(&fixture, &fixture.aggregates);
+}
+
+#[test]
+fn stored_joins_render_merged_columns_aliases_and_nested_operands() {
+    use crate::catalog::node_tree::{deparse, parse};
+    let mut fixture: Fixture = serde_json::from_str(include_str!("joins.json")).unwrap();
+    let mut renamed = fixture.renamed.take().unwrap();
+    assert_eq!(fixture.cases.len(), renamed.output.len());
+    for after_rename in [false, true] {
+        for (case, renamed) in fixture.cases.iter().zip(&renamed.output) {
+            let node = parse(&case.node).unwrap();
+            for (index, pretty) in [false, true].into_iter().enumerate() {
+                let expected = if after_rename {
+                    &renamed[index]
+                } else if pretty {
+                    case.pretty.as_ref().unwrap()
+                } else {
+                    case.sql.as_ref().unwrap()
+                };
+                assert_eq!(
+                    deparse::expression(&node, &fixture, pretty).unwrap(),
+                    *expected,
+                    "{} (renamed = {after_rename}, pretty = {pretty})",
+                    case.expression
+                );
+            }
+        }
+        if !after_rename {
+            std::mem::swap(&mut fixture.relations, &mut renamed.relations);
+        }
+    }
 }
 
 fn check(fixture: &Fixture, cases: &[Case]) {

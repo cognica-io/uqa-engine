@@ -65,6 +65,7 @@ impl deparse::ExpressionNames for Catalog<'_> {
 fn current_and_enclosing_ranges_resolve_each_postgresql_var() {
     let reference = reference();
     check_queries(&reference, "range_queries");
+    check_queries(&reference, "join_queries");
     check_queries(&reference, "aggregate_queries");
 }
 
