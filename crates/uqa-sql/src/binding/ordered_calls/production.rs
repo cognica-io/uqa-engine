@@ -28,9 +28,17 @@ pub(in crate::binding) fn resolve_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Option<(Produced<ResolvedFunctionOverload>, Kind)>, SQLError> {
     let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
+    let overloads = bootstrap_routines_named(&lower);
+    if !overloads
+        .iter()
+        .any(|entry| matches!(entry.kind, "a" | "w"))
+    {
+        // Ordinary calls use the scalar binder, which also owns argument observation and coercion.
+        return Ok(None);
+    }
     let mut declarations = ProductionVec::new(*control);
     let mut kinds = ProductionVec::new(*control);
-    for entry in bootstrap_routines_named(&lower) {
+    for entry in overloads {
         control.check()?;
         let kind = match entry.kind {
             "a" => {

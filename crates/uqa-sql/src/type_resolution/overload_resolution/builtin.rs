@@ -54,11 +54,11 @@ impl BuiltinFunctionOverload {
         let (return_type, result_memory) = result.into_parts();
         control.finish(
             Self {
+                variadic,
                 name,
                 argument_names,
                 argument_types,
                 default_arguments,
-                variadic,
                 return_type,
             },
             control.combine(
