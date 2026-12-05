@@ -6,7 +6,7 @@
 
 //! `FOR UPDATE` / `FOR SHARE` compilation and `PostgreSQL` 18 validation.
 
-use super::{FromClause, JoinKind, Node, NodeEnum, Result, SQLError, SelectStmt};
+use super::{FromClause, Node, NodeEnum, Result, SQLError, SelectStmt};
 use crate::ast::{LockStrength, LockWait, LockingClause};
 
 pub(in crate::compiler) fn compile_locking_clauses(nodes: &[Node]) -> Result<Vec<LockingClause>> {
@@ -332,12 +332,7 @@ fn collect_lock_sources_matching<'a>(
         FromClause::Join {
             left, right, kind, ..
         } => {
-            let (left_nullable, right_nullable) = match kind {
-                JoinKind::Left => (nullable, true),
-                JoinKind::Right => (true, nullable),
-                JoinKind::Full => (true, true),
-                JoinKind::Inner | JoinKind::Cross => (nullable, nullable),
-            };
+            let (left_nullable, right_nullable) = kind.input_nullability(nullable);
             let mut sources = collect_lock_sources_matching(left, left_nullable, is_cte);
             sources.extend(collect_lock_sources_matching(right, right_nullable, is_cte));
             sources

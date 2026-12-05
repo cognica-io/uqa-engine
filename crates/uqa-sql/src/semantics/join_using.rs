@@ -104,6 +104,38 @@ pub fn resolve_join_using(
 }
 
 impl ResolvedJoinUsing {
+    pub(crate) fn inputs(&self) -> impl Iterator<Item = (&str, usize, usize)> {
+        self.columns
+            .iter()
+            .map(|col| (col.name.as_str(), col.left, col.right))
+    }
+
+    /// Visit the original input positions in the same order as the merged SQL output.
+    pub(crate) fn visit_output_inputs(
+        &self,
+        kind: JoinKind,
+        left: usize,
+        right: usize,
+        mut visit: impl FnMut([Option<usize>; 2]) -> Result<(), SQLError>,
+    ) -> Result<(), SQLError> {
+        production::visit_column_order(
+            kind,
+            left,
+            right,
+            self,
+            &ProductionControl::uncontrolled(),
+            |field| {
+                visit(match field {
+                    production::OutputColumn::Merged(column) => {
+                        [Some(column.left), Some(column.right)]
+                    }
+                    production::OutputColumn::Left(pos) => [Some(pos), None],
+                    production::OutputColumn::Right(pos) => [None, Some(pos)],
+                })
+            },
+        )
+    }
+
     /// Borrow the physical inputs consumed by the USING equality predicates without constructing their scalar trees. Logical positions and NULL slots resolve through the original child layouts, with cancellation checked even when a pair contributes no physical input.
     pub fn visit_input_slots(
         &self,

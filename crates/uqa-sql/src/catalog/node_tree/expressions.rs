@@ -21,7 +21,7 @@ mod subqueries;
 mod subscripts;
 pub use ranges::{ExpressionRelations, StoredRangeRelation};
 pub use routines::{select_routine, CatalogRoutineKind, RoutineDeclaration};
-pub use schema::{ColumnReference, ExpressionSchema, VariableReference};
+pub use schema::{ColumnReference, ExpressionReference, ExpressionSchema, VariableReference};
 
 use self::subqueries::SubqueryInput;
 use super::{values, Field, Node};
@@ -368,25 +368,45 @@ impl Encoder<'_> {
                 ty: Some(ty.clone()),
             });
         }
-        let column = self
-            .context
-            .schema
-            .variable_reference(name, qualifier, false)?;
-        Ok(Self::variable(column))
+        self.reference(name, qualifier, false)
     }
 
     fn whole_row(&self, qualifier: &str) -> Result<TypedNode, SQLError> {
-        let reference = self
+        self.reference(qualifier, None, true)
+    }
+
+    fn reference(
+        &self,
+        name: &str,
+        qualifier: Option<&str>,
+        whole_row: bool,
+    ) -> Result<TypedNode, SQLError> {
+        match self
             .context
             .schema
-            .variable_reference(qualifier, None, true)?;
-        Ok(Self::variable(reference))
+            .expression_reference(name, qualifier, whole_row)?
+        {
+            ExpressionReference::Variable(variable) => Ok(Self::variable(variable)),
+            ExpressionReference::Row(columns) => {
+                let (names, arguments) = columns
+                    .into_iter()
+                    .map(|(name, variable)| {
+                        (
+                            Field::StringValue(name.to_owned()),
+                            Self::variable(variable).node.into(),
+                        )
+                    })
+                    .unzip();
+                Ok(TypedNode::record(arguments, names))
+            }
+        }
     }
 
     fn variable(variable: schema::VariableReference<'_>) -> TypedNode {
         let column = variable.column;
         let ty = column.ty;
         let ordinal = column.attribute_number;
+        let (syntax_range, syntax_column) = variable.syntactic.unwrap_or((variable.range, ordinal));
         TypedNode {
             node: Node::new(
                 "VAR",
@@ -396,11 +416,14 @@ impl Encoder<'_> {
                     ("vartype", pg_type_oid(ty).into()),
                     ("vartypmod", pg_type_modifier(ty).into()),
                     ("varcollid", column.collation_oid.into()),
-                    ("varnullingrels", ranges::bitmap([])),
+                    (
+                        "varnullingrels",
+                        ranges::bitmap(variable.nulling_relations.iter().copied()),
+                    ),
                     ("varlevelsup", variable.levels_up.into()),
                     ("varreturningtype", 0.into()),
-                    ("varnosyn", variable.range.into()),
-                    ("varattnosyn", ordinal.into()),
+                    ("varnosyn", syntax_range.into()),
+                    ("varattnosyn", syntax_column.into()),
                     ("location", (-1).into()),
                 ],
             ),

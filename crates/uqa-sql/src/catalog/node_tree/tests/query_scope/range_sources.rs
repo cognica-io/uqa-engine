@@ -151,6 +151,13 @@ impl crate::catalog::node_tree::deparse::ExpressionNames for Fixture {
     }
 
     fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError> {
+        if let Some((name, _)) = self
+            .relations
+            .iter()
+            .find(|(_, relation)| i64::from(relation.r#type) == oid)
+        {
+            return Ok(crate::expr::quote_ident(name));
+        }
         super::super::Routines.type_name(oid, modifier)
     }
 }
@@ -185,6 +192,12 @@ fn stored_ranges_match_physical_attributes_permissions_and_query_levels() {
 fn stored_aggregate_calls_match_selected_types_arguments_order_and_query_levels() {
     let fixture: Fixture = serde_json::from_str(include_str!("range_sources.json")).unwrap();
     check(&fixture, &fixture.aggregates);
+}
+
+#[test]
+fn stored_joins_match_nullable_ranges_merged_columns_and_aliases() {
+    let fixture: Fixture = serde_json::from_str(include_str!("joins.json")).unwrap();
+    check(&fixture, &fixture.cases);
 }
 
 #[test]
@@ -237,6 +250,7 @@ fn check(fixture: &Fixture, cases: &[Case]) {
     let physical = RowSchema::with_column_definitions(Some("entries"), &columns)
         .with_relation_row_type("entries", row.clone())
         .unwrap();
+    let mut mismatches = Vec::new();
     for schema in [&declared as &dyn ExpressionSchema, &physical] {
         let context = ExpressionContext {
             schema,
@@ -251,21 +265,41 @@ fn check(fixture: &Fixture, cases: &[Case]) {
             else {
                 panic!("expected a scalar SELECT");
             };
-            let node = context
-                .expression_with_relations(
-                    &query.projections[0].expr,
-                    Some(&ColumnType::Boolean),
-                    fixture,
-                )
-                .unwrap_or_else(|error| panic!("{}: {error}", case.expression));
+            let node = match context.expression_with_relations(
+                &query.projections[0].expr,
+                Some(&ColumnType::Boolean),
+                fixture,
+            ) {
+                Ok(node) => node.to_string(),
+                Err(error) => {
+                    mismatches.push(format!("{}: {error}", case.expression));
+                    continue;
+                }
+            };
             // PostgreSQL prints Datum bytes using the host's C char signedness.
-            let expected = crate::catalog::node_tree::parse(&case.node).unwrap();
-            assert_eq!(
-                node.to_string(),
-                expected.to_string(),
-                "{}",
-                case.expression
-            );
+            let expected = crate::catalog::node_tree::parse(&case.node)
+                .unwrap()
+                .to_string();
+            if node != expected {
+                let common = node
+                    .chars()
+                    .zip(expected.chars())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                let context = |text: &str| {
+                    text.chars()
+                        .skip(common.saturating_sub(40))
+                        .take(120)
+                        .collect::<String>()
+                };
+                mismatches.push(format!(
+                    "{}\nexpected {}\n  actual {}",
+                    case.expression,
+                    context(&expected),
+                    context(&node)
+                ));
+            }
         }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }

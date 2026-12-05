@@ -103,8 +103,7 @@ impl Encoder<'_> {
                     return Err(SQLError::Unsupported("catalog subquery result type".into()));
                 };
                 let target = scalar_subquery_target(&block.projections)?;
-                let frame =
-                    RangeScope::new(self.context.schema, block.from.as_ref(), self.relations)?;
+                let frame = RangeScope::new(self, block.from.as_ref())?;
                 let context = super::ExpressionContext {
                     schema: &frame,
                     ..*self.context
@@ -151,7 +150,7 @@ impl Encoder<'_> {
         {
             return Err(SQLError::Unsupported("catalog subquery clauses".into()));
         }
-        let frame = RangeScope::new(self.context.schema, query.from.as_ref(), self.relations)?;
+        let frame = RangeScope::new(self, query.from.as_ref())?;
         let context = super::ExpressionContext {
             schema: &frame,
             ..*self.context
@@ -215,7 +214,7 @@ impl Encoder<'_> {
             frame,
             has_sublinks,
             has_target_srfs,
-        );
+        )?;
         self.has_sublinks.set(true);
         Ok(TypedNode {
             node: Node::new(
@@ -385,11 +384,12 @@ fn select_node(
     ranges: RangeScope<'_>,
     has_sublinks: bool,
     has_target_srfs: bool,
-) -> Node {
+) -> Result<Node, SQLError> {
     let has_aggregates = ranges.has_aggregates.get();
-    let (rtable, permissions, fromlist) = ranges.into_nodes();
+    let has_sublinks = has_sublinks || ranges.has_join_sublinks;
+    let (rtable, permissions, fromlist) = ranges.into_nodes()?;
     let jointree = Node::new("FROMEXPR", [("fromlist", fromlist), ("quals", filter)]);
-    Node::new(
+    Ok(Node::new(
         "QUERY",
         [
             ("commandType", native_discriminant(CmdType::CmdSelect)),
@@ -444,5 +444,5 @@ fn select_node(
             ("stmt_location", (-1).into()),
             ("stmt_len", (-1).into()),
         ],
-    )
+    ))
 }

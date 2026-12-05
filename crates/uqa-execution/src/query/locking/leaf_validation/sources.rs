@@ -115,7 +115,7 @@ impl<'a, S: Clone + Send + Sync + 'static> LeafCollector<'a, '_, S> {
             SourcePlan::Join {
                 left, right, kind, ..
             } => {
-                let (left_nullable, right_nullable) = super::join_nullability(*kind, nullable);
+                let (left_nullable, right_nullable) = kind.input_nullability(nullable);
                 self.visit(left, left_nullable)?;
                 return self.visit(right, right_nullable);
             }

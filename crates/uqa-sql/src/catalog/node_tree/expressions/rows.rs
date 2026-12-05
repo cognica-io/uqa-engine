@@ -197,11 +197,15 @@ pub(super) fn node_list(values: Vec<Field>) -> Field {
 }
 
 pub(super) fn oid_list(values: Vec<i64>) -> Field {
+    number_list("o", values)
+}
+
+pub(super) fn number_list(tag: &str, values: Vec<i64>) -> Field {
     if values.is_empty() {
         return Field::Null;
     }
     Field::List(
-        std::iter::once(Field::Atom("o".into()))
+        std::iter::once(Field::Atom(tag.into()))
             .chain(values.into_iter().map(Field::from))
             .collect(),
     )

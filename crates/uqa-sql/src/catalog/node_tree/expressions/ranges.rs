@@ -11,13 +11,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::super::select::native_discriminant;
-use super::schema::{ColumnReference, ExpressionSchema, VariableReference};
+use super::schema::ExpressionSchema;
 use super::{ColumnType, Field, Node, SQLError};
-use crate::ast::{CompositeTypeReference, FromClause, InternalColumnRef};
+use crate::ast::{CompositeTypeReference, FromClause};
 use crate::catalog::security::rights::Privilege;
 use crate::expr::composites::{physical_row_fields, CompositeTypeDescriptor};
 use crate::plan::SourcePlan;
-use crate::schema::ScalarTypeSchema;
 use crate::RowSchema;
 use uqa_core::memory::ProductionControl;
 
@@ -32,39 +31,92 @@ pub trait ExpressionRelations {
     fn range_relation(&self, reference: &str) -> Result<StoredRangeRelation, SQLError>;
 }
 
+mod joins;
+mod namespace;
+
+#[derive(Clone, Copy)]
+struct Address {
+    range: usize,
+    number: i64,
+    syntax: Option<(i64, i64)>,
+}
+
+impl Address {
+    fn new(range: usize, number: i64) -> Self {
+        Self {
+            range,
+            number,
+            syntax: None,
+        }
+    }
+}
+
 struct Range {
-    name: String,
+    public: RowSchema,
+    lookup: RowSchema,
+    addresses: Vec<Address>,
     row_type: ColumnType,
-    oid: u32,
+    origin: Origin,
+    nulling: Vec<i64>,
     entry: Node,
-    inherited: bool,
-    selected: RefCell<BTreeSet<i64>>,
+}
+
+enum Origin {
+    Relation {
+        oid: u32,
+        inherited: bool,
+        selected: RefCell<BTreeSet<i64>>,
+    },
+    Join {
+        children: [usize; 2],
+    },
+}
+
+#[derive(Clone)]
+struct Qualifier {
+    name: String,
+    range: usize,
+    using_columns: Option<usize>,
+}
+
+pub(super) struct FromItem {
+    index: usize,
+    first: usize,
+    qualifiers: Vec<Qualifier>,
+    tree: Option<Node>,
 }
 
 pub(super) struct RangeScope<'a> {
     parent: &'a dyn ExpressionSchema,
     local: RowSchema,
-    addresses: Vec<(usize, i64)>,
+    addresses: Vec<Address>,
+    qualifiers: Vec<Qualifier>,
     ranges: Vec<Range>,
+    from: Vec<FromItem>,
+    permissions: i64,
     pub(super) has_aggregates: Cell<bool>,
+    pub(super) has_join_sublinks: bool,
 }
 
 pub(super) trait RangeSource {
-    fn tables(
+    fn collect(
         &self,
-        scope: &mut RangeScope<'_>,
+        frame: &mut RangeScope<'_>,
+        encoder: &super::Encoder<'_>,
         catalog: &dyn ExpressionRelations,
+        items: &mut Vec<FromItem>,
     ) -> Result<(), SQLError>;
 }
 
-// The syntax tree and its lowered type-inference plan preserve the same relation fields.
 macro_rules! range_source {
     ($source:ty) => {
         impl RangeSource for $source {
-            fn tables(
+            fn collect(
                 &self,
-                scope: &mut RangeScope<'_>,
+                frame: &mut RangeScope<'_>,
+                encoder: &super::Encoder<'_>,
                 catalog: &dyn ExpressionRelations,
+                items: &mut Vec<FromItem>,
             ) -> Result<(), SQLError> {
                 match self {
                     Self::Table {
@@ -75,54 +127,108 @@ macro_rules! range_source {
                         bound_columns,
                         include_descendants,
                         ..
-                    } => scope.table(
-                        catalog.range_relation(name)?,
-                        alias.as_deref().unwrap_or(qualifier),
-                        alias.is_some(),
-                        column_aliases,
-                        bound_columns.as_deref(),
-                        *include_descendants,
-                    ),
+                    } => {
+                        items.push(frame.table(
+                            catalog.range_relation(name)?,
+                            alias.as_deref().unwrap_or(qualifier),
+                            alias.is_some(),
+                            column_aliases,
+                            bound_columns.as_deref(),
+                            *include_descendants,
+                        )?);
+                    }
                     Self::Join {
                         left,
                         right,
                         comma: true,
                         ..
                     } => {
-                        left.tables(scope, catalog)?;
-                        right.tables(scope, catalog)
+                        left.collect(frame, encoder, catalog, items)?;
+                        right.collect(frame, encoder, catalog, items)?;
                     }
-                    _ => Err(SQLError::Unsupported("catalog subquery FROM item".into())),
-                }
+                    Self::Join {
+                        left,
+                        right,
+                        kind,
+                        on,
+                        using,
+                        natural,
+                        alias,
+                        column_aliases,
+                        ..
+                    } => {
+                        let mut inputs = Vec::with_capacity(2);
+                        left.collect(frame, encoder, catalog, &mut inputs)?;
+                        right.collect(frame, encoder, catalog, &mut inputs)?;
+                        let inputs = inputs.try_into().map_err(|_| {
+                            super::super::invalid("expected two explicit join operands")
+                        })?;
+                        items.push(frame.join(
+                            inputs,
+                            joins::Declaration {
+                                kind: *kind,
+                                on: on.as_ref().map(joins::Condition::from),
+                                using: using.as_ref(),
+                                natural: *natural,
+                                alias: alias.as_deref(),
+                                column_aliases,
+                            },
+                            encoder,
+                        )?);
+                    }
+                    _ => return Err(SQLError::Unsupported("catalog subquery FROM item".into())),
+                };
+                Ok(())
             }
         }
     };
 }
+
 range_source!(FromClause);
 range_source!(SourcePlan);
 
 impl<'a> RangeScope<'a> {
     pub(super) fn new<T: RangeSource>(
-        parent: &'a dyn ExpressionSchema,
+        encoder: &super::Encoder<'a>,
         source: Option<&T>,
-        catalog: Option<&dyn ExpressionRelations>,
     ) -> Result<Self, SQLError> {
         let mut frame = Self {
-            parent,
+            parent: encoder.context.schema,
             local: RowSchema::default(),
             addresses: Vec::new(),
             ranges: Vec::new(),
+            qualifiers: Vec::new(),
+            from: Vec::new(),
+            permissions: 0,
             has_aggregates: Cell::new(false),
+            has_join_sublinks: false,
         };
         if let Some(source) = source {
-            source.tables(
-                &mut frame,
-                catalog.ok_or_else(|| {
-                    SQLError::Unsupported("catalog relation descriptors are unavailable".into())
-                })?,
-            )?;
+            let mut items = Vec::new();
+            let catalog = encoder.relations.ok_or_else(|| {
+                SQLError::Unsupported("catalog relation descriptors are unavailable".into())
+            })?;
+            source.collect(&mut frame, encoder, catalog, &mut items)?;
+            frame.expose(&items);
+            frame.from = items;
         }
         Ok(frame)
+    }
+
+    fn expose(&mut self, items: &[FromItem]) {
+        self.addresses.clear();
+        self.qualifiers.clear();
+        self.local = RowSchema::default();
+        for (position, item) in items.iter().enumerate() {
+            let range = &self.ranges[item.index];
+            self.local = if position == 0 {
+                range.lookup.clone()
+            } else {
+                RowSchema::join(&self.local, &range.lookup, [])
+            };
+            self.addresses.extend_from_slice(&range.addresses);
+            self.qualifiers.extend_from_slice(&item.qualifiers);
+        }
     }
 
     fn table(
@@ -133,7 +239,7 @@ impl<'a> RangeScope<'a> {
         aliases: &[String],
         bound: Option<&[String]>,
         inherited: bool,
-    ) -> Result<(), SQLError> {
+    ) -> Result<FromItem, SQLError> {
         let descriptor = &relation.descriptor;
         if descriptor.relation_oid != relation.row_type.relation_oid
             || descriptor.type_oid != relation.row_type.oid
@@ -154,38 +260,30 @@ impl<'a> RangeScope<'a> {
         let renamed = crate::binding::alias_table_schema(&selected, name, aliases, &control)?;
         let row_type = ColumnType::Composite(relation.row_type);
         let index = self.ranges.len();
-        let mut numbers = Vec::with_capacity(selected.len());
-        for physical in selected.columns() {
-            let (_, attr) = descriptor
-                .attribute(physical)
-                .ok_or_else(|| SQLError::UnknownColumn(physical.clone()))?;
-            numbers.push(attr.number);
-            self.addresses.push((index, i64::from(attr.number)));
-        }
-
+        let numbers = selected
+            .columns()
+            .iter()
+            .map(|name| {
+                descriptor
+                    .attribute(name)
+                    .map(|(_, attr)| attr.number)
+                    .ok_or_else(|| SQLError::UnknownColumn(name.clone()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut addresses: Vec<_> = numbers
+            .iter()
+            .map(|number| Address::new(index, i64::from(*number)))
+            .collect();
         let (alias, exposed) =
             physical_aliases(descriptor, name, explicit_alias, aliases, &numbers)?;
-        let mut local = renamed;
-        if relation.kind.has_system_columns() {
-            let mut metadata = Vec::new();
-            for &(number, name, kind) in &crate::schema::columns::SYSTEM_ATTRIBUTES {
-                if let Some(ty) = crate::catalog::type_metadata::builtin_scalar_type(kind as u32) {
-                    metadata.push((name.to_owned(), Some(ty.clone()), None));
-                    self.addresses.push((index, i64::from(number)));
-                }
-            }
-            let system = RowSchema::with_column_metadata(Some(name), metadata);
-            local = RowSchema::join(&local, &system, []);
-        }
-        local = local.with_relation_row_type(name, row_type.clone())?;
-        self.local = if self.ranges.is_empty() {
-            local
+        let public = renamed.with_relation_row_type(name, row_type.clone())?;
+        let lookup = if relation.kind.has_system_columns() {
+            table_lookup_with_system_columns(index, name, &public, &mut addresses)
         } else {
-            RowSchema::join(&self.local, &local, [])
+            public.clone()
         };
         let oid = descriptor.relation_oid;
-        let ordinal =
-            i64::try_from(index + 1).map_err(|_| super::super::invalid("range index overflow"))?;
+        self.permissions += 1;
         let entry = Node::new(
             "RANGETBLENTRY",
             [
@@ -205,7 +303,7 @@ impl<'a> RangeScope<'a> {
                     "rellockmode",
                     i64::from(pg_query::LockMode::AccessShareLock as i32).into(),
                 ),
-                ("perminfoindex", ordinal.into()),
+                ("perminfoindex", self.permissions.into()),
                 ("tablesample", Field::Null),
                 ("lateral", false.into()),
                 ("inFromCl", true.into()),
@@ -213,66 +311,84 @@ impl<'a> RangeScope<'a> {
             ],
         );
         self.ranges.push(Range {
-            name: name.to_owned(),
-            oid,
+            public,
+            lookup,
+            addresses,
             row_type,
-            inherited,
             entry,
-            selected: RefCell::default(),
+            nulling: Vec::new(),
+            origin: Origin::Relation {
+                oid,
+                inherited,
+                selected: RefCell::default(),
+            },
         });
-        Ok(())
+        Ok(FromItem {
+            first: index,
+            index,
+            qualifiers: vec![Qualifier {
+                name: name.to_owned(),
+                range: index,
+                using_columns: None,
+            }],
+            tree: Some(Node::new(
+                "RANGETBLREF",
+                [("rtindex", ordinal(index)?.into())],
+            )),
+        })
     }
 
-    pub(super) fn into_nodes(self) -> (Field, Field, Field) {
-        let mut entries = Vec::new();
+    pub(super) fn into_nodes(self) -> Result<(Field, Field, Field), SQLError> {
+        let mut entries = Vec::with_capacity(self.ranges.len());
         let mut permissions = Vec::new();
-        let mut from = Vec::new();
-        for (position, range) in self.ranges.into_iter().enumerate() {
+        for range in self.ranges {
             entries.push(range.entry.into());
-            let selected = range
-                .selected
-                .into_inner()
-                .into_iter()
-                .map(crate::schema::columns::permission_bit);
-            permissions.push(
-                Node::new(
-                    "RTEPERMISSIONINFO",
-                    [
-                        ("relid", i64::from(range.oid).into()),
-                        ("inh", range.inherited.into()),
-                        ("requiredPerms", (Privilege::Select as i64).into()),
-                        ("checkAsUser", 0.into()),
-                        ("selectedCols", bitmap(selected)),
-                        ("insertedCols", bitmap([])),
-                        ("updatedCols", bitmap([])),
-                    ],
-                )
-                .into(),
-            );
-            let ordinal = i64::try_from(position + 1).expect("validated range index");
-            from.push(Node::new("RANGETBLREF", [("rtindex", ordinal.into())]).into());
+            if let Origin::Relation {
+                oid,
+                inherited,
+                selected,
+            } = range.origin
+            {
+                let selected = selected
+                    .into_inner()
+                    .into_iter()
+                    .map(crate::schema::columns::permission_bit);
+                permissions.push(
+                    Node::new(
+                        "RTEPERMISSIONINFO",
+                        [
+                            ("relid", i64::from(oid).into()),
+                            ("inh", inherited.into()),
+                            ("requiredPerms", (Privilege::Select as i64).into()),
+                            ("checkAsUser", 0.into()),
+                            ("selectedCols", bitmap(selected)),
+                            ("insertedCols", bitmap([])),
+                            ("updatedCols", bitmap([])),
+                        ],
+                    )
+                    .into(),
+                );
+            }
         }
-        (
+        let from = self
+            .from
+            .into_iter()
+            .map(|item| {
+                item.tree.map(Field::from).ok_or_else(|| {
+                    super::super::invalid("stored join requires the analyzed ON expression")
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((
             super::rows::node_list(entries),
             super::rows::node_list(permissions),
             super::rows::node_list(from),
-        )
+        ))
     }
+}
 
-    fn column_scope(&self, name: &str) -> &dyn ScalarTypeSchema {
-        if self.local.has_unqualified_column(name) {
-            &self.local
-        } else {
-            self.parent
-        }
-    }
-    fn relation_scope(&self, name: &str) -> &dyn ScalarTypeSchema {
-        if self.local.has_qualifier(name) {
-            &self.local
-        } else {
-            self.parent
-        }
-    }
+fn ordinal(index: usize) -> Result<i64, SQLError> {
+    i64::try_from(index + 1).map_err(|_| super::super::invalid("range index overflow"))
 }
 
 pub(super) fn bitmap(bits: impl IntoIterator<Item = i64>) -> Field {
@@ -280,6 +396,27 @@ pub(super) fn bitmap(bits: impl IntoIterator<Item = i64>) -> Field {
         std::iter::once(Field::Atom("b".into()))
             .chain(bits.into_iter().map(Field::from))
             .collect(),
+    )
+}
+
+fn table_lookup_with_system_columns(
+    index: usize,
+    name: &str,
+    public: &RowSchema,
+    addresses: &mut Vec<Address>,
+) -> RowSchema {
+    let metadata =
+        crate::schema::columns::SYSTEM_ATTRIBUTES
+            .iter()
+            .filter_map(|&(number, field, kind)| {
+                let ty = crate::catalog::type_metadata::builtin_scalar_type(kind as u32)?;
+                addresses.push(Address::new(index, i64::from(number)));
+                Some((field.to_owned(), Some(ty.clone()), None))
+            });
+    RowSchema::join(
+        public,
+        &RowSchema::with_column_metadata(Some(name), metadata),
+        [],
     )
 }
 
@@ -327,154 +464,4 @@ fn alias_node(name: &str, columns: Vec<String>) -> Field {
         ],
     )
     .into()
-}
-
-impl ScalarTypeSchema for RangeScope<'_> {
-    fn has_unqualified_column(&self, name: &str) -> bool {
-        self.column_scope(name).has_unqualified_column(name)
-    }
-    fn column_is_ambiguous(&self, name: &str) -> bool {
-        self.column_scope(name).column_is_ambiguous(name)
-    }
-    fn type_of(&self, name: &str) -> Option<&ColumnType> {
-        self.column_scope(name).type_of(name)
-    }
-    fn collation_of(&self, name: &str) -> Option<u32> {
-        self.column_scope(name).collation_of(name)
-    }
-    fn column_type(&self, position: usize) -> Option<&ColumnType> {
-        self.local.column_type(position)
-    }
-    fn column_collation(&self, position: usize) -> Option<u32> {
-        self.local.column_collation(position)
-    }
-    fn internal_type(&self, key: InternalColumnRef) -> Option<&ColumnType> {
-        self.local.internal_type(key)
-    }
-    fn has_qualifier(&self, name: &str) -> bool {
-        self.relation_scope(name).has_qualifier(name)
-    }
-    fn whole_row_type(&self, name: &str) -> Option<&ColumnType> {
-        self.relation_scope(name).whole_row_type(name)
-    }
-    fn has_qualified_column(&self, q: &str, n: &str) -> bool {
-        self.relation_scope(q).has_qualified_column(q, n)
-    }
-    fn qualified_column_is_ambiguous(&self, q: &str, n: &str) -> bool {
-        self.relation_scope(q).qualified_column_is_ambiguous(q, n)
-    }
-    fn qualified_type(&self, q: &str, n: &str) -> Option<&ColumnType> {
-        self.relation_scope(q).qualified_type(q, n)
-    }
-    fn qualified_collation(&self, q: &str, n: &str) -> Option<u32> {
-        self.relation_scope(q).qualified_collation(q, n)
-    }
-    fn columns_are_open(&self, q: Option<&str>) -> bool {
-        q.map_or_else(
-            || self.parent.columns_are_open(None),
-            |q| self.relation_scope(q).columns_are_open(Some(q)),
-        )
-    }
-    fn physical_schema(&self) -> Option<&RowSchema> {
-        None
-    }
-}
-
-impl ExpressionSchema for RangeScope<'_> {
-    fn query_depth(&self) -> usize {
-        self.parent.query_depth() + 1
-    }
-
-    fn record_aggregate(&self, owner: usize) {
-        if owner == self.query_depth() {
-            self.has_aggregates.set(true);
-        } else {
-            self.parent.record_aggregate(owner);
-        }
-    }
-
-    fn variable_relation_oid(&self, range: i64, attribute: i64, levels: i64) -> Option<u32> {
-        if levels > 0 {
-            return self
-                .parent
-                .variable_relation_oid(range, attribute, levels - 1);
-        }
-        let position = usize::try_from(range).ok()?.checked_sub(1)?;
-        self.ranges.get(position).map(|range| range.oid)
-    }
-
-    fn column_reference(
-        &self,
-        name: &str,
-        qualifier: Option<&str>,
-    ) -> Result<ColumnReference<'_>, SQLError> {
-        Ok(self.variable_reference(name, qualifier, false)?.column)
-    }
-
-    fn variable_reference(
-        &self,
-        name: &str,
-        qualifier: Option<&str>,
-        whole_row: bool,
-    ) -> Result<VariableReference<'_>, SQLError> {
-        let whole = whole_row
-            || (qualifier.is_none()
-                && !self.has_unqualified_column(name)
-                && self.has_qualifier(name));
-        let local = if whole {
-            self.local.has_qualifier(name)
-        } else {
-            qualifier.map_or_else(
-                || self.local.has_unqualified_column(name),
-                |q| self.local.has_qualifier(q),
-            )
-        };
-        if !local {
-            let mut outer = self.parent.variable_reference(name, qualifier, whole)?;
-            outer.levels_up += 1;
-            return Ok(outer);
-        }
-        let (index, column) = if whole {
-            let index = self
-                .ranges
-                .iter()
-                .position(|range| range.name == name)
-                .ok_or_else(|| SQLError::UnknownTable(name.into()))?;
-            (
-                index,
-                ColumnReference {
-                    attribute_number: 0,
-                    ty: &self.ranges[index].row_type,
-                    collation_oid: 0,
-                },
-            )
-        } else {
-            let ambiguous = qualifier.map_or_else(
-                || self.local.column_is_ambiguous(name),
-                |q| self.local.qualified_column_is_ambiguous(q, name),
-            );
-            if ambiguous {
-                return Err(SQLError::AmbiguousColumn(name.into()));
-            }
-            let position = qualifier
-                .map_or_else(
-                    || self.local.unqualified_position(name),
-                    |q| self.local.qualified_position(q, name),
-                )
-                .ok_or_else(|| SQLError::UnknownColumn(name.into()))?;
-            let (index, number) = self.addresses[position];
-            let mut column = self.local.column_reference(name, qualifier)?;
-            column.attribute_number = number;
-            (index, column)
-        };
-        self.ranges[index]
-            .selected
-            .borrow_mut()
-            .insert(column.attribute_number);
-        Ok(VariableReference {
-            column,
-            range: i64::try_from(index + 1).expect("validated range index"),
-            levels_up: 0,
-        })
-    }
 }

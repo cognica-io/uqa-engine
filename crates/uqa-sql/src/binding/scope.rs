@@ -252,7 +252,7 @@ fn source_namespace(source: &crate::plan::SourcePlan) -> &str {
                 .expect("bound ROWS FROM source has a member")
                 .output_name
         }),
-        SourcePlan::Join { alias, .. } => alias.as_deref().unwrap_or("unnamed_join"),
+        SourcePlan::Join { alias, .. } => crate::ast::JoinKind::range_name(alias.as_deref()),
         SourcePlan::Values { alias, .. } | SourcePlan::Subquery { alias, .. } => {
             alias.as_deref().unwrap_or("unnamed_subquery")
         }
