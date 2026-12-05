@@ -18,6 +18,7 @@ mod fields;
 mod json_extraction;
 mod partitions;
 mod patterns;
+mod query_scope;
 mod relation_scope;
 mod routine_calls;
 mod rows;
