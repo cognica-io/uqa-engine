@@ -103,54 +103,39 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
                     _ => {}
                 }
             }
-            let mut rendered_args = args
+            let arguments = args
                 .iter()
                 .map(schema_expr_text)
+                .collect::<Result<Vec<_>, _>>()?
+                .join(", ");
+            let order = order_by
+                .iter()
+                .map(|order| {
+                    let direction = if order.descending { " DESC" } else { "" };
+                    let nulls = match order.nulls {
+                        Some(crate::ast::NullsOrder::First) => " NULLS FIRST",
+                        Some(crate::ast::NullsOrder::Last) => " NULLS LAST",
+                        None => "",
+                    };
+                    Ok(format!(
+                        "{}{direction}{nulls}",
+                        schema_expr_text(&order.expr)?
+                    ))
+                })
                 .collect::<Result<Vec<_>, SQLError>>()?
                 .join(", ");
-            if *distinct {
-                rendered_args = format!("DISTINCT {rendered_args}");
-            }
-            let name = crate::render::function_syntax::ordinary_function_name(name);
-            let mut rendered = format!("{name}({rendered_args})");
-            if !order_by.is_empty() {
-                let order = order_by
-                    .iter()
-                    .map(|order| {
-                        let direction = if order.descending { " DESC" } else { "" };
-                        let nulls = match order.nulls {
-                            Some(crate::ast::NullsOrder::First) => " NULLS FIRST",
-                            Some(crate::ast::NullsOrder::Last) => " NULLS LAST",
-                            None => "",
-                        };
-                        Ok(format!(
-                            "{}{direction}{nulls}",
-                            schema_expr_text(&order.expr)?
-                        ))
-                    })
-                    .collect::<Result<Vec<_>, SQLError>>()?
-                    .join(", ");
-                if *order_syntax == crate::ast::FunctionOrderSyntax::WithinGroup {
-                    write!(&mut rendered, " WITHIN GROUP (ORDER BY {order})")
-                        .expect("writing to a String cannot fail");
-                } else {
-                    rendered.pop();
-                    if !rendered_args.is_empty() {
-                        rendered.push(' ');
-                    }
-                    write!(&mut rendered, "ORDER BY {order})")
-                        .expect("writing to a String cannot fail");
-                }
-            }
-            if let Some(filter) = filter {
-                write!(
-                    &mut rendered,
-                    " FILTER (WHERE {})",
-                    schema_expr_text(filter)?
-                )
-                .expect("writing to a String cannot fail");
-            }
-            rendered
+            crate::render::function_syntax::call_sql(
+                crate::render::function_syntax::ordinary_function_name(name),
+                arguments,
+                *distinct,
+                (!order_by.is_empty()).then_some(order.as_str()),
+                *order_syntax == crate::ast::FunctionOrderSyntax::WithinGroup,
+                filter
+                    .as_deref()
+                    .map(schema_expr_text)
+                    .transpose()?
+                    .as_deref(),
+            )
         }
         Expr::Array(items) => format!(
             "ARRAY[{}]",

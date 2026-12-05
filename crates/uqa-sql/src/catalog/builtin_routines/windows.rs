@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Catalog identities of the existing SUM and window execution kernels.
+//! Catalog identities of the window execution kernels.
 
 use super::BuiltinRoutineCatalogEntry;
 
@@ -29,13 +29,6 @@ macro_rules! routine {
 }
 
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
-    routine!(2107, "sum", "a", false, 1700, &[20], "aggregate_dummy"),
-    routine!(2108, "sum", "a", false, 20, &[23], "aggregate_dummy"),
-    routine!(2109, "sum", "a", false, 20, &[21], "aggregate_dummy"),
-    routine!(2110, "sum", "a", false, 700, &[700], "aggregate_dummy"),
-    routine!(2111, "sum", "a", false, 701, &[701], "aggregate_dummy"),
-    routine!(2113, "sum", "a", false, 1186, &[1186], "aggregate_dummy"),
-    routine!(2114, "sum", "a", false, 1700, &[1700], "aggregate_dummy"),
     routine!(3100, "row_number", "w", false, 20, &[], "window_row_number"),
     routine!(3101, "rank", "w", false, 20, &[], "window_rank"),
     routine!(3102, "dense_rank", "w", false, 20, &[], "window_dense_rank"),

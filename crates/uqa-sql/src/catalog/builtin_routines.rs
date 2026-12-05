@@ -58,6 +58,14 @@ pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEn
 }
 
 impl BuiltinRoutineCatalogEntry {
+    const fn aggregate(self) -> Option<&'static super::aggregates::signatures::Procedure> {
+        if matches!(self.kind.as_bytes(), b"a") {
+            super::aggregates::signatures::by_oid(self.oid)
+        } else {
+            None
+        }
+    }
+
     pub const fn library(self) -> Option<&'static str> {
         match self.oid {
             13_232 | 13_233 => Some("$libdir/dict_snowball"),
@@ -104,6 +112,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn variadic_type(self) -> i64 {
+        if let Some(aggregate) = self.aggregate() {
+            return aggregate.variadic_type;
+        }
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return 25;
         }
@@ -121,6 +132,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn all_argument_types(self) -> Option<&'static [i64]> {
+        if let Some(aggregate) = self.aggregate() {
+            return aggregate.all_argument_types;
+        }
         if let Some(entry) = JsonPathFunction::by_oid(self.oid) {
             return Some(entry.argument_oids);
         }
@@ -141,6 +155,9 @@ impl BuiltinRoutineCatalogEntry {
     }
 
     pub const fn argument_modes(self) -> Option<&'static [&'static str]> {
+        if let Some(aggregate) = self.aggregate() {
+            return aggregate.argument_modes;
+        }
         if JsonPathFunction::by_oid(self.oid).is_some() {
             return Some(&["i", "v"]);
         }
@@ -265,7 +282,6 @@ const BIT_LENGTH_SQL_BODY_SUFFIX: &str = concat!(
 
 const FALSE_NODE: &str = "({CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]})";
 
-mod aggregate_windows;
 mod arrays;
 mod clock_and_case;
 mod conversions;
@@ -294,6 +310,7 @@ mod temporal;
 mod text;
 mod text_search;
 mod type_io;
+mod windows;
 
 const fn strict_scalar(
     oid: i64,
@@ -414,7 +431,11 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     text_search::ROUTINES,
     substrings::ROUTINES,
     scalar::ROUTINES,
-    aggregate_windows::ROUTINES,
+    &routine_entries!(
+        super::aggregates::signatures::PROCEDURES,
+        super::aggregates::signatures::Procedure::entry
+    ),
+    windows::ROUTINES,
     clock_and_case::ROUTINES,
     numeric::ROUTINES,
     temporal::ROUTINES,

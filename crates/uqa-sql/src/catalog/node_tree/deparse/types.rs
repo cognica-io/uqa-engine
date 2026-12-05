@@ -41,6 +41,7 @@ pub(super) fn result_type(node: &Node) -> Result<u32, SQLError> {
         }
         "SUBSCRIPTINGREF" => "refrestype",
         "FUNCEXPR" => "funcresulttype",
+        "AGGREF" => "aggtype",
         "OPEXPR" | "NULLIFEXPR" => "opresulttype",
         "ARRAYEXPR" => "array_typeid",
         "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "DISTINCTEXPR" | "SCALARARRAYOPEXPR"

@@ -9,6 +9,7 @@
 use super::{invalid, list, values, Field, Node};
 use crate::SQLError;
 
+mod aggregates;
 mod bodies;
 mod coercions;
 mod control;
@@ -144,6 +145,7 @@ impl Renderer<'_> {
                 ))
             }
             "FUNCEXPR" => self.function(node),
+            "AGGREF" => self.aggregate(node),
             "NAMEDARGEXPR" => Ok(format!(
                 "{} => {}",
                 crate::expr::quote_ident(atom(node, "name")?),

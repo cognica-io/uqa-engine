@@ -34,24 +34,6 @@ const fn function(
     }
 }
 
-const fn aggregate(oid: i64, name: &'static str) -> BuiltinRoutineCatalogEntry {
-    BuiltinRoutineCatalogEntry {
-        oid,
-        name,
-        kind: "a",
-        strict: false,
-        volatility: "i",
-        parallel: "s",
-        leakproof: false,
-        return_type: 3500,
-        argument_types: &[3500],
-        argument_names: &[],
-        default_arguments: 0,
-        argument_defaults: None,
-        source: "aggregate_dummy",
-    }
-}
-
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     function(
         3414,
@@ -90,8 +72,6 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
         &[3500, 3500],
         "enum_larger",
     ),
-    aggregate(3526, "max"),
-    aggregate(3527, "min"),
     function(3528, "enum_first", false, "s", 3500, &[3500], "enum_first"),
     function(3529, "enum_last", false, "s", 3500, &[3500], "enum_last"),
     function(

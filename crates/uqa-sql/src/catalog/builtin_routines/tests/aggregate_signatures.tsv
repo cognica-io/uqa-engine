@@ -1,0 +1,162 @@
+oid	proname	prorettype	proargtypes	proallargtypes	proargmodes	provariadic	proisstrict	provolatile	proparallel	proleakproof	prosrc	pronargdefaults	proargnames	aggkind	aggnumdirectargs
+2050	max	2277	2277	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2051	min	2277	2277	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2100	avg	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2101	avg	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2102	avg	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2103	avg	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2104	avg	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2105	avg	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2106	avg	1186	1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2107	sum	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2108	sum	20	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2109	sum	20	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2110	sum	700	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2111	sum	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2112	sum	790	790	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2113	sum	1186	1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2114	sum	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2115	max	20	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2116	max	23	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2117	max	21	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2118	max	26	26	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2119	max	700	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2120	max	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2122	max	1082	1082	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2123	max	1083	1083	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2124	max	1266	1266	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2125	max	790	790	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2126	max	1114	1114	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2127	max	1184	1184	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2128	max	1186	1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2129	max	25	25	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2130	max	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2131	min	20	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2132	min	23	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2133	min	21	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2134	min	26	26	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2135	min	700	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2136	min	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2138	min	1082	1082	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2139	min	1083	1083	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2140	min	1266	1266	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2141	min	790	790	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2142	min	1114	1114	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2143	min	1184	1184	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2144	min	1186	1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2145	min	25	25	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2146	min	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2147	count	20	2276	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2148	variance	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2149	variance	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2150	variance	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2151	variance	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2152	variance	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2153	variance	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2154	stddev	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2155	stddev	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2156	stddev	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2157	stddev	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2158	stddev	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2159	stddev	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2236	bit_and	21	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2237	bit_or	21	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2238	bit_and	23	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2239	bit_or	23	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2240	bit_and	20	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2241	bit_or	20	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2242	bit_and	1560	1560	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2243	bit_or	1560	1560	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2244	max	1042	1042	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2245	min	1042	1042	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2335	array_agg	2277	2776	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2517	bool_and	16	16	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2518	bool_or	16	16	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2519	every	16	16	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2641	var_samp	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2642	var_samp	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2643	var_samp	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2644	var_samp	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2645	var_samp	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2646	var_samp	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2712	stddev_samp	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2713	stddev_samp	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2714	stddev_samp	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2715	stddev_samp	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2716	stddev_samp	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2717	stddev_samp	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2718	var_pop	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2719	var_pop	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2720	var_pop	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2721	var_pop	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2722	var_pop	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2723	var_pop	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2724	stddev_pop	1700	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2725	stddev_pop	1700	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2726	stddev_pop	1700	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2727	stddev_pop	701	700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2728	stddev_pop	701	701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2729	stddev_pop	1700	1700	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2797	max	27	27	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2798	min	27	27	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2803	count	20		\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2818	regr_count	20	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2819	regr_sxx	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2820	regr_syy	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2821	regr_sxy	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2822	regr_avgx	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2823	regr_avgy	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2824	regr_r2	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2825	regr_slope	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2826	regr_intercept	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2827	covar_pop	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2828	covar_samp	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2829	corr	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+2901	xmlagg	142	142	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+3175	json_agg	114	2283	\N	\N	0	f	s	s	f	aggregate_dummy	0	\N	n	0
+3197	json_object_agg	114	2276 2276	\N	\N	0	f	s	s	f	aggregate_dummy	0	{key,value}	n	0
+3267	jsonb_agg	3802	2283	\N	\N	0	f	s	s	f	aggregate_dummy	0	\N	n	0
+3270	jsonb_object_agg	3802	2276 2276	\N	\N	0	f	i	s	f	aggregate_dummy	0	{key,value}	n	0
+3526	max	3500	3500	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+3527	min	3500	3500	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+3538	string_agg	25	25 25	\N	\N	0	f	i	s	f	aggregate_dummy	0	{value,delimiter}	n	0
+3545	string_agg	17	17 17	\N	\N	0	f	i	s	f	aggregate_dummy	0	{value,delimiter}	n	0
+3564	max	869	869	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+3565	min	869	869	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+3972	percentile_disc	2283	701 2283	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3974	percentile_cont	701	701 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3976	percentile_cont	1186	701 1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3978	percentile_disc	2277	1022 2283	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3980	percentile_cont	1022	1022 701	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3982	percentile_cont	1187	1022 1186	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	1
+3984	mode	2283	2283	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	o	0
+3986	rank	20	2276	{2276}	{v}	2276	f	i	s	f	aggregate_dummy	0	\N	h	1
+3988	percent_rank	701	2276	{2276}	{v}	2276	f	i	s	f	aggregate_dummy	0	\N	h	1
+3990	cume_dist	701	2276	{2276}	{v}	2276	f	i	s	f	aggregate_dummy	0	\N	h	1
+3992	dense_rank	20	2276	{2276}	{v}	2276	f	i	s	f	aggregate_dummy	0	\N	h	1
+4053	array_agg	2277	2277	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+4189	max	3220	3220	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+4190	min	3220	3220	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+4301	range_agg	4537	3831	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+4389	range_intersect_agg	4537	4537	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+4450	range_intersect_agg	3831	3831	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+5099	max	5069	5069	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+5100	min	5069	5069	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6164	bit_xor	21	21	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6165	bit_xor	23	23	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6166	bit_xor	20	20	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6167	bit_xor	1560	1560	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6227	range_agg	4537	4537	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6276	json_agg_strict	114	2283	\N	\N	0	f	s	s	f	aggregate_dummy	0	\N	n	0
+6280	json_object_agg_strict	114	2276 2276	\N	\N	0	f	s	s	f	aggregate_dummy	0	{key,value}	n	0
+6281	json_object_agg_unique	114	2276 2276	\N	\N	0	f	s	s	f	aggregate_dummy	0	{key,value}	n	0
+6282	json_object_agg_unique_strict	114	2276 2276	\N	\N	0	f	s	s	f	aggregate_dummy	0	{key,value}	n	0
+6284	jsonb_agg_strict	3802	2283	\N	\N	0	f	s	s	f	aggregate_dummy	0	\N	n	0
+6288	jsonb_object_agg_strict	3802	2276 2276	\N	\N	0	f	i	s	f	aggregate_dummy	0	{key,value}	n	0
+6289	jsonb_object_agg_unique	3802	2276 2276	\N	\N	0	f	i	s	f	aggregate_dummy	0	{key,value}	n	0
+6290	jsonb_object_agg_unique_strict	3802	2276 2276	\N	\N	0	f	i	s	f	aggregate_dummy	0	{key,value}	n	0
+6291	any_value	2283	2283	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6373	max	2249	2249	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6374	min	2249	2249	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6395	max	17	17	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
+6396	min	17	17	\N	\N	0	f	i	s	f	aggregate_dummy	0	\N	n	0
