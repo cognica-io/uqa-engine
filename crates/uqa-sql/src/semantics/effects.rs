@@ -195,11 +195,7 @@ fn command_may_write_database(
     context: &QueryEffectContext<'_>,
     command: &crate::plan::CommandPlan,
 ) -> Result<bool, SQLError> {
-    read_only::forbidden_command(
-        context,
-        &crate::plan::UnifiedPlan::Command(Box::new(command.clone())),
-    )
-    .map(|forbidden| forbidden.is_some())
+    read_only::forbidden_command_tag(context, command).map(|forbidden| forbidden.is_some())
 }
 
 fn ctes_may_write_database(

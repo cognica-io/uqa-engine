@@ -52,12 +52,12 @@ pub fn forbidden_command(
     plan: &UnifiedPlan,
 ) -> Result<Option<&'static str>, SQLError> {
     match plan {
-        UnifiedPlan::Command(command) => forbidden_utility_or_mutation(context, command),
+        UnifiedPlan::Command(command) => forbidden_command_tag(context, command),
         UnifiedPlan::Query(query) => forbidden_select(context, query),
     }
 }
 
-fn forbidden_utility_or_mutation(
+pub(super) fn forbidden_command_tag(
     context: &QueryEffectContext<'_>,
     command: &CommandPlan,
 ) -> Result<Option<&'static str>, SQLError> {
