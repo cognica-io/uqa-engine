@@ -47,12 +47,38 @@ fn exhausted_transaction_command_ids_never_wrap() {
         CommandVisibility {
             current: u32::MAX - 1,
             used: false,
+            ..CommandVisibility::default()
         },
     )));
     assert_eq!(counter.allocate().unwrap().number(), u32::MAX - 1);
     for _ in 0..2 {
         assert_eq!(counter.allocate().err().unwrap().sqlstate(), Some("54000"));
     }
+}
+
+#[test]
+fn combined_commands_reuse_the_pair_and_release_its_memory_with_the_transaction() {
+    let bytes = uqa_core::memory::OwnedMap::<(u32, u32), u32>::entry_bytes();
+    let budget = MemoryBudget::new(bytes * 3);
+    let occupied = budget.reserve(bytes).unwrap();
+    let counter = TransactionCommandCounter::default();
+    assert_eq!(counter.combined_command_id(4, 9, &budget).unwrap(), 0);
+    assert_eq!(counter.combined_command_id(5, 9, &budget).unwrap(), 1);
+    assert_eq!(counter.combined_command_id(4, 9, &budget).unwrap(), 0);
+    let next = MemoryBudget::new(bytes);
+    assert!(counter.combined_command_id(4, 10, &next).is_err());
+    drop(occupied);
+    assert_eq!(counter.combined_command_id(4, 10, &next).unwrap(), 2);
+    assert_eq!(budget.used(), bytes * 3);
+    drop(counter);
+    assert_eq!(budget.used(), 0);
+    assert_eq!(next.used(), 0);
+    assert_eq!(
+        TransactionCommandCounter::default()
+            .combined_command_id(5, 9, &budget)
+            .unwrap(),
+        0
+    );
 }
 
 #[test]

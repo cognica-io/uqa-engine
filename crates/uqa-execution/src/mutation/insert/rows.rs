@@ -19,7 +19,7 @@ use crate::{
         prepared::PreparedInsertConflict,
         returning::{build_returning_row, ReturningProjectionRow},
         row_images::{MutationRowImage, MutationRowImages},
-        staging::stage_prepared_document_rewrite,
+        staging::stage_rewrite_with_header,
     },
     query::CTEScope,
 };
@@ -304,14 +304,9 @@ pub fn stage_prepared_insert_row<S: Clone + 'static>(
                 params,
                 scope,
             })?;
-            let old_metadata = crate::mutation::rows::existing_tuple_metadata(
-                services.referential.assignment.rows,
-                &old_storage_table,
-                old_doc_id,
-            )?;
             let mut after_row_events = Vec::new();
-            let doc_id = stage_prepared_document_rewrite(
-                services.staging,
+            let (doc_id, old_metadata) = stage_rewrite_with_header(
+                &services.staging,
                 prepared,
                 params,
                 statement,

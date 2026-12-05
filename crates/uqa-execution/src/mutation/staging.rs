@@ -18,6 +18,9 @@ use uqa_core::DocId;
 use uqa_sql::{SQLError, SQLParam};
 use uqa_storage::{document_store::Document, DocumentMetadata, StoredDocument};
 pub trait MutationCommandRows {
+    /// Close the header of the selected source version before publishing its replacement or deletion.
+    fn retire_tuple(&self, table: &str, doc_id: DocId) -> Result<DocumentMetadata, SQLError>;
+
     fn stage_shared_command_document(
         &self,
         table: &str,
@@ -44,7 +47,6 @@ pub struct MutationStagingContext<'a> {
     pub triggers: TriggerContext<'a>,
 }
 /// Stage the row that `statement` writes in place of a row, and queue the events of the change.
-#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
 pub fn stage_prepared_document_rewrite(
     context: MutationStagingContext<'_>,
     prepared: &mut PreparedDocumentRewrite,
@@ -53,12 +55,33 @@ pub fn stage_prepared_document_rewrite(
     root_updated_columns: Option<&[String]>,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<DocId, SQLError> {
+    stage_rewrite_with_header(
+        &context,
+        prepared,
+        params,
+        statement,
+        root_updated_columns,
+        after_row_events,
+    )
+    .map(|(id, _)| id)
+}
+
+/// Return the destination identity together with the source header observed by `OLD`.
+#[expect(clippy::too_many_lines, reason = "preserves DML lock and event order")]
+pub(crate) fn stage_rewrite_with_header(
+    context: &MutationStagingContext<'_>,
+    prepared: &mut PreparedDocumentRewrite,
+    params: &[SQLParam],
+    statement: ConstraintStatement<'_>,
+    root_updated_columns: Option<&[String]>,
+    after_row_events: &mut dyn AfterRowEventSink,
+) -> Result<(DocId, DocumentMetadata), SQLError> {
     let trigger_updated_columns = root_updated_columns
         .or_else(|| prepared.referential_columns())
         .map(<[String]>::to_vec);
     if let Some(delete) = prepared.partition_move_delete.as_deref() {
-        stage_document_delete(
-            &context,
+        let old_metadata = stage_document_delete(
+            context,
             delete,
             crate::mutation::referential::checks::moved_row_delete_checks(
                 context.constraints,
@@ -88,9 +111,9 @@ pub fn stage_prepared_document_rewrite(
                 }
             }
         }
-        return Ok(prepared.doc_id);
+        return Ok((prepared.doc_id, old_metadata));
     }
-    let rewritten_doc_id =
+    let (destination_table, rewritten_doc_id) =
         if let Some((destination_table, destination_doc_id)) = prepared.destination.as_ref() {
             validate_document_non_key_constraints(
                 context.constraints,
@@ -105,15 +128,7 @@ pub fn stage_prepared_document_rewrite(
                 &prepared.new_document,
                 None,
             )?;
-            context
-                .commands
-                .stage_command_document(&prepared.table, prepared.doc_id, None)?;
-            context.commands.stage_command_document(
-                destination_table,
-                *destination_doc_id,
-                Some(prepared.replacement()),
-            )?;
-            *destination_doc_id
+            (destination_table, *destination_doc_id)
         } else {
             validate_document_rewrite_constraints(
                 context.constraints,
@@ -124,19 +139,24 @@ pub fn stage_prepared_document_rewrite(
                 params,
                 prepared.doc_id,
             )?;
-            let rewritten_doc_id = prepared.relocation.unwrap_or(prepared.doc_id);
-            if rewritten_doc_id != prepared.doc_id {
-                context
-                    .commands
-                    .stage_command_document(&prepared.table, prepared.doc_id, None)?;
-            }
-            context.commands.stage_command_document(
+            (
                 &prepared.table,
-                rewritten_doc_id,
-                Some(prepared.replacement()),
-            )?;
-            rewritten_doc_id
+                prepared.relocation.unwrap_or(prepared.doc_id),
+            )
         };
+    let old_metadata = context
+        .commands
+        .retire_tuple(&prepared.table, prepared.doc_id)?;
+    if destination_table != &prepared.table || rewritten_doc_id != prepared.doc_id {
+        context
+            .commands
+            .stage_command_document(&prepared.table, prepared.doc_id, None)?;
+    }
+    context.commands.stage_command_document(
+        destination_table,
+        rewritten_doc_id,
+        Some(prepared.replacement()),
+    )?;
     if let Some((destination_table, _)) = prepared.destination.as_ref() {
         if let Some(event) = crate::mutation::triggers::AfterRowTriggerEvent::prepare(
             &context.triggers,
@@ -253,7 +273,7 @@ pub fn stage_prepared_document_rewrite(
             after_row_events.push_event(event, &context.triggers)?;
         }
     }
-    Ok(rewritten_doc_id)
+    Ok((rewritten_doc_id, old_metadata))
 }
 
 /// Stage a rewrite that a referential action prepared, which writes as a statement of its own that names the foreign key's table and sets its columns.
@@ -282,6 +302,14 @@ pub fn stage_prepared_document_delete(
     prepared: &PreparedDocumentDelete,
     after_row_events: &mut dyn AfterRowEventSink,
 ) -> Result<(), SQLError> {
+    stage_delete_with_header(&context, prepared, after_row_events).map(|_| ())
+}
+
+pub(crate) fn stage_delete_with_header(
+    context: &MutationStagingContext<'_>,
+    prepared: &PreparedDocumentDelete,
+    after_row_events: &mut dyn AfterRowEventSink,
+) -> Result<DocumentMetadata, SQLError> {
     let foreign_key_checks = crate::mutation::referential::checks::referenced_checks(
         context.constraints,
         &prepared.table,
@@ -289,7 +317,7 @@ pub fn stage_prepared_document_delete(
         None,
         None,
     )?;
-    stage_document_delete(&context, prepared, foreign_key_checks, after_row_events)
+    stage_document_delete(context, prepared, foreign_key_checks, after_row_events)
 }
 
 fn stage_document_delete(
@@ -297,7 +325,10 @@ fn stage_document_delete(
     prepared: &PreparedDocumentDelete,
     foreign_key_checks: Vec<crate::mutation::referential::checks::ForeignKeyCheck>,
     after_row_events: &mut dyn AfterRowEventSink,
-) -> Result<(), SQLError> {
+) -> Result<DocumentMetadata, SQLError> {
+    let old_metadata = context
+        .commands
+        .retire_tuple(&prepared.table, prepared.doc_id)?;
     context
         .commands
         .stage_command_document(&prepared.table, prepared.doc_id, None)?;
@@ -316,5 +347,5 @@ fn stage_document_delete(
     )? {
         after_row_events.push_event(event, &context.triggers)?;
     }
-    Ok(())
+    Ok(old_metadata)
 }

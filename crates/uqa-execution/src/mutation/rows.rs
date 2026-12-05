@@ -101,21 +101,6 @@ pub fn target_row_for_storage_optional(
     )
 }
 
-pub fn existing_tuple_metadata(
-    context: MutationRowContext<'_>,
-    table: &str,
-    doc_id: DocId,
-) -> Result<uqa_storage::DocumentMetadata, SQLError> {
-    context
-        .tuples
-        .document_metadata(table, doc_id)?
-        .ok_or_else(|| {
-            SQLError::Internal(format!(
-                "document `{table}` row {doc_id} has no tuple metadata"
-            ))
-        })
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "keeps mutation identity and tuple metadata explicit"

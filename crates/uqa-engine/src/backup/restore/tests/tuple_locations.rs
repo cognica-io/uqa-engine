@@ -268,6 +268,90 @@ fn located_commands(db: &Engine) -> Vec<(i64, u32)> {
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn retiring_versions_supply_the_stored_old_and_new_commands(#[case] provider: Provider) {
+    use Value::{Int, Null};
+
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY, n integer);
+                 CREATE TABLE recorded(id integer PRIMARY KEY, before_min cid, before_max cid, after_min cid)",
+                &[],
+            ).unwrap();
+            db.sql(
+                "BEGIN;
+                 UPDATE located SET n=0 WHERE FALSE;
+                 INSERT INTO located VALUES (1,10),(2,20);
+                 SAVEPOINT child;
+                 INSERT INTO located VALUES (3,30);
+                 RELEASE child;
+                 WITH changed AS (UPDATE located SET n=n+1 WHERE id IN (1,2)
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM changed;
+                 WITH removed AS (DELETE FROM located WHERE id=3
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed;
+                 COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                 DELETE FROM recorded WHERE id=2;
+                 WITH removed AS (DELETE FROM located WHERE id=1
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed
+                   ON CONFLICT (id) DO UPDATE SET before_min=excluded.before_min,
+                   before_max=excluded.before_max, after_min=excluded.after_min;
+                 INSERT INTO located VALUES (7,70);
+                 WITH removed AS (DELETE FROM located WHERE id=7
+                   RETURNING id,old.cmin,old.cmax,new.cmin AS arriving)
+                   INSERT INTO recorded SELECT * FROM removed;
+                 COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "SELECT id,before_min,before_max,after_min FROM recorded ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| {
+                ["id", "before_min", "before_max", "after_min"].map(|field| row[field].clone())
+            })
+            .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        original,
+        [
+            [Int(1), Int(0), Int(0), Int(3)],
+            [Int(2), Int(0), Int(0), Int(3)],
+            [Int(3), Int(1), Int(1), Null],
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            [Int(1), Int(1), Int(1), Null],
+            [Int(3), Int(1), Int(1), Null],
+            [Int(7), Int(0), Int(0), Null],
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn catalog_writes_share_the_tuple_command_sequence_through_restore(#[case] provider: Provider) {
     let (original, changed) = compare_full_and_incremental_restores(
         provider,

@@ -44,11 +44,10 @@ use crate::{
         returning::{dml_returning_result_with_projections, DmlReturningShape},
         row_images::{MutationRowImage, MutationRowImages},
         rows::{
-            existing_tuple_metadata, join_rows as dml_join_rows,
-            null_target_row as dml_null_target_row,
+            join_rows as dml_join_rows, null_target_row as dml_null_target_row,
             target_row_for_storage as dml_target_row_for_storage,
         },
-        staging::{stage_prepared_document_delete, stage_prepared_document_rewrite},
+        staging::{stage_delete_with_header, stage_rewrite_with_header},
         statement_end,
     },
     query::{sources::build_join_spill_with_ctes, CTEScope},
@@ -491,13 +490,8 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                             params,
                             scope: &snapshot_ctes,
                         })?;
-                        let old_metadata = existing_tuple_metadata(
-                            assignment.rows,
-                            &prepared.table,
-                            prepared.doc_id,
-                        )?;
-                        let rewritten_doc_id = stage_prepared_document_rewrite(
-                            preparation.staging,
+                        let (rewritten_doc_id, old_metadata) = stage_rewrite_with_header(
+                            &preparation.staging,
                             &mut prepared,
                             params,
                             statement,
@@ -587,13 +581,8 @@ pub fn run_table_merge<S: Clone + Send + Sync + 'static>(
                                         "MERGE delete target `{storage_table}` row {doc_id} is no longer present"
                                     ))
                                 })?;
-                        let old_metadata = existing_tuple_metadata(
-                            assignment.rows,
-                            &prepared.table,
-                            prepared.doc_id,
-                        )?;
-                        stage_prepared_document_delete(
-                            preparation.staging,
+                        let old_metadata = stage_delete_with_header(
+                            &preparation.staging,
                             &prepared,
                             events.after_rows_mut(),
                         )?;

@@ -4,11 +4,14 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{Arc, CommandOverlayDocument, DocId, Document, Engine, SQLError, Value};
+use super::{
+    document_store_read_error, Arc, DocId, Document, DocumentStore, Engine, SQLError, TableState,
+    Value,
+};
 use uqa_execution::mutation::overlay::{CommandMutationOverlay, CommandStoredDocument};
 use uqa_execution::query::document_changes::{DocumentChanges, DocumentSelection};
 use uqa_execution::storage_errors::storage_error;
-use uqa_storage::{DocumentMetadata, StoredDocument};
+use uqa_storage::DocumentMetadata;
 
 impl Engine {
     /// Refresh enclosing command rows from the just-published transaction view.
@@ -168,30 +171,24 @@ impl Engine {
         )
     }
 
-    pub(super) fn command_overlay_document(
+    pub(super) fn read_command_row<T>(
         &self,
         table: &str,
+        state: &TableState,
         doc_id: DocId,
-    ) -> Result<Option<CommandOverlayDocument>, SQLError> {
-        if self.session.command_mutation_overlays.lock().is_empty() {
-            return Ok(None);
+        staged: impl FnOnce(CommandStoredDocument) -> T,
+        stored: impl FnOnce(&dyn DocumentStore) -> uqa_storage::StorageBackendResult<Option<T>>,
+    ) -> Result<Option<T>, SQLError> {
+        if !self.session.command_mutation_overlays.lock().is_empty() {
+            let table = self.command_overlay_table_name(table)?;
+            let control = self.query_retention_control()?;
+            let overlays = self.session.command_mutation_overlays.lock();
+            if let Some(row) = CommandMutationOverlay::row(&overlays, &table, doc_id, &control)? {
+                return Ok(row.map(staged));
+            }
         }
-        let table = self.command_overlay_table_name(table)?;
-        let control = self.query_retention_control()?;
-        let overlays = self.session.command_mutation_overlays.lock();
-        Ok(
-            CommandMutationOverlay::row(&overlays, &table, doc_id, &control)?.map(|document| {
-                match document {
-                    Some(document) => {
-                        CommandOverlayDocument::Present(StoredDocument::with_metadata(
-                            document.fields.into_document(),
-                            document.metadata,
-                        ))
-                    }
-                    None => CommandOverlayDocument::Deleted,
-                }
-            }),
-        )
+        stored(state.document_store.read().as_ref())
+            .map_err(|error| document_store_read_error("read document", &error))
     }
 
     pub(super) fn command_overlay_exact_match(

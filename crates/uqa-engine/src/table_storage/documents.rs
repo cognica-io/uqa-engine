@@ -16,11 +16,6 @@ use uqa_execution::query::document_projection::{
 use uqa_sql::schema::columns::SystemAttribute;
 use uqa_storage::{DocumentMetadata, DocumentStore, StoredDocument};
 
-enum CommandOverlayDocument {
-    Present(uqa_storage::StoredDocument),
-    Deleted,
-}
-
 mod exact_lookup;
 mod overlay;
 
@@ -31,15 +26,28 @@ impl Engine {
         state: &TableState,
         doc_id: DocId,
     ) -> Result<Option<StoredDocument>, SQLError> {
-        match self.command_overlay_document(table, doc_id)? {
-            Some(CommandOverlayDocument::Present(document)) => Ok(Some(document)),
-            Some(CommandOverlayDocument::Deleted) => Ok(None),
-            None => state
-                .document_store
-                .read()
-                .get_stored(doc_id)
-                .map_err(|error| document_store_read_error("read document", &error)),
-        }
+        self.read_command_row(
+            table,
+            state,
+            doc_id,
+            |row| StoredDocument::with_metadata(row.fields.into_document(), row.metadata),
+            |store| store.get_stored(doc_id),
+        )
+    }
+
+    fn raw_command_visible_metadata(
+        &self,
+        table: &str,
+        state: &TableState,
+        doc_id: DocId,
+    ) -> Result<Option<DocumentMetadata>, SQLError> {
+        self.read_command_row(
+            table,
+            state,
+            doc_id,
+            |row| row.metadata,
+            |store| store.get_metadata(doc_id),
+        )
     }
 
     /// Read user fields for a rewrite. The replacement receives its own metadata from the destination table.
@@ -109,9 +117,7 @@ impl Engine {
         doc_id: DocId,
     ) -> Result<Option<DocumentMetadata>, SQLError> {
         let table_state = self.require_query_table(table)?;
-        Ok(self
-            .raw_command_visible_document(table, &table_state, doc_id)?
-            .map(|document| document.metadata()))
+        self.raw_command_visible_metadata(table, &table_state, doc_id)
     }
 
     pub(crate) fn row_wait_target(
@@ -122,11 +128,11 @@ impl Engine {
         use uqa_execution::row_locks::{TupleLockTag, TupleWaitTarget};
         use uqa_sql::catalog::VirtualRelation::{PgAttribute, PgClass, PgNamespace};
         if let Some(state) = self.query_table_for_read(table)? {
-            let document = self.raw_command_visible_document(table, &state, doc_id)?;
-            return Ok(document.and_then(|document| {
+            let metadata = self.raw_command_visible_metadata(table, &state, doc_id)?;
+            return Ok(metadata.and_then(|metadata| {
                 Some(TupleWaitTarget::Stored(TupleLockTag {
                     relation: state.relation_oids().relation,
-                    location: document.metadata().tuple_location()?,
+                    location: metadata.tuple_location()?,
                 }))
             }));
         }

@@ -11,7 +11,9 @@ use crate::mutation::triggers::queue::AfterTriggerQueue;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use uqa_core::memory::{MemoryReservation, Produced, ProductionControl, ProductionVec};
+use uqa_core::memory::{
+    BudgetedMap, MemoryBudget, MemoryReservation, Produced, ProductionControl, ProductionVec,
+};
 use uqa_sql::{plan::RetainedCTEPlan, semantics::cte_strategy::ScheduledCTE, SQLError};
 
 type PostponedCTEs = Produced<Vec<(RetainedCTEPlan, bool)>>;
@@ -24,6 +26,7 @@ pub struct TransactionCommandCounter(parking_lot::Mutex<CommandVisibility>);
 struct CommandVisibility {
     current: u32,
     used: bool,
+    combined: Option<BudgetedMap<(u32, u32), u32>>,
 }
 
 impl CommandVisibility {
@@ -50,6 +53,27 @@ pub struct TupleOutputCommand {
 }
 
 impl TransactionCommandCounter {
+    /// The physical command word for a tuple inserted and retired in this transaction. A pair keeps its first number across commands and savepoints.
+    pub fn combined_command_id(
+        &self,
+        insertion: u32,
+        deletion: u32,
+        memory: &MemoryBudget,
+    ) -> Result<u32, SQLError> {
+        let mut visibility = self.0.lock();
+        let commands = visibility
+            .combined
+            .get_or_insert_with(|| BudgetedMap::new(memory));
+        let pair = (insertion, deletion);
+        if let Some(id) = commands.get(&pair) {
+            return Ok(*id);
+        }
+        let id = u32::try_from(commands.len())
+            .map_err(|_| uqa_core::memory::MemoryError::SizeOverflow)?;
+        commands.insert(pair, id)?;
+        Ok(id)
+    }
+
     /// A catalog tuple written in the current visibility group uses the same command as its siblings.
     pub fn record_catalog_write(&self) {
         self.0.lock().used = true;
