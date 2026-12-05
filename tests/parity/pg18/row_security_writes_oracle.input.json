@@ -1,0 +1,244 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "writer",
+      "sql": "CREATE ROLE policy_writer"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE guarded_writes(id integer PRIMARY KEY, bucket integer NOT NULL, payload integer NOT NULL CHECK (payload > 0))"
+    },
+    {
+      "id": "seed",
+      "sql": "INSERT INTO guarded_writes VALUES (1,1,1),(2,1,2),(3,0,3),(4,0,4),(6,1,6),(8,1,8)"
+    },
+    {
+      "id": "access",
+      "sql": "GRANT SELECT,INSERT,UPDATE,DELETE ON guarded_writes TO policy_writer"
+    },
+    {
+      "id": "enable",
+      "sql": "ALTER TABLE guarded_writes ENABLE ROW LEVEL SECURITY"
+    },
+    {
+      "id": "default_role",
+      "sql": "SET ROLE policy_writer"
+    },
+    {
+      "id": "default_insert",
+      "sql": "INSERT INTO guarded_writes VALUES (10,1,1)"
+    },
+    {
+      "id": "default_update",
+      "sql": "UPDATE guarded_writes SET payload=5 RETURNING id"
+    },
+    {
+      "id": "default_delete",
+      "sql": "DELETE FROM guarded_writes WHERE id=3 RETURNING id"
+    },
+    {
+      "id": "admin",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "read",
+      "sql": "CREATE POLICY visible ON guarded_writes FOR SELECT USING (bucket=1)"
+    },
+    {
+      "id": "insert",
+      "sql": "CREATE POLICY admissible ON guarded_writes FOR INSERT WITH CHECK (payload BETWEEN 1 AND 9)"
+    },
+    {
+      "id": "insert_guard",
+      "sql": "CREATE POLICY insert_ceiling ON guarded_writes AS RESTRICTIVE FOR INSERT WITH CHECK (payload <> 7)"
+    },
+    {
+      "id": "update",
+      "sql": "CREATE POLICY edits ON guarded_writes FOR UPDATE USING (id % 2=0) WITH CHECK (payload < 10)"
+    },
+    {
+      "id": "update_guard",
+      "sql": "CREATE POLICY edit_ceiling ON guarded_writes AS RESTRICTIVE FOR UPDATE USING (payload <> 6) WITH CHECK (payload <> 7)"
+    },
+    {
+      "id": "delete",
+      "sql": "CREATE POLICY removals ON guarded_writes FOR DELETE USING (id % 2=1)"
+    },
+    {
+      "id": "role",
+      "sql": "SET ROLE policy_writer"
+    },
+    {
+      "id": "insert_visible",
+      "sql": "INSERT INTO guarded_writes VALUES (10,1,5) RETURNING id,payload"
+    },
+    {
+      "id": "insert_hidden",
+      "sql": "INSERT INTO guarded_writes VALUES (11,0,5)"
+    },
+    {
+      "id": "insert_hidden_returning",
+      "sql": "INSERT INTO guarded_writes VALUES (12,0,5) RETURNING id"
+    },
+    {
+      "id": "insert_hidden_constant",
+      "sql": "INSERT INTO guarded_writes VALUES (13,0,5) RETURNING 1 AS ack"
+    },
+    {
+      "id": "insert_bad",
+      "sql": "INSERT INTO guarded_writes VALUES (14,1,10)"
+    },
+    {
+      "id": "insert_restrictive",
+      "sql": "INSERT INTO guarded_writes VALUES (15,1,7)"
+    },
+    {
+      "id": "insert_null",
+      "sql": "INSERT INTO guarded_writes VALUES (15,1,NULL)"
+    },
+    {
+      "id": "insert_from_query",
+      "sql": "INSERT INTO guarded_writes SELECT * FROM (VALUES (16,1,4),(17,1,7)) AS v(id,bucket,payload)"
+    },
+    {
+      "id": "after_failed_multirow",
+      "sql": "SELECT id FROM guarded_writes WHERE id IN (16,17) ORDER BY id"
+    },
+    {
+      "id": "old_hidden",
+      "sql": "UPDATE guarded_writes SET payload=5 WHERE id=4 RETURNING id"
+    },
+    {
+      "id": "update_policy_hidden",
+      "sql": "UPDATE guarded_writes SET payload=5 WHERE id=1 RETURNING id"
+    },
+    {
+      "id": "update_restrict_hidden",
+      "sql": "UPDATE guarded_writes SET payload=5 WHERE id=6 RETURNING id"
+    },
+    {
+      "id": "update_visible",
+      "sql": "UPDATE guarded_writes SET payload=5 WHERE id=2 RETURNING id,payload"
+    },
+    {
+      "id": "update_rejected",
+      "sql": "UPDATE guarded_writes SET payload=12 WHERE id=2 RETURNING id"
+    },
+    {
+      "id": "update_restrictive",
+      "sql": "UPDATE guarded_writes SET payload=7 WHERE id=2 RETURNING id"
+    },
+    {
+      "id": "update_hides",
+      "sql": "UPDATE guarded_writes SET bucket=0 WHERE id=2"
+    },
+    {
+      "id": "update_from",
+      "sql": "UPDATE guarded_writes t SET payload=s.payload FROM (VALUES (1,3),(2,4)) AS s(id,payload) WHERE t.id=s.id RETURNING t.id,t.payload"
+    },
+    {
+      "id": "conflict_hidden",
+      "sql": "INSERT INTO guarded_writes VALUES (4,1,3) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload"
+    },
+    {
+      "id": "conflict_using",
+      "sql": "INSERT INTO guarded_writes VALUES (1,1,3) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload"
+    },
+    {
+      "id": "conflict_update",
+      "sql": "INSERT INTO guarded_writes VALUES (2,1,3) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload RETURNING id,payload"
+    },
+    {
+      "id": "conflict_new_check",
+      "sql": "INSERT INTO guarded_writes VALUES (2,1,3) ON CONFLICT(id) DO UPDATE SET payload=12"
+    },
+    {
+      "id": "conflict_restrictive",
+      "sql": "INSERT INTO guarded_writes VALUES (2,1,3) ON CONFLICT(id) DO UPDATE SET payload=7"
+    },
+    {
+      "id": "conflict_filtered",
+      "sql": "INSERT INTO guarded_writes VALUES (1,1,3) ON CONFLICT(id) DO UPDATE SET payload=3 WHERE false"
+    },
+    {
+      "id": "conflict_do_nothing",
+      "sql": "INSERT INTO guarded_writes VALUES (3,1,3) ON CONFLICT DO NOTHING"
+    },
+    {
+      "id": "conflict_bad_input",
+      "sql": "INSERT INTO guarded_writes VALUES (2,1,7) ON CONFLICT DO NOTHING"
+    },
+    {
+      "id": "merge_update",
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (2,4)) s(id,payload) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=s.payload RETURNING t.id,t.payload"
+    },
+    {
+      "id": "merge_update_using",
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (1)) s(id) ON t.id=s.id WHEN MATCHED THEN UPDATE SET payload=2"
+    },
+    {
+      "id": "merge_delete_using",
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (2)) s(id) ON t.id=s.id WHEN MATCHED THEN DELETE"
+    },
+    {
+      "id": "merge_hidden",
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (4)) s(id) ON t.id=s.id WHEN MATCHED THEN DELETE WHEN NOT MATCHED THEN DO NOTHING"
+    },
+    {
+      "id": "merge_insert_check",
+      "sql": "MERGE INTO guarded_writes t USING (VALUES (25)) s(id) ON t.id=s.id WHEN NOT MATCHED THEN INSERT VALUES (s.id,1,7)"
+    },
+    {
+      "id": "delete_using",
+      "sql": "DELETE FROM guarded_writes t USING (VALUES (1),(2),(3)) s(id) WHERE t.id=s.id RETURNING t.id"
+    },
+    {
+      "id": "read_after",
+      "sql": "SELECT id,bucket,payload FROM guarded_writes ORDER BY id"
+    },
+    {
+      "id": "off",
+      "sql": "SET row_security=off"
+    },
+    {
+      "id": "off_update",
+      "sql": "UPDATE guarded_writes SET payload=8 WHERE false"
+    },
+    {
+      "id": "off_delete",
+      "sql": "DELETE FROM guarded_writes WHERE false"
+    },
+    {
+      "id": "off_insert",
+      "sql": "INSERT INTO guarded_writes SELECT 90,1,1 WHERE false"
+    },
+    {
+      "id": "on",
+      "sql": "RESET row_security"
+    },
+    {
+      "id": "delete_no_select",
+      "sql": "DELETE FROM guarded_writes"
+    },
+    {
+      "id": "end",
+      "sql": "RESET ROLE"
+    },
+    {
+      "id": "physical_state",
+      "sql": "SELECT id,bucket,payload FROM guarded_writes ORDER BY id"
+    },
+    {
+      "id": "drop_table",
+      "sql": "DROP TABLE guarded_writes"
+    },
+    {
+      "id": "drop_role",
+      "sql": "DROP ROLE policy_writer"
+    }
+  ]
+}
