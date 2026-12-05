@@ -19,10 +19,16 @@ use uqa_core::Value;
 
 mod nodes;
 
+struct SubqueryComparison<'a> {
+    op: BinaryOperatorInput<'a>,
+    lhs: &'a ScalarExpr,
+    index: usize,
+}
+
 /// A selected scalar field whose owning analyzer can suspend between operands.
 enum CatalogOperands<'a> {
     Subquery(usize),
-    SubqueryComparison(BinaryOperatorInput<'a>, &'a ScalarExpr, usize),
+    SubqueryComparison(SubqueryComparison<'a>),
     Cast,
     Boolean(&'a [ScalarExpr], &'static str),
     Null(&'a ScalarExpr),
@@ -358,7 +364,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             ScalarExpr::Binary { op, lhs, rhs } => match lhs.row_subquery_operands(rhs) {
                 Some((_, index)) => {
                     self.check_schema_subquery(rhs)?;
-                    CatalogOperands::SubqueryComparison(op.uncollated().into(), lhs, index)
+                    CatalogOperands::SubqueryComparison(SubqueryComparison {
+                        op: op.uncollated().into(),
+                        lhs,
+                        index,
+                    })
                 }
                 None => return self.binary_expression(expression, input, subqueries),
             },
@@ -387,18 +397,22 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             ScalarExpr::InList { .. } => CatalogOperands::Membership,
             ScalarExpr::InSubquery { expr, subquery, .. } => {
-                CatalogOperands::SubqueryComparison(BinaryOp::Equal.into(), expr, *subquery)
+                CatalogOperands::SubqueryComparison(SubqueryComparison {
+                    op: BinaryOp::Equal.into(),
+                    lhs: expr,
+                    index: *subquery,
+                })
             }
             ScalarExpr::QuantifiedSubquery {
                 expr,
                 subquery,
                 operator,
                 ..
-            } => CatalogOperands::SubqueryComparison(
-                BinaryOperatorInput::from_parts(operator)?,
-                expr,
-                *subquery,
-            ),
+            } => CatalogOperands::SubqueryComparison(SubqueryComparison {
+                op: BinaryOperatorInput::from_parts(operator)?,
+                lhs: expr,
+                index: *subquery,
+            }),
             ScalarExpr::Between { .. }
             | ScalarExpr::Case { .. }
             | ScalarExpr::Exists { .. }
@@ -431,11 +445,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<ExpressionType, SQLError> {
         match operands {
-            CatalogOperands::SubqueryComparison(op, left, index) => {
+            CatalogOperands::SubqueryComparison(comparison) => {
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.scope.control(),
-                    self.subquery_comparison(expression, op, left, index, input, subqueries, work)
+                    self.subquery_comparison(expression, comparison, input, subqueries, work)
                 )
             }
             CatalogOperands::Subquery(index) => {

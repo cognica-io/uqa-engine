@@ -39,13 +39,24 @@ pub(super) fn single(
 }
 
 pub(super) fn quantified(
-    lhs: &ScalarExpr,
-    index: SubqueryId,
-    quantifier: Quantifier,
-    test: &BoundSubqueryTest,
+    expression: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Option<bool>, SQLError> {
+    let ScalarExpr::QuantifiedSubquery {
+        expr,
+        subquery,
+        quantifier,
+        test,
+        ..
+    } = expression
+    else {
+        unreachable!("selected quantified expression")
+    };
+    let test = test
+        .as_deref()
+        .ok_or_else(|| SQLError::Internal("quantified subquery has no bound operator".into()))?;
+    let lhs = expr.as_ref();
     let items = match lhs {
         ScalarExpr::Row(fields) => fields.as_slice(),
         _ => std::slice::from_ref(lhs),
@@ -58,7 +69,7 @@ pub(super) fn quantified(
         else {
             return Ok(false);
         };
-        Ok(quantifier == Quantifier::Any
+        Ok(*quantifier == Quantifier::Any
             && operators.iter().all(|oid| {
                 uqa_sql::catalog::operators::builtin_operator(*oid)
                     .is_some_and(|operator| operator.can_hash)
@@ -101,7 +112,13 @@ pub(super) fn quantified(
         }
     };
     run_quantified(
-        index, quantifier, items, context, control, &can_hash, &compare,
+        *subquery,
+        *quantifier,
+        items,
+        context,
+        control,
+        &can_hash,
+        &compare,
     )
 }
 

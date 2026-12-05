@@ -107,6 +107,22 @@ impl Deparser<'_> {
                 scope,
                 subqueries,
             ),
+            ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::Exists { .. }
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => {
+                self.subquery_expression(expression, scope, subqueries)
+            }
+        }
+    }
+
+    fn subquery_expression(
+        &self,
+        expression: &ScalarExpr,
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        match expression {
             ScalarExpr::ScalarSubquery(id) => {
                 Ok(format!("({})", self.subquery(*id, scope, subqueries)?))
             }
@@ -151,6 +167,7 @@ impl Deparser<'_> {
                     self.subquery(*subquery, scope, subqueries)?,
                 ))
             }
+            _ => unreachable!("selected subquery expression"),
         }
     }
 

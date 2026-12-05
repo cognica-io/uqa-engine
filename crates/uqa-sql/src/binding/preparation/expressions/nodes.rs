@@ -113,9 +113,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) async fn subquery_comparison<W: crate::catalog::work::Work + Send>(
         &mut self,
         expression: &ScalarExpr,
-        op: BinaryOperatorInput<'_>,
-        lhs: &ScalarExpr,
-        index: usize,
+        super::SubqueryComparison { op, lhs, index }: super::SubqueryComparison<'_>,
         input: &RowSchema,
         subqueries: &[QueryPlan],
         work: &mut W,

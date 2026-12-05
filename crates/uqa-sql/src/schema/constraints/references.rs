@@ -157,7 +157,7 @@ fn collect_references<'a>(expression: &'a crate::ast::Expr, output: &mut Referen
             }
         }
         Expr::InSubquery { expr, .. } | Expr::QuantifiedSubquery { expr, .. } => {
-            collect_references(expr, output)
+            collect_references(expr, output);
         }
         Expr::Star | Expr::QualifiedStar(_) => {
             output.insert(CheckReference::WholeRow);

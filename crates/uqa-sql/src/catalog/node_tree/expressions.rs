@@ -191,21 +191,11 @@ impl Encoder<'_> {
             Expr::Or(items) => self.boolean("or", items)?,
             Expr::Not(item) => self.boolean("not", std::slice::from_ref(item.as_ref()))?,
             Expr::IsNull { expr, negated } => self.null_test(expr, *negated)?,
-            Expr::Between { expr, low, high } => self.boolean(
-                "and",
-                &[
-                    Expr::Binary {
-                        op: BinaryOp::GreaterEqual,
-                        lhs: expr.clone(),
-                        rhs: low.clone(),
-                    },
-                    Expr::Binary {
-                        op: BinaryOp::LessEqual,
-                        lhs: expr.clone(),
-                        rhs: high.clone(),
-                    },
-                ],
-            )?,
+            Expr::Between { expr, low, high } => {
+                let low = self.binary(BinaryOp::GreaterEqual, expr, low)?;
+                let high = self.binary(BinaryOp::LessEqual, expr, high)?;
+                boolean_node("and", vec![low.node.into(), high.node.into()])
+            }
             Expr::Func {
                 order_syntax,
                 name,
