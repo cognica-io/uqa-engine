@@ -387,7 +387,13 @@ fn stored_policy_ranges_keep_their_selected_objects_and_aliased_slots_after_rena
             column.attribute_number = Some(i16::try_from(position + 1).unwrap());
         }
         let live = RowSchema::with_column_definitions(Some(&owner.identity.name), &live_columns);
-        let old = predicate.owner.row_schema(&owner, &live, &control).unwrap();
+        let old = predicate
+            .owner
+            .bind_row(&owner, &control)
+            .unwrap()
+            .unwrap()
+            .row_schema(&live, &control)
+            .unwrap();
         assert_eq!(
             old.qualified_position("entries", "id")
                 .and_then(|at| old.physical_slot(at)),

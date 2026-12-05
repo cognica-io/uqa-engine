@@ -40,33 +40,69 @@ impl PolicyRange {
         Ok(())
     }
 
-    /// Expose the policy owner's original column names over the current row's physical slots.
-    pub fn row_schema(
+    /// Retain the original namespace only when the current owner or its numbered attributes have changed.
+    pub fn bind_row(
         &self,
         current: &RangeRelation,
+        control: &ProductionControl<'_>,
+    ) -> Result<Option<PolicyRowBinding>, SQLError> {
+        let original =
+            crate::catalog::resolution::bound_relation_identity_with_control(&self.name, control)?;
+        let mut same = original.name == current.identity.name;
+        let mut count = 0;
+        self.visit_live_columns(current, control, |_, declared, live| {
+            same &= declared == live;
+            count += 1;
+            Ok(())
+        })?;
+        if same && count == current.columns.len() && count == self.columns.iter().flatten().count()
+        {
+            return Ok(None);
+        }
+        let mut names = ProductionVec::new(*control);
+        self.visit_live_columns(current, control, |_, declared, live| {
+            let (declared, first) = control.copy_text(declared)?.into_parts();
+            let (live, second) = control.copy_text(live)?.into_parts();
+            names
+                .push_produced(control.finish((declared, live), control.combine(first, second))?)?;
+            Ok(())
+        })?;
+        Ok(Some(PolicyRowBinding {
+            declared: control.copy_text(&original.name)?,
+            current: control.copy_text(&current.identity.name)?,
+            columns: names.finish()?,
+        }))
+    }
+}
+
+/// The policy owner's definition-time names and their current physical source columns.
+pub struct PolicyRowBinding {
+    declared: Produced<String>,
+    current: Produced<String>,
+    columns: Produced<Vec<(String, String)>>,
+}
+
+impl PolicyRowBinding {
+    pub fn row_schema(
+        &self,
         input: &RowSchema,
         control: &ProductionControl<'_>,
     ) -> Result<RowSchema, SQLError> {
-        let original =
-            crate::catalog::resolution::bound_relation_identity_with_control(&self.name, control)?;
         let mut slots = ProductionVec::new(*control);
-        self.visit_live_columns(current, control, |_, declared, live| {
+        for (declared, live) in self.columns.iter() {
             let slot = input
                 .unqualified_position(live)
-                .ok_or_else(|| SQLError::UnknownColumn(live.into()))?;
-            slots.push_copy((declared, slot))?;
-            Ok(())
-        })?;
+                .ok_or_else(|| SQLError::UnknownColumn(live.clone()))?;
+            slots.push_copy((declared.as_str(), slot))?;
+        }
         let projected = RowSchema::with_qualified_source_with_control(
             input,
-            &original.name,
+            &self.declared,
             slots.iter().copied(),
             control,
         )?;
-        if let Some(ty) =
-            crate::schema::ScalarTypeSchema::whole_row_type(input, &current.identity.name)
-        {
-            return projected.with_relation_row_type_with_control(&original.name, ty, control);
+        if let Some(ty) = crate::schema::ScalarTypeSchema::whole_row_type(input, &self.current) {
+            return projected.with_relation_row_type_with_control(&self.declared, ty, control);
         }
         Ok(projected)
     }

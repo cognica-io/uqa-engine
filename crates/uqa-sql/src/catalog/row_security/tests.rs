@@ -77,6 +77,153 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
     );
 }
 
+fn qualifier_names<'a>(qualifiers: &[PolicyQualifier<'a>]) -> Vec<&'a str> {
+    qualifiers.iter().map(|qualifier| qualifier.name).collect()
+}
+
+fn ordering_policies(recipient: RoleIdentity) -> TableRowSecurity {
+    use uqa_core::Value;
+
+    let condition = |value| {
+        let value = Value::Bool(value);
+        Some(Box::new(StoredPolicyPredicate {
+            catalog_node: crate::catalog::node_tree::constant(
+                &value,
+                &crate::ColumnType::Boolean,
+                None,
+                None,
+            )
+            .unwrap()
+            .to_string(),
+            expression: Expr::Literal(value),
+            owner: PolicyRange {
+                name: "public.entries".into(),
+                relation_oid: 1,
+                columns: vec![],
+            },
+            sources: vec![],
+        }))
+    };
+    let policy = |name: &str, permissive, command, roles, using, with_check| StoredRowPolicy {
+        oid: 0,
+        name: name.into(),
+        permissive,
+        command,
+        roles,
+        using,
+        with_check,
+    };
+    let roles = PolicyRoles::Roles(vec![recipient]);
+    TableRowSecurity {
+        enabled: true,
+        forced: false,
+        policies: vec![
+            policy(
+                "a",
+                true,
+                None,
+                roles.clone(),
+                condition(false),
+                condition(true),
+            ),
+            policy("b", false, None, PolicyRoles::Public, condition(true), None),
+            policy(
+                "d",
+                false,
+                Some(RowCommand::Update),
+                PolicyRoles::Public,
+                condition(true),
+                None,
+            ),
+            policy(
+                "c",
+                true,
+                Some(RowCommand::Update),
+                roles,
+                condition(true),
+                None,
+            ),
+            policy("empty", true, None, PolicyRoles::Public, None, None),
+        ],
+    }
+}
+
+#[test]
+fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
+    use uqa_core::{memory::ProductionControl, Value};
+
+    let recipient = RoleDefinition::bootstrap().identity();
+    let security = ordering_policies(recipient);
+    let control = ProductionControl::uncontrolled();
+    let select = security
+        .qualifiers(
+            RowCommand::Select,
+            PolicyPredicate::Using,
+            |_| Ok(false),
+            &control,
+        )
+        .unwrap();
+    assert!(select.permissive.is_empty());
+    assert_eq!(select.restrictive.len(), 1);
+    assert_eq!(select.restrictive[0].name, "b");
+    let check = security
+        .qualifiers(
+            RowCommand::Update,
+            PolicyPredicate::WithCheck,
+            |role| Ok(*role == recipient),
+            &control,
+        )
+        .unwrap();
+    assert_eq!(qualifier_names(&check.permissive), ["c", "a"]);
+    assert_eq!(qualifier_names(&check.restrictive), ["b", "d"]);
+    for qualifier in check.permissive.iter().chain(check.restrictive.iter()) {
+        assert!(matches!(
+            qualifier.expression.expression,
+            Expr::Literal(Value::Bool(true))
+        ));
+    }
+    let using = |command| {
+        security
+            .qualifiers(
+                command,
+                PolicyPredicate::Using,
+                |role| Ok(*role == recipient),
+                &control,
+            )
+            .unwrap()
+    };
+    let update = using(RowCommand::Update);
+    let read = using(RowCommand::Select);
+    let clauses = PolicyQualifiers::using_clauses([&update, &read], &control).unwrap();
+    assert_eq!(
+        clauses
+            .iter()
+            .map(|clause| qualifier_names(clause))
+            .collect::<Vec<_>>(),
+        [vec!["b"], vec!["c", "a"], vec!["a"]]
+    );
+    let denied = PolicyQualifiers::using_clauses([&select], &control).unwrap();
+    assert_eq!(denied.len(), 1);
+    assert!(denied[0].is_empty());
+    let checks = PolicyQualifiers::check_clauses([&check, &read], &control).unwrap();
+    assert_eq!(
+        checks
+            .iter()
+            .map(|clause| (clause.policy, qualifier_names(clause.alternatives)))
+            .collect::<Vec<_>>(),
+        [
+            (None, vec!["c", "a"]),
+            (Some("b"), vec!["b"]),
+            (Some("d"), vec!["d"]),
+            (None, vec!["a"])
+        ]
+    );
+    let denied = PolicyQualifiers::check_clauses([&select], &control).unwrap();
+    assert_eq!(denied.len(), 1);
+    assert_eq!(denied[0].policy, None);
+    assert!(denied[0].alternatives.is_empty());
+}
+
 #[test]
 fn policy_predicate_diagnostics_use_the_selected_command() {
     for (command, using, with_check, create, alter) in [

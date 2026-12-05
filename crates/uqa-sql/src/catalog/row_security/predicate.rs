@@ -20,6 +20,7 @@ use crate::catalog::node_tree::{
 use crate::{ColumnType, SQLError};
 
 mod execution;
+pub use execution::PolicyRowBinding;
 
 /// The relation selected at definition and the live names in its physical attribute slots.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
