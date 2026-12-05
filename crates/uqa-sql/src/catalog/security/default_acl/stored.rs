@@ -32,7 +32,7 @@ impl DefaultAclObject {
 
 impl DefaultAclRow {
     pub(crate) fn validate_header(&self, key: DefaultAclKey) -> Result<(), SQLError> {
-        if self.oid < 16_384
+        if self.oid < crate::catalog::oids::FIRST_NORMAL_OBJECT_ID
             || !key.owner.is_valid()
             || key.object.check_namespace(key.namespace).is_err()
             || self.acl == key.baseline()
@@ -51,11 +51,7 @@ impl DefaultAclKey {
     ) -> Result<(), SQLError> {
         if previous.is_some_and(|prior| prior.role >= entry.role)
             || entry.grantor != self.owner
-            || !entry.role.is_none_or(RoleIdentity::is_valid)
-            || entry.privileges.is_empty()
-            || entry.privileges.0 & !self.object.rights().0 != 0
-            || entry.grant_options.0 & !entry.privileges.0 != 0
-            || (entry.role.is_none() && !entry.grant_options.is_empty())
+            || !self.object.rights().admits_entry(entry)
         {
             return Err(SQLError::Internal("invalid default ACL grant".into()));
         }

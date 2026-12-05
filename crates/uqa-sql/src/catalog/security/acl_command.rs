@@ -17,6 +17,16 @@ use crate::{
 };
 use uqa_core::catalog_acl::AclGrantee;
 
+/// Resolve an explicit grantor before looking up command targets.
+pub fn validate_requested_grantor(
+    names: &dyn RoleReferenceNames,
+    roles: &RoleDefinitions,
+    requested: &RoleSpecification,
+) -> Result<(), SQLError> {
+    let name = resolve_role_specification(names, requested).catalog_name(roles)?;
+    validate_grantor(Some(&name), &names.current_role(), roles)
+}
+
 /// `GRANTED BY` is checked before the command resolves its target objects or recipients.
 pub fn validate_grantor(
     requested: Option<&str>,
@@ -60,6 +70,23 @@ pub struct ResolvedAclRoles {
 }
 
 impl AclCommandRoles {
+    /// Bind the role arguments while leaving the privilege and grant-option checks to each object's ACL.
+    pub fn resolve(
+        &mut self,
+        names: &dyn RoleReferenceNames,
+        roles: &RoleDefinitions,
+        grantees: &[AclRoleSpecification],
+        grantor: Option<&RoleSpecification>,
+    ) -> Result<ResolvedAclRoles, SQLError> {
+        self.resolve_validated(names, roles, grantees, grantor, |resolved| {
+            validate_grantor(
+                resolved.requested_grantor.as_deref(),
+                &resolved.current_user,
+                roles,
+            )
+        })
+    }
+
     /// Preserve each object's validation order before retaining the complete command's role arguments.
     pub fn resolve_validated(
         &mut self,

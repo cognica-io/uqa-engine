@@ -43,6 +43,20 @@ fn full_and_incremental_restore_preserve_creation_privileges(#[case] provider: P
         assert_eq!(row["original"], Value::Bool(true));
         assert_eq!(row["created"], Value::Bool(can_select));
         assert_eq!(row["delegate"], Value::Bool(!can_select));
+
+        let acl = restored
+            .sql(
+                "SELECT a.privilege_type, a.is_grantable FROM pg_default_acl d
+                 CROSS JOIN LATERAL aclexplode(d.defaclacl) a",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(acl.rows.len(), 1);
+        assert_eq!(
+            acl.rows[0]["privilege_type"],
+            Value::Str(if can_select { "SELECT" } else { "UPDATE" }.into())
+        );
+        assert_eq!(acl.rows[0]["is_grantable"], Value::Bool(!can_select));
         restored
             .sql("DROP OWNED BY report_reader; DROP ROLE report_reader", &[])
             .unwrap();

@@ -125,21 +125,7 @@ fn evaluate(
     if let Some((binding, dispatch)) =
         binding.and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
     {
-        if evaluation == BuiltinEvaluation::Session {
-            if let Some(result) =
-                super::super::random::eval_dispatched_random_function(dispatch, &arguments, context)
-            {
-                return Ok(control.finish(result?, None)?);
-            }
-        }
-        if arguments.iter().any(|(name, _)| name.is_some()) {
-            return Err(SQLError::Internal(format!(
-                "bound {} expression retained a named argument",
-                dispatch.label(),
-            )));
-        }
-        let evaluated = MovedArguments::new(arguments, control)?;
-        return eval_dispatched(binding, dispatch, &evaluated.values, control, context);
+        return eval_dispatched(binding, dispatch, arguments, control, context, evaluation);
     }
     let collation = FunctionBinding::selected_input_collation(binding);
     let value = match evaluation {
@@ -183,10 +169,39 @@ fn evaluate(
 fn eval_dispatched(
     binding: &FunctionBinding,
     dispatch: FunctionDispatch,
-    arguments: &[Value],
+    arguments: Produced<EvaluatedArguments>,
     control: &ProductionControl<'_>,
     context: &super::EvalContext<'_>,
+    evaluation: BuiltinEvaluation,
 ) -> Result<Produced<Value>> {
+    if let FunctionDispatch::ObjectPrivilege(function) = dispatch {
+        return context
+            .engine
+            .and_then(|hook| {
+                hook.call_bound_builtin_function_with_control(binding, &arguments, control)
+            })
+            .unwrap_or_else(|| {
+                Err(SQLError::Unsupported(format!(
+                    "{} requires a logical engine session",
+                    function.name()
+                )))
+            });
+    }
+    if evaluation == BuiltinEvaluation::Session {
+        if let Some(result) =
+            super::super::random::eval_dispatched_random_function(dispatch, &arguments, context)
+        {
+            return Ok(control.finish(result?, None)?);
+        }
+    }
+    if arguments.iter().any(|(name, _)| name.is_some()) {
+        return Err(SQLError::Internal(format!(
+            "bound {} expression retained a named argument",
+            dispatch.label(),
+        )));
+    }
+    let evaluated = MovedArguments::new(arguments, control)?;
+    let arguments = &evaluated.values;
     if let FunctionDispatch::Enum {
         operation,
         type_oid,

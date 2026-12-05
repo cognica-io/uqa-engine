@@ -134,6 +134,30 @@ impl Fields<'_> {
         }
         Ok(name)
     }
+    pub(super) async fn rights_entry(
+        &mut self,
+        implicit_grantor: Option<RoleIdentity>,
+    ) -> Result<BoundAclEntry<crate::catalog::security::rights::ObjectRights>, SQLError> {
+        use crate::catalog::security::rights::ObjectRights;
+        let role = if self.flag().await? {
+            Some(self.identity().await?)
+        } else {
+            None
+        };
+        let grantor = match implicit_grantor {
+            Some(owner) => owner,
+            None => self.identity().await?,
+        };
+        let privileges = ObjectRights(u16::from_le_bytes(self.binary.array().await?));
+        let grant_options = ObjectRights(u16::from_le_bytes(self.binary.array().await?));
+        Ok(BoundAclEntry {
+            role,
+            grantor,
+            privileges,
+            grant_options,
+        })
+    }
+
     pub(super) async fn acl<P: Privileges>(
         &mut self,
     ) -> Result<Budgeted<Option<Vec<BoundAclEntry<P>>>>, SQLError> {

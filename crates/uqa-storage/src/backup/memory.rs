@@ -7,6 +7,7 @@
 //! Native memory image properties remain independent of SQL reconstruction.
 
 mod address;
+mod catalog;
 mod header;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 mod import;
@@ -15,6 +16,7 @@ pub use address::{
     memory_image_namespace, read_memory_image_address, DecodedMemoryImageAddress,
     DecodedMemoryTableUnit, MemoryImageFamily, MemoryImageKey, MemoryImageName, MemoryTableUnit,
 };
+pub use catalog::{MemoryCatalogSlot, MEMORY_IMAGE_CATALOG_COUNT};
 pub use header::MemoryImageHeader;
 #[cfg(any(windows, all(unix, not(target_os = "emscripten"))))]
 pub use import::{MemoryImageImportReader, MemoryImageImportUnit};
@@ -24,8 +26,6 @@ pub use table::{
     MemoryTableMetadata, MemoryTableProperties, MemoryTableStatistics,
 };
 
-/// Catalog component slots emitted by the current engine.
-pub const MEMORY_IMAGE_CATALOG_COUNT: u16 = 32;
 /// High bit of a catalog slot marking an optional/advisory component that older readers may skip.
 pub const OPTIONAL_CATALOG_SLOT_BIT: u16 = 0x8000;
 /// Critical companion for configured table policies and enable/force flags.

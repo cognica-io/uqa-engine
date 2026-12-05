@@ -44,9 +44,9 @@ pub fn require_role_attribute_authority(
             attribute,
             RoleAttribute::Superuser
                 | RoleAttribute::CreateRole
-                | RoleAttribute::CreateDb
+                | RoleAttribute::CreateDatabase
                 | RoleAttribute::Replication
-                | RoleAttribute::BypassRls
+                | RoleAttribute::BypassRLS
         );
         if restricted && !current_role.has(attribute) {
             return Err(insufficient_privilege(&format!(

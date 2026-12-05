@@ -172,6 +172,8 @@ impl ConditionalExpression {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FunctionDispatch {
     NumericOperator(NumericOperator),
+    /// Read the selected object's ACL in the statement's catalog snapshot.
+    ObjectPrivilege(crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction),
     /// SQL pattern syntax, retaining its selected binary operator after escape processing.
     Pattern {
         operator: super::PatternOperator,
@@ -377,6 +379,7 @@ impl FunctionDispatch {
             Self::DistinctNot => "IS NOT DISTINCT FROM",
             Self::ValueNullTest { negated: false } => "IS NULL",
             Self::ValueNullTest { negated: true } => "IS NOT NULL",
+            Self::ObjectPrivilege(function) => function.name(),
             Self::BetweenSymmetric => "BETWEEN SYMMETRIC",
             Self::ToBinInt4 | Self::ToBinInt8 => "pg_catalog.to_bin",
             Self::ToHexInt4 | Self::ToHexInt8 => "pg_catalog.to_hex",

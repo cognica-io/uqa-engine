@@ -1,0 +1,385 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE ROLE acl_grantor",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "grantor"
+    },
+    {
+      "sql": "CREATE ROLE \"Grantee Name\"",
+      "command_tags": [
+        "CREATE ROLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "role"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=mAscTCUXtxDdwar/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 15"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "INSERT",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SELECT",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "UPDATE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "DELETE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "TRUNCATE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "REFERENCES",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "TRIGGER",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "EXECUTE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "USAGE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "CREATE",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "TEMPORARY",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "CONNECT",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SET",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "ALTER SYSTEM",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "MAINTAIN",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all_rights"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=ss*AA*/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SET",
+              "t"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "ALTER SYSTEM",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grant_second_occurrence"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=s*sA*A/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 2"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SET",
+              "t"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "ALTER SYSTEM",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "grant_first_occurrence"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['\"Grantee Name\"=A*s/acl_grantor'::aclitem,'=A/acl_grantor'::aclitem,'acl_grantor=s*A/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 5"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "acl_grantor",
+              "\"Grantee Name\"",
+              "SET",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "\"Grantee Name\"",
+              "ALTER SYSTEM",
+              "t"
+            ],
+            [
+              "acl_grantor",
+              "PUBLIC",
+              "ALTER SYSTEM",
+              "f"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SET",
+              "t"
+            ],
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "ALTER SYSTEM",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "multiple_entries"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 0"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=q/acl_grantor'::aclitem])",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid mode character: must be one of \"arwdDxtXUCTcsAm\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_letter"
+    },
+    {
+      "sql": "SELECT grantor::regrole::text AS grantor, CASE WHEN grantee=0 THEN 'PUBLIC' ELSE grantee::regrole::text END AS grantee, privilege_type, is_grantable FROM aclexplode(ARRAY['acl_grantor=*s/acl_grantor'::aclitem])",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "grantor",
+            "grantee",
+            "privilege_type",
+            "is_grantable"
+          ],
+          "type_oids": [
+            25,
+            25,
+            25,
+            16
+          ],
+          "rows": [
+            [
+              "acl_grantor",
+              "acl_grantor",
+              "SET",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "stray_star"
+    }
+  ]
+}

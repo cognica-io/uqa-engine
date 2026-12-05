@@ -198,10 +198,11 @@ fn builtin_is_stable(lower: &str) -> bool {
     // catalog snapshot.  Session/catalog introspection functions have the same
     // statement-stable contract.  All remaining built-ins are value-pure.
     crate::registry::is_registered(lower)
+        || crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction::named(lower)
+            .is_some()
         || matches!(
             lower,
             "current_schema"
-                | "has_largeobject_privilege"
                 | "concat"
                 | "concat_ws"
                 | "format"

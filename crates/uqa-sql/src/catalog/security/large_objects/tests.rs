@@ -101,7 +101,7 @@ fn current_image_preserves_metadata_across_directory_edits() {
 }
 
 #[test]
-fn large_object_authority_rejects_broken_grant_paths_and_recycled_owners() {
+fn large_object_authority_preserves_issued_grants_and_rejects_invalid_roles_and_options() {
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let (owner, grantee, recipient) = (identity(100), identity(101), identity(102));
@@ -132,6 +132,8 @@ fn large_object_authority_rejects_broken_grant_paths_and_recycled_owners() {
     };
     check(&metadata).unwrap();
     metadata.acl.as_mut().unwrap()[0].grant_options = LargeObjectPrivileges::default();
+    check(&metadata).unwrap();
+    metadata.acl.as_mut().unwrap()[1].grantor.object_id = [7; 16];
     assert!(check(&metadata).is_err());
     metadata.acl = Some(vec![grant(None, owner, select())]);
     assert!(check(&metadata).is_err());

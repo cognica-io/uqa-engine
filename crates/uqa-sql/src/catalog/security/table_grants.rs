@@ -471,21 +471,7 @@ pub fn validate_table_acl_roles(
             message: "grant options can only be granted to roles".into(),
         });
     }
-    if let Some(requested_grantor) = requested_grantor {
-        if !roles.contains_key(requested_grantor) {
-            return Err(SQLError::Routine {
-                sqlstate: "42704".into(),
-                message: format!("role \"{requested_grantor}\" does not exist"),
-            });
-        }
-        if current_user.role_name(roles) != Some(requested_grantor) {
-            return Err(SQLError::Routine {
-                sqlstate: "0A000".into(),
-                message: "grantor must be current user".into(),
-            });
-        }
-    }
-    Ok(())
+    super::acl_command::validate_grantor(requested_grantor, current_user, roles)
 }
 
 pub fn table_sequence_privileges(

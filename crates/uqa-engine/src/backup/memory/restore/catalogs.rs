@@ -11,7 +11,7 @@ use std::io::Read;
 use uqa_core::{image_io::ImageDecodeWindow, memory::MemoryBudget};
 use uqa_execution::catalog::sequence::registry::{SequenceCatalog, SequenceCatalogInput};
 use uqa_storage::{
-    backup::{MEMORY_IMAGE_CATALOG_COUNT, OPTIONAL_CATALOG_SLOT_BIT},
+    backup::{MemoryCatalogSlot, OPTIONAL_CATALOG_SLOT_BIT},
     memory_capture::MemoryCaptureRegistry,
     read_control::StorageReadControl,
     StorageBackendError, StorageBackendResult,
@@ -23,7 +23,7 @@ use definitions::DefinitionInput;
 #[cfg(test)]
 mod tests;
 
-const REQUIRED_CORE_CATALOGS: u16 = 24;
+const REQUIRED_CORE_CATALOGS: u16 = MemoryCatalogSlot::ScoringParameters.number();
 
 pub(super) struct CatalogInput {
     last_completed: u16,
@@ -82,18 +82,8 @@ impl CatalogInput {
             }
             self.active_slot = Some(slot);
         }
-        match slot {
-            1..=18 | 21..=MEMORY_IMAGE_CATALOG_COUNT => {
-                let mut definition = match self.definition.take() {
-                    Some(definition) => definition,
-                    None => DefinitionInput::new(slot, destination)?,
-                };
-                if !definition.advance(state, reader, destination)? {
-                    self.definition = Some(definition);
-                    return Ok((self, false));
-                }
-            }
-            19 => {
+        match MemoryCatalogSlot::from_number(slot) {
+            Some(MemoryCatalogSlot::SequenceMetadata) => {
                 if self.sequence.is_none() {
                     self.sequence = Some(
                         SequenceCatalogInput::new(
@@ -114,7 +104,7 @@ impl CatalogInput {
                     return Ok((self, false));
                 }
             }
-            20 => {
+            Some(MemoryCatalogSlot::SequenceAuthority) => {
                 let Some(value) = self
                     .sequence
                     .as_mut()
@@ -132,12 +122,22 @@ impl CatalogInput {
                     Some(control),
                 )?;
             }
-            other if (other & OPTIONAL_CATALOG_SLOT_BIT) != 0 => {
+            Some(component) => {
+                let mut definition = match self.definition.take() {
+                    Some(definition) => definition,
+                    None => DefinitionInput::new(component, destination)?,
+                };
+                if !definition.advance(state, reader, destination)? {
+                    self.definition = Some(definition);
+                    return Ok((self, false));
+                }
+            }
+            None if (slot & OPTIONAL_CATALOG_SLOT_BIT) != 0 => {
                 if !super::drain_optional_step(reader, destination.window, control)? {
                     return Ok((self, false));
                 }
             }
-            _ => return Err(invalid()),
+            None => return Err(invalid()),
         }
         control.check()?;
         self.active_slot = None;

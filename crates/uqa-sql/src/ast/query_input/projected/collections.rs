@@ -104,32 +104,7 @@ impl Projected for OwnedMap<RoleAttribute, bool> {
             let mut output = Self::new();
             for (name, value) in fields {
                 input.checkpoint(work).await?;
-                let key = match name {
-                    "Superuser" => RoleAttribute::Superuser,
-                    "Inherit" => RoleAttribute::Inherit,
-                    "CreateRole" => RoleAttribute::CreateRole,
-                    "CreateDb" => RoleAttribute::CreateDb,
-                    "Login" => RoleAttribute::Login,
-                    "Replication" => RoleAttribute::Replication,
-                    "BypassRls" => RoleAttribute::BypassRls,
-                    _ => {
-                        return Err(input
-                            .unknown_variant(
-                                name,
-                                &[
-                                    "Superuser",
-                                    "Inherit",
-                                    "CreateRole",
-                                    "CreateDb",
-                                    "Login",
-                                    "Replication",
-                                    "BypassRls",
-                                ],
-                                work,
-                            )
-                            .await?)
-                    }
-                };
+                let key = input.unit_name::<RoleAttribute>(name, work).await?;
                 let value = input.child(value).read::<bool>(work).await?.into_parts().0;
                 output.insert_budgeted(
                     key,

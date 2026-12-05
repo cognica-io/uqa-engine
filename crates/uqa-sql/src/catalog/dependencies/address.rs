@@ -45,6 +45,8 @@ pub const TRIGGER_CLASS: u32 = 2620;
 pub const NAMESPACE_CLASS: u32 = 2615;
 /// `pg_default_acl`.
 pub const DEFAULT_ACL_CLASS: u32 = 826;
+/// `pg_parameter_acl`, shared by all databases.
+pub const PARAMETER_ACL_CLASS: u32 = 6243;
 /// `pg_collation`.
 pub const COLLATION_CLASS: u32 = 3456;
 /// `pg_language`.

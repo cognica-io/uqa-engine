@@ -38,6 +38,7 @@ syntax_struct!(crate::ast::FunctionBinding {
 
 syntax_enum!(crate::ast::FunctionDispatch {
     NumericOperator(value0),
+    ObjectPrivilege(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
     BooleanTest(value0),
@@ -84,6 +85,13 @@ syntax_enum!(crate::ast::FunctionDispatch {
     MergeAction,
     Conditional(value0)
 });
+
+syntax_enum!(
+    crate::catalog::security::privilege_inquiries::ObjectPrivilegeFunction {
+        LargeObject,
+        Parameter
+    }
+);
 
 syntax_enum!(crate::ast::ConditionalExpression {
     Coalesce,

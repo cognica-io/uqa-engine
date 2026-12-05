@@ -20,8 +20,8 @@ use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANG
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 16] = [
-    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3256, 3381, 3466, 6100, 6104, 6106, 6237, 6243,
+const EMPTY_CLASSES: [u32; 15] = [
+    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3256, 3381, 3466, 6100, 6104, 6106, 6237,
 ];
 
 pub(super) fn describe(
@@ -56,6 +56,10 @@ pub(super) fn describe(
         uqa_sql::catalog::dependencies::LARGE_OBJECT_CLASS => objects
             .is_unpinned(object)
             .then(|| format!("large object {}", object.object_id)),
+        uqa_sql::catalog::dependencies::PARAMETER_ACL_CLASS => objects
+            .parameter_names
+            .get(&object.object_id)
+            .map(|name| format!("parameter {name}")),
         USER_MAPPING_CLASS => user_mapping_description(objects, object.object_id)?,
         FOREIGN_SERVER_CLASS => objects
             .foreign_server_name(object.object_id)
@@ -107,16 +111,9 @@ pub(super) fn describe(
             let namespace = objects
                 .namespace_name(key.namespace)
                 .map_or_else(String::new, |name| format!(" in schema {name}"));
-            let kind = match key.object {
-                uqa_sql::ast::DefaultAclObject::Table => "relations",
-                uqa_sql::ast::DefaultAclObject::Routine => "functions",
-                uqa_sql::ast::DefaultAclObject::Sequence => "sequences",
-                uqa_sql::ast::DefaultAclObject::Type => "types",
-                uqa_sql::ast::DefaultAclObject::Schema => "schemas",
-                uqa_sql::ast::DefaultAclObject::LargeObject => "large objects",
-            };
+            let kind = key.object.noun();
             Some(format!(
-                "default privileges on new {kind} belonging to role {role}{namespace}"
+                "default privileges on new {kind}s belonging to role {role}{namespace}"
             ))
         }
         class if EMPTY_CLASSES.contains(&class) => None,

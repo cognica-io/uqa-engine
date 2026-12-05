@@ -19,6 +19,7 @@ use crate::catalog::{
     sequence_introspection::SequenceIntrospectionContext,
 };
 use uqa_core::Value;
+use uqa_sql::catalog::security::privilege_inquiries::ObjectPrivilegeFunction;
 use uqa_sql::{
     catalog::{
         roles::{guards::RoleCatalogGuards, RoleReferenceNames},
@@ -123,45 +124,45 @@ pub fn intercept_function(
 }
 
 fn is_catalog_scalar(name: &str) -> bool {
-    matches!(
-        name,
-        "pg_get_expr"
-            | "pg_get_partkeydef"
-            | "pg_backend_pid"
-            | "pg_blocking_pids"
-            | "pg_my_temp_schema"
-            | "pg_is_other_temp_schema"
-            | "pg_trigger_depth"
-            | "pg_notify"
-            | "pg_notification_queue_usage"
-            | "pg_get_serial_sequence"
-            | "pg_collation_actual_version"
-            | "pg_get_sequence_data"
-            | "pg_sequence_last_value"
-            | "pg_sequence_parameters"
-            | "pg_get_triggerdef"
-            | "pg_get_ruledef"
-            | "pg_get_viewdef"
-            | "pg_get_indexdef"
-            | "pg_get_constraintdef"
-            | "pg_get_function_arguments"
-            | "pg_get_function_identity_arguments"
-            | "pg_get_function_result"
-            | "pg_get_functiondef"
-            | "pg_get_function_sqlbody"
-            | "format_type"
-            | "pg_describe_object"
-            | "obj_description"
-            | "shobj_description"
-            | "pg_has_role"
-            | "pg_get_userbyid"
-            | "has_database_privilege"
-            | "has_schema_privilege"
-            | "has_sequence_privilege"
-            | "has_function_privilege"
-            | "has_type_privilege"
-            | "has_largeobject_privilege"
-    )
+    ObjectPrivilegeFunction::named(name).is_some()
+        || matches!(
+            name,
+            "pg_get_expr"
+                | "pg_get_partkeydef"
+                | "pg_backend_pid"
+                | "pg_blocking_pids"
+                | "pg_my_temp_schema"
+                | "pg_is_other_temp_schema"
+                | "pg_trigger_depth"
+                | "pg_notify"
+                | "pg_notification_queue_usage"
+                | "pg_get_serial_sequence"
+                | "pg_collation_actual_version"
+                | "pg_get_sequence_data"
+                | "pg_sequence_last_value"
+                | "pg_sequence_parameters"
+                | "pg_get_triggerdef"
+                | "pg_get_ruledef"
+                | "pg_get_viewdef"
+                | "pg_get_indexdef"
+                | "pg_get_constraintdef"
+                | "pg_get_function_arguments"
+                | "pg_get_function_identity_arguments"
+                | "pg_get_function_result"
+                | "pg_get_functiondef"
+                | "pg_get_function_sqlbody"
+                | "format_type"
+                | "pg_describe_object"
+                | "obj_description"
+                | "shobj_description"
+                | "pg_has_role"
+                | "pg_get_userbyid"
+                | "has_database_privilege"
+                | "has_schema_privilege"
+                | "has_sequence_privilege"
+                | "has_function_privilege"
+                | "has_type_privilege"
+        )
 }
 
 fn require_scalar_context<'a, 'services>(
@@ -234,6 +235,32 @@ pub fn catalog_scalar_value(
     )
 }
 
+fn object_privilege_value(
+    context: &ScalarFunctionContext<'_>,
+    function: ObjectPrivilegeFunction,
+    arguments: &[Value],
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<Value, SQLError> {
+    match function {
+        ObjectPrivilegeFunction::LargeObject => {
+            context
+                .large_objects
+                .has_privilege(&context.catalog, arguments, control)
+        }
+        ObjectPrivilegeFunction::Parameter => {
+            let view = context.catalog.catalog_read_view();
+            let definitions = &view.snapshot().definitions;
+            definitions.parameter_grants.has_privilege(
+                arguments,
+                &context.catalog.current_role(),
+                &definitions.roles,
+                &definitions.role_memberships,
+                control,
+            )
+        }
+    }
+}
+
 fn catalog_scalar_value_with_control(
     context: &ScalarFunctionContext<'_>,
     name: &str,
@@ -241,6 +268,11 @@ fn catalog_scalar_value_with_control(
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Option<Result<Value, SQLError>> {
     let lower = uqa_sql::semantics::builtin_function_dispatch_name(name);
+    if let Some(function) = ObjectPrivilegeFunction::named(&lower) {
+        return Some(object_privilege_value(
+            context, function, arguments, control,
+        ));
+    }
     Some(match lower.as_ref() {
         "pg_blocking_pids" => pg_blocking_pids_value(context.session, arguments),
         "pg_backend_pid" => no_scalar_arguments(&lower, arguments)
@@ -309,11 +341,6 @@ fn catalog_scalar_value_with_control(
         "has_table_privilege" => context.tables.has_table_privilege_value(arguments),
         "has_column_privilege" => context.tables.has_column_privilege_value(arguments),
         "has_database_privilege" => context.database.has_database_privilege_value(arguments),
-        "has_largeobject_privilege" => {
-            context
-                .large_objects
-                .has_privilege(&context.catalog, arguments, control)
-        }
         "has_schema_privilege" => context.schemas.has_schema_privilege_value(arguments),
         "has_function_privilege" => {
             crate::catalog::security::routine_inquiry::has_function_privilege_value(
@@ -362,6 +389,11 @@ pub fn call_bound_builtin_with_control(
     if !binding.builtin {
         return None;
     }
+    if let Some(uqa_sql::ast::FunctionDispatch::ObjectPrivilege(function)) = binding.dispatch {
+        return Some(evaluate_catalog_arguments(arguments, control, |values| {
+            object_privilege_value(context, function, values, control)
+        }));
+    }
     let name = match uqa_sql::semantics::builtin_function_dispatch_name_with_control(
         &binding.name,
         control,
@@ -385,22 +417,30 @@ pub fn call_bound_builtin_with_control(
     {
         return None;
     }
-    Some((|| {
-        let mut values = uqa_core::memory::ProductionVec::new(*control);
-        values.reserve(arguments.len())?;
-        for (_, value) in arguments {
-            values.push_produced(control.copy_value(value)?)?;
-        }
-        let values = values.finish()?;
-        let value = catalog_scalar_value_with_control(context, &name, &values, control)
-            .expect("selected catalog scalar")?;
-        control.check()?;
-        if control.budget().is_none() {
-            Ok(control.finish(value, None)?)
-        } else {
-            Ok(control.copy_value(&value)?)
-        }
-    })())
+    Some(evaluate_catalog_arguments(arguments, control, |values| {
+        catalog_scalar_value_with_control(context, &name, values, control)
+            .expect("selected catalog scalar")
+    }))
+}
+
+fn evaluate_catalog_arguments(
+    arguments: &[(Option<String>, Value)],
+    control: &uqa_core::memory::ProductionControl<'_>,
+    evaluate: impl FnOnce(&[Value]) -> Result<Value, SQLError>,
+) -> Result<uqa_core::memory::Produced<Value>, SQLError> {
+    let mut values = uqa_core::memory::ProductionVec::new(*control);
+    values.reserve(arguments.len())?;
+    for (_, value) in arguments {
+        values.push_produced(control.copy_value(value)?)?;
+    }
+    let values = values.finish()?;
+    let value = evaluate(&values)?;
+    control.check()?;
+    if control.budget().is_none() {
+        Ok(control.finish(value, None)?)
+    } else {
+        Ok(control.copy_value(&value)?)
+    }
 }
 
 #[cfg(test)]

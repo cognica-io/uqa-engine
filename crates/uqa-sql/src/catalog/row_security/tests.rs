@@ -248,7 +248,7 @@ fn policy_status_uses_role_attributes_inherited_ownership_and_referential_contex
                 role.oid += i64::try_from(index + 1).unwrap();
                 role.object_id = [u8::try_from(index + 1).unwrap(); 16];
                 role.attributes = match name {
-                    "bypass" => [RoleAttribute::BypassRls].into_iter().collect(),
+                    "bypass" => [RoleAttribute::BypassRLS].into_iter().collect(),
                     "superuser" => [RoleAttribute::Superuser].into_iter().collect(),
                     _ => uqa_core::memory::OwnedSet::new(),
                 };

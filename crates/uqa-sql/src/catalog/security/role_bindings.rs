@@ -11,8 +11,7 @@ use crate::{
     catalog::roles::{identity::RoleBinding, RoleDefinition, RoleIdentity, RoleReference},
     SQLError,
 };
-use std::sync::Arc;
-use uqa_core::Value;
+use uqa_core::{memory::ProductionControl, Value};
 
 /// PUBLIC and absent role OIDs have no role binding but still receive PUBLIC privileges.
 pub(super) fn bind_inquiry_subject(
@@ -20,6 +19,16 @@ pub(super) fn bind_inquiry_subject(
     roles: &RoleDefinitions,
     function: &str,
 ) -> Result<Option<RoleReference>, SQLError> {
+    bind_inquiry_subject_with_control(value, roles, function, &ProductionControl::uncontrolled())
+}
+
+pub(super) fn bind_inquiry_subject_with_control(
+    value: &Value,
+    roles: &RoleDefinitions,
+    function: &str,
+    control: &ProductionControl<'_>,
+) -> Result<Option<RoleReference>, SQLError> {
+    control.check()?;
     let role = match value {
         Value::Str(name) | Value::FixedChar(name) if name == "public" => None,
         Value::Str(name) | Value::FixedChar(name) => {
@@ -28,17 +37,25 @@ pub(super) fn bind_inquiry_subject(
                 message: format!("role \"{name}\" does not exist"),
             })?)
         }
-        Value::Int(oid) => roles.values().find(|role| role.oid == *oid),
+        Value::Int(oid) => {
+            let mut found = None;
+            for role in roles.values() {
+                control.check()?;
+                if role.oid == *oid {
+                    found = Some(role);
+                    break;
+                }
+            }
+            found
+        }
         other => {
             return Err(SQLError::TypeMismatch(format!(
                 "{function} role must be name or oid, got {other:?}"
             )))
         }
     };
-    role.map(|role| {
-        RoleBinding::from_definition(role).map(|role| RoleReference::Bound(Arc::new(role)))
-    })
-    .transpose()
+    role.map(|role| RoleReference::from_definition_with_control(role, control))
+        .transpose()
 }
 
 pub(super) fn bind_role(

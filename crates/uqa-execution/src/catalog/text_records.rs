@@ -100,15 +100,16 @@ pub(crate) fn merge_private<K, T>(
     metadata_key: impl Fn(&K) -> String,
 ) -> StorageBackendResult<uqa_sql::catalog::named_definitions::DefinitionRegistry<K, T>>
 where
-    K: uqa_sql::catalog::named_definitions::DefinitionKey<View = K> + Clone,
-    T: uqa_sql::catalog::named_definitions::StoredDefinition<K>,
+    K: uqa_sql::catalog::named_definitions::DefinitionKey + Clone,
+    T: uqa_sql::catalog::named_definitions::StoredDefinition<K::View>,
 {
     let mut merged = current.temporary_only();
     merged.replace_durable(committed.clone());
     if let Some(catalog) = catalog {
         for (key, row) in current.iter() {
-            if !row.is_temporary(key)
-                && !current.shares_definition(key, committed)
+            let name = key.borrow();
+            if !row.is_temporary(name)
+                && !current.shares_definition(name, committed)
                 && catalog.metadata_has_private_changes(&metadata_key(key))?
             {
                 merged
@@ -117,11 +118,12 @@ where
             }
         }
         for key in committed.keys() {
-            if !current.contains_key(key)
+            let name = key.borrow();
+            if !current.contains_key(name)
                 && catalog.metadata_has_private_changes(&metadata_key(key))?
             {
                 merged
-                    .remove(key)
+                    .remove(name)
                     .map_err(|error| uqa_storage::StorageBackendError::backend(kind, error))?;
             }
         }

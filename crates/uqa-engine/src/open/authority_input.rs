@@ -15,6 +15,7 @@ use uqa_execution::{
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
         security::default_acl::persistence::DefaultAclInput,
+        security::parameters::ParameterGrantInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
         security_labels::SecurityLabelInput, text_search::persistence::TextSearchCatalogInput,
@@ -49,6 +50,10 @@ pub(super) enum PersistentAuthorityInput {
     },
     RoleSettings {
         input: RoleSettingsInput,
+        domains: DomainRestoreState,
+    },
+    ParameterGrants {
+        input: ParameterGrantInput,
         domains: DomainRestoreState,
     },
     SecurityLabels {
@@ -149,6 +154,33 @@ impl PersistentAuthorityInput {
             .role_settings
             .write()
             .replace_durable(settings);
+        let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
+        Ok(Self::ParameterGrants {
+            input: ParameterGrantInput::new(
+                Arc::clone(catalog),
+                limits,
+                engine.durable.parameter_grants.read().budget(),
+                control,
+            )?,
+            domains,
+        })
+    }
+
+    fn read_parameter_grants(
+        mut input: ParameterGrantInput,
+        domains: DomainRestoreState,
+        engine: &Engine,
+        limits: CatalogInputLimits,
+        control: &StorageReadControl,
+    ) -> StorageBackendResult<Self> {
+        let Some(grants) = input.advance(1)? else {
+            return Ok(Self::ParameterGrants { input, domains });
+        };
+        engine
+            .durable
+            .parameter_grants
+            .write()
+            .replace_durable(grants);
         let catalog = engine.storage.catalog.as_ref().expect("persistent catalog");
         Ok(Self::SecurityLabels {
             input: SecurityLabelInput::new(
@@ -346,6 +378,9 @@ impl PersistentAuthorityInput {
             },
             Self::RoleSettings { input, domains } => {
                 Self::read_role_settings(input, domains, engine, limits, control)?
+            }
+            Self::ParameterGrants { input, domains } => {
+                Self::read_parameter_grants(input, domains, engine, limits, control)?
             }
             Self::SecurityLabels { input, domains } => {
                 Self::read_security_labels(input, domains, engine, limits, control)?

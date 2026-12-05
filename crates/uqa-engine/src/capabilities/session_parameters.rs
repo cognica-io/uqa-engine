@@ -7,7 +7,9 @@
 //! The configuration parameters a session sees: what a name refers to, the setting it holds, and the values `SHOW`, `current_setting`, `SHOW ALL` and `pg_settings` report.
 
 use uqa_sql::catalog::roles::{memberships::role_is_superuser, RoleReference};
-use uqa_sql::semantics::parameters::catalog::{find_parameter, parameter_definitions};
+use uqa_sql::semantics::parameters::catalog::{
+    current_parameter_name, find_parameter, parameter_definitions,
+};
 use uqa_sql::semantics::parameters::custom::unrecognized_parameter;
 use uqa_sql::semantics::parameters::definition::{ParameterDefinition, ParameterFlags};
 use uqa_sql::semantics::parameters::setting::ParameterSetting;
@@ -42,10 +44,7 @@ pub(crate) fn setting_key(name: &str) -> String {
 
 /// The key under which a session keeps the setting of the parameter `name` refers to: a defined parameter's canonical name under any spelling, or the custom name.
 pub(crate) fn parameter_key(name: &str) -> String {
-    find_parameter(name).map_or_else(
-        || setting_key(name),
-        |definition| setting_key(definition.name),
-    )
+    setting_key(current_parameter_name(name))
 }
 
 impl SessionContext {

@@ -326,11 +326,11 @@ impl SystemRelation {
     const fn role_view_sources(self) -> &'static [Self] {
         use SystemRelation::Projected as P;
         use VirtualRelation::{
-            PgAuthMembers, PgAuthid, PgDbRoleSetting, PgForeignServer, PgGroup, PgRoles, PgShadow,
-            PgUser, PgUserMapping, PgUserMappings,
+            PgAuthMembers, PgAuthid, PgDatabaseRoleSetting, PgForeignServer, PgGroup, PgRoles,
+            PgShadow, PgUser, PgUserMapping, PgUserMappings,
         };
         match self {
-            P(PgRoles | PgShadow) => &[P(PgAuthid), P(PgDbRoleSetting)],
+            P(PgRoles | PgShadow) => &[P(PgAuthid), P(PgDatabaseRoleSetting)],
             P(PgUser) => &[P(PgShadow)],
             P(PgGroup) => &[P(PgAuthid), P(PgAuthMembers)],
             P(PgUserMappings) => &[

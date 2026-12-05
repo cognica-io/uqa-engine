@@ -54,7 +54,7 @@ impl TableRowSecurity {
         if subject
             .role_definition_with_control(roles, control)?
             .is_some_and(|role| {
-                role.has(RoleAttribute::Superuser) || role.has(RoleAttribute::BypassRls)
+                role.has(RoleAttribute::Superuser) || role.has(RoleAttribute::BypassRLS)
             })
         {
             return Ok(RowSecurityStatus::Bypassed);

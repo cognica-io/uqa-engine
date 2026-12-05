@@ -23,18 +23,9 @@ use crate::{
     SQLError, SQLParam, ScalarExpr,
 };
 use uqa_core::{
-    memory::{Produced, ProductionControl, ProductionString, ProductionVec},
+    memory::{Produced, ProductionControl, ProductionVec},
     Value,
 };
-
-fn lowercase(name: &str, control: &ProductionControl<'_>) -> Result<Produced<String>, SQLError> {
-    let mut output = ProductionString::new(*control);
-    output.reserve(name.len())?;
-    for character in name.chars() {
-        output.push(character.to_ascii_lowercase())?;
-    }
-    Ok(output.finish()?)
-}
 
 fn inline(
     ty: ColumnType,
@@ -448,7 +439,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     }
 
     let original_name = name;
-    let lower = lowercase(name, control)?;
+    let lower = crate::semantics::names::lowercase_name_with_control(name, control)?;
     let name = lower
         .strip_prefix("pg_catalog.")
         .unwrap_or_else(|| crate::semantics::normalized_builtin_dispatch_name(&lower));
@@ -542,6 +533,7 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     };
     if let Some(dispatch) = dispatch {
         match dispatch {
+            FunctionDispatch::ObjectPrivilege(_) => return inline(ColumnType::Boolean, control),
             FunctionDispatch::Conditional(kind) => {
                 return match crate::type_resolution::CommonTypeContext::conditional(kind) {
                     Some(context) => common_argument_type(context, args, &argument_types, control),

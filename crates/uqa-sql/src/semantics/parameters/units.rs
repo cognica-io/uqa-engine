@@ -6,6 +6,8 @@
 
 //! Integer parameter values and their units, read and shown as `PostgreSQL`'s `parse_int`, `convert_to_base_unit` and `convert_int_from_base_unit` do: C `strtol` and `strtod` number syntax, a unit of up to three characters, rounding to the nearest multiple of the next smaller unit, and display in the greatest unit that divides the value.
 
+use crate::lexical::is_c_space;
+
 /// The base unit of an integer parameter (`GUC_UNIT_*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ParameterUnit {
@@ -186,11 +188,6 @@ fn convert_to_base_unit(value: f64, text: &[u8], unit: ParameterUnit) -> Option<
         }
     }
     Some(converted)
-}
-
-/// The white space of the C locale's `isspace`.
-pub(super) fn is_c_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
 
 fn skip_c_space(bytes: &[u8], mut index: usize) -> usize {

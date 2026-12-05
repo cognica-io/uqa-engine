@@ -8,15 +8,16 @@
 
 use super::readers::{captured, sql_error, ReadFn};
 use crate::state::SnapshotCut;
-use uqa_storage::{image_io::ImageReader, read_control::StorageReadControl, StorageBackendResult};
-
-pub(super) use uqa_storage::backup::MEMORY_IMAGE_CATALOG_COUNT as CATALOG_COUNT;
+use uqa_storage::{
+    backup::MemoryCatalogSlot, image_io::ImageReader, read_control::StorageReadControl,
+    StorageBackendResult,
+};
 
 pub(super) fn image(
     source: &SnapshotCut,
-    slot: u16,
+    slot: MemoryCatalogSlot,
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<ImageReader<'static>>> {
+) -> StorageBackendResult<ImageReader<'static>> {
     macro_rules! sql_catalog {
         ($key:expr) => {
             captured($key, &source.cut, control, |value, control| {
@@ -52,50 +53,62 @@ pub(super) fn image(
     }
     source.cut.check()?;
     let reader = match slot {
-        1 => sql_definition!(&source.catalogs.domains),
-        2 => sql_catalog!(&source.catalogs.enums),
-        3 => sql_catalog!(&source.catalogs.composites),
-        4 => sql_catalog!(&source.catalogs.ranges),
-        5 => sql_catalog!(&source.catalogs.shells),
-        6 => sql_catalog!(&source.catalogs.schemas),
-        7 => sql_definition!(&source.catalogs.views),
-        8 => sql_definition!(&source.catalogs.sql_user_functions),
-        9 => sql_catalog!(&source.catalogs.roles),
-        10 => sql_catalog!(&source.catalogs.role_memberships),
-        11 => sql_catalog!(&source.catalogs.database_security),
-        12 => sql_catalog!(&source.catalogs.builtin_routine_security),
-        13 => sql_catalog!(&source.catalogs.system_relation_security),
-        14 => sql_catalog!(&source.catalogs.foreign_wrappers),
-        15 => sql_catalog!(&source.catalogs.foreign_servers),
-        16 => sql_definition!(&source.catalogs.triggers),
-        17 => sql_definition!(&source.catalogs.rules),
-        18 => sql_catalog!(&source.catalogs.graph_catalog_oids),
-        19 => sql_catalog!(&source.sequences),
-        20 => captured(&source.sequences, &source.cut, control, |value, control| {
-            let mut reader = value
-                .authority_image_reader(control.cancellation())
-                .map_err(sql_error)?;
-            ImageReader::new(
-                ReadFn(move |bytes: &mut [u8]| reader.read(bytes).map_err(sql_error)),
-                control,
-            )
-        })?,
-        21 => native!(&source.foreign),
-        22 => captured(&source.metadata, &source.cut, control, |value, control| {
-            value.indexes.image_reader(control)
-        })?,
-        23 => native!(&source.comments),
-        24 => native!(&source.resources.scoring_params),
-        25 => sql_catalog!(&source.catalogs.default_acls),
-        26 => sql_catalog!(&source.catalogs.transforms),
-        27 => sql_catalog!(&source.catalogs.role_settings),
-        28 => sql_catalog!(&source.catalogs.user_mappings),
-        29 => sql_catalog!(&source.catalogs.security_labels),
-        30 => sql_catalog!(&source.catalogs.text_search_definitions),
-        31 => sql_catalog!(&source.catalogs.large_objects),
-        32 => sql_catalog!(&source.catalogs.collation_definitions),
-        _ => return Ok(None),
+        MemoryCatalogSlot::Domains => sql_definition!(&source.catalogs.domains),
+        MemoryCatalogSlot::Enums => sql_catalog!(&source.catalogs.enums),
+        MemoryCatalogSlot::Composites => sql_catalog!(&source.catalogs.composites),
+        MemoryCatalogSlot::Ranges => sql_catalog!(&source.catalogs.ranges),
+        MemoryCatalogSlot::Shells => sql_catalog!(&source.catalogs.shells),
+        MemoryCatalogSlot::Schemas => sql_catalog!(&source.catalogs.schemas),
+        MemoryCatalogSlot::Views => sql_definition!(&source.catalogs.views),
+        MemoryCatalogSlot::Routines => sql_definition!(&source.catalogs.sql_user_functions),
+        MemoryCatalogSlot::Roles => sql_catalog!(&source.catalogs.roles),
+        MemoryCatalogSlot::RoleMemberships => sql_catalog!(&source.catalogs.role_memberships),
+        MemoryCatalogSlot::DatabaseSecurity => sql_catalog!(&source.catalogs.database_security),
+        MemoryCatalogSlot::BuiltinRoutineSecurity => {
+            sql_catalog!(&source.catalogs.builtin_routine_security)
+        }
+        MemoryCatalogSlot::SystemRelationSecurity => {
+            sql_catalog!(&source.catalogs.system_relation_security)
+        }
+        MemoryCatalogSlot::ForeignWrappers => sql_catalog!(&source.catalogs.foreign_wrappers),
+        MemoryCatalogSlot::ForeignServers => sql_catalog!(&source.catalogs.foreign_servers),
+        MemoryCatalogSlot::Triggers => sql_definition!(&source.catalogs.triggers),
+        MemoryCatalogSlot::Rules => sql_definition!(&source.catalogs.rules),
+        MemoryCatalogSlot::GraphIdentifiers => sql_catalog!(&source.catalogs.graph_catalog_oids),
+        MemoryCatalogSlot::SequenceMetadata => sql_catalog!(&source.sequences),
+        MemoryCatalogSlot::SequenceAuthority => {
+            captured(&source.sequences, &source.cut, control, |value, control| {
+                let mut reader = value
+                    .authority_image_reader(control.cancellation())
+                    .map_err(sql_error)?;
+                ImageReader::new(
+                    ReadFn(move |bytes: &mut [u8]| reader.read(bytes).map_err(sql_error)),
+                    control,
+                )
+            })?
+        }
+        MemoryCatalogSlot::ForeignTables => native!(&source.foreign),
+        MemoryCatalogSlot::Indexes => {
+            captured(&source.metadata, &source.cut, control, |value, control| {
+                value.indexes.image_reader(control)
+            })?
+        }
+        MemoryCatalogSlot::Comments => native!(&source.comments),
+        MemoryCatalogSlot::ScoringParameters => native!(&source.resources.scoring_params),
+        MemoryCatalogSlot::DefaultPrivileges => sql_catalog!(&source.catalogs.default_acls),
+        MemoryCatalogSlot::Transforms => sql_catalog!(&source.catalogs.transforms),
+        MemoryCatalogSlot::RoleSettings => sql_catalog!(&source.catalogs.role_settings),
+        MemoryCatalogSlot::UserMappings => sql_catalog!(&source.catalogs.user_mappings),
+        MemoryCatalogSlot::SecurityLabels => sql_catalog!(&source.catalogs.security_labels),
+        MemoryCatalogSlot::TextSearchDefinitions => {
+            sql_catalog!(&source.catalogs.text_search_definitions)
+        }
+        MemoryCatalogSlot::LargeObjects => sql_catalog!(&source.catalogs.large_objects),
+        MemoryCatalogSlot::CollationDefinitions => {
+            sql_catalog!(&source.catalogs.collation_definitions)
+        }
+        MemoryCatalogSlot::ParameterGrants => sql_catalog!(&source.catalogs.parameter_grants),
     };
     source.cut.check()?;
-    Ok(Some(reader))
+    Ok(reader)
 }

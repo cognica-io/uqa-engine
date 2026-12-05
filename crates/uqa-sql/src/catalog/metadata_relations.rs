@@ -45,7 +45,7 @@ pub(super) fn visit_columns(
             visit("provider", Inline(ColumnType::Text));
             visit("label", Inline(ColumnType::Text));
         }
-        VirtualRelation::PgDbRoleSetting => {
+        VirtualRelation::PgDatabaseRoleSetting => {
             emit_columns!(visit,
                 "setdatabase" => Inline(ColumnType::Oid),
                 "setrole" => Inline(ColumnType::Oid),

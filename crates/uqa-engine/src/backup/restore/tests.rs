@@ -409,6 +409,7 @@ mod lock_status;
 mod memory_rows;
 mod models;
 mod ordering;
+mod parameter_privileges;
 mod partition_bindings;
 mod persistent;
 mod providers;

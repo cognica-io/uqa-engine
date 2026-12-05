@@ -11,7 +11,7 @@ use super::{
     TypeLifecycleContext,
 };
 use crate::catalog::security::roles::{
-    dependencies::{prepare_role_dependencies, RoleDependencyCandidate},
+    dependencies::{prepare_role_dependencies_with_notices, RoleDependencyCandidate},
     locking::RoleLockContext,
 };
 use crate::catalog::{domain, enum_type};
@@ -51,33 +51,21 @@ pub fn grant_type(
         targets.push(lock_and_resolve(context, name)?);
     }
     let mut command_roles = AclCommandRoles::default();
-    let mut notices = Vec::new();
-    let candidate = prepare_role_dependencies(
+    let candidate = prepare_role_dependencies_with_notices(
         &RoleLockContext {
             roles: context.creation.roles,
             session: context.identities.locks,
         },
         || context.writer.prepare_writer(),
-        || {
-            notices.clear();
-            prepare(
-                context,
-                statement,
-                &targets,
-                &mut command_roles,
-                &mut notices,
-            )
-        },
-    );
-    for notice in notices {
-        context.notices.notice(notice);
-    }
+        |notices| prepare(context, statement, &targets, &mut command_roles, notices),
+        |notice| context.notices.notice(notice),
+    )?;
     let RoleDependencyCandidate {
         roles,
         memberships,
         value: changes,
         ..
-    } = candidate?;
+    } = candidate;
     for object in changes {
         publish(context, object)?;
     }

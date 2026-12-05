@@ -7,7 +7,10 @@
 use super::*;
 mod assembled;
 use crate::Engine;
-use uqa_storage::read_control::StorageReadControl;
+use uqa_storage::{
+    backup::{MemoryCatalogSlot, MEMORY_IMAGE_CATALOG_COUNT},
+    read_control::StorageReadControl,
+};
 
 #[test]
 fn memory_catalog_units_keep_the_committed_generation_after_transaction_and_engine_retirement() {
@@ -26,8 +29,8 @@ fn memory_catalog_units_keep_the_committed_generation_after_transaction_and_engi
     }
     let mut expected = Vec::new();
     let output = StorageReadControl::with_limit(256 << 10);
-    for slot in 1..=catalogs::CATALOG_COUNT {
-        let mut reader = catalogs::image(&cut, slot, &output).unwrap().unwrap();
+    for &slot in MemoryCatalogSlot::ALL {
+        let mut reader = catalogs::image(&cut, slot, &output).unwrap();
         let mut bytes = Vec::new();
         let mut buffer = [0; 47];
         loop {
@@ -47,8 +50,8 @@ fn memory_catalog_units_keep_the_committed_generation_after_transaction_and_engi
         .unwrap();
     drop((cut, engine));
     std::thread::spawn(move || {
-        for (slot, expected) in (1..=catalogs::CATALOG_COUNT).zip(expected) {
-            let mut reader = catalogs::image(&original, slot, &output).unwrap().unwrap();
+        for (&slot, expected) in MemoryCatalogSlot::ALL.iter().zip(expected) {
+            let mut reader = catalogs::image(&original, slot, &output).unwrap();
             let mut offset = 0;
             let mut buffer = [0; 17];
             loop {
@@ -59,18 +62,14 @@ fn memory_catalog_units_keep_the_committed_generation_after_transaction_and_engi
                 assert_eq!(
                     &buffer[..count],
                     &expected[offset..offset + count],
-                    "catalog slot {slot}"
+                    "catalog slot {slot:?}"
                 );
                 offset += count;
             }
             assert_eq!(offset, expected.len());
             assert_eq!(output.memory().used(), 0);
         }
-        assert!(
-            catalogs::image(&original, catalogs::CATALOG_COUNT + 1, &output)
-                .unwrap()
-                .is_none()
-        );
+        assert!(MemoryCatalogSlot::from_number(MEMORY_IMAGE_CATALOG_COUNT + 1).is_none());
     })
     .join()
     .unwrap();
@@ -274,7 +273,7 @@ fn memory_catalog_and_table_readers_keep_original_cancellation_after_opening() {
                 .unwrap()
                 .unwrap()
         } else {
-            catalogs::image(&cut, 9, &invoking).unwrap().unwrap()
+            catalogs::image(&cut, MemoryCatalogSlot::Roles, &invoking).unwrap()
         };
         assert_eq!(reader.read(&mut [0; 1]).unwrap(), 1);
         original.cancellation().cancel();

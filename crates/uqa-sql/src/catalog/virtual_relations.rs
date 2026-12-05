@@ -120,7 +120,7 @@ virtual_relations! {
     PgUserMapping => ("pg_catalog", "pg_user_mapping", Table, 1418, 50, 1161; 10_080, 10_079, 0x7),
     PgUserMappings => ("pg_catalog", "pg_user_mappings", View, 12338, 51, 1177; 12_340, 12_339, 0x0),
     PgForeignTable => ("pg_catalog", "pg_foreign_table", Table, 3118, 52, 1193; 10_082, 10_081, 0x3),
-    PgDbRoleSetting => ("pg_catalog", "pg_db_role_setting", Table, 2964, 53, 1209; 10_054, 10_053, 0x3),
+    PgDatabaseRoleSetting => ("pg_catalog", "pg_db_role_setting", Table, 2964, 53, 1209; 10_054, 10_053, 0x3),
     PgDatabase => ("pg_catalog", "pg_database", Table, 1262, 54, 1225; 1_248, 10_052, 0x3FFF),
     PgAuthid => ("pg_catalog", "pg_authid", Table, 1260, 55, 1257; 2_842, 10_057, 0x3FF),
     PgAuthMembers => ("pg_catalog", "pg_auth_members", Table, 1261, 56, 1281; 2_843, 10_058, 0x7F),
@@ -160,6 +160,7 @@ virtual_relations! {
     PgTsParser => ("pg_catalog", "pg_ts_parser", Table, 3601, 105, 2209; 10_070, 10_069, 0xFF),
     PgTsTemplate => ("pg_catalog", "pg_ts_template", Table, 3764, 106, 2225; 10_072, 10_071, 0x1F),
     PgLargeObject => ("pg_catalog", "pg_largeobject", Table, 2613, 116, 2385; 10_025, 10_024, 0x7),
+    PgParameterACL => ("pg_catalog", "pg_parameter_acl", Table, i64::from(super::dependencies::PARAMETER_ACL_CLASS), 119, 2433; 10_097, 10_096, 0x3),
     PgPolicy => ("pg_catalog", "pg_policy", Table, i64::from(super::dependencies::POLICY_CLASS), 122, 2481; 10_084, 10_083, 0x3F),
     PgPolicies => ("pg_catalog", "pg_policies", View, 12018, 123, 2497; 12_020, 12_019, 0x0),
 }
@@ -196,7 +197,7 @@ impl VirtualRelation {
     pub const fn is_shared_catalog(self) -> bool {
         matches!(
             self,
-            Self::PgDbRoleSetting
+            Self::PgDatabaseRoleSetting
                 | Self::PgShDescription
                 | Self::PgTablespace
                 | Self::PgShSecLabel
@@ -204,6 +205,7 @@ impl VirtualRelation {
                 | Self::PgAuthid
                 | Self::PgAuthMembers
                 | Self::PgShdepend
+                | Self::PgParameterACL
         )
     }
 
@@ -279,6 +281,7 @@ impl VirtualRelation {
             | Self::PgAuthid
             | Self::PgAuthMembers
             | Self::PgDefaultAcl
+            | Self::PgParameterACL
             | Self::PgLargeObjectMetadata
             | Self::PgCollation
             | Self::PgPolicy => Some(&["oid"]),
@@ -291,7 +294,7 @@ impl VirtualRelation {
             Self::PgRange => Some(&["rngtypid"]),
             Self::PgAggregate => Some(&["aggfnoid"]),
             Self::PgForeignTable => Some(&["ftrelid"]),
-            Self::PgDbRoleSetting => Some(&["setdatabase", "setrole"]),
+            Self::PgDatabaseRoleSetting => Some(&["setdatabase", "setrole"]),
             Self::PgSecLabel => Some(&["objoid", "classoid", "objsubid", "provider"]),
             Self::PgShSecLabel => Some(&["objoid", "classoid", "provider"]),
             Self::PgShDescription => Some(&["objoid", "classoid"]),

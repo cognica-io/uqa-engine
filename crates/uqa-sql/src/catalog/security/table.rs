@@ -179,74 +179,41 @@ pub(super) fn table_privilege_name(privilege: &TablePrivilege) -> &str {
 }
 
 pub fn parse_privilege_checks(value: &str) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
+    parse_checks(value, &TableAclPrivilege::ALL)
+}
+
+pub fn parse_column_privilege_checks(value: &str) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
+    parse_checks(value, &TableAclPrivilege::COLUMN_ALL)
+}
+
+fn parse_checks(
+    value: &str,
+    supported: &[TableAclPrivilege],
+) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
+    use super::rights::{parse_privilege_check, Privilege};
     value
         .split(',')
         .map(|item| {
-            let item = item.trim();
-            let upper = item.to_ascii_uppercase();
-            let (name, grant_option) = upper
-                .strip_suffix(" WITH GRANT OPTION")
-                .map_or((upper.as_str(), false), |name| (name.trim_end(), true));
-            let privilege = match name {
-                "SELECT" => TableAclPrivilege::Select,
-                "INSERT" => TableAclPrivilege::Insert,
-                "UPDATE" => TableAclPrivilege::Update,
-                "DELETE" => TableAclPrivilege::Delete,
-                "TRUNCATE" => TableAclPrivilege::Truncate,
-                "REFERENCES" => TableAclPrivilege::References,
-                "TRIGGER" => TableAclPrivilege::Trigger,
-                "MAINTAIN" => TableAclPrivilege::Maintain,
-                _ => {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22023".into(),
-                        message: format!("unrecognized privilege type: \"{item}\""),
-                    })
-                }
-            };
+            let (privilege, grant_option) = parse_privilege_check(item, |right| {
+                let privilege = match right {
+                    Privilege::Select => TableAclPrivilege::Select,
+                    Privilege::Insert => TableAclPrivilege::Insert,
+                    Privilege::Update => TableAclPrivilege::Update,
+                    Privilege::Delete => TableAclPrivilege::Delete,
+                    Privilege::Truncate => TableAclPrivilege::Truncate,
+                    Privilege::References => TableAclPrivilege::References,
+                    Privilege::Trigger => TableAclPrivilege::Trigger,
+                    Privilege::Maintain => TableAclPrivilege::Maintain,
+                    _ => return None,
+                };
+                supported.contains(&privilege).then_some(privilege)
+            })?;
             Ok(TablePrivilegeCheck {
                 privilege,
                 grant_option,
             })
         })
         .collect()
-}
-
-pub fn parse_column_privilege_checks(value: &str) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
-    let checks = parse_privilege_checks(value)?;
-    if let Some(invalid) = checks
-        .iter()
-        .find(|check| !TableAclPrivilege::COLUMN_ALL.contains(&check.privilege))
-    {
-        let item = value
-            .split(',')
-            .find(|item| {
-                let upper = item.trim().to_ascii_uppercase();
-                let name = upper
-                    .strip_suffix(" WITH GRANT OPTION")
-                    .unwrap_or(&upper)
-                    .trim_end();
-                table_privilege_name_from_acl(invalid.privilege) == name
-            })
-            .map_or(value, str::trim);
-        return Err(SQLError::Routine {
-            sqlstate: "22023".into(),
-            message: format!("unrecognized privilege type: \"{item}\""),
-        });
-    }
-    Ok(checks)
-}
-
-fn table_privilege_name_from_acl(privilege: TableAclPrivilege) -> &'static str {
-    match privilege {
-        TableAclPrivilege::Select => "SELECT",
-        TableAclPrivilege::Insert => "INSERT",
-        TableAclPrivilege::Update => "UPDATE",
-        TableAclPrivilege::Delete => "DELETE",
-        TableAclPrivilege::Truncate => "TRUNCATE",
-        TableAclPrivilege::References => "REFERENCES",
-        TableAclPrivilege::Trigger => "TRIGGER",
-        TableAclPrivilege::Maintain => "MAINTAIN",
-    }
 }
 
 pub fn acl_grantor<'a>(entry: &'a TableAclEntry, owner: &'a str) -> &'a str {

@@ -255,7 +255,9 @@ pub fn bound_scalar_function_strictness(
                     .filter(|operator| operator.name == "||")
                     .map(|operator| !matches!(operator.oid, 349 | 374 | 375))
             }),
-            FunctionDispatch::NumericOperator(_) => Some(true),
+            FunctionDispatch::NumericOperator(_) | FunctionDispatch::ObjectPrivilege(_) => {
+                Some(true)
+            }
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
             FunctionDispatch::MergeAction => Some(false),

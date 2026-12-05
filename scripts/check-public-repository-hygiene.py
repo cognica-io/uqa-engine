@@ -27,8 +27,11 @@ CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
 NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
+RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z0-9_]*)"(?(fence)(?P=fence))')
+SERDE_ATTRIBUTE = re.compile(r"#\s*\[\s*serde\s*\(([^]]*)\)\s*\]")
+SERDE_NAME_OPTION = re.compile(r"\b(?:(?:rename|alias)\s*=|rename\s*\(\s*(?:(?:serialize|deserialize)\s*=\s*,\s*)?(?:serialize|deserialize)\s*=)\s*\Z")
 PRIVATE_HOST = re.compile(r"(?<![A-Za-z0-9_.-])(?:[A-Za-z0-9][A-Za-z0-9_-]*\.)+(?:internal|local)(?![A-Za-z0-9_.(-])|https?://(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)")
-RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|"''')
+RUST_TOKEN = re.compile(r'''//|/\*|\b(?:br|cr|r)(?P<hashes>\#{0,255})"|(?P<character>'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[\s\S])|[^'\\\n])')|(?:\b[bc])?"''')
 BLOCK_TOKEN = re.compile(r"/\*|\*/")
 STRING_TOKEN = re.compile(r'\\[\s\S]|"')
 SCANNERS = {"scripts/check-public-repository-hygiene.sh", "scripts/check-public-repository-hygiene.py"}
@@ -70,16 +73,35 @@ def rust_text_ranges(source: str) -> list[tuple[int, int]]:
     return spans
 
 
-def rust_names(source: str):
-    """Read type names and owner-qualified variants from rustfmt-formatted declarations."""
-    # Preserve line boundaries and indentation while excluding examples and literal data.
+def rust_code(source, spans):
+    """Mask non-code tokens while preserving lines and offsets into the original source."""
     pieces = []
     cursor = 0
-    for start, end in rust_text_ranges(source):
-        pieces.extend((source[cursor:start], re.sub(r"[^\n]+", " ", source[start:end])))
+    for start, end in spans:
+        pieces.extend((source[cursor:start], re.sub(r"[^\n]+", lambda m: " " * len(m[0]), source[start:end])))
         cursor = end
     pieces.append(source[cursor:])
-    code = "".join(pieces)
+    return "".join(pieces)
+
+
+def serialized_names(source, code, spans):
+    """Read exact external names declared by Serde on project-owned Rust items."""
+    if "serde" not in code:
+        return set()
+    names = set()
+    starts = [start for start, _ in spans]
+    for attr in SERDE_ATTRIBUTE.finditer(code):
+        first = bisect.bisect_left(starts, attr.start(1))
+        last = bisect.bisect_left(starts, attr.end(1))
+        for start, end in spans[first:last]:
+            literal = RUST_NAME_LITERAL.fullmatch(source, start, end)
+            if literal and SERDE_NAME_OPTION.search(code, attr.start(1), start):
+                names.add(literal["name"])
+    return names
+
+
+def rust_names(code: str):
+    """Read type names and owner-qualified variants from rustfmt-formatted declarations."""
     for item in RUST_TYPE.finditer(code):
         name = item["name"]
         public = item["access"] == "pub"
@@ -98,6 +120,7 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     spellings = collections.defaultdict(set)
     terms, public_words, documented, mentions = set(), set(), set(), set()
     public_types = collections.defaultdict(set)
+    wire_names = set()
     for name in files:
         path = root / name
         manual = name in {"README.md", "HISTORY.md"} or (name.startswith("docs/") and name.endswith(".md"))
@@ -110,7 +133,11 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
             continue
         owned = name not in imported and PROJECT_HEADER in source[:200]
         scopes = collections.defaultdict(set)
-        for spelling, public in rust_names(source):
+        spans = rust_text_ranges(source)
+        code = rust_code(source, spans)
+        if owned:
+            wire_names.update(serialized_names(source, code, spans))
+        for spelling, public in rust_names(code):
             spellings[spelling.lower()].add(spelling)
             owner, _, leaf = spelling.rpartition("::")
             if public:
@@ -149,16 +176,26 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
                 checked.setdefault(key, set()).update(spellings[key])
     alternatives = "|".join(re.escape(term.title()) for term in sorted(unambiguous))
     components = re.compile(r"(?:" + alternatives + r")(?=[A-Z0-9_]|$)") if alternatives else None
-    return checked, components
+    return checked, components, wire_names
 
 
-def violating_lines(name: str, source: str, names=None, components=None) -> list[int]:
+def violating_lines(name: str, source: str, names=None, components=None, wire_names=()) -> list[int]:
     positions = {match.start() for pattern in (MACHINE_PATH, CREDENTIAL)
                  for match in pattern.finditer(source)}
     if names or components:
         names = names or {}
+        literal_starts = None
         for match in NAME.finditer(source):
             spelling = match.group()
+            if (spelling in wire_names and name.endswith(".rs") and match.start() > 0
+                    and source[match.start() - 1] == '"' and source[match.end():match.end() + 1] == '"'):
+                if literal_starts is None:
+                    literal_starts = {
+                        literal.start("name") for start, end in rust_text_ranges(source)
+                        if (literal := RUST_NAME_LITERAL.fullmatch(source, start, end))
+                    }
+                if match.start() in literal_starts:
+                    continue
             accepted = names.get(spelling.lower())
             follows_owner = source[max(0, match.start() - 2):match.start()] == "::"
             has_member = source.startswith("::", match.end())
@@ -195,7 +232,7 @@ def check_repository(root: pathlib.Path) -> list[str]:
 
     files = sorted(paths())
     imported = paths(":(attr:linguist-vendored)", ":(attr:linguist-generated)")
-    names, components = canonical_names(root, files, imported)
+    names, components, wire_names = canonical_names(root, files, imported)
     violations = []
     for name in files:
         path = root / name
@@ -221,7 +258,8 @@ def check_repository(root: pathlib.Path) -> list[str]:
         identifiers = name.endswith((".rs", ".md")) or PROJECT_HEADER in source[:200]
         violations.extend(f"{name}:{line}:{lines[line - 1]}"
                           for line in violating_lines(source_name, source, names if authored else None,
-                                                      components if authored and identifiers else None))
+                                                      components if authored and identifiers else None,
+                                                      wire_names if authored else ()))
     return violations
 
 

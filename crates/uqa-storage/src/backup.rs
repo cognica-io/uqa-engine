@@ -68,7 +68,7 @@ pub use memory::{
     memory_image_namespace, memory_table_metadata_input, memory_table_metadata_reader,
     read_memory_image_address, read_memory_table_metadata, read_memory_table_metadata_from,
     DecodedMemoryImageAddress, DecodedMemoryTableMetadata, DecodedMemoryTableUnit,
-    MemoryImageFamily, MemoryImageHeader, MemoryImageKey, MemoryImageName,
+    MemoryCatalogSlot, MemoryImageFamily, MemoryImageHeader, MemoryImageKey, MemoryImageName,
     MemoryRelationIdentities, MemoryTableMetadata, MemoryTableProperties, MemoryTableStatistics,
     MemoryTableUnit, MEMORY_IMAGE_CATALOG_COUNT, MEMORY_IMAGE_RESOURCE_KINDS,
     MEMORY_IMAGE_ROW_SECURITY_SLOT, MEMORY_IMAGE_TABLE_METADATA_COUNT, OPTIONAL_CATALOG_SLOT_BIT,

@@ -78,25 +78,16 @@ pub fn requested_acl_privileges(
 }
 
 pub fn parse_privilege_checks(value: &str) -> Result<Vec<PrivilegeCheck>, SQLError> {
+    use super::rights::{parse_privilege_check, Privilege};
     value
         .split(',')
         .map(|item| {
-            let item = item.trim();
-            let upper = item.to_ascii_uppercase();
-            let (name, grant_option) = upper
-                .strip_suffix(" WITH GRANT OPTION")
-                .map_or((upper.as_str(), false), |name| (name.trim_end(), true));
-            let privilege = match name {
-                "SELECT" => AclPrivilege::Select,
-                "UPDATE" => AclPrivilege::Update,
-                "USAGE" => AclPrivilege::Usage,
-                _ => {
-                    return Err(SQLError::Routine {
-                        sqlstate: "22023".into(),
-                        message: format!("unrecognized privilege type: \"{item}\""),
-                    })
-                }
-            };
+            let (privilege, grant_option) = parse_privilege_check(item, |right| match right {
+                Privilege::Select => Some(AclPrivilege::Select),
+                Privilege::Update => Some(AclPrivilege::Update),
+                Privilege::Usage => Some(AclPrivilege::Usage),
+                _ => None,
+            })?;
             Ok(PrivilegeCheck {
                 privilege,
                 grant_option,
