@@ -118,16 +118,22 @@ pub(crate) fn comparison_type(
         usage,
         &uqa_core::memory::ProductionControl::uncontrolled(),
     )?
-    .ok_or_else(|| {
-        let detail = format!(
-            "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table are of incompatible types: {} and {}.",
-            local.name, parent.name, local.ty.display_name(), parent.ty.display_name(),
-        );
-        incompatible_columns(key, "42804", detail)
-    })?;
+    .ok_or_else(|| incompatible_column_types(key, local, parent))?;
     Ok(comparison
         .into_uncontrolled()
         .expect("uncontrolled foreign-key type"))
+}
+
+pub(crate) fn incompatible_column_types(
+    key: &ForeignKey,
+    local: &ColumnDef,
+    parent: &ColumnDef,
+) -> SQLError {
+    let detail = format!(
+        "Key columns \"{}\" of the referencing table and \"{}\" of the referenced table are of incompatible types: {} and {}.",
+        local.name, parent.name, local.ty.display_name(), parent.ty.display_name(),
+    );
+    incompatible_columns(key, "42804", detail)
 }
 
 pub(crate) fn incompatible_columns(key: &ForeignKey, sqlstate: &str, detail: String) -> SQLError {
