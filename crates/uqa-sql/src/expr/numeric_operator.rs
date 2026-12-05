@@ -210,12 +210,13 @@ pub(super) fn eval_ast_operator(
 }
 
 pub(super) fn eval_bound_operator_with_control(
-    operator: OperatorCall,
     binding: &FunctionBinding,
     arguments: &[Value],
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     control.check()?;
+    let operator = OperatorCall::from_dispatch(&binding.name, binding.dispatch)?
+        .expect("structural operator binding");
     let mut types = ProductionVec::new(*control);
     if binding.argument_types.is_empty() {
         types.reserve(arguments.len())?;

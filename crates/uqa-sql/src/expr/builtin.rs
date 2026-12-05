@@ -365,12 +365,7 @@ pub(super) fn eval_dispatched_builtin_with_control(
             Ok(control.finish(Value::Int(i64::from(type_oid)), control.empty_reservation())?)
         }
         FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
-            let operator =
-                crate::type_resolution::OperatorCall::from_dispatch(&binding.name, Some(dispatch))?
-                    .expect("structural operator");
-            super::numeric_operator::eval_bound_operator_with_control(
-                operator, binding, evaluated, control,
-            )
+            super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
         }
         FunctionDispatch::JsonPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)
