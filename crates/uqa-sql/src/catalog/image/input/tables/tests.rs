@@ -10,6 +10,7 @@ use crate::{
     catalog::{
         image::{self, DefinitionImageReader},
         relation_attributes::DroppedAttribute,
+        row_security::TableRowSecurity,
         table_definition::TableDefinition,
         table_metadata::TableMetadata,
     },
@@ -81,11 +82,10 @@ fn table_definition_input_resumes_original_columns_checks_and_hierarchy() {
     );
 }
 
-#[test]
-fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
+fn policy_image_fixture() -> TableRowSecurity {
     use crate::ast::RowCommand;
     use crate::catalog::row_security::{
-        PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+        PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy,
     };
     use uqa_core::catalog_role::RoleIdentity;
 
@@ -173,11 +173,16 @@ fn policy_images_restore_command_scope_roles_and_nested_predicates_across_window
             with_check: None,
         },
     ];
-    let security = TableRowSecurity {
+    TableRowSecurity {
         enabled: true,
         forced: true,
         policies,
-    };
+    }
+}
+
+#[test]
+fn policy_images_restore_command_scope_roles_and_nested_predicates_across_windows() {
+    let security = policy_image_fixture();
     let memory = MemoryBudget::new(16 << 20);
     let token = CancellationToken::new();
     let encoded =
