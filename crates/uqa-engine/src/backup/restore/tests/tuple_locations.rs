@@ -352,6 +352,63 @@ fn catalog_writes_share_the_tuple_command_sequence_through_restore(#[case] provi
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn catalog_registry_commands_and_comments_survive_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE located(id integer PRIMARY KEY); CREATE ROLE observed_owner",
+                &[],
+            )
+            .unwrap();
+            db.sql(
+                "BEGIN;
+                INSERT INTO located VALUES (1);
+                CREATE SCHEMA IF NOT EXISTS command_space;
+                INSERT INTO located VALUES (2);
+                CREATE SCHEMA IF NOT EXISTS command_space;
+                INSERT INTO located VALUES (3);
+                COMMENT ON ROLE observed_owner IS 'original';
+                INSERT INTO located VALUES (4);
+                COMMENT ON ROLE observed_owner IS 'original';
+                INSERT INTO located VALUES (5);
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "BEGIN;
+                COMMENT ON ROLE observed_owner IS NULL;
+                INSERT INTO located VALUES (6);
+                COMMENT ON ROLE observed_owner IS NULL;
+                INSERT INTO located VALUES (7);
+                DELETE FROM located WHERE id = 2;
+                COMMIT",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let comment = db.sql(
+                "SELECT shobj_description('observed_owner'::regrole, 'pg_authid') AS description",
+                &[],
+            ).unwrap().rows[0]["description"].clone();
+            (located_commands(db), comment)
+        },
+    );
+    assert_eq!(original.0, [(1, 0), (2, 2), (3, 3), (4, 5), (5, 7)]);
+    assert_eq!(original.1, Value::Str("original".into()));
+    assert_eq!(changed.0, [(1, 0), (3, 3), (4, 5), (5, 7), (6, 1), (7, 2)]);
+    assert_eq!(changed.1, Value::Null);
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn returning_observes_the_version_that_the_statement_publishes(#[case] provider: Provider) {
     let directory = tempfile::tempdir().unwrap();
     let db = std::sync::Arc::new(provider.open(&directory.path().join("source")));

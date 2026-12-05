@@ -94,7 +94,7 @@ impl Engine {
         kind: TablePublicationKind,
     ) -> StorageBackendResult<()> {
         if kind != TablePublicationKind::ExpressionNames {
-            self.record_catalog_tuple_write();
+            self.session.record_catalog_tuple_write();
         }
         if table.persistence == uqa_sql::ast::RelationPersistence::Temporary {
             if kind != TablePublicationKind::ExpressionNames {

@@ -21,6 +21,21 @@ impl TransactionFrame {
     }
 }
 
+impl crate::state::SessionContext {
+    /// Record a catalog tuple write under the outer transaction, which also owns deferred publication.
+    pub(crate) fn record_catalog_tuple_write(&self) -> bool {
+        let mut stack = self.transactions.lock();
+        let Some(outer) = stack.first_mut() else {
+            return false;
+        };
+        outer
+            .tuple_commands
+            .get_or_insert_default()
+            .record_catalog_write();
+        true
+    }
+}
+
 impl Engine {
     pub(super) fn transaction_dirty_state(&self) -> TransactionDirtyState {
         TransactionDirtyState {
@@ -372,15 +387,6 @@ impl Engine {
             .map_or_else(std::sync::Arc::default, |outer| {
                 std::sync::Arc::clone(outer.tuple_commands.get_or_insert_default())
             })
-    }
-
-    pub(crate) fn record_catalog_tuple_write(&self) {
-        if let Some(outer) = self.session.transactions.lock().first_mut() {
-            outer
-                .tuple_commands
-                .get_or_insert_default()
-                .record_catalog_write();
-        }
     }
 
     pub(crate) fn advance_command_visibility(&self) -> Result<(), SQLError> {
