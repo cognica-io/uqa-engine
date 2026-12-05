@@ -24,11 +24,13 @@ pub(crate) use production::{
     analyze_distinct_grouping_from, analyze_distinct_grouping_with_control,
 };
 mod names;
+mod subqueries;
 pub(crate) use names::{bind_grouping_items, resolve_grouping_expression_reference_with_control};
 pub use names::{
     bind_grouping_names, bind_grouping_names_owned, grouping_output_name,
     resolve_grouping_expression,
 };
+pub(crate) use subqueries::visit_grouped_subqueries;
 mod validation;
 pub use validation::validate_grouped_expressions;
 pub(crate) use validation::{

@@ -3,7 +3,9 @@
   "transcript_sha256": [
     "d8ce08d7850664eb643d25ef59d8351b5e39eee7e3d0db35ef2bf25ab536adb6",
     "8d3803685153213a482409315af090ef4e050168f543351c2c4f892d747059bb",
-    "d5dcc21604d4cc6c64bdfb77b0a81e2fb2b8b46d6542e1d555fff7ce2b5b602e"
+    "d5dcc21604d4cc6c64bdfb77b0a81e2fb2b8b46d6542e1d555fff7ce2b5b602e",
+    "85c28d8daaec1a5ab497bc370334a55cf793e948fe9700ba886a50a79b461f59",
+    "596d5abadcc43cff05a117f62ba39c9195d38f45668c2f8b9542f61554ec4ca1"
   ],
   "cases": [
     {
@@ -487,6 +489,222 @@
         "sqlstate": "0A000",
         "message": "outer-level aggregate cannot use a nested CTE",
         "detail": "CTE \"inside\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p) FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f WHERE EXISTS(SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT p.n FROM c AS p) FROM c AS f WHERE EXISTS (SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT f.n FROM c AS f, c AS s)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f HAVING (SELECT 1 FROM c AS h) > 0)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"h\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (WITH d AS (SELECT n FROM c AS w) SELECT 1 FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (WITH d AS (SELECT n FROM c AS w) SELECT (SELECT n FROM c AS p) FROM c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f) + (SELECT (SELECT n FROM c AS p))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f)) FILTER (WHERE EXISTS(SELECT 1 FROM c AS w)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT 1 FROM c AS p) FROM allowed a JOIN allowed b ON EXISTS (SELECT 1 FROM c AS j))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"p\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM allowed a JOIN allowed b ON EXISTS (SELECT 1 FROM c AS j) WHERE EXISTS (SELECT 1 FROM c AS w))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"j\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) OFFSET (SELECT n FROM c AS o))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 LIMIT (SELECT n FROM c AS l) OFFSET (SELECT n FROM c AS o))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"o\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM (SELECT n FROM c AS s) a, c AS f)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"s\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 WHERE EXISTS (SELECT 1 FROM c AS w) ORDER BY (SELECT n FROM c AS s))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"s\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 FROM c AS f GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"f\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 GROUP BY (SELECT n FROM c AS g) LIMIT (SELECT n FROM c AS l))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"l\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) AS group_key WHERE EXISTS(SELECT n FROM c AS w) GROUP BY group_key)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) WHERE EXISTS(SELECT n FROM c AS w) GROUP BY 1)))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT (SELECT n FROM c AS g) WHERE EXISTS(SELECT n FROM c AS w) GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"w\" is below the aggregate's semantic level.",
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (WITH c AS (SELECT 1 AS n) SELECT sum(secured.id + (SELECT 1 GROUP BY (SELECT n FROM c AS g))))",
+      "error": {
+        "sqlstate": "0A000",
+        "message": "outer-level aggregate cannot use a nested CTE",
+        "detail": "CTE \"g\" is below the aggregate's semantic level.",
         "hint": null
       }
     }

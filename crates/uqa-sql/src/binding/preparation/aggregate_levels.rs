@@ -6,8 +6,12 @@
 
 //! An aggregate belongs to the nearest query that supplies an argument or filter variable. Observe the references while their actual SQL namespaces and selected overloads are available.
 
-use super::{error, ownership::AnalysisVec};
+use super::{
+    error,
+    ownership::{AnalysisIdentity, AnalysisVec},
+};
 use crate::binding::production::BindingNameSet;
+use crate::plan::{QueryBlockPlan, QueryPlan};
 use crate::semantics::sets::placement::SetPlacement;
 use crate::{RowSchema, SQLError, ScalarExpr};
 use uqa_core::memory::{Produced, ProductionControl};
@@ -17,24 +21,111 @@ struct QueryLevel {
     source: Option<RowSchema>,
     enclosing_clause: SetPlacement,
     ctes: BindingNameSet,
+    entered: QueryPosition,
+    field: QueryField,
+    next_sibling: usize,
+    grouped_outputs: AnalysisVec<AnalysisIdentity<QueryPlan>>,
+}
+
+impl QueryLevel {
+    fn next_position(&mut self, field: QueryField) -> QueryPosition {
+        let sibling = self.next_sibling;
+        self.next_sibling += 1;
+        QueryPosition { field, sibling }
+    }
+}
+
+/// Query fields in the order in which `PostgreSQL` visits expressions and range entries for aggregate ownership.
+#[derive(Clone, Copy, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum QueryField {
+    #[default]
+    TargetList,
+    JoinConditions,
+    Where,
+    Having,
+    Offset,
+    Limit,
+    WindowFrame,
+    CTEList,
+    RangeTable,
+    // The actual grouping expressions are visited in the final grouping range entry.
+    // A replaced target or HAVING expression cannot precede that entry.
+    GroupedOutput,
+}
+
+impl QueryField {
+    pub(super) fn for_placement(placement: SetPlacement) -> Option<Self> {
+        Some(match placement {
+            SetPlacement::Expanding => Self::TargetList,
+            SetPlacement::JoinCondition => Self::JoinConditions,
+            SetPlacement::Where => Self::Where,
+            SetPlacement::Having => Self::Having,
+            SetPlacement::Offset => Self::Offset,
+            SetPlacement::Limit => Self::Limit,
+            SetPlacement::WindowFrame => Self::WindowFrame,
+            SetPlacement::GroupBy
+            | SetPlacement::Values
+            | SetPlacement::FromFunction
+            | SetPlacement::FromSubquery => Self::RangeTable,
+            // Expressions such as an aggregate's FILTER stay inside the field containing the call.
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Default, Eq, Ord, PartialEq, PartialOrd)]
+struct QueryPosition {
+    field: QueryField,
+    sibling: usize,
+}
+
+struct CTERead {
+    level: usize,
+    alias: Produced<String>,
+    path: AnalysisVec<QueryPosition>,
 }
 
 #[derive(Default)]
 struct References {
     variable: Option<usize>,
     aggregate: Option<usize>,
-    cte: Option<(usize, Produced<String>)>,
+    cte: Option<CTERead>,
 }
 
 impl References {
+    fn read_cte(
+        &mut self,
+        level: usize,
+        alias: &str,
+        path: impl Iterator<Item = QueryPosition> + Clone,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.cte.as_ref().is_some_and(|prior| {
+            level < prior.level
+                || (level == prior.level && !path.clone().cmp(prior.path.iter().copied()).is_lt())
+        }) {
+            return Ok(());
+        }
+        let mut positions = AnalysisVec::new(control);
+        for position in path {
+            positions.push(position, control)?;
+        }
+        self.cte = Some(CTERead {
+            level,
+            alias: control.copy_text(alias)?,
+            path: positions,
+        });
+        Ok(())
+    }
+
     fn check_cte(&self, owner: usize) -> Result<(), SQLError> {
-        if let Some((_, alias)) = self.cte.as_ref().filter(|(depth, _)| *depth > owner) {
+        if let Some(read) = self.cte.as_ref().filter(|read| read.level > owner) {
             return Err(SQLError::Diagnostic {
                 sqlstate: "0A000".into(),
                 message: "outer-level aggregate cannot use a nested CTE".into(),
                 detail: Some(format!(
                     "CTE \"{}\" is below the aggregate's semantic level.",
-                    alias.as_str()
+                    read.alias.as_str()
                 )),
                 hint: None,
             });
@@ -101,16 +192,36 @@ impl AggregateLevels {
 
     pub(super) fn enter_query(
         &mut self,
+        plan: &QueryPlan,
         outer: Option<&RowSchema>,
         enclosing_clause: SetPlacement,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
+        let entered = self
+            .queries
+            .last_mut()
+            .map_or_else(QueryPosition::default, |parent| {
+                let field = if matches!(parent.field, QueryField::TargetList | QueryField::Having)
+                    && parent
+                        .grouped_outputs
+                        .contains(&AnalysisIdentity::from(plan))
+                {
+                    QueryField::GroupedOutput
+                } else {
+                    parent.field
+                };
+                parent.next_position(field)
+            });
         self.queries.push(
             QueryLevel {
                 outer: outer.cloned(),
                 source: None,
                 enclosing_clause,
                 ctes: BindingNameSet::new(),
+                entered,
+                field: QueryField::TargetList,
+                next_sibling: 0,
+                grouped_outputs: AnalysisVec::new(control),
             },
             control,
         )
@@ -120,8 +231,41 @@ impl AggregateLevels {
         self.queries.truncate(self.queries.len() - 1);
     }
 
+    pub(super) fn grouped_outputs(
+        &mut self,
+        block: &QueryBlockPlan,
+        input: &RowSchema,
+        outer: Option<&RowSchema>,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        if self.calls.is_empty() {
+            return Ok(());
+        }
+        let Some(query) = self.queries.last_mut() else {
+            return Ok(());
+        };
+        crate::semantics::grouping_sets::visit_grouped_subqueries(
+            block,
+            input,
+            outer,
+            control,
+            |child| {
+                query
+                    .grouped_outputs
+                    .push(AnalysisIdentity::from(child), control)
+            },
+        )
+    }
+
     pub(super) fn replace_source(&mut self, source: Option<RowSchema>) -> Option<RowSchema> {
         std::mem::replace(&mut self.queries.last_mut()?.source, source)
+    }
+
+    pub(super) fn replace_field(&mut self, field: QueryField) -> Option<QueryField> {
+        Some(std::mem::replace(
+            &mut self.queries.last_mut()?.field,
+            field,
+        ))
     }
 
     pub(super) fn declare_cte(
@@ -145,20 +289,22 @@ impl AggregateLevels {
         if self.calls.is_empty() {
             return Ok(());
         }
+        let Some(current) = self.queries.last_mut() else {
+            return Ok(());
+        };
+        let entry = current.next_position(QueryField::RangeTable);
         for (index, query) in self.queries.iter().enumerate().rev() {
             control.check()?;
             if query.ctes.contains(name) {
                 let level = index + 1;
                 for call in &mut self.calls {
                     control.check()?;
+                    let path = self.queries[call.depth..]
+                        .iter()
+                        .map(|query| query.entered)
+                        .chain(std::iter::once(entry));
                     if let Some(references) = call.references(level) {
-                        if references
-                            .cte
-                            .as_ref()
-                            .is_none_or(|(prior, _)| level > *prior)
-                        {
-                            references.cte = Some((level, control.copy_text(alias)?));
-                        }
+                        references.read_cte(level, alias, path, control)?;
                     }
                 }
                 break;
