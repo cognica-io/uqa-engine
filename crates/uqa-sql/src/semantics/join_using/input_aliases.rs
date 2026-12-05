@@ -84,10 +84,10 @@ pub fn join_alias_input_schemas_with_control(
         }
         match owner {
             JoinColumnOwner::Left(position) => {
-                left_aliases.push_copy((Some(alias), *column, *position))?
+                left_aliases.push_copy((Some(alias), *column, *position))?;
             }
             JoinColumnOwner::Right(position) => {
-                right_aliases.push_copy((Some(alias), *column, *position))?
+                right_aliases.push_copy((Some(alias), *column, *position))?;
             }
             JoinColumnOwner::Both => {}
         }
