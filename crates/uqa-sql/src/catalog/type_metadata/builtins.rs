@@ -103,7 +103,14 @@ const TYPES: &[(ColumnType, &str)] = &[
 
 #[cfg(test)]
 #[test]
-fn builtin_name_occupancy_matches_original_qualified_type_projection() {
+fn builtin_name_occupancy_matches_declared_scalar_and_array_oids() {
+    let mut declared = std::collections::HashSet::new();
+    for (ty, name) in TYPES {
+        declared.insert((*name).to_owned());
+        if pg_type_array_oid(ty) != 0 {
+            declared.insert(pg_type_name(&ColumnType::Array(Box::new(ty.clone()))));
+        }
+    }
     let names = TYPES.iter().map(|(_, name)| *name).chain([
         "integer",
         "boolean",
@@ -130,15 +137,9 @@ fn builtin_name_occupancy_matches_original_qualified_type_projection() {
             name.to_uppercase(),
             format!("{name} "),
         ] {
-            let expected = builtin_scalar_type_by_name(&candidate).is_some()
-                || ColumnType::from_sql_name(&format!(
-                    "pg_catalog.{}",
-                    crate::expr::quote_ident(&candidate)
-                ))
-                .is_ok();
             assert_eq!(
                 super::builtin_catalog_type_name_exists(&candidate),
-                expected,
+                declared.contains(&candidate),
                 "{candidate:?}"
             );
         }
@@ -159,6 +160,12 @@ pub fn builtin_scalar_type_by_name(name: &str) -> Option<&'static ColumnType> {
         .iter()
         .find(|(_, candidate)| *candidate == name)
         .map(|(ty, _)| ty)
+}
+
+/// Resolve a generated catalog array name to the scalar declaration that owns its array OID.
+pub(crate) fn builtin_array_element_by_name(name: &str) -> Option<&'static ColumnType> {
+    let element = builtin_scalar_type_by_name(name.strip_prefix('_')?)?;
+    (pg_type_array_oid(element) != 0).then_some(element)
 }
 
 /// The catalog's local name for an implemented builtin type, independent of its modifiers.

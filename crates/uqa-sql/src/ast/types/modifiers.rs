@@ -13,6 +13,32 @@ use uqa_core::{
     ValueRetentionError,
 };
 
+impl super::ColumnType {
+    /// PostgreSQL types declare their modifier input in pg_type. UQA's vector and tensor declarations consume their own dimension.
+    pub fn validate_type_modifier(
+        &self,
+        name: impl std::fmt::Display,
+        control: &ProductionControl<'_>,
+    ) -> Result<(), crate::SQLError> {
+        let (element, _) =
+            crate::catalog::work::inline(self.array_shape_with_work(control, &mut ()))?;
+        if matches!(element, Self::Vector(_) | Self::Tensor(_))
+            || crate::catalog::type_metadata::pg_type_routine_oids(element).modifier_input != 0
+        {
+            return Ok(());
+        }
+        Err(crate::SQLError::Routine {
+            sqlstate: "42601".into(),
+            message: control
+                .format(format_args!(
+                    "type modifier is not allowed for type \"{name}\""
+                ))?
+                .into_parts()
+                .0,
+        })
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn split_type_modifier(ty: &str) -> (Cow<'_, str>, Option<&str>) {
     let (base, modifier) = split_type_modifier_with_control(ty, &ProductionControl::uncontrolled())

@@ -475,6 +475,12 @@ pub(super) fn compile_pg_type_name(
             _ => compile_named_type(&names, type_name),
         }
     }?;
+    if !type_name.typmods.is_empty() && !matches!(base, ColumnType::Named(_)) {
+        base.validate_type_modifier(
+            super::routines::written_type_name(type_name)?,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?;
+    }
     let base = if matches!(
         base,
         ColumnType::Time | ColumnType::TimeTz | ColumnType::Timestamp | ColumnType::TimestampTz
@@ -494,8 +500,9 @@ pub(super) fn compile_pg_type_name(
     } else {
         base
     };
-    if matches!(base, ColumnType::Void | ColumnType::PgNodeTree)
-        && !type_name.array_bounds.is_empty()
+    if !type_name.array_bounds.is_empty()
+        && !matches!(base, ColumnType::Named(_))
+        && crate::catalog::type_metadata::pg_type_array_oid(&base) == 0
     {
         return Err(SQLError::Routine {
             sqlstate: "42704".into(),

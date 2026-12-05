@@ -125,21 +125,7 @@ async fn convert<W: Work>(
     }
     match tag.as_str() {
         super::TUPLE_IDENTIFIER_TAG => {
-            if let (3, Some(block), Some(offset)) = (
-                map.len(),
-                int_field(&map, "block"),
-                int_field(&map, "offset"),
-            ) {
-                return Ok(Value::TupleIdentifier(crate::TupleIdentifier {
-                    block,
-                    offset,
-                }));
-            }
-            return Err(ValueRetentionError::Malformed {
-                kind: super::TUPLE_IDENTIFIER_TAG,
-                reason: "expected an unsigned block number and item offset".into(),
-            }
-            .into());
+            return Ok(Value::TupleIdentifier(decoded_tuple_identifier(&map)?));
         }
         "bit_string" => {
             return bit_string::decode(&map, workspace, work)
@@ -217,6 +203,18 @@ async fn convert<W: Work>(
         _ => {}
     }
     Ok(Value::Map(map))
+}
+
+fn decoded_tuple_identifier(
+    map: &BTreeMap<String, Value>,
+) -> Result<crate::TupleIdentifier, ValueRetentionError> {
+    match (map.len(), int_field(map, "block"), int_field(map, "offset")) {
+        (3, Some(block), Some(offset)) => Ok(crate::TupleIdentifier { block, offset }),
+        _ => Err(ValueRetentionError::Malformed {
+            kind: super::TUPLE_IDENTIFIER_TAG,
+            reason: "expected an unsigned block number and item offset".into(),
+        }),
+    }
 }
 
 async fn decoded_datum<W: Work>(
