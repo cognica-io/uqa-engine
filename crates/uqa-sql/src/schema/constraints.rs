@@ -34,25 +34,23 @@ pub fn validate_foreign_key_definition(
         )));
     }
 
-    let local_types = foreign_key
+    let local_key = foreign_key
         .local_columns
         .iter()
         .map(|name| {
             local_columns
                 .iter()
                 .find(|column| column.name == *name)
-                .map(|column| &column.ty)
                 .ok_or_else(|| SQLError::UnknownColumn(format!("{local_table}.{name}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let parent_types = foreign_key
+    let parent_key = foreign_key
         .ref_columns
         .iter()
         .map(|name| {
             parent_columns
                 .iter()
                 .find(|column| column.name == *name)
-                .map(|column| &column.ty)
                 .ok_or_else(|| SQLError::UnknownColumn(format!("{parent_table}.{name}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -72,29 +70,18 @@ pub fn validate_foreign_key_definition(
                 "PERIOD foreign key must contain at least one ordinary column and one period column",
             ));
         }
-        let local_period = local_types.last().expect("non-empty foreign key");
-        let parent_period = parent_types.last().expect("non-empty foreign key");
+        let local_period = local_key.last().expect("non-empty foreign key");
+        let parent_period = parent_key.last().expect("non-empty foreign key");
         if !matches!(
-            local_period,
+            local_period.ty,
             ColumnType::Range(_) | ColumnType::Multirange(_)
-        ) || local_period != parent_period
+        ) || local_period.ty != parent_period.ty
         {
-            return Err(SQLError::Routine {
-                sqlstate: "42804".into(),
-                message: format!(
-                    "PERIOD columns \"{}\" and \"{}\" have incompatible types {} and {}",
-                    foreign_key
-                        .local_columns
-                        .last()
-                        .expect("non-empty foreign key"),
-                    foreign_key
-                        .ref_columns
-                        .last()
-                        .expect("non-empty foreign key"),
-                    local_period.sql_name(),
-                    parent_period.sql_name()
-                ),
-            });
+            return Err(crate::semantics::foreign_keys::incompatible_column_types(
+                foreign_key,
+                local_period,
+                parent_period,
+            ));
         }
     }
 

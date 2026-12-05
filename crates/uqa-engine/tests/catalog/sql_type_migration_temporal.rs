@@ -442,16 +442,21 @@ fn period_foreign_keys_require_matching_range_types_and_temporal_target_keys() {
             UNIQUE (tenant, valid_at WITHOUT OVERLAPS)
         )",
     );
-    assert_sqlstate(
-        &engine,
+    let mismatch = engine.sql(
         "CREATE TABLE mismatched_period_type (
             id integer PRIMARY KEY,
             tenant integer,
             valid_at int4range,
-            FOREIGN KEY (tenant, PERIOD valid_at) REFERENCES date_target (tenant, PERIOD valid_at)
+            CONSTRAINT period_type_mismatch FOREIGN KEY (tenant, PERIOD valid_at) REFERENCES date_target (tenant, PERIOD valid_at)
         )",
-        "42804",
+        &[],
+    ).unwrap_err();
+    assert_eq!(mismatch.sqlstate(), Some("42804"));
+    assert_eq!(
+        mismatch.to_string(),
+        "foreign key constraint \"period_type_mismatch\" cannot be implemented"
     );
+    assert_eq!(mismatch.detail(), Some("Key columns \"valid_at\" of the referencing table and \"valid_at\" of the referenced table are of incompatible types: int4range and daterange."));
     let absent_tables = engine
         .sql(
             "SELECT table_name FROM information_schema.tables WHERE table_name IN ('missing_temporal_target', 'mismatched_period_type')",

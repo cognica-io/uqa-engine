@@ -20,11 +20,12 @@ use super::{constraint::ConstraintTuple, PhysicalTuple};
 const PENDING: &str = "uqa.sql.catalog.constraint.pending:";
 const MEMBERS: &str = "uqa.sql.catalog.constraint.members:";
 const INITIALIZED: &str = "uqa.sql.catalog.constraint.format";
+const CURRENT_FORMAT: &str = "2";
 
 pub fn requires_initialization(catalog: &dyn CatalogFacade) -> StorageBackendResult<bool> {
     match catalog.get_metadata(INITIALIZED)?.as_deref() {
-        None => Ok(true),
-        Some("1") => Ok(false),
+        None | Some("1") => Ok(true),
+        Some(CURRENT_FORMAT) => Ok(false),
         Some(_) => Err(super::corrupt(
             "unsupported physical constraint catalog format",
         )),
@@ -72,7 +73,7 @@ pub fn initialize(
         }
         publish_pending(context, catalog, resolution, session)
             .map_err(|error| StorageBackendError::backend("initialize constraint rows", error))?;
-        session.catalog.set_metadata(INITIALIZED, "1")
+        session.catalog.set_metadata(INITIALIZED, CURRENT_FORMAT)
     })
     .map_err(error)
 }
