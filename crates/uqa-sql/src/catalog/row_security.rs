@@ -12,6 +12,9 @@ use crate::{SQLError, SQLNotice};
 use serde::{Deserialize, Serialize};
 use uqa_core::catalog_role::RoleIdentity;
 
+mod predicate;
+pub use predicate::{PolicyRange, StoredPolicyPredicate};
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TableRowSecurity {
     pub enabled: bool,
@@ -32,8 +35,8 @@ pub struct StoredRowPolicy {
     pub command: Option<RowCommand>,
     pub permissive: bool,
     pub roles: PolicyRoles,
-    pub using: Option<Box<Expr>>,
-    pub with_check: Option<Box<Expr>>,
+    pub using: Option<Box<StoredPolicyPredicate>>,
+    pub with_check: Option<Box<StoredPolicyPredicate>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +92,10 @@ impl PolicyRoles {
 impl StoredRowPolicy {
     /// WITH CHECK defaults to USING. A missing predicate contributes no qualifier.
     pub fn check_expression(&self) -> Option<&Expr> {
+        self.check_predicate().map(|predicate| &predicate.expression)
+    }
+
+    pub fn check_predicate(&self) -> Option<&StoredPolicyPredicate> {
         self.with_check.as_deref().or(self.using.as_deref())
     }
 

@@ -5,7 +5,9 @@
 //
 
 use super::{invalid, Body, Empty, Field, Fields, Input, Kind, Node, PlanMemory, SQLError, Step};
-use crate::catalog::row_security::{PolicyRoles, StoredRowPolicy, TableRowSecurity};
+use crate::catalog::row_security::{
+    PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
+};
 use std::io::Read;
 use uqa_core::{
     catalog_role::RoleIdentity,
@@ -18,6 +20,17 @@ syntax_struct!(TableRowSecurity {
     enabled,
     forced,
     policies
+});
+syntax_struct!(PolicyRange {
+    name,
+    relation_oid,
+    columns
+});
+syntax_struct!(StoredPolicyPredicate {
+    expression,
+    catalog_node,
+    owner,
+    sources
 });
 syntax_struct!(StoredRowPolicy {
     oid,
