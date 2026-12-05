@@ -439,8 +439,8 @@ pub(in crate::type_resolution) fn builtin_function_type_with_control(
     }
 
     let original_name = name;
-    let lower = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-    let name = lower.as_str();
+    let folded = crate::semantics::lowercase_function_name_with_control(name, control)?;
+    let name = crate::semantics::native_routine_candidate(&folded);
     if binding.is_none()
         && resolver
             .map(|resolver| resolver.has_untyped_function_with_control(original_name, control))

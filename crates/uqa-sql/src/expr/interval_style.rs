@@ -50,8 +50,11 @@ pub(crate) fn call_scope(
     {
         return Ok(None);
     }
-    let name = crate::semantics::builtin_function_dispatch_name_with_control(name, control)?;
-    if super::enums::call_applies_output_functions(&name, arguments) {
+    let folded = crate::semantics::lowercase_function_name_with_control(name, control)?;
+    if super::enums::call_applies_output_functions(
+        crate::semantics::native_routine_candidate(&folded),
+        arguments,
+    ) {
         live_scope(engine, control)
     } else {
         Ok(None)

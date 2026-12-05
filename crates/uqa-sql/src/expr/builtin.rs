@@ -13,7 +13,7 @@ use crate::error::{Result, SQLError};
 
 use super::context::EvalContext;
 use super::{scalar_array, scalar_postgres, scalar_range};
-use crate::semantics::builtin_function_dispatch_name;
+use crate::semantics::{lowercase_function_name, native_routine_candidate};
 
 mod metadata;
 pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
@@ -23,11 +23,11 @@ pub use metadata::{BuiltinCallMetadata, PreparedBuiltinCalls};
     reason = "builtin dispatch preserves arity, NULL, and error precedence"
 )]
 pub fn builtin_scalar_function_strictness(name: &str, argument_count: usize) -> Option<bool> {
-    let normalized = builtin_function_dispatch_name(name);
-    if let Some(kind) = crate::ast::ConditionalExpression::from_name(&normalized) {
+    let folded = lowercase_function_name(name);
+    if let Some(kind) = crate::ast::ConditionalExpression::from_name(&folded) {
         return kind.accepts_arity(argument_count).then_some(false);
     }
-    match normalized.as_ref() {
+    match native_routine_candidate(&folded) {
         "int4range" | "int8range" | "numrange" | "daterange" | "tsrange" | "tstzrange"
             if matches!(argument_count, 2 | 3) =>
         {
