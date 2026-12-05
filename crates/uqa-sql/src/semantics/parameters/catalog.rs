@@ -13,6 +13,8 @@ use super::units::ParameterUnit;
 
 pub const DEFAULT_TABLESPACE_SETTING: &str = "default_tablespace";
 pub const DEFAULT_TABLE_ACCESS_METHOD_SETTING: &str = "default_table_access_method";
+pub const ROW_SECURITY_SETTING: &str = "row_security";
+pub const ROW_SECURITY_DEFAULT: bool = true;
 
 const AUTHENTICATION: &str = "Connections and Authentication / Authentication";
 const STATEMENT_BEHAVIOR: &str = "Client Connection Defaults / Statement Behavior";
@@ -390,8 +392,8 @@ static PARAMETERS: &[ParameterDefinition] = &[
         AUTHORIZATION,
     ),
     define(
-        "row_security",
-        boolean(true),
+        ROW_SECURITY_SETTING,
+        boolean(ROW_SECURITY_DEFAULT),
         ParameterContext::User,
         STATEMENT_BEHAVIOR,
         "Enables row security.",

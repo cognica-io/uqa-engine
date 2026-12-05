@@ -427,14 +427,7 @@ fn prepare_named_source<S: Clone + Send + Sync + 'static>(
         if view.kind == uqa_sql::catalog::view::StoredViewKind::Materialized {
             return Ok(());
         }
-        let subject = if view.security_invoker() {
-            scope.invoking_role()?.clone_with_control(&control)?
-        } else {
-            control.finish(
-                catalog.view_owner_with_control(view.security.role_owner, &control)?,
-                control.empty_reservation(),
-            )?
-        };
+        let subject = catalog.view_relation_subject(view, || scope.invoking_role(), &control)?;
         scope = {
             let scoped = scope.enter_privilege_subject_with_control(subject, &control)?;
             scoped.copy_with_control(&control)?

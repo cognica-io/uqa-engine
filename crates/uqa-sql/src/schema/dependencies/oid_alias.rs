@@ -175,7 +175,7 @@ impl StoredExpressionScope {
                 SQLError::Internal(super::SUBQUERY_DEPENDENCY_ERROR.into())
             })?,
             Self::QueryPredicate => {
-                crate::catalog::stored_ast::visit_stored_expression(expression, &mut visit)?
+                crate::catalog::stored_ast::visit_stored_expression(expression, &mut visit)?;
             }
         }
         Ok(changed)

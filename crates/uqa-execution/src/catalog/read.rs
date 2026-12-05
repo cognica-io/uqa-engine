@@ -200,6 +200,22 @@ impl CatalogReadView {
         )
     }
 
+    pub(crate) fn view_relation_subject<'a>(
+        &self,
+        view: &crate::catalog::view::StoredView,
+        invoking_role: impl FnOnce() -> Result<&'a RoleReference, SQLError>,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_core::memory::Produced<RoleReference>, SQLError> {
+        if view.security_invoker() {
+            invoking_role()?.clone_with_control(control)
+        } else {
+            Ok(control.finish(
+                self.view_owner_with_control(view.security.role_owner, control)?,
+                control.empty_reservation(),
+            )?)
+        }
+    }
+
     pub fn bind_role(&self, name: &str) -> Result<RoleReference, SQLError> {
         RoleReference::from(name)
             .bind(&self.snapshot.definitions.roles)

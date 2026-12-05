@@ -146,7 +146,7 @@ pub(super) fn enum_display(options: &[EnumOption], value: u8) -> &'static str {
 }
 
 /// `parse_bool`: a prefix of `true`, `false`, `yes` or `no`, at least two letters of `on` or `off`, or `1` or `0`, in any case.
-fn parse_bool(raw: &str) -> Option<bool> {
+pub fn parse_bool(raw: &str) -> Option<bool> {
     let lower = raw.to_ascii_lowercase();
     let prefix_of = |word: &str| !lower.is_empty() && word.starts_with(lower.as_str());
     match lower.as_bytes().first()? {

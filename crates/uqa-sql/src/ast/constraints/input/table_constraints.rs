@@ -30,12 +30,12 @@ const CONSTRAINT_FIELDS: &[&str] = &[
 
 impl TableConstraintSet {
     /// Locate the stored declarations that can call application functions, without decoding unrelated fields or retaining every predicate at once.
-    pub fn projected_checks_and_policies<'a>(
-        value: uqa_core::json::JsonValue<'a>,
+    pub fn projected_checks_and_policies(
+        value: uqa_core::json::JsonValue<'_>,
     ) -> Result<
         (
-            Option<uqa_core::json::JsonValue<'a>>,
-            Option<uqa_core::json::JsonValue<'a>>,
+            Option<uqa_core::json::JsonValue<'_>>,
+            Option<uqa_core::json::JsonValue<'_>>,
         ),
         uqa_core::json::JsonInputError,
     > {

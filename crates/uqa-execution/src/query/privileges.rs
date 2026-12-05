@@ -6,6 +6,8 @@
 
 //! Capture authorization analysis inputs from the statement scope.
 pub mod routine_calls;
+mod unfiltered;
+pub use unfiltered::require_unfiltered_input;
 
 use super::CteScope;
 use std::collections::BTreeSet;

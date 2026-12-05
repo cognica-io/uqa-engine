@@ -148,6 +148,9 @@ fn analyze_definition_with_finalizer(
             context.types,
             control,
         )?;
+    context
+        .scopes
+        .check_row_security(logical_plan.as_plan_ref(), None, control)?;
     let logical_plan = finalize(logical_plan, result_schema.as_ref())?.finish(control)?;
     Ok(PreparedDefinition {
         composite_inputs,

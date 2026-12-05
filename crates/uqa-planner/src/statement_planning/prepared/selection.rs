@@ -216,6 +216,12 @@ fn select(
         .map_or(entry.logical_plan.as_ref(), |definition| {
             definition.logical_plan.as_ref()
         });
+    if reanalyzed.is_none() {
+        context
+            .analysis
+            .scopes
+            .check_row_security(source.into(), None, control)?;
+    }
     let inputs = reanalyzed
         .as_ref()
         .map_or(&entry.composite_inputs, |definition| {

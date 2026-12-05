@@ -56,8 +56,13 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
     );
     let mut replacement = roles["reader"].identity();
     replacement.object_id[0] += 1;
-    assert!(bound.includes(|role| *role == roles["reader"].identity()));
-    assert!(!bound.includes(|role| *role == replacement));
+    let contains = |target| {
+        bound
+            .includes(|role| Ok::<_, std::convert::Infallible>(*role == target))
+            .unwrap()
+    };
+    assert!(contains(roles["reader"].identity()));
+    assert!(!contains(replacement));
     assert_eq!(
         bind(&["missing".into(), RoleRecipient::Public])
             .unwrap_err()
@@ -75,6 +80,111 @@ fn policy_roles_bind_in_order_and_keep_the_selected_incarnation() {
         notices[0].hint.as_deref(),
         Some("All roles are members of the PUBLIC role.")
     );
+}
+
+fn qualifier_names<'a>(qualifiers: &[PolicyQualifier<'a>]) -> Vec<&'a str> {
+    qualifiers.iter().map(|qualifier| qualifier.name).collect()
+}
+
+#[test]
+fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
+    use uqa_core::{memory::ProductionControl, Value};
+
+    let recipient = RoleDefinition::bootstrap().identity();
+    let condition = |value| Some(Box::new(Expr::Literal(Value::Bool(value))));
+    let policy = |name: &str, permissive, command, roles, using, with_check| StoredRowPolicy {
+        oid: 0,
+        name: name.into(),
+        permissive,
+        command,
+        roles,
+        using,
+        with_check,
+    };
+    let roles = PolicyRoles::Roles(vec![recipient]);
+    let security = TableRowSecurity {
+        enabled: true,
+        forced: false,
+        policies: vec![
+            policy(
+                "a",
+                true,
+                None,
+                roles.clone(),
+                condition(false),
+                condition(true),
+            ),
+            policy("b", false, None, PolicyRoles::Public, condition(true), None),
+            policy(
+                "d",
+                false,
+                Some(RowCommand::Update),
+                PolicyRoles::Public,
+                condition(true),
+                None,
+            ),
+            policy(
+                "c",
+                true,
+                Some(RowCommand::Update),
+                roles,
+                condition(true),
+                None,
+            ),
+            policy("empty", true, None, PolicyRoles::Public, None, None),
+        ],
+    };
+    let control = ProductionControl::uncontrolled();
+    let select = security
+        .qualifiers(
+            RowCommand::Select,
+            PolicyPredicate::Using,
+            |_| Ok(false),
+            &control,
+        )
+        .unwrap();
+    assert!(select.permissive.is_empty());
+    assert_eq!(select.restrictive.len(), 1);
+    assert_eq!(select.restrictive[0].name, "b");
+    let check = security
+        .qualifiers(
+            RowCommand::Update,
+            PolicyPredicate::WithCheck,
+            |role| Ok(*role == recipient),
+            &control,
+        )
+        .unwrap();
+    assert_eq!(qualifier_names(&check.permissive), ["c", "a"]);
+    assert_eq!(qualifier_names(&check.restrictive), ["b", "d"]);
+    for qualifier in check.permissive.iter().chain(check.restrictive.iter()) {
+        assert!(matches!(
+            qualifier.expression,
+            Expr::Literal(Value::Bool(true))
+        ));
+    }
+    let using = |command| {
+        security
+            .qualifiers(
+                command,
+                PolicyPredicate::Using,
+                |role| Ok(*role == recipient),
+                &control,
+            )
+            .unwrap()
+    };
+    let update = using(RowCommand::Update);
+    let read = using(RowCommand::Select);
+    let clauses = PolicyQualifiers::using_clauses([&update, &read], &control).unwrap();
+    assert_eq!(
+        clauses
+            .iter()
+            .map(|clause| qualifier_names(clause))
+            .collect::<Vec<_>>(),
+        [vec!["b"], vec!["c", "a"], vec!["a"]]
+    );
+    let denied = PolicyQualifiers::using_clauses([&select], &control).unwrap();
+    assert_eq!(denied.len(), 1);
+    assert!(denied[0].is_empty());
 }
 
 #[test]
@@ -119,5 +229,92 @@ fn policy_predicate_diagnostics_use_the_selected_command() {
             change.validate(Some(RowCommand::Update), &clauses).unwrap();
             change.validate(None, &clauses).unwrap();
         }
+    }
+}
+
+#[test]
+fn policy_status_uses_role_attributes_inherited_ownership_and_referential_context() {
+    use crate::ast::{RoleAttribute, RoleMembershipOptions};
+    use crate::catalog::roles::{memberships::test_support::insert_membership, RoleMemberships};
+    use uqa_core::memory::ProductionControl;
+
+    let roles = RoleDefinitions::try_from_iter(
+        ["owner", "member", "reader", "bypass", "superuser"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let mut role = RoleDefinition::bootstrap();
+                role.name = name.into();
+                role.oid += i64::try_from(index + 1).unwrap();
+                role.object_id = [u8::try_from(index + 1).unwrap(); 16];
+                role.attributes = match name {
+                    "bypass" => [RoleAttribute::BypassRls].into_iter().collect(),
+                    "superuser" => [RoleAttribute::Superuser].into_iter().collect(),
+                    _ => uqa_core::memory::OwnedSet::new(),
+                };
+                (role.name.clone(), role)
+            }),
+    )
+    .unwrap();
+    let mut memberships = RoleMemberships::new();
+    insert_membership(
+        &mut memberships,
+        "owner",
+        "member",
+        "superuser",
+        RoleMembershipOptions {
+            inherit: Some(true),
+            ..Default::default()
+        },
+        &roles,
+    )
+    .unwrap();
+    let status = |subject: &str, enabled, forced, referential| {
+        TableRowSecurity {
+            enabled,
+            forced,
+            policies: Vec::new(),
+        }
+        .status(
+            roles["owner"].identity(),
+            subject,
+            &roles,
+            &memberships,
+            referential,
+            &ProductionControl::uncontrolled(),
+        )
+        .unwrap()
+    };
+    for subject in ["owner", "member", "reader", "bypass", "superuser"] {
+        assert_eq!(
+            status(subject, false, true, false),
+            RowSecurityStatus::Disabled
+        );
+    }
+    for subject in ["owner", "member"] {
+        assert_eq!(
+            status(subject, true, false, false),
+            RowSecurityStatus::Bypassed
+        );
+        assert_eq!(
+            status(subject, true, true, false),
+            RowSecurityStatus::Enforced { owner: true }
+        );
+        assert_eq!(
+            status(subject, true, true, true),
+            RowSecurityStatus::Bypassed
+        );
+    }
+    for subject in ["bypass", "superuser"] {
+        assert_eq!(
+            status(subject, true, true, false),
+            RowSecurityStatus::Bypassed
+        );
+    }
+    for referential in [false, true] {
+        assert_eq!(
+            status("reader", true, true, referential),
+            RowSecurityStatus::Enforced { owner: false }
+        );
     }
 }

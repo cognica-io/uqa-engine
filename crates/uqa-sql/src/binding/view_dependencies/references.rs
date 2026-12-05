@@ -15,6 +15,9 @@ use uqa_core::{
     RelationIdentity, RelationName,
 };
 
+mod authority;
+pub use authority::{visit_row_security_relations, RelationAuthority};
+
 #[derive(Clone, Copy)]
 enum Task<'a> {
     Queries(&'a [crate::plan::QueryPlan]),
@@ -25,6 +28,7 @@ enum Task<'a> {
     Ctes(&'a [CtePlan], usize, bool),
     Add(&'a str),
     Leave(&'a [CtePlan]),
+    Restore(RelationAuthority<'a>),
 }
 
 /// Visit concrete sources and mutation targets in a stored query or SQL-standard routine body. Nonrecursive CTE bodies see outer and preceding names; recursive bodies see all siblings. Operator-join inputs and mutation targets always name real relations. The callback observes original names and inheritance selection without rebinding or evaluating anything. Scratch and cancellation use the supplied control; task order is not an execution order.
@@ -347,23 +351,48 @@ async fn visit_references_with_work<W: crate::catalog::work::Work + Send>(
     visit: &mut impl FnMut(&str, bool) -> Result<(), SQLError>,
     source_visit: &mut impl SourceObserver,
 ) -> Result<(), SQLError> {
+    walk_relations::<false, _>(
+        plan,
+        control,
+        scheduler,
+        &mut |name, descendants, _| visit(name, descendants),
+        source_visit,
+    )
+    .await
+}
+
+async fn walk_relations<'a, const TRACK_AUTHORITY: bool, W: crate::catalog::work::Work + Send>(
+    plan: PlanRef<'a>,
+    control: &ProductionControl<'_>,
+    scheduler: &mut W,
+    visit: &mut impl FnMut(&'a str, bool, RelationAuthority<'a>) -> Result<(), SQLError>,
+    source_visit: &mut impl SourceObserver,
+) -> Result<(), SQLError> {
     let mut work = Work {
         pending: ProductionSmallVec::new(*control),
         visible: ProductionMap::new(*control),
         control: *control,
     };
+    let mut authority = RelationAuthority::default();
     work.pending.push(Task::Plan(plan))?;
     while let Some(task) = work.pending.pop() {
         checkpoint(control, scheduler).await?;
         match task {
-            Task::Plan(PlanRef::Query(query)) => {
-                work.enter(&query.ctes, Task::Root(&query.root), scheduler)
-                    .await?;
+            Task::Plan(plan) => {
+                if TRACK_AUTHORITY {
+                    let current = authority.enter(plan);
+                    if authority != current {
+                        work.pending.push(Task::Restore(authority))?;
+                        authority = current;
+                    }
+                }
+                let (ctes, body) = match plan {
+                    PlanRef::Query(query) => (query.ctes.as_slice(), Task::Root(&query.root)),
+                    PlanRef::Command(command) => (command.ctes(), Task::Command(command)),
+                };
+                work.enter(ctes, body, scheduler).await?;
             }
-            Task::Plan(PlanRef::Command(command)) => {
-                work.enter(command.ctes(), Task::Command(command), scheduler)
-                    .await?;
-            }
+            Task::Restore(previous) => authority = previous,
             Task::Ctes(ctes, index, recursive) => {
                 if let Some(cte) = ctes.get(index) {
                     work.pending.push(Task::Ctes(ctes, index + 1, recursive))?;
@@ -385,16 +414,7 @@ async fn visit_references_with_work<W: crate::catalog::work::Work + Send>(
                 }
             }
             Task::Add(name) => work.add(name)?,
-            Task::Leave(ctes) => {
-                for cte in ctes {
-                    checkpoint(control, scheduler).await?;
-                    let name = RelationName::decoded(&cte.name);
-                    let count = work.visible.remove(&name).expect("entered CTE scope");
-                    if count > 1 {
-                        work.visible.insert_copy(name, count - 1)?;
-                    }
-                }
-            }
+            Task::Leave(ctes) => work.leave(ctes, scheduler).await?,
             Task::Root(root) => work.root(root)?,
             Task::Source(source) => {
                 source_visit
@@ -408,7 +428,12 @@ async fn visit_references_with_work<W: crate::catalog::work::Work + Send>(
                             .await?;
                     }
                 }
-                work.source(source, visit, scheduler).await?;
+                work.source(
+                    source,
+                    &mut |name, descendants| visit(name, descendants, authority),
+                    scheduler,
+                )
+                .await?;
             }
             Task::Command(command) => {
                 if let Some(target) = command.mutation_target() {
@@ -419,7 +444,7 @@ async fn visit_references_with_work<W: crate::catalog::work::Work + Send>(
                         CommandPlan::Merge(plan) => plan.include_descendants,
                         _ => unreachable!("mutation target owner"),
                     };
-                    visit(target, descendants)?;
+                    visit(target, descendants, authority.target(command))?;
                 } else if !matches!(command, CommandPlan::Notify { .. } | CommandPlan::Empty) {
                     return Err(SQLError::Internal(
                         "unsupported stored command relation scope".into(),
@@ -458,6 +483,22 @@ impl<'a> Work<'a, '_> {
                 .checked_add(1)
                 .ok_or_else(|| SQLError::Internal("CTE scope depth overflow".into()))?,
         )?;
+        Ok(())
+    }
+
+    async fn leave<W: crate::catalog::work::Work>(
+        &mut self,
+        ctes: &'a [CtePlan],
+        scheduler: &mut W,
+    ) -> Result<(), SQLError> {
+        for cte in ctes {
+            checkpoint(&self.control, scheduler).await?;
+            let name = RelationName::decoded(&cte.name);
+            let count = self.visible.remove(&name).expect("entered CTE scope");
+            if count > 1 {
+                self.visible.insert_copy(name, count - 1)?;
+            }
+        }
         Ok(())
     }
 
@@ -517,7 +558,7 @@ impl<'a> Work<'a, '_> {
     async fn source<W: crate::catalog::work::Work>(
         &mut self,
         source: &'a SourcePlan,
-        visit: &mut impl FnMut(&str, bool) -> Result<(), SQLError>,
+        visit: &mut impl FnMut(&'a str, bool) -> Result<(), SQLError>,
         scheduler: &mut W,
     ) -> Result<(), SQLError> {
         match source {

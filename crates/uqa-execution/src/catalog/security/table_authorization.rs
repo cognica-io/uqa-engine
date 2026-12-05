@@ -39,11 +39,14 @@ impl TableAuthorizationContext<'_> {
         keys: &[uqa_sql::ast::IndexKey],
     ) -> Result<bool, SQLError> {
         let (_, table) = self.bound_table_for_security(name)?;
+        let subject = self.names.current_role();
+        if self.policies_hide_values(table.as_ref(), &subject, false)? {
+            return Ok(false);
+        }
         let bound = table.security();
         let roles = self.roles.role_definitions();
         let memberships = self.roles.role_memberships();
         let security = bound.resolve(&roles).map_err(SQLError::Internal)?;
-        let subject = self.names.current_role();
         let check = TablePrivilegeCheck {
             privilege: TableAclPrivilege::Select,
             grant_option: false,
@@ -78,6 +81,9 @@ impl TableAuthorizationContext<'_> {
         } else {
             Box::new(self.names.current_role())
         };
+        if self.policies_hide_values(table.as_ref(), subject.as_ref(), as_owner)? {
+            return Ok(Some(Vec::new()));
+        }
         self.visible_row_columns(
             &table.security(),
             subject.as_ref(),
@@ -156,17 +162,20 @@ impl TableAuthorizationContext<'_> {
         as_owner: bool,
     ) -> Result<bool, SQLError> {
         let (_, table) = self.bound_table_for_security(name)?;
+        let subject: Box<dyn RoleSubject> = if as_owner {
+            Box::new(table.role_owner())
+        } else {
+            Box::new(self.names.current_role())
+        };
+        if self.policies_hide_values(table.as_ref(), subject.as_ref(), as_owner)? {
+            return Ok(false);
+        }
         let roles = self.roles.role_definitions();
         let memberships = self.roles.role_memberships();
         let security = table
             .security()
             .resolve(&roles)
             .map_err(SQLError::Internal)?;
-        let subject: Box<dyn RoleSubject> = if as_owner {
-            Box::new(table.role_owner())
-        } else {
-            Box::new(self.names.current_role())
-        };
         let check = TablePrivilegeCheck {
             privilege: TableAclPrivilege::Select,
             grant_option: false,
@@ -184,6 +193,30 @@ impl TableAuthorizationContext<'_> {
                     ))
                 }),
         )
+    }
+
+    fn policies_hide_values(
+        &self,
+        table: &dyn TablePrivilegeState,
+        subject: &dyn RoleSubject,
+        referential_action: bool,
+    ) -> Result<bool, SQLError> {
+        let policies = table.row_security();
+        let owner = table.role_owner();
+        let roles = self.roles.role_definitions();
+        let memberships = self.roles.role_memberships();
+        let status = policies.status(
+            owner,
+            subject,
+            &roles,
+            &memberships,
+            referential_action,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?;
+        Ok(matches!(
+            status,
+            uqa_sql::catalog::row_security::RowSecurityStatus::Enforced { .. }
+        ))
     }
 
     pub fn ensure_table_privilege(

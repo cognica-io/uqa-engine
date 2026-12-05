@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::super::CatalogReadView;
+use super::super::{CatalogReadView, CatalogTableSnapshot};
 use crate::catalog::{security::table::TableAclPrivilege, view::StoredViewKind};
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
@@ -13,6 +13,25 @@ use uqa_sql::{
     SQLError,
 };
 mod production;
+
+impl CatalogReadView {
+    pub(crate) fn table_row_security(
+        &self,
+        table: &CatalogTableSnapshot,
+        subject: &RoleReference,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<uqa_sql::catalog::row_security::RowSecurityStatus, SQLError> {
+        let definitions = &self.snapshot().definitions;
+        table.row_security.status(
+            table.security.role_owner,
+            subject,
+            &definitions.roles,
+            &definitions.role_memberships,
+            false,
+            control,
+        )
+    }
+}
 
 impl PrivilegeCatalog for CatalogReadView {
     fn relation_with_control(

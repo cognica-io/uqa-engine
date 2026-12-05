@@ -9,7 +9,7 @@
 use uqa_sql::catalog::access_methods::table_access_method;
 use uqa_sql::catalog::tablespaces::tablespace;
 use uqa_sql::semantics::parameters::catalog::{
-    DEFAULT_TABLESPACE_SETTING, DEFAULT_TABLE_ACCESS_METHOD_SETTING,
+    DEFAULT_TABLESPACE_SETTING, DEFAULT_TABLE_ACCESS_METHOD_SETTING, ROW_SECURITY_SETTING,
 };
 use uqa_sql::semantics::parameters::custom::{
     check_assignable_custom_name, reserved_placeholder_warning,
@@ -244,7 +244,7 @@ impl Engine {
                     .into();
                 state.sql_statement_cache.clear();
             }
-            "session_replication_role" => state.sql_statement_cache.clear(),
+            "session_replication_role" | ROW_SECURITY_SETTING => state.sql_statement_cache.clear(),
             _ => {}
         }
         match setting {

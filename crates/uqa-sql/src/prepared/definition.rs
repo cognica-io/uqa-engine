@@ -139,6 +139,11 @@ pub fn analyze_definition(
         },
     )?;
     let result_schema = analyze_result_schema(context, &logical_plan, &input.parameter_types)?;
+    context.scopes.check_row_security(
+        (&logical_plan).into(),
+        None,
+        &uqa_core::memory::ProductionControl::uncontrolled(),
+    )?;
     Ok(PreparedDefinition {
         composite_inputs: super::composites::CompositeInputs::capture(
             &logical_plan,

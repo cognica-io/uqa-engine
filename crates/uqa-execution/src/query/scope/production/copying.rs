@@ -57,6 +57,7 @@ impl<S: Clone> CteScope<S> {
             catalog_revision: self.catalog_revision,
             catalog_resolution: self.catalog_resolution.clone(),
             privilege_subject: self.privilege_subject.clone(),
+            row_security: self.row_security,
             command_cte_snapshot: self.command_cte_snapshot.clone(),
             statement_commands: self.statement_commands.clone(),
         })

@@ -77,6 +77,7 @@ pub mod consumer;
 pub mod cte;
 
 pub mod privileges;
+mod row_security;
 
 pub mod table_sources;
 
