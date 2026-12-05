@@ -218,6 +218,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             };
             names.push_produced(control.finish(name, memory)?)?;
         }
+        if !ordered.is_empty() {
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                levels.finish_direct_arguments();
+            }
+        }
         for order in ordered {
             values.push(self.expression(&order.expr, input, subqueries)?, &control)?;
             names.push_produced(control.finish(None, control.empty_reservation())?)?;

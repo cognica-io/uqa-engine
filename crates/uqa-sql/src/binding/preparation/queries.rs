@@ -95,11 +95,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         preserve_unknown: bool,
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.enter_query(outer, self.scope.set_placement, &self.scope.control())?;
+        }
         let saved = self.enter_query_level();
         let result = self
             .query_level_output(plan, outer, preserve_unknown, work)
             .await;
         self.restore_query_level(saved);
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.leave_query();
+        }
         result
     }
 
@@ -318,13 +324,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     ) -> Result<QueryOutput, SQLError> {
         let source = match &block.from {
             Some(source) => {
-                self.source_in_scope_with_work(
-                    source,
-                    &block.subqueries,
-                    crate::binding::SourceScope::new(outer),
-                    work,
-                )
-                .await?
+                let previous =
+                    std::mem::replace(&mut self.scope.set_placement, SetPlacement::FromSubquery);
+                let result = self
+                    .source_in_scope_with_work(
+                        source,
+                        &block.subqueries,
+                        crate::binding::SourceScope::new(outer),
+                        work,
+                    )
+                    .await;
+                self.scope.set_placement = previous;
+                result?
             }
             None => RowSchema::empty_with_control(&self.scope.control())?,
         };
@@ -443,10 +454,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<QueryOutput, SQLError> {
         let enclosing = self.enter_query_level();
+        let previous_source = self
+            .schema_expression
+            .aggregate_levels()
+            .and_then(|levels| levels.replace_source(Some(source.clone())));
         let result = self
             .block_level_output(block, source, outer, preserve_unknown, work)
             .await;
         self.restore_query_level(enclosing);
+        if let Some(levels) = self.schema_expression.aggregate_levels() {
+            levels.replace_source(previous_source);
+        }
         result
     }
 
@@ -607,7 +625,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     &control,
                 )?;
                 grouping_inputs.push_copy(expression)?;
-                let mut value = self.expression(expression, input, &block.subqueries)?;
+                let mut value = self.in_placement(SetPlacement::GroupBy, |analysis| {
+                    analysis.expression(expression, input, &block.subqueries)
+                })?;
                 self.parameters
                     .coerce_unknown(&mut value, &ColumnType::Text)?;
                 if let Some(ty) = &value.ty {

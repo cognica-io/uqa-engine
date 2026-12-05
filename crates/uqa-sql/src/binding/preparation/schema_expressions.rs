@@ -8,9 +8,12 @@
 
 use crate::binding::preparation::LiteralInput;
 
-use super::{error, Preparation, RowSchema, SQLError, ScalarExpr};
+use super::{
+    aggregate_levels::AggregateLevels, error, Preparation, RowSchema, SQLError, ScalarExpr,
+};
 use crate::ast::FunctionBinding;
 use crate::plan::AggregateClassifier;
+use uqa_core::memory::ProductionControl;
 
 #[derive(Clone, Copy)]
 pub(super) enum SchemaExpressionKind {
@@ -47,21 +50,58 @@ pub(super) struct SchemaExpressionContext<'a> {
     pub(super) kind: SchemaExpressionKind,
 }
 
-pub(super) trait SchemaContext: Default {
-    fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>>;
+pub(super) struct SchemaAnalysis<'a> {
+    context: SchemaExpressionContext<'a>,
+    nested: bool,
+    levels: Option<Box<AggregateLevels>>,
 }
 
-impl SchemaContext for Option<SchemaExpressionContext<'_>> {
-    fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>> {
-        *self
+impl<'a> SchemaAnalysis<'a> {
+    pub(super) fn new(
+        context: SchemaExpressionContext<'a>,
+        control: &ProductionControl<'_>,
+    ) -> Self {
+        Self {
+            context,
+            nested: false,
+            levels: matches!(context.kind, SchemaExpressionKind::RowPolicy)
+                .then(|| Box::new(AggregateLevels::new(control))),
+        }
     }
 }
 
-impl SchemaContext for () {
-    fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>> {
+pub(super) trait SchemaContext: Default {
+    fn analysis(&self) -> Option<&SchemaAnalysis<'_>> {
         None
     }
+    fn set_nested(&mut self, _nested: bool) -> bool {
+        false
+    }
+    fn aggregate_levels(&mut self) -> Option<&mut AggregateLevels> {
+        None
+    }
+
+    fn schema_expression(&self) -> Option<SchemaExpressionContext<'_>> {
+        self.analysis()
+            .filter(|analysis| !analysis.nested)
+            .map(|analysis| analysis.context)
+    }
 }
+
+impl SchemaContext for Option<SchemaAnalysis<'_>> {
+    fn analysis(&self) -> Option<&SchemaAnalysis<'_>> {
+        self.as_ref()
+    }
+    fn set_nested(&mut self, nested: bool) -> bool {
+        self.as_mut()
+            .is_some_and(|analysis| std::mem::replace(&mut analysis.nested, nested))
+    }
+    fn aggregate_levels(&mut self) -> Option<&mut AggregateLevels> {
+        self.as_mut()?.levels.as_deref_mut()
+    }
+}
+
+impl SchemaContext for () {}
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     pub(super) fn check_schema_column(&self, expression: &ScalarExpr) -> Result<(), SQLError> {
@@ -134,14 +174,19 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
     }
 
     pub(super) fn check_schema_function(
-        &self,
+        &mut self,
         expression: &ScalarExpr,
         selected: Option<&FunctionBinding>,
         input: &RowSchema,
     ) -> Result<(), SQLError> {
-        let Some(context) = self.schema_expression.schema_expression() else {
+        let Some(analysis) = self.schema_expression.analysis() else {
             return Ok(());
         };
+        if analysis.nested && analysis.levels.is_none() {
+            return Ok(());
+        }
+        let kind = analysis.context.kind;
+        let nested = analysis.nested;
         let ScalarExpr::Func { name, args, .. } = expression else {
             unreachable!("schema expression call context");
         };
@@ -151,15 +196,20 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             .unwrap_or(false);
         if !scalar
             && (crate::semantics::is_builtin_aggregate_call(name, selected)
-                || context.aggregates.is_registered_aggregate(name))
+                || analysis.context.aggregates.is_registered_aggregate(name))
         {
+            if let Some(levels) = self.schema_expression.aggregate_levels() {
+                if levels.finish_aggregate(self.scope.set_placement, &self.scope.control())? != 0 {
+                    return Ok(());
+                }
+            }
             return Err(error(
                 "42803",
-                format!(
-                    "aggregate functions are not allowed in {}",
-                    context.kind.plural()
-                ),
+                format!("aggregate functions are not allowed in {}", kind.plural()),
             ));
+        }
+        if nested {
+            return Ok(());
         }
         if crate::semantics::sets::validation::function_may_return_set(
             self.routines,
@@ -174,7 +224,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 "0A000",
                 format!(
                     "set-returning functions are not allowed in {}",
-                    context.kind.plural()
+                    kind.plural()
                 ),
             ));
         }

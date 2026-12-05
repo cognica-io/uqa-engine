@@ -1,0 +1,359 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "transcript_sha256": [
+    "d8ce08d7850664eb643d25ef59d8351b5e39eee7e3d0db35ef2bf25ab536adb6",
+    "8d3803685153213a482409315af090ef4e050168f543351c2c4f892d747059bb"
+  ],
+  "cases": [
+    {
+      "expression": "(SELECT count(secured.id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT true FROM allowed a WHERE count(secured.id)>0 LIMIT 1)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(a.id) FROM allowed a WHERE a.id=secured.id)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(a.id + secured.id) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(*) FROM allowed a WHERE a.id=secured.id)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(*))>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured.id) FROM allowed secured)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT (SELECT count(secured.id)))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(*) FILTER (WHERE secured.id>0) FROM allowed a)>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured.id) FILTER (WHERE a.id>0) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(abs(secured.id)))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT i.id FROM allowed i LIMIT 1))) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((SELECT secured.id FROM allowed i LIMIT 1))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT i.id + secured.id FROM allowed i LIMIT 1))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT a.id + secured.id)) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((SELECT sum(i.id + secured.id) FROM allowed i))) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(count(*) + secured.id) FROM allowed a) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate function calls cannot be nested",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT (SELECT count(a.id + secured.id)) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured) FROM allowed secured) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured) FROM (SELECT) secured) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(1 ORDER BY secured.id)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(secured.id ORDER BY a.id) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY secured.id)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT percentile_cont(secured.id::double precision) WITHIN GROUP (ORDER BY a.id) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT percentile_cont(a.id::double precision) WITHIN GROUP (ORDER BY secured.id) FROM allowed a) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "outer-level aggregate cannot contain a lower-level variable in its direct arguments",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT percentile_cont(secured.id::double precision) WITHIN GROUP (ORDER BY 1)) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(secured.tableoid)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(a.tableoid) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(tableoid) FROM allowed a) > 0",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count(xmin)) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count(x) FROM LATERAL (SELECT count(secured.id) AS x) q) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT x FROM allowed a, LATERAL (SELECT count(a.id + secured.id) AS x) q LIMIT 1) > 0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FROM clause of their own query level",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT count((SELECT x.id FROM allowed x JOIN allowed y ON x.id=y.id LIMIT 1))) > 0",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE count(a.id)>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE (SELECT count(a.id + secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in WHERE",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a WHERE (SELECT count(secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "(SELECT (SELECT 1 WHERE count(a.id)>0) FROM allowed a)>0",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON count(a.id)>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON (SELECT count(a.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in JOIN conditions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a JOIN allowed b ON (SELECT count(secured.id))>0)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a HAVING (SELECT count(a.id))>0)",
+      "error": null
+    },
+    {
+      "expression": "EXISTS (SELECT count(*) FILTER (WHERE (SELECT count(a.id))>0) FROM allowed a)",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in FILTER",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a LIMIT count(a.id))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a LIMIT (SELECT count(a.id)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in LIMIT",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (VALUES (count(*)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in VALUES",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT 1 FROM allowed a GROUP BY (SELECT count(a.id)))",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in GROUP BY",
+        "detail": null,
+        "hint": null
+      }
+    },
+    {
+      "expression": "EXISTS (SELECT (SELECT count(a.id)) FROM allowed a)",
+      "error": null
+    },
+    {
+      "expression": "(SELECT count((secured).id))>0",
+      "error": {
+        "sqlstate": "42803",
+        "message": "aggregate functions are not allowed in policy expressions",
+        "detail": null,
+        "hint": null
+      }
+    }
+  ]
+}

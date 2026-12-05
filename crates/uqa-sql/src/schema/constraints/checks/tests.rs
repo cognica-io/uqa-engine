@@ -17,7 +17,11 @@ struct Catalog;
 
 impl FunctionTypeResolver for Catalog {
     fn resolve_type_name(&self, name: &str) -> Result<Option<ColumnType>, SQLError> {
-        Ok(matches!(name, "foreign_named" | "public.foreign_named").then(|| row_type(name)))
+        Ok(matches!(
+            name,
+            "foreign_named" | "public.foreign_named" | "public.secured" | "public.allowed"
+        )
+        .then(|| row_type(name)))
     }
 
     fn resolve_function_type(
@@ -217,4 +221,48 @@ fn policy_predicates_apply_boolean_and_function_rules_at_the_declaring_query_lev
             }
         }
     }
+}
+
+#[test]
+fn policy_aggregate_ownership_matches_postgresql_for_correlated_inputs() {
+    use crate::binding::fixture;
+
+    let Statement::CreateTable(table) = crate::compile("CREATE TABLE secured(id integer)")
+        .unwrap()
+        .remove(0)
+    else {
+        panic!("CREATE TABLE")
+    };
+    let target = crate::RelationIdentity::new("public", "secured");
+    let peer = crate::RelationIdentity::new("public", "allowed");
+    let definition = fixture::table_definition(table.columns.clone());
+    let mut binding = fixture::empty_binding_context();
+    binding.catalog =
+        fixture::catalog([(target.clone(), definition.clone()), (peer, definition)].into());
+    let context = SchemaBindingContext {
+        catalog: &Catalog,
+        binding: &binding,
+    };
+    let capture: serde_json::Value =
+        serde_json::from_str(include_str!("tests/policy_aggregates.json")).unwrap();
+    let cases = capture["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 50);
+    let mut differences = Vec::new();
+    for case in cases {
+        let source = case["expression"].as_str().unwrap();
+        let mut predicate = crate::plpgsql::compile_expression_text(source).unwrap();
+        let actual = bind_row_policy(&context, &target, &table.columns, &mut predicate)
+            .err()
+            .map(|e| (e.sqlstate().unwrap_or_default().to_owned(), e.to_string()));
+        let expected = case["error"].as_object().map(|error| {
+            (
+                error["sqlstate"].as_str().unwrap().to_owned(),
+                error["message"].as_str().unwrap().to_owned(),
+            )
+        });
+        if actual != expected {
+            differences.push((source, expected, actual));
+        }
+    }
+    assert!(differences.is_empty(), "{differences:#?}");
 }
