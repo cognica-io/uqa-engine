@@ -7,32 +7,34 @@
 //! Observe recursive nodes in separate frames so unrelated scalar variants do not accumulate stack storage at every child.
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
+use crate::catalog::collations::derivation::Derivation;
+use crate::type_resolution::BinaryOperatorInput;
 
 use super::{
-    BinaryOp, ColumnType, Derivation, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError,
-    ScalarExpr,
+    BinaryOp, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
 };
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
-    pub(super) fn scalar_subquery_expression(
-        &mut self,
+    pub(super) fn subquery_output_expression(
+        &self,
         schema: &RowSchema,
+        position: usize,
     ) -> Result<ExpressionType, SQLError> {
         let control = self.scope.control();
         let mut result = ExpressionType::resolved_produced(
             schema
-                .column_type(0)
+                .column_type(position)
                 .map(|ty| ty.clone_with_control(&control))
                 .transpose()?,
             &control,
         )?;
         result.initial_collation =
             u32::try_from(result.derivation.oid()).expect("type collation OID");
-        if let Some(oid) = schema.column_collation(0) {
+        if let Some(oid) = schema.column_collation(position) {
             result.derivation = Derivation::column(oid, result.ty.as_deref());
             result.initial_collation = oid;
         }
-        result.record_fields = schema.record_fields(0).cloned();
+        result.record_fields = schema.record_fields(position).cloned();
         Ok(result)
     }
 
@@ -85,14 +87,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             (lhs.as_ref(), rhs.as_ref()),
             (ScalarExpr::Row(_), ScalarExpr::Row(_))
         ) {
-            self.coerce_row_comparison(op.uncollated(), &mut left, &mut right, false)?;
-            self.reject_set_inputs(
+            return self.row_comparison_expression(
+                op.uncollated().into(),
+                &mut left,
+                &mut right,
                 calls,
-                crate::semantics::sets::placement::row_comparison_set_error,
-            )?;
-            let mut result = ExpressionType::resolved(Some(ColumnType::Boolean));
-            result.derivation = ExpressionType::comparison(&left, &right);
-            return Ok(result);
+                None,
+            );
         }
         let [left_type, _, ty] = self.binary_types(op.uncollated(), &mut left, &mut right)?;
         if op.comparison().is_some() && crate::schema::composites::type_is_collatable(&left_type) {
@@ -107,6 +108,85 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
         }
         Ok(ExpressionType::combined_owned(Some(ty), &[left, right]))
+    }
+
+    pub(super) async fn subquery_comparison<W: crate::catalog::work::Work + Send>(
+        &mut self,
+        expression: &ScalarExpr,
+        super::SubqueryComparison { op, lhs, index }: super::SubqueryComparison<'_>,
+        input: &RowSchema,
+        subqueries: &[QueryPlan],
+        work: &mut W,
+    ) -> Result<ExpressionType, SQLError> {
+        let calls = self.set_calls();
+        let schema = self
+            .scalar_query_schema_with_work(index, input, subqueries, work)
+            .await?;
+        let mut left = self
+            .expression_with_work(lhs, input, subqueries, work)
+            .await?;
+        let target =
+            matches!(expression, ScalarExpr::QuantifiedSubquery { .. }).then_some(expression);
+        let Some(width) = left.row_constructor.as_ref().map(|fields| fields.len()) else {
+            crate::type_resolution::row_comparison::validate_subquery_width(1, schema.len())?;
+            let mut right = self.subquery_output_expression(&schema, 0)?;
+            let [left_type, right_type, result] = self.binary_types(op, &mut left, &mut right)?;
+            crate::type_resolution::row_comparison::require_boolean(&result)?;
+            if let Some(target) = target {
+                self.retain_scalar_subquery_test(
+                    target,
+                    op,
+                    [&left_type, &right_type],
+                    left.derivation.combine(right.derivation),
+                )?;
+            }
+            self.reject_set_inputs(
+                calls,
+                crate::semantics::sets::placement::row_comparison_set_error,
+            )?;
+            return Ok(ExpressionType::combined(
+                Some(ColumnType::Boolean),
+                &[left, right],
+            ));
+        };
+        crate::type_resolution::row_comparison::validate_subquery_width(width, schema.len())?;
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let mut fields = super::super::ownership::AnalysisVec::new(&control);
+        fields.reserve(width, &control)?;
+        for position in 0..width {
+            crate::catalog::work::ReferenceWork {
+                control: &control,
+                work,
+            }
+            .checkpoint()
+            .await?;
+            fields.push(
+                self.subquery_output_expression(&schema, position)?,
+                &control,
+            )?;
+        }
+        let mut right = ExpressionType::resolved(Some(ColumnType::Record));
+        right.row_constructor = Some(fields);
+        self.row_comparison_expression(op, &mut left, &mut right, calls, target)
+    }
+
+    fn row_comparison_expression(
+        &mut self,
+        op: BinaryOperatorInput<'_>,
+        left: &mut ExpressionType,
+        right: &mut ExpressionType,
+        calls: usize,
+        target: Option<&ScalarExpr>,
+    ) -> Result<ExpressionType, SQLError> {
+        self.coerce_row_comparison(op, left, right, false, target)?;
+        self.reject_set_inputs(
+            calls,
+            crate::semantics::sets::placement::row_comparison_set_error,
+        )?;
+        let mut result = ExpressionType::resolved(Some(ColumnType::Boolean));
+        result.derivation = ExpressionType::comparison(left, right);
+        Ok(result)
     }
 
     pub(super) fn not_expression(
@@ -272,15 +352,34 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         input: &RowSchema,
         subqueries: &[QueryPlan],
     ) -> Result<ExpressionType, SQLError> {
+        use crate::expr::composites::{physical_row_fields, DROPPED_ROW_FIELD_TYPE};
+        let owner = self.scope.control().capture();
+        let control = owner.control();
         let mut selected = Derivation::None;
-        for item in items {
-            selected = selected.combine(
-                self.expression(item, input, subqueries)?
-                    .derivation
-                    .error_only(),
-            );
-        }
         let mut result = ExpressionType::resolved_owned(Some(self.type_name(&binding.ty)?));
+        if let Some(width) = binding.physical_width(items.len()) {
+            let mut fields = super::super::ownership::AnalysisVec::new(&control);
+            let inputs = physical_row_fields(width, binding.attributes.iter().copied().zip(items));
+            fields.reserve(inputs.len(), &control)?;
+            for item in inputs {
+                let field = if let Some(item) = item {
+                    self.expression(item, input, subqueries)?
+                } else {
+                    ExpressionType::resolved(Some(DROPPED_ROW_FIELD_TYPE))
+                };
+                selected = selected.combine(field.derivation.error_only());
+                fields.push(field, &control)?;
+            }
+            result.row_constructor = Some(fields);
+        } else {
+            for item in items {
+                selected = selected.combine(
+                    self.expression(item, input, subqueries)?
+                        .derivation
+                        .error_only(),
+                );
+            }
+        }
         result.derivation = selected;
         Ok(result)
     }

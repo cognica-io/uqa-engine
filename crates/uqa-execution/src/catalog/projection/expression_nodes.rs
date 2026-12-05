@@ -7,6 +7,8 @@
 //! Supply retained catalog identities to SQL's expression encoder and renderer.
 
 mod routines;
+#[cfg(test)]
+mod tests;
 
 use uqa_sql::{
     ast::{ColumnDef, Expr},
@@ -191,6 +193,38 @@ fn constraint_scope<'a>(
     Ok((columns, row_type))
 }
 
+pub(super) fn relation_columns<'a>(
+    context: &CatalogContext<'_>,
+    catalog: &'a CatalogReadView,
+    resolution: &crate::catalog::RelationNameResolution,
+    identity: &uqa_core::RelationIdentity,
+) -> Result<Option<std::borrow::Cow<'a, [ColumnDef]>>, SQLError> {
+    use std::borrow::Cow;
+    let name = identity.qualified_name();
+    if let Some(table) = catalog.table(resolution, &name)? {
+        return Ok(Some(Cow::Borrowed(&table.columns)));
+    }
+    if let Some(table) = catalog.snapshot().definitions.foreign_tables.get(identity) {
+        return Ok(Some(Cow::Borrowed(&table.columns)));
+    }
+    if let Some(view) = catalog.snapshot().definitions.views.get(identity) {
+        return super::helpers::views::view_columns_for(context, catalog, resolution, view)
+            .map(|columns| Some(Cow::Owned(columns)));
+    }
+    Ok(
+        crate::catalog::schema::virtual_relation_schema(catalog, resolution, &name)?.map(
+            |schema| {
+                Cow::Owned(
+                    schema
+                        .into_iter()
+                        .map(|(name, ty)| ColumnDef::nullable(name, ty))
+                        .collect(),
+                )
+            },
+        ),
+    )
+}
+
 pub(super) fn render(
     context: &CatalogContext<'_>,
     columns: &[ColumnDef],
@@ -233,21 +267,30 @@ struct Names<'a, 'b> {
 }
 
 impl deparse::ExpressionNames for Names<'_, '_> {
-    fn relation_name(&self) -> Result<String, SQLError> {
-        self.relation.map(str::to_owned).ok_or_else(|| {
-            SQLError::Internal("whole-row reference requires its relation name".into())
+    fn enclosing_relation(&self) -> Option<&str> {
+        self.relation
+    }
+
+    fn range_relation(&self, oid: i64) -> Result<deparse::RangeRelation, SQLError> {
+        let identity = super::regtypes::relation_identity_by_oid(self.context, oid)?
+            .ok_or_else(|| SQLError::Internal(format!("unknown catalog relation OID {oid}")))?;
+        let catalog = self.context.catalog_read_view();
+        let mut resolution = self
+            .context
+            .session_execution_view()
+            .relation_name_resolution();
+        resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Dynamic);
+        let columns = relation_columns(self.context, &catalog, &resolution, &identity)?
+            .ok_or_else(|| SQLError::UnknownTable(identity.qualified_name()))?;
+        Ok(deparse::RangeRelation {
+            visible: catalog.relation_is_visible(&resolution, &identity)?,
+            columns: uqa_sql::catalog::relation_attributes::column_names(&columns)?,
+            identity,
         })
     }
     fn column(&self, attribute: i64) -> Result<String, SQLError> {
-        self.columns
-            .iter()
-            .enumerate()
-            .find_map(|(position, column)| {
-                let ordinal = column
-                    .attribute_number
-                    .map_or(position as i64 + 1, i64::from);
-                (ordinal == attribute).then(|| column.name.clone())
-            })
+        uqa_sql::catalog::relation_attributes::column_by_number(self.columns, attribute)
+            .map(|column| column.name.clone())
             .ok_or_else(|| SQLError::Internal(format!("invalid attnum {attribute} for relation")))
     }
 

@@ -8,7 +8,36 @@
 
 use crate::{ColumnType, SQLError};
 
-pub const POSTGRES_SYSTEM_COLUMNS: [&str; 6] = ["tableoid", "xmin", "cmin", "xmax", "cmax", "ctid"];
+/// Physical attribute numbers from `PostgreSQL`'s sysattr.h.
+pub const TABLE_OID_ATTRIBUTE_NUMBER: i16 = -6;
+
+const SYSTEM_ATTRIBUTES: [(i16, &str); 6] = [
+    (
+        TABLE_OID_ATTRIBUTE_NUMBER,
+        crate::semantics::TABLE_OID_COLUMN,
+    ),
+    (-2, crate::semantics::XMIN_COLUMN),
+    (-3, "cmin"),
+    (-4, "xmax"),
+    (-5, "cmax"),
+    (-1, "ctid"),
+];
+
+pub const POSTGRES_SYSTEM_COLUMNS: [&str; SYSTEM_ATTRIBUTES.len()] = {
+    let mut names = [""; SYSTEM_ATTRIBUTES.len()];
+    let mut position = 0;
+    while position < names.len() {
+        names[position] = SYSTEM_ATTRIBUTES[position].1;
+        position += 1;
+    }
+    names
+};
+
+pub fn system_attribute_name(number: i64) -> Option<&'static str> {
+    SYSTEM_ATTRIBUTES
+        .iter()
+        .find_map(|&(attribute, name)| (i64::from(attribute) == number).then_some(name))
+}
 
 pub fn is_system_column(name: &str) -> bool {
     POSTGRES_SYSTEM_COLUMNS.contains(&name)
@@ -16,7 +45,7 @@ pub fn is_system_column(name: &str) -> bool {
 
 /// System attributes occupy the consecutive negative attribute numbers immediately below zero.
 pub fn is_system_attribute_number(number: i64) -> bool {
-    number < 0 && number.unsigned_abs() <= POSTGRES_SYSTEM_COLUMNS.len() as u64
+    system_attribute_name(number).is_some()
 }
 
 pub fn validate_postgres_column_name(name: &str) -> Result<(), SQLError> {

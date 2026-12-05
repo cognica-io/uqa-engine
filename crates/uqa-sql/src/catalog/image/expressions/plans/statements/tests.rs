@@ -79,6 +79,7 @@ fn native_statement_output_preserves_original_queries_mutations_and_stored_proje
         "DELETE FROM t USING u WHERE t.a = u.a RETURNING t.a",
         "MERGE INTO t USING u ON t.a = u.a WHEN MATCHED AND u.a > 3 THEN UPDATE SET b = u.b WHEN MATCHED THEN DELETE WHEN NOT MATCHED BY SOURCE THEN UPDATE SET b = 0 WHEN NOT MATCHED THEN INSERT (a, b) VALUES (u.a, u.b) RETURNING t.a",
         "SELECT (SELECT sum(a) OVER () FROM t) + 1 WHERE EXISTS (SELECT 1) AND 1 IN (SELECT 1)",
+        "SELECT a OPERATOR(pg_catalog.<) ANY (SELECT b), (a, b) >= ALL (SELECT c, d) FROM t",
     ] {
         let value = crate::compile(sql).unwrap().remove(0);
         let expected = encode(&value, 17);

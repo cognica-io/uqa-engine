@@ -32,7 +32,9 @@ impl<'a> CheckReference<'a> {
     ) -> Result<i16, SQLError> {
         match self {
             Self::WholeRow => Ok(0),
-            Self::Column("tableoid") => Ok(-6),
+            Self::Column(crate::semantics::TABLE_OID_COLUMN) => {
+                Ok(crate::schema::columns::TABLE_OID_ATTRIBUTE_NUMBER)
+            }
             Self::Column(name) => lookup(name),
         }
     }
@@ -154,7 +156,9 @@ fn collect_references<'a>(expression: &'a crate::ast::Expr, output: &mut Referen
                 collect_references(else_branch, output);
             }
         }
-        Expr::InSubquery { expr, .. } => collect_references(expr, output),
+        Expr::InSubquery { expr, .. } | Expr::QuantifiedSubquery { expr, .. } => {
+            collect_references(expr, output);
+        }
         Expr::Star | Expr::QualifiedStar(_) => {
             output.insert(CheckReference::WholeRow);
         }

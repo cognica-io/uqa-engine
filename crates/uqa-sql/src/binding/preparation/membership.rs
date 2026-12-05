@@ -239,6 +239,9 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 }
                 | ScalarExpr::InSubquery {
                     subquery: index, ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    subquery: index, ..
                 } => Some(*index),
                 _ => None,
             };

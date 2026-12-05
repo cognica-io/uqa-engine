@@ -127,11 +127,7 @@ impl Deparser<'_> {
             return Ok(None);
         };
         let local = uqa_sql::expr::quote_ident(&identity.name);
-        let visible = self
-            .catalog
-            .relation_kind_resolution(&self.dynamic, &local)?
-            .into_found()
-            .is_some_and(|(visible, _)| visible == identity.qualified_name());
+        let visible = self.catalog.relation_is_visible(&self.dynamic, &identity)?;
         Ok(Some(if visible {
             local
         } else {

@@ -137,6 +137,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 ScalarExpr::ScalarSubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
+                    | ScalarExpr::QuantifiedSubquery { .. }
             )
         {
             return Err(error(

@@ -247,7 +247,35 @@ impl Binder<'_, '_> {
         clippy::too_many_lines,
         reason = "one expression transform preserves traversal and coercion order"
     )]
-    fn bind_structural(&mut self, expression: ScalarExpr) -> Result<ScalarExpr, SQLError> {
+    fn bind_structural(&mut self, mut expression: ScalarExpr) -> Result<ScalarExpr, SQLError> {
+        if let ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } =
+            &mut expression
+        {
+            if let Some(depth) = self.quantified_row_casts(expr)? {
+                for _ in 0..depth {
+                    let ScalarExpr::Cast { expr: inner, .. } =
+                        std::mem::replace(expr.as_mut(), ScalarExpr::Star)
+                    else {
+                        unreachable!("analyzed row coercion")
+                    };
+                    *expr = inner;
+                }
+                if !matches!(**expr, ScalarExpr::Row(_)) {
+                    let row = expr.copy_for_rewrite(&self.control)?;
+                    let fields = self.quantified_fields(row);
+                    let fields = if self.literal_binding == LiteralBinding::Ordinary {
+                        self.semantic(fields)?
+                    } else {
+                        Some(fields?)
+                    };
+                    if let Some(row) = fields {
+                        **expr = self.retain(row.finish(&self.control)?);
+                    }
+                }
+            }
+            self.in_place(expr)?;
+            return Ok(expression);
+        }
         Ok(match expression {
             ScalarExpr::Array(mut items) => {
                 self.items(&mut items)?;
@@ -463,11 +491,17 @@ impl Binder<'_, '_> {
                 ty,
                 implicit,
             } => {
-                if self.context.cast_preserves_operand(&ty, &expr)? {
+                let target = self.context.cast_target(&ty)?;
+                if self
+                    .context
+                    .cast_preserves_operand(target.as_deref(), &expr)?
+                {
                     return self.bind(*expr);
                 }
                 self.fold_enum_array_constructor(&mut expr, &ty)?;
-                let inputs = self.context.cast_inputs(&ty, implicit, &expr)?;
+                let inputs = self
+                    .context
+                    .cast_inputs(target.as_deref(), implicit, &expr)?;
                 self.in_place(&mut expr)?;
                 if let Some(folded) = self.fold_explicit_enum_cast(&expr, &ty)? {
                     return Ok(folded);
@@ -497,18 +531,6 @@ impl Binder<'_, '_> {
                     self.read_explicit_literal_input(&mut expr, &ty)?;
                 }
                 ScalarExpr::Cast { implicit, expr, ty }
-            }
-            ScalarExpr::InSubquery {
-                mut expr,
-                subquery,
-                negated,
-            } => {
-                self.in_place(&mut expr)?;
-                ScalarExpr::InSubquery {
-                    expr,
-                    subquery,
-                    negated,
-                }
             }
             other => other,
         })

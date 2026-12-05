@@ -7,6 +7,7 @@
 //! Operator grouping and explicit or implicit function notation.
 
 use super::{atom, invalid, list, parentheses, prefix, values, Field, Node, Renderer, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
     pub(super) fn boolean_test(&self, node: &Node, outer: bool) -> Result<String, SQLError> {
@@ -89,8 +90,11 @@ impl Renderer<'_> {
 
     pub(super) fn function(&self, node: &Node) -> Result<String, SQLError> {
         let args = list(node, "args")?;
-        let format = node.integer("funcformat")?;
-        if matches!(format, 1 | 2) {
+        let format = node.native_enum::<CoercionForm>("funcformat")?;
+        if matches!(
+            format,
+            CoercionForm::CoerceExplicitCast | CoercionForm::CoerceImplicitCast
+        ) {
             let arg = args
                 .first()
                 .ok_or_else(|| invalid("cast function has no argument"))?;
@@ -107,15 +111,18 @@ impl Renderer<'_> {
             };
             return self.cast(arg, node.integer("funcresulttype")?, modifier);
         }
-        if format == 3 {
-            if (6199..=6204).contains(&node.integer("funcid")?) {
+        if format == CoercionForm::CoerceSqlSyntax {
+            if crate::catalog::function_syntax::stored_call(node.integer("funcid")?)
+                == Some(crate::ast::FunctionCallSyntax::Extract)
+            {
                 return self.extract(args);
             }
             return Err(SQLError::Unsupported(format!(
-                "catalog function syntax format {format}"
+                "catalog function syntax format {}",
+                node.integer("funcformat")?
             )));
         }
-        if format != 0 {
+        if format != CoercionForm::CoerceExplicitCall {
             return Err(invalid("invalid function coercion format"));
         }
         let name = self

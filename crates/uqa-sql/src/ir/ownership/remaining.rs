@@ -71,6 +71,7 @@ pub(super) fn take(value: &mut ScalarExpr) -> Option<ScalarExpr> {
         | ScalarExpr::Cast { .. }
         | ScalarExpr::Collated { .. }
         | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. }
         | ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
         | ScalarExpr::Star

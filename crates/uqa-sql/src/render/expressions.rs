@@ -269,6 +269,17 @@ pub(super) fn render_expr_in(
         }
         Expr::Cast { expr, ty, .. } => format!("CAST({} AS {ty})", render_expr(expr)?),
         Expr::ScalarSubquery(body) => format!("({})", select_sql(body)?),
+        Expr::QuantifiedSubquery {
+            expr,
+            body,
+            operator,
+            quantifier,
+        } => format!(
+            "({} {} ({}))",
+            render_expr(expr)?,
+            quantifier.qualified_subquery_operator_sql(operator)?,
+            select_sql(body)?
+        ),
         Expr::Exists { body, negated } => format!(
             "{}EXISTS ({})",
             if *negated { "NOT " } else { "" },

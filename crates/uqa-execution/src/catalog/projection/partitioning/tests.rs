@@ -6,6 +6,8 @@
 
 use super::*;
 
+mod stored_subqueries;
+
 #[test]
 fn partition_btree_class_identities_match_postgresql_catalog() {
     let reference: serde_json::Value =

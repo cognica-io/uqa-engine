@@ -256,7 +256,9 @@ fn contains_explicit_fusion(expression: &ScalarExpr) -> bool {
                 })
                 || else_branch.as_deref().is_some_and(contains_explicit_fusion)
         }
-        ScalarExpr::InSubquery { expr, .. } => contains_explicit_fusion(expr),
+        ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
+            contains_explicit_fusion(expr)
+        }
         ScalarExpr::Default
         | ScalarExpr::Star
         | ScalarExpr::QualifiedStar(_)

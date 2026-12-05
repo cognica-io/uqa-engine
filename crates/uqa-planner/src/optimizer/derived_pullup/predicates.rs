@@ -159,7 +159,8 @@ fn pushable_part(
         match node {
             ScalarExpr::ScalarSubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
-            | ScalarExpr::InSubquery { subquery: id, .. } => {
+            | ScalarExpr::InSubquery { subquery: id, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => {
                 ids.insert_copy(*id, ())?;
             }
             _ => {}

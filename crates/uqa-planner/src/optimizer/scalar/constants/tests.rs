@@ -129,6 +129,54 @@ fn constant_folding_retains_row_and_record_comparison_selection() {
 }
 
 #[test]
+fn row_subquery_comparisons_fold_each_left_field() {
+    fn left(expression: &ScalarExpr) -> (Vec<&str>, &[ScalarExpr]) {
+        let mut operand = match expression {
+            ScalarExpr::Binary { lhs, .. }
+            | ScalarExpr::InSubquery { expr: lhs, .. }
+            | ScalarExpr::QuantifiedSubquery { expr: lhs, .. } => lhs.as_ref(),
+            _ => panic!("the comparison requires the subquery output"),
+        };
+        let mut casts = Vec::new();
+        while let ScalarExpr::Cast { expr, ty, .. } = operand {
+            casts.push(ty.as_str());
+            operand = expr;
+        }
+        let ScalarExpr::Row(fields) = operand else {
+            panic!("lost row fields")
+        };
+        (casts, fields)
+    }
+
+    let config = crate::optimizer::OptimizerConfig::new(
+        uqa_execution::scalar::eval_constant_scalar_with_control,
+    );
+    for sql in [
+        "SELECT ROW(1 + 2, 4) = (SELECT 3, 4)",
+        "SELECT ROW(1 + 2, 4) IN (SELECT 3, 4)",
+        "SELECT ROW(1 + 2, 4)::pg_catalog.record::record IN (SELECT 3, 4)",
+    ] {
+        let uqa_sql::Statement::Select(mut query) = uqa_sql::compile(sql).unwrap().remove(0) else {
+            panic!("expected a SELECT")
+        };
+        let mut expression =
+            uqa_sql::plan::ExpressionPlan::lower(query.projections.remove(0).expr).scalar;
+        let casts: Vec<String> = left(&expression).0.into_iter().map(str::to_owned).collect();
+        crate::optimizer::scalar::optimize_scalar_slot(&mut expression, &config).unwrap();
+        let (retained, fields) = left(&expression);
+        assert_eq!(retained, casts, "{sql}");
+        assert_eq!(fields.len(), 2);
+        for (field, value) in fields.iter().zip([3, 4]) {
+            assert_eq!(
+                literal_value(field).unwrap().as_deref(),
+                Some(&Value::Int(value)),
+                "{sql}"
+            );
+        }
+    }
+}
+
+#[test]
 fn typed_row_constructors_require_the_live_catalog_even_with_constant_arguments() {
     let row = ScalarExpr::CompositeRow {
         bound_type: None,

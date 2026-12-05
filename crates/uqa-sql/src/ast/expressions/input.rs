@@ -163,7 +163,7 @@ impl<'a> Frame<'a> {
         let (tag, object) = input.tag(first)?;
         if !matches!(
             tag.as_str(),
-            "ScalarSubquery" | "Exists" | "InSubquery" | "WindowCall"
+            "ScalarSubquery" | "Exists" | "InSubquery" | "QuantifiedSubquery" | "WindowCall"
         ) {
             return Native::new(
                 control.finish(

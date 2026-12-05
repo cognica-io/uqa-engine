@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "table",
+      "sql": "CREATE TABLE sources(x integer)"
+    },
+    {
+      "id": "outer",
+      "sql": "INSERT INTO sources VALUES (0)"
+    },
+    {
+      "id": "inner",
+      "sql": "CREATE TABLE lookups(a integer, b integer)"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT ROW(1/x,4) = (SELECT a,b FROM lookups) FROM sources"
+    },
+    {
+      "id": "correlated_empty",
+      "sql": "SELECT ROW(1/x,4) = (SELECT a,b FROM lookups WHERE a = x) FROM sources"
+    },
+    {
+      "id": "data",
+      "sql": "INSERT INTO lookups VALUES (1,4),(2,5)"
+    },
+    {
+      "id": "many",
+      "sql": "SELECT ROW(1/x,4) = (SELECT a,b FROM lookups) FROM sources"
+    },
+    {
+      "id": "correlated_many",
+      "sql": "SELECT ROW(1/x,4) = (SELECT a,b FROM lookups WHERE a>x) FROM sources"
+    },
+    {
+      "id": "first_decides",
+      "sql": "SELECT ROW(1,1/x) < (SELECT a,b FROM lookups WHERE a=2) FROM sources"
+    },
+    {
+      "id": "correlated_first_decides",
+      "sql": "SELECT ROW(1,1/x) < (SELECT a,b FROM lookups WHERE a=x+2) FROM sources"
+    },
+    {
+      "id": "flat_row",
+      "sql": "SELECT ROW(1,1/x) < ROW(2,4) FROM sources"
+    }
+  ]
+}

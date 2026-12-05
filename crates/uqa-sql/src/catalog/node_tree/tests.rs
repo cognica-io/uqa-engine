@@ -18,6 +18,7 @@ mod fields;
 mod json_extraction;
 mod partitions;
 mod patterns;
+mod query_scope;
 mod relation_scope;
 mod routine_calls;
 mod rows;
@@ -152,8 +153,16 @@ impl deparse::ExpressionNames for StringSettings<'_> {
         self.0.column(attribute)
     }
 
+    fn enclosing_relation(&self) -> Option<&str> {
+        self.0.enclosing_relation()
+    }
+
     fn relation_name(&self) -> Result<String, SQLError> {
         self.0.relation_name()
+    }
+
+    fn range_relation(&self, oid: i64) -> Result<deparse::RangeRelation, SQLError> {
+        self.0.range_relation(oid)
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
@@ -681,7 +690,10 @@ impl deparse::ExpressionNames for ExtractRoutines {
     }
 
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError> {
-        assert!((6199..=6204).contains(&oid));
+        assert_eq!(
+            crate::catalog::function_syntax::stored_call(oid),
+            Some(crate::ast::FunctionCallSyntax::Extract)
+        );
         Ok(vec!["extract".into()])
     }
 

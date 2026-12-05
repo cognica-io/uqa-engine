@@ -81,6 +81,21 @@ pub struct CompositeAttribute {
     pub number: i16,
 }
 
+/// `PostgreSQL` retains a dropped ROW constructor argument as an int4 NULL.
+pub(crate) const DROPPED_ROW_FIELD_TYPE: ColumnType = ColumnType::Integer;
+
+/// Expand the live fields of a constructor in attribute-number order, including leading and trailing dropped positions.
+pub(crate) fn physical_row_fields<T>(
+    width: i16,
+    live: impl Iterator<Item = (i16, T)>,
+) -> impl ExactSizeIterator<Item = Option<T>> {
+    let mut live = live.peekable();
+    (1..=width).map(move |position| {
+        live.next_if(|(number, _)| *number == position)
+            .map(|(_, field)| field)
+    })
+}
+
 impl CompositeAttribute {
     #[must_use]
     pub fn collation_oid(&self) -> u32 {
@@ -123,6 +138,15 @@ impl DroppedCompositeAttribute {
 }
 
 impl CompositeTypeDescriptor {
+    pub(crate) fn physical_attributes(
+        &self,
+    ) -> impl ExactSizeIterator<Item = Option<&CompositeAttribute>> {
+        fn numbered(attribute: &CompositeAttribute) -> (i16, &CompositeAttribute) {
+            (attribute.number, attribute)
+        }
+        physical_row_fields(self.physical_width(), self.attributes.iter().map(numbered))
+    }
+
     /// Number of physical positions, including trailing dropped attributes.
     pub fn physical_width(&self) -> i16 {
         self.attributes

@@ -81,6 +81,9 @@ impl<'v, 'c> ControlledScopedReferences<'v, 'c> {
                 }
                 | ScalarExpr::InSubquery {
                     subquery: index, ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    subquery: index, ..
                 } => Some(*index),
                 _ => None,
             };

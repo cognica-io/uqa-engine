@@ -314,7 +314,10 @@ fn bind_rule_expr_with_scope(
             )?)?,
             ty: production.copy(ty)?,
         },
-        Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
+        Expr::ScalarSubquery(_)
+        | Expr::Exists { .. }
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => {
             bind_query_expression(expr, resolver, scope, context, production)?
         }
     })

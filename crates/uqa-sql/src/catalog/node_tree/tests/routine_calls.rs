@@ -16,10 +16,10 @@ use crate::{
 };
 use expressions::{ExpressionRoutines, RoutineDeclaration, RoutineIdentity};
 
-struct Calls(Vec<(String, RoutineDeclaration)>);
+pub(super) struct Calls(Vec<(String, RoutineDeclaration)>);
 
 impl Calls {
-    fn captured(fixture: &serde_json::Value) -> Self {
+    pub(super) fn captured(fixture: &serde_json::Value) -> Self {
         Self(
             fixture["routines"]
                 .as_array()
@@ -88,6 +88,8 @@ impl Calls {
                         row["proname"].as_str().unwrap().to_owned(),
                         RoutineDeclaration {
                             oid: row["oid"].as_str().unwrap().parse().unwrap(),
+                            kind: row["prokind"].as_str().unwrap_or("f").parse().unwrap(),
+                            returns_set: row["proretset"].as_bool().unwrap_or(false),
                             parameters,
                             return_type,
                         },

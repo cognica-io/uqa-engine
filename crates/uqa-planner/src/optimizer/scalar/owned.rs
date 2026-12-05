@@ -64,17 +64,17 @@ impl Context<'_, '_> {
         let control = &self.production.storage;
         let integer_syntax = matches!(&*expression, ScalarExpr::Literal(Value::Int(_)));
         let row_syntax = matches!(&*expression, ScalarExpr::Row(_));
-        let expression = match &*expression {
+        let compares_row_fields = match &*expression {
             ScalarExpr::Binary { lhs, rhs, .. } => {
-                let row_comparison =
-                    matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)));
-                expression.map_children(control, |_, child| {
-                    if row_comparison && matches!(&*child, ScalarExpr::Row(_)) {
-                        child.map_children(control, |_, item| self.scalar(item))
-                    } else {
-                        self.scalar(child)
-                    }
-                })?
+                lhs.row_subquery_operands(rhs).is_some()
+                    || matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)))
+            }
+            ScalarExpr::InSubquery { .. } | ScalarExpr::QuantifiedSubquery { .. } => true,
+            _ => false,
+        };
+        let expression = match &*expression {
+            _ if compares_row_fields => {
+                expression.map_children(control, |_, child| self.comparison_input(child))?
             }
             ScalarExpr::Not(_) => {
                 let expression = expression.map_child(0, control, |child| self.scalar(child))?;
@@ -107,19 +107,41 @@ impl Context<'_, '_> {
                 |child| self.scalar(child),
             )?,
             ScalarExpr::WindowCall { .. } => self.window(expression)?,
-            ScalarExpr::Array(_)
+            ScalarExpr::Binary { .. }
+            | ScalarExpr::Array(_)
             | ScalarExpr::Row(_)
             | ScalarExpr::UnaryMinus(_)
             | ScalarExpr::IsNull { .. }
             | ScalarExpr::Between { .. }
             | ScalarExpr::InList { .. }
-            | ScalarExpr::Cast { .. }
-            | ScalarExpr::InSubquery { .. } => {
+            | ScalarExpr::Cast { .. } => {
                 expression.map_children(control, |_, child| self.scalar(child))?
             }
             _ => expression,
         };
         self.finish(expression, integer_syntax, row_syntax, result_type)
+    }
+
+    fn comparison_input(&self, expression: OwnedScalarExpr) -> Result<OwnedScalarExpr, SQLError> {
+        let mut source = &*expression;
+        while let ScalarExpr::Cast { expr, .. } = source {
+            self.production.config.production.check()?;
+            source = expr;
+        }
+        // Binding needs the individual fields and any written coercions to select the comparison.
+        if matches!(source, ScalarExpr::Row(_) | ScalarExpr::CompositeRow { .. }) {
+            self.fold_row_fields(expression)
+        } else {
+            self.scalar(expression)
+        }
+    }
+
+    fn fold_row_fields(&self, expression: OwnedScalarExpr) -> Result<OwnedScalarExpr, SQLError> {
+        let control = &self.production.storage;
+        if matches!(&*expression, ScalarExpr::Cast { .. }) {
+            return expression.map_child(0, control, |child| self.fold_row_fields(child));
+        }
+        expression.map_children(control, |_, field| self.scalar(field))
     }
 
     fn window(&self, mut expression: OwnedScalarExpr) -> Result<OwnedScalarExpr, SQLError> {

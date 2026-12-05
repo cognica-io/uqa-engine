@@ -6,14 +6,12 @@
 
 //! Typed array reads retain container, element, result and endpoint identities.
 
-use super::{
-    ColumnType, Expr, ExpressionContext, Field, FunctionBinding, Node, SQLError, TypedNode,
-};
+use super::{ColumnType, Encoder, Expr, Field, FunctionBinding, Node, SQLError, TypedNode};
 use crate::ast::{ArrayAccess, MAX_ARRAY_SUBSCRIPT_DIMENSIONS};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{array_element_type, base_type};
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn array_construct(
         &self,
         binding: Option<&FunctionBinding>,
@@ -37,7 +35,7 @@ impl ExpressionContext<'_> {
         let Some(element) = array_element_type(base) else {
             let name = match source_type.as_ref().map(base_type) {
                 None => "unknown".into(),
-                Some(ty) => match self.types {
+                Some(ty) => match self.context.types {
                     Some(types) => types.format_type_name(ty)?,
                     None => ty.sql_name(),
                 },

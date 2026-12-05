@@ -11,6 +11,7 @@ use std::fmt;
 use crate::SQLError;
 
 mod read;
+mod select;
 pub use read::parse;
 pub mod deparse;
 pub mod expressions;
@@ -95,6 +96,12 @@ impl From<i64> for Field {
     }
 }
 
+impl From<pg_query::protobuf::CoercionForm> for Field {
+    fn from(form: pg_query::protobuf::CoercionForm) -> Self {
+        select::native_discriminant(form)
+    }
+}
+
 impl From<bool> for Field {
     fn from(value: bool) -> Self {
         Self::Atom(value.to_string())
@@ -150,6 +157,14 @@ impl fmt::Display for Field {
                 output.write_str(" ]")
             }
         }
+    }
+}
+
+fn list<'a>(node: &'a Node, name: &str) -> Result<&'a [Field], SQLError> {
+    match node.field(name)? {
+        Field::List(values) => Ok(values),
+        Field::Null => Ok(&[]),
+        _ => Err(invalid(format!("expected node list in {name}"))),
     }
 }
 

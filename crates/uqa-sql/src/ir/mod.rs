@@ -13,6 +13,8 @@ pub(crate) use call_arguments::{
 pub(crate) mod children;
 mod collation;
 mod equality;
+mod quantified;
+pub use quantified::BoundSubqueryTest;
 pub(crate) mod observation;
 pub(crate) mod ownership;
 pub use collation::ResultCollation;
@@ -151,6 +153,14 @@ pub enum ScalarExpr {
         subquery: SubqueryId,
         negated: bool,
     },
+    QuantifiedSubquery {
+        expr: Box<Self>,
+        subquery: SubqueryId,
+        operator: Vec<String>,
+        quantifier: crate::ast::Quantifier,
+        #[serde(default)]
+        test: Option<Box<BoundSubqueryTest>>,
+    },
     /// An evaluated constant with shared bounded payload ownership. Serialized plans retain the ordinary literal representation; their reader can choose storage again at optimization.
     #[serde(skip_deserializing)]
     RetainedLiteral(RetainedScalarLiteral),
@@ -259,6 +269,14 @@ enum ScalarExprRef<'a> {
         expr: &'a ScalarExpr,
         subquery: SubqueryId,
         negated: bool,
+    },
+    QuantifiedSubquery {
+        expr: &'a ScalarExpr,
+        subquery: SubqueryId,
+        operator: &'a [String],
+        quantifier: crate::ast::Quantifier,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        test: Option<&'a BoundSubqueryTest>,
     },
 }
 
@@ -392,6 +410,19 @@ impl serde::Serialize for ScalarExpr {
                 subquery: *subquery,
                 negated: *negated,
             },
+            Self::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                quantifier,
+                test,
+            } => ScalarExprRef::QuantifiedSubquery {
+                expr,
+                subquery: *subquery,
+                operator,
+                quantifier: *quantifier,
+                test: test.as_deref(),
+            },
             Self::RetainedLiteral(literal) => return literal.serialize(serializer),
         };
         borrowed.serialize(serializer)
@@ -496,6 +527,15 @@ pub enum ScalarFrameBound {
 }
 
 impl ScalarExpr {
+    /// A row constructor compared directly with a subquery consumes its individual SELECT outputs.
+    #[must_use]
+    pub fn row_subquery_operands(&self, right: &Self) -> Option<(&[Self], SubqueryId)> {
+        match (self, right) {
+            (Self::Row(fields), Self::ScalarSubquery(index)) => Some((fields, *index)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn written_type_name(&self) -> Option<&str> {
         match self {
             Self::Cast { ty, .. }

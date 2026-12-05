@@ -8,8 +8,8 @@ use super::{fields, variant, Node, Part, SQLError};
 use crate::{
     ast::{
         CteMaterialization, FrameExclusion, FrameMode, JoinKind, JoinUsing, LockStrength, LockWait,
-        LockingClause, NullsOrder, OperatorJoinRelations, OverridingKind, ReturningAliases,
-        SetOpKind, WindowDefinition,
+        LockingClause, NullsOrder, OperatorJoinRelations, OverridingKind, Quantifier,
+        ReturningAliases, SetOpKind, WindowDefinition,
     },
     catalog::roles::RoleReference,
     ScalarFrameBound, ScalarOrder, ScalarWindowFrame, ScalarWindowSpec,
@@ -64,6 +64,8 @@ projected_enum!(inline, ScalarFrameBound {
     3 => Preceding(value), 4 => Following(value),
 });
 image_enum!(NullsOrder { 0 => First, 1 => Last });
+image_enum!(Quantifier { 0 => Any, 1 => All });
+image_enum!(crate::ir::BoundSubqueryTest { 0 => Comparison { strategy, operators }, 1 => Function { operator, binding } });
 image_enum!(SetOpKind { 0 => Union, 1 => Intersect, 2 => Except });
 image_enum!(CteMaterialization { 0 => Default, 1 => Materialized, 2 => NotMaterialized });
 image_enum!(JoinKind { 0 => Inner, 1 => Left, 2 => Right, 3 => Full, 4 => Cross });

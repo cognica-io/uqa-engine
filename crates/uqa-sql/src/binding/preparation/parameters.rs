@@ -40,7 +40,7 @@ pub(super) struct ExpressionType {
     pub(super) record_descriptor: Option<std::sync::Arc<crate::schema::RecordDescriptor>>,
     /// A record variable without a registered descriptor has a different field diagnostic from a computed record.
     pub(super) record_variable: bool,
-    /// An anonymous ROW retains each analyzed input until a named cast selects its field coercions.
+    /// Fields of a transformed ROW constructor. Named constructors retain their coerced inputs in physical attribute order.
     pub(super) row_constructor: Option<AnalysisVec<Self>>,
     occurrence: Option<usize>,
     // SQL unknown literals and parameters accept context coercion. Native
@@ -111,6 +111,7 @@ pub(super) struct InputConstants(
     AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>,
     /// Stored type names are rebound after successful analysis, in the existing scalar visitor's child-first order.
     bool,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ir::BoundSubqueryTest>>,
 );
 
 impl Default for InputConstants {
@@ -135,6 +136,7 @@ impl InputConstants {
             RewrittenBlocks::new(control),
             AnalysisMap::new(control),
             false,
+            AnalysisMap::new(control),
         )
     }
 }
@@ -732,6 +734,19 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
     ) -> Result<(), SQLError> {
         if let Some(constants) = &mut self.input_constants {
             constants.7.insert(original, selected)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn retain_subquery_test(
+        &mut self,
+        expression: &ScalarExpr,
+        test: Produced<crate::ir::BoundSubqueryTest>,
+    ) -> Result<(), SQLError> {
+        if let Some(constants) = &mut self.input_constants {
+            constants
+                .13
+                .insert(AnalysisIdentity::from(expression), test)?;
         }
         Ok(())
     }

@@ -116,14 +116,15 @@ pub(in crate::compiler) fn compile_func_call(f: &pg_query::protobuf::FuncCall) -
         Some(inner) => Some(Box::new(compile_expr(inner)?)),
         None => None,
     };
-    let order_syntax = if f.funcformat == pg_query::protobuf::CoercionForm::CoerceSqlSyntax as i32
-        && raw_name == "pg_catalog.extract"
-    {
-        crate::ast::FunctionCallSyntax::Extract
-    } else if f.agg_within_group {
+    let ordinary_syntax = if f.agg_within_group {
         FunctionOrderSyntax::WithinGroup
     } else {
         FunctionOrderSyntax::Ordinary
+    };
+    let order_syntax = if f.funcformat() == pg_query::protobuf::CoercionForm::CoerceSqlSyntax {
+        crate::catalog::function_syntax::parsed_call(&raw_name).unwrap_or(ordinary_syntax)
+    } else {
+        ordinary_syntax
     };
     Ok(Expr::Func {
         binding: None,

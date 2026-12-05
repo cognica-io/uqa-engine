@@ -8,16 +8,37 @@
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
 
+use super::ownership::AnalysisVec;
 use super::{ColumnType, ExpressionType, Preparation, SQLError};
+use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn retain_scalar_subquery_test(
+        &mut self,
+        target: &crate::ScalarExpr,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
+        types: [&ColumnType; 2],
+        derivation: crate::catalog::collations::derivation::Derivation,
+    ) -> Result<(), SQLError> {
+        let control = self.scope.control();
+        let entry = op.catalog_entry(types, &control)?;
+        let collation = derivation.input_selection(
+            types
+                .into_iter()
+                .any(crate::schema::composites::type_is_collatable),
+        )?;
+        let test = op.scalar_test(entry, types, collation, &control)?;
+        self.parameters.retain_subquery_test(target, test)
+    }
+
     pub(super) fn coerce_row_comparison(
         &mut self,
-        op: crate::ast::BinaryOp,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
         left: &mut ExpressionType,
         right: &mut ExpressionType,
         distinct: bool,
+        target: Option<&crate::ScalarExpr>,
     ) -> Result<(), SQLError> {
         let (Some(left), Some(right)) = (&mut left.row_constructor, &mut right.row_constructor)
         else {
@@ -29,31 +50,53 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut interpretations = Vec::new();
         let mut operator_name = "";
         let ordered = !distinct && left.len() > 1;
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let mut operators = uqa_core::memory::ProductionVec::new(control);
         for (left, right) in left.iter_mut().zip(right) {
+            let derivation = left.derivation.combine(right.derivation);
             let [left, right, result] = self.binary_types(op, left, right)?;
             crate::type_resolution::row_comparison::require_boolean(&result)?;
             if ordered {
-                let operator =
-                    crate::type_resolution::binary_operator_catalog_entry(op, [&left, &right])?;
+                let operator = op.catalog_entry([&left, &right], &control)?;
                 operator_name = operator.name;
                 interpretations.push(operator.row_comparison_interpretations().collect());
+                if target.is_some() {
+                    let oid = u32::try_from(operator.oid).expect("selected operator OID");
+                    operators.push_produced(control.finish(oid, control.empty_reservation())?)?;
+                }
+            } else if let Some(target) = target {
+                self.retain_scalar_subquery_test(target, op, [&left, &right], derivation)?;
             }
         }
         if ordered {
-            crate::type_resolution::row_comparison::interpretation(
+            let selected = crate::type_resolution::row_comparison::interpretation(
                 operator_name,
                 &interpretations,
             )?;
+            if let Some(target) = target {
+                let (operators, memory) = operators.finish()?.into_parts();
+                self.parameters.retain_subquery_test(
+                    target,
+                    control.finish(
+                        crate::ir::BoundSubqueryTest::Comparison {
+                            strategy: selected.operator,
+                            operators,
+                        },
+                        memory,
+                    )?,
+                )?;
+            }
         }
         Ok(())
     }
 
     pub(super) async fn coerce_row_constructor<W: crate::catalog::work::Work + Send>(
         &mut self,
-        fields: &mut [ExpressionType],
+        fields: AnalysisVec<ExpressionType>,
         target: &ColumnType,
         work: &mut W,
-    ) -> Result<(), SQLError> {
+    ) -> Result<AnalysisVec<ExpressionType>, SQLError> {
         let owner = self.scope.control().capture();
         let control = owner.control();
         let mut input = crate::catalog::work::ReferenceWork {
@@ -66,7 +109,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             base = nested;
         }
         let ColumnType::Composite(reference) = base else {
-            return Ok(());
+            return Ok(fields);
         };
         let descriptor = if W::MAY_SUSPEND {
             crate::expr::composites::begin_descriptor(
@@ -83,9 +126,21 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 &control,
             )?
         };
-        for (index, attribute) in descriptor.attributes.iter().enumerate() {
+        let width = fields.len();
+        let mut fields = fields.into_iter().enumerate();
+        let mut physical = AnalysisVec::new(&control);
+        let attributes = descriptor.physical_attributes();
+        physical.reserve(attributes.len(), &control)?;
+        for attribute in attributes {
             input.checkpoint().await?;
-            let Some(field) = fields.get_mut(index) else {
+            let Some(attribute) = attribute else {
+                physical.push(
+                    ExpressionType::resolved(Some(DROPPED_ROW_FIELD_TYPE)),
+                    &control,
+                )?;
+                continue;
+            };
+            let Some((index, mut field)) = fields.next() else {
                 return Err(row_cast_error(
                     target,
                     "Input has too few columns.".into(),
@@ -100,20 +155,30 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 self.routines,
                 &self.scope.control(),
             )?;
-            if let Some(nested) = &mut field.row_constructor {
-                crate::catalog::work::nested!(
+            if let Some(nested) = field.take_anonymous_constructor() {
+                field.row_constructor = Some(crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     control,
                     self.coerce_row_constructor(nested, &attribute.ty, input.work)
-                )?;
+                )?);
             }
-            self.parameters.coerce_unknown(field, &attribute.ty)?;
+            let derivation = field.derivation.coerce(field.ty.as_deref(), &attribute.ty);
+            self.parameters.coerce_unknown(&mut field, &attribute.ty)?;
+            if field.ty.as_deref() != Some(&attribute.ty) {
+                field.replace_type(Some(attribute.ty.clone_with_control(&control)?), &control)?;
+            }
+            field.derivation = derivation;
+            if !matches!(attribute.ty, ColumnType::Record | ColumnType::Composite(_)) {
+                field.row_constructor = None;
+            }
+            physical.push(field, &control)?;
         }
         validate_width(
             target,
-            fields.len(),
+            width,
             descriptor.attributes.len(),
             Some(self.routines),
-        )
+        )?;
+        Ok(physical)
     }
 }

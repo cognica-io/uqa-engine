@@ -12,7 +12,7 @@ use crate::{
     ast::{
         CteMaterialization, FrameExclusion, FrameMode, FunctionBinding, JoinKind, JoinUsing,
         LockStrength, LockWait, LockingClause, NullsOrder, OperatorJoinRelations, OverridingKind,
-        ReturningAliases, SetOpKind,
+        Quantifier, ReturningAliases, SetOpKind,
     },
     plan::{
         AccessPathPlan, ComputePlan, JoinExecutionStrategy, OrderPlan, ProjectionPlan,
@@ -25,8 +25,11 @@ use uqa_core::memory::{OwnedSet, ProductionControl};
 
 macro_rules! enum_field {
     ($method:ident, $ty:ident, $($tag:literal => $variant:ident),+ $(,)?) => {
+        enum_field!(pub(super) $method, $ty, $($tag => $variant),+);
+    };
+    ($visibility:vis $method:ident, $ty:ident, $($tag:literal => $variant:ident),+ $(,)?) => {
         impl Fields<'_> {
-            pub(super) async fn $method(&mut self) -> Result<$ty, SQLError> {
+            $visibility async fn $method(&mut self) -> Result<$ty, SQLError> {
                 match self.binary.array::<1>().await?[0] {
                     $($tag => Ok($ty::$variant),)+
                     _ => Err(invalid(stringify!($ty))),
@@ -34,13 +37,14 @@ macro_rules! enum_field {
             }
         }
         impl Input<'_> {
-            pub(super) fn $method(&mut self) -> Result<$ty, SQLError> {
+            $visibility fn $method(&mut self) -> Result<$ty, SQLError> {
                 self.fields(async |mut input| input.$method().await)
             }
         }
     };
 }
 enum_field!(plan_nulls, NullsOrder, 0 => First, 1 => Last);
+enum_field!(pub(in super::super) plan_quantifier, Quantifier, 0 => Any, 1 => All);
 enum_field!(plan_set_kind, SetOpKind, 0 => Union, 1 => Intersect, 2 => Except);
 enum_field!(plan_materialization, CteMaterialization, 0 => Default, 1 => Materialized, 2 => NotMaterialized);
 enum_field!(plan_join_kind, JoinKind, 0 => Inner, 1 => Left, 2 => Right, 3 => Full, 4 => Cross);

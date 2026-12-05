@@ -98,7 +98,8 @@ pub(crate) fn subquery_reference(node: &ScalarExpr) -> Option<usize> {
     match node {
         ScalarExpr::ScalarSubquery(id)
         | ScalarExpr::Exists { subquery: id, .. }
-        | ScalarExpr::InSubquery { subquery: id, .. } => Some(*id),
+        | ScalarExpr::InSubquery { subquery: id, .. }
+        | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => Some(*id),
         _ => None,
     }
 }

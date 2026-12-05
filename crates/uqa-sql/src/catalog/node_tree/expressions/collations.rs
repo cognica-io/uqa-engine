@@ -6,11 +6,11 @@
 
 //! Assign input and result collations after expression typing and coercion.
 
-use super::{ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode};
+use super::{ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::collations::derivation::Derivation;
 use crate::catalog::type_metadata::{pg_type_modifier, pg_type_oid};
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn collated_expression(
         &self,
         clause: crate::catalog::collations::expression::Clause<'_, Expr>,
@@ -21,7 +21,7 @@ impl ExpressionContext<'_> {
             clause.name,
             clause.oid,
             source.as_ref(),
-            self.types,
+            self.context.types,
         )?;
         let mut argument = clause.argument;
         if expected.is_some_and(|target| {
@@ -48,22 +48,42 @@ pub(super) fn assign(node: &mut Node) -> Result<(), SQLError> {
 
 /// FIELDSELECT observes the selected ROW child's parse-time collation before the enclosing collation pass.
 pub(super) fn initial(node: &Node) -> Result<u32, SQLError> {
-    let field = match node.kind.as_str() {
-        "COLLATEEXPR" => "collOid",
-        "VAR" => "varcollid",
-        "CONST" => "constcollid",
-        "PARAM" => "paramcollid",
-        "COERCETODOMAINVALUE" | "CASETESTEXPR" => "collation",
-        "FIELDSELECT" => "resultcollid",
-        // These children acquire a collation in the later pass; its type defaults are not parse-time identities.
-        "RELABELTYPE" | "COERCEVIAIO" | "COERCETODOMAIN" | "ARRAYCOERCEEXPR" | "OPEXPR"
-        | "NULLIFEXPR" | "DISTINCTEXPR" | "FUNCEXPR" | "SUBSCRIPTINGREF" | "ARRAYEXPR"
-        | "CASEEXPR" | "COALESCEEXPR" | "MINMAXEXPR" | "ROWEXPR" | "ROWCOMPAREEXPR"
-        | "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "SCALARARRAYOPEXPR" => return Ok(0),
-        _ => return Err(super::super::invalid("unknown fresh expression collation")),
+    let oid = match node.kind.as_str() {
+        "COLLATEEXPR"
+        | "VAR"
+        | "CONST"
+        | "PARAM"
+        | "COERCETODOMAINVALUE"
+        | "CASETESTEXPR"
+        | "FIELDSELECT"
+        | "SUBLINK" => result_oid(node)?,
+        _ => {
+            result_field(&node.kind)?;
+            0
+        }
     };
-    u32::try_from(node.integer(field)?)
-        .map_err(|_| super::super::invalid("invalid expression collation"))
+    u32::try_from(oid).map_err(|_| super::super::invalid("invalid expression collation"))
+}
+
+pub(super) fn result_oid(node: &Node) -> Result<i64, SQLError> {
+    use super::super::select::{target_entries, SubLinkType};
+
+    if node.kind == "SUBLINK" {
+        let (kind, query) = SubLinkType::read(node)?;
+        if kind != SubLinkType::Scalar {
+            return Ok(0);
+        }
+        let mut targets = target_entries(query)?;
+        let target = targets
+            .next()
+            .transpose()?
+            .ok_or_else(|| super::super::invalid("missing scalar subquery target"))?;
+        let Field::Node(expr) = target.field("expr")? else {
+            return Err(super::super::invalid("invalid scalar subquery target"));
+        };
+        return result_oid(expr);
+    }
+    result_field(&node.kind)?.map_or(Ok(0), |field| node.integer(field))
 }
 
 pub(super) fn collate(argument: Node, oid: i64) -> Node {
@@ -111,6 +131,10 @@ fn visit(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLErro
         return Ok(Derivation::implicit(node.integer(field)?));
     }
     match node.kind.as_str() {
+        "SUBLINK" => {
+            visit_field(field_mut(node, "testexpr")?, case_value)?;
+            Ok(Derivation::implicit(result_oid(node)?))
+        }
         "FIELDSELECT" => {
             visit_field(field_mut(node, "arg")?, case_value)?;
             Ok(Derivation::implicit(node.integer("resultcollid")?))
@@ -140,8 +164,17 @@ fn visit(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLErro
     }
 }
 
-fn ordinary(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLError> {
-    let result_field = match node.kind.as_str() {
+fn result_field(kind: &str) -> Result<Option<&'static str>, SQLError> {
+    Ok(match kind {
+        "COLLATEEXPR" => Some("collOid"),
+        "VAR" => Some("varcollid"),
+        "CONST" => Some("constcollid"),
+        "PARAM" => Some("paramcollid"),
+        "COERCETODOMAINVALUE" | "CASETESTEXPR" => Some("collation"),
+        "FIELDSELECT" => Some("resultcollid"),
+        "CASEEXPR" => Some("casecollid"),
+        "SUBSCRIPTINGREF" => Some("refcollid"),
+        "ROWEXPR" | "ROWCOMPAREEXPR" => None,
         "OPEXPR" | "NULLIFEXPR" | "DISTINCTEXPR" => Some("opcollid"),
         "FUNCEXPR" => Some("funccollid"),
         "RELABELTYPE" | "COERCEVIAIO" | "COERCETODOMAIN" | "ARRAYCOERCEEXPR" => {
@@ -152,7 +185,11 @@ fn ordinary(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLE
         "MINMAXEXPR" => Some("minmaxcollid"),
         "BOOLEXPR" | "BOOLEANTEST" | "NULLTEST" | "SCALARARRAYOPEXPR" => None,
         _ => return Err(super::super::invalid("unknown fresh expression node")),
-    };
+    })
+}
+
+fn ordinary(node: &mut Node, case_value: Option<i64>) -> Result<Derivation, SQLError> {
+    let result_field = result_field(&node.kind)?;
     let declared = result_field.map_or(Ok(0), |name| node.integer(name))?;
     let mut input = Derivation::None;
     for (name, field) in &mut node.fields {

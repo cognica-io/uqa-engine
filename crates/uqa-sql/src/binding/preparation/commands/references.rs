@@ -131,7 +131,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                     }
                     if let ScalarExpr::ScalarSubquery(id)
                     | ScalarExpr::Exists { subquery: id, .. }
-                    | ScalarExpr::InSubquery { subquery: id, .. } = node
+                    | ScalarExpr::InSubquery { subquery: id, .. }
+                    | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node
                     {
                         self.scalar_query_schema(*id, scope, subqueries)?;
                     }

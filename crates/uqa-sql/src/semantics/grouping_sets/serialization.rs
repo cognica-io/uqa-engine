@@ -340,6 +340,28 @@ impl Serialize for Expression<'_, '_> {
                 output.serialize_field("collation", collation)?;
                 output.end()
             }
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                quantifier,
+                test,
+            } => {
+                let mut output = serializer.serialize_struct_variant(
+                    "ScalarExpr",
+                    0,
+                    "QuantifiedSubquery",
+                    4 + usize::from(test.is_some()),
+                )?;
+                output.serialize_field("expr", &self.child(expr))?;
+                output.serialize_field("subquery", subquery)?;
+                output.serialize_field("operator", operator)?;
+                output.serialize_field("quantifier", quantifier)?;
+                if let Some(test) = test {
+                    output.serialize_field("test", test)?;
+                }
+                output.end()
+            }
             ScalarExpr::InSubquery {
                 expr,
                 subquery,

@@ -99,7 +99,8 @@ impl<'a> DefinitionImageReader<'a> {
             Expr::WindowCall { .. }
             | Expr::ScalarSubquery(_)
             | Expr::Exists { .. }
-            | Expr::InSubquery { .. } => {
+            | Expr::InSubquery { .. }
+            | Expr::QuantifiedSubquery { .. } => {
                 unreachable!("query expressions have no stored-scalar image tag")
             }
         }
@@ -172,6 +173,7 @@ fn is_query_expression(value: &Expr) -> bool {
         Expr::ScalarSubquery(_)
             | Expr::Exists { .. }
             | Expr::InSubquery { .. }
+            | Expr::QuantifiedSubquery { .. }
             | Expr::WindowCall { .. }
     )
 }
@@ -205,7 +207,10 @@ fn tag(value: &Expr) -> Result<u8, SQLError> {
         Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
         | Expr::Exists { .. }
-        | Expr::InSubquery { .. } => return Err(invalid("query or window in stored scalar image")),
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => {
+            return Err(invalid("query or window in stored scalar image"))
+        }
     })
 }
 

@@ -20,7 +20,10 @@ pub use collations::{
 mod image;
 mod records;
 mod rows;
-pub use rows::{eval_row_comparison_with_control, eval_typed_row_comparison_with_control};
+pub use rows::{
+    eval_row_comparison_with_control, eval_typed_row_comparison_pairs_with_control,
+    eval_typed_row_comparison_with_control,
+};
 mod support;
 mod temporal;
 pub use image::{compare_record_images_with_catalog, visit_record_image_fields_with_catalog};

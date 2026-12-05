@@ -49,6 +49,9 @@ impl References {
             }
             | ScalarExpr::InSubquery {
                 subquery: query, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: query, ..
             } => self.query = self.query.max(Some(*query)),
             ScalarExpr::WindowCall { spec, .. } => self.window = self.window.max(spec.definition),
             _ => {}

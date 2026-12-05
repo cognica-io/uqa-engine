@@ -272,7 +272,8 @@ impl<'a> PredicateColumns<'a> {
                 | ScalarExpr::QualifiedStar(_) => result.infer_owner = false,
                 ScalarExpr::ScalarSubquery(_)
                 | ScalarExpr::Exists { .. }
-                | ScalarExpr::InSubquery { .. } => result.has_subquery = true,
+                | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. } => result.has_subquery = true,
                 _ => {}
             }
             Ok(!internal)

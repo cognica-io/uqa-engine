@@ -104,6 +104,24 @@ impl Lowering<'_> {
                 expr: self.scalar_slot(work).await?,
                 ty: self.text_from(ty, work).await?,
             },
+            Expr::ScalarSubquery(_)
+            | Expr::Exists { .. }
+            | Expr::QuantifiedSubquery { .. }
+            | Expr::InSubquery { .. } => self.subquery_node_from(source, queries, work).await?,
+        })
+    }
+
+    async fn subquery_node_from<
+        's,
+        W: ScalarInputWork,
+        Q: ScalarQueryInput<&'s Expr, &'s crate::ast::SelectStmt, W::Error>,
+    >(
+        &mut self,
+        source: &'s Expr,
+        queries: &mut Q,
+        work: &mut W,
+    ) -> Result<ScalarExpr, W::Error> {
+        Ok(match source {
             Expr::ScalarSubquery(query) => {
                 ScalarExpr::ScalarSubquery(queries.append(query, &self.production()).await?)
             }
@@ -111,11 +129,25 @@ impl Lowering<'_> {
                 subquery: queries.append(body, &self.production()).await?,
                 negated: *negated,
             },
+            Expr::QuantifiedSubquery {
+                operator,
+                quantifier,
+                ..
+            } => ScalarExpr::QuantifiedSubquery {
+                test: None,
+                expr: self.scalar_slot(work).await?,
+                subquery: 0,
+                operator: map_from!(self, operator.iter(), work, |part| self
+                    .text_from(part, work)
+                    .await?),
+                quantifier: *quantifier,
+            },
             Expr::InSubquery { negated, .. } => ScalarExpr::InSubquery {
                 expr: self.scalar_slot(work).await?,
                 subquery: 0,
                 negated: *negated,
             },
+            _ => unreachable!("selected scalar subquery"),
         })
     }
 

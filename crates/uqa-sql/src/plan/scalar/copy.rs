@@ -133,7 +133,8 @@ impl Lowering<'_> {
             | ScalarExpr::Case { .. }
             | ScalarExpr::Collated { .. }
             | ScalarExpr::Cast { .. }
-            | ScalarExpr::InSubquery { .. } => unreachable!("scalar leaf constructor"),
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => unreachable!("scalar leaf constructor"),
         })
     }
 }

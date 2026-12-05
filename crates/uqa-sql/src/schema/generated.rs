@@ -323,12 +323,13 @@ fn validate_generation_expression(
             "42P20",
             "window functions are not allowed in column generation expressions",
         )),
-        Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
-            Err(generation_error(
-                "0A000",
-                "cannot use subquery in column generation expression",
-            ))
-        }
+        Expr::ScalarSubquery(_)
+        | Expr::Exists { .. }
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => Err(generation_error(
+            "0A000",
+            "cannot use subquery in column generation expression",
+        )),
         Expr::Literal(_) | Expr::TypedLiteral { .. } | Expr::RetainedLiteral(_) => Ok(()),
     }
 }
@@ -420,7 +421,8 @@ pub fn bind_schema_column_references(expression: &mut Expr, qualifier: &str) {
         | Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
         | Expr::Exists { .. }
-        | Expr::InSubquery { .. } => {}
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => {}
     }
 }
 

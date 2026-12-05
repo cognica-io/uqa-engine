@@ -111,7 +111,7 @@ pub(super) fn expression(value: &Expr, position: usize) -> Child<'_> {
             ],
             position,
         ),
-        Expr::InSubquery { expr, body, .. } => fixed(
+        Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => fixed(
             [Some(Node::Expression(expr)), Some(Node::Select(body))],
             position,
         ),

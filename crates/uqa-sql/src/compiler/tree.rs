@@ -116,6 +116,7 @@ mod ddl;
 mod expression_atoms;
 mod expression_core;
 mod expression_operators;
+pub(crate) use expression_operators::OperatorLowering;
 mod from;
 mod insert;
 mod locking;

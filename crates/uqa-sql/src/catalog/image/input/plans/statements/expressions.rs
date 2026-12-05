@@ -68,6 +68,9 @@ macro_rules! expression_fields {
             } => {
                 $select!(index; name, args, spec, filter, modifiers; $($args),*)
             }
+            Expr::QuantifiedSubquery { expr, body, operator, quantifier } => {
+                $select!(index; quantifier, operator, expr, body; $($args),*)
+            }
             value => match super::super::super::expressions::expression_child(value, index) {
                 Some(value) => $select!(0; value; $($args),*),
                 None => $select!(0;; $($args),*),
@@ -86,6 +89,7 @@ macro_rules! read_expression {
             Expr::ScalarSubquery(_)
                 | Expr::Exists { .. }
                 | Expr::InSubquery { .. }
+                | Expr::QuantifiedSubquery { .. }
                 | Expr::WindowCall { .. }
         ) && !$read!($input.prepare_expression_child($owner, $position - 1))?
         {
@@ -192,6 +196,12 @@ macro_rules! statement_expression_header {
                         spec: Field::new(memory)?,
                         filter: None,
                         modifiers: WindowCallModifiers::default(),
+                    },
+                    28 => Expr::QuantifiedSubquery {
+                        expr: Field::new(memory)?,
+                        body: Field::new(memory)?,
+                        operator: Vec::new(),
+                        quantifier: Field::new(memory)?,
                     },
                     tag => $read!(self.statement_scalar_tag(tag, memory))?,
                 })

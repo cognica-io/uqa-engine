@@ -150,7 +150,7 @@ macro_rules! children {
                     | Self::And(items) | Self::Or(items) => $name::Sequence(items.$iter()),
                     Self::Not(expr) | Self::UnaryMinus(expr) | Self::Cast { expr, .. }
                     | Self::Collated { expr, .. } | Self::IsNull { expr, .. }
-                    | Self::InSubquery { expr, .. } => $name::Fixed([Some(expr.$reference()), None, None]),
+                    | Self::InSubquery { expr, .. } | Self::QuantifiedSubquery { expr, .. } => $name::Fixed([Some(expr.$reference()), None, None]),
                     Self::Binary { lhs, rhs, .. } => $name::Fixed([Some(lhs.$reference()), Some(rhs.$reference()), None]),
                     Self::Between { expr, low, high } => $name::Fixed([Some(expr.$reference()), Some(low.$reference()), Some(high.$reference())]),
                     Self::InList { expr, list, .. } => $name::List { head: Some(expr.$reference()), rest: list.$iter() },

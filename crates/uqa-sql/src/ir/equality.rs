@@ -144,6 +144,28 @@ impl ScalarExpr {
                 },
             ) => left.has_same_syntax_with_control(right, control)? && ls == rs && ln == rn,
             (
+                Self::QuantifiedSubquery {
+                    expr: left,
+                    subquery: ls,
+                    operator: lo,
+                    quantifier: lq,
+                    test: lt,
+                },
+                Self::QuantifiedSubquery {
+                    expr: right,
+                    subquery: rs,
+                    operator: ro,
+                    quantifier: rq,
+                    test: rt,
+                },
+            ) => {
+                ls == rs
+                    && lq == rq
+                    && lo == ro
+                    && lt == rt
+                    && left.has_same_syntax_with_control(right, control)?
+            }
+            (
                 Self::Func {
                     name: ln,
                     binding: lb,

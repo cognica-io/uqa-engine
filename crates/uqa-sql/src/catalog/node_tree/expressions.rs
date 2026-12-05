@@ -15,23 +15,27 @@ mod operators;
 mod routines;
 mod rows;
 mod schema;
+mod subqueries;
 mod subscripts;
 pub use routines::{select_routine, RoutineDeclaration};
 pub use schema::{ColumnReference, ExpressionSchema};
 
+use self::subqueries::SubqueryInput;
 use super::{values, Field, Node};
 use crate::ast::{BinaryOp, Expr, FunctionBinding, RoutineInvocationBinding};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{
-    binary_operator_catalog_entry, binary_operator_types, common_context_expression_type,
+    binary_operator_types, common_context_expression_type, named_binary_operator_catalog_entry,
     FunctionTypeResolver, RoutineCallDescriptor,
 };
 use crate::{ColumnType, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 pub struct RoutineIdentity {
     pub oid: i64,
     pub invocation: RoutineInvocationBinding,
     pub result_type: ColumnType,
+    pub returns_set: bool,
 }
 
 pub trait ExpressionRoutines {
@@ -50,6 +54,13 @@ pub struct ExpressionContext<'a> {
     pub routines: &'a dyn ExpressionRoutines,
 }
 
+struct Encoder<'a> {
+    context: &'a ExpressionContext<'a>,
+    levels_up: i64,
+    has_sublinks: std::cell::Cell<bool>,
+    has_set_calls: std::cell::Cell<bool>,
+}
+
 struct TypedNode {
     node: Node,
     /// `None` retains the non-literal `PostgreSQL` unknown result identity until a context selects a cast.
@@ -65,6 +76,15 @@ impl TypedNode {
 }
 
 impl ExpressionContext<'_> {
+    fn encoder(&self) -> Encoder<'_> {
+        Encoder {
+            context: self,
+            levels_up: 0,
+            has_sublinks: std::cell::Cell::new(false),
+            has_set_calls: std::cell::Cell::new(false),
+        }
+    }
+
     pub fn check(&self, expression: &Expr) -> Result<Node, SQLError> {
         self.expression(expression, Some(&ColumnType::Boolean))
     }
@@ -75,24 +95,27 @@ impl ExpressionContext<'_> {
         expression: &Expr,
         expected: Option<&ColumnType>,
     ) -> Result<Node, SQLError> {
-        let mut value = self.encode(expression, expected)?;
+        let mut value = self.encoder().encode(expression, expected)?;
         collations::assign(&mut value.node)?;
         Ok(value.node)
     }
 
     /// Defaults use assignment coercion, whose cast set is broader than implicit expression coercion.
     pub fn assignment(&self, expression: &Expr, target: &ColumnType) -> Result<Node, SQLError> {
-        let unknown = self.expression_type(expression)?.is_none();
+        let encoder = self.encoder();
+        let unknown = encoder.expression_type(expression)?.is_none();
         let input_type = target.without_type_modifiers();
-        let value = self.encode(expression, unknown.then_some(&input_type))?;
-        let mut value = Self::coerce_assignment(value, target)?;
+        let value = encoder.encode(expression, unknown.then_some(&input_type))?;
+        let mut value = Encoder::coerce_assignment(value, target)?;
         collations::assign(&mut value.node)?;
         Ok(value.node)
     }
+}
 
+impl Encoder<'_> {
     fn expression_type(&self, expression: &Expr) -> Result<Option<ColumnType>, SQLError> {
         let plan = crate::plan::ExpressionPlan::lower(expression.clone());
-        common_context_expression_type(&plan.scalar, self.schema, &[], self.types)
+        self.scalar_type(&plan.scalar, &plan.subqueries)
     }
 
     fn encode(
@@ -107,7 +130,7 @@ impl ExpressionContext<'_> {
             Expr::Column(column) => self.column(column, None)?,
             Expr::QualifiedColumn { qualifier, column } => self.column(column, Some(qualifier))?,
             Expr::QualifiedStar(qualifier) => {
-                Self::variable(self.schema.whole_row_reference(qualifier)?)
+                self.variable(self.context.schema.whole_row_reference(qualifier)?)
             }
             Expr::Literal(value) => self.literal(expression, value, expected)?,
             Expr::RetainedLiteral(literal) => self.encode(&literal.materialize()?, expected)?,
@@ -124,6 +147,15 @@ impl ExpressionContext<'_> {
             )?,
             Expr::Binary { op, lhs, rhs } => self.binary(*op, lhs, rhs)?,
             Expr::UnaryMinus(argument) => self.unary_minus(argument)?,
+            Expr::ScalarSubquery(query) => self.sublink(SubqueryInput::Scalar, query)?,
+            Expr::Exists { body, negated } => {
+                let link = self.sublink(SubqueryInput::Exists, body)?;
+                if *negated {
+                    boolean_node("not", vec![link.node.into()])
+                } else {
+                    link
+                }
+            }
             Expr::Array(elements) => self.array(elements, expected)?,
             Expr::Row(elements) => self.row(elements)?,
             Expr::CompositeRow { items, binding } => self.stored_row(items, binding)?,
@@ -132,6 +164,24 @@ impl ExpressionContext<'_> {
                 list,
                 negated,
             } => self.in_list(expr, list, *negated)?,
+            Expr::InSubquery {
+                expr,
+                body,
+                negated,
+            } => self.membership_sublink(expr, body, *negated)?,
+            Expr::QuantifiedSubquery {
+                expr,
+                body,
+                operator,
+                quantifier,
+            } => self.sublink(
+                SubqueryInput::Comparison {
+                    op: crate::type_resolution::BinaryOperatorInput::from_parts(operator)?,
+                    left: expr,
+                    quantifier: Some(*quantifier),
+                },
+                body,
+            )?,
             Expr::Case {
                 base,
                 when,
@@ -140,36 +190,12 @@ impl ExpressionContext<'_> {
             Expr::And(items) => self.boolean("and", items)?,
             Expr::Or(items) => self.boolean("or", items)?,
             Expr::Not(item) => self.boolean("not", std::slice::from_ref(item.as_ref()))?,
-            Expr::IsNull { expr, negated } => {
-                let (arg, is_row) = self.uncoerced_input(expr)?;
-                TypedNode {
-                    node: Node::new(
-                        "NULLTEST",
-                        [
-                            ("arg", arg.into()),
-                            ("nulltesttype", i64::from(*negated).into()),
-                            ("argisrow", is_row.into()),
-                            ("location", (-1).into()),
-                        ],
-                    ),
-                    ty: Some(ColumnType::Boolean),
-                }
+            Expr::IsNull { expr, negated } => self.null_test(expr, *negated)?,
+            Expr::Between { expr, low, high } => {
+                let low = self.binary(BinaryOp::GreaterEqual, expr, low)?;
+                let high = self.binary(BinaryOp::LessEqual, expr, high)?;
+                boolean_node("and", vec![low.node.into(), high.node.into()])
             }
-            Expr::Between { expr, low, high } => self.boolean(
-                "and",
-                &[
-                    Expr::Binary {
-                        op: BinaryOp::GreaterEqual,
-                        lhs: expr.clone(),
-                        rhs: low.clone(),
-                    },
-                    Expr::Binary {
-                        op: BinaryOp::LessEqual,
-                        lhs: expr.clone(),
-                        rhs: high.clone(),
-                    },
-                ],
-            )?,
             Expr::Func {
                 order_syntax,
                 name,
@@ -193,7 +219,7 @@ impl ExpressionContext<'_> {
             }
         };
         if let Some(ty) = expected {
-            Self::coerce(value, ty, 2)
+            Self::coerce(value, ty, CoercionForm::CoerceImplicitCast)
         } else {
             Ok(value)
         }
@@ -213,14 +239,17 @@ impl ExpressionContext<'_> {
             .unwrap_or(ColumnType::Text);
         let value = if source.is_none() {
             if let Some(value) = crate::expr::enums::fold_unknown_literal(
-                self.types.and_then(FunctionTypeResolver::enum_labels),
+                self.context
+                    .types
+                    .and_then(FunctionTypeResolver::enum_labels),
                 value,
                 &ty,
             )? {
                 value
             } else if let uqa_core::Value::Str(text) = value {
                 if crate::expr::requires_catalog_constant_input(&ty) {
-                    self.types
+                    self.context
+                        .types
                         .and_then(FunctionTypeResolver::catalog_input_functions)
                         .ok_or_else(|| {
                             SQLError::Internal("catalog input functions are unavailable".into())
@@ -257,7 +286,9 @@ impl ExpressionContext<'_> {
                 value,
                 &ty,
                 source,
-                self.types.and_then(FunctionTypeResolver::composite_types),
+                self.context
+                    .types
+                    .and_then(FunctionTypeResolver::composite_types),
             )?,
             ty: Some(ty),
         })
@@ -288,7 +319,7 @@ impl ExpressionContext<'_> {
     }
 
     fn resolve_type(&self, name: &str) -> Result<ColumnType, SQLError> {
-        if let Some(resolver) = self.types {
+        if let Some(resolver) = self.context.types {
             if let Some(ty) = resolver.resolve_type_name(name)? {
                 return Ok(ty);
             }
@@ -297,7 +328,7 @@ impl ExpressionContext<'_> {
     }
 
     fn column(&self, name: &str, qualifier: Option<&str>) -> Result<TypedNode, SQLError> {
-        if let Some(ty) = self.domain_value {
+        if let Some(ty) = self.context.domain_value {
             if name != "value" || qualifier.is_some() {
                 return Err(SQLError::UnknownColumn(name.into()));
             }
@@ -314,11 +345,11 @@ impl ExpressionContext<'_> {
                 ty: Some(ty.clone()),
             });
         }
-        let column = self.schema.column_reference(name, qualifier)?;
-        Ok(Self::variable(column))
+        let column = self.context.schema.column_reference(name, qualifier)?;
+        Ok(self.variable(column))
     }
 
-    fn variable(column: ColumnReference<'_>) -> TypedNode {
+    fn variable(&self, column: ColumnReference<'_>) -> TypedNode {
         let ty = column.ty;
         let ordinal = column.attribute_number;
         TypedNode {
@@ -331,7 +362,7 @@ impl ExpressionContext<'_> {
                     ("vartypmod", pg_type_modifier(ty).into()),
                     ("varcollid", column.collation_oid.into()),
                     ("varnullingrels", Field::List(vec![Field::Atom("b".into())])),
-                    ("varlevelsup", 0.into()),
+                    ("varlevelsup", self.levels_up.into()),
                     ("varreturningtype", 0.into()),
                     ("varnosyn", 1.into()),
                     ("varattnosyn", ordinal.into()),
@@ -343,6 +374,16 @@ impl ExpressionContext<'_> {
     }
 
     fn binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
+        if let (Expr::Row(_), Expr::ScalarSubquery(query)) = (lhs, rhs) {
+            return self.sublink(
+                SubqueryInput::Comparison {
+                    op: op.into(),
+                    left: lhs,
+                    quantifier: None,
+                },
+                query,
+            );
+        }
         if let (Expr::Row(left), Expr::Row(right)) = (lhs, rhs) {
             return self.row_comparison(op, left, right);
         }
@@ -351,13 +392,22 @@ impl ExpressionContext<'_> {
 
     fn scalar_binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
         let types = [self.expression_type(lhs)?, self.expression_type(rhs)?];
-        let [left, right, result] =
-            binary_operator_types(op, types[0].as_ref(), types[1].as_ref())?;
-        let identity = binary_operator_catalog_entry(op, [&left, &right])?;
-        let arguments = [
-            self.encode(lhs, Some(&left))?,
-            self.encode(rhs, Some(&right))?,
-        ];
+        let types = binary_operator_types(op, types[0].as_ref(), types[1].as_ref())?;
+        Self::binary_with_inputs(op.sql(), types, |left, right| {
+            Ok([
+                self.encode(lhs, Some(left))?,
+                self.encode(rhs, Some(right))?,
+            ])
+        })
+    }
+
+    fn binary_with_inputs(
+        name: &str,
+        [left, right, result]: [ColumnType; 3],
+        encode: impl FnOnce(&ColumnType, &ColumnType) -> Result<[TypedNode; 2], SQLError>,
+    ) -> Result<TypedNode, SQLError> {
+        let identity = named_binary_operator_catalog_entry(name, [&left, &right])?;
+        let arguments = encode(&left, &right)?;
         Ok(operator_node(
             identity.oid,
             identity.function_oid,
@@ -374,17 +424,21 @@ impl ExpressionContext<'_> {
                     .map(|value| value.node.into())
             })
             .collect::<Result<_, _>>()?;
-        Ok(TypedNode {
-            node: Node::new(
-                "BOOLEXPR",
-                [
-                    ("boolop", Field::Atom(operator.into())),
-                    ("args", Field::List(args)),
-                    ("location", (-1).into()),
-                ],
-            ),
-            ty: Some(ColumnType::Boolean),
-        })
+        Ok(boolean_node(operator, args))
+    }
+}
+
+fn boolean_node(operator: &str, args: Vec<Field>) -> TypedNode {
+    TypedNode {
+        node: Node::new(
+            "BOOLEXPR",
+            [
+                ("boolop", Field::Atom(operator.into())),
+                ("args", Field::List(args)),
+                ("location", (-1).into()),
+            ],
+        ),
+        ty: Some(ColumnType::Boolean),
     }
 }
 

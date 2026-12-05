@@ -164,8 +164,9 @@ impl RetainedRoutineFinalization {
                             let mut input = reader.input();
                             let control =
                                 ProductionControl::new(input.memory, &original, input.cancellation);
+                            let memory = input.memory;
                             let record = declaration.as_mut();
-                            record
+                            let analysis = record
                                 .binding
                                 .as_mut()
                                 .expect("selected catalog compilation")
@@ -175,7 +176,9 @@ impl RetainedRoutineFinalization {
                                     lowered,
                                     &control,
                                     &mut input,
-                                )
+                                );
+                            let lease = memory.reserve(size_of_val(&analysis))?;
+                            Budgeted::new(Box::pin(analysis), lease)
                                 .await
                                 .map_err(|error| catalog_message(error, &control))?;
                             Ok(declaration)

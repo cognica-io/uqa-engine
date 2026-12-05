@@ -75,10 +75,7 @@ pub fn construct_with_state(
     mut evaluate: impl FnMut(usize) -> Result<Produced<Value>, SQLError>,
 ) -> Result<Produced<Value>, SQLError> {
     control.check()?;
-    if binding.attributes.len() != arguments
-        || binding.attributes.iter().any(|number| *number <= 0)
-        || binding.attributes.windows(2).any(|pair| pair[0] >= pair[1])
-    {
+    if !binding.valid_positions(arguments) {
         return Err(SQLError::Internal(
             "invalid stored composite constructor positions".into(),
         ));
@@ -194,7 +191,9 @@ pub fn retain_argument_types(
                     .attributes
                     .iter()
                     .find(|attribute| attribute.number == *number)
-                    .map_or(ColumnType::Integer, |attribute| attribute.ty.clone())
+                    .map_or(super::DROPPED_ROW_FIELD_TYPE, |attribute| {
+                        attribute.ty.clone()
+                    })
             })
             .collect(),
     );

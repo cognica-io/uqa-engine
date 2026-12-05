@@ -119,20 +119,13 @@ fn malformed_sort_and_window_flags_are_rejected() {
 }
 
 #[test]
-fn unsupported_expression_shapes_fail_instead_of_losing_semantics() {
-    for (sql, expected) in [
-        (
-            "SELECT 2 > ANY (SELECT value FROM values_table)",
-            "ANY subquery operator",
-        ),
-        ("SELECT 1 ORDER BY 1 USING >", "USING operators"),
-    ] {
-        let error = crate::compile(sql).expect_err(sql);
-        assert!(
-            matches!(&error, SQLError::Unsupported(message) if message.contains(expected)),
-            "unexpected error for {sql}: {error}"
-        );
-    }
+fn explicit_sort_operators_require_a_supported_ordering() {
+    let sql = "SELECT 1 ORDER BY 1 USING >";
+    let error = crate::compile(sql).expect_err(sql);
+    assert!(
+        matches!(&error, SQLError::Unsupported(message) if message.contains("USING operators")),
+        "{error}"
+    );
 }
 
 #[test]

@@ -7,15 +7,15 @@
 //! Scalar operator, array, and membership expression nodes.
 
 use super::{
-    operator_node, values, BinaryOp, ColumnType, Expr, ExpressionContext, Field, Node, SQLError,
-    TypedNode,
+    operator_node, values, BinaryOp, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode,
 };
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_oid};
 use crate::type_resolution::{
     binary_operator_catalog_entry, binary_operator_types, common_type, unary_minus_catalog_entry,
 };
+use pg_query::protobuf::CoercionForm;
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn named_binary_operator(
         &self,
         name: &str,
@@ -32,21 +32,12 @@ impl ExpressionContext<'_> {
             types[0].as_ref(),
             types[1].as_ref(),
         )?;
-        let identity = crate::type_resolution::named_binary_operator_catalog_entry(
-            name,
-            [&selected[0], &selected[1]],
-        )?;
-        let arguments = [
-            self.encode(left, Some(&selected[0]))?,
-            self.encode(right, Some(&selected[1]))?,
-        ];
-        let [_, _, result] = selected;
-        Ok(operator_node(
-            identity.oid,
-            identity.function_oid,
-            arguments,
-            result,
-        ))
+        Self::binary_with_inputs(name, selected, |left_type, right_type| {
+            Ok([
+                self.encode(left, Some(left_type))?,
+                self.encode(right, Some(right_type))?,
+            ])
+        })
     }
 
     pub(super) fn concatenation(&self, arguments: &[Expr]) -> Result<TypedNode, SQLError> {
@@ -114,7 +105,11 @@ impl ExpressionContext<'_> {
             .as_ref()
             .ok_or_else(|| crate::type_resolution::ambiguous_prefix_operator("-", "unknown"))?;
         let operator = unary_minus_catalog_entry(ty)?;
-        let value = Self::coerce(value, &operator.operand_type, 2)?;
+        let value = Self::coerce(
+            value,
+            &operator.operand_type,
+            CoercionForm::CoerceImplicitCast,
+        )?;
         Ok(operator_node(
             operator.oid,
             operator.function_oid,
@@ -209,7 +204,7 @@ impl ExpressionContext<'_> {
             BinaryOp::Equal
         };
         let (variables, plain): (Vec<_>, Vec<_>) = list.iter().partition(|expression| {
-            self.domain_value.is_none()
+            self.context.domain_value.is_none()
                 && expression.any_node(&|node| {
                     matches!(node, Expr::Column(_) | Expr::QualifiedColumn { .. })
                 })
@@ -276,7 +271,10 @@ impl ExpressionContext<'_> {
     ) -> Result<TypedNode, SQLError> {
         let [left, right, result] = binary_operator_types(op, lhs.ty.as_ref(), rhs.ty.as_ref())?;
         let identity = binary_operator_catalog_entry(op, [&left, &right])?;
-        let arguments = [Self::coerce(lhs, &left, 2)?, Self::coerce(rhs, &right, 2)?];
+        let arguments = [
+            Self::coerce(lhs, &left, CoercionForm::CoerceImplicitCast)?,
+            Self::coerce(rhs, &right, CoercionForm::CoerceImplicitCast)?,
+        ];
         Ok(operator_node(
             identity.oid,
             identity.function_oid,

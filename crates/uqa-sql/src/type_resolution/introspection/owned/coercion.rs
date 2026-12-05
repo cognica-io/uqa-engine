@@ -395,10 +395,15 @@ impl OwnedBinder<'_> {
         mut expression: OwnedScalarExpr,
     ) -> Result<OwnedScalarExpr, SQLError> {
         let control = &self.context.control;
-        if let ScalarExpr::Cast { expr, ty, .. } = &*expression {
-            if self.context.cast_preserves_operand(ty, expr)? {
-                return self.bind(expression.select_child(0));
-            }
+        let ScalarExpr::Cast { expr, ty, .. } = &*expression else {
+            unreachable!()
+        };
+        let target = self.context.cast_target(ty)?;
+        if self
+            .context
+            .cast_preserves_operand(target.as_deref(), expr)?
+        {
+            return self.bind(expression.select_child(0));
         }
         expression = expression.map_child_with_parent(0, control, |parent, child| {
             let ScalarExpr::Cast { ty, .. } = parent else {
@@ -406,10 +411,12 @@ impl OwnedBinder<'_> {
             };
             self.fold_enum_array(child, ty)
         })?;
-        let ScalarExpr::Cast { expr, ty, implicit } = &*expression else {
+        let ScalarExpr::Cast { expr, implicit, .. } = &*expression else {
             unreachable!()
         };
-        let inputs = self.context.cast_inputs(ty, *implicit, expr)?;
+        let inputs = self
+            .context
+            .cast_inputs(target.as_deref(), *implicit, expr)?;
         expression = expression.map_child(0, control, |child| self.bind(child))?;
         let ScalarExpr::Cast { expr, ty, .. } = &*expression else {
             unreachable!()

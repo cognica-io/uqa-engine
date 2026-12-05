@@ -110,6 +110,7 @@ pub fn expr_has_window(expr: &ScalarExpr) -> bool {
         | ScalarExpr::Param(_)
         | ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => false,
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => false,
     }
 }

@@ -7,6 +7,7 @@
 //! Reconstruct ROW constructors and selected row comparisons.
 
 use super::{invalid, list, Field, Node, Renderer, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
     pub(super) fn is_record_argument(&self, argument: &Field) -> Result<bool, SQLError> {
@@ -88,9 +89,9 @@ impl Renderer<'_> {
                 .join(", ")
         };
         let mut output = format!("ROW({fields})");
-        match node.integer("row_format")? {
-            0 | 2 => {}
-            1 => {
+        match node.native_enum::<CoercionForm>("row_format")? {
+            CoercionForm::CoerceExplicitCall | CoercionForm::CoerceImplicitCast => {}
+            CoercionForm::CoerceExplicitCast => {
                 output.push_str("::");
                 output.push_str(&self.names.type_name(oid, -1)?);
             }
@@ -100,6 +101,18 @@ impl Renderer<'_> {
     }
 
     pub(super) fn row_comparison(&self, node: &Node) -> Result<String, SQLError> {
+        let (left, right, operator) = Self::ordered_row_operands(node)?;
+        Ok(format!(
+            "(ROW({}) {} ROW({}))",
+            self.row_fields(left)?,
+            operator,
+            self.row_fields(right)?
+        ))
+    }
+
+    pub(super) fn ordered_row_operands(
+        node: &Node,
+    ) -> Result<(&[Field], &[Field], &'static str), SQLError> {
         let left = list(node, "largs")?;
         let right = list(node, "rargs")?;
         let operators = oid_list(node, "opnos")?;
@@ -120,15 +133,10 @@ impl Renderer<'_> {
         }
         let operator = crate::type_resolution::binary_operator_by_oid(operators[0])
             .ok_or_else(|| invalid("unknown ROW comparison operator"))?;
-        Ok(format!(
-            "(ROW({}) {} ROW({}))",
-            self.row_fields(left)?,
-            operator.name,
-            self.row_fields(right)?
-        ))
+        Ok((left, right, operator.name))
     }
 
-    fn row_fields(&self, arguments: &[Field]) -> Result<String, SQLError> {
+    pub(super) fn row_fields(&self, arguments: &[Field]) -> Result<String, SQLError> {
         arguments
             .iter()
             .map(|argument| self.field(argument, self.pretty))

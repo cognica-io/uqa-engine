@@ -161,6 +161,17 @@ impl ObserveAllocations for ScalarExpr {
             } => {
                 observer.child(expr)?;
             }
+            Self::QuantifiedSubquery {
+                expr,
+                subquery: _,
+                quantifier: _,
+                operator,
+                test,
+            } => {
+                observer.child(expr)?;
+                observer.child(operator)?;
+                observer.child(test)?;
+            }
             Self::RetainedLiteral(value0) => {
                 observer.child(value0)?;
             }

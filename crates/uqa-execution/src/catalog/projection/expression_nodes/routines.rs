@@ -52,15 +52,28 @@ impl ExpressionRoutines for Routines<'_, '_> {
         )? {
             return self.selected(selected, call);
         }
-        let local = uqa_sql::parse_regobject_name(name)
-            .and_then(|parts| parts.last().cloned())
+        let parts = uqa_sql::parse_regobject_name(name)
             .ok_or_else(|| SQLError::Internal(format!("invalid stored routine name {name}")))?;
-        let declarations = PG18_BUILTIN_ROUTINE_GROUPS
+        let (schema, local) = super::super::split_object_name(
+            &parts,
+            &uqa_core::memory::ProductionControl::uncontrolled(),
+        )?;
+        let mut declarations = Vec::new();
+        for entry in PG18_BUILTIN_ROUTINE_GROUPS
             .iter()
             .flat_map(|group| group.iter())
             .filter(|entry| entry.name == local)
-            .map(|entry| self.declaration(*entry))
-            .collect::<Result<Vec<_>, _>>()?;
+        {
+            let visible = super::super::routine_oid_for_arguments(
+                self.0,
+                schema,
+                local,
+                entry.argument_types,
+            )?;
+            if visible == Some(entry.oid) {
+                declarations.push(self.declaration(*entry)?);
+            }
+        }
         select_routine(name, &declarations, call)
     }
 }
@@ -115,6 +128,8 @@ impl Routines<'_, '_> {
             .unwrap_or_else(|| self.type_oid(entry.return_type).map(|ty| ty.catalog_name()))?;
         Ok(RoutineDeclaration {
             oid: entry.oid,
+            kind: entry.kind.chars().next().expect("builtin routine kind"),
+            returns_set: entry.returns_set(),
             parameters,
             return_type,
         })
@@ -169,6 +184,7 @@ impl Routines<'_, '_> {
             })?;
         Ok(RoutineIdentity {
             oid: super::super::pg_proc::user_routine_catalog_oid(function)?,
+            returns_set: function.def.returns_set(),
             invocation: *selected.binding.invocation.ok_or_else(|| {
                 SQLError::Internal("selected routine has no invocation binding".into())
             })?,

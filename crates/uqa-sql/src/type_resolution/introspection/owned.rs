@@ -119,13 +119,24 @@ impl OwnedBinder<'_> {
             ScalarExpr::WindowCall { .. } => self.bind_window(expression),
             ScalarExpr::Case { .. } => self.bind_case(expression),
             ScalarExpr::Cast { .. } => self.bind_cast(expression),
+            ScalarExpr::InSubquery { .. } | ScalarExpr::QuantifiedSubquery { .. } => expression
+                .map_child(0, &self.control, |mut operand| {
+                    if let Some(depth) = self.quantified_row_casts(&operand)? {
+                        for _ in 0..depth {
+                            operand = operand.select_child(0);
+                        }
+                        if !matches!(&*operand, ScalarExpr::Row(_)) {
+                            operand = self.quantified_fields(operand)?;
+                        }
+                    }
+                    self.bind(operand)
+                }),
             ScalarExpr::Collated { .. }
             | ScalarExpr::Row(_)
             | ScalarExpr::Not(_)
             | ScalarExpr::And(_)
             | ScalarExpr::Or(_)
-            | ScalarExpr::IsNull { .. }
-            | ScalarExpr::InSubquery { .. } => self.bind_children(expression),
+            | ScalarExpr::IsNull { .. } => self.bind_children(expression),
             _ => Ok(expression),
         }
     }

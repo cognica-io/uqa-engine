@@ -233,21 +233,24 @@ pub(in crate::compiler) fn compile_a_expr(a: &pg_query::protobuf::AExpr) -> Resu
 }
 
 // Select the output node before reading children, then lower each operand once. Recursive calls retain two operand slots instead of a separate pair for every operator spelling.
-enum OperatorLowering {
+pub(crate) enum OperatorLowering {
     Binary(BinaryOp),
     Dispatched(FunctionDispatch),
     Call(&'static str),
 }
 
 impl OperatorLowering {
-    fn select(name: &str) -> Result<Self> {
+    pub(crate) fn select(name: &str) -> Result<Self> {
+        if let Some(operator) = crate::ast::ComparisonOperator::from_symbol(name) {
+            return Ok(Self::Binary(operator.binary()));
+        }
+        if let Some(operator) = PatternOperator::from_symbol(name) {
+            return Ok(Self::Dispatched(FunctionDispatch::Pattern {
+                operator,
+                oid: None,
+            }));
+        }
         Ok(match name {
-            "=" => Self::Binary(BinaryOp::Equal),
-            "<>" | "!=" => Self::Binary(BinaryOp::NotEqual),
-            "<" => Self::Binary(BinaryOp::Less),
-            "<=" => Self::Binary(BinaryOp::LessEqual),
-            ">" => Self::Binary(BinaryOp::Greater),
-            ">=" => Self::Binary(BinaryOp::GreaterEqual),
             "+" => Self::Binary(BinaryOp::Add),
             "-" => Self::Binary(BinaryOp::Subtract),
             "*" => Self::Binary(BinaryOp::Multiply),
@@ -264,12 +267,6 @@ impl OperatorLowering {
             ">>" => Self::Dispatched(FunctionDispatch::NumericOperator(
                 NumericOperator::ShiftRight,
             )),
-            "~" | "~*" | "!~" | "!~*" | "~~" | "!~~" | "~~*" | "!~~*" | "^@" => {
-                Self::Dispatched(FunctionDispatch::Pattern {
-                    operator: PatternOperator::from_symbol(name).expect("pattern symbol"),
-                    oid: None,
-                })
-            }
             "->" | "->>" => Self::Dispatched(FunctionDispatch::JsonExtract {
                 as_text: name == "->>",
                 path: false,

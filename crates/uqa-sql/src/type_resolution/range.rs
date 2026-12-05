@@ -119,27 +119,17 @@ fn select_binding(
         Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
         Ok(None) | Err(_) => return Ok(None),
     };
-    let dispatch = if let Some(name) = containment.filter(|_| args.len() == 2) {
-        let second_type = match super::call::infer_with_control(&args[1], infer, control) {
-            Ok(Some(ty)) => ty,
+    let second = if containment.is_some() && args.len() == 2 {
+        match super::call::infer_with_control(&args[1], infer, control) {
+            Ok(Some(ty)) => Some(ty),
             Err(error) if matches!(error.sqlstate(), Some("53200" | "57014")) => return Err(error),
             Ok(None) | Err(_) => return Ok(None),
-        };
-        let Some(dispatch) =
-            containment_dispatch_with_control(name, &first_type, &second_type, control)?
-        else {
-            return Ok(None);
-        };
-        dispatch
-    } else {
-        let Some((subtype, _, multirange)) = range_identity(&first_type) else {
-            return Ok(None);
-        };
-        FunctionDispatch::Range {
-            operation,
-            subtype,
-            multirange,
         }
+    } else {
+        None
+    };
+    let Some(dispatch) = typed_dispatch(operation, &first_type, second.as_deref(), control)? else {
+        return Ok(None);
     };
     if let FunctionDispatch::Range { subtype, .. } = dispatch {
         if previous.is_some_and(|previous| previous != subtype) {
@@ -183,8 +173,34 @@ pub(super) fn containment_dispatch_with_control(
     right: &ColumnType,
     control: &ProductionControl<'_>,
 ) -> Result<Option<FunctionDispatch>, SQLError> {
+    let Some(operation) = function_operation(name) else {
+        return Ok(None);
+    };
+    typed_dispatch(operation, left, Some(right), control)
+}
+
+pub(super) fn typed_dispatch(
+    operation: RangeFunctionOperation,
+    left: &ColumnType,
+    right: Option<&ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<FunctionDispatch>, SQLError> {
     control.check()?;
-    let contains = name == "contains_op";
+    let Some(right) = right.filter(|_| {
+        matches!(
+            operation,
+            RangeFunctionOperation::Contains | RangeFunctionOperation::ContainedBy
+        )
+    }) else {
+        return Ok(
+            range_identity(left).map(|(subtype, _, multirange)| FunctionDispatch::Range {
+                operation,
+                subtype,
+                multirange,
+            }),
+        );
+    };
+    let contains = operation == RangeFunctionOperation::Contains;
     let (container, element) = if contains {
         (left, right)
     } else {
@@ -227,7 +243,7 @@ pub(super) fn containment_dispatch_with_control(
     }))
 }
 
-fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
+pub(super) fn function_operation(name: &str) -> Option<RangeFunctionOperation> {
     let local = name.strip_prefix("pg_catalog.").unwrap_or(name);
     [
         ("lower", RangeFunctionOperation::Lower),

@@ -329,7 +329,10 @@ pub fn validate_trigger_condition_names(
     if condition.any_node(&|node| {
         matches!(
             node,
-            Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. }
+            Expr::ScalarSubquery(_)
+                | Expr::Exists { .. }
+                | Expr::InSubquery { .. }
+                | Expr::QuantifiedSubquery { .. }
         )
     }) {
         return Err(SQLError::Routine {
@@ -774,7 +777,7 @@ fn validate_rule_expr_scopes(catalog: &dyn RuleSourceCatalog, expr: &Expr) -> Re
         Expr::ScalarSubquery(body) | Expr::Exists { body, .. } => {
             validate_rule_select_scopes(catalog, body)?;
         }
-        Expr::InSubquery { expr, body, .. } => {
+        Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {
             validate_rule_expr_scopes(catalog, expr)?;
             validate_rule_select_scopes(catalog, body)?;
         }

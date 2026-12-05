@@ -36,6 +36,58 @@ pub(super) fn retain(
 }
 
 #[test]
+fn stored_membership_sublinks_keep_their_definition_time_row_fields() {
+    let layouts: Fixture = serde_json::from_str(include_str!("../../named_rows.json")).unwrap();
+    let reference: serde_json::Value =
+        serde_json::from_str(include_str!("../../query_scope/named_membership.json")).unwrap();
+    let schema = RowSchema::default();
+    for case in reference["cases"].as_array().unwrap() {
+        let sql = case["expression"].as_str().unwrap();
+        let Statement::Select(mut query) =
+            crate::compile(&format!("SELECT {sql}")).unwrap().remove(0)
+        else {
+            panic!("expected SELECT");
+        };
+        let expr = &mut query.projections[0].expr;
+        let start = layouts
+            .states
+            .iter()
+            .position(|state| case["state"] == state.name)
+            .unwrap();
+        let declared = Catalog(&layouts.states[start].catalog, true);
+        // Render the captured datum bytes with the local C char representation.
+        let expected = parse(case["node"].as_str().unwrap()).unwrap().to_string();
+        let check = |expr: &Expr, catalog: &Catalog<'_>| {
+            let context = expressions::ExpressionContext {
+                schema: &schema,
+                domain_value: None,
+                types: Some(catalog),
+                routines: &Routines,
+            };
+            let node = Field::Node(
+                context
+                    .check(expr)
+                    .unwrap_or_else(|error| panic!("{sql}: {error}")),
+            );
+            assert_eq!(node.to_string(), expected, "{sql}");
+            for (pretty, key) in [(false, "sql"), (true, "pretty")] {
+                assert_eq!(
+                    deparse::expression(&node, catalog, pretty).unwrap(),
+                    case[key].as_str().unwrap(),
+                    "{sql}"
+                );
+            }
+        };
+        check(expr, &declared);
+        retain(expr, &schema, &declared).unwrap();
+        let retained: Expr = serde_json::from_str(&serde_json::to_string(expr).unwrap()).unwrap();
+        for state in &layouts.states[start..] {
+            check(&retained, &Catalog(&state.catalog, false));
+        }
+    }
+}
+
+#[test]
 fn stored_rows_keep_postgresql_nodes_after_serialization_and_descriptor_changes() {
     let fixture: Fixture = serde_json::from_str(include_str!("../../named_rows.json")).unwrap();
     let initial = Catalog(&fixture.states[0].catalog, true);

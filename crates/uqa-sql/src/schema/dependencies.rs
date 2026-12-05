@@ -56,6 +56,7 @@ pub(crate) async fn observe_schema_expression<W: crate::catalog::work::Work + Se
             crate::ast::Expr::ScalarSubquery(_)
                 | crate::ast::Expr::Exists { .. }
                 | crate::ast::Expr::InSubquery { .. }
+                | crate::ast::Expr::QuantifiedSubquery { .. }
         ) {
             return Err(subquery_error(control));
         }

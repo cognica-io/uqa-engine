@@ -132,7 +132,8 @@ pub(super) fn removable(
             ScalarExpr::WindowCall { .. } | ScalarExpr::CompositeRow { .. } => removable = false,
             ScalarExpr::ScalarSubquery(_)
             | ScalarExpr::Exists { .. }
-            | ScalarExpr::InSubquery { .. } => contains_subquery = true,
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => contains_subquery = true,
             _ => {}
         }
         Ok(true)

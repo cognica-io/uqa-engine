@@ -584,7 +584,8 @@ fn collect_expr_prune_columns(
             | ScalarExpr::ScalarSubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::WindowCall { .. }
-            | ScalarExpr::InSubquery { .. } => *valid = false,
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => *valid = false,
             _ => (),
         }
         Ok::<_, std::convert::Infallible>(true)

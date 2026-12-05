@@ -8,8 +8,8 @@ use super::{Body, Empty, Field, Fields, Input, PlanMemory, SQLError, Step};
 use crate::ast::{
     ColumnType, CteMaterialization, CteSearchClause, FrameExclusion, FrameMode, FunctionBinding,
     InternalRelationId, JoinKind, JoinUsing, LockingClause, MergeTargetColumnBinding, NullsOrder,
-    OperatorJoinRelations, OrderBy, OverridingKind, Projection, ReturningAliases, SetOpKind,
-    TableFunction, WindowCallModifiers, WindowDefinition, WindowFrame, WindowReference,
+    OperatorJoinRelations, OrderBy, OverridingKind, Projection, Quantifier, ReturningAliases,
+    SetOpKind, TableFunction, WindowCallModifiers, WindowDefinition, WindowFrame, WindowReference,
     WindowReferenceKind, WindowSpec,
 };
 
@@ -20,6 +20,7 @@ macro_rules! empty {
 }
 empty! {
     String => String::new(), bool => false, usize => 0,
+    Quantifier => Quantifier::Any,
     CteMaterialization => CteMaterialization::Default, SetOpKind => SetOpKind::Union,
     JoinKind => JoinKind::Inner, FrameMode => FrameMode::Rows,
     FrameExclusion => FrameExclusion::NoOthers,
@@ -65,6 +66,9 @@ macro_rules! leaf {
 }
 leaf!(String, |input, memory, read| read!(input.plan_text(memory)));
 leaf!(bool, |input, _memory, read| read!(input.flag()));
+leaf!(Quantifier, |input, _memory, read| read!(
+    input.plan_quantifier()
+));
 leaf!(usize, |input, _memory, read| read!(input.binary.count()));
 leaf!(Vec<String>, |input, memory, read| read!(
     input.plan_texts(memory)

@@ -20,6 +20,12 @@ The named files below are existing independently captured PostgreSQL references 
 | Index probes, uniqueness, FK actions and command overlays | `composite_key_semantics` plus owner tests | Key and range references pass indexed/unindexed FK actions, uniqueness, representation changes, rollback and reopen. All three persistent providers pass concurrent reservation histories; native bit probes retain the existing 400-VM-step bound. |
 | Retained physical/enum consumers | `composite_datum_consumers`, `composite_catalog_array`, `composite_enum_*` | Retained physical-record, catalog-array and enum consumer/call-state references pass, including lazy reads, fresh sessions, physical identities and persistent reopening. |
 
+## Quantified subquery comparison
+
+For a fixed outer row, let each subquery output supply one nullable Boolean comparison. A scalar comparison uses the selected operator's two inputs. A row comparison pairs fields by position, checks each operator's Boolean result type and uses their common B-tree comparison strategy. Width and type checks precede execution, including when the subquery is empty.
+
+Fold the comparison results with SQL OR for `ANY` and `SOME`, or SQL AND for `ALL`. The empty folds are false and true respectively. By induction over the input rows, each prefix yields its decisive truth value if one has occurred, NULL if a comparison is unknown and none is decisive, and the identity otherwise. The decisive value absorbs every subsequent result, so evaluation can stop at its first occurrence. A correlated query restarts that fold for its current outer row. Storing its quantifier, selected operators and ordered operands retains the same fold when the query is read back.
+
 ## Cross-consumer field reference
 
 The independent `composite_consumer_matrix_oracle` captures 172 PostgreSQL 18.4 observations for double precision, numeric, bpchar, timetz, interval, JSONB, bytea, varying bits, integer arrays, int4range, int4multirange and oidvector fields. Each family uses the same retained composite values for scalar truth tables, comparison laws, DISTINCT, GROUP BY, window peers, joins, INTERSECT, B-tree probes and unique checks. Thirteen observations use a fresh PostgreSQL connection and actual provider reopening; the supplemental bpchar cases distinguish absent and explicit declaration modifiers, scalar text coercion and nested container output, and verify stored output after reopening. Version, collector/input hashes and container identity are retained in the compact fixture provenance.

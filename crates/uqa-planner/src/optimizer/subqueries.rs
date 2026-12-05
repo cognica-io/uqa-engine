@@ -88,6 +88,9 @@ fn referenced_slots(
                 }
                 | ScalarExpr::InSubquery {
                     subquery: index, ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    subquery: index, ..
                 } => {
                     slots.insert_copy(*index, ())?;
                 }

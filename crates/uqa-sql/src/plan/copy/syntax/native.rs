@@ -149,6 +149,7 @@ macro_rules! inline_fields {
 
 inline_fields!(
     ast::BinaryOp,
+    ast::Quantifier,
     ast::FunctionOrderSyntax,
     ast::FunctionParamMode,
     ast::InternalColumnRef,

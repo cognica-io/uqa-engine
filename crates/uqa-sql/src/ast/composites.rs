@@ -64,6 +64,20 @@ pub struct CompositeRowBinding {
 }
 
 impl CompositeRowBinding {
+    pub(crate) fn physical_width(&self, arguments: usize) -> Option<i16> {
+        let width = self.layout?.width;
+        (width >= 0
+            && self.valid_positions(arguments)
+            && self.attributes.last().is_none_or(|last| *last <= width))
+        .then_some(width)
+    }
+
+    pub(crate) fn valid_positions(&self, arguments: usize) -> bool {
+        self.attributes.len() == arguments
+            && self.attributes.first().is_none_or(|first| *first > 0)
+            && self.attributes.windows(2).all(|pair| pair[0] < pair[1])
+    }
+
     pub(crate) fn retire_step(&mut self) -> bool {
         let Some(types) = self.argument_types.as_mut() else {
             return true;

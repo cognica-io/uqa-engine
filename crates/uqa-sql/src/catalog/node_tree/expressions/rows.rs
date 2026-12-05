@@ -6,9 +6,7 @@
 
 //! Preserve row construction and the selected scalar operators in catalog comparisons.
 
-use super::{
-    values, BinaryOp, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode,
-};
+use super::{values, BinaryOp, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::type_resolution::binary_operator_by_oid;
 use crate::type_resolution::row_comparison;
@@ -19,7 +17,59 @@ mod inputs;
 mod named;
 mod stored;
 
-impl ExpressionContext<'_> {
+pub(super) enum ComparisonField<'a> {
+    Expression(&'a Expr),
+    Converted(TypedNode),
+}
+
+impl Encoder<'_> {
+    /// Use the same transformed operand as SQL analysis, including the definition-time layout of a named ROW.
+    pub(super) fn subquery_comparison_fields<'a>(
+        &self,
+        left: &'a Expr,
+    ) -> Result<Vec<ComparisonField<'a>>, SQLError> {
+        let mut row = left;
+        if matches!(left, Expr::Cast { .. }) {
+            let plan = crate::plan::ExpressionPlan::lower(left.clone());
+            let Some(depth) = crate::type_resolution::quantified_row_casts(
+                &plan.scalar,
+                self.context.schema,
+                &[],
+                self.context.types,
+                &uqa_core::memory::ProductionControl::uncontrolled(),
+            )?
+            else {
+                return Ok(vec![ComparisonField::Expression(left)]);
+            };
+            for _ in 0..depth {
+                let Expr::Cast { expr, .. } = row else {
+                    return Err(super::super::invalid("invalid transformed row cast"));
+                };
+                row = expr;
+            }
+        }
+        let fields = match row {
+            Expr::Row(fields) => {
+                return Ok(fields.iter().map(ComparisonField::Expression).collect())
+            }
+            Expr::CompositeRow { items, binding } => self.stored_row_fields(items, binding)?,
+            Expr::Cast { expr, ty, .. } => {
+                let target = self.resolve_type(ty)?;
+                let ColumnType::Composite(reference) = &target else {
+                    return Err(super::super::invalid(
+                        "expected a named composite constructor",
+                    ));
+                };
+                let fields = self
+                    .anonymous_row_elements(expr)?
+                    .ok_or_else(|| super::super::invalid("expected a row constructor"))?;
+                self.named_row_fields(fields, &target, reference.oid)?
+            }
+            _ => return Ok(vec![ComparisonField::Expression(row)]),
+        };
+        Ok(fields.into_iter().map(ComparisonField::Converted).collect())
+    }
+
     pub(super) fn row(&self, elements: &[Expr]) -> Result<TypedNode, SQLError> {
         inputs::anonymous_row(self.row_inputs(elements)?)
     }
@@ -46,13 +96,21 @@ impl ExpressionContext<'_> {
         right: &[Expr],
     ) -> Result<TypedNode, SQLError> {
         row_comparison::validate_width(left.len(), right.len(), false)?;
-        let mut operators = left
+        let operators = left
             .iter()
             .zip(right)
-            .map(|(left, right)| {
-                let selected = self.scalar_binary(op, left, right)?;
-                row_comparison::require_boolean(selected.type_ref()?)?;
-                Ok(selected.node)
+            .map(|(left, right)| self.scalar_binary(op, left, right));
+        Self::row_comparison_operators(operators)
+    }
+
+    pub(super) fn row_comparison_operators(
+        operators: impl Iterator<Item = Result<TypedNode, SQLError>>,
+    ) -> Result<TypedNode, SQLError> {
+        let mut operators = operators
+            .map(|operator| {
+                let operator = operator?;
+                row_comparison::require_boolean(operator.type_ref()?)?;
+                Ok(operator.node)
             })
             .collect::<Result<Vec<_>, SQLError>>()?;
         if operators.len() == 1 {
@@ -74,13 +132,11 @@ impl ExpressionContext<'_> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let comparison = row_comparison::interpretation(operator_name, &interpretations)?;
-        if matches!(comparison, 3 | 6) {
-            return Ok(boolean_node(boolean(
-                if comparison == 3 { "and" } else { "or" },
-                operators,
-            )));
+        match comparison.operator {
+            crate::ast::ComparisonOperator::Equal => Ok(boolean_node(boolean("and", operators))),
+            crate::ast::ComparisonOperator::NotEqual => Ok(boolean_node(boolean("or", operators))),
+            _ => row_ordering_node(comparison.strategy, operators, interpretations),
         }
-        row_ordering_node(comparison, operators, interpretations)
     }
 }
 
@@ -132,7 +188,7 @@ fn require_equal_width<T, U>(left: &[T], right: &[U]) -> Result<(), SQLError> {
     row_comparison::validate_width(left.len(), right.len(), true)
 }
 
-fn node_list(values: Vec<Field>) -> Field {
+pub(super) fn node_list(values: Vec<Field>) -> Field {
     if values.is_empty() {
         Field::Null
     } else {

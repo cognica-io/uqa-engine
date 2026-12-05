@@ -70,6 +70,7 @@ pub(super) fn take(value: &mut Expr) -> Option<Expr> {
         | Expr::IsNull { .. }
         | Expr::Cast { .. }
         | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. }
         | Expr::ScalarSubquery(_)
         | Expr::Exists { .. }
         | Expr::Star

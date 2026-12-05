@@ -62,6 +62,9 @@ impl<W: ScalarInputWork, I: QueryIndexInput<W>, const BEFORE: bool> Edit<W>
             }
             | ScalarExpr::InSubquery {
                 subquery: index, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: index, ..
             } => Some(self.0.index(*index, control, work)),
             _ => None,
         });
@@ -74,6 +77,9 @@ impl<W: ScalarInputWork, I: QueryIndexInput<W>, const BEFORE: bool> Edit<W>
                         subquery: index, ..
                     }
                     | ScalarExpr::InSubquery {
+                        subquery: index, ..
+                    }
+                    | ScalarExpr::QuantifiedSubquery {
                         subquery: index, ..
                     } => *index = replacement,
                     _ => unreachable!("selected scalar-query occurrence"),
