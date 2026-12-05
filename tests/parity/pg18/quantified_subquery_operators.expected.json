@@ -753,6 +753,462 @@
       ],
       "notices": [],
       "id": "read_routine"
+    },
+    {
+      "sql": "SELECT '[1,3)'::int4range << ANY (SELECT '[3,5)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_shift_left"
+    },
+    {
+      "sql": "SELECT '[3,5)'::int4range >> ALL (SELECT '[1,3)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_shift_right"
+    },
+    {
+      "sql": "SELECT '[1,4)'::int4range &< ANY (SELECT '[3,6)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_left_overlap"
+    },
+    {
+      "sql": "SELECT '[1,4)'::int4range &> ANY (SELECT '[3,6)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_right_overlap"
+    },
+    {
+      "sql": "SELECT 'empty'::int4range << ALL (SELECT '[1,3)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_empty"
+    },
+    {
+      "sql": "SELECT '[1,3)'::int4range << ANY (VALUES ('[2,4)'::int4range), (NULL::int4range)) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_nullable"
+    },
+    {
+      "sql": "SELECT '{[1,2),[3,4)}'::int4multirange << ANY (SELECT '[4,6)'::int4range) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "range_multirange"
+    },
+    {
+      "sql": "SELECT 12 << 1 AS left_shift, B'1100' >> 1 AS bits, '[1,3)'::int4range << '[3,5)'::int4range AS strictly_left, '[3,5)'::int4range >> '[1,3)'::int4range AS strictly_right",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "left_shift",
+            "bits",
+            "strictly_left",
+            "strictly_right"
+          ],
+          "type_oids": [
+            23,
+            1560,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "24",
+              "0110",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar_shifts"
+    },
+    {
+      "sql": "SELECT '[1,4)'::int4range &< '[3,6)'::int4range AS left_side, '[1,4)'::int4range &> '[3,6)'::int4range AS right_side, '{}'::int4multirange &< '{}'::int4multirange AS empty, NULL::int4range &> '[2,3)'::int4range AS missing",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "left_side",
+            "right_side",
+            "empty",
+            "missing"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "f",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar_positions"
+    },
+    {
+      "sql": "SELECT '[1,3]'::numrange << '[3,5)'::numrange AS touching, '[1,3)'::numrange << '[3,5]'::numrange AS separate, '[1,3]'::numrange &< '(0,3)'::numrange AS upper_inclusive, '(1,4)'::numrange &> '[1,2]'::numrange AS lower_exclusive",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "touching",
+            "separate",
+            "upper_inclusive",
+            "lower_exclusive"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "inclusive_positions"
+    },
+    {
+      "sql": "SELECT '(,3)'::int4range &> '(,8)'::int4range AS same_lower, '[1,)'::int4range &< '[1,9)'::int4range AS unbounded_upper, '[1,3)'::int4range OPERATOR(pg_catalog.<<) ANY (SELECT '{[3,5),[9,12)}'::int4multirange) AS before_all",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "same_lower",
+            "unbounded_upper",
+            "before_all"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "infinite_positions"
+    },
+    {
+      "sql": "SELECT '{[1,2),[7,8)}'::int4multirange << '{[4,6)}'::int4multirange AS hole, '{[1,2),[7,8)}'::int4multirange &< '{[2,9)}'::int4multirange AS last_bound, '[2,4)'::int4range &> '{[1,2),[9,10)}'::int4multirange AS first_bound",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hole",
+            "last_bound",
+            "first_bound"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "multi_positions"
+    },
+    {
+      "sql": "CREATE FUNCTION public.\"&<\"(int4range,int4range) RETURNS boolean LANGUAGE SQL IMMUTABLE RETURN false",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "operator_shadow"
+    },
+    {
+      "sql": "SELECT '[1,2)'::int4range OPERATOR(pg_catalog.&<) '[3,4)'::int4range AS qualified, public.\"&<\"('[1,2)'::int4range,'[3,4)'::int4range) AS routine",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "qualified",
+            "routine"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "operator_shadow_call"
+    },
+    {
+      "sql": "CREATE VIEW positions AS SELECT '[1,3)'::int4range << ANY (SELECT '[3,4)'::int4range) AS any_left, '[2,4)'::int4range &> '[3,5)'::int4range AS right_bound",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_range_view"
+    },
+    {
+      "sql": "SELECT any_left, right_bound FROM positions",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "any_left",
+            "right_bound"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_range_view"
+    },
+    {
+      "sql": "CREATE FUNCTION range_before_all(int4range) RETURNS boolean LANGUAGE SQL RETURN $1 OPERATOR(pg_catalog.<<) ALL (VALUES ('[4,6)'::int4range), ('[5,7)'::int4range))",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "stored_range_routine"
+    },
+    {
+      "sql": "SELECT range_before_all('[1,4)'::int4range) AS yes, range_before_all('empty'::int4range) AS no",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "yes",
+            "no"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_range_routine"
     }
   ]
 }

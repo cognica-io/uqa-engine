@@ -24,9 +24,8 @@ pub enum BinaryOperatorInput<'a> {
 
 impl<'a> BinaryOperatorInput<'a> {
     /// Bind the scalar implementation at the same operator lookup that selects its operand types.
-    pub(crate) fn scalar_test(
+    pub(crate) fn bind_scalar_test(
         self,
-        entry: BinaryOperatorCatalogEntry,
         operands: [&ColumnType; 2],
         collation: Option<crate::catalog::collations::CollationSelection>,
         control: &ProductionControl<'_>,
@@ -34,9 +33,16 @@ impl<'a> BinaryOperatorInput<'a> {
         use crate::ast::{FunctionBinding, FunctionDispatch};
         use crate::compiler::OperatorLowering;
         use crate::ir::BoundSubqueryTest;
+        let syntax = OperatorLowering::from_syntax(self.name());
+        let entry = self.catalog_entry(operands, control)?;
         let oid = u32::try_from(entry.oid)
             .map_err(|_| SQLError::Internal("invalid selected operator OID".into()))?;
-        let binding = match OperatorLowering::select(self.name())? {
+        let implementation = match entry.range_dispatch(operands, control)? {
+            Some(dispatch) => OperatorLowering::Dispatched(dispatch),
+            None => syntax
+                .ok_or_else(|| SQLError::Unsupported(format!("operator `{}`", self.name())))?,
+        };
+        let binding = match implementation {
             OperatorLowering::Binary(op) => {
                 let strategy = op.comparison().ok_or_else(|| {
                     SQLError::Internal("nonboolean comparison implementation".into())
@@ -63,21 +69,10 @@ impl<'a> BinaryOperatorInput<'a> {
                 FunctionBinding::dispatched_with_control(dispatch, control)?
             }
             OperatorLowering::Call(name) => {
-                let dispatch = match super::super::range::function_operation(name) {
-                    Some(operation) => super::super::range::typed_dispatch(
-                        operation,
-                        operands[0],
-                        Some(operands[1]),
-                        control,
-                    )?,
-                    None => None,
-                };
-                match dispatch {
-                    Some(dispatch) => FunctionBinding::dispatched_with_control(dispatch, control)?,
-                    None => {
-                        FunctionBinding::builtin_by_name_with_control(name, collation, control)?
-                    }
-                }
+                FunctionBinding::builtin_by_name_with_control(name, collation, control)?
+            }
+            OperatorLowering::Catalog(name) => {
+                return Err(SQLError::Unsupported(format!("operator `{name}`")))
             }
         };
         let (mut binding, memory) = binding.into_parts();

@@ -43,6 +43,7 @@ syntax_struct!(crate::ast::FunctionBinding {
 
 syntax_enum!(crate::ast::FunctionDispatch {
     NumericOperator(value0),
+    CatalogBinary,
     ObjectPrivilege(value0),
     Pattern { operator, oid },
     PatternEscape { similar },
@@ -147,7 +148,11 @@ syntax_enum!(crate::ast::RangeFunctionOperation {
     ContainedBy,
     ContainsElement,
     ElementContainedBy,
-    Adjacent
+    Adjacent,
+    StrictlyLeft,
+    StrictlyRight,
+    DoesNotExtendRight,
+    DoesNotExtendLeft
 });
 
 syntax_struct!(crate::ast::RoutineInvocationBinding {

@@ -178,7 +178,8 @@ fn restored_quantified_subqueries_keep_view_and_routine_operators(#[case] provid
                  INSERT INTO limits VALUES (1, 'a%'), (3, 'b%');
                  CREATE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ALL (SELECT a FROM limits);
                  CREATE VIEW checked AS SELECT 'beta' LIKE ANY (SELECT pattern FROM limits) AS matched,
-                     ROW(2,3) < ANY (SELECT a,a FROM limits) AS ordered, passes(2) AS passed",
+                     ROW(2,3) < ANY (SELECT a,a FROM limits) AS ordered, passes(2) AS passed,
+                     '[1,3)'::int4range << ANY (SELECT int4range(a, a + 1) FROM limits) AS positioned",
                 &[],
             ).unwrap();
         },
@@ -189,24 +190,39 @@ fn restored_quantified_subqueries_keep_view_and_routine_operators(#[case] provid
                  INSERT INTO limits VALUES (-1, 'x%');
                  CREATE OR REPLACE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ANY (SELECT a FROM limits);
                  CREATE OR REPLACE VIEW checked AS SELECT 'beta' LIKE ALL (SELECT pattern FROM limits) AS matched,
-                     ROW(2,3) >= ALL (SELECT a,a FROM limits) AS ordered, passes(2) AS passed",
+                     ROW(2,3) >= ALL (SELECT a,a FROM limits) AS ordered, passes(2) AS passed,
+                     '[1,3)'::int4range &< ALL (SELECT int4range(a, a + 1) FROM limits) AS positioned",
                 &[],
             ).unwrap();
         },
         |db| {
             let result = db
-                .sql("SELECT matched, ordered, passed FROM checked", &[])
+                .sql(
+                    "SELECT matched, ordered, passed, positioned FROM checked",
+                    &[],
+                )
                 .unwrap();
-            ["matched", "ordered", "passed"].map(|column| result.rows[0][column].clone())
+            ["matched", "ordered", "passed", "positioned"]
+                .map(|column| result.rows[0][column].clone())
         },
     );
     assert_eq!(
         initial,
-        [Value::Bool(true), Value::Bool(true), Value::Bool(false)]
+        [
+            Value::Bool(true),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Bool(true)
+        ]
     );
     assert_eq!(
         changed,
-        [Value::Bool(false), Value::Bool(false), Value::Bool(true)]
+        [
+            Value::Bool(false),
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Bool(false)
+        ]
     );
 }
 

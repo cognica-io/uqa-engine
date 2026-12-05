@@ -254,9 +254,9 @@ pub fn bound_scalar_function_strictness(
                 crate::type_resolution::concatenation::selected(oid)
                     .map(|operator| operator.procedure().strict)
             }),
-            FunctionDispatch::NumericOperator(_) | FunctionDispatch::ObjectPrivilege(_) => {
-                Some(true)
-            }
+            FunctionDispatch::NumericOperator(_)
+            | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
             FunctionDispatch::MergeAction => Some(false),
@@ -364,7 +364,10 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::TypeOf { type_oid } => {
             Ok(control.finish(Value::Int(i64::from(type_oid)), control.empty_reservation())?)
         }
-        FunctionDispatch::NumericOperator(operator) => {
+        FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
+            let operator =
+                crate::type_resolution::OperatorCall::from_dispatch(&binding.name, Some(dispatch))?
+                    .expect("structural operator");
             super::numeric_operator::eval_bound_operator_with_control(
                 operator, binding, evaluated, control,
             )

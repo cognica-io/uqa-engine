@@ -10,7 +10,7 @@ use super::{NumericOperator, NumericOperatorTypes};
 use crate::{
     type_resolution::{
         common::base_type,
-        operators::{named_binary_operator_catalog_entry, resolution},
+        operators::{resolution, volatility},
         overload_resolution::select_local_builtin_with_control,
         BuiltinFunctionOverload,
     },
@@ -34,32 +34,40 @@ pub fn numeric_operator_types_with_control(
         )));
     }
     if let [left, right] = arguments {
-        let types = resolution::named_binary_operator_types_with_control(
-            operator.symbol(),
-            left.as_ref(),
-            right.as_ref(),
-            control,
-        )?;
-        let entry = named_binary_operator_catalog_entry(operator.symbol(), [&types[0], &types[1]])?;
-        let values = argument_buffer(2, control)?;
-        // The complete two-slot buffer is already admitted. Moving the selected type fields into it performs no allocation or fallible operation before the final composite owner is constructed.
-        let (mut values, values_memory) = values.into_parts();
-        let ([left, right, result], type_memory) = types.into_parts();
-        values.push(left);
-        values.push(right);
-        return control
-            .finish(
-                NumericOperatorTypes {
-                    arguments: values,
-                    result,
-                    oid: entry.oid,
-                    function_oid: entry.function_oid,
-                },
-                control.combine(values_memory, type_memory),
-            )
-            .map_err(Into::into);
+        return binary_operator_types(operator.symbol(), left.as_ref(), right.as_ref(), control);
     }
     prefix_operator_types(operator, arguments[0].as_ref(), control)
+}
+
+pub(super) fn binary_operator_types(
+    name: &str,
+    left: Option<&ColumnType>,
+    right: Option<&ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<NumericOperatorTypes>, SQLError> {
+    let types = resolution::named_binary_operator_types_with_control(name, left, right, control)?;
+    let entry = volatility::named_binary_operator_catalog_entry_with_control(
+        name,
+        [&types[0], &types[1]],
+        control,
+    )?;
+    let values = argument_buffer(2, control)?;
+    // The complete two-slot buffer is already admitted. Moving the selected type fields into it performs no allocation or fallible operation before the final composite owner is constructed.
+    let (mut values, values_memory) = values.into_parts();
+    let ([left, right, result], type_memory) = types.into_parts();
+    values.push(left);
+    values.push(right);
+    control
+        .finish(
+            NumericOperatorTypes {
+                arguments: values,
+                result,
+                oid: entry.oid,
+                function_oid: entry.function_oid,
+            },
+            control.combine(values_memory, type_memory),
+        )
+        .map_err(Into::into)
 }
 
 fn prefix_operator_types(

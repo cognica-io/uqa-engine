@@ -95,9 +95,8 @@ fn stored_quantified_nodes_encode_the_bound_overload() {
     let control = ProductionControl::uncontrolled();
     let operand_type = ColumnType::Integer;
     let inputs = [&operand_type; 2];
-    let entry = op.catalog_entry(inputs, &control).unwrap();
     *test = Some(Box::new(
-        op.scalar_test(entry, inputs, None, &control)
+        op.bind_scalar_test(inputs, None, &control)
             .unwrap()
             .into_uncontrolled()
             .unwrap(),

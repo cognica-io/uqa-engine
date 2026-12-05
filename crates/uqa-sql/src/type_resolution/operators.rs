@@ -15,6 +15,7 @@ mod catalog;
 pub(super) use catalog::binary_overloads;
 pub(crate) mod comparison;
 pub(super) mod numeric;
+mod range_predicates;
 mod reference;
 mod resolution;
 mod volatility;

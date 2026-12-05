@@ -64,9 +64,8 @@ fn stored_quantified_tests_survive_projection_and_lowering() {
         };
         let op = BinaryOperatorInput::from_parts(operator).unwrap();
         let operands = [&ty, &ty];
-        let entry = op.catalog_entry(operands, &control).unwrap();
         *test = Some(Box::new(
-            op.scalar_test(entry, operands, None, &control)
+            op.bind_scalar_test(operands, None, &control)
                 .unwrap()
                 .into_uncontrolled()
                 .unwrap(),

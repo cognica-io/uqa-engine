@@ -22,13 +22,12 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         derivation: crate::catalog::collations::derivation::Derivation,
     ) -> Result<(), SQLError> {
         let control = self.scope.control();
-        let entry = op.catalog_entry(types, &control)?;
         let collation = derivation.input_selection(
             types
                 .into_iter()
                 .any(crate::schema::composites::type_is_collatable),
         )?;
-        let test = op.scalar_test(entry, types, collation, &control)?;
+        let test = op.bind_scalar_test(types, collation, &control)?;
         self.parameters.retain_subquery_test(target, test)
     }
 

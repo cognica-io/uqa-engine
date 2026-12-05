@@ -58,6 +58,7 @@ fn native_dispatch_images_preserve_every_fixed_operation_tag() {
         (38, D::ArrayAppend),
         (39, D::ArrayPrepend),
         (44, D::MergeAction),
+        (47, D::CatalogBinary),
     ] {
         assert_dispatch(value, &[tag]);
     }
@@ -221,6 +222,10 @@ fn range_and_enum_images_retain_selected_operation_subtype_and_identity() {
         R::ContainsElement,
         R::ElementContainedBy,
         R::Adjacent,
+        R::StrictlyLeft,
+        R::StrictlyRight,
+        R::DoesNotExtendRight,
+        R::DoesNotExtendLeft,
     ]
     .into_iter()
     .enumerate()

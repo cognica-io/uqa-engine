@@ -5,7 +5,10 @@
 //
 
 use super::*;
-use crate::{ast::FunctionDispatch, ColumnType};
+use crate::{
+    ast::{FunctionDispatch, NumericOperator},
+    ColumnType,
+};
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
 // The test root preserves the same value-before-lease destruction order as the caller's expression owner.
@@ -310,7 +313,7 @@ fn ordinary_numeric_binding_preserves_custom_resolver_error_deferral() {
     }
     let mut root = Root::new(NumericOperator::Plus, &ProductionControl::uncontrolled());
     super::super::bind_call(
-        NumericOperator::Plus,
+        NumericOperator::Plus.into(),
         &mut root.binding,
         &[ScalarExpr::Cast {
             implicit: false,

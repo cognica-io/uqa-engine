@@ -84,6 +84,7 @@ pub use operators::comparison::{
     comparison_key_is_constant, equality_types_share_hash_key, type_supports_hashing,
     type_supports_ordering, ComparisonKeySupport,
 };
+pub(crate) use operators::numeric::OperatorCall;
 mod overload_resolution;
 pub(crate) use overload_resolution::resolve_local_builtin_call_with_control;
 pub use overload_resolution::{
