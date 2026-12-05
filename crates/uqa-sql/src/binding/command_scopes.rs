@@ -57,6 +57,7 @@ impl<'a> ClauseScope<'a> {
 struct CommandScopes {
     /// The target's columns, unqualified.
     target: RowSchema,
+    source: Option<RowSchema>,
     /// The target with the statement's other sources, which every clause but `RETURNING` sees.
     clauses: RowSchema,
     /// What `RETURNING` sees: the clauses' scope with the target's `old` and `new` aliases.
@@ -182,6 +183,7 @@ impl SchemaScope {
             clauses: overlay_outer_schema(&clauses, outer),
             returning: overlay_outer_schema(&returning, outer),
             target,
+            source,
         })
     }
 
@@ -383,27 +385,12 @@ impl SchemaScope {
         outer: Option<&RowSchema>,
         work: &mut W,
     ) -> Result<(), SQLError> {
-        let qualifier = merge
-            .target_alias
-            .as_deref()
-            .unwrap_or(&merge.target_qualifier);
-        let target = overlay_outer_schema(
-            &RowSchema::with_relation_qualifier(&scopes.target, qualifier),
+        let (target, source) = merge.unmatched_scopes(
+            &scopes.target,
+            scopes.source.as_ref().expect("MERGE source"),
             outer,
-        );
-        let source = overlay_outer_schema(
-            &self
-                .bind_source_in_scope_with_work(
-                    routines,
-                    &merge.source,
-                    &merge.subqueries,
-                    params,
-                    SourceScope::new(None),
-                    work,
-                )
-                .await?,
-            outer,
-        );
+            &self.control(),
+        )?;
         let MergePlan {
             join_condition,
             target_predicate,

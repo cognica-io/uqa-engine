@@ -11,6 +11,7 @@ mod array_access;
 mod collations;
 pub(super) use collations::PendingCollations;
 mod commands;
+pub(crate) use commands::analyze_merge_action_scopes;
 mod ctes;
 mod explain;
 mod expression_contexts;

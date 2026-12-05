@@ -17,15 +17,6 @@ use crate::catalog::work::{inline, Work};
 use crate::semantics::sets::placement::SetPlacement;
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
-    pub(super) fn source(
-        &mut self,
-        source: &SourcePlan,
-        subqueries: &[QueryPlan],
-        outer: Option<&RowSchema>,
-    ) -> Result<RowSchema, SQLError> {
-        self.source_in_scope(source, subqueries, SourceScope::new(outer))
-    }
-
     pub(super) fn source_in_scope(
         &mut self,
         source: &SourcePlan,

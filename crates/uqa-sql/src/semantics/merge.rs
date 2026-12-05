@@ -23,10 +23,6 @@ pub fn merge_update_columns(statement: &MergePlan) -> Vec<String> {
     .expect("ordinary MERGE update names")
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "validates clause-specific schemas and FULL JOIN requirements"
-)]
 pub fn validate_merge_action_scopes(
     routines: &dyn crate::routines::RoutineResolution,
     stmt: &MergePlan,
@@ -35,52 +31,23 @@ pub fn validate_merge_action_scopes(
     params: &[SQLParam],
     bindings: &crate::binding::context::BindingContext<'_>,
 ) -> Result<(), SQLError> {
-    let matched_schema = crate::RowSchema::join(target_schema, source_schema, std::iter::empty());
-    let expression_type = |expression: &crate::ScalarExpr, schema: &crate::RowSchema| {
-        crate::binding::analyze_projection_output_schema(
-            routines,
-            &[ProjectionPlan {
-                expr: expression.clone(),
-                alias: None,
-            }],
-            schema,
-            schema,
-            &stmt.subqueries,
-            params,
-            bindings,
-        )
-        .map(|output| output.column_type(0).cloned())
-    };
-    let validate_boolean = |expression: &crate::ScalarExpr,
-                            schema: &crate::RowSchema,
-                            label: &str|
-     -> Result<(), SQLError> {
-        if expression_type(expression, schema)?
-            .is_some_and(|ty| ty != crate::ast::ColumnType::Boolean)
-        {
-            return Err(SQLError::TypeMismatch(format!(
-                "argument of {label} must be type boolean"
-            )));
-        }
-        Ok(())
-    };
-    validate_boolean(&stmt.join_condition, &matched_schema, "MERGE ON")?;
-    let has_source_missing = stmt.when_clauses.iter().any(|clause| {
-        matches!(
-            clause,
-            MergeWhenPlan::UpdateNotMatchedBySource { .. }
-                | MergeWhenPlan::DeleteNotMatchedBySource { .. }
-                | MergeWhenPlan::NothingNotMatchedBySource { .. }
-        )
-    });
-    let has_target_missing = stmt.when_clauses.iter().any(|clause| {
-        matches!(
-            clause,
-            MergeWhenPlan::InsertNotMatched { .. } | MergeWhenPlan::NothingNotMatched { .. }
-        )
-    });
-    if has_source_missing
-        && has_target_missing
+    crate::binding::analyze_merge_action_scopes(
+        routines,
+        stmt,
+        target_schema,
+        source_schema,
+        params,
+        bindings,
+    )
+}
+
+pub(crate) fn validate_full_join_condition(
+    stmt: &MergePlan,
+    target_schema: &crate::RowSchema,
+    source_schema: &crate::RowSchema,
+) -> Result<(), SQLError> {
+    if stmt.has_target_only_action()
+        && stmt.has_source_only_action()
         && !super::join_predicates::join_conjuncts(&stmt.join_condition)
             .into_iter()
             .any(|conjunct| {
@@ -106,67 +73,6 @@ pub fn validate_merge_action_scopes(
                 "FULL JOIN is only supported with merge-joinable or hash-joinable join conditions"
                     .into(),
         });
-    }
-    for clause in &stmt.when_clauses {
-        let (condition, expressions, schema): (
-            Option<&crate::ScalarExpr>,
-            Vec<&crate::ScalarExpr>,
-            &crate::RowSchema,
-        ) = match clause {
-            MergeWhenPlan::UpdateMatched {
-                condition,
-                assignments,
-            } => (
-                condition.as_ref(),
-                assignments
-                    .iter()
-                    .flat_map(crate::plan::AssignmentPlan::expressions)
-                    .collect(),
-                &matched_schema,
-            ),
-            MergeWhenPlan::DeleteMatched { condition }
-            | MergeWhenPlan::NothingMatched { condition } => {
-                (condition.as_ref(), Vec::new(), &matched_schema)
-            }
-            MergeWhenPlan::UpdateNotMatchedBySource {
-                condition,
-                assignments,
-            } => (
-                condition.as_ref(),
-                assignments
-                    .iter()
-                    .flat_map(crate::plan::AssignmentPlan::expressions)
-                    .collect(),
-                target_schema,
-            ),
-            MergeWhenPlan::DeleteNotMatchedBySource { condition }
-            | MergeWhenPlan::NothingNotMatchedBySource { condition } => {
-                (condition.as_ref(), Vec::new(), target_schema)
-            }
-            MergeWhenPlan::InsertNotMatched {
-                condition,
-                columns,
-                values,
-                ..
-            } => (
-                condition.as_ref(),
-                columns
-                    .iter()
-                    .flat_map(crate::ast::AssignmentTarget::expressions)
-                    .chain(values)
-                    .collect(),
-                source_schema,
-            ),
-            MergeWhenPlan::NothingNotMatched { condition } => {
-                (condition.as_ref(), Vec::new(), source_schema)
-            }
-        };
-        if let Some(condition) = condition {
-            validate_boolean(condition, schema, "WHEN")?;
-        }
-        for expression in expressions {
-            expression_type(expression, schema)?;
-        }
     }
     Ok(())
 }

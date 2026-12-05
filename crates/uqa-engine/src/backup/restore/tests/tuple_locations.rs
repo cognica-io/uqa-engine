@@ -86,20 +86,39 @@ fn declared_tuple_identifiers_survive_full_and_incremental_restore(#[case] provi
                 "CREATE TABLE addresses(id integer PRIMARY KEY, location tid DEFAULT '(0,0)'::tid, copies tid[]);
                  CREATE INDEX addresses_location ON addresses(location);
                  INSERT INTO addresses VALUES (1,'(305419896,39612)',ARRAY['(2,0)'::tid,NULL]),(2,'(0,10)',NULL),(3,DEFAULT,NULL);
+                 CREATE FUNCTION move_address(k integer, next_location tid, next_copies tid[]) RETURNS void
+                 LANGUAGE SQL BEGIN ATOMIC
+                   MERGE INTO addresses a USING (SELECT k, next_location, next_copies) s ON a.id=s.k
+                   WHEN MATCHED THEN UPDATE SET (location,copies)=(SELECT s.next_location,s.next_copies);
+                 END;
                  CREATE VIEW address_output AS SELECT id,location,copies,pg_catalog.tidout(location)::text AS printed,
                    encode(pg_catalog.tidsend(location),'hex') AS encoded FROM addresses",
                 &[],
             ).unwrap();
         },
         |engine| {
-            engine.sql(
-                "UPDATE addresses SET location='(4294967295,65535)',copies=ARRAY['(0,0)'::tid] WHERE id=2;
+            engine
+                .sql(
+                    "SELECT move_address(2,'(4294967295,65535)'::tid,ARRAY['(0,0)'::tid]);
                  DELETE FROM addresses WHERE id=3;
                  INSERT INTO addresses(id) VALUES (4)",
-                &[],
-            ).unwrap();
+                    &[],
+                )
+                .unwrap();
         },
         |engine| {
+            engine
+                .sql(
+                    "BEGIN; SELECT move_address(2,'(7,3)'::tid,ARRAY['(2,9)'::tid])",
+                    &[],
+                )
+                .unwrap();
+            let moved = engine.sql(
+                "SELECT location='(7,3)'::tid AND copies[1]='(2,9)'::tid AS applied FROM addresses WHERE id=2",
+                &[],
+            ).unwrap();
+            assert_eq!(moved.rows[0]["applied"], Value::Bool(true));
+            engine.sql("ROLLBACK", &[]).unwrap();
             let result = engine
                 .sql(
                     "SELECT * FROM address_output WHERE location >= '(0,0)'::tid ORDER BY id",
