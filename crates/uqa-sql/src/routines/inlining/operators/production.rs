@@ -48,13 +48,10 @@ pub(in crate::routines::inlining) fn concatenation_volatility_with_control(
     let Some(FunctionDispatch::Concat { oid: Some(oid) }) = binding.dispatch else {
         return Ok(None);
     };
-    let Some(operator) = crate::type_resolution::binary_operator_by_oid(i64::from(oid)) else {
+    let Some(position) = crate::type_resolution::concatenation::selected(oid)
+        .and_then(crate::type_resolution::concatenation::text_conversion)
+    else {
         return Ok(None);
-    };
-    let position = match (operator.name, operator.operand_types) {
-        ("||", ["text", "anynonarray"]) => 1,
-        ("||", ["anynonarray", "text"]) => 0,
-        _ => return Ok(None),
     };
     let source = arguments
         .get(position)

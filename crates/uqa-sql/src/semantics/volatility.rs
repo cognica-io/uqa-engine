@@ -175,9 +175,11 @@ fn normalized_builtin_volatility(
         binding.and_then(|binding| binding.dispatch)
     {
         return oid
-            .and_then(|oid| crate::type_resolution::binary_operator_by_oid(i64::from(oid)))
-            .filter(|operator| operator.name == "||")
-            .map_or(FunctionVolatility::Stable, |operator| operator.volatility());
+            .and_then(crate::type_resolution::concatenation::selected)
+            .map_or(FunctionVolatility::Stable, |operator| {
+                FunctionVolatility::from_catalog_code(operator.procedure().volatility)
+                    .expect("bootstrap procedure volatility")
+            });
     }
     if is_intrinsic_scalar_syntax(binding) {
         return FunctionVolatility::Immutable;
