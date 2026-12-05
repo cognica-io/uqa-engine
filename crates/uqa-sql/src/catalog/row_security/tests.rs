@@ -107,6 +107,7 @@ fn ordering_policies(recipient: RoleIdentity) -> TableRowSecurity {
                 columns: vec![],
             },
             sources: vec![],
+            dependencies: vec![],
         }))
     };
     let policy = |name: &str, permissive, command, roles, using, with_check| StoredRowPolicy {

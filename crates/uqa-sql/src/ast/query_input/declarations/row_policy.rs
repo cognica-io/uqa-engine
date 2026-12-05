@@ -6,6 +6,7 @@
 
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::{RowPolicyAction, RowPolicyClauses, RowPolicyStmt};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::row_security::{
     PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
 };
@@ -32,11 +33,17 @@ stored_struct!(PolicyRange {
     relation_oid: required,
     columns: required
 });
+stored_struct!(ObjectAddress {
+    class_id: required,
+    object_id: required,
+    sub_id: required
+});
 stored_struct!(StoredPolicyPredicate {
     expression: required,
     catalog_node: required,
     owner: required,
-    sources: required
+    sources: required,
+    dependencies: required
 });
 stored_struct!(StoredRowPolicy {
     oid: required,

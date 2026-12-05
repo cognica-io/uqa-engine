@@ -5,6 +5,7 @@
 //
 
 use super::{invalid, Body, Empty, Field, Fields, Input, Kind, Node, PlanMemory, SQLError, Step};
+use crate::catalog::dependencies::ObjectAddress;
 use crate::catalog::row_security::{
     PolicyRange, PolicyRoles, StoredPolicyPredicate, StoredRowPolicy, TableRowSecurity,
 };
@@ -26,11 +27,17 @@ syntax_struct!(PolicyRange {
     relation_oid,
     columns
 });
+syntax_struct!(ObjectAddress {
+    class_id,
+    object_id,
+    sub_id
+});
 syntax_struct!(StoredPolicyPredicate {
     expression,
     catalog_node,
     owner,
-    sources
+    sources,
+    dependencies
 });
 syntax_struct!(StoredRowPolicy {
     oid,

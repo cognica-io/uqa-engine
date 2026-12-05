@@ -26,11 +26,17 @@ syntax_struct!(crate::catalog::row_security::PolicyRange {
     relation_oid,
     columns
 });
+syntax_struct!(crate::catalog::dependencies::ObjectAddress {
+    class_id,
+    object_id,
+    sub_id
+});
 syntax_struct!(crate::catalog::row_security::StoredPolicyPredicate {
     expression,
     catalog_node,
     owner,
-    sources
+    sources,
+    dependencies
 });
 syntax_struct!(crate::catalog::row_security::StoredRowPolicy {
     oid,
