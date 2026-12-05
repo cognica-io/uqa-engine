@@ -71,7 +71,7 @@ fn create_entries(db: &Engine) {
         "CREATE TABLE entries(id integer PRIMARY KEY);
         INSERT INTO entries VALUES (1), (2), (3), (4), (5);
         CREATE ROLE entry_reader;
-        GRANT SELECT ON entries TO entry_reader;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON entries TO entry_reader;
         ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
         CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING (id >= 2);
         CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING (id < 5);
@@ -114,6 +114,35 @@ fn policy_state(db: &Engine) -> (Vec<ResultRow>, Vec<ResultRow>, Vec<Value>) {
         .into_iter()
         .map(|mut row| row.remove("id").unwrap())
         .collect();
+    db.sql("BEGIN", &[]).unwrap();
+    let updated: Vec<_> = db
+        .sql(
+            "WITH updated AS (UPDATE entries SET id=id RETURNING id) SELECT id FROM updated ORDER BY id",
+            &[],
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|mut row| row.remove("id").unwrap())
+        .collect();
+    assert_eq!(updated, visible);
+    assert!(db
+        .sql("DELETE FROM entries WHERE id=2 RETURNING id", &[])
+        .unwrap()
+        .rows
+        .is_empty());
+    db.sql("ROLLBACK", &[]).unwrap();
+    for sql in [
+        "INSERT INTO entries VALUES (99)",
+        "UPDATE entries SET id=6 WHERE id=2",
+        "MERGE INTO entries t USING (VALUES (2)) s(id) ON t.id=s.id WHEN MATCHED THEN DELETE",
+    ] {
+        assert_eq!(
+            db.sql(sql, &[]).unwrap_err().sqlstate(),
+            Some("42501"),
+            "{sql}"
+        );
+    }
     db.sql("RESET ROLE", &[]).unwrap();
     (policies, flags, visible)
 }
