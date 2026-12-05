@@ -30,11 +30,17 @@ impl SyntaxCopy for crate::ast::ComparisonOperator {
     }
 }
 
+macro_rules! copied_variant {
+    ($input:ident, $field:ident, $variant:ident $(($($item:ident),+))? $({$($member:ident),*})?) => {
+        Self::$variant $(($($field!($input, $item)),+))? $({$($member: $field!($input, $member)),*})?
+    };
+}
+
 macro_rules! expression_fields {
     ($source:expr, $input:ident, $field:ident; $($variant:ident $(($($item:ident),+))? $({$($member:ident),*})?),* $(,)?) => {
         match $source {
             $(Self::$variant $(($($item),+))? $({$($member),*})? =>
-                Self::$variant $(($($field!($input, $item)),+))? $({$($member: $field!($input, $member)),*})?),*
+                copied_variant!($input, $field, $variant $(($($item),+))? $({$($member),*})?)),*
         }
     };
 }
@@ -46,6 +52,20 @@ macro_rules! inline_field {
 macro_rules! native_field {
     ($input:ident, $field:ident) => {
         $input.field($field).await?
+    };
+}
+
+// Choose the variant before reserving its suspended constructor. Each expression then pays only for the fields it will copy.
+macro_rules! submit_variant {
+    ($work:ident, $control:ident, $variant:ident) => {
+        $work.submit(move |work| async move { Input::new($control, work).finish_nested(Self::$variant) })
+    };
+    ($work:ident, $control:ident, $variant:ident $fields:tt) => {
+        $work.submit(move |work| async move {
+            let mut input = Input::new($control, work);
+            let value = copied_variant!(input, native_field, $variant $fields);
+            input.finish_nested(value)
+        })
     };
 }
 
@@ -101,11 +121,10 @@ macro_rules! syntax_expression {
             fn submit_stored_fields<'s>(
                 &'s self, control: ProductionControl<'s>, work: &mut construction::Work<'s>,
             ) -> Result<StoredExpression> {
-                Ok(work.submit(move |work| async move {
-                    let mut input = Input::new(control, work);
-                    let value = expression_fields!(self, input, native_field; $($variant $(($($item),+))? $({$($member),*})?),*);
-                    input.finish_nested(value)
-                })?)
+                Ok(match self {
+                    $(Self::$variant $(($($item),+))? $({$($member),*})? =>
+                        submit_variant!(work, control, $variant $(($($item),+))? $({$($member),*})?)?,)*
+                })
             }
         }
     };
