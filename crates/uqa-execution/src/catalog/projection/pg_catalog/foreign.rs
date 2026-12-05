@@ -139,7 +139,7 @@ pub fn tables(catalog: &CatalogReadView) -> Result<Vec<ResultRow>, SQLError> {
 
 fn usage_acl_value(
     catalog: &CatalogReadView,
-    acl: Option<&[uqa_sql::ast::ObjectAclEntry]>,
+    acl: Option<&[uqa_sql::ast::ObjectACLEntry]>,
     object: &str,
     column: &str,
 ) -> Result<Value, SQLError> {

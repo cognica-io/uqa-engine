@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 
-use crate::ast::{ColumnType, CompositeTypeReference, ObjectAclEntry};
+use crate::ast::{ColumnType, CompositeTypeReference, ObjectACLEntry};
 use crate::expr::composites::{CompositeAttribute, CompositeTypeDescriptor};
 
 mod production;
@@ -74,7 +74,7 @@ pub struct StoredComposite<Owner = RoleIdentity> {
     pub attributes: Vec<StoredCompositeAttribute>,
     /// Explicit `USAGE` privileges; `None` is the default ACL (PUBLIC and the owner). The array type has no ACL of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<ObjectACLEntry>>,
 }
 
 impl<Owner> StoredComposite<Owner> {

@@ -156,7 +156,7 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::Regrole => f.write_str("regrole"),
             ColumnType::Regtype => f.write_str("regtype"),
             ColumnType::PgNodeTree => f.write_str("pg_node_tree"),
-            ColumnType::AclItem => f.write_str("aclitem"),
+            ColumnType::ACLItem => f.write_str("aclitem"),
             ColumnType::Int2Vector => f.write_str("int2vector"),
             ColumnType::OidVector => f.write_str("oidvector"),
             ColumnType::AnyArray => f.write_str("anyarray"),

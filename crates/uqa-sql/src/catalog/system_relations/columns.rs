@@ -6,8 +6,8 @@
 
 //! Public attribute order for built-in relation authorization.
 
-use super::{BoundTableAclEntry, SystemRelation, TablePrivileges};
-use crate::catalog::{roles::RoleIdentity, security::table::TableAclPrivilege};
+use super::{BoundTableACLEntry, SystemRelation, TablePrivileges};
+use crate::catalog::{roles::RoleIdentity, security::table::TableACLPrivilege};
 use std::sync::LazyLock;
 
 const SUBSCRIPTION_COLUMNS: &[&str] = &[
@@ -31,11 +31,11 @@ const SUBSCRIPTION_COLUMNS: &[&str] = &[
     "suborigin",
 ];
 
-static PUBLIC_ATTRIBUTE_SELECT: LazyLock<[BoundTableAclEntry; 1]> = LazyLock::new(|| {
-    [BoundTableAclEntry {
+static PUBLIC_ATTRIBUTE_SELECT: LazyLock<[BoundTableACLEntry; 1]> = LazyLock::new(|| {
+    [BoundTableACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
-        privileges: TableAclPrivilege::Select.mask(),
+        privileges: TableACLPrivilege::Select.mask(),
         grant_options: TablePrivileges::default(),
     }]
 });
@@ -44,7 +44,7 @@ impl SystemRelation {
     /// `PostgreSQL` grants PUBLIC column-level SELECT on the subscription attributes that exclude its connection string.
     pub(in crate::catalog) fn bootstrap_column_acls<'a>(
         self,
-    ) -> impl Iterator<Item = (&'a str, &'a [BoundTableAclEntry])> {
+    ) -> impl Iterator<Item = (&'a str, &'a [BoundTableACLEntry])> {
         let columns: &'a [&'a str] = if self == Self::PgSubscription {
             SUBSCRIPTION_COLUMNS
         } else {
@@ -54,7 +54,7 @@ impl SystemRelation {
             .iter()
             .copied()
             .filter(|column| *column != "subconninfo")
-            .map(|column| -> (&'a str, &'a [BoundTableAclEntry]) {
+            .map(|column| -> (&'a str, &'a [BoundTableACLEntry]) {
                 (column, PUBLIC_ATTRIBUTE_SELECT.as_slice())
             })
     }

@@ -108,7 +108,7 @@ impl OwnerChangeAuthority<'_> {
         if super::schema::role_has_schema_privilege(
             &security.resolve(self.roles).map_err(SQLError::Internal)?,
             self.new_owner,
-            super::schema::SchemaAclPrivilege::Create,
+            super::schema::SchemaACLPrivilege::Create,
             self.roles,
             self.memberships,
         ) {
@@ -128,7 +128,7 @@ impl OwnerChangeAuthority<'_> {
         if super::database::role_has_database_privilege(
             &security.resolve(self.roles).map_err(SQLError::Internal)?,
             self.current_user,
-            super::database::DatabaseAclPrivilege::Create,
+            super::database::DatabaseACLPrivilege::Create,
             self.roles,
             self.memberships,
         ) {

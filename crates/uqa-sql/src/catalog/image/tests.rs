@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use uqa_core::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     catalog_schema::{SchemaPrivileges, SchemaTupleIdentity},
     memory::{OwnedSet, ProductionControl},
 };
@@ -180,7 +180,7 @@ fn schema_registry() -> SchemaRegistry {
             "paths",
             103,
             Some(vec![
-                BoundAclEntry {
+                BoundACLEntry {
                     role: None,
                     grantor: owner,
                     privileges: SchemaPrivileges {
@@ -189,7 +189,7 @@ fn schema_registry() -> SchemaRegistry {
                     },
                     grant_options: SchemaPrivileges::default(),
                 },
-                BoundAclEntry {
+                BoundACLEntry {
                     role: Some(role("alpha", 42).identity()),
                     grantor: owner,
                     privileges: SchemaPrivileges::ALL,
@@ -253,7 +253,7 @@ fn database_image_preserves_default_empty_and_ordered_acl_paths() {
         None,
         Some(vec![]),
         Some(vec![
-            BoundAclEntry {
+            BoundACLEntry {
                 role: None,
                 grantor: owner,
                 privileges: DatabasePrivileges {
@@ -263,7 +263,7 @@ fn database_image_preserves_default_empty_and_ordered_acl_paths() {
                 },
                 grant_options: DatabasePrivileges::default(),
             },
-            BoundAclEntry {
+            BoundACLEntry {
                 role: Some(role("alpha", 42).identity()),
                 grantor: owner,
                 privileges: DatabasePrivileges::ALL,

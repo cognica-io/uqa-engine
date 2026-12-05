@@ -17,7 +17,7 @@ use super::super::{
 use crate::catalog::{context::CatalogContext, CatalogReadView, RelationNameResolution};
 use uqa_core::{RelationIdentity, Value};
 use uqa_sql::{
-    catalog::security::{object_acl, table::TableAclPrivilege},
+    catalog::security::{object_acl, table::TableACLPrivilege},
     ResultRow, SQLError,
 };
 
@@ -383,20 +383,20 @@ fn table_constraint_is_visible(
     let subject = resolution.current_user();
     catalog.role_is_enabled_for(subject, &table.security.role_owner)
         || [
-            TableAclPrivilege::Insert,
-            TableAclPrivilege::Update,
-            TableAclPrivilege::Delete,
-            TableAclPrivilege::Truncate,
-            TableAclPrivilege::References,
-            TableAclPrivilege::Trigger,
+            TableACLPrivilege::Insert,
+            TableACLPrivilege::Update,
+            TableACLPrivilege::Delete,
+            TableACLPrivilege::Truncate,
+            TableACLPrivilege::References,
+            TableACLPrivilege::Trigger,
         ]
         .into_iter()
         .any(|privilege| catalog.table_has_privilege_to(table, subject, privilege))
         || table.columns.iter().any(|column| {
             [
-                TableAclPrivilege::Insert,
-                TableAclPrivilege::Update,
-                TableAclPrivilege::References,
+                TableACLPrivilege::Insert,
+                TableACLPrivilege::Update,
+                TableACLPrivilege::References,
             ]
             .into_iter()
             .any(|privilege| {

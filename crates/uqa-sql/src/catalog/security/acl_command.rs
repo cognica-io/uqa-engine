@@ -15,7 +15,7 @@ use crate::{
     },
     SQLError,
 };
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 /// Resolve an explicit grantor before looking up command targets.
 pub fn validate_requested_grantor(
@@ -52,24 +52,24 @@ pub fn validate_grantor(
 }
 
 #[derive(Clone, Default)]
-pub struct AclCommandRoles {
-    bound: Option<BoundAclRoles>,
+pub struct ACLCommandRoles {
+    bound: Option<BoundACLRoles>,
 }
 
 #[derive(Clone)]
-struct BoundAclRoles {
+struct BoundACLRoles {
     grantees: Vec<Option<RoleBinding>>,
     grantor: Option<RoleBinding>,
     current_user: RoleReference,
 }
 
-pub struct ResolvedAclRoles {
-    pub grantees: Vec<AclGrantee>,
+pub struct ResolvedACLRoles {
+    pub grantees: Vec<ACLGrantee>,
     pub requested_grantor: Option<String>,
     pub current_user: RoleReference,
 }
 
-impl AclCommandRoles {
+impl ACLCommandRoles {
     /// Bind the role arguments while leaving the privilege and grant-option checks to each object's ACL.
     pub fn resolve(
         &mut self,
@@ -77,7 +77,7 @@ impl AclCommandRoles {
         roles: &RoleDefinitions,
         grantees: &[RoleRecipient],
         grantor: Option<&RoleSpecification>,
-    ) -> Result<ResolvedAclRoles, SQLError> {
+    ) -> Result<ResolvedACLRoles, SQLError> {
         self.resolve_validated(names, roles, grantees, grantor, |resolved| {
             validate_grantor(
                 resolved.requested_grantor.as_deref(),
@@ -94,12 +94,12 @@ impl AclCommandRoles {
         roles: &RoleDefinitions,
         grantees: &[RoleRecipient],
         grantor: Option<&RoleSpecification>,
-        validate: impl FnOnce(&ResolvedAclRoles) -> Result<(), SQLError>,
-    ) -> Result<ResolvedAclRoles, SQLError> {
+        validate: impl FnOnce(&ResolvedACLRoles) -> Result<(), SQLError>,
+    ) -> Result<ResolvedACLRoles, SQLError> {
         let resolved = if let Some(bound) = &self.bound {
             bound.resolve(roles)?
         } else {
-            ResolvedAclRoles {
+            ResolvedACLRoles {
                 grantees: grantees
                     .iter()
                     .map(|role| resolve_acl_role_specification(names, role, roles))
@@ -112,7 +112,7 @@ impl AclCommandRoles {
         };
         validate(&resolved)?;
         if self.bound.is_none() {
-            self.bound = Some(BoundAclRoles {
+            self.bound = Some(BoundACLRoles {
                 grantees: resolved
                     .grantees
                     .iter()
@@ -140,20 +140,20 @@ impl AclCommandRoles {
     }
 }
 
-impl BoundAclRoles {
-    fn resolve(&self, roles: &RoleDefinitions) -> Result<ResolvedAclRoles, SQLError> {
+impl BoundACLRoles {
+    fn resolve(&self, roles: &RoleDefinitions) -> Result<ResolvedACLRoles, SQLError> {
         let name = |binding: &RoleBinding| {
             binding.revalidate(roles)?;
             binding.require_name(roles).map(str::to_owned)
         };
-        Ok(ResolvedAclRoles {
+        Ok(ResolvedACLRoles {
             grantees: self
                 .grantees
                 .iter()
                 .map(|binding| {
                     binding.as_ref().map_or_else(
-                        || Ok(AclGrantee::Public),
-                        |binding| name(binding).map(AclGrantee::Role),
+                        || Ok(ACLGrantee::Public),
+                        |binding| name(binding).map(ACLGrantee::Role),
                     )
                 })
                 .collect::<Result<_, _>>()?,

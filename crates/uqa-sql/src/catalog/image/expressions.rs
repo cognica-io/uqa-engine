@@ -53,7 +53,7 @@ enum Frame<'a> {
     DomainDefinition(&'a crate::ast::CreateDomain),
     DomainChecks(&'a [crate::ast::DomainCheck]),
     DomainNotNull(&'a crate::ast::DomainNotNull),
-    ObjectAcls(&'a [crate::ast::ObjectAclEntry]),
+    ObjectACLs(&'a [crate::ast::ObjectACLEntry]),
     Node(&'a Expr),
     Nodes(&'a [Expr]),
     Orders(&'a [OrderBy]),

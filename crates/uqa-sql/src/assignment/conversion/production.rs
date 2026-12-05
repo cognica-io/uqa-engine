@@ -200,7 +200,7 @@ pub fn convert_value_to_column_type_with_control(
         | ColumnType::Regcollation
         | ColumnType::Regnamespace
         | ColumnType::Regtype
-        | ColumnType::AclItem => {
+        | ColumnType::ACLItem => {
             if matches!(&*value, Value::Int(_) | Value::Str(_)) {
                 Ok(value)
             } else {

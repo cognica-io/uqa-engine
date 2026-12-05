@@ -115,7 +115,7 @@ fn kind(ty: &ColumnType) -> u32 {
         ColumnType::Regrole => UQA_TYPE_REGROLE,
         ColumnType::Regtype => UQA_TYPE_REGTYPE,
         ColumnType::PgNodeTree => UQA_TYPE_PG_NODE_TREE,
-        ColumnType::AclItem => UQA_TYPE_ACL_ITEM,
+        ColumnType::ACLItem => UQA_TYPE_ACL_ITEM,
         ColumnType::Int2Vector => UQA_TYPE_INT2VECTOR,
         ColumnType::OidVector => UQA_TYPE_OIDVECTOR,
         ColumnType::AnyArray => UQA_TYPE_ANYARRAY,

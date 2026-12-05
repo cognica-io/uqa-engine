@@ -13,7 +13,7 @@ use super::{optional_text, BoundRelationSecurity, LegacyRelationSecurity, Result
 use rusqlite::types::ValueRef;
 use serde::de::Error as _;
 use uqa_core::{
-    catalog_acl::{input, RelationAclRevisions},
+    catalog_acl::{input, RelationACLRevisions},
     json::JsonReadError,
     memory::{Budgeted, MemoryReservation, OwnedMap, ProductionControl},
 };
@@ -181,7 +181,7 @@ pub(in crate::catalog) fn relation(
                     role_owner: owner,
                     acl: take(acl, &mut memory),
                     column_acls: take(columns, &mut memory),
-                    acl_revisions: RelationAclRevisions::default(),
+                    acl_revisions: RelationACLRevisions::default(),
                     tuple_locations: locations
                         .map(|value| take(value, &mut memory))
                         .unwrap_or_default(),

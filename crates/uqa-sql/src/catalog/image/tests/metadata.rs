@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::{
         enum_type::{StoredEnum, StoredEnumLabel},
         foreign_server::{ForeignServerDefinition, ForeignServerMetadata},
@@ -188,15 +188,15 @@ fn graph_value() -> GraphCatalogOids {
     }
 }
 
-fn acl() -> Vec<ObjectAclEntry> {
-    let public = ObjectAclEntry {
+fn acl() -> Vec<ObjectACLEntry> {
+    let public = ObjectACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         grant_option: false,
     };
     vec![
         public.clone(),
-        ObjectAclEntry {
+        ObjectACLEntry {
             role: Some(role("alpha", 42).identity()),
             grantor: role("omega", 99).identity(),
             grant_option: true,

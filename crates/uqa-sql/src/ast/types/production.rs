@@ -139,7 +139,7 @@ impl ColumnType {
             Self::Regrole => Self::Regrole,
             Self::Regtype => Self::Regtype,
             Self::PgNodeTree => Self::PgNodeTree,
-            Self::AclItem => Self::AclItem,
+            Self::ACLItem => Self::ACLItem,
             Self::Int2Vector => Self::Int2Vector,
             Self::OidVector => Self::OidVector,
             Self::AnyArray => Self::AnyArray,

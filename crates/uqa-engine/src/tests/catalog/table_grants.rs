@@ -141,7 +141,7 @@ impl TableGrantPersistence for FailedForeignWrite<'_> {
         &self,
         relation: &RelationIdentity,
         column: Option<&str>,
-        entry: &uqa_storage::catalog::relation_acl::RelationAclTuple,
+        entry: &uqa_storage::catalog::relation_acl::RelationACLTuple,
     ) -> StorageBackendResult<()> {
         if relation.name != "remote" {
             return self

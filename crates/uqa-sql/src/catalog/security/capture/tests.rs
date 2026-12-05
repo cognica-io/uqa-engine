@@ -56,15 +56,15 @@ fn durable_schema_capture_excludes_temporary_namespace_names_and_acl_capacity() 
     assert_eq!(memory.used(), 0);
 }
 
-fn entries<P: Copy + Default>(all: P) -> Vec<BoundAclEntry<P>> {
+fn entries<P: Copy + Default>(all: P) -> Vec<BoundACLEntry<P>> {
     vec![
-        BoundAclEntry {
+        BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: all,
             grant_options: P::default(),
         },
-        BoundAclEntry {
+        BoundACLEntry {
             role: Some(RoleIdentity {
                 oid: 20001,
                 object_id: [7; 16],
@@ -160,7 +160,7 @@ fn catalog_authority_capture_rejects_unfunded_or_cancelled_payload_without_parti
         .unwrap();
     drop(database);
     assert_eq!(copied.acl.as_ref().unwrap().len(), 32768);
-    assert!(admitted.used() >= 32768 * size_of::<BoundAclEntry<DatabasePrivileges>>());
+    assert!(admitted.used() >= 32768 * size_of::<BoundACLEntry<DatabasePrivileges>>());
     drop(copied);
     assert_eq!(admitted.used(), 0);
     cancellation.cancel();

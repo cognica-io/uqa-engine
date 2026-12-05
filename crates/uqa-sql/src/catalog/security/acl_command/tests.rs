@@ -52,7 +52,7 @@ fn captured_acl_recipients_and_grantor_follow_renames_without_authorizing_reused
         RoleRecipient::Role(RoleSpecification::CurrentUser),
     ];
     let grantor = RoleSpecification::Named("grantor".into());
-    let mut command = AclCommandRoles::default();
+    let mut command = ACLCommandRoles::default();
     command
         .resolve_validated(&names, &roles, &arguments, Some(&grantor), |_| Ok(()))
         .unwrap();
@@ -73,10 +73,10 @@ fn captured_acl_recipients_and_grantor_follow_renames_without_authorizing_reused
     assert_eq!(
         resolved.grantees,
         vec![
-            AclGrantee::Public,
-            AclGrantee::Role("renamed PUBLIC".into()),
-            AclGrantee::Role("renamed reader".into()),
-            AclGrantee::Role("renamed grantor".into()),
+            ACLGrantee::Public,
+            ACLGrantee::Role("renamed PUBLIC".into()),
+            ACLGrantee::Role("renamed reader".into()),
+            ACLGrantee::Role("renamed grantor".into()),
         ]
     );
     assert_eq!(
@@ -93,7 +93,7 @@ fn captured_acl_recipients_and_grantor_follow_renames_without_authorizing_reused
 fn a_named_actor_is_captured_before_a_wait_can_replace_its_name() {
     let (mut roles, _) = catalog();
     let names = Names(RoleReference::from("grantor"));
-    let mut command = AclCommandRoles::default();
+    let mut command = ACLCommandRoles::default();
     command
         .resolve_validated(&names, &roles, &[], None, |_| Ok(()))
         .unwrap();
@@ -120,7 +120,7 @@ fn a_named_actor_is_captured_before_a_wait_can_replace_its_name() {
 fn captured_acl_recipients_reject_replacement_incarnations_before_reauthorization() {
     let (mut roles, names) = catalog();
     let arguments = vec![RoleRecipient::Role("reader".into())];
-    let mut command = AclCommandRoles::default();
+    let mut command = ACLCommandRoles::default();
     command
         .resolve_validated(&names, &roles, &arguments, None, |_| Ok(()))
         .unwrap();
@@ -142,10 +142,10 @@ fn object_specific_validation_precedes_binding_and_retains_its_error_order() {
     let (roles, names) = catalog();
     let arguments = vec![RoleRecipient::Public];
     let grantor = RoleSpecification::Named("missing".into());
-    let mut command = AclCommandRoles::default();
+    let mut command = ACLCommandRoles::default();
     let result =
         command.resolve_validated(&names, &roles, &arguments, Some(&grantor), |resolved| {
-            assert_eq!(resolved.grantees, vec![AclGrantee::Public]);
+            assert_eq!(resolved.grantees, vec![ACLGrantee::Public]);
             assert_eq!(resolved.requested_grantor.as_deref(), Some("missing"));
             Err(SQLError::Routine {
                 sqlstate: "0LP01".into(),

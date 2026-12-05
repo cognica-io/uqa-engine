@@ -20,7 +20,7 @@ use crate::{
 };
 use std::{cmp::Ordering, io::Read};
 use uqa_core::{
-    catalog_acl::{RelationAclRevisions, RelationTupleLocations},
+    catalog_acl::{RelationACLRevisions, RelationTupleLocations},
     memory::{Budgeted, MemoryBudget, MemoryError, MemoryReservation, OwnedMap},
     CancellationToken,
 };
@@ -117,7 +117,7 @@ macro_rules! view_fields {
                     role_owner,
                     acl,
                     column_acls,
-                    acl_revisions: RelationAclRevisions { relation, columns },
+                    acl_revisions: RelationACLRevisions { relation, columns },
                     tuple_locations,
                 })
             }

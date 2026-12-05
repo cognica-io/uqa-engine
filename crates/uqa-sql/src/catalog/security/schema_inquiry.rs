@@ -9,7 +9,7 @@
 use super::{
     schema::{
         parse_privilege_checks, role_has_schema_privilege, role_has_schema_privilege_check,
-        SchemaAclPrivilege,
+        SchemaACLPrivilege,
     },
     BoundSchemaSecurity,
 };
@@ -60,7 +60,7 @@ impl SchemaPrivilegeInquiry<'_> {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> bool {
         let Some(security) = self.schema_security_for_privilege(schema) else {
             return false;
@@ -114,7 +114,7 @@ impl SchemaPrivilegeInquiry<'_> {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> Result<(), SQLError> {
         if self.schema_has_privilege_for_role(schema, role, privilege) {
             return Ok(());

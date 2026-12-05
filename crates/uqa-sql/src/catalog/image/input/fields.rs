@@ -9,13 +9,13 @@
 use super::super::fields::Privileges;
 use super::{invalid, validate_identity, Fields};
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::roles::{identity::RoleBinding, RoleIdentity},
     SQLError,
 };
 use std::cmp::Ordering;
 use uqa_core::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     memory::{Budgeted, BudgetedVec},
 };
 
@@ -137,7 +137,7 @@ impl Fields<'_> {
     pub(super) async fn rights_entry(
         &mut self,
         implicit_grantor: Option<RoleIdentity>,
-    ) -> Result<BoundAclEntry<crate::catalog::security::rights::ObjectRights>, SQLError> {
+    ) -> Result<BoundACLEntry<crate::catalog::security::rights::ObjectRights>, SQLError> {
         use crate::catalog::security::rights::ObjectRights;
         let role = if self.flag().await? {
             Some(self.identity().await?)
@@ -150,7 +150,7 @@ impl Fields<'_> {
         };
         let privileges = ObjectRights(u16::from_le_bytes(self.binary.array().await?));
         let grant_options = ObjectRights(u16::from_le_bytes(self.binary.array().await?));
-        Ok(BoundAclEntry {
+        Ok(BoundACLEntry {
             role,
             grantor,
             privileges,
@@ -160,7 +160,7 @@ impl Fields<'_> {
 
     pub(super) async fn acl<P: Privileges>(
         &mut self,
-    ) -> Result<Budgeted<Option<Vec<BoundAclEntry<P>>>>, SQLError> {
+    ) -> Result<Budgeted<Option<Vec<BoundACLEntry<P>>>>, SQLError> {
         let memory = self.binary.memory;
         if !self.flag().await? {
             return Ok(Budgeted::new(None, memory.empty_reservation()));
@@ -170,7 +170,7 @@ impl Fields<'_> {
     }
     pub(super) async fn acl_entries<P: Privileges>(
         &mut self,
-    ) -> Result<Budgeted<Vec<BoundAclEntry<P>>>, SQLError> {
+    ) -> Result<Budgeted<Vec<BoundACLEntry<P>>>, SQLError> {
         let memory = self.binary.memory;
         let count = self.binary.count().await?;
         let mut entries = BudgetedVec::new(memory);
@@ -184,7 +184,7 @@ impl Fields<'_> {
             };
             let grantor = self.identity().await?;
             let [privileges, grant_options] = self.binary.array().await?;
-            entries.push(BoundAclEntry {
+            entries.push(BoundACLEntry {
                 role,
                 grantor,
                 privileges: P::from_bits(privileges).ok_or_else(|| invalid("privilege bits"))?,
@@ -195,7 +195,7 @@ impl Fields<'_> {
         let (entries, memory) = entries.into_parts();
         Ok(Budgeted::new(entries, memory))
     }
-    pub(super) async fn object_acl(&mut self) -> Result<Budgeted<Vec<ObjectAclEntry>>, SQLError> {
+    pub(super) async fn object_acl(&mut self) -> Result<Budgeted<Vec<ObjectACLEntry>>, SQLError> {
         let count = self.binary.count().await?;
         let mut entries = BudgetedVec::new(self.binary.memory);
         entries.reserve(count)?;
@@ -206,7 +206,7 @@ impl Fields<'_> {
             } else {
                 None
             };
-            entries.push(ObjectAclEntry {
+            entries.push(ObjectACLEntry {
                 role,
                 grantor: self.identity().await?,
                 grant_option: self.flag().await?,

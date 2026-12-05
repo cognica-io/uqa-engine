@@ -41,15 +41,15 @@ fn describe(object: ObjectAddress) -> Result<Option<String>, crate::SQLError> {
 
 #[test]
 fn objects_are_listed_by_oid_whatever_their_catalog() {
-    use SharedDependencyKind::Acl;
+    use SharedDependencyKind::ACL;
     let user = role(16_400);
     let rows = [
-        dependency(ObjectAddress::whole(NAMESPACE_CLASS, 16_390), user, Acl),
-        dependency(ObjectAddress::whole(TYPE_CLASS, 16_388), user, Acl),
-        dependency(ObjectAddress::whole(NAMESPACE_CLASS, 2200), user, Acl),
-        dependency(ObjectAddress::whole(TYPE_CLASS, 16_385), user, Acl),
+        dependency(ObjectAddress::whole(NAMESPACE_CLASS, 16_390), user, ACL),
+        dependency(ObjectAddress::whole(TYPE_CLASS, 16_388), user, ACL),
+        dependency(ObjectAddress::whole(NAMESPACE_CLASS, 2200), user, ACL),
+        dependency(ObjectAddress::whole(TYPE_CLASS, 16_385), user, ACL),
         // Another role's rows are not reported.
-        dependency(ObjectAddress::whole(TYPE_CLASS, 16_385), role(16_401), Acl),
+        dependency(ObjectAddress::whole(TYPE_CLASS, 16_385), role(16_401), ACL),
     ];
     assert_eq!(
         shared_dependency_detail(&rows, user, &describe).unwrap().as_deref(),
@@ -61,12 +61,12 @@ fn objects_are_listed_by_oid_whatever_their_catalog() {
 
 #[test]
 fn a_relation_precedes_its_columns_and_privileges_precede_ownership() {
-    use SharedDependencyKind::{Acl, Owner};
+    use SharedDependencyKind::{Owner, ACL};
     let owner = role(16_400);
     let rows = [
-        dependency(ObjectAddress::column(16_392, 1), owner, Acl),
+        dependency(ObjectAddress::column(16_392, 1), owner, ACL),
         dependency(ObjectAddress::whole(RELATION_CLASS, 16_392), owner, Owner),
-        dependency(ObjectAddress::whole(RELATION_CLASS, 16_392), owner, Acl),
+        dependency(ObjectAddress::whole(RELATION_CLASS, 16_392), owner, ACL),
     ];
     assert_eq!(
         shared_dependency_detail(&rows, owner, &describe)

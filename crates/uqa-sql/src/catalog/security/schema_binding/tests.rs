@@ -7,7 +7,7 @@
 use super::*;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
-use crate::catalog::security::schema::{role_has_schema_privilege, SchemaAclPrivilege};
+use crate::catalog::security::schema::{role_has_schema_privilege, SchemaACLPrivilege};
 
 fn roles() -> RoleDefinitions {
     let owner = RoleDefinition::bootstrap();
@@ -25,7 +25,7 @@ fn schema_identity_projection_preserves_original_authority_and_rejects_replaceme
     let mut roles = roles();
     let security = SchemaSecurity {
         role_owner: "uqa".into(),
-        acl: Some(vec![SchemaAclEntry {
+        acl: Some(vec![SchemaACLEntry {
             role: "reader".into(),
             grantor: None,
             privileges: SchemaPrivileges::ALL,
@@ -47,14 +47,14 @@ fn schema_identity_projection_preserves_original_authority_and_rejects_replaceme
     assert!(role_has_schema_privilege(
         &names,
         "renamed",
-        SchemaAclPrivilege::Create,
+        SchemaACLPrivilege::Create,
         &roles,
         &RoleMemberships::new()
     ));
     assert!(!role_has_schema_privilege(
         &names,
         "reader",
-        SchemaAclPrivilege::Create,
+        SchemaACLPrivilege::Create,
         &roles,
         &RoleMemberships::new()
     ));
@@ -85,14 +85,14 @@ fn schema_defaults_and_public_access_retain_the_bootstrap_incarnation() {
     assert!(role_has_schema_privilege(
         &security,
         "reader",
-        SchemaAclPrivilege::Usage,
+        SchemaACLPrivilege::Usage,
         &roles,
         &RoleMemberships::new()
     ));
     assert!(!role_has_schema_privilege(
         &security,
         "reader",
-        SchemaAclPrivilege::Create,
+        SchemaACLPrivilege::Create,
         &roles,
         &RoleMemberships::new()
     ));
@@ -130,7 +130,7 @@ fn initial_catalog_preserves_builtin_identities_and_public_privileges() {
             role_has_schema_privilege(
                 &security,
                 "reader",
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 &roles,
                 &RoleMemberships::new()
             ),
@@ -139,7 +139,7 @@ fn initial_catalog_preserves_builtin_identities_and_public_privileges() {
         assert!(!role_has_schema_privilege(
             &security,
             "reader",
-            SchemaAclPrivilege::Create,
+            SchemaACLPrivilege::Create,
             &roles,
             &RoleMemberships::new()
         ));

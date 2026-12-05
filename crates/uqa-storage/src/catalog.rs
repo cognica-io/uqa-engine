@@ -41,7 +41,7 @@ mod sequence;
 pub mod text_load;
 pub use sequence::{SequenceOptions, SequenceRow};
 pub use uqa_core::catalog_sequence::{
-    SequenceAclEntry, SequenceOwner, SequenceOwnerDependency, SequencePrivileges,
+    SequenceACLEntry, SequenceOwner, SequenceOwnerDependency, SequencePrivileges,
 };
 
 pub mod sequence_load;
@@ -68,8 +68,8 @@ pub mod table_input;
 pub mod table_load;
 pub mod text_input;
 
-pub use schema::{BoundSchemaRow, SchemaAclEntry, SchemaPrivileges, SchemaRow};
-pub use table::{TableAclEntry, TablePrivileges, TableSchema, VectorFieldSchema};
+pub use schema::{BoundSchemaRow, SchemaACLEntry, SchemaPrivileges, SchemaRow};
+pub use table::{TableACLEntry, TablePrivileges, TableSchema, VectorFieldSchema};
 
 /// A borrowed metadata record on one catalog read boundary. Callbacks must not reenter persistence.
 pub type MetadataReadVisitor<'a> = dyn FnMut(&str, &str) -> StorageBackendResult<()> + 'a;
@@ -423,7 +423,7 @@ pub trait CatalogFacade: Send + Sync {
         &self,
         relation: &RelationIdentity,
         column: Option<&str>,
-        entry: &relation_acl::RelationAclTuple,
+        entry: &relation_acl::RelationACLTuple,
     ) -> StorageBackendResult<()> {
         if !self.transaction_model().is_versioned() {
             return relation_acl::save_serialized(self, relation, |security| {

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::catalog_acl::{AclGrantee, TablePrivileges};
+use crate::catalog_acl::{ACLGrantee, TablePrivileges};
 use crate::json::JsonReadError;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -183,7 +183,7 @@ fn projected_named_authority_preserves_recipient_tags_and_overwritten_values() {
             ),
             format!(r"[[{recipient},null,{{}},{{}}]]"),
         ] {
-            let expected = reference::<Option<Vec<TableAclEntry>>>(&text);
+            let expected = reference::<Option<Vec<TableACLEntry>>>(&text);
             let memory = MemoryBudget::new(65536);
             let actual = legacy_entries(text.as_bytes(), &memory, &CancellationToken::new());
             match (expected, actual) {
@@ -204,7 +204,7 @@ fn projected_named_authority_preserves_recipient_tags_and_overwritten_values() {
     .unwrap();
     assert_eq!(
         actual.as_ref().unwrap()[0].role,
-        AclGrantee::Role("PUBLIC".into())
+        ACLGrantee::Role("PUBLIC".into())
     );
 }
 
@@ -236,7 +236,7 @@ fn projected_column_authority_admits_only_final_paths_and_keeps_exact_live_owner
         assert_eq!(memory.used(), 0);
     }
     let text = r#"{"field":[{"role":false}],"other":[{"role":"reader","grantor":"owner"}],"field":[{"role":"PUBLIC"}]}"#;
-    let expected = reference::<BTreeMap<String, Vec<TableAclEntry>>>(text).unwrap();
+    let expected = reference::<BTreeMap<String, Vec<TableACLEntry>>>(text).unwrap();
     let memory = MemoryBudget::new(65536);
     let cancellation = CancellationToken::new();
     let mut actual = None;

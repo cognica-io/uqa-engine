@@ -13,7 +13,7 @@ use crate::{
     RelationSecurityRow, StorageBackendResult,
 };
 use uqa_core::{
-    catalog_acl::{input::projected, RelationAclRevisions},
+    catalog_acl::{input::projected, RelationACLRevisions},
     json::{decode_json_string, JsonReader, JsonToken},
     memory::{Budgeted, OwnedMap},
 };
@@ -79,7 +79,7 @@ fn bound(
         role_owner,
         acl: take(acl, &mut memory),
         column_acls: take(columns, &mut memory),
-        acl_revisions: RelationAclRevisions::default(),
+        acl_revisions: RelationACLRevisions::default(),
         tuple_locations: locations
             .map(|value| take(value, &mut memory))
             .unwrap_or_default(),

@@ -6,7 +6,7 @@
 
 use super::*;
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     catalog_sequence::SequencePrivileges,
 };
 
@@ -30,7 +30,7 @@ fn row(security: SequenceSecurityRow) -> crate::SequenceRow {
 #[test]
 fn sequence_records_round_trip_bound_and_legacy_authority_without_mixing_them() {
     let mut bound = BoundSequenceSecurity::owner(RoleIdentity::BOOTSTRAP);
-    bound.acl = Some(vec![BoundAclEntry {
+    bound.acl = Some(vec![BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: SequencePrivileges::ALL,
@@ -93,7 +93,7 @@ fn current_sequence_marker_and_required_endpoints_never_fall_back_to_names() {
 #[test]
 fn missing_bound_grantee_is_corrupt_while_explicit_null_is_public() {
     let mut security = BoundSequenceSecurity::owner(RoleIdentity::BOOTSTRAP);
-    security.acl = Some(vec![BoundAclEntry {
+    security.acl = Some(vec![BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: SequencePrivileges::ALL,

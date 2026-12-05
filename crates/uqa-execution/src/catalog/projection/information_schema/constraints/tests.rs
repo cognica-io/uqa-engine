@@ -187,13 +187,13 @@ fn table_constraint_visibility_distinguishes_read_and_write_privileges() {
         .unwrap()
         .is_empty());
     for (column, privileges) in [
-        (None, TableAclPrivilege::ALL.as_slice()),
-        (Some("Has Space"), TableAclPrivilege::COLUMN_ALL.as_slice()),
+        (None, TableACLPrivilege::ALL.as_slice()),
+        (Some("Has Space"), TableACLPrivilege::COLUMN_ALL.as_slice()),
     ] {
         for privilege in privileges {
             let mut snapshot = original.snapshot().clone();
             let reader = &snapshot.definitions.roles["reader"];
-            let entry = uqa_sql::catalog::security::table_binding::BoundTableAclEntry {
+            let entry = uqa_sql::catalog::security::table_binding::BoundTableACLEntry {
                 role: Some(RoleIdentity {
                     oid: reader.oid,
                     object_id: reader.object_id,
@@ -217,7 +217,7 @@ fn table_constraint_visibility_distinguishes_read_and_write_privileges() {
             let rows = build_info_table_constraints(&catalog, &resolution).unwrap();
             let read_only = matches!(
                 privilege,
-                TableAclPrivilege::Select | TableAclPrivilege::Maintain
+                TableACLPrivilege::Select | TableACLPrivilege::Maintain
             );
             assert_eq!(
                 rows.len(),

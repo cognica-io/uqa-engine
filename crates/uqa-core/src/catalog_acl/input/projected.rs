@@ -8,7 +8,7 @@
 
 use super::{invalid, Entry, Input, JsonReader, JsonToken, Result};
 use crate::{
-    catalog_acl::TableAclEntry,
+    catalog_acl::TableACLEntry,
     catalog_role::RoleIdentity,
     json::JsonObjectProjection,
     memory::{Budgeted, BudgetedString, MemoryBudget, OwnedMap},
@@ -42,7 +42,7 @@ pub fn legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<TableAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<TableACLEntry>>>> {
     decode(bytes, memory, cancellation, |input, first| {
         if first == JsonToken::Null {
             Ok(Budgeted::new(None, memory.empty_reservation()))
@@ -105,7 +105,7 @@ pub fn legacy_column_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<OwnedMap<String, Vec<TableAclEntry>>>> {
+) -> Result<Budgeted<OwnedMap<String, Vec<TableACLEntry>>>> {
     columns(bytes, memory, cancellation, |input, first| {
         input.legacy_acl(first)
     })

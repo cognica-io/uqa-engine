@@ -245,7 +245,7 @@ fn metadata_and_statistics_catalog_descriptors_match_postgresql_18() {
 fn system_security_preserves_public_settings_updates_and_private_role_catalogs() {
     use crate::catalog::{
         roles::RoleDefinition,
-        security::table::{role_has_table_privilege, TableAclPrivilege},
+        security::table::{role_has_table_privilege, TableACLPrivilege},
     };
 
     let mut reader = RoleDefinition::bootstrap();
@@ -260,7 +260,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
     .unwrap();
     for relation in SystemRelation::all() {
         let security = relation.bootstrap_security().resolve(&roles).unwrap();
-        for privilege in TableAclPrivilege::ALL {
+        for privilege in TableACLPrivilege::ALL {
             assert!(role_has_table_privilege(
                 &security,
                 "uqa",
@@ -268,7 +268,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                 &roles,
                 &RoleMemberships::new()
             ));
-            let expected = (privilege == TableAclPrivilege::Select
+            let expected = (privilege == TableACLPrivilege::Select
                 && !matches!(
                     relation,
                     SystemRelation::PgSubscription
@@ -282,7 +282,7 @@ fn system_security_preserves_public_settings_updates_and_private_role_catalogs()
                                 | VirtualRelation::AgLabel
                         )
                 ))
-                || (privilege == TableAclPrivilege::Update
+                || (privilege == TableACLPrivilege::Update
                     && relation == SystemRelation::Projected(VirtualRelation::PgSettings));
             assert_eq!(
                 role_has_table_privilege(

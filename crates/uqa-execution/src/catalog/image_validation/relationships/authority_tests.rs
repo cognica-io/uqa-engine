@@ -15,7 +15,7 @@ use uqa_core::{
     CancellationToken,
 };
 use uqa_sql::{
-    ast::{CreateFunction, ObjectAclEntry},
+    ast::{CreateFunction, ObjectACLEntry},
     catalog::roles::{RoleDefinition, RoleIdentity},
     routines::{RoutineBody, SQLUserFunction},
     SQLError,
@@ -45,7 +45,7 @@ fn routines() -> CatalogReadView {
         item.object_id = Some(u128::from(row).to_be_bytes());
         item.owner = (row != COUNT).then_some(RoleIdentity::BOOTSTRAP);
         if item.owner.is_none() {
-            item.execute_acl = Some(vec![ObjectAclEntry {
+            item.execute_acl = Some(vec![ObjectACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 grant_option: true,
@@ -80,7 +80,7 @@ fn grants(fixture: GrantFixture) -> CatalogReadView {
         role.object_id = u128::from(50_000 + row).to_be_bytes();
         let identity = role.identity();
         roles.insert(role.name.clone(), role).unwrap();
-        acl.push(ObjectAclEntry {
+        acl.push(ObjectACLEntry {
             role: Some(identity),
             grantor: if row == COUNT && matches!(fixture, GrantFixture::DetachedGrant) {
                 identity

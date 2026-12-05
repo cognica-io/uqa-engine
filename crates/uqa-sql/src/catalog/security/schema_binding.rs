@@ -13,16 +13,16 @@ use super::{
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::roles::RoleIdentity;
 use uqa_core::{
-    catalog_acl::AclGrantee,
-    catalog_role::BoundAclEntry,
-    catalog_schema::{BoundSchemaRow, SchemaAclEntry, SchemaPrivileges, SchemaTupleIdentity},
+    catalog_acl::ACLGrantee,
+    catalog_role::BoundACLEntry,
+    catalog_schema::{BoundSchemaRow, SchemaACLEntry, SchemaPrivileges, SchemaTupleIdentity},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundSchemaSecurity {
     pub tuple: Option<SchemaTupleIdentity>,
     pub role_owner: RoleIdentity,
-    pub acl: Option<Vec<BoundAclEntry<SchemaPrivileges>>>,
+    pub acl: Option<Vec<BoundACLEntry<SchemaPrivileges>>>,
 }
 
 impl BoundSchemaSecurity {
@@ -91,13 +91,13 @@ impl BoundSchemaSecurity {
             tuple: None,
             role_owner: owner,
             acl: Some(vec![
-                BoundAclEntry {
+                BoundACLEntry {
                     role: Some(owner),
                     grantor: owner,
                     privileges: SchemaPrivileges::ALL,
                     grant_options: SchemaPrivileges::default(),
                 },
-                BoundAclEntry {
+                BoundACLEntry {
                     role: None,
                     grantor: owner,
                     privileges: SchemaPrivileges {
@@ -122,7 +122,7 @@ impl BoundSchemaSecurity {
                     entries
                         .iter()
                         .map(|entry| {
-                            Ok(BoundAclEntry {
+                            Ok(BoundACLEntry {
                                 role: entry.role.role_name().map(bind).transpose()?,
                                 grantor: bind(
                                     entry.grantor.as_deref().unwrap_or(&security.role_owner),
@@ -148,12 +148,12 @@ impl BoundSchemaSecurity {
                     entries
                         .iter()
                         .map(|entry| {
-                            Ok(SchemaAclEntry {
+                            Ok(SchemaACLEntry {
                                 role: entry
                                     .role
                                     .map(name)
                                     .transpose()?
-                                    .map_or(AclGrantee::Public, AclGrantee::Role),
+                                    .map_or(ACLGrantee::Public, ACLGrantee::Role),
                                 grantor: Some(name(entry.grantor)?),
                                 privileges: entry.privileges,
                                 grant_options: entry.grant_options,

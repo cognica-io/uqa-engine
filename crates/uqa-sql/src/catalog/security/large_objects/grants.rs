@@ -8,7 +8,7 @@
 
 use super::{LargeObjectMetadata, LargeObjectPrivileges};
 use crate::{
-    ast::{DefaultAclObject, GrantTableStmt},
+    ast::{DefaultACLObject, GrantTableStmt},
     catalog::security::{
         object_acl::UsageGrantRoles,
         object_grants,
@@ -40,7 +40,7 @@ impl LargeObjectPrivileges {
                 message: "column privileges are only valid for relations".into(),
             });
         }
-        Ok(DefaultAclObject::LargeObject
+        Ok(DefaultACLObject::LargeObject
             .requested(&statement.privileges)?
             .into())
     }
@@ -52,7 +52,7 @@ impl LargeObjectMetadata {
             object_grants::remove_role_grants(
                 self.owner,
                 entries,
-                DefaultAclObject::LargeObject.rights(),
+                DefaultACLObject::LargeObject.rights(),
                 roles,
             )?;
         }

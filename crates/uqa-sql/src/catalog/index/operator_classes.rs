@@ -75,7 +75,7 @@ mod tests {
             ("domain_unique", domain(ColumnType::Json)),
             ("xid_table", ColumnType::Xid),
             ("refcursor_table", ColumnType::RefCursor),
-            ("aclitem_table", ColumnType::AclItem),
+            ("aclitem_table", ColumnType::ACLItem),
             ("jsonb_index", ColumnType::JsonB),
             ("array_index", ColumnType::Array(Box::new(ColumnType::Json))),
             ("composite_index", ColumnType::Record),

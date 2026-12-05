@@ -130,7 +130,7 @@ async fn assemble(
                     ordering::sort(&mut tables, &mut progress).await?;
                 }
             }
-            CatalogTableInputStep::AclReplacement(row) => replacements.insert(row, control)?,
+            CatalogTableInputStep::ACLReplacement(row) => replacements.insert(row, control)?,
             CatalogTableInputStep::Complete => break,
         }
     }

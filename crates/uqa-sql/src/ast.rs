@@ -87,7 +87,7 @@ pub use indexes::*;
 pub use interval::*;
 pub use locking::*;
 pub use namespaces::*;
-pub use object_acl::ObjectAclEntry;
+pub use object_acl::ObjectACLEntry;
 pub use overriding::OverridingKind;
 pub use pattern_operator::PatternOperator;
 pub use ranges::*;
@@ -114,7 +114,7 @@ pub use type_lifecycle::*;
 pub use type_privileges::*;
 pub use types::*;
 /// The original public name for a GRANT or REVOKE recipient.
-pub use RoleRecipient as AclRoleSpecification;
+pub use RoleRecipient as ACLRoleSpecification;
 
 const fn default_include_descendants() -> bool {
     true

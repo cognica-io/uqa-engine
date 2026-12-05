@@ -6,7 +6,7 @@
 
 //! Typed ACL recipients borrow the complete generic value before adopting their own names.
 
-use super::AclGrantee;
+use super::ACLGrantee;
 use crate::{
     json::{
         JsonDiagnostic, JsonInputError, JsonPosition, JsonReadError, JsonReadWork, JsonValue,
@@ -15,7 +15,7 @@ use crate::{
     memory::{Produced, ProductionControl},
 };
 
-impl AclGrantee {
+impl ACLGrantee {
     /// Read the current tagged or legacy recipient from an already decoded generic value. PUBLIC and a quoted role named PUBLIC retain their distinct meaning; only completed owned names escape the input generation.
     pub async fn from_json_value_with_work<W: JsonReadWork<Error = JsonReadError>>(
         value: JsonValue<'_>,

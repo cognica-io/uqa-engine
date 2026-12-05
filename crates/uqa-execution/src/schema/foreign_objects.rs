@@ -17,7 +17,7 @@ use uqa_sql::catalog::{
     foreign_server::ForeignServerDefinition,
     foreign_wrapper::ForeignWrapperDefinition,
 };
-use uqa_sql::{ast::ObjectAclEntry, catalog::roles::RoleIdentity, SQLError};
+use uqa_sql::{ast::ObjectACLEntry, catalog::roles::RoleIdentity, SQLError};
 use uqa_storage::CatalogFacade;
 
 pub(in crate::schema) enum ForeignTarget {
@@ -61,7 +61,7 @@ impl ForeignTarget {
         }
     }
 
-    pub fn usage_acl(&self) -> (RoleIdentity, Option<Cow<'_, [ObjectAclEntry]>>) {
+    pub fn usage_acl(&self) -> (RoleIdentity, Option<Cow<'_, [ObjectACLEntry]>>) {
         match self {
             Self::Server(server) => (
                 server.metadata.owner,
@@ -71,7 +71,7 @@ impl ForeignTarget {
         }
     }
 
-    pub fn set_usage_acl(&mut self, acl: Option<Vec<ObjectAclEntry>>) -> Result<(), SQLError> {
+    pub fn set_usage_acl(&mut self, acl: Option<Vec<ObjectACLEntry>>) -> Result<(), SQLError> {
         match self {
             Self::Server(server) => {
                 server.metadata.advance_revision()?;

@@ -6,7 +6,7 @@
 
 use super::*;
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     image_io::{ImageDecodeWindow, ImageDecoder},
     memory::MemoryBudget,
     CancellationToken,
@@ -17,12 +17,12 @@ const PROTOCOL: ScalarProtocol = ScalarProtocol {
     raw: "test raw representation",
 };
 fn fixture() -> String {
-    serde_json::to_string(&StoredSystemAcl {
+    serde_json::to_string(&StoredSystemACL {
         system_acl_format: 1,
-        entry: SystemAcl {
+        entry: SystemACL {
             location: None,
             revision: [7; 16],
-            acl: vec![BoundAclEntry {
+            acl: vec![BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: TablePrivileges {
@@ -39,8 +39,8 @@ fn equivalent(text: &str) {
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let value: serde_json::Value = serde_json::from_str(text).unwrap();
-    let expected = serde_json::from_value::<StoredSystemAcl<SystemAcl>>(value);
-    let actual = StoredSystemAcl::from_stored_value_json(
+    let expected = serde_json::from_value::<StoredSystemACL<SystemACL>>(value);
+    let actual = StoredSystemACL::from_stored_value_json(
         text,
         PROTOCOL,
         &ProductionControl::new(&memory, &token, &token),
@@ -129,7 +129,7 @@ fn stored_system_authority_adopts_last_native_buffers_and_independent_mutation_o
     let mutations = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    let stored = StoredSystemAcl::from_stored_value_json(&fixture(), PROTOCOL, &control)
+    let stored = StoredSystemACL::from_stored_value_json(&fixture(), PROTOCOL, &control)
         .unwrap()
         .into_budgeted()
         .unwrap();
@@ -181,7 +181,7 @@ fn stored_system_authority_adopts_last_native_buffers_and_independent_mutation_o
     for limit in [0, 1, 64] {
         let memory = MemoryBudget::new(limit);
         let token = CancellationToken::new();
-        assert!(StoredSystemAcl::from_stored_value_json(
+        assert!(StoredSystemACL::from_stored_value_json(
             &fixture(),
             PROTOCOL,
             &ProductionControl::new(&memory, &token, &token)

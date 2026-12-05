@@ -32,12 +32,12 @@ fn protocol() -> JsonScalarProtocol {
 
 fn compare(text: &str) {
     let generic: serde_json::Value = serde_json::from_str(text).unwrap();
-    let expected = serde_json::from_value::<AclGrantee>(generic);
+    let expected = serde_json::from_value::<ACLGrantee>(generic);
     let memory = MemoryBudget::new(8 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
     let document = JsonDocument::read_with_control(text.as_bytes(), &control, protocol()).unwrap();
-    let actual = inline(AclGrantee::from_json_value_with_work(
+    let actual = inline(ACLGrantee::from_json_value_with_work(
         document.root(),
         &control,
         &mut (),
@@ -103,7 +103,7 @@ fn projected_acl_grantee_preserves_tagged_legacy_and_untagged_diagnostics() {
 #[test]
 fn projected_acl_grantee_retains_only_its_admitted_name_after_source_retirement() {
     for name in ["PUBLIC".to_owned(), "한🙂".repeat(8192)] {
-        let text = serde_json::to_string(&AclGrantee::Role(name.clone())).unwrap();
+        let text = serde_json::to_string(&ACLGrantee::Role(name.clone())).unwrap();
         let source_memory = MemoryBudget::new(8 << 20);
         let memory = MemoryBudget::new(8 << 20);
         let token = CancellationToken::new();
@@ -117,7 +117,7 @@ fn projected_acl_grantee_retains_only_its_admitted_name_after_source_retirement(
         let mut result = None;
         let measured = allocation_counter::measure(|| {
             result = Some(
-                inline(AclGrantee::from_json_value_with_work(
+                inline(ACLGrantee::from_json_value_with_work(
                     document.root(),
                     &control,
                     &mut (),

@@ -63,9 +63,9 @@ impl MutationPrivilegeCatalog for Catalog {
         &self,
         _: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
-        assert_eq!(privilege, TableAclPrivilege::Delete);
+        assert_eq!(privilege, TableACLPrivilege::Delete);
         self.observe(subject, "delete");
         Ok(())
     }
@@ -74,15 +74,15 @@ impl MutationPrivilegeCatalog for Catalog {
         _: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.observe(
             subject,
             match (privilege, column) {
-                (TableAclPrivilege::Insert, "id") => "insert:id",
-                (TableAclPrivilege::Insert, "value") => "insert:value",
-                (TableAclPrivilege::Update, "id") => "update:id",
-                (TableAclPrivilege::Update, "value") => "update:value",
+                (TableACLPrivilege::Insert, "id") => "insert:id",
+                (TableACLPrivilege::Insert, "value") => "insert:value",
+                (TableACLPrivilege::Update, "id") => "update:id",
+                (TableACLPrivilege::Update, "value") => "update:value",
                 _ => "other",
             },
         );
@@ -92,9 +92,9 @@ impl MutationPrivilegeCatalog for Catalog {
         &self,
         _: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
-        assert_eq!(privilege, TableAclPrivilege::Insert);
+        assert_eq!(privilege, TableACLPrivilege::Insert);
         self.observe(subject, "insert:any");
         Ok(())
     }
@@ -125,7 +125,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("table target")
     }
@@ -135,7 +135,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &StoredView,
         _: &str,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("table target")
     }
@@ -144,7 +144,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("table target")
     }

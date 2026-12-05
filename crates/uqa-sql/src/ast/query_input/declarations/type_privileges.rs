@@ -9,7 +9,7 @@ use crate::ast::type_privileges::{
     ForeignUsageTarget, GrantForeignUsageStmt, GrantTypeStmt, TypePrivilege, TypeRevokeBehavior,
 };
 
-stored_struct!([GrantTypeStmt, GrantForeignUsageStmt] as "GrantTypeStmt" {
+stored_struct!(GrantTypeStmt aliases [GrantForeignUsageStmt] {
     kind: required,
     is_grant: required,
     grant_option: required,

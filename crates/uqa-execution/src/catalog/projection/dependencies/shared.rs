@@ -404,7 +404,7 @@ impl DependencyBuilder<'_> {
             roles.remove(&owner.oid);
         }
         for role in roles {
-            self.record_role(database, object, role, SharedDependencyKind::Acl);
+            self.record_role(database, object, role, SharedDependencyKind::ACL);
         }
     }
 

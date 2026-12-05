@@ -386,10 +386,10 @@ fn empty_captured_heaps_only_allow_declarations_within_their_allocated_positions
 
 #[test]
 fn a_stored_system_acl_requires_a_location_even_when_both_heaps_are_empty() {
-    use uqa_sql::catalog::security::system_relations::{SystemAcl, SystemRelationSecurity};
+    use uqa_sql::catalog::security::system_relations::{SystemACL, SystemRelationSecurity};
     let mut snapshot = snapshot();
     let security = SystemRelationSecurity {
-        table: Some(SystemAcl {
+        table: Some(SystemACL {
             revision: [1; 16],
             acl: Vec::new(),
             location: None,

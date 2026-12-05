@@ -6,7 +6,7 @@
 
 use crate::catalog::{
     roles::RoleIdentity,
-    security::table_binding::{BoundTableAclEntry, CapturedTablePrivileges, CapturedTableSecurity},
+    security::table_binding::{BoundTableACLEntry, CapturedTablePrivileges, CapturedTableSecurity},
 };
 use uqa_core::{catalog_acl::TablePrivileges, memory::MemoryBudget, CancellationToken};
 
@@ -143,7 +143,7 @@ fn fixture() -> CapturedTableSecurity {
         oid: 65536,
         object_id: [1; 16],
     };
-    let entry = BoundTableAclEntry {
+    let entry = BoundTableACLEntry {
         role: None,
         grantor: owner,
         privileges: TablePrivileges {
@@ -243,7 +243,7 @@ fn native_table_authority_images_preserve_optional_acl_paths_and_all_privileges(
             trigger: mask & 64 != 0,
             maintain: mask & 128 != 0,
         };
-        let entry = BoundTableAclEntry {
+        let entry = BoundTableACLEntry {
             role: Some(RoleIdentity {
                 oid: 65537,
                 object_id: [4; 16],

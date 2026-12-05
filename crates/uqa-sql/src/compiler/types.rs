@@ -423,7 +423,7 @@ pub(super) fn compile_pg_type_name(
             "regrole" => Ok(ColumnType::Regrole),
             "regtype" => Ok(ColumnType::Regtype),
             "pg_node_tree" => Ok(ColumnType::PgNodeTree),
-            "aclitem" => Ok(ColumnType::AclItem),
+            "aclitem" => Ok(ColumnType::ACLItem),
             "int2vector" => Ok(ColumnType::Int2Vector),
             "oidvector" => Ok(ColumnType::OidVector),
             "anyarray" => Ok(ColumnType::AnyArray),

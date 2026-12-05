@@ -12,7 +12,7 @@ use uqa_execution::catalog::security::{
 };
 use uqa_sql::catalog::roles::RoleReference;
 use uqa_sql::{
-    catalog::security::{table::TableAclPrivilege, view_authorization::ViewAuthorizationContext},
+    catalog::security::{table::TableACLPrivilege, view_authorization::ViewAuthorizationContext},
     SQLError,
 };
 impl Engine {
@@ -35,7 +35,7 @@ impl Engine {
     pub(crate) fn ensure_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
             .ensure_table_privilege(name, privilege)
@@ -44,7 +44,7 @@ impl Engine {
         &self,
         name: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let resources = self.query_retention_control()?;
         let control = uqa_core::memory::ProductionControl::new(
@@ -63,7 +63,7 @@ impl Engine {
         &self,
         name: &str,
         column: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
             .ensure_column_privilege(name, column, privilege)
@@ -73,7 +73,7 @@ impl Engine {
         name: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let resources = self.query_retention_control()?;
         let control = uqa_core::memory::ProductionControl::new(
@@ -87,7 +87,7 @@ impl Engine {
     pub(crate) fn ensure_any_column_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
             .ensure_any_column_privilege(name, privilege)
@@ -96,7 +96,7 @@ impl Engine {
         &self,
         name: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let resources = self.query_retention_control()?;
         let control = uqa_core::memory::ProductionControl::new(
@@ -119,7 +119,7 @@ impl Engine {
         name: &str,
         view: &crate::StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         ViewAuthorizationContext { roles: self }
             .ensure_view_privilege_for(name, view, subject, privilege)
@@ -130,7 +130,7 @@ impl Engine {
         view: &crate::StoredView,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         ViewAuthorizationContext { roles: self }
             .ensure_view_column_privilege_for(name, view, column, subject, privilege)
@@ -140,7 +140,7 @@ impl Engine {
         name: &str,
         view: &crate::StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         ViewAuthorizationContext { roles: self }
             .ensure_any_view_column_privilege_for(name, view, subject, privilege)
@@ -159,7 +159,7 @@ impl Engine {
     pub(crate) fn ensure_foreign_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.foreign_authorization_context()
             .ensure_foreign_table_privilege(name, privilege)

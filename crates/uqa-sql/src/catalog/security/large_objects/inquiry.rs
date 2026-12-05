@@ -8,7 +8,7 @@
 
 use super::LargeObjects;
 use crate::{
-    ast::DefaultAclObject,
+    ast::DefaultACLObject,
     catalog::security::{object_grants::InquiryArguments, rights::Privilege},
 };
 use crate::{
@@ -41,7 +41,7 @@ impl LargeObjectPrivilegeInquiry<'_> {
         let Value::Int(oid) = input.target else {
             return Err(SQLError::TypeMismatch(format!("{NAME} target must be oid")));
         };
-        let modes = input.rights(DefaultAclObject::LargeObject.rights(), control)?;
+        let modes = input.rights(DefaultACLObject::LargeObject.rights(), control)?;
         // An UPDATE request sees the current catalog tuple. Other requests use the active snapshot.
         let objects = objects(modes.0.contains(Privilege::Update));
         let Some(object) = u32::try_from(*oid).ok().and_then(|oid| objects.get(&oid)) else {

@@ -153,9 +153,9 @@ impl Payload for crate::catalog::security::BoundTableSecurity {
             tuple_locations,
         } = self;
         let acl_bytes =
-            |entries: &Vec<crate::catalog::security::table_binding::BoundTableAclEntry>| {
+            |entries: &Vec<crate::catalog::security::table_binding::BoundTableACLEntry>| {
                 entries.capacity().checked_mul(size_of::<
-                    crate::catalog::security::table_binding::BoundTableAclEntry,
+                    crate::catalog::security::table_binding::BoundTableACLEntry,
                 >())
             };
         let relation = acl.as_ref().map_or(Some(0), acl_bytes)?;

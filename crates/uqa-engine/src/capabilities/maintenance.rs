@@ -22,7 +22,7 @@ use uqa_execution::{
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     ast::RelationPersistence,
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     maintenance::{VacuumCatalog, VacuumPrivileges, VacuumRelation},
     SQLError,
 };
@@ -144,7 +144,7 @@ impl VacuumCatalog for Engine {
 }
 impl VacuumPrivileges for Engine {
     fn ensure_maintain(&self, table: &str) -> Result<(), SQLError> {
-        self.ensure_table_privilege(table, TableAclPrivilege::Maintain)
+        self.ensure_table_privilege(table, TableACLPrivilege::Maintain)
     }
 }
 struct VacuumTableBinding<'a> {

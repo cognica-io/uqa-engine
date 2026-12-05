@@ -15,9 +15,8 @@ use uqa_core::{
 
 mod fields;
 mod references;
-mod scalar;
 
-use crate::ast::stored_input::{invalid, number, optional, Input, InputError};
+use crate::ast::stored_input::{invalid, number, optional, unit, Input, InputError};
 
 impl ColumnType {
     /// Read the existing stored JSON representation, admitting every temporary and output allocation before construction. This decodes the declaration; catalog identity and type validation remain with their existing owners.
@@ -39,7 +38,7 @@ impl<'a> Input<'a, '_> {
         first: JsonToken<'a>,
     ) -> Result<Produced<ColumnType>, InputError> {
         let (tag, object) = self.tag(first)?;
-        let value = if let Some(value) = scalar::column(&tag) {
+        let value = if let Ok(value) = unit::<ColumnType>(&tag) {
             if object && self.next()? != JsonToken::Null {
                 return Err(invalid());
             }
@@ -85,9 +84,9 @@ impl<'a> Input<'a, '_> {
             "TimestampTzPrecision" => ColumnType::TimestampTzPrecision(number(token)?),
             "Vector" => ColumnType::Vector(number(token)?),
             "Tensor" => ColumnType::Tensor(number(token)?),
-            "Pseudo" => ColumnType::Pseudo(scalar::pseudo(&self.unit_tag(token)?)?),
-            "Range" => ColumnType::Range(scalar::range(&self.unit_tag(token)?)?),
-            "Multirange" => ColumnType::Multirange(scalar::range(&self.unit_tag(token)?)?),
+            "Pseudo" => ColumnType::Pseudo(unit(&self.unit_tag(token)?)?),
+            "Range" => ColumnType::Range(unit(&self.unit_tag(token)?)?),
+            "Multirange" => ColumnType::Multirange(unit(&self.unit_tag(token)?)?),
             _ => return Err(invalid()),
         };
         self.finish(scalar)

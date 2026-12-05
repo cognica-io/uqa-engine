@@ -24,7 +24,7 @@ use uqa_sql::{
 pub(super) fn lock_targets(
     context: &TableGrantContext<'_>,
     statement: &GrantTableStmt,
-    command_roles: &mut uqa_sql::catalog::security::acl_command::AclCommandRoles,
+    command_roles: &mut uqa_sql::catalog::security::acl_command::ACLCommandRoles,
     targets: Vec<ResolvedTableGrantTarget>,
 ) -> Result<Vec<ResolvedTableGrantTarget>, SQLError> {
     let mut bound = Vec::with_capacity(targets.len());

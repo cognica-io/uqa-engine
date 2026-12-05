@@ -12,7 +12,7 @@ use crate::key_value::index_keys::{
     ivf_centroid_key, ivf_metadata_key,
 };
 use crate::key_value::MemoryKeyValueStore;
-use crate::{RelationSecurityRow, TableAclEntry};
+use crate::{RelationSecurityRow, TableACLEntry};
 use std::collections::BTreeMap;
 
 mod diskann;
@@ -23,8 +23,8 @@ mod sequence_values;
 
 fn legacy_security(
     role_owner: &str,
-    acl: Option<Vec<TableAclEntry>>,
-    column_acls: BTreeMap<String, Vec<TableAclEntry>>,
+    acl: Option<Vec<TableACLEntry>>,
+    column_acls: BTreeMap<String, Vec<TableACLEntry>>,
 ) -> RelationSecurityRow {
     RelationSecurityRow::Legacy(uqa_core::catalog_acl::LegacyRelationSecurity {
         role_owner: role_owner.into(),
@@ -45,8 +45,8 @@ fn legacy_table_value(name: &str) -> Vec<u8> {
     .unwrap()
 }
 
-fn sample_sequence_acl() -> Vec<crate::catalog::SequenceAclEntry> {
-    vec![crate::catalog::SequenceAclEntry {
+fn sample_sequence_acl() -> Vec<crate::catalog::SequenceACLEntry> {
+    vec![crate::catalog::SequenceACLEntry {
         role: "sequence_reader".into(),
         grantor: Some("sequence_owner".into()),
         privileges: crate::catalog::SequencePrivileges {
@@ -61,8 +61,8 @@ fn sample_sequence_acl() -> Vec<crate::catalog::SequenceAclEntry> {
     }]
 }
 
-fn sample_table_acl() -> Vec<crate::catalog::TableAclEntry> {
-    vec![crate::catalog::TableAclEntry {
+fn sample_table_acl() -> Vec<crate::catalog::TableACLEntry> {
+    vec![crate::catalog::TableACLEntry {
         role: "view_reader".into(),
         grantor: Some("view_owner".into()),
         privileges: crate::catalog::TablePrivileges {
@@ -94,7 +94,7 @@ fn schema_rows_decode_legacy_names_and_round_trip_security_metadata() {
     let schema = SchemaRow::Legacy(uqa_core::catalog_schema::SchemaRow {
         name: "archive".into(),
         role_owner: "archive_owner".into(),
-        acl: Some(vec![crate::catalog::SchemaAclEntry {
+        acl: Some(vec![crate::catalog::SchemaACLEntry {
             role: "archive_writer".into(),
             grantor: Some("archive_owner".into()),
             privileges: crate::catalog::SchemaPrivileges::ALL,
@@ -162,7 +162,7 @@ fn foreign_table_rows_round_trip_security_and_migration_rewrites_it_atomically()
     let catalog = KeyValueCatalog::new(Arc::clone(&store));
     catalog.save_schema("public").unwrap();
     let relation = RelationIdentity::new("public", "owned_foreign_table");
-    let acl = vec![TableAclEntry {
+    let acl = vec![TableACLEntry {
         role: "foreign_reader".into(),
         grantor: Some("foreign_owner".into()),
         privileges: crate::catalog::TablePrivileges {
@@ -173,7 +173,7 @@ fn foreign_table_rows_round_trip_security_and_migration_rewrites_it_atomically()
     }];
     let column_acls = std::collections::BTreeMap::from([(
         "id".into(),
-        vec![TableAclEntry {
+        vec![TableACLEntry {
             role: "foreign_column_reader".into(),
             grantor: Some("foreign_owner".into()),
             privileges: crate::catalog::TablePrivileges {

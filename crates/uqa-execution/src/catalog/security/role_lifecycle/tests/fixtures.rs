@@ -165,7 +165,7 @@ impl super::super::context::RoleSharedDependencies for Catalog {
                 database: 0,
                 dependent: ObjectAddress::whole(ROLE_MEMBERSHIP_CLASS, address(membership.oid)),
                 referenced: ObjectAddress::whole(ROLE_CLASS, membership.grantor.oid),
-                kind: SharedDependencyKind::Acl,
+                kind: SharedDependencyKind::ACL,
             })
             .collect::<Vec<_>>();
         shared_dependency_detail(

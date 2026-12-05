@@ -12,15 +12,15 @@ use super::{
     projected, Input, JsonToken, Result,
 };
 use crate::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     catalog_schema::{
-        BoundSchemaRow, SchemaAclEntry, SchemaPrivileges, SchemaRow, SchemaTupleIdentity,
+        BoundSchemaRow, SchemaACLEntry, SchemaPrivileges, SchemaRow, SchemaTupleIdentity,
     },
     memory::{Budgeted, BudgetedString, MemoryBudget, MemoryReservation},
     CancellationToken,
 };
 
-type Entry = BoundAclEntry<SchemaPrivileges>;
+type Entry = BoundACLEntry<SchemaPrivileges>;
 
 /// Decode native schema ACL text with the existing direct JSON struct semantics.
 pub fn entries(
@@ -36,7 +36,7 @@ pub fn legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<SchemaAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SchemaACLEntry>>>> {
     decode(bytes, memory, cancellation, named)
 }
 
@@ -54,7 +54,7 @@ pub fn projected_legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<SchemaAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SchemaACLEntry>>>> {
     projected::decode(bytes, memory, cancellation, named)
 }
 
@@ -172,12 +172,12 @@ fn bound<'a>(
 fn named<'a>(
     input: &mut Input<'a, '_, '_>,
     first: JsonToken<'a>,
-) -> Result<Budgeted<Option<Vec<SchemaAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SchemaACLEntry>>>> {
     optional(input, first, |input, first| {
         input
             .legacy_fields::<SchemaPrivileges>(first)?
             .try_map(|entry| {
-                Ok(SchemaAclEntry {
+                Ok(SchemaACLEntry {
                     role: entry.role,
                     grantor: entry.grantor,
                     privileges: entry.privileges,

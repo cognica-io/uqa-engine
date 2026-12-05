@@ -6,9 +6,9 @@
 
 //! Large object catalog tuples retain their owner's and grantees' role incarnations.
 
-use super::default_acl::DefaultAcls;
+use super::default_acl::DefaultACLs;
 use crate::{
-    ast::DefaultAclObject,
+    ast::DefaultACLObject,
     catalog::named_definitions::{
         sealed, CapturedDefinitions, DefinitionRegistry, StoredDefinition,
     },
@@ -16,7 +16,7 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     memory::{Produced, ProductionControl},
 };
 
@@ -57,7 +57,7 @@ impl LargeObjectPrivileges {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LargeObjectMetadata {
     pub owner: RoleIdentity,
-    pub acl: Option<Vec<BoundAclEntry<LargeObjectPrivileges>>>,
+    pub acl: Option<Vec<BoundACLEntry<LargeObjectPrivileges>>>,
 }
 
 impl sealed::Definition for LargeObjectMetadata {}
@@ -83,7 +83,7 @@ impl LargeObjects {
         &mut self,
         oid: u32,
         owner: RoleIdentity,
-        defaults: &DefaultAcls,
+        defaults: &DefaultACLs,
     ) -> Result<(), SQLError> {
         if oid == 0 || !owner.is_valid() {
             return Err(SQLError::Internal("invalid large object identity".into()));
@@ -97,7 +97,7 @@ impl LargeObjects {
             });
         }
         let acl = defaults
-            .initial(owner, 0, DefaultAclObject::LargeObject)
+            .initial(owner, 0, DefaultACLObject::LargeObject)
             .map(super::default_acl::large_object);
         self.insert(oid, LargeObjectMetadata { owner, acl })
     }

@@ -74,7 +74,7 @@ fn controlled_namespace_selection_preserves_implicit_order_and_privilege_errors(
                 temporary,
                 schema,
                 role,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 &control
             )
             .unwrap(),
@@ -90,7 +90,7 @@ fn controlled_namespace_selection_preserves_implicit_order_and_privilege_errors(
                 "pg_temp_1",
                 schema,
                 "reader",
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 &control
             )
             .unwrap_err()
@@ -104,7 +104,7 @@ fn controlled_namespace_selection_preserves_implicit_order_and_privilege_errors(
             "pg_temp_1",
             "invalid",
             "uqa",
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &control
         ),
         Err(SQLError::Internal(_))

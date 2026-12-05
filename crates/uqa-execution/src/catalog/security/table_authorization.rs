@@ -18,7 +18,7 @@ use uqa_sql::{
         security::{
             columns::role_has_column_privilege as column_privilege_check,
             ownership::RelationOwnerSchemas,
-            table::{role_has_privilege, TableAclPrivilege, TablePrivilegeCheck},
+            table::{role_has_privilege, TableACLPrivilege, TablePrivilegeCheck},
             BoundTableSecurity,
         },
     },
@@ -45,7 +45,7 @@ impl TableAuthorizationContext<'_> {
         let security = bound.resolve(&roles).map_err(SQLError::Internal)?;
         let subject = self.names.current_role();
         let check = TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: false,
         };
         Ok(
@@ -124,7 +124,7 @@ impl TableAuthorizationContext<'_> {
         let memberships = self.roles.role_memberships();
         let security = resolve(&roles).map_err(SQLError::Internal)?;
         let check = TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: false,
         };
         if role_has_privilege(&security, subject, check, &roles, &memberships) {
@@ -168,7 +168,7 @@ impl TableAuthorizationContext<'_> {
             Box::new(self.names.current_role())
         };
         let check = TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: false,
         };
         Ok(
@@ -189,7 +189,7 @@ impl TableAuthorizationContext<'_> {
     pub fn ensure_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let current_user = self.names.current_role();
         self.ensure_table_privilege_for(name, &current_user, privilege)
@@ -198,7 +198,7 @@ impl TableAuthorizationContext<'_> {
         &self,
         name: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_table_privilege_for_with_control(
             name,
@@ -220,7 +220,7 @@ impl TableAuthorizationContext<'_> {
         &self,
         name: &str,
         column: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let current_user = self.names.current_role();
         self.ensure_column_privilege_for(name, column, &current_user, privilege)
@@ -230,7 +230,7 @@ impl TableAuthorizationContext<'_> {
         name: &str,
         column: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_column_privilege_for_with_control(
             name,
@@ -243,7 +243,7 @@ impl TableAuthorizationContext<'_> {
     pub fn ensure_any_column_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let current_user = self.names.current_role();
         self.ensure_any_column_privilege_for(name, &current_user, privilege)
@@ -252,7 +252,7 @@ impl TableAuthorizationContext<'_> {
         &self,
         name: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_any_column_privilege_for_with_control(
             name,

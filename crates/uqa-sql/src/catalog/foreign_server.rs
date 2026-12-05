@@ -43,7 +43,7 @@ pub struct ForeignServerMetadata {
     pub revision: u64,
     pub owner: RoleIdentity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<crate::ast::ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<crate::ast::ObjectACLEntry>>,
     pub server_type: Option<String>,
     pub version: Option<String>,
     /// Written option names, absent only in preceding map-only records.

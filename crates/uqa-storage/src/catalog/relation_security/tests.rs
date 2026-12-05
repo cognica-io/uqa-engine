@@ -6,8 +6,8 @@
 
 use super::*;
 use uqa_core::{
-    catalog_acl::{AclGrantee, TableAclEntry, TablePrivileges},
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_acl::{ACLGrantee, TableACLEntry, TablePrivileges},
+    catalog_role::{BoundACLEntry, RoleIdentity},
 };
 
 #[test]
@@ -18,7 +18,7 @@ fn captured_owner_and_acl_endpoints_round_trip_without_names() {
         object_id: [11; 16],
     };
     let mut security = BoundRelationSecurity::owner(owner);
-    security.acl = Some(vec![BoundAclEntry {
+    security.acl = Some(vec![BoundACLEntry {
         role: Some(reader),
         grantor: owner,
         privileges: TablePrivileges::ALL,
@@ -26,7 +26,7 @@ fn captured_owner_and_acl_endpoints_round_trip_without_names() {
     }]);
     security.column_acls.insert(
         "value".into(),
-        vec![BoundAclEntry {
+        vec![BoundACLEntry {
             role: None,
             grantor: reader,
             privileges: TablePrivileges {
@@ -81,8 +81,8 @@ fn current_null_acl_is_explicit_and_missing_security_fields_are_rejected() {
 fn legacy_names_remain_legacy_until_sql_binds_the_complete_catalog() {
     assert!(serde_json::from_str::<RelationSecurityRow>("{}").is_err());
     let mut legacy = LegacyRelationSecurity::owner("owner");
-    legacy.acl = Some(vec![TableAclEntry {
-        role: AclGrantee::Role("PUBLIC".into()),
+    legacy.acl = Some(vec![TableACLEntry {
+        role: ACLGrantee::Role("PUBLIC".into()),
         grantor: Some("owner".into()),
         privileges: TablePrivileges::ALL,
         grant_options: TablePrivileges::default(),

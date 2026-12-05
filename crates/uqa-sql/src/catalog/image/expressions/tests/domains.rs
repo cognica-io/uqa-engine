@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{ConstraintCatalogIdentity, CreateDomain, DomainCheck, DomainNotNull, ObjectAclEntry},
+    ast::{ConstraintCatalogIdentity, CreateDomain, DomainCheck, DomainNotNull, ObjectACLEntry},
     catalog::{domain::StoredDomain, type_definitions::TypeDefinitions},
 };
 use uqa_core::{catalog_role::RoleIdentity, memory::ProductionControl, RelationIdentity};
@@ -42,7 +42,7 @@ fn domain() -> StoredDomain {
             }],
         },
         array_name: Some("_d".into()),
-        usage_acl: Some(vec![ObjectAclEntry {
+        usage_acl: Some(vec![ObjectACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: true,

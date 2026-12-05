@@ -172,7 +172,7 @@ fn ordering_operator_available(ty: &ColumnType) -> bool {
         | ColumnType::Xml
         | ColumnType::RefCursor
         | ColumnType::Xid
-        | ColumnType::AclItem => false,
+        | ColumnType::ACLItem => false,
         ColumnType::Array(element) => ordering_operator_available(element),
         _ => true,
     }

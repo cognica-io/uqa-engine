@@ -10,13 +10,13 @@ use super::bound_routine_owner;
 use crate::catalog::roles::RoleDefinitions;
 use crate::catalog::security::object_acl;
 use crate::{
-    ast::{CreateFunction, RoutineAclEntry},
+    ast::{CreateFunction, RoutineACLEntry},
     catalog::roles::{identity::RoleSubject, RoleIdentity},
     SQLError,
 };
 use serde::Deserialize;
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 mod validation;
 pub use validation::{validate_routine_authority, validate_routine_authority_from_input};
@@ -26,8 +26,9 @@ pub use legacy::bind_legacy_authority_from_input;
 
 /// Only the initial catalog converter may interpret named routine authority.
 #[derive(Deserialize)]
-pub struct LegacyRoutineAclEntry {
-    pub role: AclGrantee,
+#[serde(rename = "LegacyRoutineAclEntry")]
+pub struct LegacyRoutineACLEntry {
+    pub role: ACLGrantee,
     #[serde(default)]
     pub grantor: Option<String>,
     pub grant_option: bool,
@@ -35,12 +36,12 @@ pub struct LegacyRoutineAclEntry {
 
 pub struct BoundRoutineAuthority {
     pub owner: RoleIdentity,
-    pub execute_acl: Option<Vec<RoutineAclEntry>>,
+    pub execute_acl: Option<Vec<RoutineACLEntry>>,
 }
 
 pub fn bind_legacy_authority(
     owner: &str,
-    acl: Option<Vec<LegacyRoutineAclEntry>>,
+    acl: Option<Vec<LegacyRoutineACLEntry>>,
     roles: &RoleDefinitions,
     implicit_owner_execute: bool,
 ) -> Result<BoundRoutineAuthority, SQLError> {
@@ -64,7 +65,7 @@ fn invalid(message: &str) -> SQLError {
     SQLError::Internal(format!("invalid routine authority: {message}"))
 }
 
-fn validate_acl(owner: RoleIdentity, acl: Option<&[RoutineAclEntry]>) -> Result<(), SQLError> {
+fn validate_acl(owner: RoleIdentity, acl: Option<&[RoutineACLEntry]>) -> Result<(), SQLError> {
     object_acl::validate_acl(owner, acl, "routine")
 }
 
@@ -99,7 +100,7 @@ pub fn routine_role_dependencies(
 }
 
 pub fn bind_routine_grantees(
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     roles: &RoleDefinitions,
 ) -> Result<Vec<Option<RoleIdentity>>, SQLError> {
     object_acl::bind_grantees(grantees, roles)

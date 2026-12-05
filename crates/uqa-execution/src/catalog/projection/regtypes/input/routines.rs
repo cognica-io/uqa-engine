@@ -10,7 +10,7 @@ use super::{
     namespace_exists, object_name, routine, schemas, CatalogContext, CatalogReadView,
     ProductionControl, QualifiedNames, SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege};
+use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use std::cmp::Ordering;
 use uqa_core::{
     memory::{OwnedMap, Produced, ProductionVec},
@@ -130,7 +130,7 @@ fn exact_signature(
                 &resolution.temporary_schema,
                 schema,
                 &resolution.current_user,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 control,
             )?;
         }

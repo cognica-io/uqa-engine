@@ -12,7 +12,7 @@ use crate::{
         roles::{identity::RoleBinding, RoleReference},
         security::database::{
             apply_database_acl, role_has_database_privilege_check as role_has_privilege,
-            DatabaseAclPrivilege, DatabasePrivilegeCheck,
+            DatabaseACLPrivilege, DatabasePrivilegeCheck,
         },
     },
 };
@@ -51,20 +51,20 @@ fn fixture() -> (RoleDefinitions, DatabaseSecurity) {
     let security = DatabaseSecurity {
         role_owner: "owner".into(),
         acl: Some(vec![
-            DatabaseAclEntry {
+            DatabaseACLEntry {
                 role: "delegate".into(),
                 grantor: None,
                 privileges: create,
                 grant_options: create,
             },
-            DatabaseAclEntry {
+            DatabaseACLEntry {
                 role: "reader".into(),
                 grantor: Some("delegate".into()),
                 privileges: create,
                 grant_options: DatabasePrivileges::default(),
             },
-            DatabaseAclEntry {
-                role: uqa_core::catalog_acl::AclGrantee::Public,
+            DatabaseACLEntry {
+                role: uqa_core::catalog_acl::ACLGrantee::Public,
                 grantor: None,
                 privileges: DatabasePrivileges {
                     connect: true,
@@ -110,7 +110,7 @@ fn database_references_follow_renames_without_rebinding_reused_names_or_oids() {
     assert_eq!(
         (&acl[2].role, acl[2].grantor.as_deref()),
         (
-            &uqa_core::catalog_acl::AclGrantee::Public,
+            &uqa_core::catalog_acl::ACLGrantee::Public,
             Some("renamed_owner")
         )
     );
@@ -119,7 +119,7 @@ fn database_references_follow_renames_without_rebinding_reused_names_or_oids() {
         bound
     );
     let check = DatabasePrivilegeCheck {
-        privilege: DatabaseAclPrivilege::Create,
+        privilege: DatabaseACLPrivilege::Create,
         grant_option: false,
     };
     assert!(role_has_privilege(
@@ -176,7 +176,7 @@ fn resolved_grantor_chains_keep_cascade_and_public_privileges_after_rename() {
     let (revoked, granted) = apply_database_acl(
         &statement,
         &["renamed_delegate".into()],
-        &[DatabaseAclPrivilege::Create],
+        &[DatabaseACLPrivilege::Create],
         "owner",
         &roles,
         &RoleMemberships::new(),
@@ -187,13 +187,13 @@ fn resolved_grantor_chains_keep_cascade_and_public_privileges_after_rename() {
     assert_eq!(revoked.acl.as_ref().unwrap().len(), 1);
     assert_eq!(
         revoked.acl.as_ref().unwrap()[0].role,
-        uqa_core::catalog_acl::AclGrantee::Public
+        uqa_core::catalog_acl::ACLGrantee::Public
     );
     assert!(role_has_privilege(
         &revoked,
         "reader",
         DatabasePrivilegeCheck {
-            privilege: DatabaseAclPrivilege::Connect,
+            privilege: DatabaseACLPrivilege::Connect,
             grant_option: false,
         },
         &roles,

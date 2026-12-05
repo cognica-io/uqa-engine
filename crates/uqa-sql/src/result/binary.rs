@@ -51,7 +51,7 @@ pub(super) fn validate_type(
     }
     if matches!(
         ty,
-        ColumnType::AclItem | ColumnType::Vector(_) | ColumnType::Tensor(_)
+        ColumnType::ACLItem | ColumnType::Vector(_) | ColumnType::Tensor(_)
     ) {
         return Err(SQLError::Routine {
             sqlstate: "42883".into(),

@@ -28,6 +28,25 @@ use uqa_core::{
 };
 pub(crate) use values::{boolean, unit, unit_name};
 
+/// Describe the Serde shape in errors from both streaming and projected SQL readers.
+macro_rules! struct_expectation {
+    ($ty:ident as $owner:ident) => {
+        $crate::ast::stored_input::struct_expectation!($owner)
+    };
+    ($ty:ident) => {
+        concat!("struct ", stringify!($ty))
+    };
+    ($ty:ident::$variant:ident) => {
+        concat!(
+            "struct variant ",
+            stringify!($ty),
+            "::",
+            stringify!($variant)
+        )
+    };
+}
+pub(crate) use struct_expectation;
+
 pub(crate) struct Input<'a, 'c> {
     reader: JsonReader<'a, 'c>,
     text: &'a str,

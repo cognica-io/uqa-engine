@@ -12,7 +12,7 @@ use uqa_core::{
     CancellationToken,
 };
 
-fn acl() -> Vec<LegacyRoutineAclEntry> {
+fn acl() -> Vec<LegacyRoutineACLEntry> {
     serde_json::from_str(r#"[{"role":"delegate","grant_option":true},{"role":"recipient","grantor":"delegate","grant_option":false},{"role":"PUBLIC","grant_option":false}]"#).unwrap()
 }
 
@@ -84,7 +84,7 @@ fn native_legacy_routine_binding_preserves_identity_grant_order_and_owner_format
             "internal error: invalid routine authority: PUBLIC cannot retain a grant option",
         ),
     ] {
-        let acl = serde_json::from_str::<LegacyRoutineAclEntry>(entry).unwrap();
+        let acl = serde_json::from_str::<LegacyRoutineACLEntry>(entry).unwrap();
         let error = bind_legacy_authority(owner, Some(vec![acl]), &roles, false)
             .err()
             .unwrap();

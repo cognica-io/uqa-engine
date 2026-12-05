@@ -8,7 +8,7 @@ use super::{
     AlterForeignTableAction, AlterForeignTableStmt, AlterSequence, ColumnType, CreateFunction,
     CreateTrigger, Expr, FunctionBinding, FunctionBody, FunctionDispatch, FunctionParallel,
     FunctionParam, FunctionParamMode, FunctionReturns, FunctionVolatility, RangeFunctionOperation,
-    RangeSubtype, RelationPersistence, RoutineAclEntry, RoutineInvocationBinding,
+    RangeSubtype, RelationPersistence, RoutineACLEntry, RoutineInvocationBinding,
     RoutineSecurityAttributes, RoutineVariadicMode, SequenceLifecycle, SequenceRestart, Statement,
     TriggerDeferrability,
 };
@@ -90,7 +90,7 @@ fn catalog_type_identifiers_preserve_quoting_and_catalog_modifier_semantics() {
 #[test]
 fn current_routine_acl_entries_require_explicit_bound_endpoints() {
     let owner = uqa_core::catalog_role::RoleIdentity::BOOTSTRAP;
-    let entry: RoutineAclEntry = serde_json::from_value(serde_json::json!({
+    let entry: RoutineACLEntry = serde_json::from_value(serde_json::json!({
         "role": null, "grantor": owner, "grant_option": false
     }))
     .unwrap();
@@ -101,7 +101,7 @@ fn current_routine_acl_entries_require_explicit_bound_endpoints() {
         serde_json::json!({"role": null, "grant_option": false}),
         serde_json::json!({"role": "routine_caller", "grantor": owner, "grant_option": false}),
     ] {
-        assert!(serde_json::from_value::<RoutineAclEntry>(value).is_err());
+        assert!(serde_json::from_value::<RoutineACLEntry>(value).is_err());
     }
 }
 

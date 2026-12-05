@@ -8,7 +8,7 @@ use super::special::read_estimate;
 use super::{invalid, Input, InputError, JsonToken, Native, Parts, Stored, Values};
 use crate::ast::routine_security::{
     AlterDefaultPrivilegesStmt, AlterRoleSettingStmt, AlterRoleStmt, AlterRoutineKind,
-    AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultAclObject, DropOwnedStmt,
+    AlterRoutineOwnerStmt, AlterRoutineStmt, CreateRoleStmt, DefaultACLObject, DropOwnedStmt,
     DropRoleStmt, FunctionParallel, GrantRoleStmt, GrantRoutineItem, GrantRoutineStmt,
     RenameRoleStmt, RenameRoutineStmt, RoleAttribute, RoleCredentialOptions, RoleMembershipAction,
     RoleMembershipOptions, RolePassword, RoleSettingTarget, RoutineConfigAction, RoutinePrivilege,
@@ -74,7 +74,7 @@ stored_struct!(CreateRoleStmt {
     admin_members: defaulted,
 });
 
-stored_enum!(DefaultAclObject {
+stored_enum!(DefaultACLObject {
     Table,
     Sequence,
     Routine,

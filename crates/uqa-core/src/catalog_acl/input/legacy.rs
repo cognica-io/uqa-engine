@@ -8,20 +8,20 @@
 
 use super::{invalid, reader, Input, JsonToken, Result};
 use crate::{
-    catalog_acl::{AclGrantee, TableAclEntry},
+    catalog_acl::{ACLGrantee, TableACLEntry},
     json::decode_json_string,
     memory::{Budgeted, MemoryBudget, MemoryError, OwnedMap},
     CancellationToken,
 };
 
-type Columns = OwnedMap<String, Vec<TableAclEntry>>;
+type Columns = OwnedMap<String, Vec<TableACLEntry>>;
 
 /// Decode the existing optional named ACL, preserving PUBLIC, named recipients, default grants and original path order.
 pub fn legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<TableAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<TableACLEntry>>>> {
     let mut tokens = reader(bytes, memory, cancellation);
     let mut input = Input::new(&mut tokens, memory, cancellation);
     let token = input.next()?;
@@ -78,16 +78,16 @@ pub fn legacy_column_entries(
     Ok(Budgeted::new(columns, reservation))
 }
 
-fn acl_bytes(entries: &Vec<TableAclEntry>, cancellation: &CancellationToken) -> Result<usize> {
+fn acl_bytes(entries: &Vec<TableACLEntry>, cancellation: &CancellationToken) -> Result<usize> {
     let mut bytes = entries
         .capacity()
-        .checked_mul(size_of::<TableAclEntry>())
+        .checked_mul(size_of::<TableACLEntry>())
         .ok_or(MemoryError::SizeOverflow)?;
     for entry in entries {
         cancellation.check()?;
         let role = match &entry.role {
-            AclGrantee::Public => 0,
-            AclGrantee::Role(name) => name.capacity(),
+            ACLGrantee::Public => 0,
+            ACLGrantee::Role(name) => name.capacity(),
         };
         bytes = bytes
             .checked_add(role)
@@ -98,7 +98,7 @@ fn acl_bytes(entries: &Vec<TableAclEntry>, cancellation: &CancellationToken) -> 
 }
 
 pub(super) struct LegacyEntry<P> {
-    pub role: AclGrantee,
+    pub role: ACLGrantee,
     pub grantor: Option<String>,
     pub privileges: P,
     pub grant_options: P,
@@ -108,14 +108,14 @@ impl<'a> Input<'a, '_, '_> {
     pub(super) fn legacy_acl(
         &mut self,
         first: JsonToken<'a>,
-    ) -> Result<Budgeted<Vec<TableAclEntry>>> {
+    ) -> Result<Budgeted<Vec<TableACLEntry>>> {
         self.acl_with(first, Self::legacy_entry)
     }
 
-    fn legacy_entry(&mut self, first: JsonToken<'a>) -> Result<Budgeted<TableAclEntry>> {
+    fn legacy_entry(&mut self, first: JsonToken<'a>) -> Result<Budgeted<TableACLEntry>> {
         self.legacy_fields::<super::TablePrivileges>(first)?
             .try_map(|entry| {
-                Ok(TableAclEntry {
+                Ok(TableACLEntry {
                     role: entry.role,
                     grantor: entry.grantor,
                     privileges: entry.privileges,
@@ -172,17 +172,17 @@ impl<'a> Input<'a, '_, '_> {
         decode_json_string(value, self.memory, self.cancellation)
     }
 
-    fn legacy_grantee(&mut self, first: JsonToken<'a>) -> Result<Budgeted<AclGrantee>> {
+    fn legacy_grantee(&mut self, first: JsonToken<'a>) -> Result<Budgeted<ACLGrantee>> {
         if matches!(first, JsonToken::String(_)) {
             let name = self.legacy_name(first)?;
             if name.as_str() == "PUBLIC" {
                 return Ok(Budgeted::new(
-                    AclGrantee::Public,
+                    ACLGrantee::Public,
                     self.memory.empty_reservation(),
                 ));
             }
             let (name, memory) = name.into_parts();
-            return Ok(Budgeted::new(AclGrantee::Role(name), memory));
+            return Ok(Budgeted::new(ACLGrantee::Role(name), memory));
         }
         let mut public = false;
         let mut name = None;
@@ -212,14 +212,14 @@ impl<'a> Input<'a, '_, '_> {
                 return Err(invalid("PUBLIC recipient has a name"));
             }
             Ok(Budgeted::new(
-                AclGrantee::Public,
+                ACLGrantee::Public,
                 self.memory.empty_reservation(),
             ))
         } else {
             let (name, memory) = name
                 .ok_or_else(|| invalid("missing ACL recipient name"))?
                 .into_parts();
-            Ok(Budgeted::new(AclGrantee::Role(name), memory))
+            Ok(Budgeted::new(ACLGrantee::Role(name), memory))
         }
     }
 }

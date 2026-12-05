@@ -10,7 +10,7 @@ use uqa_core::{
     CancellationToken, RelationIdentity,
 };
 use uqa_sql::{
-    catalog::security::{table::TableAclPrivilege, view_authorization::ViewAuthorizationContext},
+    catalog::security::{table::TableACLPrivilege, view_authorization::ViewAuthorizationContext},
     plan::CommandPlan,
     semantics::{mutation_privileges, view_privileges::ViewPrivilegeCatalog},
     SQLError,
@@ -234,7 +234,7 @@ fn native_view_authorization_borrows_role_guards_without_allocation(#[case] prov
                 "public.v",
                 &view,
                 &subject,
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
                 &control,
             )
             .unwrap();
@@ -244,7 +244,7 @@ fn native_view_authorization_borrows_role_guards_without_allocation(#[case] prov
                 &view,
                 "id",
                 &subject,
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
                 &control,
             )
             .unwrap();
@@ -253,7 +253,7 @@ fn native_view_authorization_borrows_role_guards_without_allocation(#[case] prov
                 "public.v",
                 &view,
                 &subject,
-                TableAclPrivilege::Select,
+                TableACLPrivilege::Select,
                 &control,
             )
             .unwrap();

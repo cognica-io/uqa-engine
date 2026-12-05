@@ -7,7 +7,7 @@
 use super::*;
 use uqa_core::image_io::{ImageDecodeWindow, ImageDecoder};
 
-type Output = Produced<Option<Vec<LegacyRoutineAclEntry>>>;
+type Output = Produced<Option<Vec<LegacyRoutineACLEntry>>>;
 type Decoder = ImageDecoder<Output, JsonInputError>;
 
 fn input(
@@ -53,7 +53,7 @@ fn projected_legacy_routine_acl_resumes_and_retires_all_interrupted_native_owner
         "한🙂".repeat(8192),
         "grantor🙂".repeat(8192)
     );
-    let expected = serde_json::from_str::<Option<Vec<LegacyRoutineAclEntry>>>(&text).unwrap();
+    let expected = serde_json::from_str::<Option<Vec<LegacyRoutineACLEntry>>>(&text).unwrap();
     let token = CancellationToken::new();
     let mut counts = Vec::new();
     for steps in [1, 7, 64] {

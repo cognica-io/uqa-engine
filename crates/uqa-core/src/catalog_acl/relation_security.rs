@@ -6,8 +6,8 @@
 
 //! Durable table-shaped ownership and ACL data, independent of SQL binding.
 
-use super::{TableAclEntry, TablePrivileges};
-use crate::catalog_role::{BoundAclEntry, RoleIdentity};
+use super::{TableACLEntry, TablePrivileges};
+use crate::catalog_role::{BoundACLEntry, RoleIdentity};
 use crate::memory::OwnedMap;
 use crate::TupleLocation;
 use serde::{Deserialize, Serialize};
@@ -57,7 +57,7 @@ impl RelationTupleKind {
 }
 
 /// Replacement identities used to detect a concurrent ACL change.
-pub type RelationAclRevisions = RelationTupleValues<[u8; 16]>;
+pub type RelationACLRevisions = RelationTupleValues<[u8; 16]>;
 
 /// Addresses of the visible row versions in the relation and attribute catalogs.
 pub type RelationTupleLocations = RelationTupleValues<TupleLocation>;
@@ -68,14 +68,14 @@ pub struct BoundRelationSecurity {
     pub role_owner: RoleIdentity,
     /// Explicit null preserves the owner-only default ACL; an absent current field is invalid.
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
-    pub column_acls: OwnedMap<String, Vec<BoundAclEntry<TablePrivileges>>>,
+    pub acl: Option<Vec<BoundACLEntry<TablePrivileges>>>,
+    pub column_acls: OwnedMap<String, Vec<BoundACLEntry<TablePrivileges>>>,
     /// Definition writes retain the positions of ACL replacements they compact.
     #[serde(default, skip_serializing_if = "RelationTupleLocations::is_empty")]
     pub tuple_locations: RelationTupleLocations,
     /// Loaded from independent ACL records, never embedded in a relation definition.
     #[serde(skip)]
-    pub acl_revisions: RelationAclRevisions,
+    pub acl_revisions: RelationACLRevisions,
 }
 
 impl BoundRelationSecurity {
@@ -84,7 +84,7 @@ impl BoundRelationSecurity {
             role_owner,
             acl: None,
             column_acls: OwnedMap::new(),
-            acl_revisions: RelationAclRevisions::default(),
+            acl_revisions: RelationACLRevisions::default(),
             tuple_locations: RelationTupleLocations::default(),
         }
     }
@@ -96,9 +96,9 @@ impl BoundRelationSecurity {
 pub struct LegacyRelationSecurity {
     pub role_owner: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acl: Option<Vec<TableAclEntry>>,
+    pub acl: Option<Vec<TableACLEntry>>,
     #[serde(default, skip_serializing_if = "OwnedMap::is_empty")]
-    pub column_acls: OwnedMap<String, Vec<TableAclEntry>>,
+    pub column_acls: OwnedMap<String, Vec<TableACLEntry>>,
 }
 
 impl LegacyRelationSecurity {

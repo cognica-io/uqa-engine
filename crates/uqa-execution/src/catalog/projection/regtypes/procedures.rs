@@ -11,7 +11,7 @@ use super::{
     qualified_name, regtype_output_catalog, OutputVisibility, RegtypeCatalogEntry,
     RegtypeOutputCatalog,
 };
-use crate::catalog::{context::CatalogContext, security::schema::SchemaAclPrivilege};
+use crate::catalog::{context::CatalogContext, security::schema::SchemaACLPrivilege};
 use uqa_sql::SQLError;
 
 pub(super) fn lookup_regprocedure_oid(
@@ -111,7 +111,7 @@ fn lookup_signature(
             context.require_schema_privilege(
                 schema,
                 &context.current_role(),
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
             )?;
         }
         find_in_schema(schema)

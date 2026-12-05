@@ -16,7 +16,7 @@ use uqa_sql::{
         },
         security::{
             ownership::RelationOwnerSchemas,
-            table::{role_has_table_privilege, TableAclPrivilege},
+            table::{role_has_table_privilege, TableACLPrivilege},
             BoundTableSecurity,
         },
     },
@@ -46,7 +46,7 @@ impl ForeignAuthorizationContext<'_> {
     pub fn ensure_foreign_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         let (relation, security) = bound_foreign_table_security(self.catalog, name)?;
         let roles = self.roles.role_definitions();

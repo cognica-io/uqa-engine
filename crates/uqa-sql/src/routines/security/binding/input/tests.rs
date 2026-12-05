@@ -19,7 +19,7 @@ fn protocol() -> JsonScalarProtocol {
     }
 }
 
-fn equal(actual: Option<&[LegacyRoutineAclEntry]>, expected: Option<&[LegacyRoutineAclEntry]>) {
+fn equal(actual: Option<&[LegacyRoutineACLEntry]>, expected: Option<&[LegacyRoutineACLEntry]>) {
     match (actual, expected) {
         (None, None) => (),
         (Some(actual), Some(expected)) => {
@@ -36,7 +36,7 @@ fn equal(actual: Option<&[LegacyRoutineAclEntry]>, expected: Option<&[LegacyRout
 
 fn compare(text: Option<&str>) {
     let value: serde_json::Value = serde_json::from_str(text.unwrap_or("null")).unwrap();
-    let expected = serde_json::from_value::<Option<Vec<LegacyRoutineAclEntry>>>(value);
+    let expected = serde_json::from_value::<Option<Vec<LegacyRoutineACLEntry>>>(value);
     let memory = MemoryBudget::new(8 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
@@ -151,7 +151,7 @@ fn projected_legacy_routine_acl_retains_exact_owned_payloads_without_source_alia
     assert!(usize::try_from(measured.bytes_max).unwrap() <= memory.peak());
     drop(document);
     assert_eq!(source_memory.used(), 0);
-    let expected = serde_json::from_str::<Option<Vec<LegacyRoutineAclEntry>>>(&text).unwrap();
+    let expected = serde_json::from_str::<Option<Vec<LegacyRoutineACLEntry>>>(&text).unwrap();
     equal(output.as_ref().unwrap().as_deref(), expected.as_deref());
     drop(output);
     assert_eq!(memory.used(), 0);

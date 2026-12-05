@@ -40,7 +40,7 @@ fn builtin_acl_round_trip_preserves_revoke_and_independent_tuple_revisions() {
 fn builtin_acl_restore_rejects_invalid_keys_versions_and_roles_without_writes() {
     let valid = BuiltinRoutinePrivilegeUpdate::new(
         870,
-        vec![uqa_sql::ast::RoutineAclEntry {
+        vec![uqa_sql::ast::RoutineACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: false,

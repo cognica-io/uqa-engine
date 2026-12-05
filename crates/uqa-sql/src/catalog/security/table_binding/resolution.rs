@@ -6,16 +6,16 @@
 
 //! Resolved privilege names and paths are admitted before construction in their original order.
 
-use super::{role_bindings, BoundTableAclEntry, RoleDefinitions, RoleIdentity, TableSecurity};
+use super::{role_bindings, BoundTableACLEntry, RoleDefinitions, RoleIdentity, TableSecurity};
 use crate::{
     catalog::{
-        security::TableAclEntry,
+        security::TableACLEntry,
         work::{inline, Work},
     },
     SQLError,
 };
 use uqa_core::{
-    catalog_acl::AclGrantee,
+    catalog_acl::ACLGrantee,
     memory::{MemoryReservation, OwnedMap, Produced, ProductionControl, ProductionVec},
 };
 
@@ -26,8 +26,8 @@ struct Output {
 
 pub(super) fn resolve<'a>(
     owner: RoleIdentity,
-    acl: Option<&[BoundTableAclEntry]>,
-    columns: impl Iterator<Item = (&'a String, &'a Vec<BoundTableAclEntry>)>,
+    acl: Option<&[BoundTableACLEntry]>,
+    columns: impl Iterator<Item = (&'a String, &'a Vec<BoundTableACLEntry>)>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<TableSecurity>, SQLError> {
@@ -43,8 +43,8 @@ pub(super) fn resolve<'a>(
 
 pub(in crate::catalog::security) async fn resolve_from<'a>(
     owner: RoleIdentity,
-    acl: Option<&[BoundTableAclEntry]>,
-    columns: impl Iterator<Item = (&'a str, &'a [BoundTableAclEntry])>,
+    acl: Option<&[BoundTableACLEntry]>,
+    columns: impl Iterator<Item = (&'a str, &'a [BoundTableACLEntry])>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -68,7 +68,7 @@ pub(in crate::catalog::security) async fn resolve_from<'a>(
         control.check()?;
         let column = work.text(column, control).await?;
         let acl = entries(acl, roles, control, work).await?;
-        let node = control.reserve(OwnedMap::<String, Vec<TableAclEntry>>::entry_bytes())?;
+        let node = control.reserve(OwnedMap::<String, Vec<TableACLEntry>>::entry_bytes())?;
         let (column, column_memory) = column.into_parts();
         let (acl, acl_memory) = acl.into_parts();
         output.memory = control.combine(output.memory.take(), node);
@@ -90,11 +90,11 @@ async fn name(
 }
 
 async fn entries(
-    entries: &[BoundTableAclEntry],
+    entries: &[BoundTableACLEntry],
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
-) -> Result<Produced<Vec<TableAclEntry>>, SQLError> {
+) -> Result<Produced<Vec<TableACLEntry>>, SQLError> {
     let mut values = ProductionVec::new(*control);
     values.reserve(entries.len())?;
     for entry in entries {
@@ -110,12 +110,12 @@ async fn entries(
             Some(role) => {
                 let (role, owned) = role.into_parts();
                 memory = control.combine(memory, owned);
-                AclGrantee::Role(role)
+                ACLGrantee::Role(role)
             }
-            None => AclGrantee::Public,
+            None => ACLGrantee::Public,
         };
         values.push_produced(control.finish(
-            TableAclEntry {
+            TableACLEntry {
                 role,
                 grantor: Some(grantor),
                 privileges: entry.privileges,

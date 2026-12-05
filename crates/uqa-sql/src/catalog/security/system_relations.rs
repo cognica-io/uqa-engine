@@ -7,8 +7,8 @@
 //! System relation ACL defaults, persistence validation and effective privilege rules.
 
 use super::{
-    table::{role_has_privilege, TableAclPrivilege, TablePrivilegeCheck},
-    table_binding::BoundTableAclEntry,
+    table::{role_has_privilege, TableACLPrivilege, TablePrivilegeCheck},
+    table_binding::BoundTableACLEntry,
     BoundTableSecurity, TableSecurity,
 };
 use crate::catalog::resolution::RelationKind;
@@ -26,7 +26,8 @@ pub use validation::validate_security;
 
 /// One catalog tuple ACL and its replacement identity. Equal ACL values can still be different committed tuples.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct SystemAcl<A = Vec<super::table_binding::BoundTableAclEntry>> {
+#[serde(rename = "SystemAcl")]
+pub struct SystemACL<A = Vec<super::table_binding::BoundTableACLEntry>> {
     pub revision: [u8; 16],
     pub acl: A,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -34,8 +35,8 @@ pub struct SystemAcl<A = Vec<super::table_binding::BoundTableAclEntry>> {
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SystemRelationSecurity {
-    pub table: Option<SystemAcl>,
-    pub columns: OwnedMap<String, SystemAcl>,
+    pub table: Option<SystemACL>,
+    pub columns: OwnedMap<String, SystemACL>,
 }
 impl SystemRelation {
     pub(in crate::catalog) fn security_with_overrides(
@@ -59,7 +60,7 @@ impl SystemRelation {
         self,
         stored: Option<&'a SystemRelationSecurity>,
         column: &str,
-    ) -> Option<&'a [BoundTableAclEntry]> {
+    ) -> Option<&'a [BoundTableACLEntry]> {
         if let Some(entry) = stored.and_then(|security| security.columns.get(column)) {
             return Some(&entry.acl);
         }
@@ -70,7 +71,7 @@ impl SystemRelation {
     pub(super) fn effective_column_acls(
         self,
         stored: Option<&SystemRelationSecurity>,
-    ) -> impl Iterator<Item = (&str, &[BoundTableAclEntry])> + '_ {
+    ) -> impl Iterator<Item = (&str, &[BoundTableACLEntry])> + '_ {
         let overrides = stored
             .into_iter()
             .flat_map(|security| security.columns.iter())
@@ -87,7 +88,7 @@ impl SystemRelationSecurity {
     pub fn security(&self, relation: SystemRelation) -> BoundTableSecurity {
         relation.security_with_overrides(Some(self))
     }
-    pub fn entry(&self, column: Option<&str>) -> Option<&SystemAcl> {
+    pub fn entry(&self, column: Option<&str>) -> Option<&SystemACL> {
         column.map_or_else(|| self.table.as_ref(), |column| self.columns.get(column))
     }
 }
@@ -135,10 +136,10 @@ fn masks_table_write(
         && !check.grant_option
         && matches!(
             check.privilege,
-            TableAclPrivilege::Insert
-                | TableAclPrivilege::Update
-                | TableAclPrivilege::Delete
-                | TableAclPrivilege::Truncate
+            TableACLPrivilege::Insert
+                | TableACLPrivilege::Update
+                | TableACLPrivilege::Delete
+                | TableACLPrivilege::Truncate
         )
         && !subject
             .role_definition(roles)

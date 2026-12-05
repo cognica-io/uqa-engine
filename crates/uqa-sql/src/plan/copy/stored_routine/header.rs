@@ -8,7 +8,7 @@
 
 use super::{CopyPurpose, Copying, CreateFunction, Result, SyntaxCopy};
 use crate::ast::{
-    FunctionReturns, RoutineAclEntry, RoutineAttributeClause, RoutineConfigAction,
+    FunctionReturns, RoutineACLEntry, RoutineAttributeClause, RoutineConfigAction,
     RoutineTransformType,
 };
 use crate::plan::copy::HeaderText;
@@ -48,7 +48,7 @@ impl Item for u32 {
     }
 }
 
-impl Item for RoutineAclEntry {
+impl Item for RoutineACLEntry {
     fn start(&self, copying: &mut Copying<'_>) -> Result<Self> {
         self.copy_syntax(copying)
     }

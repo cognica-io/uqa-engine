@@ -14,7 +14,7 @@ use crate::{
         stored_routines::analysis::CatalogRoutineAnalysisContext,
     },
     catalog::{
-        regrole_dependencies::StoredRegroleResolver, security::table::TableAclPrivilege,
+        regrole_dependencies::StoredRegroleResolver, security::table::TableACLPrivilege,
         stored_view::StoredView, view::StoredViewKind,
     },
     routines::{
@@ -69,7 +69,7 @@ pub trait EventForeignPrivileges {
     fn ensure_foreign_table_privilege(
         &self,
         name: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
 }
 #[derive(Clone, Copy)]

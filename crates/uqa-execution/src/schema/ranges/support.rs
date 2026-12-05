@@ -39,7 +39,7 @@ pub(super) fn operator_class(
             context.catalog.require_schema_privilege(
                 schema,
                 &context.catalog.current_role(),
-                crate::catalog::security::schema::SchemaAclPrivilege::Usage,
+                crate::catalog::security::schema::SchemaACLPrivilege::Usage,
             )?;
         }
         let class = builtin_btree_operator_classes()

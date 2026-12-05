@@ -10,7 +10,7 @@ use crate::catalog::{
     roles::RoleDefinition,
     security::{
         columns::grant_column_acl,
-        table::{grant_acl, TableAclPrivilege, TablePrivilegeCheck},
+        table::{grant_acl, TableACLPrivilege, TablePrivilegeCheck},
     },
     VirtualRelation,
 };
@@ -30,7 +30,7 @@ fn system_acl_masks_relation_writes_but_preserves_attribute_grants_and_grant_opt
     .unwrap();
     let mut security = relation.bootstrap_security().resolve(&roles).unwrap();
     let memberships = RoleMemberships::new();
-    for privilege in TableAclPrivilege::ALL {
+    for privilege in TableACLPrivilege::ALL {
         grant_acl(&mut security, privilege, &["reader".into()], "uqa", true);
         let check = TablePrivilegeCheck {
             privilege,
@@ -38,10 +38,10 @@ fn system_acl_masks_relation_writes_but_preserves_attribute_grants_and_grant_opt
         };
         let expected = !matches!(
             privilege,
-            TableAclPrivilege::Insert
-                | TableAclPrivilege::Update
-                | TableAclPrivilege::Delete
-                | TableAclPrivilege::Truncate
+            TableACLPrivilege::Insert
+                | TableACLPrivilege::Update
+                | TableACLPrivilege::Delete
+                | TableACLPrivilege::Truncate
         );
         assert_eq!(
             has_table_privilege(relation, &security, "reader", check, &roles, &memberships),
@@ -71,13 +71,13 @@ fn system_acl_masks_relation_writes_but_preserves_attribute_grants_and_grant_opt
     grant_column_acl(
         &mut security,
         "relname",
-        TableAclPrivilege::Update,
+        TableACLPrivilege::Update,
         &["reader".into()],
         "uqa",
         false,
     );
     let check = TablePrivilegeCheck {
-        privilege: TableAclPrivilege::Update,
+        privilege: TableACLPrivilege::Update,
         grant_option: false,
     };
     assert!(has_column_privilege(
@@ -122,7 +122,7 @@ fn system_acl_validation_rejects_orphan_roles_wrong_owners_and_missing_columns()
     let mut invalid = baseline.clone();
     grant_acl(
         &mut invalid,
-        TableAclPrivilege::Select,
+        TableACLPrivilege::Select,
         &["missing".into()],
         "uqa",
         false,
@@ -132,8 +132,8 @@ fn system_acl_validation_rejects_orphan_roles_wrong_owners_and_missing_columns()
     grant_column_acl(
         &mut invalid,
         "absent",
-        TableAclPrivilege::Select,
-        &[uqa_core::catalog_acl::AclGrantee::Public],
+        TableACLPrivilege::Select,
+        &[uqa_core::catalog_acl::ACLGrantee::Public],
         "uqa",
         false,
     );
@@ -159,7 +159,7 @@ fn system_defaults_follow_bootstrap_identity_after_rename_and_name_reuse() {
     assert_eq!(named.role_owner, "renamed_bootstrap");
     validate_security(relation, &named, &roles).unwrap();
     let check = TablePrivilegeCheck {
-        privilege: TableAclPrivilege::Select,
+        privilege: TableACLPrivilege::Select,
         grant_option: false,
     };
     assert!(has_table_privilege(

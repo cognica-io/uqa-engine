@@ -18,7 +18,7 @@ use crate::catalog::{
 use crate::row_locks::shared_objects::SharedObjectLockSession;
 use std::collections::BTreeSet;
 use uqa_core::RelationIdentity;
-use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
+use uqa_sql::catalog::security::acl_command::{ACLCommandRoles, ResolvedACLRoles};
 use uqa_sql::{
     ast::{GrantSequenceStmt, GrantSequenceTarget},
     catalog::security::{
@@ -66,13 +66,13 @@ struct SequencePrivilegeCandidate<'a> {
 
 impl SequencePrivilegeContext<'_> {
     pub fn grant_sequence_privileges(&self, statement: &GrantSequenceStmt) -> Result<(), SQLError> {
-        self.grant_sequence_privileges_with_roles(statement, &mut AclCommandRoles::default())
+        self.grant_sequence_privileges_with_roles(statement, &mut ACLCommandRoles::default())
     }
 
     pub(crate) fn grant_sequence_privileges_with_roles(
         &self,
         statement: &GrantSequenceStmt,
-        command_roles: &mut AclCommandRoles,
+        command_roles: &mut ACLCommandRoles,
     ) -> Result<(), SQLError> {
         let targets = self.resolve_sequence_grant_targets(&statement.target)?;
         let RoleDependencyCandidate {
@@ -158,10 +158,10 @@ impl SequencePrivilegeContext<'_> {
         &'a self,
         statement: &GrantSequenceStmt,
         targets: &[ResolvedSequenceGrantTarget],
-        command_roles: &mut AclCommandRoles,
+        command_roles: &mut ACLCommandRoles,
     ) -> Result<RoleDependencyCandidate<'a, SequencePrivilegeCandidate<'a>>, SQLError> {
         let roles = self.inquiry.roles.role_definitions();
-        let ResolvedAclRoles {
+        let ResolvedACLRoles {
             grantees,
             current_user,
             ..

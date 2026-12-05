@@ -10,7 +10,7 @@ use super::security::routine_privilege_allowed;
 use crate::catalog::roles::{identity::RoleSubject, RoleReference};
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{
-    ast::{RoleAttribute, RoutineAclEntry},
+    ast::{RoleAttribute, RoutineACLEntry},
     catalog::roles::role_inherits,
     SQLError,
 };
@@ -18,7 +18,7 @@ use uqa_core::Value;
 
 pub struct RoutinePrivileges<'a> {
     pub owner: crate::catalog::roles::RoleIdentity,
-    pub execute_acl: Option<&'a [RoutineAclEntry]>,
+    pub execute_acl: Option<&'a [RoutineACLEntry]>,
 }
 
 pub trait RoutinePrivilegeCatalog {

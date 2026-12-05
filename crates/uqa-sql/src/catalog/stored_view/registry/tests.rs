@@ -10,7 +10,7 @@ use crate::{
     catalog::{
         definition_capture::views::durable_views,
         roles::RoleIdentity,
-        security::{table_binding::BoundTableAclEntry, BoundTableSecurity, TablePrivileges},
+        security::{table_binding::BoundTableACLEntry, BoundTableSecurity, TablePrivileges},
         stored_view::StoredViewDefinition,
         view::StoredViewKind,
     },
@@ -32,7 +32,7 @@ fn view(index: u32) -> StoredView {
         panic!("query fixture")
     };
     let mut security = BoundTableSecurity::owner(RoleIdentity::BOOTSTRAP);
-    let acl = BoundTableAclEntry {
+    let acl = BoundTableACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges::ALL,

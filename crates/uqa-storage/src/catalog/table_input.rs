@@ -22,13 +22,13 @@ use uqa_core::memory::Budgeted;
 
 /// One independently stored replacement, before catalog lookup and ordered application.
 #[derive(Debug)]
-pub struct CatalogTableAcl {
+pub struct CatalogTableACL {
     pub relation: RelationIdentity,
     pub column: Option<String>,
     pub tuple: StoredRelationTuple,
 }
 
-impl CatalogTableAcl {
+impl CatalogTableACL {
     /// Preserve key validation before tuple validation and retain both original allocations.
     pub fn decode(
         key: &str,
@@ -58,7 +58,7 @@ pub enum CatalogTableInputStep<T = TableSchema> {
     Definition(Budgeted<Box<T>>),
     /// All definitions have been read. The catalog consumer performs its existing ordering and cross-record predicates before requesting ACL records.
     DefinitionsComplete,
-    AclReplacement(Budgeted<CatalogTableAcl>),
+    ACLReplacement(Budgeted<CatalogTableACL>),
     Complete,
 }
 
@@ -76,7 +76,7 @@ enum State<T> {
 
 struct Input<T> {
     definitions: Option<CatalogInput<T>>,
-    acls: CatalogInput<CatalogTableAcl>,
+    acls: CatalogInput<CatalogTableACL>,
 }
 
 impl<T> CatalogTableInput<T> {
@@ -88,7 +88,7 @@ impl<T> CatalogTableInput<T> {
     pub fn new(
         read: Arc<dyn KeyValueRead + Send + Sync>,
         definitions: (&[u8], CatalogRowDecoder<T>),
-        acls: (&[u8], CatalogRowDecoder<CatalogTableAcl>),
+        acls: (&[u8], CatalogRowDecoder<CatalogTableACL>),
         limits: CatalogInputLimits,
         control: &StorageReadControl,
     ) -> StorageBackendResult<Self> {
@@ -99,7 +99,7 @@ impl<T> CatalogTableInput<T> {
     pub fn new_filtered(
         read: Arc<dyn KeyValueRead + Send + Sync>,
         definitions: (&[u8], CatalogRowDecoder<T>),
-        acls: (&[u8], CatalogRowDecoder<CatalogTableAcl>),
+        acls: (&[u8], CatalogRowDecoder<CatalogTableACL>),
         select_acl: CatalogKeyFilter,
         limits: CatalogInputLimits,
         control: &StorageReadControl,
@@ -110,7 +110,7 @@ impl<T> CatalogTableInput<T> {
     fn create(
         read: Arc<dyn KeyValueRead + Send + Sync>,
         definitions: (&[u8], CatalogRowDecoder<T>),
-        acls: (&[u8], CatalogRowDecoder<CatalogTableAcl>),
+        acls: (&[u8], CatalogRowDecoder<CatalogTableACL>),
         select_acl: Option<CatalogKeyFilter>,
         limits: CatalogInputLimits,
         control: &StorageReadControl,
@@ -180,7 +180,7 @@ impl<T> Input<T> {
         }
         Ok(match self.acls.advance()? {
             CatalogInputStep::Pending => CatalogTableInputStep::Pending,
-            CatalogInputStep::Row(row) => CatalogTableInputStep::AclReplacement(row),
+            CatalogInputStep::Row(row) => CatalogTableInputStep::ACLReplacement(row),
             CatalogInputStep::Complete => CatalogTableInputStep::Complete,
         })
     }

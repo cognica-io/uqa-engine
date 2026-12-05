@@ -15,7 +15,7 @@ use crate::{
             TriggerConditionTypeResolver,
         },
         resolution::{RelationLookupMode, RelationResolution},
-        security::table::TableAclPrivilege,
+        security::table::TableACLPrivilege,
     },
     plpgsql::bind_expr,
     routines::routine_signature_types,
@@ -259,7 +259,7 @@ impl EventAnalysisContext<'_> {
                 self.privileges.ensure_table_privilege_for(
                     &canonical,
                     &current_user,
-                    TableAclPrivilege::Trigger,
+                    TableACLPrivilege::Trigger,
                 )
             }
             RelationKind::View => {
@@ -275,12 +275,12 @@ impl EventAnalysisContext<'_> {
                     &canonical,
                     &view,
                     &self.authority.current_role(),
-                    TableAclPrivilege::Trigger,
+                    TableACLPrivilege::Trigger,
                 )
             }
             RelationKind::ForeignTable => self
                 .foreign_privileges
-                .ensure_foreign_table_privilege(&canonical, TableAclPrivilege::Trigger),
+                .ensure_foreign_table_privilege(&canonical, TableACLPrivilege::Trigger),
             _ => Ok(()),
         }
     }

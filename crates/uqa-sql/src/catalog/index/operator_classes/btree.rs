@@ -73,7 +73,7 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         | ColumnType::RefCursor
         | ColumnType::Json
         | ColumnType::PgNodeTree
-        | ColumnType::AclItem
+        | ColumnType::ACLItem
         | ColumnType::Vector(_)
         | ColumnType::Tensor(_) => return None,
         ColumnType::Varchar(_) => 25,

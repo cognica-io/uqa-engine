@@ -6,10 +6,10 @@
 
 use super::*;
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::security::{
         builtin_routines::BuiltinRoutineSecurity,
-        system_relations::{SystemAcl, SystemRelationSecurity},
+        system_relations::{SystemACL, SystemRelationSecurity},
     },
 };
 use uqa_core::{catalog_acl::TablePrivileges, memory::OwnedMap, RelationIdentity};
@@ -19,12 +19,12 @@ mod windows;
 
 fn routine_fixture() -> BuiltinRoutineSecurities {
     let mut routines = BuiltinRoutineSecurities::new();
-    let public = ObjectAclEntry {
+    let public = ObjectACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         grant_option: false,
     };
-    let bound = ObjectAclEntry {
+    let bound = ObjectACLEntry {
         role: Some(role("alpha", 42).identity()),
         grantor: role("omega", 99).identity(),
         grant_option: true,
@@ -52,7 +52,7 @@ fn routine_fixture() -> BuiltinRoutineSecurities {
 
 fn system_fixture() -> SystemRelationSecurities {
     let mut systems = SystemRelationSecurities::new();
-    let public = BoundAclEntry {
+    let public = BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: TablePrivileges::ALL,
@@ -61,7 +61,7 @@ fn system_fixture() -> SystemRelationSecurities {
             ..TablePrivileges::default()
         },
     };
-    let bound = BoundAclEntry {
+    let bound = BoundACLEntry {
         role: Some(role("alpha", 42).identity()),
         grantor: role("omega", 99).identity(),
         privileges: TablePrivileges {
@@ -78,7 +78,7 @@ fn system_fixture() -> SystemRelationSecurities {
         .insert(
             RelationIdentity::new("pg_catalog", "pg_class"),
             SystemRelationSecurity {
-                table: Some(SystemAcl {
+                table: Some(SystemACL {
                     location: None,
                     revision: [1; 16],
                     acl: vec![public.clone(), bound.clone(), public],
@@ -86,7 +86,7 @@ fn system_fixture() -> SystemRelationSecurities {
                 columns: [
                     (
                         "relname".into(),
-                        SystemAcl {
+                        SystemACL {
                             location: None,
                             revision: [2; 16],
                             acl: vec![bound.clone(), bound],
@@ -94,7 +94,7 @@ fn system_fixture() -> SystemRelationSecurities {
                     ),
                     (
                         "relnamespace".into(),
-                        SystemAcl {
+                        SystemACL {
                             location: None,
                             revision: [3; 16],
                             acl: vec![],
@@ -110,7 +110,7 @@ fn system_fixture() -> SystemRelationSecurities {
         ("pg_namespace", None),
         (
             "pg_type",
-            Some(SystemAcl {
+            Some(SystemACL {
                 location: None,
                 revision: [4; 16],
                 acl: vec![],
@@ -183,7 +183,7 @@ fn routine_authority_image_matches_literal_frame_and_retains_acl_paths() {
     assert!(restored == routines);
     routines
         .edit(&870, |value| {
-            value.execute_acl.push(ObjectAclEntry {
+            value.execute_acl.push(ObjectACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 grant_option: true,
@@ -278,10 +278,10 @@ fn system_authority_image_matches_literal_frame_and_retains_column_revisions() {
             .insert(
                 RelationIdentity::new("pg_catalog", "pg_class"),
                 SystemRelationSecurity {
-                    table: Some(SystemAcl {
+                    table: Some(SystemACL {
                         location: None,
                         revision: [7; 16],
-                        acl: vec![BoundAclEntry {
+                        acl: vec![BoundACLEntry {
                             role: None,
                             grantor: RoleIdentity::BOOTSTRAP,
                             privileges: *privileges,

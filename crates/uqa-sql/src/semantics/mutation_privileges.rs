@@ -7,7 +7,7 @@
 //! Mutation target privilege analysis.
 
 use crate::{
-    catalog::{roles::RoleReference, security::table::TableAclPrivilege},
+    catalog::{roles::RoleReference, security::table::TableACLPrivilege},
     plan::UpdatePlan,
     semantics::view_privileges::ViewPrivilegeCatalog,
     SQLError, ScalarExpr,
@@ -28,20 +28,20 @@ pub trait MutationPrivilegeCatalog: ViewPrivilegeCatalog {
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     fn ensure_column_privilege_for(
         &self,
         table: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     fn ensure_any_column_privilege_for(
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     /// Native callers lend declarations and copy only the selected prefix before releasing the guard.
     fn visit_bound_table_column_names_with_control(
@@ -61,7 +61,7 @@ pub trait MutationPrivilegeCatalog: ViewPrivilegeCatalog {
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -73,7 +73,7 @@ pub trait MutationPrivilegeCatalog: ViewPrivilegeCatalog {
         table: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -84,7 +84,7 @@ pub trait MutationPrivilegeCatalog: ViewPrivilegeCatalog {
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;

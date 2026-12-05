@@ -6,7 +6,7 @@
 
 //! Current system ACL fields and mutable assembly retain native payloads until immutable publication.
 
-use super::{SystemAcl, SystemRelation, SystemRelationSecurities, SystemRelationSecurity};
+use super::{SystemACL, SystemRelation, SystemRelationSecurities, SystemRelationSecurity};
 use crate::{
     ast::stored_input::{invalid, InputError, Parts},
     catalog::{
@@ -26,12 +26,13 @@ use uqa_core::{
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StoredSystemAcl<T> {
+#[serde(rename = "StoredSystemAcl")]
+pub struct StoredSystemACL<T> {
     pub system_acl_format: u32,
     pub entry: T,
 }
 
-impl StoredSystemAcl<SystemAcl> {
+impl StoredSystemACL<SystemACL> {
     pub fn validate_format(&self) -> Result<(), String> {
         match (self.system_acl_format, self.entry.location) {
             (1, None) => Ok(()),
@@ -77,7 +78,7 @@ impl StoredSystemAcl<SystemAcl> {
     }
 }
 impl Input<'_> {
-    fn system_acl(&self, bytes: &[u8]) -> Result<Produced<SystemAcl>, InputError> {
+    fn system_acl(&self, bytes: &[u8]) -> Result<Produced<SystemACL>, InputError> {
         let mut parts = Parts::new(self.control);
         let mut revision = [0; 16];
         let mut acl = None;
@@ -103,7 +104,7 @@ impl Input<'_> {
                 Ok(())
             },
         )?;
-        parts.finish(SystemAcl {
+        parts.finish(SystemACL {
             location,
             revision,
             acl: acl.expect("required system ACL entries"),
@@ -164,8 +165,8 @@ impl Input<'_> {
 /// Borrow physical column keys while retaining each complete ACL. Replacements retire the old payload immediately; the final native column map is allocated once.
 pub struct SystemRelationAssembly<'a> {
     relation: SystemRelation,
-    table: Option<Budgeted<SystemAcl>>,
-    columns: OwnedMap<&'a str, Budgeted<SystemAcl>>,
+    table: Option<Budgeted<SystemACL>>,
+    columns: OwnedMap<&'a str, Budgeted<SystemACL>>,
 }
 impl<'a> SystemRelationAssembly<'a> {
     pub fn new(relation: SystemRelation) -> Self {
@@ -179,7 +180,7 @@ impl<'a> SystemRelationAssembly<'a> {
     pub fn insert(
         &mut self,
         column: &'a str,
-        entry: Budgeted<SystemAcl>,
+        entry: Budgeted<SystemACL>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -218,7 +219,7 @@ impl<'a> SystemRelationAssembly<'a> {
             work.checkpoint().await?;
             control.check()?;
             let name = Work::text(work, column, control).await?;
-            let node = control.reserve(OwnedMap::<String, SystemAcl>::entry_bytes())?;
+            let node = control.reserve(OwnedMap::<String, SystemACL>::entry_bytes())?;
             let (name, name_memory) = name.into_parts();
             let (entry, entry_memory) = entry.into_parts();
             memory = control.combine(memory, node);

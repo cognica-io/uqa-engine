@@ -80,14 +80,14 @@ impl<'a> DefinitionImageReader<'a> {
                     self.push(Frame::NextDomain)?;
                     self.push(Frame::DomainDefinition(&value.definition))?;
                     if let Some(acl) = &value.usage_acl {
-                        self.push(Frame::ObjectAcls(acl))?;
+                        self.push(Frame::ObjectACLs(acl))?;
                     }
                 }
             }
-            Frame::ObjectAcls(entries) => {
+            Frame::ObjectACLs(entries) => {
                 if let Some((first, rest)) = entries.split_first() {
                     self.fields.object_acl(first);
-                    self.push(Frame::ObjectAcls(rest))?;
+                    self.push(Frame::ObjectACLs(rest))?;
                 }
             }
             Frame::DomainDefinition(value) => {

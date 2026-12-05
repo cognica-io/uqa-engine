@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{FunctionBody, RoutineAclEntry},
+    ast::{FunctionBody, RoutineACLEntry},
     catalog::roles::RoleDefinition,
     routines::security::binding::BoundRoutineAuthority,
 };
@@ -23,6 +23,38 @@ fn declaration() -> CreateFunction {
     *function
 }
 
+#[test]
+fn projected_grant_entries_match_serde_for_objects_and_sequences() {
+    let grantor = RoleDefinition::bootstrap().identity();
+    let entry = RoutineACLEntry {
+        role: None,
+        grantor,
+        grant_option: false,
+    };
+    let object = serde_json::to_value(&entry).unwrap();
+    assert_eq!(
+        object,
+        json!({"role": null, "grantor": grantor, "grant_option": false})
+    );
+    for value in [
+        object,
+        json!([null, grantor, false]),
+        Value::Null,
+        json!([null]),
+    ] {
+        compare::<RoutineACLEntry>(value);
+    }
+}
+
+#[test]
+fn projected_grant_alias_reports_its_declaring_struct() {
+    use crate::ast::type_privileges::{GrantForeignUsageStmt, GrantTypeStmt};
+    for value in [Value::Null, json!([])] {
+        compare::<GrantTypeStmt>(value.clone());
+        compare::<GrantForeignUsageStmt>(value);
+    }
+}
+
 fn prepared(
     control: &ProductionControl<'_>,
     entries: Option<usize>,
@@ -35,7 +67,7 @@ fn prepared(
                 .push_produced(
                     control
                         .finish(
-                            RoutineAclEntry {
+                            RoutineACLEntry {
                                 role: (index != 0).then_some(owner),
                                 grantor: owner,
                                 grant_option: false,

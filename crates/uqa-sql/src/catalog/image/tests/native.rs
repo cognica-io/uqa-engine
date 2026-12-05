@@ -54,7 +54,7 @@ fn native_catalog_input_keeps_original_roles_while_destination_mutations_are_ind
 fn native_database_input_retains_authority_until_its_last_reader_retires() {
     let original = BoundDatabaseSecurity {
         role_owner: RoleIdentity::BOOTSTRAP,
-        acl: Some(vec![BoundAclEntry {
+        acl: Some(vec![BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: DatabasePrivileges::ALL,

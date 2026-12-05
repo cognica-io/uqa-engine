@@ -20,7 +20,7 @@ use super::roles::{
     locking::RoleLockContext,
 };
 use uqa_sql::catalog::resolution::RelationKind;
-use uqa_sql::catalog::security::acl_command::AclCommandRoles;
+use uqa_sql::catalog::security::acl_command::ACLCommandRoles;
 use uqa_sql::{
     ast::{
         GrantSequenceStmt, GrantSequenceTarget, GrantTableStmt, SequenceRevokeBehavior,
@@ -59,7 +59,7 @@ impl TableGrantContext<'_> {
                     .grant(statement, oid_literals, self.locks, self.notices)
             }
         };
-        let mut command_roles = AclCommandRoles::default();
+        let mut command_roles = ACLCommandRoles::default();
         let targets = locking::lock_targets(self, statement, &mut command_roles, targets)?;
         let role_locks = RoleLockContext {
             roles: self.roles,
@@ -157,7 +157,7 @@ impl TableGrantContext<'_> {
         &self,
         statement: &GrantTableStmt,
         targets: &[ResolvedTableGrantTarget],
-        command_roles: &mut AclCommandRoles,
+        command_roles: &mut ACLCommandRoles,
     ) -> Result<(), SQLError> {
         let sequence_names = targets
             .iter()

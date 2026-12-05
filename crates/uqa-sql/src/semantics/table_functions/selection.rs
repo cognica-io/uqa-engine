@@ -100,7 +100,7 @@ pub(super) fn builtin_table_function_overloads_with_control(
         "pg_sequence_parameters" => (&[ColumnType::Oid], &ColumnType::Record),
         "aclexplode" => {
             acl = ColumnType::array_with_control(
-                control.finish(ColumnType::AclItem, control.empty_reservation())?,
+                control.finish(ColumnType::ACLItem, control.empty_reservation())?,
                 control,
             )?;
             (std::slice::from_ref(&*acl), &ColumnType::Record)

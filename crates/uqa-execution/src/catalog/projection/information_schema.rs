@@ -40,7 +40,7 @@ use uqa_sql::ast::ColumnType;
 use uqa_sql::expr::value_to_text;
 use uqa_sql::{ResultRow, SQLError};
 use uqa_storage::SequenceOwnerDependency;
-use uqa_storage::{TableAclEntry, TablePrivileges};
+use uqa_storage::{TableACLEntry, TablePrivileges};
 
 #[cfg(test)]
 thread_local! {
@@ -63,11 +63,11 @@ pub fn build_info_schemata(
             catalog.schema_has_privilege_to(
                 schema,
                 current_user,
-                crate::catalog::security::schema::SchemaAclPrivilege::Usage,
+                crate::catalog::security::schema::SchemaACLPrivilege::Usage,
             ) || catalog.schema_has_privilege_to(
                 schema,
                 current_user,
-                crate::catalog::security::schema::SchemaAclPrivilege::Create,
+                crate::catalog::security::schema::SchemaACLPrivilege::Create,
             )
         })
         .map(|schema| {
@@ -499,7 +499,7 @@ type ColumnPrivilegeCatalogRow = (
     String,
     String,
     String,
-    uqa_core::catalog_acl::AclGrantee,
+    uqa_core::catalog_acl::ACLGrantee,
     String,
     bool,
 );
@@ -510,7 +510,7 @@ fn insert_column_privilege_rows(
     table: &str,
     column: &str,
     owner: &str,
-    entry: &TableAclEntry,
+    entry: &TableACLEntry,
 ) {
     let grantor = entry.grantor.as_deref().unwrap_or(owner);
     for (privilege_type, granted, grantable) in [
@@ -550,8 +550,8 @@ fn insert_column_privilege_rows(
     }
 }
 
-fn default_table_acl_entry(owner: &str) -> TableAclEntry {
-    TableAclEntry {
+fn default_table_acl_entry(owner: &str) -> TableACLEntry {
+    TableACLEntry {
         role: owner.into(),
         grantor: Some(owner.to_string()),
         privileges: TablePrivileges {
@@ -798,7 +798,7 @@ pub fn build_info_sequences(
                 && catalog.schema_has_privilege_to(
                     &relation.schema,
                     &current_user,
-                    crate::catalog::security::schema::SchemaAclPrivilege::Usage,
+                    crate::catalog::security::schema::SchemaACLPrivilege::Usage,
                 )
                 && catalog.sequence_is_visible_to(security, &current_user)
         })

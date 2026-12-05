@@ -11,7 +11,7 @@ pub mod constructors;
 use serde::{Deserialize, Serialize};
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 
-use crate::ast::{ColumnType, ObjectAclEntry, RangeAlignment, RangeTypeReference};
+use crate::ast::{ColumnType, ObjectACLEntry, RangeAlignment, RangeTypeReference};
 use crate::expr::RangeValueDescriptor;
 
 /// The associated multirange can be renamed or moved independently. Its owner and usage privileges follow the range; constructor routines have separate catalog records.
@@ -44,7 +44,7 @@ pub struct StoredRange {
     pub subtype_difference_oid: Option<u32>,
     pub multirange: StoredMultirange,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<ObjectACLEntry>>,
     /// The OIDs assigned to the two range and three multirange constructors at type creation. A SQL replacement keeps the routine OID and releases its internal type dependency. Legacy catalog records can describe a type without generated routines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constructor_oids: Option<[u32; 5]>,

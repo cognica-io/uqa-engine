@@ -7,7 +7,7 @@
 //! Nullable migrated descriptors and table/column privileges retain their catalog snapshot boundary.
 
 use super::{bind, schema, Catalog, ManagedConnection};
-use uqa_storage::{RelationSecurityRow, TableAclEntry, TablePrivileges};
+use uqa_storage::{RelationSecurityRow, TableACLEntry, TablePrivileges};
 
 #[test]
 fn native_table_security_preserves_nullable_migrations_and_retained_privileges() {
@@ -34,7 +34,7 @@ fn native_table_security_preserves_nullable_migrations_and_retained_privileges()
         old.load_tables().unwrap()[0].security,
         RelationSecurityRow::legacy("owner")
     );
-    let acl = vec![TableAclEntry {
+    let acl = vec![TableACLEntry {
         role: "reader".into(),
         grantor: Some("new_owner".into()),
         privileges: TablePrivileges {

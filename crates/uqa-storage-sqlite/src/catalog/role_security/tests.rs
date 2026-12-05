@@ -38,21 +38,21 @@ fn namespace_tuple_envelope_roundtrips_and_rejects_corruption_without_legacy_fal
 
 #[test]
 fn sequence_cells_keep_role_storage_classes_and_reject_mixed_acl_endpoints() {
-    use uqa_core::catalog_role::BoundAclEntry;
+    use uqa_core::catalog_role::BoundACLEntry;
     use uqa_core::catalog_sequence::{
-        BoundSequenceSecurity, LegacySequenceSecurity, SequenceAclEntry, SequencePrivileges,
+        BoundSequenceSecurity, LegacySequenceSecurity, SequenceACLEntry, SequencePrivileges,
     };
     use uqa_storage::SequenceSecurityRow;
     let owner = RoleIdentity::BOOTSTRAP;
     let mut bound = BoundSequenceSecurity::owner(owner);
-    bound.acl = Some(vec![BoundAclEntry {
+    bound.acl = Some(vec![BoundACLEntry {
         role: None,
         grantor: owner,
         privileges: SequencePrivileges::ALL,
         grant_options: SequencePrivileges::default(),
     }]);
     let mut legacy = LegacySequenceSecurity::owner(serde_json::to_string(&owner).unwrap());
-    legacy.acl = Some(vec![SequenceAclEntry {
+    legacy.acl = Some(vec![SequenceACLEntry {
         role: "reader".into(),
         grantor: Some(legacy.role_owner.clone()),
         privileges: SequencePrivileges::ALL,
@@ -150,20 +150,20 @@ fn invalid_role_wire_values_and_mixed_acl_generations_are_rejected() {
 
 #[test]
 fn relation_role_cells_preserve_legacy_names_and_all_bound_acl_endpoints() {
-    use uqa_core::{catalog_acl::TablePrivileges, catalog_role::BoundAclEntry};
+    use uqa_core::{catalog_acl::TablePrivileges, catalog_role::BoundACLEntry};
     let owner = RoleIdentity::BOOTSTRAP;
     let reader = RoleIdentity {
         oid: 20001,
         object_id: [7; 16],
     };
     let mut bound = BoundRelationSecurity::owner(owner);
-    let named = BoundAclEntry {
+    let named = BoundACLEntry {
         role: Some(reader),
         grantor: owner,
         privileges: TablePrivileges::ALL,
         grant_options: TablePrivileges::default(),
     };
-    let public = BoundAclEntry {
+    let public = BoundACLEntry {
         role: None,
         grantor: reader,
         ..named.clone()

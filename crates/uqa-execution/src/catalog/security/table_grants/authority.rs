@@ -26,7 +26,7 @@ pub(super) fn replaces_attribute(
     statement: &uqa_sql::ast::GrantTableStmt,
     target: &ResolvedTableGrantTarget,
     column: &str,
-    command_roles: &mut uqa_sql::catalog::security::acl_command::AclCommandRoles,
+    command_roles: &mut uqa_sql::catalog::security::acl_command::ACLCommandRoles,
 ) -> Result<bool, SQLError> {
     let current = security(context, target)?.security;
     let roles = context.roles.role_definitions();

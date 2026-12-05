@@ -308,7 +308,7 @@ mod catalog_types;
 mod catalog_views;
 mod command;
 
-syntax_struct!(crate::ast::ObjectAclEntry {
+syntax_struct!(crate::ast::ObjectACLEntry {
     role,
     grantor,
     grant_option

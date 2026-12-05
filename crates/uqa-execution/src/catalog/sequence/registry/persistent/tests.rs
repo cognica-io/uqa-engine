@@ -27,7 +27,7 @@ fn row(index: u8) -> SequenceRow {
         relation: RelationIdentity::new("public", format!("sequence_{index:03}_한글")),
         security: SequenceSecurityRow::Bound(uqa_core::catalog_sequence::BoundSequenceSecurity {
             role_owner: RoleIdentity::BOOTSTRAP,
-            acl: Some(vec![uqa_core::catalog_role::BoundAclEntry {
+            acl: Some(vec![uqa_core::catalog_role::BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: uqa_core::catalog_sequence::SequencePrivileges {

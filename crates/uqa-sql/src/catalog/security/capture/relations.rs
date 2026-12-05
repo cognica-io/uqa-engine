@@ -7,10 +7,10 @@
 //! Stored relation and built-in routine authority retain every ACL tuple, including empty ones.
 
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::security::{
         builtin_routines::{BuiltinRoutineSecurities, BuiltinRoutineSecurity},
-        system_relations::{SystemAcl, SystemRelationSecurities, SystemRelationSecurity},
+        system_relations::{SystemACL, SystemRelationSecurities, SystemRelationSecurity},
         table_binding::CapturedTableSecurity,
         BoundTableSecurity,
     },
@@ -25,8 +25,8 @@ use uqa_core::{
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct CapturedSystemRelationSecurity {
-    pub table: Option<SystemAcl>,
-    pub columns: Vec<(String, SystemAcl)>,
+    pub table: Option<SystemACL>,
+    pub columns: Vec<(String, SystemACL)>,
 }
 
 fn relation(
@@ -51,13 +51,13 @@ impl BuiltinRoutineSecurity {
         } = self;
         let output = SyntaxProduction::new(*control);
         let mut copied = output.vector(execute_acl.len())?;
-        for ObjectAclEntry {
+        for ObjectACLEntry {
             role,
             grantor,
             grant_option,
         } in execute_acl
         {
-            copied.push(ObjectAclEntry {
+            copied.push(ObjectACLEntry {
                 role: *role,
                 grantor: *grantor,
                 grant_option: *grant_option,
@@ -71,13 +71,13 @@ impl BuiltinRoutineSecurity {
     }
 }
 
-fn system_acl(value: &SystemAcl, output: &SyntaxProduction<'_>) -> Result<SystemAcl, SQLError> {
-    let SystemAcl {
+fn system_acl(value: &SystemACL, output: &SyntaxProduction<'_>) -> Result<SystemACL, SQLError> {
+    let SystemACL {
         revision,
         acl,
         location,
     } = value;
-    Ok(SystemAcl {
+    Ok(SystemACL {
         location: *location,
         revision: *revision,
         acl: super::acl_entries(acl, output)?,

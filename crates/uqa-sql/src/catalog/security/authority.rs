@@ -11,7 +11,7 @@ use super::{
     BoundSchemaSecurity, BoundSequenceSecurity, BoundTableSecurity,
 };
 use crate::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::{
         roles::{RoleDefinition, RoleDefinitions, RoleIdentity, RoleMemberships},
         work::{inline, Work},
@@ -20,7 +20,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     catalog_schema::SchemaPrivileges,
     catalog_sequence::SequencePrivileges,
     memory::{BudgetedMap, MemoryBudget, ProductionControl},
@@ -132,7 +132,7 @@ impl<'a> AuthorityCatalog<'a> {
     pub fn object(
         &self,
         owner: RoleIdentity,
-        acl: Option<&[ObjectAclEntry]>,
+        acl: Option<&[ObjectACLEntry]>,
     ) -> Result<(), SQLError> {
         inline(self.object_with_work(owner, acl, &mut ()))
     }
@@ -140,7 +140,7 @@ impl<'a> AuthorityCatalog<'a> {
     pub async fn object_with_work(
         &self,
         owner: RoleIdentity,
-        acl: Option<&[ObjectAclEntry]>,
+        acl: Option<&[ObjectACLEntry]>,
         work: &mut impl Work,
     ) -> Result<(), SQLError> {
         self.grants(
@@ -334,7 +334,7 @@ impl<'a> AuthorityCatalog<'a> {
 }
 
 fn acl<P: Copy>(
-    entries: Option<&[BoundAclEntry<P>]>,
+    entries: Option<&[BoundACLEntry<P>]>,
     bits: fn(P) -> u16,
 ) -> impl Iterator<Item = grants::Grant> + Clone + '_ {
     entries

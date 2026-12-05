@@ -49,7 +49,7 @@ impl<'a> Walker<'a> {
         self.text(&domain.identity.name)?;
         self.optional_text(domain.array_name.as_ref())?;
         if let Some(acl) = &domain.usage_acl {
-            self.buffer::<crate::ast::ObjectAclEntry>(acl.capacity())?;
+            self.buffer::<crate::ast::ObjectACLEntry>(acl.capacity())?;
         }
         let definition = &domain.definition;
         self.text(&definition.name)?;

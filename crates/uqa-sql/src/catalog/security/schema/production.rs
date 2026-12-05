@@ -6,7 +6,7 @@
 
 //! Read persisted schema ACLs without materializing names or unowned traversal scratch.
 
-use super::{RoleAttribute, SchemaAclPrivilege};
+use super::{RoleAttribute, SchemaACLPrivilege};
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::{
     catalog::{
@@ -20,14 +20,14 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    catalog_role::BoundAclEntry, catalog_schema::SchemaPrivileges, memory::ProductionControl,
+    catalog_role::BoundACLEntry, catalog_schema::SchemaPrivileges, memory::ProductionControl,
 };
 
 /// A retained registry row or a stack-backed builtin ACL has the same privilege rules.
 #[derive(Clone, Copy)]
 pub struct SchemaPrivilegeView<'a> {
     pub role_owner: RoleIdentity,
-    pub acl: Option<&'a [BoundAclEntry<SchemaPrivileges>]>,
+    pub acl: Option<&'a [BoundACLEntry<SchemaPrivileges>]>,
 }
 
 impl<'a> From<&'a BoundSchemaSecurity> for SchemaPrivilegeView<'a> {
@@ -42,7 +42,7 @@ impl<'a> From<&'a BoundSchemaSecurity> for SchemaPrivilegeView<'a> {
 pub fn role_has_schema_privilege_with_control(
     security: SchemaPrivilegeView<'_>,
     subject: &(impl RoleSubject + ?Sized),
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
     control: &ProductionControl<'_>,
@@ -81,7 +81,7 @@ pub fn role_has_schema_privilege_with_control(
 pub async fn role_has_schema_privilege_from_input(
     security: SchemaPrivilegeView<'_>,
     subject: &RoleReference,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
     control: &ProductionControl<'_>,
@@ -116,7 +116,7 @@ async fn validate(
 async fn allowed(
     security: SchemaPrivilegeView<'_>,
     subject: Option<&crate::catalog::roles::RoleDefinition>,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     memberships: &RoleMemberships,
     control: &ProductionControl<'_>,
     work: &mut impl crate::catalog::work::Work,

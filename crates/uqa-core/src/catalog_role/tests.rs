@@ -8,7 +8,7 @@ use super::*;
 
 #[test]
 fn bound_acl_requires_an_explicit_grantee_without_promoting_missing_data_to_public() {
-    let entry = BoundAclEntry {
+    let entry = BoundACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         privileges: true,
@@ -16,14 +16,14 @@ fn bound_acl_requires_an_explicit_grantee_without_promoting_missing_data_to_publ
     };
     let encoded = serde_json::to_value(&entry).unwrap();
     assert_eq!(
-        serde_json::from_value::<BoundAclEntry<bool>>(encoded.clone()).unwrap(),
+        serde_json::from_value::<BoundACLEntry<bool>>(encoded.clone()).unwrap(),
         entry
     );
     for field in ["role", "grantor", "privileges", "grant_options"] {
         let mut missing = encoded.clone();
         missing.as_object_mut().unwrap().remove(field);
         assert!(
-            serde_json::from_value::<BoundAclEntry<bool>>(missing).is_err(),
+            serde_json::from_value::<BoundACLEntry<bool>>(missing).is_err(),
             "{field}"
         );
     }

@@ -32,7 +32,7 @@ use uqa_sql::{
             memberships::role_inherits_with_control, require_set_role, resolve_role_specification,
             RoleIdentity,
         },
-        security::{ownership::require_relation_ownership, schema::SchemaAclPrivilege},
+        security::{ownership::require_relation_ownership, schema::SchemaACLPrivilege},
         temporary_namespace::is_temporary_schema_name,
     },
     SQLError, SQLNotice,
@@ -232,7 +232,7 @@ impl CollationContext<'_> {
                         &self.creation.state.temporary_schema_name(),
                         row.schema,
                         &owner,
-                        SchemaAclPrivilege::Create,
+                        SchemaACLPrivilege::Create,
                         control,
                     )?;
                 }

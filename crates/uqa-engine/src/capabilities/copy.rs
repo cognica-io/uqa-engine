@@ -12,7 +12,7 @@ use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
     assignment::columns::ColumnCatalogError,
     ast::{ColumnDef, Statement},
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     copy::stream::{CopyCatalog, CopyRelation},
     SQLError, SQLParam, SQLResult,
 };
@@ -51,14 +51,14 @@ impl CopyCatalog for Engine {
     }
 }
 impl CopyPrivileges for Engine {
-    fn ensure_any_column(&self, table: &str, privilege: TableAclPrivilege) -> Result<(), SQLError> {
+    fn ensure_any_column(&self, table: &str, privilege: TableACLPrivilege) -> Result<(), SQLError> {
         self.ensure_any_column_privilege(table, privilege)
     }
     fn ensure_column(
         &self,
         table: &str,
         column: &str,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_column_privilege(table, column, privilege)
     }

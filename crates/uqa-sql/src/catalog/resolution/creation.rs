@@ -12,7 +12,7 @@ use crate::catalog::temporary_namespace::{is_temporary_schema_name, temporary_to
 use crate::catalog::{
     roles::RoleReferenceNames,
     security::{
-        schema::SchemaAclPrivilege,
+        schema::SchemaACLPrivilege,
         schema_inquiry::{SchemaPrivilegeCatalog, SchemaPrivilegeInquiry},
     },
 };
@@ -130,7 +130,7 @@ pub fn sql_creation_schema(
                 && privileges.schema_has_privilege_for_role(
                     schema,
                     current_user,
-                    SchemaAclPrivilege::Usage,
+                    SchemaACLPrivilege::Usage,
                 )
         })
     }
@@ -152,7 +152,7 @@ pub fn relation_creation_schema(
             && privileges.schema_has_privilege_for_role(
                 &schema,
                 current_user,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
             ))
         .then_some(schema)
     })
@@ -227,7 +227,7 @@ pub fn ensure_creation_privilege(
     let relation =
         RelationIdentity::from_legacy_name(canonical_name).map_err(SQLError::Unsupported)?;
     let current_user = names.current_role();
-    privileges.require_schema_privilege(&relation.schema, &current_user, SchemaAclPrivilege::Create)
+    privileges.require_schema_privilege(&relation.schema, &current_user, SchemaACLPrivilege::Create)
 }
 
 pub fn resolve_index_table_name(
@@ -251,7 +251,7 @@ pub fn resolve_index_table_name(
             privileges.require_schema_privilege(
                 schema,
                 &current_user,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
             )?;
         }
     }
@@ -264,7 +264,7 @@ pub fn resolve_index_table_name(
             && !privileges.schema_has_privilege_for_role(
                 &relation.schema,
                 &current_user,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
             )
         {
             continue;

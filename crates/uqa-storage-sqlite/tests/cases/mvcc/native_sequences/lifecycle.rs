@@ -40,7 +40,7 @@ fn sequence_catalog_lifecycle_preserves_security_and_names_in_legacy_and_native_
             });
             row.security = SequenceSecurityRow::Bound(BoundSequenceSecurity {
                 role_owner: RoleIdentity::BOOTSTRAP,
-                acl: Some(vec![BoundAclEntry {
+                acl: Some(vec![BoundACLEntry {
                     role: Some(RoleIdentity {
                         oid: 20_001,
                         object_id: [1; 16],

@@ -61,7 +61,7 @@ fn stored_table_security_keeps_original_node_admission_until_retirement() {
             .insert_budgeted(format!("column_{index:02}"), Vec::new(), &budget)
             .unwrap();
     }
-    let node_bytes = OwnedMap::<String, Vec<BoundTableAclEntry>>::entry_bytes();
+    let node_bytes = OwnedMap::<String, Vec<BoundTableACLEntry>>::entry_bytes();
     assert_eq!(budget.used(), sibling.bytes() + 32 * node_bytes);
     let occupied = budget.reserve(budget.available()).unwrap();
     let mut restored = None;

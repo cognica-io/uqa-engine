@@ -23,7 +23,7 @@ use crate::{
 };
 use std::collections::BTreeSet;
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     memory::{Produced, ProductionControl},
     Value,
 };
@@ -36,7 +36,7 @@ pub type CapturedParameterGrants = CapturedNamedDefinitions<ParameterPermissions
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ParameterPermissions {
     pub oid: u32,
-    pub acl: Vec<BoundAclEntry<ObjectRights>>,
+    pub acl: Vec<BoundACLEntry<ObjectRights>>,
 }
 
 impl sealed::Definition for ParameterPermissions {}
@@ -70,7 +70,7 @@ impl ParameterPermissions {
         Ok(())
     }
 
-    fn is_default(entries: &[BoundAclEntry<ObjectRights>]) -> bool {
+    fn is_default(entries: &[BoundACLEntry<ObjectRights>]) -> bool {
         matches!(entries, [entry] if entry.role == Some(RoleIdentity::BOOTSTRAP)
             && entry.grantor == RoleIdentity::BOOTSTRAP
             && entry.privileges == PARAMETER_RIGHTS && entry.grant_options.is_empty())

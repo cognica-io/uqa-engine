@@ -119,7 +119,7 @@ fn migration_36_adds_a_null_table_acl_without_reconstructing_security_state() {
 fn migration_36_preserves_an_acl_column_installed_before_its_version_marker() {
     let connection = ManagedConnection::open_in_memory().unwrap();
     let current = Catalog::open(connection.clone()).unwrap();
-    let acl = vec![uqa_storage::catalog::TableAclEntry {
+    let acl = vec![uqa_storage::catalog::TableACLEntry {
         role: "reader".into(),
         grantor: Some("early_owner".into()),
         privileges: uqa_storage::catalog::TablePrivileges {

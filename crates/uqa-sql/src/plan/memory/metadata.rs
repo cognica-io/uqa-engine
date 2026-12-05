@@ -227,7 +227,7 @@ impl ObserveAllocations for ColumnType {
             Self::Regrole => {}
             Self::Regtype => {}
             Self::PgNodeTree => {}
-            Self::AclItem => {}
+            Self::ACLItem => {}
             Self::Int2Vector => {}
             Self::OidVector => {}
             Self::AnyArray | Self::Pseudo(_) => {}

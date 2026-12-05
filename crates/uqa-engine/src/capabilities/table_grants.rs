@@ -87,7 +87,7 @@ impl TableGrantPersistence for Engine {
         &self,
         relation: &RelationIdentity,
         column: Option<&str>,
-        entry: &uqa_storage::catalog::relation_acl::RelationAclTuple,
+        entry: &uqa_storage::catalog::relation_acl::RelationACLTuple,
     ) -> uqa_storage::StorageBackendResult<()> {
         if let Some(catalog) = &self.storage.catalog {
             catalog.save_relation_acl(relation, column, entry)?;

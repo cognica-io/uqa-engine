@@ -107,7 +107,7 @@ impl DeletionPlan {
                 | CatalogObject::Collation(_)
                 | CatalogObject::TextSearch(_)
                 | CatalogObject::LargeObject(_)
-                | CatalogObject::DefaultAcl(_)
+                | CatalogObject::DefaultACL(_)
                 | CatalogObject::ForeignWrapper { .. }
                 | CatalogObject::ForeignServer { .. }
                 | CatalogObject::UserMapping { .. } => None,
@@ -290,7 +290,7 @@ fn removed_with_another_target(
         | CatalogObject::Collation(_)
         | CatalogObject::TextSearch(_)
         | CatalogObject::LargeObject(_)
-        | CatalogObject::DefaultAcl(_)
+        | CatalogObject::DefaultACL(_)
         | CatalogObject::ForeignWrapper { .. }
         | CatalogObject::ForeignServer { .. }
         | CatalogObject::UserMapping { .. } => false,

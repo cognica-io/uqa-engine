@@ -9,13 +9,13 @@
 use super::{collections::ImageValue, expressions::payload, invalid, Fields};
 use crate::{
     catalog::security::table_binding::{
-        BoundTableAclEntry, BoundTableSecurity, CapturedTablePrivileges, CapturedTableSecurity,
+        BoundTableACLEntry, BoundTableSecurity, CapturedTablePrivileges, CapturedTableSecurity,
     },
     SQLError,
 };
 use std::io::Read;
 use uqa_core::{
-    catalog_acl::RelationAclRevisions,
+    catalog_acl::RelationACLRevisions,
     image_io::{decode_image, AsyncImageInput},
     memory::{Budgeted, BudgetedVec, MemoryBudget, MemoryReservation, OwnedMap},
     CancellationToken,
@@ -123,7 +123,7 @@ pub(in super::super) async fn bound_table_security_from(
             role_owner,
             acl,
             column_acls,
-            acl_revisions: RelationAclRevisions { relation, columns },
+            acl_revisions: RelationACLRevisions { relation, columns },
             tuple_locations: uqa_core::catalog_acl::RelationTupleLocations {
                 relation: relation_location,
                 columns: locations,
@@ -178,7 +178,7 @@ pub(in super::super) async fn table_security_from(
     ))
 }
 
-impl ImageValue for Vec<BoundTableAclEntry> {
+impl ImageValue for Vec<BoundTableACLEntry> {
     async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
         input.acl_entries().await
     }

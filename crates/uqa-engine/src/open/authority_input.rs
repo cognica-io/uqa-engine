@@ -14,7 +14,7 @@ use uqa_execution::{
         collations::CollationCatalogInput, domain::DomainRestoreState,
         security::builtin_routines::input::BuiltinRoutineCatalogInput,
         security::database_lifecycle::input::DatabaseCatalogInput,
-        security::default_acl::persistence::DefaultAclInput,
+        security::default_acl::persistence::DefaultACLInput,
         security::parameters::ParameterGrantInput,
         security::role_settings::persistence::RoleSettingsInput,
         security::system_relations::input::SystemRelationCatalogInput,
@@ -44,8 +44,8 @@ pub(super) enum PersistentAuthorityInput {
         input: DatabaseCatalogInput,
         domains: DomainRestoreState,
     },
-    DefaultAcls {
-        input: DefaultAclInput,
+    DefaultACLs {
+        input: DefaultACLInput,
         domains: DomainRestoreState,
     },
     RoleSettings {
@@ -347,8 +347,8 @@ impl PersistentAuthorityInput {
             Self::Database { mut input, domains } => match input.advance(1)? {
                 Some(value) => {
                     *durable.database_security.write() = value;
-                    Self::DefaultAcls {
-                        input: DefaultAclInput::new(
+                    Self::DefaultACLs {
+                        input: DefaultACLInput::new(
                             Arc::clone(catalog),
                             durable.roles.read().clone(),
                             limits,
@@ -360,8 +360,8 @@ impl PersistentAuthorityInput {
                 }
                 None => Self::Database { input, domains },
             },
-            Self::DefaultAcls { mut input, domains } => match input.advance(1)? {
-                None => Self::DefaultAcls { input, domains },
+            Self::DefaultACLs { mut input, domains } => match input.advance(1)? {
+                None => Self::DefaultACLs { input, domains },
                 Some(defaults) => {
                     durable.default_acls.write().replace_durable(defaults);
                     Self::RoleSettings {

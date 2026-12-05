@@ -11,18 +11,18 @@ use uqa_core::{catalog_acl::RelationTupleKind, RelationIdentity};
 use uqa_sql::{
     ast::RelationPersistence,
     catalog::security::{
-        table_grants::{ForeignTablePrivilegeUpdate, RelationAclChange, ViewPrivilegeUpdate},
+        table_grants::{ForeignTablePrivilegeUpdate, RelationACLChange, ViewPrivilegeUpdate},
         BoundTableSecurity,
     },
     SQLError,
 };
-use uqa_storage::{catalog::relation_acl::RelationAclTuple, StorageBackendResult};
+use uqa_storage::{catalog::relation_acl::RelationACLTuple, StorageBackendResult};
 
 pub(super) struct RelationPrivilegeUpdate {
     relation: RelationIdentity,
     pub(super) column: Option<String>,
     persistence: RelationPersistence,
-    entry: RelationAclTuple,
+    entry: RelationACLTuple,
 }
 
 impl RelationPrivilegeUpdate {
@@ -40,7 +40,7 @@ impl RelationPrivilegeUpdate {
 pub(super) fn prepare(
     context: &TableGrantContext<'_>,
     targets: &[uqa_sql::catalog::security::table_grants::ResolvedTableGrantTarget],
-    application: &impl RelationAclChange,
+    application: &impl RelationACLChange,
     tables: &mut [TablePrivilegeUpdate<'_>],
     views: &mut [ViewPrivilegeUpdate],
     foreign: &mut [ForeignTablePrivilegeUpdate],
@@ -76,7 +76,7 @@ pub(super) fn prepare(
                 .acls
                 .allocate_relation_tuple(kind)
                 .map_err(|error| SQLError::Internal(error.to_string()))?;
-            let entry = RelationAclTuple::new_at(acl, location)
+            let entry = RelationACLTuple::new_at(acl, location)
                 .map_err(|error| SQLError::Internal(error.to_string()))?;
             entry
                 .apply(column.as_deref(), &mut row)

@@ -6,7 +6,7 @@
 
 //! Retained read-only authorization keeps ACL contents independently of catalog mutation revisions.
 
-use super::{BoundTableAclEntry, BoundTableSecurity, RoleIdentity, TableSecurity};
+use super::{BoundTableACLEntry, BoundTableSecurity, RoleIdentity, TableSecurity};
 use crate::catalog::roles::RoleDefinitions;
 use crate::{plan::copy::SyntaxProduction, SQLError};
 use uqa_core::memory::{Produced, ProductionControl};
@@ -14,8 +14,8 @@ use uqa_core::memory::{Produced, ProductionControl};
 #[derive(Debug, PartialEq, Eq)]
 pub struct CapturedTablePrivileges {
     pub role_owner: RoleIdentity,
-    acl: Option<Vec<BoundTableAclEntry>>,
-    column_acls: Vec<(String, Vec<BoundTableAclEntry>)>,
+    acl: Option<Vec<BoundTableACLEntry>>,
+    column_acls: Vec<(String, Vec<BoundTableACLEntry>)>,
 }
 
 /// Full stored relation authority includes ACL tuple identities as well as the paths consulted by privilege checks. Ordered vectors avoid unaccounted native-map allocation in retained images.
@@ -84,8 +84,8 @@ impl BoundTableSecurity {
 impl CapturedTablePrivileges {
     pub(crate) fn from_image_fields(
         role_owner: RoleIdentity,
-        acl: Option<Vec<BoundTableAclEntry>>,
-        column_acls: Vec<(String, Vec<BoundTableAclEntry>)>,
+        acl: Option<Vec<BoundTableACLEntry>>,
+        column_acls: Vec<(String, Vec<BoundTableACLEntry>)>,
     ) -> Self {
         Self {
             role_owner,
@@ -94,11 +94,11 @@ impl CapturedTablePrivileges {
         }
     }
 
-    pub fn acl(&self) -> Option<&[BoundTableAclEntry]> {
+    pub fn acl(&self) -> Option<&[BoundTableACLEntry]> {
         self.acl.as_deref()
     }
 
-    pub fn column_acls(&self) -> &[(String, Vec<BoundTableAclEntry>)] {
+    pub fn column_acls(&self) -> &[(String, Vec<BoundTableACLEntry>)] {
         &self.column_acls
     }
 
@@ -113,9 +113,9 @@ impl CapturedTablePrivileges {
 }
 
 fn copy_acl(
-    entries: &[BoundTableAclEntry],
+    entries: &[BoundTableACLEntry],
     output: &SyntaxProduction<'_>,
-) -> Result<Vec<BoundTableAclEntry>, SQLError> {
+) -> Result<Vec<BoundTableACLEntry>, SQLError> {
     let mut copied = output.vector(entries.len())?;
     for entry in entries {
         output.check()?;

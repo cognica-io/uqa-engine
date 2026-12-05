@@ -7,7 +7,7 @@
 //! Sequence role projection retains every original incarnation and admits resolved names before construction.
 
 use super::{
-    role_bindings, BoundSequenceAclEntry, BoundSequenceSecurity, RoleDefinitions, RoleIdentity,
+    role_bindings, BoundSequenceACLEntry, BoundSequenceSecurity, RoleDefinitions, RoleIdentity,
     SequenceSecurity,
 };
 use crate::{
@@ -18,8 +18,8 @@ use crate::{
     SQLError,
 };
 use uqa_core::{
-    catalog_acl::AclGrantee,
-    catalog_sequence::SequenceAclEntry,
+    catalog_acl::ACLGrantee,
+    catalog_sequence::SequenceACLEntry,
     image_io::AsyncImageInput,
     memory::{Produced, ProductionControl, ProductionVec},
 };
@@ -76,7 +76,7 @@ impl BoundSequenceSecurity {
 
 async fn validate_from(
     owner: RoleIdentity,
-    acl: Option<&[BoundSequenceAclEntry]>,
+    acl: Option<&[BoundSequenceACLEntry]>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -87,7 +87,7 @@ async fn validate_from(
 
 async fn resolve_from(
     owner: RoleIdentity,
-    acl: Option<&[BoundSequenceAclEntry]>,
+    acl: Option<&[BoundSequenceACLEntry]>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -122,11 +122,11 @@ async fn name(
 }
 
 async fn entries_from(
-    entries: &[BoundSequenceAclEntry],
+    entries: &[BoundSequenceACLEntry],
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
-) -> Result<Produced<Vec<SequenceAclEntry>>, SQLError> {
+) -> Result<Produced<Vec<SequenceACLEntry>>, SQLError> {
     let mut values = ProductionVec::new(*control);
     values.reserve(entries.len())?;
     for entry in entries {
@@ -142,12 +142,12 @@ async fn entries_from(
             Some(role) => {
                 let (role, lease) = role.into_parts();
                 memory = control.combine(memory, lease);
-                AclGrantee::Role(role)
+                ACLGrantee::Role(role)
             }
-            None => AclGrantee::Public,
+            None => ACLGrantee::Public,
         };
         values.push_produced(control.finish(
-            SequenceAclEntry {
+            SequenceACLEntry {
                 role,
                 grantor: Some(grantor),
                 privileges: entry.privileges,

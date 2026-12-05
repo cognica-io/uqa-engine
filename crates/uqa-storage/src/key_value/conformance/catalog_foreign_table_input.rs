@@ -5,7 +5,7 @@
 //
 
 use super::{expect, expect_eq};
-use crate::catalog::relation_acl::RelationAclTuple;
+use crate::catalog::relation_acl::RelationACLTuple;
 use crate::{
     catalog::{
         foreign_load::{CatalogForeignTableLoad, CatalogForeignTables},
@@ -17,7 +17,7 @@ use crate::{
 };
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
 };
 
 fn finish(input: &mut CatalogForeignTableLoad) -> StorageBackendResult<CatalogForeignTables> {
@@ -45,7 +45,7 @@ pub fn verify_catalog_foreign_table_input(
         source.catalog.save_foreign_table(&row(name))?;
     }
     let entries = vec![
-        BoundAclEntry {
+        BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: TablePrivileges {
@@ -60,12 +60,12 @@ pub fn verify_catalog_foreign_table_input(
     source.catalog.save_relation_acl(
         &relation,
         None,
-        &RelationAclTuple::new(Some(entries.clone()))?,
+        &RelationACLTuple::new(Some(entries.clone()))?,
     )?;
     source.catalog.save_relation_acl(
         &relation,
         Some("payload"),
-        &RelationAclTuple::new(Some(entries))?,
+        &RelationACLTuple::new(Some(entries))?,
     )?;
     source.backend.begin_transaction()?;
     let mut replacement = row("public");

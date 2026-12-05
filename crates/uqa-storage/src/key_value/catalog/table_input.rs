@@ -11,7 +11,7 @@ use crate::{
     catalog::{
         input::{table, CatalogInputLimits},
         relation_acl::METADATA_PREFIX,
-        table_input::{CatalogTableAcl, CatalogTableInput},
+        table_input::{CatalogTableACL, CatalogTableInput},
         table_load::{CatalogTableLoad, CatalogTableOrder, CatalogTableValidation},
     },
     key_value::codec::read_str_ref,
@@ -122,8 +122,8 @@ pub(super) fn acl(
     key: &[u8],
     value: &[u8],
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<Budgeted<CatalogTableAcl>>> {
-    CatalogTableAcl::decode(read_str_ref(key, &mut 1)?, value, control).map(Some)
+) -> StorageBackendResult<Option<Budgeted<CatalogTableACL>>> {
+    CatalogTableACL::decode(read_str_ref(key, &mut 1)?, value, control).map(Some)
 }
 
 #[cfg(test)]

@@ -21,9 +21,9 @@ use uqa_sql::{
         },
         roles::{guards::RoleCatalogGuards, RoleReferenceNames},
         security::{
-            database::DatabaseAclPrivilege,
+            database::DatabaseACLPrivilege,
             database_inquiry::{DatabasePrivilegeCatalog, DatabasePrivilegeInquiry},
-            schema::SchemaAclPrivilege,
+            schema::SchemaACLPrivilege,
             schema_inquiry::{SchemaPrivilegeCatalog, SchemaPrivilegeInquiry},
         },
     },
@@ -164,7 +164,7 @@ impl RelationCreationContext<'_> {
             names: self.names,
             roles: self.roles,
         }
-        .ensure_database_privilege(&current_user, DatabaseAclPrivilege::Temporary)
+        .ensure_database_privilege(&current_user, DatabaseACLPrivilege::Temporary)
     }
     pub fn temporary_name(&self, name: &str) -> Result<String, SQLError> {
         self.ensure_temporary_privilege()?;
@@ -304,7 +304,7 @@ impl RelationCreationContext<'_> {
         self.schema_privileges().require_schema_privilege(
             schema,
             &self.names.current_role(),
-            SchemaAclPrivilege::Create,
+            SchemaACLPrivilege::Create,
         )
     }
     fn lock_relation_namespace(
@@ -387,12 +387,12 @@ impl RelationCreationContext<'_> {
         self.schema_privileges().require_schema_privilege(
             &relation.schema,
             &current_user,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
         )?;
         self.schema_privileges().require_schema_privilege(
             &relation.schema,
             &current_user,
-            SchemaAclPrivilege::Create,
+            SchemaACLPrivilege::Create,
         )
     }
     pub fn resolve_index_table(&self, name: &str) -> Result<Option<String>, SQLError> {

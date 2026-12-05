@@ -39,12 +39,12 @@ fn definition(roles: &RoleDefinitions) -> CreateFunction {
     };
     definition.owner = Some(roles["owner"].identity());
     definition.execute_acl = Some(vec![
-        RoutineAclEntry {
+        RoutineACLEntry {
             role: Some(roles["delegate"].identity()),
             grantor: roles["owner"].identity(),
             grant_option: true,
         },
-        RoutineAclEntry {
+        RoutineACLEntry {
             role: Some(roles["recipient"].identity()),
             grantor: roles["delegate"].identity(),
             grant_option: false,
@@ -104,7 +104,7 @@ fn legacy_conversion_preserves_the_two_owner_execute_formats_and_missing_grantor
             .execute_acl
             .is_none());
     }
-    let entry: LegacyRoutineAclEntry =
+    let entry: LegacyRoutineACLEntry =
         serde_json::from_value(serde_json::json!({"role":"recipient", "grant_option":false}))
             .unwrap();
     let bound = bind_legacy_authority("owner", Some(vec![entry]), &roles, false).unwrap();

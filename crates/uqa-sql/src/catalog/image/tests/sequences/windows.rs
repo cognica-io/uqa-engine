@@ -10,7 +10,7 @@ use super::*;
 #[test]
 fn sequence_authority_input_bounds_acl_fields_and_retires_partial_catalogs() {
     let source = singleton(Some(vec![
-        BoundAclEntry {
+        BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: SequencePrivileges::ALL,

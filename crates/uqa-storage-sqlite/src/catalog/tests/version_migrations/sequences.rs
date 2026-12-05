@@ -442,7 +442,7 @@ fn migration_31_adds_nullable_sequence_acl() {
 fn migration_31_preserves_sequence_acl_when_column_precedes_version_marker() {
     let connection = ManagedConnection::open_in_memory().unwrap();
     let current = Catalog::open(connection.clone()).unwrap();
-    let acl = vec![uqa_storage::catalog::SequenceAclEntry {
+    let acl = vec![uqa_storage::catalog::SequenceACLEntry {
         role: "reader".into(),
         grantor: Some("uqa".into()),
         privileges: uqa_storage::catalog::SequencePrivileges {

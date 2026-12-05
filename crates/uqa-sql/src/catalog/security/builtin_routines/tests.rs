@@ -26,7 +26,7 @@ fn builtin_acl_validation_preserves_role_identity_across_rename() {
     .unwrap();
     let entry = BuiltinRoutineSecurity {
         revision: [7; 16],
-        execute_acl: vec![RoutineAclEntry {
+        execute_acl: vec![RoutineACLEntry {
             role: Some(identity),
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: false,
@@ -68,7 +68,7 @@ fn builtin_acl_validation_never_substitutes_default_public_for_corruption() {
     invalid.revision = [0; 16];
     assert!(validate(&invalid, &roles).is_err());
     invalid.revision = [1; 16];
-    invalid.execute_acl.push(RoutineAclEntry {
+    invalid.execute_acl.push(RoutineACLEntry {
         role: None,
         grantor: RoleIdentity::BOOTSTRAP,
         grant_option: true,
