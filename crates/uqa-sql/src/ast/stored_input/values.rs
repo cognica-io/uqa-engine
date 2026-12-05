@@ -39,14 +39,12 @@ pub(crate) fn boolean(token: JsonToken<'_>) -> Result<bool, InputError> {
     Ok(value)
 }
 
-pub(crate) fn unit<T: DeserializeOwned + Copy>(tag: &str) -> Result<T, InputError> {
+pub(crate) fn unit<T: DeserializeOwned>(tag: &str) -> Result<T, InputError> {
     unit_name(tag).map_err(|_| invalid())
 }
 
-/// Serde supplies the declared spellings, including renames. Projected readers copy the rejected name under their own memory budget.
-pub(crate) fn unit_name<T: DeserializeOwned + Copy>(
-    tag: &str,
-) -> Result<T, &'static [&'static str]> {
+/// Serde supplies the declared spellings, including renames. A string can select only a unit variant of an enum. Projected readers copy the rejected name under their own memory budget.
+pub(crate) fn unit_name<T: DeserializeOwned>(tag: &str) -> Result<T, &'static [&'static str]> {
     T::deserialize(StrDeserializer::<ExpectedVariants>::new(tag)).map_err(|error| error.0)
 }
 

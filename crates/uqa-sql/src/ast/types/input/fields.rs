@@ -4,8 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{scalar, ColumnType, InputError, JsonToken, Produced};
-use crate::ast::stored_input::{number, optional, Input};
+use super::{ColumnType, InputError, JsonToken, Produced};
+use crate::ast::stored_input::{number, optional, unit, Input};
 
 impl<'a> Input<'a, '_> {
     pub(super) fn numeric(&mut self, token: JsonToken<'a>) -> Result<ColumnType, InputError> {
@@ -25,7 +25,7 @@ impl<'a> Input<'a, '_> {
         let (mut fields, mut precision) = (None, None);
         self.fields(token, &["fields", "precision"], 1, |input, index, token| {
             if index == 0 {
-                fields = Some(scalar::interval(&input.unit_tag(token)?)?);
+                fields = Some(unit(&input.unit_tag(token)?)?);
             } else {
                 precision = optional(token)?;
             }

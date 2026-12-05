@@ -46,6 +46,15 @@ fn projected_grant_entries_match_serde_for_objects_and_sequences() {
     }
 }
 
+#[test]
+fn projected_grant_alias_reports_its_declaring_struct() {
+    use crate::ast::type_privileges::{GrantForeignUsageStmt, GrantTypeStmt};
+    for value in [Value::Null, json!([])] {
+        compare::<GrantTypeStmt>(value.clone());
+        compare::<GrantForeignUsageStmt>(value);
+    }
+}
+
 fn prepared(
     control: &ProductionControl<'_>,
     entries: Option<usize>,
