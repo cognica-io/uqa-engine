@@ -116,12 +116,14 @@ pub(crate) fn select_catalog_rows(
     let mut catalog_resolution = resolution.clone();
     catalog_resolution.set_lookup_mode(crate::catalog::RelationLookupMode::Bound);
     select_relation_rows(
-        context,
-        catalog,
-        &catalog_resolution,
-        session,
+        CatalogProjection {
+            context,
+            catalog,
+            resolution: &catalog_resolution,
+            session,
+            request,
+        },
         relation,
-        request,
     )
     .map(Some)
 }
@@ -134,16 +136,37 @@ fn project_catalog_rows(
     relation: VirtualRelation,
     request: &CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
-    select_relation_rows(context, catalog, resolution, session, relation, request)?.collect()
+    select_relation_rows(
+        CatalogProjection {
+            context,
+            catalog,
+            resolution,
+            session,
+            request,
+        },
+        relation,
+    )?
+    .collect()
+}
+
+#[derive(Clone, Copy)]
+struct CatalogProjection<'a, 'engine> {
+    context: &'a CatalogContext<'engine>,
+    catalog: &'a CatalogReadView,
+    resolution: &'a RelationNameResolution,
+    session: &'a dyn CatalogSession,
+    request: &'a CatalogRequest,
 }
 
 fn select_relation_rows(
-    context: &CatalogContext<'_>,
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-    session: &dyn CatalogSession,
+    projection @ CatalogProjection {
+        context,
+        catalog,
+        resolution,
+        session,
+        request,
+    }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
-    request: &CatalogRequest,
 ) -> Result<CatalogRows, SQLError> {
     let output = CatalogOutput(*context);
     Ok(CatalogRows::Materialized(match relation {
@@ -161,9 +184,9 @@ fn select_relation_rows(
         | VirtualRelation::InformationDomainConstraints
         | VirtualRelation::InformationKeyColumnUsage
         | VirtualRelation::InformationConstraintColumnUsage
-        | VirtualRelation::InformationConstraintTableUsage => project_information_schema_rows(
-            context, catalog, resolution, session, relation, request,
-        )?,
+        | VirtualRelation::InformationConstraintTableUsage => {
+            project_information_schema_rows(projection, relation)?
+        }
         VirtualRelation::PgTrigger => build_pg_trigger(context, catalog, resolution)?,
         VirtualRelation::PgRewrite => build_pg_rewrite(Some(&output), catalog, resolution)?,
         VirtualRelation::PgRules => build_pg_rules(Some(&output), catalog, resolution)?,
@@ -230,9 +253,7 @@ fn select_relation_rows(
         | VirtualRelation::PgShadow
         | VirtualRelation::PgGroup
         | VirtualRelation::PgStatistic
-        | VirtualRelation::PgStats => {
-            project_pg_metadata_rows(context, catalog, resolution, session, relation, request)?
-        }
+        | VirtualRelation::PgStats => project_pg_metadata_rows(projection, relation)?,
         VirtualRelation::PgSettings => build_pg_settings(session)?,
         VirtualRelation::PgTimezoneNames => timezones::names()?,
         VirtualRelation::PgTimezoneAbbrevs => timezones::abbreviations(session)?,
@@ -250,12 +271,14 @@ fn select_relation_rows(
 }
 
 fn project_information_schema_rows(
-    context: &CatalogContext<'_>,
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-    session: &dyn CatalogSession,
+    CatalogProjection {
+        context,
+        catalog,
+        resolution,
+        session,
+        request,
+    }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
-    request: &CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
     Ok(match relation {
         VirtualRelation::InformationSchemaCatalogName => build_info_catalog_name(),
@@ -296,12 +319,14 @@ fn project_information_schema_rows(
 }
 
 fn project_pg_metadata_rows(
-    context: &CatalogContext<'_>,
-    catalog: &CatalogReadView,
-    resolution: &RelationNameResolution,
-    session: &dyn CatalogSession,
+    CatalogProjection {
+        context,
+        catalog,
+        resolution,
+        session,
+        request,
+    }: CatalogProjection<'_, '_>,
     relation: VirtualRelation,
-    request: &CatalogRequest,
 ) -> Result<Vec<ResultRow>, SQLError> {
     Ok(match relation {
         VirtualRelation::PgNamespace => build_pg_namespace(catalog)?,

@@ -60,15 +60,16 @@ impl SessionContext {
         )
     }
 
-    pub(crate) fn row_security_enabled(&self) -> bool {
+    pub(crate) fn row_security_mode(&self) -> uqa_sql::catalog::row_security::RowSecurityMode {
         use uqa_sql::semantics::parameters::{
             catalog::{ROW_SECURITY_DEFAULT, ROW_SECURITY_SETTING},
             value::parse_bool,
         };
         self.read_setting_override(ROW_SECURITY_SETTING, |setting| {
-            setting.map_or(ROW_SECURITY_DEFAULT, |value| {
+            let enabled = setting.map_or(ROW_SECURITY_DEFAULT, |value| {
                 parse_bool(value).expect("validated session row_security")
-            })
+            });
+            uqa_sql::catalog::row_security::RowSecurityMode::from_enabled(enabled)
         })
     }
 

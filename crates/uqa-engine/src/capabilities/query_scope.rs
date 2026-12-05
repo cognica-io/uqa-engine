@@ -94,7 +94,9 @@ impl uqa_sql::binding::statements::StatementAnalysisScopes for Engine {
         parent: Option<&dyn uqa_sql::binding::statements::StatementBindingScope>,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
-        if self.session.row_security_enabled() {
+        if self.session.row_security_mode()
+            == uqa_sql::catalog::row_security::RowSecurityMode::ApplyPolicies
+        {
             return Ok(());
         }
         let scope = new_for_current_routine_with_control(self, control)?;
@@ -172,7 +174,7 @@ fn finish_statement_scope(
     control: &ProductionControl<'_>,
 ) -> Result<CteScope, SQLError> {
     scope.set_privilege_subject_with_control(privilege_subject, control)?;
-    scope.set_row_security(engine.session.row_security_enabled());
+    scope.set_row_security(engine.session.row_security_mode());
     scope.set_catalog_revision(engine.session_id, revision);
     uqa_execution::mutation::triggers::with_current_transition_relations(|relations| {
         if let Some(relations) = relations {

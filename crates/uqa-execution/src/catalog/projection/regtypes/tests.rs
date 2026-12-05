@@ -62,7 +62,7 @@ fn relation_name_projection_uses_immutable_metadata_without_row_readers() {
     snapshot.tables.insert(
         identity.clone(),
         CatalogTableSnapshot {
-            row_security: Default::default(),
+            row_security: SharedTableDefinition::default(),
             dropped_attributes: Vec::new().into(),
             object_id: [7; 16],
             catalog_oids: oids,

@@ -43,26 +43,7 @@ pub fn run<S: Clone + 'static>(
     statement: &RowPolicyStmt,
 ) -> Result<SQLResult, SQLError> {
     let notice = |notice| entry.notices.push(notice);
-    if let RowPolicyAction::Create {
-        command, clauses, ..
-    } = &statement.action
-    {
-        PolicyDefinitionChange::Create.validate(*command, clauses)?;
-    }
-    let roles = statement
-        .action
-        .clauses()
-        .filter(|clauses| !clauses.roles.is_empty())
-        .map(|clauses| {
-            let definitions = entry.binding.authority.roles.inquiry_role_definitions()?;
-            PolicyRoles::bind(
-                &clauses.roles,
-                entry.binding.authority.names,
-                &definitions,
-                notice,
-            )
-        })
-        .transpose()?;
+    let roles = bind_policy_roles(entry, &statement.action)?;
     let Some(target) = bind_target(&entry.binding, statement)? else {
         return Ok(SQLResult::empty());
     };
@@ -147,6 +128,31 @@ pub fn run<S: Clone + 'static>(
     }))
 }
 
+fn bind_policy_roles<S: Clone + 'static>(
+    entry: &TableAlterEntryContext<'_, S>,
+    action: &RowPolicyAction,
+) -> Result<Option<PolicyRoles>, SQLError> {
+    if let RowPolicyAction::Create {
+        command, clauses, ..
+    } = action
+    {
+        PolicyDefinitionChange::Create.validate(*command, clauses)?;
+    }
+    action
+        .clauses()
+        .filter(|clauses| !clauses.roles.is_empty())
+        .map(|clauses| {
+            let definitions = entry.binding.authority.roles.inquiry_role_definitions()?;
+            PolicyRoles::bind(
+                &clauses.roles,
+                entry.binding.authority.names,
+                &definitions,
+                |notice| entry.notices.push(notice),
+            )
+        })
+        .transpose()
+}
+
 fn bind_target(
     binding: &TableAlterBindingContext<'_>,
     statement: &RowPolicyStmt,
@@ -169,7 +175,7 @@ fn bind_target(
             }
             let Some(target) =
                 RelationAlterTarget::resolve(resolution, &requested, false, &mut |message| {
-                    notice(SQLNotice::notice(message))
+                    notice(SQLNotice::notice(message));
                 })?
             else {
                 return Ok(None);

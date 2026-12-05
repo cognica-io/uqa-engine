@@ -75,7 +75,7 @@ impl AclCommandRoles {
         &mut self,
         names: &dyn RoleReferenceNames,
         roles: &RoleDefinitions,
-        grantees: &[AclRoleSpecification],
+        grantees: &[RoleRecipient],
         grantor: Option<&RoleSpecification>,
     ) -> Result<ResolvedAclRoles, SQLError> {
         self.resolve_validated(names, roles, grantees, grantor, |resolved| {

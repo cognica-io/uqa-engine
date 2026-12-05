@@ -14,7 +14,7 @@ fn table(object_id: [u8; 16], name: Option<&str>, array_oid: Option<u32>) -> Cat
     let mut oids = RelationCatalogOids::legacy(RelationOidKind::Table, &object_id);
     oids.array_type = array_oid;
     CatalogTableSnapshot {
-        row_security: Default::default(),
+        row_security: SharedTableDefinition::default(),
         dropped_attributes: Vec::new().into(),
         object_id,
         catalog_oids: oids,

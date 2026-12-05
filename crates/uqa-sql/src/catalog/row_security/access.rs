@@ -15,6 +15,23 @@ use crate::{
 };
 use uqa_core::memory::ProductionControl;
 
+/// A query may apply policies or require that its results are unfiltered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowSecurityMode {
+    ApplyPolicies,
+    RequireUnfiltered,
+}
+
+impl RowSecurityMode {
+    pub const fn from_enabled(enabled: bool) -> Self {
+        if enabled {
+            Self::ApplyPolicies
+        } else {
+            Self::RequireUnfiltered
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowSecurityStatus {
     Disabled,

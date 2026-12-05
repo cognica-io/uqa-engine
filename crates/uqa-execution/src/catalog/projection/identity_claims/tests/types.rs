@@ -22,7 +22,7 @@ use uqa_sql::{
 
 fn table(oid: u32) -> CatalogTableSnapshot {
     CatalogTableSnapshot {
-        row_security: Default::default(),
+        row_security: SharedTableDefinition::default(),
         dropped_attributes: Vec::new().into(),
         object_id: [1; 16],
         catalog_oids: RelationCatalogOids {

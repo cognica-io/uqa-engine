@@ -23,7 +23,9 @@ use crate::{
 use std::sync::Arc;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
 use uqa_sql::{
-    catalog::row_security::RowSecurityStatus, plan::MutableSourcePlan, SQLError, SQLParam,
+    catalog::row_security::{RowSecurityMode, RowSecurityStatus},
+    plan::MutableSourcePlan,
+    SQLError, SQLParam,
 };
 
 pub(super) struct ProtectedTable<'s> {
@@ -49,7 +51,7 @@ impl<'s> ProtectedTable<'s> {
             return Ok(None);
         }
         let status = catalog.table_row_security(table, scope.privilege_subject()?, control)?;
-        if !scope.row_security {
+        if scope.row_security == RowSecurityMode::RequireUnfiltered {
             status.require_unfiltered(&relation.name)?;
         }
         match status {

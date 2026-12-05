@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-//! Project the same table-owned policies into pg_policy and its public pg_policies view.
+//! Project the same table-owned policies into `pg_policy` and its public `pg_policies` view.
 
 use super::{
     expression_nodes,
@@ -14,7 +14,10 @@ use super::{
 use uqa_core::Value;
 use uqa_sql::{
     ast::{Expr, RowCommand},
-    catalog::{roles::identity::RoleSubject, row_security::PolicyRoles},
+    catalog::{
+        roles::{identity::RoleSubject, RoleDefinitions},
+        row_security::PolicyRoles,
+    },
     ResultRow, SQLError,
 };
 
@@ -63,86 +66,91 @@ impl Projection {
                         )?,
                     }))
                 };
+                let roles = self.roles(&policy.roles, &snapshot.definitions.roles)?;
                 rows.push(match self {
-                    Self::Catalog => {
-                        let roles = match &policy.roles {
-                            PolicyRoles::Public => vec![int_value(0)],
-                            PolicyRoles::Roles(roles) => {
-                                roles.iter().map(|role| int_value(role.oid)).collect()
-                            }
-                        };
-                        row([
-                            ("oid", int_value(i64::from(policy.oid))),
-                            (policy_name, str_value(&policy.name)),
-                            (
-                                "polrelid",
-                                int_value(i64::from(table.catalog_oids.relation)),
-                            ),
-                            (
-                                "polcmd",
-                                str_value(match policy.command {
-                                    None => "*",
-                                    Some(RowCommand::Select) => "r",
-                                    Some(RowCommand::Insert) => "a",
-                                    Some(RowCommand::Update) => "w",
-                                    Some(RowCommand::Delete) => "d",
-                                }),
-                            ),
-                            ("polpermissive", bool_value(policy.permissive)),
-                            ("polroles", catalog_array(roles, "pg_policy.polroles")?),
-                            ("polqual", predicate("polqual", policy.using.as_deref())?),
-                            (
-                                "polwithcheck",
-                                predicate("polwithcheck", policy.with_check.as_deref())?,
-                            ),
-                        ])
-                    }
-                    Self::View => {
-                        let names = match &policy.roles {
-                            PolicyRoles::Public => vec!["public"],
-                            PolicyRoles::Roles(roles) => {
-                                let mut names: Vec<_> = roles
-                                    .iter()
-                                    .filter_map(|role| role.role_name(&snapshot.definitions.roles))
-                                    .collect();
-                                names.sort_unstable();
-                                names.dedup();
-                                names
-                            }
-                        };
-                        row([
-                            ("schemaname", str_value(&relation.schema)),
-                            ("tablename", str_value(&relation.name)),
-                            (policy_name, str_value(&policy.name)),
-                            (
-                                "permissive",
-                                str_value(if policy.permissive {
-                                    "PERMISSIVE"
-                                } else {
-                                    "RESTRICTIVE"
-                                }),
-                            ),
-                            (
-                                "roles",
-                                catalog_array(
-                                    names.into_iter().map(str_value).collect(),
-                                    "pg_policies.roles",
-                                )?,
-                            ),
-                            (
-                                "cmd",
-                                str_value(policy.command.map_or("ALL", RowCommand::sql_name)),
-                            ),
-                            ("qual", predicate("qual", policy.using.as_deref())?),
-                            (
-                                "with_check",
-                                predicate("with_check", policy.with_check.as_deref())?,
-                            ),
-                        ])
-                    }
+                    Self::Catalog => row([
+                        ("oid", int_value(i64::from(policy.oid))),
+                        (policy_name, str_value(&policy.name)),
+                        (
+                            "polrelid",
+                            int_value(i64::from(table.catalog_oids.relation)),
+                        ),
+                        (
+                            "polcmd",
+                            str_value(match policy.command {
+                                None => "*",
+                                Some(RowCommand::Select) => "r",
+                                Some(RowCommand::Insert) => "a",
+                                Some(RowCommand::Update) => "w",
+                                Some(RowCommand::Delete) => "d",
+                            }),
+                        ),
+                        ("polpermissive", bool_value(policy.permissive)),
+                        ("polroles", roles),
+                        ("polqual", predicate("polqual", policy.using.as_deref())?),
+                        (
+                            "polwithcheck",
+                            predicate("polwithcheck", policy.with_check.as_deref())?,
+                        ),
+                    ]),
+                    Self::View => row([
+                        ("schemaname", str_value(&relation.schema)),
+                        ("tablename", str_value(&relation.name)),
+                        (policy_name, str_value(&policy.name)),
+                        (
+                            "permissive",
+                            str_value(if policy.permissive {
+                                "PERMISSIVE"
+                            } else {
+                                "RESTRICTIVE"
+                            }),
+                        ),
+                        ("roles", roles),
+                        (
+                            "cmd",
+                            str_value(policy.command.map_or("ALL", RowCommand::sql_name)),
+                        ),
+                        ("qual", predicate("qual", policy.using.as_deref())?),
+                        (
+                            "with_check",
+                            predicate("with_check", policy.with_check.as_deref())?,
+                        ),
+                    ]),
                 });
             }
         }
         Ok(rows)
+    }
+
+    fn roles(self, policy: &PolicyRoles, definitions: &RoleDefinitions) -> Result<Value, SQLError> {
+        match self {
+            Self::Catalog => {
+                let oids = match policy {
+                    PolicyRoles::Public => vec![int_value(0)],
+                    PolicyRoles::Roles(roles) => {
+                        roles.iter().map(|role| int_value(role.oid)).collect()
+                    }
+                };
+                catalog_array(oids, "pg_policy.polroles")
+            }
+            Self::View => {
+                let names = match policy {
+                    PolicyRoles::Public => vec!["public"],
+                    PolicyRoles::Roles(roles) => {
+                        let mut names: Vec<_> = roles
+                            .iter()
+                            .filter_map(|role| role.role_name(definitions))
+                            .collect();
+                        names.sort_unstable();
+                        names.dedup();
+                        names
+                    }
+                };
+                catalog_array(
+                    names.into_iter().map(str_value).collect(),
+                    "pg_policies.roles",
+                )
+            }
+        }
     }
 }

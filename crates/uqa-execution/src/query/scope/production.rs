@@ -57,7 +57,9 @@ impl<S: Clone> CteScope<S> {
             catalog_revision: None,
             catalog_resolution: None,
             privilege_subject: None,
-            row_security: uqa_sql::semantics::parameters::catalog::ROW_SECURITY_DEFAULT,
+            row_security: uqa_sql::catalog::row_security::RowSecurityMode::from_enabled(
+                uqa_sql::semantics::parameters::catalog::ROW_SECURITY_DEFAULT,
+            ),
             command_cte_snapshot: None,
             statement_commands: None,
         })

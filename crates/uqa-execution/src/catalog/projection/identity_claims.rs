@@ -133,28 +133,7 @@ pub fn largest_catalog_oid(
     {
         oids.extend(relation_oids.claimed().map(i64::from));
     }
-    // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
-    for definition in catalog.enums() {
-        oids.extend(
-            [definition.oid, definition.array_oid]
-                .into_iter()
-                .chain(definition.label_oids())
-                .map(i64::from),
-        );
-    }
-    oids.extend(catalog.shells().map(|definition| i64::from(definition.oid)));
-    oids.extend(catalog.ranges().flat_map(|definition| {
-        definition
-            .type_oids()
-            .into_iter()
-            .chain(definition.cast_oid)
-            .map(i64::from)
-    }));
-    for domain in catalog.domains() {
-        let ty = domain.column_type();
-        oids.push(uqa_sql::catalog::type_metadata::pg_type_oid(&ty));
-        oids.push(uqa_sql::catalog::type_metadata::pg_type_array_oid(&ty));
-    }
+    append_user_type_oids(catalog, &mut oids);
     oids.extend(snapshot.tables.values().flat_map(|table| {
         table
             .row_security
@@ -209,6 +188,31 @@ pub fn largest_catalog_oid(
         .filter_map(|oid| u32::try_from(oid).ok())
         .filter(|oid| *oid >= uqa_sql::catalog::oids::FIRST_NORMAL_OBJECT_ID)
         .max())
+}
+
+fn append_user_type_oids(catalog: &CatalogReadView, oids: &mut Vec<i64>) {
+    // Built-in, registered and extension catalog objects are not user objects: only user-defined types, routines and schemas are counted.
+    for definition in catalog.enums() {
+        oids.extend(
+            [definition.oid, definition.array_oid]
+                .into_iter()
+                .chain(definition.label_oids())
+                .map(i64::from),
+        );
+    }
+    oids.extend(catalog.shells().map(|definition| i64::from(definition.oid)));
+    oids.extend(catalog.ranges().flat_map(|definition| {
+        definition
+            .type_oids()
+            .into_iter()
+            .chain(definition.cast_oid)
+            .map(i64::from)
+    }));
+    for domain in catalog.domains() {
+        let ty = domain.column_type();
+        oids.push(uqa_sql::catalog::type_metadata::pg_type_oid(&ty));
+        oids.push(uqa_sql::catalog::type_metadata::pg_type_array_oid(&ty));
+    }
 }
 
 fn row_oids(rows: Vec<uqa_sql::ResultRow>) -> impl Iterator<Item = i64> {

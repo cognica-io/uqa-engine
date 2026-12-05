@@ -211,22 +211,19 @@ fn select(
     let reanalyzed = needs_analysis
         .then(|| reanalyze(&context.analysis, entry, control))
         .transpose()?;
-    let source = reanalyzed
-        .as_ref()
-        .map_or(entry.logical_plan.as_ref(), |definition| {
-            definition.logical_plan.as_ref()
-        });
-    if reanalyzed.is_none() {
+    let (source, inputs) = if let Some(definition) = &reanalyzed {
+        (
+            definition.logical_plan.as_ref(),
+            &definition.composite_inputs,
+        )
+    } else {
+        let source = entry.logical_plan.as_ref();
         context
             .analysis
             .scopes
             .check_row_security(source.into(), None, control)?;
-    }
-    let inputs = reanalyzed
-        .as_ref()
-        .map_or(&entry.composite_inputs, |definition| {
-            &definition.composite_inputs
-        });
+        (source, &entry.composite_inputs)
+    };
     let CachedGeneric {
         plan: mut generic_plan,
         cost: mut generic_cost,
