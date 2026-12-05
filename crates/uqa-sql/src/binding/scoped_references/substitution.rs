@@ -37,6 +37,7 @@ pub fn substitute_outer_columns(
                     | ScalarExpr::ScalarSubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
+                    | ScalarExpr::QuantifiedSubquery { .. }
             );
         });
         closed

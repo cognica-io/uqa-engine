@@ -139,7 +139,8 @@ pub(super) fn scalar_type_inner_with_control(
         ScalarExpr::InList { .. } => {
             nodes::membership_type_with_control(expression, schema, params, resolver, control)
         }
-        ScalarExpr::InSubquery { expr, subquery, .. } => {
+        ScalarExpr::InSubquery { expr, subquery, .. }
+        | ScalarExpr::QuantifiedSubquery { expr, subquery, .. } => {
             if quantified_row_casts(expr, schema, params, resolver, control)?.is_some() {
                 // Preparation binds each field against its corresponding SELECT target.
                 return copy_type(Some(&ColumnType::Boolean), control);
@@ -154,12 +155,14 @@ pub(super) fn scalar_type_inner_with_control(
                 })
                 .transpose()?
                 .flatten();
-            operators::binary_result_type_with_control(
-                crate::ast::BinaryOp::Equal,
-                needle.as_deref(),
-                candidate.as_deref(),
-                control,
-            )?;
+            let op = match expression {
+                ScalarExpr::QuantifiedSubquery { operator, .. } => {
+                    super::BinaryOperatorInput::from_parts(operator)?
+                }
+                _ => crate::ast::BinaryOp::Equal.into(),
+            };
+            let selected = op.types(needle.as_deref(), candidate.as_deref(), resolver, control)?;
+            super::row_comparison::require_boolean(&selected[2])?;
             copy_type(Some(&ColumnType::Boolean), control)
         }
         ScalarExpr::Exists { .. } => copy_type(Some(&ColumnType::Boolean), control),

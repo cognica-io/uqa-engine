@@ -32,7 +32,7 @@ fn relation_type(relation: &str, ids: &[serde_json::Value]) -> ColumnType {
 }
 
 #[test]
-fn membership_sublinks_encode_the_selected_operators_and_parameters() {
+fn quantified_sublinks_encode_the_selected_operators_and_parameters() {
     let reference: serde_json::Value =
         serde_json::from_str(include_str!("quantified.json")).unwrap();
     let relation = "entries";
@@ -53,7 +53,12 @@ fn membership_sublinks_encode_the_selected_operators_and_parameters() {
             types: None,
             routines: &super::super::Routines,
         };
-        for case in reference["membership"].as_array().unwrap() {
+        for case in reference["membership"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(reference["other_operators"].as_array().unwrap())
+        {
             let predicate = case["expression"].as_str().unwrap();
             let node =
                 encoded(&context, predicate).unwrap_or_else(|error| panic!("{predicate}: {error}"));

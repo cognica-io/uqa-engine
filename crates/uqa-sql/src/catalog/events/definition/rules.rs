@@ -37,7 +37,10 @@ fn rule_condition_has_subquery(condition: &Expr) -> bool {
     condition.any_node(&|node| {
         matches!(
             node,
-            Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. }
+            Expr::ScalarSubquery(_)
+                | Expr::Exists { .. }
+                | Expr::InSubquery { .. }
+                | Expr::QuantifiedSubquery { .. }
         )
     })
 }

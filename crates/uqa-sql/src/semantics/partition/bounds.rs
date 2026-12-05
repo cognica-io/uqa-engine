@@ -258,7 +258,8 @@ fn validate_bound_expression(
         }
         ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => {
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => {
             return Err(feature_not_supported(
                 "cannot use subquery in partition bound",
             ))

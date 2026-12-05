@@ -282,6 +282,21 @@ impl Lowering<'_> {
                 subquery: self.query(body, aggregates, subqueries)?,
                 negated,
             },
+            Node::QuantifiedSubquery {
+                expr,
+                body,
+                operator,
+                quantifier,
+            } => {
+                let expr = self.child(expr, aggregates, subqueries)?;
+                ScalarExpr::QuantifiedSubquery {
+                    test: None,
+                    expr,
+                    subquery: self.query(body, aggregates, subqueries)?,
+                    operator: self.map(operator, Self::text)?,
+                    quantifier,
+                }
+            }
             Node::InSubquery {
                 expr,
                 body,

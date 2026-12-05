@@ -19,6 +19,7 @@ use uqa_core::Value;
 use uqa_sql::{
     ast::{BinaryOp, ComparisonOperator, Quantifier},
     expr::RowLookup,
+    ir::BoundSubqueryTest,
     type_resolution::{self, RowExpressionField},
     RowSchema, SQLError,
 };
@@ -35,6 +36,73 @@ pub(super) fn single(
         compare_fields(op, lhs, items, context, control, None, read)
     };
     run(index, context, &RowSubqueryTest::Single(&compare))
+}
+
+pub(super) fn quantified(
+    lhs: &ScalarExpr,
+    index: SubqueryId,
+    quantifier: Quantifier,
+    test: &BoundSubqueryTest,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
+    let items = match lhs {
+        ScalarExpr::Row(fields) => fields.as_slice(),
+        _ => std::slice::from_ref(lhs),
+    };
+    let can_hash = |_: &RowSchema| {
+        let BoundSubqueryTest::Comparison {
+            strategy: ComparisonOperator::Equal,
+            operators,
+        } = test
+        else {
+            return Ok(false);
+        };
+        Ok(quantifier == Quantifier::Any
+            && operators.iter().all(|oid| {
+                uqa_sql::catalog::operators::builtin_operator(*oid)
+                    .is_some_and(|operator| operator.can_hash)
+            }))
+    };
+    let compare = |row: &OwnedPhysicalRow, probe: Option<&[Value]>| match test {
+        BoundSubqueryTest::Comparison { strategy, .. } => {
+            compare_fields(*strategy, lhs, items, context, control, probe, || {
+                Ok(Some(row.clone()))
+            })
+        }
+        BoundSubqueryTest::Function { binding, .. } => {
+            type_resolution::validate_row_subquery_width(1, row.schema.len())?;
+            let [item] = items else {
+                return Err(SQLError::Internal(
+                    "scalar subquery operator expects one input".into(),
+                ));
+            };
+            let left = eval_scalar_inner(item, context, control)?;
+            let right = control.copy_value(row.positional_column(0).unwrap_or(&Value::Null))?;
+            let mut args = uqa_core::memory::ProductionVec::new(*control);
+            for value in [left, right] {
+                let (value, memory) = value.into_parts();
+                args.push_produced(control.finish((None, value), memory)?)?;
+            }
+            let result = uqa_sql::expr::eval_builtin_function_call_with_control(
+                &binding.name,
+                Some(binding),
+                args.finish()?,
+                control,
+                &context.sql_context(),
+            )?;
+            match &*result {
+                Value::Null => Ok(None),
+                Value::Bool(value) => Ok(Some(*value)),
+                _ => Err(SQLError::Internal(
+                    "bound subquery operator returned a non-Boolean result".into(),
+                )),
+            }
+        }
+    };
+    run_quantified(
+        index, quantifier, items, context, control, &can_hash, &compare,
+    )
 }
 
 pub(super) fn membership(
@@ -79,14 +147,34 @@ pub(super) fn membership(
             || Ok(Some(row.clone())),
         )
     };
+    run_quantified(
+        index,
+        Quantifier::Any,
+        items,
+        context,
+        control,
+        &can_hash,
+        &compare,
+    )
+}
+
+fn run_quantified(
+    index: SubqueryId,
+    quantifier: Quantifier,
+    items: &[ScalarExpr],
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+    can_hash: &dyn Fn(&RowSchema) -> Result<bool, SQLError>,
+    compare: &crate::scalar::subquery::QuantifiedComparison<'_>,
+) -> Result<Option<bool>, SQLError> {
     run(
         index,
         context,
         &RowSubqueryTest::Quantified(QuantifiedRowTest {
-            quantifier: Quantifier::Any,
-            can_hash: &can_hash,
+            quantifier,
+            can_hash,
             evaluate_probe: &|| evaluate_items(items, context, control),
-            compare: &compare,
+            compare,
         }),
     )
 }

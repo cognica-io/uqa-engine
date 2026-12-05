@@ -879,8 +879,18 @@ where
                     expr,
                     subquery: index,
                     ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    expr,
+                    subquery: index,
+                    ..
                 },
                 ScalarExpr::InSubquery {
+                    expr: bound_expr,
+                    subquery: bound,
+                    ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
                     expr: bound_expr,
                     subquery: bound,
                     ..

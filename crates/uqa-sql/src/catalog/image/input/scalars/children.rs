@@ -71,7 +71,10 @@ impl Frame {
             | ScalarExpr::IsNull { expr: value, .. }
             | ScalarExpr::Cast { expr: value, .. }
             | ScalarExpr::Collated { expr: value, .. }
-            | ScalarExpr::InSubquery { expr: value, .. } => (index == 0).then_some(value.as_mut()),
+            | ScalarExpr::InSubquery { expr: value, .. }
+            | ScalarExpr::QuantifiedSubquery { expr: value, .. } => {
+                (index == 0).then_some(value.as_mut())
+            }
             ScalarExpr::Between { expr, low, high } => match index {
                 0 => Some(expr),
                 1 => Some(low),

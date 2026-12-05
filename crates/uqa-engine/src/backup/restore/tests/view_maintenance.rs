@@ -116,6 +116,52 @@ fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider)
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_quantified_subqueries_keep_view_and_routine_operators(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE limits(a integer, pattern text);
+                 INSERT INTO limits VALUES (1, 'a%'), (3, 'b%');
+                 CREATE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ALL (SELECT a FROM limits);
+                 CREATE VIEW checked AS SELECT 'beta' LIKE ANY (SELECT pattern FROM limits) AS matched,
+                     ROW(2,3) < ANY (SELECT a,a FROM limits) AS ordered, passes(2) AS passed",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE limits SET a = 5, pattern = 'z%' WHERE a = 3;
+                 DELETE FROM limits WHERE a = 1;
+                 INSERT INTO limits VALUES (-1, 'x%');
+                 CREATE OR REPLACE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ANY (SELECT a FROM limits);
+                 CREATE OR REPLACE VIEW checked AS SELECT 'beta' LIKE ALL (SELECT pattern FROM limits) AS matched,
+                     ROW(2,3) >= ALL (SELECT a,a FROM limits) AS ordered, passes(2) AS passed",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let result = db
+                .sql("SELECT matched, ordered, passed FROM checked", &[])
+                .unwrap();
+            ["matched", "ordered", "passed"].map(|column| result.rows[0][column].clone())
+        },
+    );
+    assert_eq!(
+        initial,
+        [Value::Bool(true), Value::Bool(true), Value::Bool(false)]
+    );
+    assert_eq!(
+        changed,
+        [Value::Bool(false), Value::Bool(false), Value::Bool(true)]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider: Provider) {
     #[derive(Debug, PartialEq)]
     struct Observed {

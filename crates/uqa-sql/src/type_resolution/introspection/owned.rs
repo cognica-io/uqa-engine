@@ -119,8 +119,8 @@ impl OwnedBinder<'_> {
             ScalarExpr::WindowCall { .. } => self.bind_window(expression),
             ScalarExpr::Case { .. } => self.bind_case(expression),
             ScalarExpr::Cast { .. } => self.bind_cast(expression),
-            ScalarExpr::InSubquery { .. } => {
-                expression.map_child(0, &self.control, |mut operand| {
+            ScalarExpr::InSubquery { .. } | ScalarExpr::QuantifiedSubquery { .. } => expression
+                .map_child(0, &self.control, |mut operand| {
                     if let Some(depth) = self.quantified_row_casts(&operand)? {
                         for _ in 0..depth {
                             operand = operand.select_child(0);
@@ -130,8 +130,7 @@ impl OwnedBinder<'_> {
                         }
                     }
                     self.bind(operand)
-                })
-            }
+                }),
             ScalarExpr::Collated { .. }
             | ScalarExpr::Row(_)
             | ScalarExpr::Not(_)

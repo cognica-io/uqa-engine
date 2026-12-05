@@ -132,9 +132,9 @@ fn constant_folding_retains_row_and_record_comparison_selection() {
 fn row_subquery_comparisons_fold_each_left_field() {
     fn left(expression: &ScalarExpr) -> (Vec<&str>, &[ScalarExpr]) {
         let mut operand = match expression {
-            ScalarExpr::Binary { lhs, .. } | ScalarExpr::InSubquery { expr: lhs, .. } => {
-                lhs.as_ref()
-            }
+            ScalarExpr::Binary { lhs, .. }
+            | ScalarExpr::InSubquery { expr: lhs, .. }
+            | ScalarExpr::QuantifiedSubquery { expr: lhs, .. } => lhs.as_ref(),
             _ => panic!("the comparison requires the subquery output"),
         };
         let mut casts = Vec::new();

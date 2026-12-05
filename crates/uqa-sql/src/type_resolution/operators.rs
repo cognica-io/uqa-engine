@@ -14,11 +14,13 @@ mod btree;
 mod catalog;
 pub(crate) mod comparison;
 pub(super) mod numeric;
+mod reference;
 mod resolution;
 mod volatility;
 pub use numeric::{
     numeric_operator_types, numeric_operator_types_with_control, NumericOperatorTypes,
 };
+pub use reference::BinaryOperatorInput;
 pub use resolution::{binary_operator_types, binary_operator_types_with_control};
 pub(crate) use resolution::{
     named_binary_operator_types, named_binary_operator_types_with_control,

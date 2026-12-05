@@ -116,9 +116,13 @@ impl<'s, 'c> Frame<'s, 'c> {
         queries: &mut Q,
     ) -> Result<OwnedScalarExpr, E> {
         // IN lowers its left operand, including that operand's queries, before appending the right query. Its slot becomes valid only at this constructor boundary.
-        if let Some(Expr::InSubquery { body, .. }) = self.source {
+        if let Some(Expr::InSubquery { body, .. } | Expr::QuantifiedSubquery { body, .. }) =
+            self.source
+        {
             let slot = queries.append(body, &self.lowering.production()).await?;
-            let ScalarExpr::InSubquery { subquery, .. } = &mut self.output else {
+            let (ScalarExpr::InSubquery { subquery, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery, .. }) = &mut self.output
+            else {
                 unreachable!("pending IN query");
             };
             *subquery = slot;

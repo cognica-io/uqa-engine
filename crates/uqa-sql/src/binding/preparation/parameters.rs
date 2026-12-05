@@ -111,6 +111,7 @@ pub(super) struct InputConstants(
     AnalysisMap<AnalysisIdentity<ScalarExpr>, usize>,
     /// Stored type names are rebound after successful analysis, in the existing scalar visitor's child-first order.
     bool,
+    AnalysisMap<AnalysisIdentity<ScalarExpr>, Produced<crate::ir::BoundSubqueryTest>>,
 );
 
 impl Default for InputConstants {
@@ -135,6 +136,7 @@ impl InputConstants {
             RewrittenBlocks::new(control),
             AnalysisMap::new(control),
             false,
+            AnalysisMap::new(control),
         )
     }
 }
@@ -732,6 +734,19 @@ impl<I: LiteralInput> ParameterTypes<'_, I> {
     ) -> Result<(), SQLError> {
         if let Some(constants) = &mut self.input_constants {
             constants.7.insert(original, selected)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn retain_subquery_test(
+        &mut self,
+        expression: &ScalarExpr,
+        test: Produced<crate::ir::BoundSubqueryTest>,
+    ) -> Result<(), SQLError> {
+        if let Some(constants) = &mut self.input_constants {
+            constants
+                .13
+                .insert(AnalysisIdentity::from(expression), test)?;
         }
         Ok(())
     }

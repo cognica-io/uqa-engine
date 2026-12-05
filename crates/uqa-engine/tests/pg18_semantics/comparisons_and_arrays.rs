@@ -206,6 +206,29 @@ fn row_subquery_membership_compares_each_selected_field(#[case] provider: usize)
     );
 }
 
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn quantified_subquery_operators_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("quantified.db");
+    let engine = crate::open_test_provider(provider, &path);
+    let reference =
+        include_str!("../../../../tests/parity/pg18/quantified_subquery_operators.expected.json");
+    crate::pg18_oracle::verify(&engine, reference);
+    if provider != 0 {
+        drop(engine);
+        let reopened = crate::open_test_provider(provider, &path);
+        let mut stored: serde_json::Value = serde_json::from_str(reference).unwrap();
+        let cases = stored["cases"].as_array_mut().unwrap();
+        cases.retain(|case| matches!(case["id"].as_str(), Some("read_view" | "read_routine")));
+        assert_eq!(cases.len(), 2);
+        crate::pg18_oracle::verify(&reopened, &stored.to_string());
+    }
+}
+
 #[test]
 fn similar_to_translates_sql_regex() {
     let eng = engine();

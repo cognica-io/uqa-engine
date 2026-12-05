@@ -50,6 +50,7 @@ pub(crate) fn rewrite_output_filter(
             ScalarExpr::ScalarSubquery(_)
             | ScalarExpr::Exists { .. }
             | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. }
                 if retain_query_slots => {}
             ScalarExpr::Default
             | ScalarExpr::Position(_)
@@ -60,7 +61,8 @@ pub(crate) fn rewrite_output_filter(
             | ScalarExpr::WindowCall { .. }
             | ScalarExpr::ScalarSubquery(_)
             | ScalarExpr::Exists { .. }
-            | ScalarExpr::InSubquery { .. } => valid = false,
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => valid = false,
             ScalarExpr::Literal(_)
             | ScalarExpr::TypedLiteral { .. }
             | ScalarExpr::RetainedLiteral(_)

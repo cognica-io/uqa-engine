@@ -125,6 +125,17 @@ pub(super) fn owned(mut expression: Expr) -> Node<'static> {
             body: Source::Owned(fields::query(body)),
             negated: *negated,
         },
+        Expr::QuantifiedSubquery {
+            expr,
+            body,
+            operator,
+            quantifier,
+        } => Node::QuantifiedSubquery {
+            expr: child(expr),
+            body: Source::Owned(fields::query(body)),
+            operator: Items::Owned(std::mem::take(operator).into_iter()),
+            quantifier: *quantifier,
+        },
         Expr::InSubquery {
             expr,
             body,

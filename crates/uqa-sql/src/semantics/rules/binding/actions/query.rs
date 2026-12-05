@@ -278,6 +278,9 @@ fn add_condition(
             }
             | ScalarExpr::InSubquery {
                 subquery: index, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: index, ..
             } => *index += offset,
             _ => {}
         });

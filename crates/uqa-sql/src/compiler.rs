@@ -49,6 +49,7 @@ mod source_positions;
 mod text_search;
 mod transforms;
 mod tree;
+pub(crate) use tree::OperatorLowering;
 mod type_lifecycle;
 mod types;
 

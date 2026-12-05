@@ -69,7 +69,7 @@ impl Context<'_, '_> {
                 lhs.row_subquery_operands(rhs).is_some()
                     || matches!((&**lhs, &**rhs), (ScalarExpr::Row(_), ScalarExpr::Row(_)))
             }
-            ScalarExpr::InSubquery { .. } => true,
+            ScalarExpr::InSubquery { .. } | ScalarExpr::QuantifiedSubquery { .. } => true,
             _ => false,
         };
         let expression = match &*expression {

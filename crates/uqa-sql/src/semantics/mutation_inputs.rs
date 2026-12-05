@@ -109,6 +109,7 @@ pub fn expr_is_row_independent(expr: &ScalarExpr) -> bool {
         | ScalarExpr::WindowCall { .. }
         | ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => false,
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => false,
     }
 }

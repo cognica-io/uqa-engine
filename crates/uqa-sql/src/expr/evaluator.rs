@@ -329,12 +329,13 @@ fn eval_inner(expr: &Expr, ctx: &EvalContext<'_>) -> Result<Value> {
             let v = eval(expr, ctx)?;
             cast_value_with_type_resolution(&v, source_ty, ty, ctx.engine)
         }
-        Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
-            Err(SQLError::Unsupported(
-                "query-valued expressions must be lowered to physical ScalarExpr/QueryPlan slots"
-                    .into(),
-            ))
-        }
+        Expr::ScalarSubquery(_)
+        | Expr::Exists { .. }
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => Err(SQLError::Unsupported(
+            "query-valued expressions must be lowered to physical ScalarExpr/QueryPlan slots"
+                .into(),
+        )),
         Expr::Binary { op, lhs, rhs } => eval_binary(*op, lhs, rhs, ctx),
         Expr::UnaryMinus(inner) => {
             let source_ty = explicit_expr_type(inner);

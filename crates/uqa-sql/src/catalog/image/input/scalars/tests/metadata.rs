@@ -69,6 +69,72 @@ fn executable_scalar_images_preserve_native_addresses_and_selected_collations() 
 }
 
 #[test]
+fn quantified_scalar_images_preserve_operator_qualification_and_quantifier() {
+    use crate::ast::{ComparisonOperator, PatternOperator, Quantifier};
+    use crate::catalog::collations::{CollationSelection, DEFAULT_COLLATION_OID};
+    use crate::ir::BoundSubqueryTest;
+    use crate::type_resolution::BinaryOperatorInput;
+
+    let control = ProductionControl::uncontrolled();
+    let oid = |symbol, types| {
+        let operator = BinaryOperatorInput::Named {
+            schema: None,
+            name: symbol,
+        };
+        u32::try_from(operator.catalog_entry(types, &control).unwrap().oid).unwrap()
+    };
+    let compare = ComparisonOperator::Less;
+    let integer = &ColumnType::Integer;
+    let bigint = &ColumnType::BigInteger;
+    let comparison = BoundSubqueryTest::Comparison {
+        strategy: compare,
+        operators: vec![
+            oid(compare.binary().sql(), [integer, bigint]),
+            oid(compare.binary().sql(), [bigint, integer]),
+        ],
+    };
+    let pattern = PatternOperator::Like;
+    let text = &ColumnType::Text;
+    let pattern_oid = oid(pattern.symbol(), [text, text]);
+    let mut binding = FunctionBinding::dispatched_with_control(
+        FunctionDispatch::Pattern {
+            operator: pattern,
+            oid: std::num::NonZeroU32::new(pattern_oid),
+        },
+        &control,
+    )
+    .unwrap()
+    .into_uncontrolled()
+    .unwrap();
+    binding.input_collation =
+        CollationSelection::from_oid(u32::try_from(DEFAULT_COLLATION_OID).unwrap());
+    binding.argument_types = vec!["text".into(), "text".into()];
+    let function = BoundSubqueryTest::Function {
+        operator: pattern_oid,
+        binding,
+    };
+    for quantifier in [Quantifier::Any, Quantifier::All] {
+        for (operator, test) in [
+            (vec![compare.binary().sql().into()], comparison.clone()),
+            (
+                vec!["pg_catalog".into(), pattern.symbol().into()],
+                function.clone(),
+            ),
+        ] {
+            for test in [None, Some(Box::new(test))] {
+                roundtrip(ScalarExpr::QuantifiedSubquery {
+                    test,
+                    expr: Box::new(ScalarExpr::Position(4)),
+                    subquery: 42,
+                    operator: operator.clone(),
+                    quantifier,
+                });
+            }
+        }
+    }
+}
+
+#[test]
 fn executable_scalar_images_keep_bound_literals_composite_sources_and_overload_selection() {
     roundtrip(ScalarExpr::CompositeRow {
         items: vec![ScalarExpr::Position(1), ScalarExpr::Position(2)],

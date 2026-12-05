@@ -164,7 +164,8 @@ fn collect_local_alias<'a>(
                 | ScalarExpr::WindowCall { .. }
                 | ScalarExpr::ScalarSubquery(_)
                 | ScalarExpr::Exists { .. }
-                | ScalarExpr::InSubquery { .. } => return Err(()),
+                | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. } => return Err(()),
                 _ => return Ok(true),
             };
             if output.is_some_and(|previous| previous != alias) {

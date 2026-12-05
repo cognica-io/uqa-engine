@@ -462,7 +462,7 @@ fn validate_set_context(
                 )?;
             }
         }
-        ScalarExpr::InSubquery { expr, .. } => {
+        ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
             validate(expr)?;
             reject_set_descendant(
                 engine,

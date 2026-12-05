@@ -26,7 +26,8 @@ pub(super) fn subqueries_are_uncorrelated_and_stable_with_control(
         match node {
             ScalarExpr::ScalarSubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
-            | ScalarExpr::InSubquery { subquery: id, .. } => {
+            | ScalarExpr::InSubquery { subquery: id, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => {
                 referenced.insert_copy(*id, ())?;
             }
             _ => {}

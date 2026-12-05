@@ -189,7 +189,9 @@ pub(in crate::compiler) fn resolve_named_windows_in_expr(
                 resolve_named_windows_in_expr(branch, windows)?;
             }
         }
-        Expr::InSubquery { expr, .. } => resolve_named_windows_in_expr(expr, windows)?,
+        Expr::InSubquery { expr, .. } | Expr::QuantifiedSubquery { expr, .. } => {
+            resolve_named_windows_in_expr(expr, windows)?
+        }
     }
     Ok(())
 }

@@ -180,6 +180,20 @@ fn evaluate_expression(
             subquery,
             negated,
         } => in_subquery(expr, *subquery, *negated, context, control),
+        ScalarExpr::QuantifiedSubquery {
+            expr,
+            subquery,
+            quantifier,
+            test,
+            ..
+        } => {
+            let test = test.as_deref().ok_or_else(|| {
+                SQLError::Internal("quantified subquery has no bound operator".into())
+            })?;
+            let value =
+                row_subquery::quantified(expr, *subquery, *quantifier, test, context, control)?;
+            plain(value.map_or(Value::Null, Value::Bool), control)
+        }
     }
 }
 

@@ -137,7 +137,8 @@ impl ScalarExpr {
                 | Self::WindowCall { .. }
                 | Self::ScalarSubquery(_)
                 | Self::Exists { .. }
-                | Self::InSubquery { .. } => return Err(None),
+                | Self::InSubquery { .. }
+                | Self::QuantifiedSubquery { .. } => return Err(None),
                 _ => (),
             }
             Ok(true)
@@ -178,7 +179,10 @@ impl ScalarExpr {
         self.any_node(|node| {
             matches!(
                 node,
-                Self::ScalarSubquery(_) | Self::Exists { .. } | Self::InSubquery { .. }
+                Self::ScalarSubquery(_)
+                    | Self::Exists { .. }
+                    | Self::InSubquery { .. }
+                    | Self::QuantifiedSubquery { .. }
             )
         })
     }

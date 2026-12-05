@@ -24,7 +24,9 @@ impl Fields<'_> {
             6 | 7 | 23 => await_field!(self.native_literal(tag, memory, value)),
             9 => await_field!(self.native_scalar_function(memory, value)),
             10..=12 | 16 | 17 => await_field!(self.native_collection(tag, memory, value)),
-            13..=15 | 18..=22 | 25 | 28 => await_field!(self.native_operator(tag, memory, value)),
+            13..=15 | 18..=22 | 25 | 28 | 30 => {
+                await_field!(self.native_operator(tag, memory, value))
+            }
             29 => await_field!(self.native_scalar_window(memory, value)),
             _ => Err(invalid("native scalar node tag")),
         }
@@ -210,9 +212,55 @@ impl Fields<'_> {
                 negated: self.flag().await?,
                 expr: boxed(ScalarExpr::Star, memory)?,
             },
+            30 => {
+                let subquery = self.binary.count().await?;
+                let quantifier = self.plan_quantifier().await?;
+                let count = self.binary.count().await?;
+                ScalarExpr::QuantifiedSubquery {
+                    expr: boxed(ScalarExpr::Star, memory)?,
+                    operator: payload(self.image_values(count).await?, memory),
+                    test: await_field!(self.quantified_test(memory))?,
+                    subquery,
+                    quantifier,
+                }
+            }
             _ => unreachable!("native scalar operator tag"),
         };
         Ok(())
+    }
+
+    async fn quantified_test(
+        &mut self,
+        memory: &mut MemoryReservation,
+    ) -> Result<Option<Box<crate::ir::BoundSubqueryTest>>, SQLError> {
+        use crate::ir::BoundSubqueryTest;
+        if !self.flag().await? {
+            return Ok(None);
+        }
+        let value = match self.binary.array::<1>().await?[0] {
+            0 => {
+                let strategy =
+                    crate::ast::ComparisonOperator::from_tag(self.binary.array::<1>().await?[0])
+                        .ok_or_else(|| invalid("quantified comparison strategy"))?;
+                let count = self.binary.count().await?;
+                BoundSubqueryTest::Comparison {
+                    strategy,
+                    operators: payload(self.image_values(count).await?, memory),
+                }
+            }
+            1 => {
+                let operator = u32::from_le_bytes(self.binary.array().await?);
+                if self.header(super::super::super::FUNCTION_BINDING).await? != 1 {
+                    return Err(invalid("quantified function binding count"));
+                }
+                BoundSubqueryTest::Function {
+                    operator,
+                    binding: payload(await_field!(self.function_binding())?, memory),
+                }
+            }
+            _ => return Err(invalid("quantified comparison test")),
+        };
+        Ok(Some(boxed(value, memory)?))
     }
 
     async fn native_case(

@@ -19,7 +19,8 @@ pub(super) fn get(source: &Expr, index: usize) -> Option<&Expr> {
         | Expr::Not(expr)
         | Expr::IsNull { expr, .. }
         | Expr::Cast { expr, .. }
-        | Expr::InSubquery { expr, .. } => (index == 0).then_some(expr.as_ref()),
+        | Expr::InSubquery { expr, .. }
+        | Expr::QuantifiedSubquery { expr, .. } => (index == 0).then_some(expr.as_ref()),
         Expr::Binary { lhs, rhs, .. } => [lhs.as_ref(), rhs.as_ref()].get(index).copied(),
         Expr::Between { expr, low, high } => [expr.as_ref(), low.as_ref(), high.as_ref()]
             .get(index)

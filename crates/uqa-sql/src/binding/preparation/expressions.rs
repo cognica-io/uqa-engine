@@ -14,6 +14,7 @@ use super::{
     error, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
 };
 use crate::ast::{BinaryOp, FunctionBinding};
+use crate::type_resolution::BinaryOperatorInput;
 use uqa_core::Value;
 
 mod nodes;
@@ -21,7 +22,7 @@ mod nodes;
 /// A selected scalar field whose owning analyzer can suspend between operands.
 enum CatalogOperands<'a> {
     Subquery(usize),
-    SubqueryComparison(BinaryOp, &'a ScalarExpr, usize),
+    SubqueryComparison(BinaryOperatorInput<'a>, &'a ScalarExpr, usize),
     Cast,
     Boolean(&'a [ScalarExpr], &'static str),
     Null(&'a ScalarExpr),
@@ -150,18 +151,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(result)
     }
 
-    pub(super) fn binary_types(
+    pub(super) fn binary_types<'a>(
         &mut self,
-        op: BinaryOp,
+        op: impl Into<BinaryOperatorInput<'a>>,
         left: &mut ExpressionType,
         right: &mut ExpressionType,
     ) -> Result<[AnalysisType; 3], SQLError> {
         let owner = self.scope.control().capture();
         let control = owner.control();
-        let selected = crate::type_resolution::binary_operator_types_with_control(
-            op,
+        let selected = op.into().types(
             left.ty.as_deref(),
             right.ty.as_deref(),
+            Some(self.routines),
             &control,
         )?;
         self.parameters.coerce_unknown(left, &selected[0])?;
@@ -357,7 +358,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             ScalarExpr::Binary { op, lhs, rhs } => match lhs.row_subquery_operands(rhs) {
                 Some((_, index)) => {
                     self.check_schema_subquery(rhs)?;
-                    CatalogOperands::SubqueryComparison(*op, lhs, index)
+                    CatalogOperands::SubqueryComparison(op.uncollated().into(), lhs, index)
                 }
                 None => return self.binary_expression(expression, input, subqueries),
             },
@@ -386,8 +387,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             }
             ScalarExpr::InList { .. } => CatalogOperands::Membership,
             ScalarExpr::InSubquery { expr, subquery, .. } => {
-                CatalogOperands::SubqueryComparison(BinaryOp::Equal, expr, *subquery)
+                CatalogOperands::SubqueryComparison(BinaryOp::Equal.into(), expr, *subquery)
             }
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                ..
+            } => CatalogOperands::SubqueryComparison(
+                BinaryOperatorInput::from_parts(operator)?,
+                expr,
+                *subquery,
+            ),
             ScalarExpr::Between { .. }
             | ScalarExpr::Case { .. }
             | ScalarExpr::Exists { .. }
@@ -424,7 +435,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,
                     self.scope.control(),
-                    self.subquery_comparison(op, left, index, input, subqueries, work)
+                    self.subquery_comparison(expression, op, left, index, input, subqueries, work)
                 )
             }
             CatalogOperands::Subquery(index) => {

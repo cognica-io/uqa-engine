@@ -47,24 +47,46 @@ pub(crate) fn require_boolean(ty: &ColumnType) -> Result<(), SQLError> {
     }
 }
 
+pub(crate) struct RowInterpretation {
+    pub(crate) strategy: i64,
+    pub(crate) operator: crate::ast::ComparisonOperator,
+}
+
 pub(crate) fn interpretation(
     operator_name: &str,
     interpretations: &[Vec<(i64, i64)>],
-) -> Result<i64, SQLError> {
-    (1..=6)
-        .find(|comparison| {
-            interpretations
+) -> Result<RowInterpretation, SQLError> {
+    use crate::ast::ComparisonOperator as Op;
+    use pg_query::protobuf::CompareType as Kind;
+    // PostgreSQL selects the lowest common btree strategy. The protobuf enum reserves a tag before the native enum.
+    [
+        (Kind::CompareLt, Op::Less),
+        (Kind::CompareLe, Op::LessEqual),
+        (Kind::CompareEq, Op::Equal),
+        (Kind::CompareGe, Op::GreaterEqual),
+        (Kind::CompareGt, Op::Greater),
+        (Kind::CompareNe, Op::NotEqual),
+    ]
+    .into_iter()
+    .map(|(kind, operator)| RowInterpretation {
+        strategy: i64::from(kind as i32 - Kind::CompareInvalid as i32),
+        operator,
+    })
+    .find(|comparison| {
+        interpretations.iter().all(|options| {
+            options
                 .iter()
-                .all(|options| options.iter().any(|(candidate, _)| candidate == comparison))
+                .any(|(candidate, _)| *candidate == comparison.strategy)
         })
-        .ok_or_else(|| SQLError::Diagnostic {
-            sqlstate: "0A000".into(),
-            message: format!(
-                "could not determine interpretation of row comparison operator {operator_name}"
-            ),
-            detail: None,
-            hint: Some(
-                "Row comparison operators must be associated with btree operator families.".into(),
-            ),
-        })
+    })
+    .ok_or_else(|| SQLError::Diagnostic {
+        sqlstate: "0A000".into(),
+        message: format!(
+            "could not determine interpretation of row comparison operator {operator_name}"
+        ),
+        detail: None,
+        hint: Some(
+            "Row comparison operators must be associated with btree operator families.".into(),
+        ),
+    })
 }

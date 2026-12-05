@@ -13,12 +13,11 @@ impl Fields<'_> {
     pub(in super::super) async fn binary_operator(&mut self) -> Result<BinaryOp, SQLError> {
         let tag = self.binary.array::<1>().await?[0];
         let op = match tag {
-            0 | 10 => BinaryOp::Equal,
-            1 | 11 => BinaryOp::NotEqual,
-            2 | 12 => BinaryOp::Less,
-            3 | 13 => BinaryOp::LessEqual,
-            4 | 14 => BinaryOp::Greater,
-            5 | 15 => BinaryOp::GreaterEqual,
+            0..=5 | 10..=15 => {
+                crate::ast::ComparisonOperator::from_tag(if tag < 10 { tag } else { tag - 10 })
+                    .ok_or_else(|| invalid("scalar comparison tag"))?
+                    .binary()
+            }
             6 => BinaryOp::Add,
             7 => BinaryOp::Subtract,
             8 => BinaryOp::Multiply,

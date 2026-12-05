@@ -254,6 +254,19 @@ impl<'a> DefinitionImageReader<'a> {
                 self.fields.flag(*negated);
                 self.scalar_push(Part::Node(expr))?;
             }
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                quantifier,
+                test,
+            } => {
+                self.fields.count(*subquery);
+                self.scalar_push(Part::Node(expr))?;
+                self.push(Frame::Plan(super::plans::Frame::Node(test, 0)))?;
+                self.push(Frame::Plan(super::plans::Frame::Node(operator, 0)))?;
+                self.push(Frame::Plan(super::plans::Frame::Node(quantifier, 0)))?;
+            }
             ScalarExpr::WindowCall {
                 name,
                 args,
@@ -373,5 +386,6 @@ fn tag(value: &ScalarExpr) -> u8 {
         ScalarExpr::Exists { .. } => 27,
         ScalarExpr::InSubquery { .. } => 28,
         ScalarExpr::WindowCall { .. } => 29,
+        ScalarExpr::QuantifiedSubquery { .. } => 30,
     }
 }

@@ -66,21 +66,12 @@ impl ObservedFunctionArguments {
         let merged = contributing.iter().fold(Derivation::None, |state, value| {
             state.combine(value.derivation)
         });
-        if merged != Derivation::None {
-            let oid = u32::try_from(merged.oid()).expect("collation identity");
-            return CollationSelection::from_oid(oid)
-                .map(Some)
-                .ok_or_else(|| crate::catalog::collations::missing_error(oid));
-        }
-        Ok(contributing
-            .iter()
-            .any(|value| {
-                value
-                    .ty
-                    .as_deref()
-                    .is_some_and(crate::schema::composites::type_is_collatable)
-            })
-            .then_some(CollationSelection::INDETERMINATE))
+        merged.input_selection(contributing.iter().any(|value| {
+            value
+                .ty
+                .as_deref()
+                .is_some_and(crate::schema::composites::type_is_collatable)
+        }))
     }
 
     pub(super) fn into_collated_result(
@@ -462,7 +453,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             if dispatch == FunctionDispatch::IsDistinct
                 && matches!(original_args, [ScalarExpr::Row(_), ScalarExpr::Row(_)])
             {
-                self.coerce_row_comparison(BinaryOp::Equal, left, right, true)?;
+                self.coerce_row_comparison(BinaryOp::Equal.into(), left, right, true, None)?;
             } else {
                 self.binary(BinaryOp::Equal, left, right)?;
             }

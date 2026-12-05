@@ -1,0 +1,758 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "SELECT 1 < ANY (SELECT 2) AS less, 2 >= ALL (SELECT 1::bigint) AS greater, 1 = ALL (SELECT 2) AS eq, 2 <> ANY (SELECT 1) AS ne",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "less",
+            "greater",
+            "eq",
+            "ne"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "single"
+    },
+    {
+      "sql": "SELECT 2 <= SOME (VALUES (1),(2),(3)) AS some, 4 > ALL (VALUES (1),(2),(3)) AS every",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "some",
+            "every"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "some"
+    },
+    {
+      "sql": "SELECT 3 < ANY (VALUES (1),(NULL::integer)) AS undecided, 1 < ANY (VALUES (NULL::integer),(2)) AS decided, 3 >= ALL (VALUES (2),(NULL::integer)) AS undecided_all",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "undecided",
+            "decided",
+            "undecided_all"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              "t",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unknown"
+    },
+    {
+      "sql": "SELECT NULL::integer < ANY (SELECT 1 WHERE false) AS none, NULL::integer >= ALL (SELECT 1 WHERE false) AS every",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "none",
+            "every"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT NULL::integer > ANY (SELECT 1) AS some, NULL::integer <> ALL (SELECT 1) AS every",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "some",
+            "every"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "null_left"
+    },
+    {
+      "sql": "SELECT ROW(1,9) < ANY (VALUES (1,8),(2,0)) AS some, ROW(1,9) >= ALL (VALUES (1,8),(1,9)) AS every",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "some",
+            "every"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row"
+    },
+    {
+      "sql": "SELECT ROW(1,NULL::int) < ANY (VALUES (2,0)) AS first, ROW(1,NULL::int) <= ALL (VALUES (1,0)) AS unknown, ROW(2,1) <> ANY (VALUES (1,NULL::int)) AS different",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "first",
+            "unknown",
+            "different"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              null,
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_null"
+    },
+    {
+      "sql": "SELECT ROW(1::smallint,2::bigint) <= ALL (VALUES (1::bigint,2::smallint),(2,0)) AS comparison",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "comparison"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_cross"
+    },
+    {
+      "sql": "SELECT CASE WHEN 1 < ANY (SELECT 2) THEN true ELSE false END AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "scalar_case"
+    },
+    {
+      "sql": "SELECT 'abc' LIKE ANY (VALUES ('a%'),('b%')) AS prefix, 'AB' ILIKE ALL (VALUES ('a%'),('%b')) AS folded, 'ab' !~ ALL (VALUES ('x'),('y')) AS regex",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "prefix",
+            "folded",
+            "regex"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pattern"
+    },
+    {
+      "sql": "SELECT 'b' LIKE ANY (VALUES (NULL::text),('a%')) AS unknown, NULL::text LIKE ALL (SELECT 'a%' WHERE false) AS every",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "unknown",
+            "every"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "pattern_null"
+    },
+    {
+      "sql": "SELECT ARRAY[1,2] @> ANY (VALUES (ARRAY[2]),(ARRAY[3])) AS contains, ARRAY[1] && ALL (VALUES (ARRAY[1,2]),(ARRAY[2])) AS overlaps",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "contains",
+            "overlaps"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "containment"
+    },
+    {
+      "sql": "SELECT 2 OPERATOR(pg_catalog.<) ANY (SELECT 3) AS less, 2 OPERATOR(pg_catalog.=) ANY (SELECT 2) AS equal",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "less",
+            "equal"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified"
+    },
+    {
+      "sql": "SELECT 'abc' OPERATOR(pg_catalog.~~) ALL (SELECT 'a%') AS matched",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "matched"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "qualified_pattern"
+    },
+    {
+      "sql": "CREATE TABLE q_outer (id integer, x integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "outer"
+    },
+    {
+      "sql": "CREATE TABLE q_inner (id integer, lo integer, hi integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "inner"
+    },
+    {
+      "sql": "INSERT INTO q_outer VALUES (1,3),(2,4),(3,NULL)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "populate_outer"
+    },
+    {
+      "sql": "INSERT INTO q_inner VALUES (1,1,3),(1,2,4),(2,NULL,2)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "populate_inner"
+    },
+    {
+      "sql": "SELECT o.id, o.x < ANY (SELECT i.hi FROM q_inner i WHERE i.id=o.id) AS any_match, o.x >= ALL (SELECT i.lo FROM q_inner i WHERE i.id=o.id) AS all_match FROM q_outer o ORDER BY o.id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "any_match",
+            "all_match"
+          ],
+          "type_oids": [
+            23,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "2",
+              "f",
+              null
+            ],
+            [
+              "3",
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "correlated"
+    },
+    {
+      "sql": "SELECT o.id, ROW(o.id,o.x) >= ALL (SELECT i.id,i.lo FROM q_inner i WHERE i.id=o.id) AS matched FROM q_outer o ORDER BY o.id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "matched"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              null
+            ],
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_correlated"
+    },
+    {
+      "sql": "SELECT ROW(1,2) < ANY (SELECT 2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "width_low"
+    },
+    {
+      "sql": "SELECT 1 <= ALL (SELECT 2,3)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too many columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "width_high"
+    },
+    {
+      "sql": "SELECT 1 < ALL (SELECT true)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer < boolean",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_type"
+    },
+    {
+      "sql": "SELECT 1 + ANY (SELECT 2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "row comparison operator must yield type boolean, not type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "non_boolean"
+    },
+    {
+      "sql": "SELECT ROW(1,2) + ALL (SELECT 1,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42804",
+        "message": "row comparison operator must yield type boolean, not type integer",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "row_non_boolean"
+    },
+    {
+      "sql": "SELECT ROW('a'::text,'b'::text) LIKE ANY (SELECT 'a'::text,'b'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "0A000",
+        "message": "could not determine interpretation of row comparison operator ~~",
+        "detail": null,
+        "hint": "Row comparison operators must be associated with btree operator families."
+      },
+      "results": [],
+      "notices": [],
+      "id": "row_pattern"
+    },
+    {
+      "sql": "SELECT 1 OPERATOR(no_such_schema.<) ANY (SELECT 2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "3F000",
+        "message": "schema \"no_such_schema\" does not exist",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "unknown_schema"
+    },
+    {
+      "sql": "SELECT 1 NOT IN (SELECT 2 WHERE false) AS result",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "result"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "not_in_empty"
+    },
+    {
+      "sql": "CREATE VIEW quantified_view AS SELECT o.id, o.x < ANY (SELECT i.hi FROM q_inner i WHERE o.id=i.id) AS hit FROM q_outer o",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_view"
+    },
+    {
+      "sql": "SELECT * FROM quantified_view ORDER BY id",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "id",
+            "hit"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "f"
+            ],
+            [
+              "3",
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_view"
+    },
+    {
+      "sql": "CREATE FUNCTION quantified_result(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ALL (SELECT lo FROM q_inner)",
+      "command_tags": [
+        "CREATE FUNCTION"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "make_routine"
+    },
+    {
+      "sql": "SELECT quantified_result(3) AS hit",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "hit"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_routine"
+    }
+  ]
+}

@@ -326,6 +326,7 @@ impl<'a> Pending<'a> {
             "ScalarSubquery" => Shape::Node(Kind::Select),
             "Exists" => shapes::EXISTS,
             "InSubquery" => shapes::IN_SUBQUERY,
+            "QuantifiedSubquery" => shapes::QUANTIFIED_SUBQUERY,
             "WindowCall" => shapes::WINDOW_CALL,
             _ => {
                 drop(tag);

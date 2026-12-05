@@ -36,7 +36,8 @@ projected_enum!(Expr {
     Cast { implicit: defaulted, expr: required, ty: required },
     ScalarSubquery(value),
     Exists { body: required, negated: required },
-    InSubquery { expr: required, body: required, negated: required }
+    InSubquery { expr: required, body: required, negated: required },
+    QuantifiedSubquery { expr: required, body: required, operator: required, quantifier: required }
 } skip { RetainedLiteral(value) } untagged("Expr"));
 
 impl super::Projected for InternalColumnRef {

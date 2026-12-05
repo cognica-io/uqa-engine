@@ -32,21 +32,12 @@ impl Encoder<'_> {
             types[0].as_ref(),
             types[1].as_ref(),
         )?;
-        let identity = crate::type_resolution::named_binary_operator_catalog_entry(
-            name,
-            [&selected[0], &selected[1]],
-        )?;
-        let arguments = [
-            self.encode(left, Some(&selected[0]))?,
-            self.encode(right, Some(&selected[1]))?,
-        ];
-        let [_, _, result] = selected;
-        Ok(operator_node(
-            identity.oid,
-            identity.function_oid,
-            arguments,
-            result,
-        ))
+        Self::binary_with_inputs(name, selected, |left_type, right_type| {
+            Ok([
+                self.encode(left, Some(left_type))?,
+                self.encode(right, Some(right_type))?,
+            ])
+        })
     }
 
     pub(super) fn concatenation(&self, arguments: &[Expr]) -> Result<TypedNode, SQLError> {

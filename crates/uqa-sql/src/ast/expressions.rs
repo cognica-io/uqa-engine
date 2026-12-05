@@ -407,6 +407,13 @@ pub enum Expr {
         body: Box<SelectStmt>,
         negated: bool,
     },
+    /// A quantified predicate with the written operator name and a SELECT supplying its right operands.
+    QuantifiedSubquery {
+        expr: Box<Expr>,
+        body: Box<SelectStmt>,
+        operator: Vec<String>,
+        quantifier: Quantifier,
+    },
     /// An evaluated builtin datum whose encoded payload is owned by the invoking statement.
     #[serde(untagged, skip_deserializing)]
     RetainedLiteral(Box<super::RetainedInputLiteral>),
@@ -569,7 +576,7 @@ impl Expr {
                     changed |= branch.upgrade_legacy_serialized_dispatches();
                 }
             }
-            Self::InSubquery { expr, body, .. } => {
+            Self::InSubquery { expr, body, .. } | Self::QuantifiedSubquery { expr, body, .. } => {
                 changed |= expr.upgrade_legacy_serialized_dispatches();
                 changed |= body.upgrade_legacy_serialized_dispatches();
             }
@@ -657,7 +664,9 @@ impl Expr {
                 expr.any_node(hit)
             }
             Self::Binary { lhs, rhs, .. } => lhs.any_node(hit) || rhs.any_node(hit),
-            Self::IsNull { expr, .. } | Self::InSubquery { expr, .. } => expr.any_node(hit),
+            Self::IsNull { expr, .. }
+            | Self::InSubquery { expr, .. }
+            | Self::QuantifiedSubquery { expr, .. } => expr.any_node(hit),
             Self::Between { expr, low, high } => {
                 expr.any_node(hit) || low.any_node(hit) || high.any_node(hit)
             }
@@ -766,6 +775,25 @@ impl Quantifier {
         }
         format!("{operator} {}", self.sql())
     }
+
+    /// Preserve source qualification when rendering SQL that will be parsed again.
+    pub fn qualified_subquery_operator_sql(
+        self,
+        parts: &[String],
+    ) -> Result<String, crate::SQLError> {
+        match parts {
+            [name] => Ok(self.subquery_operator_sql(name)),
+            [schema, name] => Ok(format!(
+                "OPERATOR({}.{}) {}",
+                crate::expr::quote_ident(schema),
+                name,
+                self.sql()
+            )),
+            _ => Err(crate::SQLError::Internal(
+                "invalid quantified operator name".into(),
+            )),
+        }
+    }
 }
 
 /// A comparison whose operands have a selected non-default input collation.
@@ -781,6 +809,33 @@ pub enum ComparisonOperator {
 }
 
 impl ComparisonOperator {
+    const OPERATORS: [Self; 6] = [
+        Self::Equal,
+        Self::NotEqual,
+        Self::Less,
+        Self::LessEqual,
+        Self::Greater,
+        Self::GreaterEqual,
+    ];
+
+    pub(crate) fn from_tag(tag: u8) -> Option<Self> {
+        Self::OPERATORS
+            .into_iter()
+            .find(|operator| *operator as u8 == tag)
+    }
+
+    /// Parse a comparison token using the canonical spelling of each operation.
+    pub fn from_symbol(symbol: &str) -> Option<Self> {
+        let symbol = if symbol == "!=" {
+            BinaryOp::NotEqual.sql()
+        } else {
+            symbol
+        };
+        Self::OPERATORS
+            .into_iter()
+            .find(|operator| operator.binary().sql() == symbol)
+    }
+
     #[must_use]
     pub const fn binary(self) -> BinaryOp {
         match self {

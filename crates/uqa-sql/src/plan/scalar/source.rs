@@ -148,6 +148,12 @@ pub(super) enum Node<'a> {
         body: Source<'a, SelectStmt>,
         negated: bool,
     },
+    QuantifiedSubquery {
+        expr: Source<'a, Expr>,
+        body: Source<'a, SelectStmt>,
+        operator: Items<'a, String>,
+        quantifier: crate::ast::Quantifier,
+    },
 }
 
 impl<'a> Source<'a, Expr> {
@@ -260,6 +266,17 @@ fn borrowed(expression: &Expr) -> Node<'_> {
         Expr::Exists { body, negated } => Node::Exists {
             body: Source::Borrowed(body),
             negated: *negated,
+        },
+        Expr::QuantifiedSubquery {
+            expr,
+            body,
+            operator,
+            quantifier,
+        } => Node::QuantifiedSubquery {
+            expr: Source::Borrowed(expr),
+            body: Source::Borrowed(body),
+            operator: Items::Borrowed(operator.iter()),
+            quantifier: *quantifier,
         },
         Expr::InSubquery {
             expr,

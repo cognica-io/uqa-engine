@@ -140,20 +140,13 @@ fn any_all(
     if args.len() != 3 {
         return Err(SQLError::TypeMismatch("ANY/ALL takes 3 args".into()));
     }
-    let op = match value_to_string_with_control(&args[2], control)?.as_str() {
-        "=" => BinaryOp::Equal,
-        "<>" | "!=" => BinaryOp::NotEqual,
-        "<" => BinaryOp::Less,
-        "<=" => BinaryOp::LessEqual,
-        ">" => BinaryOp::Greater,
-        ">=" => BinaryOp::GreaterEqual,
-        other => {
-            return Err(SQLError::Unsupported(format!(
-                "operator `{other}` with ANY/ALL"
-            )))
-        }
-    }
-    .with_input_collation(collation);
+    let symbol = value_to_string_with_control(&args[2], control)?;
+    let op = crate::ast::ComparisonOperator::from_symbol(&symbol)
+        .ok_or_else(|| {
+            SQLError::Unsupported(format!("operator `{}` with ANY/ALL", symbol.as_str()))
+        })?
+        .binary()
+        .with_input_collation(collation);
     let Some(array) = args[1].array_view() else {
         if matches!(args[1], Value::Null) {
             return Ok(Value::Null);

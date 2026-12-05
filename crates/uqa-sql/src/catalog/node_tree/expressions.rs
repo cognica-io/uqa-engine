@@ -25,7 +25,7 @@ use super::{values, Field, Node};
 use crate::ast::{BinaryOp, Expr, FunctionBinding, RoutineInvocationBinding};
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use crate::type_resolution::{
-    binary_operator_catalog_entry, binary_operator_types, common_context_expression_type,
+    binary_operator_types, common_context_expression_type, named_binary_operator_catalog_entry,
     FunctionTypeResolver, RoutineCallDescriptor,
 };
 use crate::{ColumnType, SQLError};
@@ -169,6 +169,19 @@ impl Encoder<'_> {
                 body,
                 negated,
             } => self.membership_sublink(expr, body, *negated)?,
+            Expr::QuantifiedSubquery {
+                expr,
+                body,
+                operator,
+                quantifier,
+            } => self.sublink(
+                SubqueryInput::Comparison {
+                    op: crate::type_resolution::BinaryOperatorInput::from_parts(operator)?,
+                    left: expr,
+                    quantifier: Some(*quantifier),
+                },
+                body,
+            )?,
             Expr::Case {
                 base,
                 when,
@@ -374,7 +387,7 @@ impl Encoder<'_> {
         if let (Expr::Row(_), Expr::ScalarSubquery(query)) = (lhs, rhs) {
             return self.sublink(
                 SubqueryInput::Comparison {
-                    op,
+                    op: op.into(),
                     left: lhs,
                     quantifier: None,
                 },
@@ -389,7 +402,8 @@ impl Encoder<'_> {
 
     fn scalar_binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
         let types = [self.expression_type(lhs)?, self.expression_type(rhs)?];
-        Self::binary_with_inputs(op, [types[0].as_ref(), types[1].as_ref()], |left, right| {
+        let types = binary_operator_types(op, types[0].as_ref(), types[1].as_ref())?;
+        Self::binary_with_inputs(op.sql(), types, |left, right| {
             Ok([
                 self.encode(lhs, Some(left))?,
                 self.encode(rhs, Some(right))?,
@@ -398,12 +412,11 @@ impl Encoder<'_> {
     }
 
     fn binary_with_inputs(
-        op: BinaryOp,
-        types: [Option<&ColumnType>; 2],
+        name: &str,
+        [left, right, result]: [ColumnType; 3],
         encode: impl FnOnce(&ColumnType, &ColumnType) -> Result<[TypedNode; 2], SQLError>,
     ) -> Result<TypedNode, SQLError> {
-        let [left, right, result] = binary_operator_types(op, types[0], types[1])?;
-        let identity = binary_operator_catalog_entry(op, [&left, &right])?;
+        let identity = named_binary_operator_catalog_entry(name, [&left, &right])?;
         let arguments = encode(&left, &right)?;
         Ok(operator_node(
             identity.oid,

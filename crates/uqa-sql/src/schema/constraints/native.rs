@@ -301,7 +301,10 @@ impl<'a> Catalog<'a> {
                 {
                     self.column(table, name, input).await?;
                 }
-                Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
+                Expr::ScalarSubquery(_)
+                | Expr::Exists { .. }
+                | Expr::InSubquery { .. }
+                | Expr::QuantifiedSubquery { .. } => {
                     return Err(crate::schema::dependencies::subquery_error(input.control));
                 }
                 _ => {}

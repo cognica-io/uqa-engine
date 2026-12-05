@@ -23,7 +23,8 @@ fn collect<'a>(
             control.check()?;
             if let ScalarExpr::ScalarSubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
-            | ScalarExpr::InSubquery { subquery: id, .. } = node
+            | ScalarExpr::InSubquery { subquery: id, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node
             {
                 if let Some(budget) = control.budget() {
                     ids.insert_budgeted(*id, budget)?;

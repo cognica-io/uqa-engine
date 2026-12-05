@@ -289,6 +289,15 @@ fn intercepted_call<'expression>(
 }
 
 impl FunctionTypeResolver for ScopedExpressionEvaluator<'_> {
+    fn require_namespace_usage_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.context
+            .require_namespace_usage_with_control(name, control)
+    }
+
     fn has_untyped_function_with_control(
         &self,
         name: &str,

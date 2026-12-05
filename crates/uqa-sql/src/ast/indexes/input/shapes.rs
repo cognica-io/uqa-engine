@@ -155,6 +155,7 @@ fn unit_value<'a, T: DeserializeOwned + Copy>(
 
 object!(EXISTS { "body": r(node!(Select)), "negated": r(BOOL) });
 object!(IN_SUBQUERY { "expr": r(EXPR), "body": r(node!(Select)), "negated": r(BOOL) });
+object!(QUANTIFIED_SUBQUERY { "expr": r(EXPR), "body": r(node!(Select)), "operator": r(array!(TEXT)), "quantifier": r(unit!(crate::ast::Quantifier)) });
 object!(WINDOW_CALL {
     "name": r(TEXT), "args": r(array!(EXPR)), "spec": r(node!(WindowSpec)),
     "filter": d(optional!(EXPR)), "modifiers": d(node!(WindowModifiers)),

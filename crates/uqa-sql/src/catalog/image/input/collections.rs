@@ -78,6 +78,14 @@ impl ImageValue for i16 {
         ))
     }
 }
+impl ImageValue for u32 {
+    async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
+        Ok(Budgeted::new(
+            u32::from_le_bytes(input.binary.array().await?),
+            input.binary.memory.empty_reservation(),
+        ))
+    }
+}
 impl ImageValue for crate::ast::ColumnType {
     async fn read(input: &mut Fields<'_>) -> Result<Budgeted<Self>, SQLError> {
         input.column_type().await

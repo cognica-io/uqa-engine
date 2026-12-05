@@ -280,7 +280,8 @@ impl Normalizer<'_> {
             | ScalarExpr::Or(_)
             | ScalarExpr::IsNull { .. }
             | ScalarExpr::Case { .. }
-            | ScalarExpr::InSubquery { .. } => {
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => {
                 expression.map_children(control, |_, child| self.normalize(child))
             }
             ScalarExpr::Star

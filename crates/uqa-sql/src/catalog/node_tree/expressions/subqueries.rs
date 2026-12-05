@@ -13,7 +13,7 @@ use super::{
 use crate::ast::{BinaryOp, Expr, Projection, Quantifier, SelectStmt};
 use crate::plan::{ExpressionPlan, ProjectionPlan, QueryPlan, RelationalPlan};
 use crate::semantics::scalar_subquery_target;
-use crate::type_resolution::CallInputTypes;
+use crate::type_resolution::{BinaryOperatorInput, CallInputTypes};
 use crate::ScalarExpr;
 use pg_query::protobuf::CoercionForm;
 use pg_query::protobuf::{CmdType, LimitOption, OverridingKind, QuerySource};
@@ -23,7 +23,7 @@ pub(super) enum SubqueryInput<'a> {
     Scalar,
     Exists,
     Comparison {
-        op: BinaryOp,
+        op: BinaryOperatorInput<'a>,
         left: &'a Expr,
         quantifier: Option<Quantifier>,
     },
@@ -43,7 +43,7 @@ impl Encoder<'_> {
         };
         self.sublink(
             SubqueryInput::Comparison {
-                op,
+                op: op.into(),
                 left,
                 quantifier: Some(quantifier),
             },
@@ -159,7 +159,13 @@ impl Encoder<'_> {
                 quantifier.map_or(SubLinkType::RowComparison, SubLinkType::Quantified),
                 ColumnType::Boolean,
                 self.subquery_test(op, left, &targets)?.into(),
-                Field::List(vec![Field::StringValue(op.sql().into())]),
+                Field::List(
+                    op.schema()
+                        .into_iter()
+                        .chain([op.name()])
+                        .map(|part| Field::StringValue(part.into()))
+                        .collect(),
+                ),
             ),
         };
         let select = select_node(
@@ -187,7 +193,7 @@ impl Encoder<'_> {
 
     fn subquery_test(
         &self,
-        op: BinaryOp,
+        op: BinaryOperatorInput<'_>,
         left: &Expr,
         targets: &[(Node, ColumnType)],
     ) -> Result<Node, SQLError> {
@@ -205,7 +211,13 @@ impl Encoder<'_> {
                     ComparisonField::Expression(expr) => self.expression_type(expr)?,
                     ComparisonField::Converted(value) => value.ty.clone(),
                 };
-                Self::binary_with_inputs(op, [left_type.as_ref(), Some(ty)], |left, right| {
+                let selected = op.types(
+                    left_type.as_ref(),
+                    Some(ty),
+                    self.context.types,
+                    &ProductionControl::uncontrolled(),
+                )?;
+                Self::binary_with_inputs(op.name(), selected.into_parts().0, |left, right| {
                     let argument = match field {
                         ComparisonField::Expression(expr) => self.encode(expr, Some(left))?,
                         ComparisonField::Converted(value) => {

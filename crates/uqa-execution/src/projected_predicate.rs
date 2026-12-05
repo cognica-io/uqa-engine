@@ -162,7 +162,8 @@ impl ProjectedPredicate {
                 ScalarExpr::InternalColumn(_)
                 | ScalarExpr::ScalarSubquery(_)
                 | ScalarExpr::Exists { .. }
-                | ScalarExpr::InSubquery { .. } => false,
+                | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. } => false,
                 _ => true,
             };
             Ok::<_, SQLError>(true)

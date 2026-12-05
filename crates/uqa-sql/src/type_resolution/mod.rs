@@ -174,7 +174,8 @@ pub use operators::{
     binary_operator_volatility_with_control, binary_result_type, binary_result_type_with_control,
     numeric_operator_types, numeric_operator_types_with_control, require_equality_operator,
     require_ordering_operator, unary_minus_catalog_entry, unary_operator_by_oid,
-    BinaryOperatorCatalogEntry, NumericOperatorTypes, UnaryOperatorCatalogEntry,
+    BinaryOperatorCatalogEntry, BinaryOperatorInput, NumericOperatorTypes,
+    UnaryOperatorCatalogEntry,
 };
 pub(crate) use operators::{
     named_binary_operator_catalog_entry, named_binary_operator_types,
@@ -211,6 +212,20 @@ pub use routine_signature::{
 pub use string_binary::{ResolvedStringBinaryOverload, ResolvedTextByteaOverload};
 
 pub trait FunctionTypeResolver: Send + Sync {
+    /// Look up a schema selected by explicitly qualified syntax and check the invoking role's USAGE.
+    fn require_namespace_usage_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        control.check()?;
+        if crate::catalog::security::BoundSchemaSecurity::bootstrap_location(name).is_some() {
+            Ok(())
+        } else {
+            Err(crate::catalog::resolution::creation::missing_creation_schema(Some(name.into())))
+        }
+    }
+
     /// Format a selected type using the binding catalog's namespace visibility.
     fn format_type_name(&self, ty: &ColumnType) -> Result<String, SQLError> {
         Ok(ty.sql_name())

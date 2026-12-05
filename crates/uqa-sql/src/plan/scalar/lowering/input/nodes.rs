@@ -111,6 +111,19 @@ impl Lowering<'_> {
                 subquery: queries.append(body, &self.production()).await?,
                 negated: *negated,
             },
+            Expr::QuantifiedSubquery {
+                operator,
+                quantifier,
+                ..
+            } => ScalarExpr::QuantifiedSubquery {
+                test: None,
+                expr: self.scalar_slot(work).await?,
+                subquery: 0,
+                operator: map_from!(self, operator.iter(), work, |part| self
+                    .text_from(part, work)
+                    .await?),
+                quantifier: *quantifier,
+            },
             Expr::InSubquery { negated, .. } => ScalarExpr::InSubquery {
                 expr: self.scalar_slot(work).await?,
                 subquery: 0,

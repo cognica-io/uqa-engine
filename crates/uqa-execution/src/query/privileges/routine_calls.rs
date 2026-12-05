@@ -348,6 +348,9 @@ pub(crate) fn expression_calls<S: Clone + Send + Sync + 'static>(
             }
             | ScalarExpr::InSubquery {
                 subquery: index, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: index, ..
             } => {
                 let plan = subqueries.get(*index).ok_or_else(|| {
                     SQLError::Internal("builtin privilege subquery slot is missing".into())

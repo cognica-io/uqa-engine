@@ -132,13 +132,11 @@ impl Encoder<'_> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let comparison = row_comparison::interpretation(operator_name, &interpretations)?;
-        if matches!(comparison, 3 | 6) {
-            return Ok(boolean_node(boolean(
-                if comparison == 3 { "and" } else { "or" },
-                operators,
-            )));
+        match comparison.operator {
+            crate::ast::ComparisonOperator::Equal => Ok(boolean_node(boolean("and", operators))),
+            crate::ast::ComparisonOperator::NotEqual => Ok(boolean_node(boolean("or", operators))),
+            _ => row_ordering_node(comparison.strategy, operators, interpretations),
         }
-        row_ordering_node(comparison, operators, interpretations)
     }
 }
 

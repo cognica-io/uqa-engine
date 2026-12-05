@@ -135,7 +135,8 @@ fn visit_expression_privileges(
             }
             ScalarExpr::ScalarSubquery(subquery)
             | ScalarExpr::Exists { subquery, .. }
-            | ScalarExpr::InSubquery { subquery, .. } => {
+            | ScalarExpr::InSubquery { subquery, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery, .. } => {
                 insert_set(&mut subquery_ids, *subquery, control)?;
             }
             _ => {}

@@ -226,7 +226,7 @@ impl Inspector<'_> {
             Expr::ScalarSubquery(query) | Expr::Exists { body: query, .. } => {
                 self.select(query, scope, context)?;
             }
-            Expr::InSubquery { expr, body, .. } => {
+            Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {
                 self.expression(expr, scope, context)?;
                 self.select(body, scope, context)?;
             }

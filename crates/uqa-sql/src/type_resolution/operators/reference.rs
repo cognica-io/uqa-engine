@@ -1,0 +1,166 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+//! A binary operator at the catalog lookup boundary, with its original qualification.
+
+use super::{
+    binary_operator_types_with_control, named_binary_operator_types_with_control,
+    BinaryOperatorCatalogEntry,
+};
+use crate::{ast::BinaryOp, type_resolution::FunctionTypeResolver, ColumnType, SQLError};
+use uqa_core::memory::{Produced, ProductionControl};
+
+#[derive(Clone, Copy)]
+pub enum BinaryOperatorInput<'a> {
+    Intrinsic(BinaryOp),
+    Named {
+        schema: Option<&'a str>,
+        name: &'a str,
+    },
+}
+
+impl<'a> BinaryOperatorInput<'a> {
+    /// Bind the scalar implementation at the same operator lookup that selects its operand types.
+    pub(crate) fn scalar_test(
+        self,
+        entry: BinaryOperatorCatalogEntry,
+        operands: [&ColumnType; 2],
+        collation: Option<crate::catalog::collations::CollationSelection>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<crate::ir::BoundSubqueryTest>, SQLError> {
+        use crate::ast::{FunctionBinding, FunctionDispatch};
+        use crate::compiler::OperatorLowering;
+        use crate::ir::BoundSubqueryTest;
+        let oid = u32::try_from(entry.oid)
+            .map_err(|_| SQLError::Internal("invalid selected operator OID".into()))?;
+        let binding = match OperatorLowering::select(self.name())? {
+            OperatorLowering::Binary(op) => {
+                let strategy = op.comparison().ok_or_else(|| {
+                    SQLError::Internal("nonboolean comparison implementation".into())
+                })?;
+                let mut operators = uqa_core::memory::ProductionVec::new(*control);
+                operators.push_produced(control.finish(oid, control.empty_reservation())?)?;
+                let (operators, memory) = operators.finish()?.into_parts();
+                return Ok(control.finish(
+                    BoundSubqueryTest::Comparison {
+                        strategy,
+                        operators,
+                    },
+                    memory,
+                )?);
+            }
+            OperatorLowering::Dispatched(dispatch) => {
+                let dispatch = match dispatch {
+                    FunctionDispatch::Pattern { operator, .. } => FunctionDispatch::Pattern {
+                        operator,
+                        oid: std::num::NonZeroU32::new(oid),
+                    },
+                    other => other,
+                };
+                FunctionBinding::dispatched_with_control(dispatch, control)?
+            }
+            OperatorLowering::Call(name) => {
+                let dispatch = match super::super::range::function_operation(name) {
+                    Some(operation) => super::super::range::typed_dispatch(
+                        operation,
+                        operands[0],
+                        Some(operands[1]),
+                        control,
+                    )?,
+                    None => None,
+                };
+                match dispatch {
+                    Some(dispatch) => FunctionBinding::dispatched_with_control(dispatch, control)?,
+                    None => {
+                        FunctionBinding::builtin_by_name_with_control(name, collation, control)?
+                    }
+                }
+            }
+        };
+        let (mut binding, memory) = binding.into_parts();
+        binding.input_collation = collation;
+        let mut types = uqa_core::memory::ProductionVec::new(*control);
+        for ty in operands {
+            types.push_produced(ty.catalog_name_with_control(control)?)?;
+        }
+        let (types, type_memory) = types.finish()?.into_parts();
+        binding.argument_types = types;
+        Ok(control.finish(
+            BoundSubqueryTest::Function {
+                operator: oid,
+                binding,
+            },
+            control.combine(memory, type_memory),
+        )?)
+    }
+
+    pub fn from_parts(parts: &'a [String]) -> Result<Self, SQLError> {
+        match parts {
+            [name] => Ok(Self::Named { schema: None, name }),
+            [schema, name] => Ok(Self::Named {
+                schema: Some(schema),
+                name,
+            }),
+            _ => Err(SQLError::Internal("invalid binary operator name".into())),
+        }
+    }
+
+    pub fn name(self) -> &'a str {
+        match self {
+            Self::Intrinsic(op) => op.sql(),
+            Self::Named { name, .. } => name,
+        }
+    }
+
+    pub fn schema(self) -> Option<&'a str> {
+        match self {
+            Self::Intrinsic(_) => None,
+            Self::Named { schema, .. } => schema,
+        }
+    }
+
+    pub fn types(
+        self,
+        left: Option<&ColumnType>,
+        right: Option<&ColumnType>,
+        resolver: Option<&dyn FunctionTypeResolver>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<[ColumnType; 3]>, SQLError> {
+        if let Self::Intrinsic(op) = self {
+            return binary_operator_types_with_control(op, left, right, control);
+        }
+        if let Some(schema) = self.schema() {
+            if let Some(resolver) = resolver {
+                resolver.require_namespace_usage_with_control(schema, control)?;
+            }
+            if schema != crate::catalog::VirtualRelation::PgOperator.namespace() {
+                let name = format!("{}.{}", crate::expr::quote_ident(schema), self.name());
+                return Err(crate::type_resolution::undefined_binary_operator(
+                    left, &name, right,
+                ));
+            }
+        }
+        named_binary_operator_types_with_control(self.name(), left, right, control)
+    }
+
+    pub fn catalog_entry(
+        self,
+        inputs: [&ColumnType; 2],
+        control: &ProductionControl<'_>,
+    ) -> Result<BinaryOperatorCatalogEntry, SQLError> {
+        super::volatility::named_binary_operator_catalog_entry_with_control(
+            self.name(),
+            inputs,
+            control,
+        )
+    }
+}
+
+impl From<BinaryOp> for BinaryOperatorInput<'_> {
+    fn from(op: BinaryOp) -> Self {
+        Self::Intrinsic(op)
+    }
+}

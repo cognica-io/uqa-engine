@@ -8,6 +8,7 @@
 
 use crate::binding::preparation::{LiteralInput, SchemaContext};
 use crate::catalog::collations::derivation::Derivation;
+use crate::type_resolution::BinaryOperatorInput;
 
 use super::{
     BinaryOp, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
@@ -86,7 +87,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             (lhs.as_ref(), rhs.as_ref()),
             (ScalarExpr::Row(_), ScalarExpr::Row(_))
         ) {
-            return self.row_comparison_expression(*op, &mut left, &mut right, calls);
+            return self.row_comparison_expression(
+                op.uncollated().into(),
+                &mut left,
+                &mut right,
+                calls,
+                None,
+            );
         }
         let [left_type, _, ty] = self.binary_types(op.uncollated(), &mut left, &mut right)?;
         if op.comparison().is_some() && crate::schema::composites::type_is_collatable(&left_type) {
@@ -105,7 +112,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
 
     pub(super) async fn subquery_comparison<W: crate::catalog::work::Work + Send>(
         &mut self,
-        op: BinaryOp,
+        expression: &ScalarExpr,
+        op: BinaryOperatorInput<'_>,
         lhs: &ScalarExpr,
         index: usize,
         input: &RowSchema,
@@ -119,11 +127,21 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut left = self
             .expression_with_work(lhs, input, subqueries, work)
             .await?;
+        let target =
+            matches!(expression, ScalarExpr::QuantifiedSubquery { .. }).then_some(expression);
         let Some(width) = left.row_constructor.as_ref().map(|fields| fields.len()) else {
             crate::type_resolution::row_comparison::validate_subquery_width(1, schema.len())?;
             let mut right = self.subquery_output_expression(&schema, 0)?;
-            let result = self.binary(op, &mut left, &mut right)?;
+            let [left_type, right_type, result] = self.binary_types(op, &mut left, &mut right)?;
             crate::type_resolution::row_comparison::require_boolean(&result)?;
+            if let Some(target) = target {
+                self.retain_scalar_subquery_test(
+                    target,
+                    op,
+                    [&left_type, &right_type],
+                    left.derivation.combine(right.derivation),
+                )?;
+            }
             self.reject_set_inputs(
                 calls,
                 crate::semantics::sets::placement::row_comparison_set_error,
@@ -152,17 +170,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         }
         let mut right = ExpressionType::resolved(Some(ColumnType::Record));
         right.row_constructor = Some(fields);
-        self.row_comparison_expression(op, &mut left, &mut right, calls)
+        self.row_comparison_expression(op, &mut left, &mut right, calls, target)
     }
 
     fn row_comparison_expression(
         &mut self,
-        op: BinaryOp,
+        op: BinaryOperatorInput<'_>,
         left: &mut ExpressionType,
         right: &mut ExpressionType,
         calls: usize,
+        target: Option<&ScalarExpr>,
     ) -> Result<ExpressionType, SQLError> {
-        self.coerce_row_comparison(op.uncollated(), left, right, false)?;
+        self.coerce_row_comparison(op, left, right, false, target)?;
         self.reject_set_inputs(
             calls,
             crate::semantics::sets::placement::row_comparison_set_error,

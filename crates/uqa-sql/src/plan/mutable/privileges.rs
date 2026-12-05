@@ -82,7 +82,8 @@ impl QueryBlockPlan {
                     }
                     ScalarExpr::ScalarSubquery(slot)
                     | ScalarExpr::Exists { subquery: slot, .. }
-                    | ScalarExpr::InSubquery { subquery: slot, .. } => {
+                    | ScalarExpr::InSubquery { subquery: slot, .. }
+                    | ScalarExpr::QuantifiedSubquery { subquery: slot, .. } => {
                         if *slot >= self.subqueries.len() {
                             return Err(SQLError::Internal(format!(
                                 "missing projection subquery slot {slot}"

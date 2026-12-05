@@ -14,12 +14,31 @@ use crate::expr::composites::DROPPED_ROW_FIELD_TYPE;
 use crate::type_resolution::composite_rows::{row_cast_error, validate_width};
 
 impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
+    pub(super) fn retain_scalar_subquery_test(
+        &mut self,
+        target: &crate::ScalarExpr,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
+        types: [&ColumnType; 2],
+        derivation: crate::catalog::collations::derivation::Derivation,
+    ) -> Result<(), SQLError> {
+        let control = self.scope.control();
+        let entry = op.catalog_entry(types, &control)?;
+        let collation = derivation.input_selection(
+            types
+                .into_iter()
+                .any(crate::schema::composites::type_is_collatable),
+        )?;
+        let test = op.scalar_test(entry, types, collation, &control)?;
+        self.parameters.retain_subquery_test(target, test)
+    }
+
     pub(super) fn coerce_row_comparison(
         &mut self,
-        op: crate::ast::BinaryOp,
+        op: crate::type_resolution::BinaryOperatorInput<'_>,
         left: &mut ExpressionType,
         right: &mut ExpressionType,
         distinct: bool,
+        target: Option<&crate::ScalarExpr>,
     ) -> Result<(), SQLError> {
         let (Some(left), Some(right)) = (&mut left.row_constructor, &mut right.row_constructor)
         else {
@@ -31,21 +50,43 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         let mut interpretations = Vec::new();
         let mut operator_name = "";
         let ordered = !distinct && left.len() > 1;
+        let owner = self.scope.control().capture();
+        let control = owner.control();
+        let mut operators = uqa_core::memory::ProductionVec::new(control);
         for (left, right) in left.iter_mut().zip(right) {
+            let derivation = left.derivation.combine(right.derivation);
             let [left, right, result] = self.binary_types(op, left, right)?;
             crate::type_resolution::row_comparison::require_boolean(&result)?;
             if ordered {
-                let operator =
-                    crate::type_resolution::binary_operator_catalog_entry(op, [&left, &right])?;
+                let operator = op.catalog_entry([&left, &right], &control)?;
                 operator_name = operator.name;
                 interpretations.push(operator.row_comparison_interpretations().collect());
+                if target.is_some() {
+                    let oid = u32::try_from(operator.oid).expect("selected operator OID");
+                    operators.push_produced(control.finish(oid, control.empty_reservation())?)?;
+                }
+            } else if let Some(target) = target {
+                self.retain_scalar_subquery_test(target, op, [&left, &right], derivation)?;
             }
         }
         if ordered {
-            crate::type_resolution::row_comparison::interpretation(
+            let selected = crate::type_resolution::row_comparison::interpretation(
                 operator_name,
                 &interpretations,
             )?;
+            if let Some(target) = target {
+                let (operators, memory) = operators.finish()?.into_parts();
+                self.parameters.retain_subquery_test(
+                    target,
+                    control.finish(
+                        crate::ir::BoundSubqueryTest::Comparison {
+                            strategy: selected.operator,
+                            operators,
+                        },
+                        memory,
+                    )?,
+                )?;
+            }
         }
         Ok(())
     }
