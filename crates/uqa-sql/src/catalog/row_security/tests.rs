@@ -185,6 +185,23 @@ fn qualifiers_select_the_command_roles_and_expression_before_ordering() {
     let denied = PolicyQualifiers::using_clauses([&select], &control).unwrap();
     assert_eq!(denied.len(), 1);
     assert!(denied[0].is_empty());
+    let checks = PolicyQualifiers::check_clauses([&check, &read], &control).unwrap();
+    assert_eq!(
+        checks
+            .iter()
+            .map(|clause| (clause.policy, qualifier_names(clause.alternatives)))
+            .collect::<Vec<_>>(),
+        [
+            (None, vec!["c", "a"]),
+            (Some("b"), vec!["b"]),
+            (Some("d"), vec!["d"]),
+            (None, vec!["a"])
+        ]
+    );
+    let denied = PolicyQualifiers::check_clauses([&select], &control).unwrap();
+    assert_eq!(denied.len(), 1);
+    assert_eq!(denied[0].policy, None);
+    assert!(denied[0].alternatives.is_empty());
 }
 
 #[test]

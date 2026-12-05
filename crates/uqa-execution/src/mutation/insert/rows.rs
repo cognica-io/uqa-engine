@@ -27,7 +27,7 @@ use std::sync::Arc;
 use uqa_core::DocId;
 use uqa_sql::{plan::InsertPlan, SQLError, SQLParam};
 use uqa_storage::document_store::Document;
-pub struct StagedValuesInsertRow {
+pub struct StagedInsertRow {
     pub target_table: String,
     pub document: Arc<Document>,
     pub prepared: PreparedInsertConflict,
@@ -40,10 +40,11 @@ pub struct StagedValuesInsertRow {
     clippy::too_many_arguments,
     reason = "keeps DML row-image inputs aligned"
 )]
-pub fn prepare_values_insert_row<S: Clone + 'static>(
+pub fn prepare_insert_row<S: Clone + 'static>(
     services: MutationPreparationContext<'_, S>,
     stmt: &InsertPlan,
     statement: ConstraintStatement<'_>,
+    policies: &crate::mutation::policies::MutationPolicies<'_>,
     params: &[SQLParam],
     snapshot_scope: &CteScope<S>,
     conflict_update_columns: &[String],
@@ -53,7 +54,7 @@ pub fn prepare_values_insert_row<S: Clone + 'static>(
     mut document: Document,
     mut insert_identity: (DocId, bool),
     conflict_locks: &mut InsertConflictLocks,
-) -> Result<Option<StagedValuesInsertRow>, SQLError> {
+) -> Result<Option<StagedInsertRow>, SQLError> {
     let Some(triggered_document) = crate::mutation::triggers::fire_before_row_triggers(
         &services.referential.triggers,
         &target_table,
@@ -97,6 +98,14 @@ pub fn prepare_values_insert_row<S: Clone + 'static>(
             message: "moving row to another partition during a BEFORE FOR EACH ROW trigger is not supported".into(),
         });
     }
+    policies.check_document(
+        crate::mutation::policies::Check::Insert,
+        services.referential.assignment.rows,
+        &stmt.table,
+        &target_table,
+        insert_identity.0,
+        &document,
+    )?;
     let prepared = if let Some(on_conflict) = stmt.on_conflict.as_ref() {
         conflict_locks.prepare_document(InsertConflictPreparation {
             context: services.referential,
@@ -104,6 +113,7 @@ pub fn prepare_values_insert_row<S: Clone + 'static>(
             table: &target_table,
             target_qualifier: &stmt.target_qualifier,
             on_conflict,
+            policies,
             document: &document,
             params,
             scope: snapshot_scope,
@@ -134,7 +144,7 @@ pub fn prepare_values_insert_row<S: Clone + 'static>(
         },
         &mut prepared,
     )?;
-    Ok(Some(StagedValuesInsertRow {
+    Ok(Some(StagedInsertRow {
         target_table,
         document,
         prepared,

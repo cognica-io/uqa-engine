@@ -195,7 +195,15 @@ pub fn ensure_target_table_select_for_expressions_with_control<S: Clone>(
     ctes: &CteScope<S>,
     control: &uqa_core::memory::ProductionControl<'_>,
 ) -> Result<(), SQLError> {
+    authorize_target_select_with_control(request, ctes, control).map(|_| ())
+}
+
+pub(crate) fn authorize_target_select_with_control<S: Clone>(
+    request: TargetSelectPrivilegeRequest<'_, '_>,
+    ctes: &CteScope<S>,
+    control: &uqa_core::memory::ProductionControl<'_>,
+) -> Result<bool, SQLError> {
     with_scope_with_control(ctes, control, |scope| {
-        logical::ensure_target_select(request, scope)
+        logical::authorize_target_select(request, scope)
     })
 }

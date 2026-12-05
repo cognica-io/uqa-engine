@@ -38,6 +38,7 @@ impl SourceSession<'_> {
 }
 struct BoundInsertConsumer<'a> {
     session: SourceSession<'a>,
+    policies: &'a uqa_execution::mutation::policies::MutationPolicies<'a>,
     destination: Option<uqa_execution::mutation::returning::ReturningDestination<'a>>,
     consumer: Rc<InsertSelectConsumer<StatementReadSnapshot>>,
 }
@@ -47,8 +48,12 @@ impl QueryRowConsumer for BoundInsertConsumer<'_> {
             .begin(self.session.source_context(), columns, schema)
     }
     fn consume(&self, row: OwnedPhysicalRow) -> Result<QueryConsumerControl, SQLError> {
-        self.consumer
-            .consume(self.session.source_context(), row, self.destination)
+        self.consumer.consume(
+            self.session.source_context(),
+            row,
+            self.policies,
+            self.destination,
+        )
     }
 }
 impl InsertSelectBinding<StatementReadSnapshot> for Engine {
@@ -56,6 +61,7 @@ impl InsertSelectBinding<StatementReadSnapshot> for Engine {
         &'a self,
         snapshot: Option<&StatementReadSnapshot>,
         consumer: Rc<InsertSelectConsumer<StatementReadSnapshot>>,
+        policies: &'a uqa_execution::mutation::policies::MutationPolicies<'a>,
         destination: Option<uqa_execution::mutation::returning::ReturningDestination<'a>>,
     ) -> Result<Rc<dyn QueryRowConsumer + 'a>, SQLError> {
         let session = match snapshot {
@@ -66,6 +72,7 @@ impl InsertSelectBinding<StatementReadSnapshot> for Engine {
         };
         Ok(Rc::new(BoundInsertConsumer {
             session,
+            policies,
             destination,
             consumer,
         }))

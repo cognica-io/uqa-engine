@@ -12,18 +12,75 @@ use super::{
 };
 use crate::{
     batch::RowSchemaExecution,
-    catalog::{CatalogReadView, CatalogTableSnapshot},
+    catalog::{CatalogReadView, CatalogTableSnapshot, RelationNameResolution},
     ExecResult, PhysicalRow, RowPredicate, RowSchema,
 };
-use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use uqa_core::{
+    memory::{Produced, ProductionControl, ProductionVec},
+    RelationIdentity,
+};
 use uqa_sql::{
     ast::RowCommand,
     catalog::{
-        roles::memberships::role_inherits_with_control,
-        row_security::{PolicyPredicate, PolicyQualifier, PolicyQualifiers},
+        roles::{memberships::role_inherits_with_control, RoleReference},
+        row_security::{
+            PolicyPredicate, PolicyQualifier, PolicyQualifiers, RowSecurityMode, RowSecurityStatus,
+        },
     },
+    expr::RowLookup,
     SQLError,
 };
+
+pub(crate) fn protected_table<'a, S: Clone>(
+    catalog: &'a CatalogReadView,
+    resolution: &RelationNameResolution,
+    name: &str,
+    subject: &RoleReference,
+    scope: &CteScope<S>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<(&'a RelationIdentity, &'a CatalogTableSnapshot)>, SQLError> {
+    let Some((relation, table)) =
+        catalog.table_entry_resolved_with_control(resolution, name, control)?
+    else {
+        return Ok(None);
+    };
+    if !table.row_security.enabled {
+        return Ok(None);
+    }
+    let status = catalog.table_row_security(table, subject, control)?;
+    if scope.row_security == RowSecurityMode::RequireUnfiltered {
+        status.require_unfiltered(&relation.name)?;
+    }
+    match status {
+        RowSecurityStatus::Enforced { .. } => Ok(Some((relation, table))),
+        RowSecurityStatus::Disabled | RowSecurityStatus::Bypassed => Ok(None),
+    }
+}
+
+pub(crate) fn qualifiers<'p>(
+    table: &'p CatalogTableSnapshot,
+    catalog: &CatalogReadView,
+    subject: &RoleReference,
+    command: RowCommand,
+    predicate: PolicyPredicate,
+    control: &ProductionControl<'_>,
+) -> Result<PolicyQualifiers<'p>, SQLError> {
+    let definitions = &catalog.snapshot().definitions;
+    table.row_security.qualifiers(
+        command,
+        predicate,
+        |role| {
+            role_inherits_with_control(
+                &definitions.roles,
+                &definitions.role_memberships,
+                subject,
+                role,
+                control,
+            )
+        },
+        control,
+    )
+}
 
 pub(super) struct ReadPolicies<'a> {
     clauses: Produced<Vec<Vec<PreparedCatalogExpression<'a>>>>,
@@ -42,20 +99,13 @@ impl<'a> ReadPolicies<'a> {
         let resources = factory.production_resources()?;
         let control = resources.control();
         let subject = scope.privilege_subject()?;
-        let definitions = &catalog.snapshot().definitions;
         let select = |command| {
-            table.row_security.qualifiers(
+            qualifiers(
+                table,
+                catalog,
+                subject,
                 command,
                 PolicyPredicate::Using,
-                |role| {
-                    role_inherits_with_control(
-                        &definitions.roles,
-                        &definitions.role_memberships,
-                        subject,
-                        role,
-                        &control,
-                    )
-                },
                 &control,
             )
         };
@@ -72,7 +122,7 @@ impl<'a> ReadPolicies<'a> {
     }
 }
 
-fn lower<'a, S: Clone + 'static>(
+pub(crate) fn lower<'a, S: Clone + 'static>(
     factory: &'a dyn QueryExpressionFactory<S>,
     scope: &CteScope<S>,
     schema: &RowSchema,
@@ -93,18 +143,23 @@ fn lower<'a, S: Clone + 'static>(
     Ok(prepared.finish()?)
 }
 
+pub(crate) fn matches_any(
+    clause: &[PreparedCatalogExpression<'_>],
+    row: &dyn RowLookup,
+) -> Result<bool, SQLError> {
+    for expression in clause {
+        if uqa_sql::expr::truthy(&expression.evaluate_value(row)?)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 impl RowPredicate for ReadPolicies<'_> {
     fn keep_physical(&self, schema: &RowSchema, row: &PhysicalRow) -> ExecResult<bool> {
         let row = schema.view(row);
         for clause in self.clauses.iter() {
-            let mut matches = false;
-            for expression in clause {
-                if uqa_sql::expr::truthy(&expression.evaluate_value(&row)?)? {
-                    matches = true;
-                    break;
-                }
-            }
-            if !matches {
+            if !matches_any(clause, &row)? {
                 return Ok(false);
             }
         }

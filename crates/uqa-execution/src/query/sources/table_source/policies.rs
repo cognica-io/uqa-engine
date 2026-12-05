@@ -22,11 +22,7 @@ use crate::{
 };
 use std::sync::Arc;
 use uqa_core::{memory::ProductionControl, RelationIdentity};
-use uqa_sql::{
-    catalog::row_security::{RowSecurityMode, RowSecurityStatus},
-    plan::MutableSourcePlan,
-    SQLError, SQLParam,
-};
+use uqa_sql::{plan::MutableSourcePlan, SQLError, SQLParam};
 
 pub(super) struct ProtectedTable<'s> {
     catalog: &'s CatalogReadView,
@@ -42,26 +38,19 @@ impl<'s> ProtectedTable<'s> {
         scope: &CteScope<S>,
         control: &ProductionControl<'_>,
     ) -> Result<Option<Self>, SQLError> {
-        let Some((relation, table)) =
-            catalog.table_entry_resolved_with_control(resolution, name, control)?
-        else {
-            return Ok(None);
-        };
-        if !table.row_security.enabled {
-            return Ok(None);
-        }
-        let status = catalog.table_row_security(table, scope.privilege_subject()?, control)?;
-        if scope.row_security == RowSecurityMode::RequireUnfiltered {
-            status.require_unfiltered(&relation.name)?;
-        }
-        match status {
-            RowSecurityStatus::Enforced { .. } => Ok(Some(Self {
-                catalog,
-                table,
-                relation,
-            })),
-            RowSecurityStatus::Disabled | RowSecurityStatus::Bypassed => Ok(None),
-        }
+        Ok(row_security::protected_table(
+            catalog,
+            resolution,
+            name,
+            scope.privilege_subject()?,
+            scope,
+            control,
+        )?
+        .map(|(relation, table)| Self {
+            catalog,
+            table,
+            relation,
+        }))
     }
 
     pub(super) fn scan<'a, S: Clone + Send + Sync + 'static>(

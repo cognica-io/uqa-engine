@@ -19,6 +19,7 @@ use crate::query::{scope::StatementCommands, statement::consumer::QueryOutputMod
 pub(super) struct InsertQueryExecution<'a, S: Clone + 'static> {
     pub context: &'a MutationStatementContext<'a, S>,
     pub read_context: &'a MutationStatementContext<'a, S>,
+    pub policies: &'a crate::mutation::policies::MutationPolicies<'a>,
     pub stmt: &'a InsertPlan,
     pub source: &'a QueryPlan,
     pub params: &'a [SQLParam],
@@ -35,6 +36,7 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
     let InsertQueryExecution {
         context,
         read_context,
+        policies,
         stmt,
         source,
         params,
@@ -67,6 +69,7 @@ pub(super) fn run<S: Clone + Send + Sync + 'static>(
         QueryOutputMode::RowConsumer(Rc::new(
             crate::mutation::insert::source::binding::InsertSelectOutput {
                 binding: mutation.insert_consumers,
+                policies,
                 destination: preparation.returning.destination,
                 consumer: Rc::clone(&consumer),
             },

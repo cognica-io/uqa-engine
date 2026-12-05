@@ -39,6 +39,7 @@ pub struct InsertConflictPreparation<'a, S: Clone + 'static> {
     pub table: &'a str,
     pub target_qualifier: &'a str,
     pub on_conflict: &'a ConflictPlan,
+    pub policies: &'a crate::mutation::policies::MutationPolicies<'a>,
     pub document: &'a Document,
     pub params: &'a [SQLParam],
     pub scope: &'a CteScope<S>,
@@ -64,21 +65,21 @@ enum BuiltConflictUpdate {
     },
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "keeps DML row-image inputs aligned"
-)]
 fn build_conflict_update<S: Clone + 'static>(
-    context: &ReferentialContext<'_, S>,
+    preparation: &InsertConflictPreparation<'_, S>,
     table: &str,
-    target_qualifier: &str,
     existing_id: DocId,
     document: &Document,
     assignments: &[uqa_sql::plan::AssignmentPlan],
     predicate: Option<&crate::ScalarExpr>,
-    params: &[SQLParam],
-    scope: &CteScope<S>,
 ) -> Result<BuiltConflictUpdate, SQLError> {
+    let InsertConflictPreparation {
+        context,
+        target_qualifier,
+        params,
+        scope,
+        ..
+    } = preparation;
     let existing_doc = context
         .locking
         .rows
@@ -104,6 +105,14 @@ fn build_conflict_update<S: Clone + 'static>(
             return Ok(BuiltConflictUpdate::Skip);
         }
     }
+    preparation.policies.check_document(
+        crate::mutation::policies::Check::Conflict,
+        context.assignment.rows,
+        preparation.target_table,
+        table,
+        existing_id,
+        &existing_doc,
+    )?;
     let mut updated_doc = existing_doc.clone();
     for (position, assignment) in assignments.iter().enumerate() {
         let source = crate::mutation::assignment::AssignmentSource::evaluate(
@@ -259,11 +268,11 @@ impl InsertConflictLocks {
             ref context,
             target_table,
             table,
-            target_qualifier,
             on_conflict,
             document,
             params,
             scope,
+            ..
         } = preparation;
         let key_acquisitions =
             lock_document_key_dependencies(context.constraints, table, document, None)?;
@@ -335,15 +344,12 @@ impl InsertConflictLocks {
             return Err(on_conflict_cardinality_violation());
         }
         match build_conflict_update(
-            context,
+            &preparation,
             &existing.table,
-            target_qualifier,
             existing.doc_id,
             document,
             assignments,
             predicate.as_deref(),
-            params,
-            scope,
         )? {
             BuiltConflictUpdate::Skip => Ok(PreparedInsertConflict::Skip),
             BuiltConflictUpdate::Update {
@@ -373,6 +379,14 @@ impl InsertConflictLocks {
                     &existing.table,
                     &mut new_document,
                     &updated_columns,
+                )?;
+                preparation.policies.check_document(
+                    crate::mutation::policies::Check::Update,
+                    context.assignment.rows,
+                    preparation.target_table,
+                    &existing.table,
+                    existing.doc_id,
+                    &new_document,
                 )?;
                 let prepared = prepare_document_rewrite(
                     context,

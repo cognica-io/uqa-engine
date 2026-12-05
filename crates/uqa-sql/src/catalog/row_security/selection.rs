@@ -60,7 +60,7 @@ impl<'p> PolicyQualifiers<'p> {
                 .map(std::slice::from_ref)
                 .chain(std::iter::once(&group.permissive[..]))
             {
-                if !contains_clause(&clauses, clause, control)? {
+                if !contains_clause(clauses.iter().copied(), clause, control)? {
                     clauses.push_copy(clause)?;
                 }
             }
@@ -69,11 +69,67 @@ impl<'p> PolicyQualifiers<'p> {
     }
 }
 
-fn contains_clause(
-    existing: &[&[PolicyQualifier<'_>]],
+/// A failed permissive group has no policy name. Each restrictive check retains the name used in the violation diagnostic.
+#[derive(Clone, Copy)]
+pub struct PolicyCheckClause<'a, 'p> {
+    pub policy: Option<&'p str>,
+    pub alternatives: &'a [PolicyQualifier<'p>],
+}
+
+impl<'p> PolicyQualifiers<'p> {
+    /// `PostgreSQL` checks permissive alternatives first, then individual restrictive policies in name order.
+    pub fn check_clauses<'a>(
+        groups: impl IntoIterator<Item = &'a Self>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Produced<Vec<PolicyCheckClause<'a, 'p>>>, SQLError>
+    where
+        'p: 'a,
+    {
+        let mut result: ProductionVec<'_, PolicyCheckClause<'a, 'p>> = ProductionVec::new(*control);
+        for group in groups {
+            if group.permissive.is_empty() {
+                result.push_copy(PolicyCheckClause {
+                    policy: None,
+                    alternatives: &[],
+                })?;
+                continue;
+            }
+            let permissive = PolicyCheckClause {
+                policy: None,
+                alternatives: &group.permissive,
+            };
+            for clause in
+                std::iter::once(permissive).chain(group.restrictive.iter().map(|qualifier| {
+                    PolicyCheckClause {
+                        policy: Some(qualifier.name),
+                        alternatives: std::slice::from_ref(qualifier),
+                    }
+                }))
+            {
+                if !contains_clause(
+                    result
+                        .iter()
+                        .filter(|previous| previous.policy == clause.policy)
+                        .map(|previous| previous.alternatives),
+                    clause.alternatives,
+                    control,
+                )? {
+                    result.push_copy(clause)?;
+                }
+            }
+        }
+        Ok(result.finish()?)
+    }
+}
+
+fn contains_clause<'a, 'p>(
+    existing: impl IntoIterator<Item = &'a [PolicyQualifier<'p>]>,
     clause: &[PolicyQualifier<'_>],
     control: &ProductionControl<'_>,
-) -> Result<bool, SQLError> {
+) -> Result<bool, SQLError>
+where
+    'p: 'a,
+{
     for previous in existing {
         control.check()?;
         if previous.len() != clause.len() {
