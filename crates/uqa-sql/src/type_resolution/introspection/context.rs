@@ -79,6 +79,11 @@ impl BinderContext<'_> {
         &self,
         expr: &ScalarExpr,
     ) -> Result<Option<usize>, SQLError> {
+        // Stored syntax pairs each written cast with its bound operand to retain the original composite layout.
+        // Execution expands the retained constructor into the fields compared by the sublink.
+        if self.literal_binding == LiteralBinding::Stored {
+            return Ok(None);
+        }
         crate::type_resolution::inference::quantified_row_casts(
             expr,
             self.schema,
