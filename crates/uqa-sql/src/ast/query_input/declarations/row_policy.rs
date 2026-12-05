@@ -34,11 +34,20 @@ stored_struct!(StoredRowPolicy {
     using: optional,
     with_check: optional
 });
-stored_struct!(TableRowSecurity {
+stored_struct!(TableRowSecurity fields(ROW_SECURITY_FIELDS) {
     enabled: required,
     forced: required,
     policies: required
 });
+
+impl TableRowSecurity {
+    pub(in crate::ast) fn projected_policies(
+        security: uqa_core::json::JsonValue<'_>,
+    ) -> Result<uqa_core::json::JsonValue<'_>, uqa_core::json::JsonInputError> {
+        crate::ast::stored_input::projected_field(security, ROW_SECURITY_FIELDS, "policies")?
+            .ok_or(uqa_core::json::JsonInputError::Invalid)
+    }
+}
 
 impl<'a> Input<'a, '_> {
     pub(in crate::ast) fn table_row_security(

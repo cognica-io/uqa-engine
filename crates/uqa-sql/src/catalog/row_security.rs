@@ -133,5 +133,8 @@ impl PolicyDefinitionChange {
     }
 }
 
+mod changes;
+pub use changes::missing_drop_policy;
+
 #[cfg(test)]
 mod tests;

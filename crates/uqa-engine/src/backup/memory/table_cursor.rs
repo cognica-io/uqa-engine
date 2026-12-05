@@ -102,9 +102,11 @@ impl TableCursor {
                     self.stage = Stage::Documents;
                     return Ok(NativeImageStep::Pending);
                 }
-                let reader =
-                    tables::image(&self.table, slot, control)?.expect("known table metadata slot");
+                let reader = tables::image(&self.table, slot, control)?;
                 self.stage = Stage::Metadata(slot + 1);
+                let Some(reader) = reader else {
+                    return Ok(NativeImageStep::Pending);
+                };
                 self.emit(
                     MemoryTableUnit::Metadata(slot),
                     UnitKind::Metadata,

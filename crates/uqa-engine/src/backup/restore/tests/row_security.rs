@@ -1,0 +1,90 @@
+//
+// Unified Query Algebra
+//
+// Copyright (c) 2023-2026 Cognica, Inc.
+//
+
+use super::providers::compare_full_and_incremental_restores;
+use crate::tests::providers::Provider;
+use uqa_core::Value;
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_policies_keep_their_identities_expressions_roles_and_effects(
+    #[case] provider: Provider,
+) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE entries(id integer PRIMARY KEY);
+                INSERT INTO entries VALUES (1), (2), (3), (4), (5);
+                CREATE ROLE entry_reader;
+                GRANT SELECT ON entries TO entry_reader;
+                ALTER TABLE entries ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY permitted ON entries FOR SELECT TO entry_reader USING (id >= 2);
+                CREATE POLICY cap ON entries AS RESTRICTIVE FOR SELECT USING (id < 5);
+                CREATE POLICY edits ON entries FOR UPDATE USING (id > 0) WITH CHECK (id <= 4)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "DROP POLICY cap ON entries;
+                ALTER POLICY permitted ON entries USING (id % 2 = 0);
+                ALTER POLICY permitted ON entries RENAME TO even_ids;
+                CREATE POLICY upper_bound ON entries AS RESTRICTIVE FOR SELECT USING (id <= 5);
+                ALTER TABLE entries FORCE ROW LEVEL SECURITY",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            let policies = db.sql("SELECT oid::bigint AS id, polname::text AS name,
+                    polcmd::text AS command, polpermissive AS permissive, polroles::text AS roles,
+                    pg_get_expr(polqual, polrelid) AS qual, pg_get_expr(polwithcheck, polrelid) AS check_expr
+                FROM pg_catalog.pg_policy WHERE polrelid='entries'::regclass ORDER BY polname", &[]).unwrap().rows;
+            let flags = db
+                .sql(
+                    "SELECT relrowsecurity AS enabled, relforcerowsecurity AS forced
+                FROM pg_catalog.pg_class WHERE oid='entries'::regclass",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            db.sql("SET ROLE entry_reader", &[]).unwrap();
+            let visible: Vec<_> = db
+                .sql("SELECT id FROM entries ORDER BY id", &[])
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|mut row| row.remove("id").unwrap())
+                .collect();
+            db.sql("RESET ROLE", &[]).unwrap();
+            (policies, flags, visible)
+        },
+    );
+    let (before, initial_flags, initial_rows) = initial;
+    let (after, changed_flags, changed_rows) = changed;
+    assert_eq!(initial_rows, [Value::Int(2), Value::Int(3), Value::Int(4)]);
+    assert_eq!(changed_rows, [Value::Int(2), Value::Int(4)]);
+    assert_eq!(initial_flags[0]["enabled"], Value::Bool(true));
+    assert_eq!(changed_flags[0]["enabled"], Value::Bool(true));
+    assert_eq!(initial_flags[0]["forced"], Value::Bool(false));
+    assert_eq!(changed_flags[0]["forced"], Value::Bool(true));
+    assert_eq!(before.len(), 3);
+    assert_eq!(after.len(), 3);
+    assert_eq!(before[1], after[0]);
+    assert_eq!(before[1]["name"], Value::Str("edits".into()));
+    assert_eq!(before[2]["name"], Value::Str("permitted".into()));
+    assert_eq!(after[1]["name"], Value::Str("even_ids".into()));
+    assert_eq!(before[2]["id"], after[1]["id"]);
+    assert_ne!(before[2]["qual"], after[1]["qual"]);
+    assert_eq!(before[0]["name"], Value::Str("cap".into()));
+    assert_eq!(after[2]["name"], Value::Str("upper_bound".into()));
+    assert_ne!(before[0]["id"], after[2]["id"]);
+}

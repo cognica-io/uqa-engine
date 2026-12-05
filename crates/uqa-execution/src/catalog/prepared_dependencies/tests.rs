@@ -80,6 +80,7 @@ fn relation_dependencies_resolve_the_bound_identity_and_report_missing_objects()
     snapshot.tables.insert(
         RelationIdentity::new("public", "docs"),
         CatalogTableSnapshot {
+            row_security: Default::default(),
             dropped_attributes: Vec::new().into(),
             row_type_array_name: None.into(),
             object_id: object,

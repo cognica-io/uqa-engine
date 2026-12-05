@@ -137,7 +137,12 @@ impl SnapshotTableCut {
         Ok(membership.sources.iter().map(|(_, table)| {
             let columns = table.columns.captured(&self.cut)?;
             let checks = table.table_checks.captured(&self.cut)?;
-            Ok((columns.get()?.clone(), checks.get()?.clone()))
+            let security = table.row_security.captured(&self.cut)?;
+            Ok((
+                columns.get()?.clone(),
+                checks.get()?.clone(),
+                security.get()?.clone(),
+            ))
         }))
     }
 
@@ -196,4 +201,7 @@ impl SnapshotTableCut {
 type StoredTableExpressions = (
     uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::ColumnDef>>,
     uqa_sql::catalog::table_definition::TableDefinition<Vec<uqa_sql::ast::TableCheck>>,
+    uqa_sql::catalog::table_definition::TableDefinition<
+        uqa_sql::catalog::row_security::TableRowSecurity,
+    >,
 );

@@ -30,21 +30,7 @@ impl EventLifecycleContext<'_> {
             .analysis
             .relations
             .resolve_visible_relation_kind(requested)?;
-        match resolution {
-            RelationResolution::MissingSchema(schema) if if_exists => {
-                self.notice(uqa_sql::SQLNotice::notice(format!(
-                    "schema \"{schema}\" does not exist, skipping"
-                )));
-                Ok(None)
-            }
-            RelationResolution::MissingRelation if if_exists => {
-                self.notice(uqa_sql::SQLNotice::notice(format!(
-                    "relation \"{requested}\" does not exist, skipping"
-                )));
-                Ok(None)
-            }
-            resolution => Ok(Some(resolution)),
-        }
+        Ok(resolution.for_attached_object_drop(requested, if_exists, |notice| self.notice(notice)))
     }
 
     pub fn register_rule(&self, mut definition: CreateRule) -> Result<(), SQLError> {

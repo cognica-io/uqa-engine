@@ -56,7 +56,7 @@ impl RowPolicyAction {
         }
     }
 
-    pub(crate) fn clauses_mut(&mut self) -> Option<&mut RowPolicyClauses> {
+    pub fn clauses_mut(&mut self) -> Option<&mut RowPolicyClauses> {
         match self {
             Self::Create { clauses, .. } | Self::Alter(clauses) => Some(clauses),
             Self::Rename(_) | Self::Drop { .. } => None,

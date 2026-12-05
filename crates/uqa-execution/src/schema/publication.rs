@@ -30,6 +30,10 @@ pub trait TableSchemaState {
 
     fn key_constraints(&self) -> Vec<uqa_sql::ast::TableKeyConstraint>;
     fn hierarchy(&self) -> uqa_sql::ast::TableHierarchy;
+    fn publish_row_security(
+        &self,
+        security: uqa_sql::catalog::row_security::TableRowSecurity,
+    ) -> StorageBackendResult<()>;
     fn publish_hierarchy(
         &self,
         hierarchy: uqa_sql::ast::TableHierarchy,
@@ -152,7 +156,7 @@ fn table_not_found(name: &str) -> StorageBackendError {
 }
 
 /// Catalog address reservation may replace the cached table generation while refreshing after a wait. Publish into the current generation only if it still represents the retained relation.
-fn current_table_state<'a>(
+pub(super) fn current_table_state<'a>(
     catalog: &'a dyn TableSchemaCatalog,
     name: &str,
     retained: &dyn TableSchemaState,

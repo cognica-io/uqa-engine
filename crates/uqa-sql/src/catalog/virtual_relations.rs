@@ -160,6 +160,8 @@ virtual_relations! {
     PgTsParser => ("pg_catalog", "pg_ts_parser", Table, 3601, 105, 2209; 10_070, 10_069, 0xFF),
     PgTsTemplate => ("pg_catalog", "pg_ts_template", Table, 3764, 106, 2225; 10_072, 10_071, 0x1F),
     PgLargeObject => ("pg_catalog", "pg_largeobject", Table, 2613, 116, 2385; 10_025, 10_024, 0x7),
+    PgPolicy => ("pg_catalog", "pg_policy", Table, i64::from(super::dependencies::POLICY_CLASS), 122, 2481; 10_084, 10_083, 0x3F),
+    PgPolicies => ("pg_catalog", "pg_policies", View, 12018, 123, 2497; 12_020, 12_019, 0x0),
 }
 
 #[derive(Clone, Copy)]
@@ -217,6 +219,7 @@ impl VirtualRelation {
                 | (Self::PgUser, "useconfig")
                 | (Self::PgRoles, "rolconfig")
                 | (Self::PgSecLabels, "objname" | "provider" | "label")
+                | (Self::PgPolicies, "roles" | "qual" | "with_check")
         );
         if oid != 0 && (catalog_column || view_column) {
             return i64::from(super::collations::C_COLLATION_OID);
@@ -277,7 +280,8 @@ impl VirtualRelation {
             | Self::PgAuthMembers
             | Self::PgDefaultAcl
             | Self::PgLargeObjectMetadata
-            | Self::PgCollation => Some(&["oid"]),
+            | Self::PgCollation
+            | Self::PgPolicy => Some(&["oid"]),
             Self::PgLargeObject => Some(&["loid", "pageno"]),
             Self::PgInherits => Some(&["inhrelid", "inhseqno"]),
             Self::PgTsConfigMap => Some(&["mapcfg", "maptokentype", "mapseqno"]),

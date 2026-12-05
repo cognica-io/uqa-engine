@@ -22,6 +22,7 @@ mod locking;
 mod preparation;
 mod primary_keys;
 mod recursion;
+pub mod row_security;
 mod type_changes;
 pub use context::*;
 use recursion::{materialize_recursive_action_names, run_recursive_alter_action};
@@ -523,6 +524,9 @@ fn run_alter_table_action<S: Clone + 'static>(
             context
                 .events
                 .set_rule_enable_mode(&stmt.table, &name, mode)?;
+        }
+        AlterTableAction::SetRowSecurity(setting) => {
+            row_security::set_flags(&context.constraints.publication, &stmt.table, setting)?
         }
         AlterTableAction::SetPersistence { persistence } => {
             return Err(SQLError::Unsupported(format!(

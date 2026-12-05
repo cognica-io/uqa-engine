@@ -70,6 +70,7 @@ fn class_oids(
         CatalogOidClass::Trigger => Box::new(std::iter::once(label.trigger)),
         CatalogOidClass::Cast
         | CatalogOidClass::EnumLabel
+        | CatalogOidClass::Policy
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure => Box::new(std::iter::empty()),
     }

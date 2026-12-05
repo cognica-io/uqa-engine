@@ -23,6 +23,7 @@ pub(crate) fn table_snapshot(
     constraints: uqa_sql::ast::TableConstraintSet,
 ) -> CatalogTableSnapshot {
     CatalogTableSnapshot {
+        row_security: Default::default(),
         dropped_attributes: constraints.dropped_attributes.into(),
         object_id,
         catalog_oids: constraints.catalog_oids.unwrap_or_else(|| {

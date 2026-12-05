@@ -417,6 +417,7 @@ mod routine_bindings;
 mod routine_bodies;
 mod routine_declarations;
 mod routine_types;
+mod row_security;
 mod rule_bindings;
 mod security_labels;
 mod sequence_catalog;

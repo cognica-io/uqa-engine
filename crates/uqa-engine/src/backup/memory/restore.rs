@@ -96,6 +96,7 @@ fn assemble(
         constraints: NativeTableConstraints {
             columns_declared: Some(properties.columns_declared),
             checks: metadata.checks,
+            row_security: metadata.row_security,
             foreign_keys: metadata.foreign_keys,
             key_constraints: metadata.keys,
             hierarchy: metadata.hierarchy,

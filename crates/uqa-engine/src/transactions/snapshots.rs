@@ -199,6 +199,7 @@ impl Engine {
                 .write()
                 .clone_from(&table_snapshot.statistics_maintenance);
             table.table_checks.restore(&table_snapshot.table_checks);
+            table.row_security.restore(&table_snapshot.row_security);
             table.foreign_keys.restore(&table_snapshot.foreign_keys);
             table
                 .key_constraints

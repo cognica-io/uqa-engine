@@ -143,6 +143,7 @@ pub struct CatalogTableSnapshot {
     pub columns: SharedTableDefinition<Vec<uqa_sql::ast::ColumnDef>>,
     pub columns_declared: bool,
     pub checks: SharedTableDefinition<Vec<uqa_sql::ast::TableCheck>>,
+    pub row_security: SharedTableDefinition<uqa_sql::catalog::row_security::TableRowSecurity>,
     pub foreign_keys: SharedTableMetadata<Vec<uqa_sql::ast::ForeignKey>>,
     pub keys: SharedTableMetadata<Vec<uqa_sql::ast::TableKeyConstraint>>,
     pub hierarchy: SharedTableDefinition<uqa_sql::ast::TableHierarchy>,

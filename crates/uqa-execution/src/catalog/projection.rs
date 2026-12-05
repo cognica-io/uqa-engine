@@ -34,6 +34,7 @@ pub(crate) use regtypes::input::namespaced::{split_name as split_object_name, Na
 
 mod expression_nodes;
 mod request;
+mod row_policies;
 pub(crate) mod security_labels;
 pub(crate) use request::CatalogRequest;
 
@@ -166,6 +167,12 @@ fn select_relation_rows(
         )?,
         VirtualRelation::PgTrigger => build_pg_trigger(context, catalog, resolution)?,
         VirtualRelation::PgRewrite => build_pg_rewrite(output, catalog, resolution)?,
+        VirtualRelation::PgPolicy => {
+            row_policies::Projection::Catalog.rows(context, catalog, request)?
+        }
+        VirtualRelation::PgPolicies => {
+            row_policies::Projection::View.rows(context, catalog, request)?
+        }
         VirtualRelation::PgRules => build_pg_rules(output, catalog, resolution)?,
         VirtualRelation::PgTables => build_pg_tables(catalog, resolution)?,
         VirtualRelation::PgViews => build_pg_views(output, catalog, resolution)?,

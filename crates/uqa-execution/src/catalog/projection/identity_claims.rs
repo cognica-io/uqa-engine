@@ -73,6 +73,13 @@ pub fn catalog_oid_in_use(
         CatalogOidClass::EnumLabel => Ok(catalog
             .enums()
             .any(|definition| definition.label_oids().any(|label| i64::from(label) == oid))),
+        CatalogOidClass::Policy => Ok(catalog.snapshot().tables.values().any(|table| {
+            table
+                .row_security
+                .policies
+                .iter()
+                .any(|policy| i64::from(policy.oid) == oid)
+        })),
         CatalogOidClass::Rewrite => rewrite_oid_in_use(catalog, oid),
         CatalogOidClass::Procedure => {
             super::routine_oid_in_use(&catalog.snapshot().definitions.sql_user_functions, oid)
@@ -148,6 +155,13 @@ pub fn largest_catalog_oid(
         oids.push(uqa_sql::catalog::type_metadata::pg_type_oid(&ty));
         oids.push(uqa_sql::catalog::type_metadata::pg_type_array_oid(&ty));
     }
+    oids.extend(snapshot.tables.values().flat_map(|table| {
+        table
+            .row_security
+            .policies
+            .iter()
+            .map(|policy| i64::from(policy.oid))
+    }));
     oids.extend(foreign_object_oids(&snapshot.definitions));
     for function in snapshot.definitions.sql_user_functions.values().flatten() {
         oids.push(super::user_routine_catalog_oid(function)?);
@@ -309,6 +323,7 @@ pub fn validate_catalog_identity_claim(
         | CatalogOidClass::Rewrite
         | CatalogOidClass::Procedure
         | CatalogOidClass::AttributeDefault
+        | CatalogOidClass::Policy
         | CatalogOidClass::Trigger => Err(SQLError::Internal(format!(
             "supplied {} catalog identities are not accepted",
             class.label()

@@ -116,18 +116,7 @@ impl TableSchemaState for SchemaTableBinding<'_> {
         self.state.object_id()
     }
     fn dependency_constraints(&self) -> TableConstraintSet {
-        TableConstraintSet {
-            checks: self.state.table_checks.read().clone(),
-            foreign_keys: self.state.foreign_keys.read().clone(),
-            key_constraints: self.state.key_constraints.read().clone(),
-            hierarchy: self.state.hierarchy.read().clone(),
-            columns_declared: None,
-            persistence: self.state.persistence,
-            on_commit: self.state.on_commit,
-            catalog_oids: self.state.recorded_catalog_oids(),
-            row_type_array_name: self.state.row_type_array_name.read().clone(),
-            dropped_attributes: self.state.dropped_attributes.read().clone(),
-        }
+        self.state.declared_constraints(None)
     }
     fn publish_expressions(
         &self,
@@ -152,14 +141,10 @@ impl TableSchemaState for SchemaTableBinding<'_> {
     }
     fn constraint_header(&self) -> TableConstraintSet {
         TableConstraintSet {
-            columns_declared: Some(*self.state.columns_declared.read()),
-            persistence: self.state.persistence,
-            on_commit: self.state.on_commit,
             hierarchy: self.state.hierarchy.read().clone(),
-            catalog_oids: self.state.recorded_catalog_oids(),
-            row_type_array_name: self.state.row_type_array_name.read().clone(),
-            dropped_attributes: self.state.dropped_attributes.read().clone(),
-            ..TableConstraintSet::default()
+            ..self
+                .state
+                .declaration_header(Some(*self.state.columns_declared.read()))
         }
     }
     fn publish_constraints(
@@ -186,6 +171,13 @@ impl TableSchemaState for SchemaTableBinding<'_> {
     fn key_constraints(&self) -> Vec<uqa_sql::ast::TableKeyConstraint> {
         self.state.key_constraints.read().clone()
     }
+    fn publish_row_security(
+        &self,
+        security: uqa_sql::catalog::row_security::TableRowSecurity,
+    ) -> StorageBackendResult<()> {
+        self.state.row_security.write().publish(security)?;
+        Ok(())
+    }
     fn hierarchy(&self) -> uqa_sql::ast::TableHierarchy {
         self.state.hierarchy.read().clone()
     }
@@ -200,18 +192,8 @@ impl TableSchemaState for SchemaTableBinding<'_> {
         self.state.columns.read().clone()
     }
     fn constraints(&self) -> TableConstraintSet {
-        TableConstraintSet {
-            columns_declared: Some(*self.state.columns_declared.read()),
-            persistence: self.state.persistence,
-            on_commit: self.state.on_commit,
-            checks: self.state.table_checks.read().clone(),
-            foreign_keys: self.state.foreign_keys.read().clone(),
-            key_constraints: self.state.key_constraints.read().clone(),
-            hierarchy: self.state.hierarchy.read().clone(),
-            catalog_oids: self.state.recorded_catalog_oids(),
-            row_type_array_name: self.state.row_type_array_name.read().clone(),
-            dropped_attributes: self.state.dropped_attributes.read().clone(),
-        }
+        self.state
+            .declared_constraints(Some(*self.state.columns_declared.read()))
     }
     fn columns_declared(&self) -> bool {
         *self.state.columns_declared.read()

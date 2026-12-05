@@ -70,20 +70,24 @@ pub enum CatalogOidClass {
     AttributeDefault,
     /// `pg_trigger` rows.
     Trigger,
+    /// `pg_policy` rows.
+    Policy,
 }
 
 impl CatalogOidClass {
     pub const fn class_id(self) -> u32 {
+        use crate::catalog::dependencies as address;
         match self {
-            Self::Constraint => 2606,
-            Self::Relation => 1259,
-            Self::Cast => crate::catalog::dependencies::CAST_CLASS,
-            Self::Type => 1247,
-            Self::EnumLabel => 3501,
-            Self::Rewrite => 2618,
-            Self::Procedure => 1255,
-            Self::AttributeDefault => 2604,
-            Self::Trigger => 2620,
+            Self::Constraint => address::CONSTRAINT_CLASS,
+            Self::Relation => address::RELATION_CLASS,
+            Self::Cast => address::CAST_CLASS,
+            Self::Type => address::TYPE_CLASS,
+            Self::EnumLabel => address::ENUM_CLASS,
+            Self::Rewrite => address::REWRITE_CLASS,
+            Self::Procedure => address::PROCEDURE_CLASS,
+            Self::AttributeDefault => address::ATTRIBUTE_DEFAULT_CLASS,
+            Self::Trigger => address::TRIGGER_CLASS,
+            Self::Policy => address::POLICY_CLASS,
         }
     }
 
@@ -98,6 +102,7 @@ impl CatalogOidClass {
             Self::Procedure => "function",
             Self::AttributeDefault => "default",
             Self::Trigger => "trigger",
+            Self::Policy => "policy",
         }
     }
 }

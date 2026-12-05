@@ -20,6 +20,7 @@ fn catalog() -> CatalogReadView {
         snapshot.tables.insert(
             RelationIdentity::new(schema, "pg_class"),
             CatalogTableSnapshot {
+                row_security: Default::default(),
                 dropped_attributes: Vec::new().into(),
                 row_type_array_name: None.into(),
                 object_id: [1; 16],

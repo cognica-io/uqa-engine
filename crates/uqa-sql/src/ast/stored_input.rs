@@ -28,6 +28,25 @@ use uqa_core::{
 };
 pub(crate) use values::{boolean, unit};
 
+/// Select a field from either of the stored declaration's Serde representations.
+pub(in crate::ast) fn projected_field<'a>(
+    value: uqa_core::json::JsonValue<'a>,
+    fields: &[&str],
+    name: &str,
+) -> Result<Option<uqa_core::json::JsonValue<'a>>, uqa_core::json::JsonInputError> {
+    if let Some(mut items) = value.elements() {
+        let position = fields
+            .iter()
+            .position(|&field| field == name)
+            .expect("declared field");
+        Ok(items.nth(position))
+    } else if value.kind() == uqa_core::json::JsonValueKind::Object {
+        Ok(value.get(name))
+    } else {
+        Err(uqa_core::json::JsonInputError::Invalid)
+    }
+}
+
 pub(crate) struct Input<'a, 'c> {
     reader: JsonReader<'a, 'c>,
     text: &'a str,

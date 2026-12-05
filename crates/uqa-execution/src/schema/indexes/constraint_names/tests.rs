@@ -125,6 +125,7 @@ fn candidate_names_follow_catalog_identity_without_replacing_key_structure() {
     candidate.key_constraints.push(added.clone());
     candidate.key_constraints[0].columns = vec!["new_column".into()];
     let current = crate::catalog::CatalogTableSnapshot {
+        row_security: Default::default(),
         dropped_attributes: Vec::new().into(),
         row_type_array_name: None.into(),
         object_id: [1; 16],

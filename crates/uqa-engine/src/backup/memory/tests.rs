@@ -196,7 +196,7 @@ fn table_bytes(table: &tables::TableOwner) -> Vec<Vec<u8>> {
 #[test]
 fn memory_table_units_preserve_native_properties_and_bound_metadata_after_retirement() {
     let engine = Engine::new();
-    engine.sql("CREATE UNLOGGED TABLE saved(id integer PRIMARY KEY, body text DEFAULT 'original' CHECK(length(body)>0)); CREATE INDEX saved_text ON saved USING gin(body); INSERT INTO saved VALUES(1,'original'); ANALYZE saved", &[]).unwrap();
+    engine.sql("CREATE UNLOGGED TABLE saved(id integer PRIMARY KEY, body text DEFAULT 'original' CHECK(length(body)>0)); CREATE POLICY visible ON saved USING (id > 0); CREATE INDEX saved_text ON saved USING gin(body); INSERT INTO saved VALUES(1,'original'); ANALYZE saved", &[]).unwrap();
     let control = StorageReadControl::with_limit(8 << 20);
     let cut = engine.capture_committed_memory(&control).unwrap();
     let (_, value) = cut.next_table(None).unwrap().unwrap();
