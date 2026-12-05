@@ -125,21 +125,41 @@ pub(super) fn cast_named_oid(
     }
 }
 
-pub(super) fn cast_xid(
+pub(super) fn cast_unsigned_identifier(
     value: &Value,
     source_ty: Option<&str>,
+    target: crate::catalog::operators::OperandType,
     control: &ProductionControl<'_>,
 ) -> Result<Value> {
     let source = canonical_cast_source_with_control(source_ty, value, control)?;
-    match (source.as_str(), value) {
-        (
-            "unknown" | "text" | "varchar" | "bpchar" | "name",
-            Value::Str(text) | Value::FixedChar(text),
-        ) => parse_uint32_input(text, "xid", control),
-        ("xid", Value::Int(value)) => u32::try_from(*value)
-            .map(|value| Value::Int(i64::from(value)))
-            .map_err(|_| out_of_range("xid")),
-        _ => Err(undefined_cast(&source, "xid")),
+    let declared = crate::catalog::type_metadata::builtin_scalar_type_by_name(&source);
+    let text_input = matches!(
+        declared,
+        Some(
+            crate::ColumnType::Text
+                | crate::ColumnType::Varchar(_)
+                | crate::ColumnType::Bpchar
+                | crate::ColumnType::Name
+        )
+    ) || crate::ast::ExpressionPseudoType::from_name(&source)
+        == Some(crate::ast::ExpressionPseudoType::Unknown);
+    match value {
+        Value::Str(text) | Value::FixedChar(text) if text_input => {
+            parse_uint32_input(text, target.catalog_name(), control)
+        }
+        Value::Int(value)
+            if declared.is_some_and(|ty| {
+                crate::catalog::type_metadata::pg_type_oid(ty) == target as i64
+            }) =>
+        {
+            u32::try_from(*value)
+                .map(|value| Value::Int(i64::from(value)))
+                .map_err(|_| out_of_range(target.catalog_name()))
+        }
+        _ => Err(undefined_cast(
+            super::postgres_type_display_name(&source),
+            target.catalog_name(),
+        )),
     }
 }
 
@@ -176,41 +196,19 @@ fn parse_uint32_input(text: &str, target: &str, control: &ProductionControl<'_>)
     for _ in text.as_bytes().chunks(4096) {
         control.check()?;
     }
-    let invalid = || SQLError::Routine {
-        sqlstate: "22P02".into(),
-        message: format!("invalid input syntax for type {target}: \"{text}\""),
-    };
-    let out_of_range = || SQLError::Routine {
-        sqlstate: "22003".into(),
-        message: format!("value \"{text}\" is out of range for type {target}"),
-    };
-    let trimmed = text.trim();
-    let (negative, body) = match trimmed.strip_prefix('-') {
-        Some(body) => (true, body),
-        None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
-    };
-    let (radix, digits) =
-        if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
-            (16, hex)
-        } else if body.len() > 1 && body.starts_with('0') {
-            (8, &body[1..])
-        } else {
-            (10, body)
-        };
-    if digits.is_empty() || !digits.chars().all(|digit| digit.is_digit(radix)) {
-        return Err(invalid());
-    }
-    let magnitude = i128::from(u64::from_str_radix(digits, radix).map_err(|_| out_of_range())?);
-    let parsed = if negative { -magnitude } else { magnitude };
-    if !((i128::from(i32::MIN))..=i128::from(u32::MAX)).contains(&parsed) {
-        return Err(out_of_range());
-    }
-    let value = if parsed < 0 {
-        u32::from_ne_bytes((parsed as i32).to_ne_bytes())
-    } else {
-        parsed as u32
-    };
-    Ok(Value::Int(i64::from(value)))
+    use crate::expr::integer_input::{parse_uint32, IntegerInputError};
+    parse_uint32(text)
+        .map(|value| Value::Int(i64::from(value)))
+        .map_err(|error| match error {
+            IntegerInputError::InvalidSyntax => SQLError::Routine {
+                sqlstate: "22P02".into(),
+                message: format!("invalid input syntax for type {target}: \"{text}\""),
+            },
+            IntegerInputError::OutOfRange => SQLError::Routine {
+                sqlstate: "22003".into(),
+                message: format!("value \"{text}\" is out of range for type {target}"),
+            },
+        })
 }
 
 fn integer_to_bytea(

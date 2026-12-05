@@ -16,6 +16,7 @@ projected_enum!(ColumnType {
     BigInteger,
     Oid,
     Xid,
+    CommandId,
     Boolean,
     Void,
     Text,

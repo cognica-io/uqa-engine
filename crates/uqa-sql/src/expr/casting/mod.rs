@@ -308,7 +308,18 @@ pub fn cast_value_from_with_control(
         | "pg_catalog.regcollation"
         | "regrole"
         | "pg_catalog.regrole" => return cast_named_oid(v, target, source_ty, control),
-        "xid" | "pg_catalog.xid" => cast_xid(v, source_ty, control),
+        "xid" | "pg_catalog.xid" => cast_unsigned_identifier(
+            v,
+            source_ty,
+            crate::catalog::operators::OperandType::Xid,
+            control,
+        ),
+        "cid" | "pg_catalog.cid" => cast_unsigned_identifier(
+            v,
+            source_ty,
+            crate::catalog::operators::OperandType::Cid,
+            control,
+        ),
         "\"char\"" => {
             let source = canonical_cast_source_with_control(source_ty, v, control)?;
             let byte = if source.as_str() == "\"char\"" {
@@ -932,7 +943,9 @@ pub(super) fn cast_boolean(v: &Value) -> Result<Value> {
 pub(in crate::expr) use array::parse_pg_array_literal_with_input;
 pub(in crate::expr) use array::parse_pg_array_literal_with_work;
 pub use array::{array_dimensions, parse_pg_array_literal, parse_pg_array_literal_with_control};
-use binary_oid::{bytea_to_integer, cast_bytea, cast_named_oid, cast_oid, cast_xid};
+use binary_oid::{
+    bytea_to_integer, cast_bytea, cast_named_oid, cast_oid, cast_unsigned_identifier,
+};
 pub(crate) use temporal::text_input_is_session_independent;
 use temporal::{cast_temporal, TemporalCastTarget};
 

@@ -36,8 +36,10 @@ pub fn convert_value_to_column_type_from_with_control(
         return super::normalize_legacy_vector_carrier_with_control(&value, ty, control)
             .map(|normalized| normalized.unwrap_or(value));
     }
-    if let (ColumnType::InternalChar | ColumnType::Oid | ColumnType::Xid, Some(source)) =
-        (ty, source)
+    if let (
+        ColumnType::InternalChar | ColumnType::Oid | ColumnType::Xid | ColumnType::CommandId,
+        Some(source),
+    ) = (ty, source)
     {
         let name = source.catalog_name_with_control(control)?;
         let target = ty.catalog_name_with_control(control)?;
@@ -107,18 +109,10 @@ pub fn convert_value_to_column_type_with_control(
         ColumnType::BigInteger => cast_value_from_with_control(&value, "bigint", None, control),
         // `oidin` reads the text, so its diagnostics name `oid`.
         ColumnType::Oid => cast_value_from_with_control(&value, "oid", None, control),
-        ColumnType::Xid => {
-            let converted = cast_value_from_with_control(&value, "bigint", None, control)?;
-            let Value::Int(number) = &*converted else {
-                unreachable!("bigint cast returned a non-integer value");
-            };
-            u32::try_from(*number).map_err(|_| {
-                SQLError::TypeMismatch(format!(
-                    "value {number} is out of range for type {}",
-                    column_type_name(ty)
-                ))
-            })?;
-            Ok(converted)
+        ColumnType::Xid | ColumnType::CommandId => {
+            let target = column_type_name(ty);
+            let source = matches!(&*value, Value::Int(_)).then_some(target);
+            cast_value_from_with_control(&value, target, source, control)
         }
         ColumnType::Boolean => match &*value {
             Value::Bool(_) => Ok(value),

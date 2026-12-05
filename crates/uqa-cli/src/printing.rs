@@ -500,6 +500,7 @@ impl DisplayTable {
                             | uqa_sql::ColumnType::BigInteger
                             | uqa_sql::ColumnType::Oid
                             | uqa_sql::ColumnType::Xid
+                            | uqa_sql::ColumnType::CommandId
                             | uqa_sql::ColumnType::Real
                             | uqa_sql::ColumnType::DoublePrecision
                             | uqa_sql::ColumnType::Numeric { .. }

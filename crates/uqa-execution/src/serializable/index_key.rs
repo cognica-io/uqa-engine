@@ -61,6 +61,7 @@ impl ScalarIndexDomain {
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Regproc
             | ColumnType::Regprocedure
             | ColumnType::Regclass

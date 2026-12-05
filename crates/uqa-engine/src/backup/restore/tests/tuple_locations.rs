@@ -15,6 +15,59 @@ fn document(value: i64) -> Document {
     Document::from([("value".into(), Value::Int(value))])
 }
 
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn declared_command_identifiers_survive_full_and_incremental_restore(#[case] provider: Provider) {
+    let (original, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine.sql(
+                "CREATE TABLE commands(id integer PRIMARY KEY, c cid DEFAULT '010'::cid, a cid[]);
+                 INSERT INTO commands VALUES (1,DEFAULT,ARRAY['-1'::cid]),(2,'2',NULL),(3,'3',NULL)",
+                &[],
+            ).unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE commands SET c='0x100', a=ARRAY['0'::cid] WHERE id=2;
+                 DELETE FROM commands WHERE id=3;
+                 INSERT INTO commands(id) VALUES (4)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let result = engine
+                .sql("SELECT id,c,a FROM commands ORDER BY id", &[])
+                .unwrap();
+            assert_eq!(result.column_types[1], Some(uqa_sql::ColumnType::CommandId));
+            assert_eq!(
+                result.column_types[2],
+                Some(uqa_sql::ColumnType::Array(Box::new(
+                    uqa_sql::ColumnType::CommandId
+                )))
+            );
+            result.rows
+        },
+    );
+    assert_eq!(original[0], changed[0]);
+    assert_eq!(
+        changed
+            .iter()
+            .map(|row| (&row["id"], &row["c"]))
+            .collect::<Vec<_>>(),
+        [
+            (&Value::Int(1), &Value::Int(8)),
+            (&Value::Int(2), &Value::Int(256)),
+            (&Value::Int(4), &Value::Int(8)),
+        ]
+    );
+}
+
 fn greatest_id(provider: Provider) -> DocId {
     match provider {
         Provider::SQLiteNative => i64::MAX as u64,

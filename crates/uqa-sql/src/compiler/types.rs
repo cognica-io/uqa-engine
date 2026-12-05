@@ -269,6 +269,7 @@ pub(super) fn compile_pg_type_name(
             "bigint" | "int8" | "bigserial" | "serial8" => Ok(ColumnType::BigInteger),
             "oid" => Ok(ColumnType::Oid),
             "xid" => Ok(ColumnType::Xid),
+            "cid" => Ok(ColumnType::CommandId),
             "void" => Ok(ColumnType::Void),
             "text" => Ok(ColumnType::Text),
             "refcursor" => Ok(ColumnType::RefCursor),

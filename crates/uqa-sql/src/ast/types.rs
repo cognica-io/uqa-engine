@@ -165,6 +165,8 @@ pub enum ColumnType {
     Composite(super::CompositeTypeReference),
     /// `PostgreSQL` full-text lexemes with optional positions and weights.
     TsVector,
+    /// `PostgreSQL` command identifier (`pg_catalog.cid`).
+    CommandId,
 }
 
 pub(crate) fn builtin_array_element_name(type_name: &str) -> Option<&'static str> {
@@ -207,6 +209,7 @@ pub(crate) fn builtin_array_element_name(type_name: &str) -> Option<&'static str
         "_jsonb" => "jsonb",
         "_regtype" => "regtype",
         "_xid" => "xid",
+        "_cid" => "cid",
         "_int4range" => "int4range",
         "_int8range" => "int8range",
         "_numrange" => "numrange",

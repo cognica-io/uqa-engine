@@ -10,7 +10,7 @@ use crate::ast::{ColumnType, RangeSubtype};
 use crate::canonical_routine_type_name;
 use crate::SQLError;
 
-use super::oids::stable_oid;
+use super::{oids::stable_oid, operators::OperandType};
 
 mod builtins;
 mod production;
@@ -51,7 +51,8 @@ pub fn catalog_type_name(oid: i64) -> &'static str {
         21 => "smallint",
         23 => "integer",
         25 => "text",
-        28 => "xid",
+        id if id == OperandType::Xid as i64 => OperandType::Xid.catalog_name(),
+        id if id == OperandType::Cid as i64 => OperandType::Cid.catalog_name(),
         114 => "json",
         142 => "xml",
         701 => "double precision",
@@ -103,7 +104,8 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Integer => 23,
         ColumnType::BigInteger => 20,
         ColumnType::Oid => 26,
-        ColumnType::Xid => 28,
+        ColumnType::Xid => OperandType::Xid as i64,
+        ColumnType::CommandId => OperandType::Cid as i64,
         ColumnType::Boolean => 16,
         ColumnType::Void => 2278,
         ColumnType::Text => 25,
@@ -370,6 +372,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         | ColumnType::Integer
         | ColumnType::Oid
         | ColumnType::Xid
+        | ColumnType::CommandId
         | ColumnType::Regproc
         | ColumnType::Regprocedure
         | ColumnType::Regclass
@@ -410,6 +413,7 @@ pub fn pg_type_by_value(ty: &ColumnType) -> bool {
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Boolean
             | ColumnType::InternalChar
             | ColumnType::Regproc
@@ -528,6 +532,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::BigInteger => 1016,
         ColumnType::Oid => 1028,
         ColumnType::Xid => 1011,
+        ColumnType::CommandId => 1012,
         ColumnType::Boolean => 1000,
         ColumnType::Void => 0,
         ColumnType::Text => 1009,
@@ -804,6 +809,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::RefCursor => PgTypeRoutineOids::new(46, 47, 2414, 2415),
         ColumnType::Oid => PgTypeRoutineOids::new(1798, 1799, 2418, 2419),
         ColumnType::Xid => PgTypeRoutineOids::new(50, 51, 2440, 2441),
+        ColumnType::CommandId => PgTypeRoutineOids::new(52, 53, 2442, 2443),
         ColumnType::OidVector => PgTypeRoutineOids::new(54, 55, 2420, 2421),
         ColumnType::Json => PgTypeRoutineOids::new(321, 322, 323, 324),
         ColumnType::Xml => PgTypeRoutineOids::new(2893, 2894, 2898, 2899),
@@ -876,6 +882,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::BigInteger => "bigint",
         ColumnType::Oid => "oid",
         ColumnType::Xid => "xid",
+        ColumnType::CommandId => OperandType::Cid.catalog_name(),
         ColumnType::Boolean => "boolean",
         ColumnType::Void => "void",
         ColumnType::Text => "text",

@@ -131,6 +131,7 @@ fn datum(value: &Value, ty: &ColumnType, descriptors: &Descriptors) -> Result<Fi
             | ColumnType::BigInteger
             | ColumnType::Oid
             | ColumnType::Xid
+            | ColumnType::CommandId
             | ColumnType::Regclass
             | ColumnType::Regtype
             | ColumnType::Regcollation

@@ -309,3 +309,14 @@ fn oid_and_xid_casts_preserve_postgresql_18_source_type_rules() {
         .unwrap_err();
     assert_eq!(error.sqlstate(), Some("42846"));
 }
+
+#[rstest::rstest]
+#[case::memory(0)]
+#[case::sqlite_native(1)]
+#[case::sqlite_key_value(2)]
+#[case::redb(3)]
+fn command_identifiers_match_postgresql(#[case] provider: usize) {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = crate::open_test_provider(provider, &directory.path().join("commands.db"));
+    crate::pg18_oracle::verify(&engine, include_str!("command_identifiers.json"));
+}

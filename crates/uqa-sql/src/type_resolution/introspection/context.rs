@@ -225,6 +225,7 @@ impl BinderContext<'_> {
                 ColumnType::Bytea
                     | ColumnType::Oid
                     | ColumnType::Xid
+                    | ColumnType::CommandId
                     | ColumnType::Int2Vector
                     | ColumnType::OidVector
                     | ColumnType::InternalChar

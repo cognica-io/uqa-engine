@@ -214,6 +214,7 @@ impl ColumnType {
             "bigint" | "int8" => Ok(Self::BigInteger),
             "oid" => Ok(Self::Oid),
             "xid" => Ok(Self::Xid),
+            "cid" => Ok(Self::CommandId),
             "boolean" | "bool" => Ok(Self::Boolean),
             "void" => Ok(Self::Void),
             "text" => Ok(Self::Text),

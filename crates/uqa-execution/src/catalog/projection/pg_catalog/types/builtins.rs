@@ -26,6 +26,7 @@ pub(super) const CATALOG_TYPES: &[(ColumnType, &str, bool, &str)] = &[
     (ColumnType::RefCursor, "U", false, "b"),
     (ColumnType::Oid, "N", true, "b"),
     (ColumnType::Xid, "U", false, "b"),
+    (ColumnType::CommandId, "U", false, "b"),
     (ColumnType::OidVector, "A", false, "b"),
     (ColumnType::Json, "U", false, "b"),
     (ColumnType::Xml, "U", false, "b"),

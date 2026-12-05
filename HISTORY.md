@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Added PostgreSQL's `cid` command identifier type for SQL values, table columns and arrays.
+
 - Added configuration parameter grants, grant options, `has_parameter_privilege` and the shared `pg_parameter_acl` catalog. Full and incremental backups preserve the grants and their role dependencies.
 
 - Added `USING heap` and `TABLESPACE` to table and materialized-view creation. Partitioned tables retain their declared access method across reopen, full backups and incremental backups.

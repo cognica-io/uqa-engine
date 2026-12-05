@@ -21,6 +21,10 @@ const TYPES: &[(ColumnType, &str)] = &[
     (ColumnType::Text, "text"),
     (ColumnType::Oid, "oid"),
     (ColumnType::Xid, "xid"),
+    (
+        ColumnType::CommandId,
+        crate::catalog::operators::OperandType::Cid.catalog_name(),
+    ),
     (ColumnType::OidVector, "oidvector"),
     (ColumnType::Json, "json"),
     (ColumnType::Xml, "xml"),

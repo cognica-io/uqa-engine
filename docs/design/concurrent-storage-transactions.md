@@ -176,6 +176,12 @@ The first write marks the logical session written. `transaction_has_written` mus
 
 Savepoints store ordered positions in the mutation/undo log, command state, lock acquisition marks, pending events and session-owned registries. Rollback restores the previous overlay and releases only eligible later locks; duplicate names and `RELEASE` retain the existing [PostgreSQL savepoint semantics](https://www.postgresql.org/docs/18/sql-savepoint.html). Read-dependency evidence needed for serialization safety can outlive a rolled-back subtransaction. Neither statement failure nor `ROLLBACK TO` opens, commits or partially persists a native writer.
 
+### Command identifier values
+
+A PostgreSQL command identifier belongs to the domain $C=\{0,\ldots,2^{32}-1\}$. SQL retains its declared type in the column or expression descriptor and its value in the engine's signed 64-bit integer carrier. The embedding $e(c)=c$ is injective because every element of $C$ lies in the carrier's positive or zero range. Thus two non-NULL command identifiers compare equal exactly when their carriers compare equal. SQL's existing NULL rule supplies the third comparison result. Grouping and duplicate elimination preserve the same equivalence classes, including the group for NULL.
+
+Text output writes the base-ten expansion of $c$. Reading that expansion in the identifier input function gives $c$ for every $c\in C$, including zero. The four bytes of binary output are the base-256 digits of $c$ in decreasing significance. The sum of those digits weighted by their place values recovers $c$. In a stored array, record or table, the type descriptor selects the same input and output functions after reconstruction. A full image and an incremental image reconstructed at the same snapshot recover the same descriptor and integer for each surviving field, so projection and equality give the same results after either restore.
+
 ## Conflict handling and isolation
 
 | SQL mode | Required snapshot and conflict behavior |

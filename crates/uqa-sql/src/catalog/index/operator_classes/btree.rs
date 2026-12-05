@@ -87,6 +87,7 @@ pub fn default_btree_operator_class(ty: &ColumnType) -> Option<&'static BuiltinB
         ColumnType::Domain { base, .. } => return default_btree_operator_class(base),
         ColumnType::Named(_)
         | ColumnType::Xid
+        | ColumnType::CommandId
         | ColumnType::Void
         | ColumnType::RefCursor
         | ColumnType::Json

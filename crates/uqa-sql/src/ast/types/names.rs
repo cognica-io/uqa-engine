@@ -121,6 +121,9 @@ impl fmt::Display for TypeName<'_> {
             ColumnType::BigInteger => f.write_str("bigint"),
             ColumnType::Oid => f.write_str("oid"),
             ColumnType::Xid => f.write_str("xid"),
+            ColumnType::CommandId => {
+                f.write_str(crate::catalog::operators::OperandType::Cid.catalog_name())
+            }
             ColumnType::Boolean => f.write_str("boolean"),
             ColumnType::Void => f.write_str("void"),
             ColumnType::Text => f.write_str("text"),
