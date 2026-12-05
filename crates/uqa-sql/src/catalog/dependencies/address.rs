@@ -35,8 +35,6 @@ pub const CONSTRAINT_CLASS: u32 = 2606;
 pub const ATTRIBUTE_DEFAULT_CLASS: u32 = 2604;
 /// `pg_policy`.
 pub const POLICY_CLASS: u32 = 3256;
-/// `pg_enum`.
-pub const ENUM_CLASS: u32 = 3501;
 /// `pg_rewrite`.
 pub const REWRITE_CLASS: u32 = 2618;
 /// `pg_transform`.
