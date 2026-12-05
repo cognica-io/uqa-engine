@@ -87,6 +87,37 @@ class PublicHygieneTest(unittest.TestCase):
                 "example.rs:3:pub struct FreshQzWriter;", "example.rs:4:pub struct ReadQz;",
             ])
 
+    def test_documented_expansion_supplies_a_spelling_without_a_correct_type(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / "README.md").write_text(
+                "The bounded-query ledger (BQL) uses RST (record stream tokens).\n"
+                "An ordinary sort key (DESC) chooses direction.\n"
+                "A user may write `custom query flag (CQF)` in a literal.\n"
+            )
+            (root / "types.rs").write_text(
+                "// Unified Query Algebra\n"
+                "pub struct BqlReader;\n"
+                "pub enum Stage {\n    ReadRst,\n}\n"
+                "struct DescKey;\nstruct CqfExample;\nstruct Rst;\n"
+            )
+            (root / "use.rs").write_text("// Unified Query Algebra\nuse crate::BqlReader;\n")
+            self.assertEqual(
+                [item.split(":", 2)[:2] for item in HYGIENE.check_repository(root)],
+                [["types.rs", "2"], ["types.rs", "4"], ["types.rs", "8"], ["use.rs", "2"]],
+            )
+
+    def test_expansions_come_from_prose_and_preserve_compound_word_initials(self):
+        text = (
+            "One QuickStream format (`QSF`) is compared with BNF (backus-naur form).\n"
+            "The ordinary column heading (DESC) describes a direction.\n"
+            "    sample test data (STD)\n"
+            "~~~~text\nsample test data (STD)\n~~~\nsample test case (STC)\n~~~~\n"
+            "Only prose introduces `example token stream (ETS)`.\n"
+        )
+        self.assertEqual(set(HYGIENE.expanded_initialisms(text)), {"QSF", "BNF"})
+
     def test_declared_wire_names_apply_only_to_complete_rust_literals(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)

@@ -26,6 +26,10 @@ RUST_TYPE = re.compile(r"^(?P<indent>[ \t]*)(?:(?P<access>pub(?:\([^()\n]*\))?)\
 CAPITAL_COMPONENT = re.compile(r"[A-Z]{2,}(?=[A-Z][a-z]|[0-9_]|$)")
 TITLE_COMPONENT = re.compile(r"[A-Z][a-z]+")
 DOCUMENTED_TERM = re.compile(r"\b[A-Z]{2,}\b")
+DEFINITION = re.compile(r"\b([A-Z]{2,})[ \t]+\(([A-Za-z]+(?:[ \t-]+[A-Za-z]+)+)\)|\(([A-Z]{2,})\)")
+PREVIOUS_WORD = re.compile(r"(?<![A-Za-z0-9_])([A-Za-z]+)[ \t-]+\Z")
+MARKDOWN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+MARKDOWN_CODE = re.compile(r"(`+)(.*?)\1")
 RUSTDOC_NAME = re.compile(r"`([A-Z][a-zA-Z0-9]+)`")
 NAME = re.compile(r"\b[A-Z][a-zA-Z0-9_]*\b")
 RUST_NAME_LITERAL = re.compile(r'(?:r(?P<fence>#{0,255}))?"(?P<name>[A-Z][a-zA-Z0-9_]*)"(?(fence)(?P=fence))')
@@ -149,10 +153,48 @@ def documented_types(lines, index):
             break
 
 
+def expanded_initialisms(source: str):
+    """Read an initialism explicitly paired with its full name in prose."""
+    def initials(word):
+        return word[0].upper() + "".join(re.findall(r"(?<=[a-z])[A-Z]", word))
+
+    fence = ""
+    for line in source.splitlines():
+        marker = MARKDOWN_FENCE.match(line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not line[marker.end():].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        if "(" not in line or line.startswith(("    ", "\t")):
+            continue
+        prose = MARKDOWN_CODE.sub(lambda m: m[2] if DOCUMENTED_TERM.fullmatch(m[2]) else "|", line)
+        for match in DEFINITION.finditer(prose):
+            leading, expansion, trailing = match.groups()
+            if leading:
+                words = re.findall(r"[A-Za-z]+", expansion)
+                if leading == "".join(initials(word) for word in words):
+                    yield leading
+                continue
+            remaining = trailing
+            end = match.start()
+            while remaining and (word := PREVIOUS_WORD.search(prose, 0, end)):
+                letters = initials(word[1])
+                if not remaining.endswith(letters):
+                    break
+                remaining = remaining[:-len(letters)]
+                end = word.start()
+            if not remaining:
+                yield trailing
+
+
 def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     declarations = []
     spellings = collections.defaultdict(set)
     terms, public_words, documented, mentions = set(), set(), set(), set()
+    defined = set()
     public_types = collections.defaultdict(set)
     external_names = collections.defaultdict(set)
     owned_types = set()
@@ -167,6 +209,8 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
         source = path.read_text(encoding="utf-8", errors="replace")
         if manual:
             documented.update(DOCUMENTED_TERM.findall(source))
+            if name not in imported:
+                defined.update(expanded_initialisms(source))
             mentions.update(NAME.findall(source))
             continue
         owned = name not in imported and PROJECT_HEADER in source[:200]
@@ -212,6 +256,8 @@ def canonical_names(root: pathlib.Path, files: list[str], imported: set[str]):
     # A standalone type can also spell an ordinary word in another domain.
     # Its declaration, uses and attached Rustdoc identify which compounds refer to it.
     unambiguous = (terms & documented) - public_words - standalone_types
+    documented_words = {word.upper() for word in owned_types & mentions if TITLE_COMPONENT.fullmatch(word)}
+    unambiguous.update(defined - standalone_types - documented_words)
     checked = {}
     inconsistent_declarations = collections.defaultdict(set)
     for file, owner, leaves, local_terms, used_terms in declarations:
