@@ -56,7 +56,7 @@ pub(super) fn named_binary_operator_catalog_entry_with_control(
         } else {
             None
         };
-        for &(candidate, left, right, result_type, oid, function_oid) in catalog::named(name) {
+        for (candidate, left, right, result_type, oid, function_oid) in catalog::named(name) {
             control.check()?;
             let matches = if let Some(family) = shared {
                 left == family && right == family

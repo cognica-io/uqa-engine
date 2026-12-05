@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::catalog::SIGNATURES;
+use super::catalog::binary_signatures;
 use super::*;
 use uqa_core::{memory::MemoryBudget, CancellationToken};
 
@@ -197,7 +197,7 @@ fn exact_builtin_operator_selection_needs_no_candidate_workspace() {
     let cancellation = CancellationToken::new();
     let control = ProductionControl::new(&budget, &cancellation, &cancellation);
     let mut checked = 0;
-    for &(name, left, right, result, _, _) in SIGNATURES {
+    for (name, left, right, result, _, _) in binary_signatures() {
         let scalar = |name| {
             (name != "anyarray")
                 .then(|| crate::catalog::type_metadata::builtin_scalar_type_by_name(name))
@@ -361,7 +361,7 @@ fn fresh_builtin_selections_stay_below_the_retained_selection_allowance() {
         Some(ColumnType::JsonB),
     ];
     let cancellation = CancellationToken::new();
-    let mut names: Vec<&str> = SIGNATURES.iter().map(|signature| signature.0).collect();
+    let mut names: Vec<&str> = binary_signatures().map(|signature| signature.0).collect();
     names.sort_unstable();
     names.dedup();
     for name in names {
@@ -456,9 +456,38 @@ fn modifier_variants_share_one_retained_selection_and_the_retention_stays_bounde
 }
 
 #[test]
+fn jsonb_existence_selects_the_catalog_operator_and_its_procedure() {
+    use crate::catalog::operators::{OperandType, OPERATORS};
+    let control = ProductionControl::uncontrolled();
+    for symbol in ["?", "?|", "?&"] {
+        let source = OPERATORS
+            .iter()
+            .find(|op| op.name == symbol && op.left == OperandType::JsonB)
+            .unwrap();
+        let left = catalog_type(source.left.catalog_name()).unwrap();
+        let right = catalog_type(source.right.catalog_name()).unwrap();
+        let selected =
+            named_binary_operator_types_with_control(symbol, Some(&left), Some(&right), &control)
+                .unwrap();
+        assert_eq!(&*selected, &[left, right, ColumnType::Boolean]);
+        let identity = crate::type_resolution::named_binary_operator_catalog_entry(
+            symbol,
+            [&selected[0], &selected[1]],
+        )
+        .unwrap();
+        assert_eq!(identity.oid, i64::from(source.oid));
+        assert_eq!(identity.function_oid, i64::from(source.function));
+        assert!(crate::type_resolution::unary_operator_by_oid(identity.oid).is_none());
+    }
+}
+
+#[test]
 fn operator_name_index_keeps_catalog_order_and_lookup_visits_only_its_overloads() {
     let allocation = allocation_counter::measure(|| {
-        assert_eq!(catalog::named("#").len(), 3);
+        assert_eq!(
+            catalog::named("#").len(),
+            binary_signatures().filter(|entry| entry.0 == "#").count()
+        );
         assert!(catalog::named("unregistered").next().is_none());
         assert!(catalog::by_oid(-1).is_none());
     });
@@ -469,7 +498,7 @@ fn operator_name_index_keeps_catalog_order_and_lookup_visits_only_its_overloads(
         .eq([349, 374, 375]));
     for (symbol, operator, function) in [("*", 4394, 4272), ("+", 4392, 4270), ("-", 4393, 4271)] {
         assert!(catalog::named(symbol).any(|entry| {
-            *entry
+            entry
                 == (
                     symbol,
                     "anymultirange",
@@ -480,11 +509,11 @@ fn operator_name_index_keeps_catalog_order_and_lookup_visits_only_its_overloads(
                 )
         }));
     }
-    let names: std::collections::BTreeSet<_> = SIGNATURES.iter().map(|entry| entry.0).collect();
+    let names: std::collections::BTreeSet<_> = binary_signatures().map(|entry| entry.0).collect();
     for name in names {
-        assert!(catalog::named(name).eq(SIGNATURES.iter().filter(|entry| entry.0 == name)));
+        assert!(catalog::named(name).eq(binary_signatures().filter(|entry| entry.0 == name)));
     }
-    for &(name, left, right, result, oid, function) in SIGNATURES {
+    for (name, left, right, result, oid, function) in binary_signatures() {
         let entry = crate::type_resolution::binary_operator_by_oid(oid).unwrap();
         assert_eq!(
             (
