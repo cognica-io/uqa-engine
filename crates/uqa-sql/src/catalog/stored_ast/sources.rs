@@ -8,7 +8,7 @@
 
 use super::{FromClause, SQLError, SourceCallback, Statement};
 
-/// Visit physical sources in the PostgreSQL query namespace of a stored expression. A reference to a visible CTE belongs to its local query.
+/// Visit physical sources in the `PostgreSQL` query namespace of a stored expression. A reference to a visible CTE belongs to its local query.
 pub(crate) fn visit_expression_sources(
     expression: &mut crate::ast::Expr,
     control: &uqa_core::memory::ProductionControl<'_>,
