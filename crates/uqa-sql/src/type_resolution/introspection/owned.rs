@@ -119,13 +119,20 @@ impl OwnedBinder<'_> {
             ScalarExpr::WindowCall { .. } => self.bind_window(expression),
             ScalarExpr::Case { .. } => self.bind_case(expression),
             ScalarExpr::Cast { .. } => self.bind_cast(expression),
+            ScalarExpr::InSubquery { .. } => {
+                expression.map_child(0, &self.control, |mut operand| {
+                    for _ in 0..self.quantified_operand_casts(&operand)? {
+                        operand = operand.select_child(0);
+                    }
+                    self.bind(operand)
+                })
+            }
             ScalarExpr::Collated { .. }
             | ScalarExpr::Row(_)
             | ScalarExpr::Not(_)
             | ScalarExpr::And(_)
             | ScalarExpr::Or(_)
-            | ScalarExpr::IsNull { .. }
-            | ScalarExpr::InSubquery { .. } => self.bind_children(expression),
+            | ScalarExpr::IsNull { .. } => self.bind_children(expression),
             _ => Ok(expression),
         }
     }

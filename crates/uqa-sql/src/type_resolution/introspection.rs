@@ -509,6 +509,12 @@ impl Binder<'_, '_> {
                 subquery,
                 negated,
             } => {
+                for _ in 0..self.quantified_operand_casts(&expr)? {
+                    let ScalarExpr::Cast { expr: inner, .. } = *expr else {
+                        unreachable!("analyzed row coercion")
+                    };
+                    expr = inner;
+                }
                 self.in_place(&mut expr)?;
                 ScalarExpr::InSubquery {
                     expr,

@@ -65,7 +65,7 @@ impl BinderContext<'_> {
         target: Option<&ColumnType>,
         operand: &ScalarExpr,
     ) -> Result<bool, SQLError> {
-        crate::type_resolution::inference::cast_preserves_operand(
+        crate::type_resolution::inference::polymorphic_cast_preserves_operand(
             target,
             operand,
             self.schema,
@@ -73,6 +73,17 @@ impl BinderContext<'_> {
             self.resolver,
             &self.control,
         )
+    }
+
+    pub(super) fn quantified_operand_casts(&self, expr: &ScalarExpr) -> Result<usize, SQLError> {
+        let (_, depth) = crate::type_resolution::inference::quantified_operand(
+            expr,
+            self.schema,
+            self.params,
+            self.resolver,
+            &self.control,
+        )?;
+        Ok(depth)
     }
 
     pub(super) fn infer(
