@@ -4,17 +4,13 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::bind_call_in_place_with_control;
-use crate::{
-    ast::{FunctionBinding, NumericOperator},
-    type_resolution::call,
-    SQLError,
-};
+use super::{bind_call_in_place_with_control, OperatorCall};
+use crate::{ast::FunctionBinding, type_resolution::call, SQLError};
 use uqa_core::memory::{MemoryReservation, ProductionControl};
 
 /// Build selected numeric metadata beside the existing call, then replace only the binding owner. The shared selector fills empty signature/error slots; it never discards an allocating field from this destination.
 pub(in crate::type_resolution) fn bind_owned_call(
-    operator: NumericOperator,
+    operator: OperatorCall,
     call: crate::type_resolution::OwnedBindingCall,
     infer: &mut call::InferType<'_>,
     control: &ProductionControl<'_>,

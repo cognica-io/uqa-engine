@@ -174,13 +174,13 @@ impl Encoder<'_> {
                 body,
                 operator,
                 quantifier,
-            } => self.sublink(
-                SubqueryInput::Comparison {
-                    op: crate::type_resolution::BinaryOperatorInput::from_parts(operator)?,
-                    left: expr,
-                    quantifier: Some(*quantifier),
-                },
+                test,
+            } => self.comparison_sublink(
+                expr,
                 body,
+                crate::type_resolution::BinaryOperatorInput::from_parts(operator)?,
+                Some(*quantifier),
+                test.as_deref(),
             )?,
             Expr::Case {
                 base,
@@ -375,14 +375,7 @@ impl Encoder<'_> {
 
     fn binary(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<TypedNode, SQLError> {
         if let (Expr::Row(_), Expr::ScalarSubquery(query)) = (lhs, rhs) {
-            return self.sublink(
-                SubqueryInput::Comparison {
-                    op: op.into(),
-                    left: lhs,
-                    quantifier: None,
-                },
-                query,
-            );
+            return self.comparison_sublink(lhs, query, op.into(), None, None);
         }
         if let (Expr::Row(left), Expr::Row(right)) = (lhs, rhs) {
             return self.row_comparison(op, left, right);

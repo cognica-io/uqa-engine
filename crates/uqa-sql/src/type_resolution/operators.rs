@@ -12,8 +12,10 @@ use super::common::{base_type, common_numeric_type, merge_value_types, numeric_r
 
 mod btree;
 mod catalog;
+pub(super) use catalog::binary_overloads;
 pub(crate) mod comparison;
 pub(super) mod numeric;
+mod range_predicates;
 mod reference;
 mod resolution;
 mod volatility;

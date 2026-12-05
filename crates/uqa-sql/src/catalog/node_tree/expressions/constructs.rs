@@ -74,15 +74,10 @@ impl Encoder<'_> {
                     .map(Some);
             }
             Some(FunctionDispatch::Range { operation, .. }) => {
-                use crate::ast::RangeFunctionOperation as Range;
-                let symbol = match operation {
-                    Range::Contains | Range::ContainsElement => "@>",
-                    Range::ContainedBy | Range::ElementContainedBy => "<@",
-                    Range::Overlap => "&&",
-                    Range::Adjacent => "-|-",
-                    _ => return Ok(None),
-                };
-                return self.named_binary_operator(symbol, args).map(Some);
+                return operation
+                    .operator_symbol()
+                    .map(|symbol| self.named_binary_operator(symbol, args))
+                    .transpose();
             }
             Some(FunctionDispatch::FieldSelect) => {
                 return self

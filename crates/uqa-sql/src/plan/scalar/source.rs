@@ -153,6 +153,7 @@ pub(super) enum Node<'a> {
         body: Source<'a, SelectStmt>,
         operator: Items<'a, String>,
         quantifier: crate::ast::Quantifier,
+        test: Option<Source<'a, Box<crate::ir::BoundSubqueryTest>>>,
     },
 }
 
@@ -272,7 +273,9 @@ fn borrowed(expression: &Expr) -> Node<'_> {
             body,
             operator,
             quantifier,
+            test,
         } => Node::QuantifiedSubquery {
+            test: test.as_ref().map(Source::Borrowed),
             expr: Source::Borrowed(expr),
             body: Source::Borrowed(body),
             operator: Items::Borrowed(operator.iter()),

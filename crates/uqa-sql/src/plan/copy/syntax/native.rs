@@ -361,6 +361,17 @@ impl Field for ast::ReferenceName {
         Ok(Self::from(input.copying.take(text)).with_position(self.position()))
     }
 }
+impl Field for Box<crate::ir::BoundSubqueryTest> {
+    async fn copy_from<'s>(&'s self, input: &mut Input<'s>) -> Result<Self> {
+        let control = input.control();
+        let value = construction::retain_with(control, || {
+            self.copy_boxed_with_work(&control, &mut input.work)
+        })?
+        .await?;
+        Ok(input.copying.take(value))
+    }
+}
+
 impl<T: Field> Field for Option<T> {
     fn fits(&self, window: &mut Window) -> bool {
         self.as_ref().is_none_or(|value| window.field(value))

@@ -566,11 +566,11 @@ impl Binder<'_, '_> {
             self.coerce_concat_call(&mut call)?;
             return Ok(call.into_expression());
         }
-        if let Some((binding, crate::ast::FunctionDispatch::NumericOperator(operator))) = call
-            .binding
-            .as_mut()
-            .and_then(|binding| binding.dispatch.map(|dispatch| (binding, dispatch)))
-        {
+        if let Some(operator) = super::OperatorCall::from_dispatch(
+            &call.name,
+            call.binding.as_ref().and_then(|binding| binding.dispatch),
+        )? {
+            let binding = call.binding.as_mut().expect("structural operator");
             let mut common = |expression: &ScalarExpr| {
                 super::common::common_context_expression_type_with_control(
                     expression, schema, params, resolver, &control,

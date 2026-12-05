@@ -197,12 +197,8 @@ impl Dispatch<'_> {
             return Ok(());
         };
         let dispatch = binding.as_ref().and_then(|binding| binding.dispatch);
-        if dispatch.is_some()
-            && !matches!(
-                dispatch,
-                Some(crate::ast::FunctionDispatch::NumericOperator(_))
-            )
-        {
+        let operator = crate::type_resolution::OperatorCall::from_dispatch(name, dispatch)?;
+        if dispatch.is_some() && operator.is_none() {
             return Ok(());
         }
         let resolver = self.scope.query_function_type_resolver_for_subqueries(
@@ -229,16 +225,17 @@ impl Dispatch<'_> {
         )
         .await?;
         let (names, types, variadic) = &*arguments;
-        if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) = dispatch {
-            let selected = crate::type_resolution::numeric_operator_types(operator, types)?;
-            binding
-                .as_mut()
-                .expect("structural operator")
-                .argument_types = selected
-                .arguments
-                .iter()
-                .map(crate::ColumnType::sql_name)
-                .collect();
+        if let Some(operator) = operator {
+            let selected = operator.types(types, control)?;
+            let dispatch = operator.dispatch(&selected, control)?;
+            let (names, memory) = selected.argument_names(control)?.into_parts();
+            let binding = binding.as_mut().expect("structural operator");
+            if let Some(dispatch) = dispatch {
+                binding.dispatch = Some(dispatch);
+            }
+            binding.argument_types = names;
+            self.scope.stored_binding_memory =
+                control.combine(self.scope.stored_binding_memory.take(), memory);
             return Ok(());
         }
         let selected = select_overload(

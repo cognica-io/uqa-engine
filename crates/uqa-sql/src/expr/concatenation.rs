@@ -8,6 +8,8 @@
 
 use super::{EvalContext, Result, SQLError};
 use crate::ast::FunctionBinding;
+use crate::catalog::operators::OperandType;
+use crate::type_resolution::concatenation;
 use uqa_core::{
     memory::{Produced, ProductionControl},
     Value,
@@ -25,14 +27,20 @@ pub(super) fn evaluate(
         return Err(SQLError::Internal("invalid concatenation operands".into()));
     };
     let mixed = match oid {
-        Some(2779) => Some(1),
-        Some(2780) => Some(0),
-        Some(654 | 2018 | 3284) | None => None,
-        Some(_) => {
-            return Err(SQLError::Internal(
-                "invalid scalar concatenation identity".into(),
-            ))
+        Some(oid) => {
+            let operator = concatenation::selected(oid)
+                .filter(|operator| {
+                    matches!(
+                        operator.result,
+                        OperandType::Text | OperandType::Bytea | OperandType::JsonB
+                    )
+                })
+                .ok_or_else(|| {
+                    SQLError::Internal("invalid scalar concatenation identity".into())
+                })?;
+            concatenation::text_conversion(operator)
         }
+        None => None,
     };
     if let Some(position) = mixed {
         let [left_type, right_type] = binding.argument_types.as_slice() else {

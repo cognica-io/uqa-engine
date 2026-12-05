@@ -10,7 +10,7 @@ use crate::{
     ir::{ScalarFrameBound, ScalarOrder, ScalarWindowFrame, ScalarWindowSpec},
     plan::{
         retirement::{Pending, Retire},
-        scalar::resources::input::{boxed_from, map_from, Work},
+        scalar::resources::input::{map_from, Work},
     },
 };
 
@@ -257,30 +257,11 @@ impl Parts {
             }
             ScalarExpr::Cast { ty, .. } => Metadata::Cast(lowering.text_from(ty, work).await?),
             ScalarExpr::QuantifiedSubquery { operator, test, .. } => {
-                use crate::ir::BoundSubqueryTest;
                 let operator = map_from!(lowering, operator.iter(), work, |part| {
                     lowering.text_from(part, work).await?
                 });
-                let test = match test.as_deref() {
-                    Some(test) => Some(boxed_from!(
-                        lowering,
-                        work,
-                        BoundSubqueryTest,
-                        match test {
-                            BoundSubqueryTest::Comparison {
-                                strategy,
-                                operators,
-                            } => BoundSubqueryTest::Comparison {
-                                strategy: *strategy,
-                                operators: map_from!(lowering, operators.iter(), work, |oid| *oid),
-                            },
-                            BoundSubqueryTest::Function { operator, binding } =>
-                                BoundSubqueryTest::Function {
-                                    operator: *operator,
-                                    binding: lowering.binding_from(binding, None, work).await?,
-                                },
-                        }
-                    )),
+                let test = match test {
+                    Some(test) => Some(lowering.quantified_test_from(test, work).await?),
                     None => None,
                 };
                 Metadata::QuantifiedOperator(operator, test)

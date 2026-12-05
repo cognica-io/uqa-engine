@@ -131,6 +131,78 @@
     {
       "id": "read_routine",
       "sql": "SELECT quantified_result(3) AS hit"
+    },
+    {
+      "id": "range_shift_left",
+      "sql": "SELECT '[1,3)'::int4range << ANY (SELECT '[3,5)'::int4range) AS result"
+    },
+    {
+      "id": "range_shift_right",
+      "sql": "SELECT '[3,5)'::int4range >> ALL (SELECT '[1,3)'::int4range) AS result"
+    },
+    {
+      "id": "range_left_overlap",
+      "sql": "SELECT '[1,4)'::int4range &< ANY (SELECT '[3,6)'::int4range) AS result"
+    },
+    {
+      "id": "range_right_overlap",
+      "sql": "SELECT '[1,4)'::int4range &> ANY (SELECT '[3,6)'::int4range) AS result"
+    },
+    {
+      "id": "range_empty",
+      "sql": "SELECT 'empty'::int4range << ALL (SELECT '[1,3)'::int4range) AS result"
+    },
+    {
+      "id": "range_nullable",
+      "sql": "SELECT '[1,3)'::int4range << ANY (VALUES ('[2,4)'::int4range), (NULL::int4range)) AS result"
+    },
+    {
+      "id": "range_multirange",
+      "sql": "SELECT '{[1,2),[3,4)}'::int4multirange << ANY (SELECT '[4,6)'::int4range) AS result"
+    },
+    {
+      "id": "scalar_shifts",
+      "sql": "SELECT 12 << 1 AS left_shift, B'1100' >> 1 AS bits, '[1,3)'::int4range << '[3,5)'::int4range AS strictly_left, '[3,5)'::int4range >> '[1,3)'::int4range AS strictly_right"
+    },
+    {
+      "id": "scalar_positions",
+      "sql": "SELECT '[1,4)'::int4range &< '[3,6)'::int4range AS left_side, '[1,4)'::int4range &> '[3,6)'::int4range AS right_side, '{}'::int4multirange &< '{}'::int4multirange AS empty, NULL::int4range &> '[2,3)'::int4range AS missing"
+    },
+    {
+      "id": "inclusive_positions",
+      "sql": "SELECT '[1,3]'::numrange << '[3,5)'::numrange AS touching, '[1,3)'::numrange << '[3,5]'::numrange AS separate, '[1,3]'::numrange &< '(0,3)'::numrange AS upper_inclusive, '(1,4)'::numrange &> '[1,2]'::numrange AS lower_exclusive"
+    },
+    {
+      "id": "infinite_positions",
+      "sql": "SELECT '(,3)'::int4range &> '(,8)'::int4range AS same_lower, '[1,)'::int4range &< '[1,9)'::int4range AS unbounded_upper, '[1,3)'::int4range OPERATOR(pg_catalog.<<) ANY (SELECT '{[3,5),[9,12)}'::int4multirange) AS before_all"
+    },
+    {
+      "id": "multi_positions",
+      "sql": "SELECT '{[1,2),[7,8)}'::int4multirange << '{[4,6)}'::int4multirange AS hole, '{[1,2),[7,8)}'::int4multirange &< '{[2,9)}'::int4multirange AS last_bound, '[2,4)'::int4range &> '{[1,2),[9,10)}'::int4multirange AS first_bound"
+    },
+    {
+      "id": "operator_shadow",
+      "sql": "CREATE FUNCTION public.\"&<\"(int4range,int4range) RETURNS boolean LANGUAGE SQL IMMUTABLE RETURN false"
+    },
+    {
+      "id": "operator_shadow_call",
+      "sql": "SELECT '[1,2)'::int4range OPERATOR(pg_catalog.&<) '[3,4)'::int4range AS qualified, public.\"&<\"('[1,2)'::int4range,'[3,4)'::int4range) AS routine"
+    },
+    {
+      "id": "stored_range_view",
+      "sql": "CREATE VIEW positions AS SELECT '[1,3)'::int4range << ANY (SELECT '[3,4)'::int4range) AS any_left, '[2,4)'::int4range &> '[3,5)'::int4range AS right_bound"
+    },
+    {
+      "id": "read_range_view",
+      "sql": "SELECT any_left, right_bound FROM positions"
+    },
+    {
+      "id": "stored_range_routine",
+      "sql": "CREATE FUNCTION range_before_all(int4range) RETURNS boolean LANGUAGE SQL RETURN $1 OPERATOR(pg_catalog.<<) ALL (VALUES ('[4,6)'::int4range), ('[5,7)'::int4range))"
+    },
+    {
+      "id": "read_range_routine",
+      "sql": "SELECT range_before_all('[1,4)'::int4range) AS yes, range_before_all('empty'::int4range) AS no"
     }
   ]
 }

@@ -413,6 +413,8 @@ pub enum Expr {
         body: Box<SelectStmt>,
         operator: Vec<String>,
         quantifier: Quantifier,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        test: Option<Box<crate::ir::BoundSubqueryTest>>,
     },
     /// An evaluated builtin datum whose encoded payload is owned by the invoking statement.
     #[serde(untagged, skip_deserializing)]

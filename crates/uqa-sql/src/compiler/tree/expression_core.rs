@@ -460,6 +460,7 @@ pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> 
                 })
             } else {
                 Ok(Expr::QuantifiedSubquery {
+                    test: None,
                     expr,
                     body,
                     operator,

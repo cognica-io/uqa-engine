@@ -64,7 +64,8 @@ impl<'a> Fields<'a> {
                 self.scalar([operation.image_tag()]);
                 self.scalar(type_oid.to_le_bytes());
             }
-            D::NamedArgument
+            D::CatalogBinary
+            | D::NamedArgument
             | D::VariadicArgument
             | D::ArraySubscripts
             | D::ArraySlices

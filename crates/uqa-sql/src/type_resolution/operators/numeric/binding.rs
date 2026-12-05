@@ -6,9 +6,9 @@
 
 //! Numeric syntax binding retains new signature names and deferred errors under its enclosing expression lease.
 
-use super::numeric_operator_types_with_control;
+use super::OperatorCall;
 use crate::{
-    ast::{FunctionBinding, FunctionResolutionError, NumericOperator, OperatorResolutionError},
+    ast::{FunctionBinding, FunctionResolutionError, OperatorResolutionError},
     type_resolution::call,
     SQLError, ScalarExpr,
 };
@@ -18,7 +18,7 @@ use uqa_core::{
 };
 
 pub(in crate::type_resolution) fn bind_call_in_place_with_control(
-    operator: NumericOperator,
+    operator: impl Into<OperatorCall>,
     binding: &mut FunctionBinding,
     arguments: &[ScalarExpr],
     memory: &mut Option<MemoryReservation>,
@@ -59,14 +59,13 @@ pub(in crate::type_resolution) fn bind_call_in_place_with_control(
     }) {
         return Ok(());
     }
-    match numeric_operator_types_with_control(operator, &types, control) {
+    let operator = operator.into();
+    match operator.types(&types, control) {
         Ok(selected) => {
-            let mut names = ProductionVec::new(*control);
-            names.reserve(selected.arguments.len())?;
-            for ty in &selected.arguments {
-                names.push_produced(ty.sql_name_with_control(control)?)?;
+            let names = selected.argument_names(control)?;
+            if let Some(dispatch) = operator.dispatch(&selected, control)? {
+                binding.dispatch = Some(dispatch);
             }
-            let names = names.finish()?;
             let (names, extra) = names.into_parts();
             *memory = control.combine(memory.take(), extra);
             binding.argument_types = names;

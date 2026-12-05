@@ -38,6 +38,7 @@ projected_struct!(OperatorResolutionError {
 
 projected_enum!(FunctionDispatch {
     NumericOperator(value),
+    CatalogBinary,
     ObjectPrivilege(value),
     Pattern { operator: required, oid: optional },
     PatternEscape { similar: required },
@@ -122,7 +123,11 @@ projected_enum!(RangeFunctionOperation {
     ContainedBy,
     ContainsElement,
     ElementContainedBy,
-    Adjacent
+    Adjacent,
+    StrictlyLeft,
+    StrictlyRight,
+    DoesNotExtendRight,
+    DoesNotExtendLeft
 });
 
 projected_enum!(NumericOperator {

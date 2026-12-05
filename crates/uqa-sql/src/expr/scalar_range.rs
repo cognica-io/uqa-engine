@@ -15,6 +15,7 @@ use super::{
 };
 use crate::ast::{RangeFunctionOperation, RangeSubtype};
 use uqa_core::memory::{Produced, ProductionControl, ProductionVec};
+use RangeFunctionOperation as Op;
 
 mod sets;
 use sets::RangeSet;
@@ -85,23 +86,6 @@ pub(super) fn eval_dispatched_range_function_with_control(
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>> {
     control.check()?;
-    let operation = match operation {
-        RangeFunctionOperation::Lower => "lower",
-        RangeFunctionOperation::Upper => "upper",
-        RangeFunctionOperation::IsEmpty => "isempty",
-        RangeFunctionOperation::LowerInclusive => "lower_inc",
-        RangeFunctionOperation::UpperInclusive => "upper_inc",
-        RangeFunctionOperation::LowerInfinite => "lower_inf",
-        RangeFunctionOperation::UpperInfinite => "upper_inf",
-        RangeFunctionOperation::Merge => "merge",
-        RangeFunctionOperation::Multirange => "multirange",
-        RangeFunctionOperation::Overlap => "overlap",
-        RangeFunctionOperation::Contains => "contains",
-        RangeFunctionOperation::ContainedBy => "contained_by",
-        RangeFunctionOperation::ContainsElement => "contains_element",
-        RangeFunctionOperation::ElementContainedBy => "element_contained_by",
-        RangeFunctionOperation::Adjacent => "adjacent",
-    };
     for argument in args {
         control.check()?;
         if matches!(argument, Value::Null) {
@@ -109,20 +93,26 @@ pub(super) fn eval_dispatched_range_function_with_control(
         }
     }
     match operation {
-        "lower" | "upper" | "isempty" | "lower_inc" | "upper_inc" | "lower_inf" | "upper_inf" => {
-            accessor(operation, subtype, multirange, args, control)
-        }
-        "merge" => merge(subtype, multirange, args, control),
-        "multirange" => multirange_constructor(subtype, args, control),
-        "overlap" | "contains" | "contained_by" | "adjacent" => {
-            operator(operation, subtype, multirange, args, control)
-        }
-        "contains_element" | "element_contained_by" => {
+        Op::Lower
+        | Op::Upper
+        | Op::IsEmpty
+        | Op::LowerInclusive
+        | Op::UpperInclusive
+        | Op::LowerInfinite
+        | Op::UpperInfinite => accessor(operation, subtype, multirange, args, control),
+        Op::Merge => merge(subtype, multirange, args, control),
+        Op::Multirange => multirange_constructor(subtype, args, control),
+        Op::Overlap
+        | Op::Contains
+        | Op::ContainedBy
+        | Op::Adjacent
+        | Op::StrictlyLeft
+        | Op::StrictlyRight
+        | Op::DoesNotExtendRight
+        | Op::DoesNotExtendLeft => operator(operation, subtype, multirange, args, control),
+        Op::ContainsElement | Op::ElementContainedBy => {
             element_containment(operation, subtype, multirange, args, control)
         }
-        _ => Err(SQLError::Internal(format!(
-            "unknown range dispatch operation `{operation}`"
-        ))),
     }
 }
 
@@ -235,7 +225,7 @@ fn null_multirange_member() -> SQLError {
 }
 
 fn accessor(
-    operation: &str,
+    operation: RangeFunctionOperation,
     subtype: RangeSubtype,
     multirange: bool,
     args: &[Value],
@@ -243,11 +233,12 @@ fn accessor(
 ) -> Result<Produced<Value>> {
     let [argument] = args else {
         return Err(SQLError::TypeMismatch(format!(
-            "{operation} takes 1 argument"
+            "{} takes 1 argument",
+            operation.label()
         )));
     };
     let ranges = RangeSet::read(argument, subtype, multirange, control)?;
-    if operation == "isempty" {
+    if operation == Op::IsEmpty {
         return inline_value(
             Value::Bool(if multirange {
                 ranges.ranges().is_empty()
@@ -261,22 +252,22 @@ fn accessor(
         );
     }
     let range = match operation {
-        "lower" | "lower_inc" | "lower_inf" => ranges.ranges().first(),
-        "upper" | "upper_inc" | "upper_inf" => ranges.ranges().last(),
-        _ => None,
+        Op::Lower | Op::LowerInclusive | Op::LowerInfinite => ranges.ranges().first(),
+        Op::Upper | Op::UpperInclusive | Op::UpperInfinite => ranges.ranges().last(),
+        _ => unreachable!("selected range accessor"),
     };
     let Some(range) = range.filter(|range| !range.is_empty()) else {
         return inline_value(
             match operation {
-                "lower" | "upper" => Value::Null,
+                Op::Lower | Op::Upper => Value::Null,
                 _ => Value::Bool(false),
             },
             control,
         );
     };
     match operation {
-        "lower" | "upper" => {
-            let bound = if operation == "lower" {
+        Op::Lower | Op::Upper => {
+            let bound = if operation == Op::Lower {
                 range.lower()
             } else {
                 range.upper()
@@ -286,16 +277,16 @@ fn accessor(
                 None => inline_value(Value::Null, control),
             }
         }
-        "lower_inc" => inline_value(
+        Op::LowerInclusive => inline_value(
             Value::Bool(range.lower().is_some() && range.lower_inclusive()),
             control,
         ),
-        "upper_inc" => inline_value(
+        Op::UpperInclusive => inline_value(
             Value::Bool(range.upper().is_some() && range.upper_inclusive()),
             control,
         ),
-        "lower_inf" => inline_value(Value::Bool(range.lower().is_none()), control),
-        "upper_inf" => inline_value(Value::Bool(range.upper().is_none()), control),
+        Op::LowerInfinite => inline_value(Value::Bool(range.lower().is_none()), control),
+        Op::UpperInfinite => inline_value(Value::Bool(range.upper().is_none()), control),
         _ => unreachable!(),
     }
 }
@@ -327,7 +318,7 @@ fn merge(
 }
 
 fn operator(
-    operation: &str,
+    operation: RangeFunctionOperation,
     subtype: RangeSubtype,
     left_multirange: bool,
     args: &[Value],
@@ -335,17 +326,27 @@ fn operator(
 ) -> Result<Produced<Value>> {
     let [left, right] = args else {
         return Err(SQLError::TypeMismatch(format!(
-            "range {operation} operator takes 2 arguments"
+            "{} takes 2 arguments",
+            operation.label()
         )));
     };
     let left = RangeSet::read(left, subtype, left_multirange, control)?;
     let right = RangeSet::read_auto(right, subtype, control)?;
     inline_value(
         Value::Bool(match operation {
-            "overlap" => left.overlaps(&right, control)?,
-            "contains" => left.contains(&right, control)?,
-            "contained_by" => right.contains(&left, control)?,
-            "adjacent" => left.adjacent(&right, control)?,
+            Op::Overlap => left.overlaps(&right, control)?,
+            Op::Contains => left.contains(&right, control)?,
+            Op::ContainedBy => right.contains(&left, control)?,
+            Op::Adjacent => left.adjacent(&right, control)?,
+            Op::StrictlyLeft
+            | Op::StrictlyRight
+            | Op::DoesNotExtendRight
+            | Op::DoesNotExtendLeft => CanonicalRange::relative_position(
+                left.ranges(),
+                right.ranges(),
+                operation,
+                control,
+            )?,
             _ => unreachable!(),
         }),
         control,
@@ -353,7 +354,7 @@ fn operator(
 }
 
 fn element_containment(
-    operation: &str,
+    operation: RangeFunctionOperation,
     subtype: RangeSubtype,
     multirange: bool,
     args: &[Value],
@@ -361,10 +362,11 @@ fn element_containment(
 ) -> Result<Produced<Value>> {
     let [left, right] = args else {
         return Err(SQLError::TypeMismatch(format!(
-            "range {operation} operator takes 2 arguments"
+            "{} takes 2 arguments",
+            operation.label()
         )));
     };
-    let (range, element) = if operation == "contains_element" {
+    let (range, element) = if operation == Op::ContainsElement {
         (left, right)
     } else {
         (right, left)
