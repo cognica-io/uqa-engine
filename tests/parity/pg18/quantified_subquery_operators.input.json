@@ -1,0 +1,208 @@
+{
+  "cases": [
+    {
+      "id": "version",
+      "sql": "SELECT version()"
+    },
+    {
+      "id": "single",
+      "sql": "SELECT 1 < ANY (SELECT 2) AS less, 2 >= ALL (SELECT 1::bigint) AS greater, 1 = ALL (SELECT 2) AS eq, 2 <> ANY (SELECT 1) AS ne"
+    },
+    {
+      "id": "some",
+      "sql": "SELECT 2 <= SOME (VALUES (1),(2),(3)) AS some, 4 > ALL (VALUES (1),(2),(3)) AS every"
+    },
+    {
+      "id": "unknown",
+      "sql": "SELECT 3 < ANY (VALUES (1),(NULL::integer)) AS undecided, 1 < ANY (VALUES (NULL::integer),(2)) AS decided, 3 >= ALL (VALUES (2),(NULL::integer)) AS undecided_all"
+    },
+    {
+      "id": "empty",
+      "sql": "SELECT NULL::integer < ANY (SELECT 1 WHERE false) AS none, NULL::integer >= ALL (SELECT 1 WHERE false) AS every"
+    },
+    {
+      "id": "null_left",
+      "sql": "SELECT NULL::integer > ANY (SELECT 1) AS some, NULL::integer <> ALL (SELECT 1) AS every"
+    },
+    {
+      "id": "row",
+      "sql": "SELECT ROW(1,9) < ANY (VALUES (1,8),(2,0)) AS some, ROW(1,9) >= ALL (VALUES (1,8),(1,9)) AS every"
+    },
+    {
+      "id": "row_null",
+      "sql": "SELECT ROW(1,NULL::int) < ANY (VALUES (2,0)) AS first, ROW(1,NULL::int) <= ALL (VALUES (1,0)) AS unknown, ROW(2,1) <> ANY (VALUES (1,NULL::int)) AS different"
+    },
+    {
+      "id": "row_cross",
+      "sql": "SELECT ROW(1::smallint,2::bigint) <= ALL (VALUES (1::bigint,2::smallint),(2,0)) AS comparison"
+    },
+    {
+      "id": "scalar_case",
+      "sql": "SELECT CASE WHEN 1 < ANY (SELECT 2) THEN true ELSE false END AS result"
+    },
+    {
+      "id": "pattern",
+      "sql": "SELECT 'abc' LIKE ANY (VALUES ('a%'),('b%')) AS prefix, 'AB' ILIKE ALL (VALUES ('a%'),('%b')) AS folded, 'ab' !~ ALL (VALUES ('x'),('y')) AS regex"
+    },
+    {
+      "id": "pattern_null",
+      "sql": "SELECT 'b' LIKE ANY (VALUES (NULL::text),('a%')) AS unknown, NULL::text LIKE ALL (SELECT 'a%' WHERE false) AS every"
+    },
+    {
+      "id": "containment",
+      "sql": "SELECT ARRAY[1,2] @> ANY (VALUES (ARRAY[2]),(ARRAY[3])) AS contains, ARRAY[1] && ALL (VALUES (ARRAY[1,2]),(ARRAY[2])) AS overlaps"
+    },
+    {
+      "id": "qualified",
+      "sql": "SELECT 2 OPERATOR(pg_catalog.<) ANY (SELECT 3) AS less, 2 OPERATOR(pg_catalog.=) ANY (SELECT 2) AS equal"
+    },
+    {
+      "id": "qualified_pattern",
+      "sql": "SELECT 'abc' OPERATOR(pg_catalog.~~) ALL (SELECT 'a%') AS matched"
+    },
+    {
+      "id": "outer",
+      "sql": "CREATE TABLE q_outer (id integer, x integer)"
+    },
+    {
+      "id": "inner",
+      "sql": "CREATE TABLE q_inner (id integer, lo integer, hi integer)"
+    },
+    {
+      "id": "populate_outer",
+      "sql": "INSERT INTO q_outer VALUES (1,3),(2,4),(3,NULL)"
+    },
+    {
+      "id": "populate_inner",
+      "sql": "INSERT INTO q_inner VALUES (1,1,3),(1,2,4),(2,NULL,2)"
+    },
+    {
+      "id": "correlated",
+      "sql": "SELECT o.id, o.x < ANY (SELECT i.hi FROM q_inner i WHERE i.id=o.id) AS any_match, o.x >= ALL (SELECT i.lo FROM q_inner i WHERE i.id=o.id) AS all_match FROM q_outer o ORDER BY o.id"
+    },
+    {
+      "id": "row_correlated",
+      "sql": "SELECT o.id, ROW(o.id,o.x) >= ALL (SELECT i.id,i.lo FROM q_inner i WHERE i.id=o.id) AS matched FROM q_outer o ORDER BY o.id"
+    },
+    {
+      "id": "width_low",
+      "sql": "SELECT ROW(1,2) < ANY (SELECT 2)"
+    },
+    {
+      "id": "width_high",
+      "sql": "SELECT 1 <= ALL (SELECT 2,3)"
+    },
+    {
+      "id": "wrong_type",
+      "sql": "SELECT 1 < ALL (SELECT true)"
+    },
+    {
+      "id": "non_boolean",
+      "sql": "SELECT 1 + ANY (SELECT 2)"
+    },
+    {
+      "id": "row_non_boolean",
+      "sql": "SELECT ROW(1,2) + ALL (SELECT 1,2)"
+    },
+    {
+      "id": "row_pattern",
+      "sql": "SELECT ROW('a'::text,'b'::text) LIKE ANY (SELECT 'a'::text,'b'::text)"
+    },
+    {
+      "id": "unknown_schema",
+      "sql": "SELECT 1 OPERATOR(no_such_schema.<) ANY (SELECT 2)"
+    },
+    {
+      "id": "not_in_empty",
+      "sql": "SELECT 1 NOT IN (SELECT 2 WHERE false) AS result"
+    },
+    {
+      "id": "make_view",
+      "sql": "CREATE VIEW quantified_view AS SELECT o.id, o.x < ANY (SELECT i.hi FROM q_inner i WHERE o.id=i.id) AS hit FROM q_outer o"
+    },
+    {
+      "id": "read_view",
+      "sql": "SELECT * FROM quantified_view ORDER BY id"
+    },
+    {
+      "id": "make_routine",
+      "sql": "CREATE FUNCTION quantified_result(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ALL (SELECT lo FROM q_inner)"
+    },
+    {
+      "id": "read_routine",
+      "sql": "SELECT quantified_result(3) AS hit"
+    },
+    {
+      "id": "range_shift_left",
+      "sql": "SELECT '[1,3)'::int4range << ANY (SELECT '[3,5)'::int4range) AS result"
+    },
+    {
+      "id": "range_shift_right",
+      "sql": "SELECT '[3,5)'::int4range >> ALL (SELECT '[1,3)'::int4range) AS result"
+    },
+    {
+      "id": "range_left_overlap",
+      "sql": "SELECT '[1,4)'::int4range &< ANY (SELECT '[3,6)'::int4range) AS result"
+    },
+    {
+      "id": "range_right_overlap",
+      "sql": "SELECT '[1,4)'::int4range &> ANY (SELECT '[3,6)'::int4range) AS result"
+    },
+    {
+      "id": "range_empty",
+      "sql": "SELECT 'empty'::int4range << ALL (SELECT '[1,3)'::int4range) AS result"
+    },
+    {
+      "id": "range_nullable",
+      "sql": "SELECT '[1,3)'::int4range << ANY (VALUES ('[2,4)'::int4range), (NULL::int4range)) AS result"
+    },
+    {
+      "id": "range_multirange",
+      "sql": "SELECT '{[1,2),[3,4)}'::int4multirange << ANY (SELECT '[4,6)'::int4range) AS result"
+    },
+    {
+      "id": "scalar_shifts",
+      "sql": "SELECT 12 << 1 AS left_shift, B'1100' >> 1 AS bits, '[1,3)'::int4range << '[3,5)'::int4range AS strictly_left, '[3,5)'::int4range >> '[1,3)'::int4range AS strictly_right"
+    },
+    {
+      "id": "scalar_positions",
+      "sql": "SELECT '[1,4)'::int4range &< '[3,6)'::int4range AS left_side, '[1,4)'::int4range &> '[3,6)'::int4range AS right_side, '{}'::int4multirange &< '{}'::int4multirange AS empty, NULL::int4range &> '[2,3)'::int4range AS missing"
+    },
+    {
+      "id": "inclusive_positions",
+      "sql": "SELECT '[1,3]'::numrange << '[3,5)'::numrange AS touching, '[1,3)'::numrange << '[3,5]'::numrange AS separate, '[1,3]'::numrange &< '(0,3)'::numrange AS upper_inclusive, '(1,4)'::numrange &> '[1,2]'::numrange AS lower_exclusive"
+    },
+    {
+      "id": "infinite_positions",
+      "sql": "SELECT '(,3)'::int4range &> '(,8)'::int4range AS same_lower, '[1,)'::int4range &< '[1,9)'::int4range AS unbounded_upper, '[1,3)'::int4range OPERATOR(pg_catalog.<<) ANY (SELECT '{[3,5),[9,12)}'::int4multirange) AS before_all"
+    },
+    {
+      "id": "multi_positions",
+      "sql": "SELECT '{[1,2),[7,8)}'::int4multirange << '{[4,6)}'::int4multirange AS hole, '{[1,2),[7,8)}'::int4multirange &< '{[2,9)}'::int4multirange AS last_bound, '[2,4)'::int4range &> '{[1,2),[9,10)}'::int4multirange AS first_bound"
+    },
+    {
+      "id": "operator_shadow",
+      "sql": "CREATE FUNCTION public.\"&<\"(int4range,int4range) RETURNS boolean LANGUAGE SQL IMMUTABLE RETURN false"
+    },
+    {
+      "id": "operator_shadow_call",
+      "sql": "SELECT '[1,2)'::int4range OPERATOR(pg_catalog.&<) '[3,4)'::int4range AS qualified, public.\"&<\"('[1,2)'::int4range,'[3,4)'::int4range) AS routine"
+    },
+    {
+      "id": "stored_range_view",
+      "sql": "CREATE VIEW positions AS SELECT '[1,3)'::int4range << ANY (SELECT '[3,4)'::int4range) AS any_left, '[2,4)'::int4range &> '[3,5)'::int4range AS right_bound"
+    },
+    {
+      "id": "read_range_view",
+      "sql": "SELECT any_left, right_bound FROM positions"
+    },
+    {
+      "id": "stored_range_routine",
+      "sql": "CREATE FUNCTION range_before_all(int4range) RETURNS boolean LANGUAGE SQL RETURN $1 OPERATOR(pg_catalog.<<) ALL (VALUES ('[4,6)'::int4range), ('[5,7)'::int4range))"
+    },
+    {
+      "id": "read_range_routine",
+      "sql": "SELECT range_before_all('[1,4)'::int4range) AS yes, range_before_all('empty'::int4range) AS no"
+    }
+  ]
+}

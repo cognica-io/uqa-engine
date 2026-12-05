@@ -10,7 +10,7 @@ use crate::{
     ir::{ScalarFrameBound, ScalarOrder, ScalarWindowFrame, ScalarWindowSpec},
     plan::{
         retirement::{Pending, Retire},
-        scalar::resources::input::Work,
+        scalar::resources::input::{map_from, Work},
     },
 };
 
@@ -21,6 +21,7 @@ enum Metadata {
     Composite(CompositeRowBinding),
     Cast(String),
     Collated(ColumnType),
+    QuantifiedOperator(Vec<String>, Option<Box<crate::ir::BoundSubqueryTest>>),
 }
 
 pub(super) enum Parts {
@@ -105,6 +106,7 @@ impl Parts {
             | ScalarExpr::Cast { .. }
             | ScalarExpr::Collated { .. }
             | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. }
             | ScalarExpr::Binary { .. }
             | ScalarExpr::Between { .. } => Self::Boxes([None, None, None]),
             ScalarExpr::InList { .. } => Self::InList {
@@ -254,6 +256,16 @@ impl Parts {
                 Metadata::Composite(lowering.composite_binding_from(binding, work).await?)
             }
             ScalarExpr::Cast { ty, .. } => Metadata::Cast(lowering.text_from(ty, work).await?),
+            ScalarExpr::QuantifiedSubquery { operator, test, .. } => {
+                let operator = map_from!(lowering, operator.iter(), work, |part| {
+                    lowering.text_from(part, work).await?
+                });
+                let test = match test {
+                    Some(test) => Some(lowering.quantified_test_from(test, work).await?),
+                    None => None,
+                };
+                Metadata::QuantifiedOperator(operator, test)
+            }
             ScalarExpr::Collated { ty, .. } => Metadata::Collated(
                 lowering
                     .type_from(Some(ty), work)
@@ -411,6 +423,22 @@ fn finish_boxes(
             subquery: *subquery,
             negated: *negated,
         },
+        ScalarExpr::QuantifiedSubquery {
+            subquery,
+            quantifier,
+            ..
+        } => {
+            let Metadata::QuantifiedOperator(operator, test) = metadata else {
+                unreachable!("quantified comparison metadata")
+            };
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery: *subquery,
+                operator,
+                quantifier: *quantifier,
+                test,
+            }
+        }
         _ => unreachable!("boxed scalar constructor"),
     }
 }

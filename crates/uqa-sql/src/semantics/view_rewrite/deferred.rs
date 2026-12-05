@@ -228,7 +228,8 @@ impl DeferredOuterRewrite {
         crate::plan::rewrite_scalar_expression(expression, &mut |node| {
             if let ScalarExpr::ScalarSubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
-            | ScalarExpr::InSubquery { subquery: id, .. } = node
+            | ScalarExpr::InSubquery { subquery: id, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node
             {
                 if let Some(query) = subqueries.get_mut(*id) {
                     self.query(query);
@@ -263,7 +264,8 @@ impl DeferredOuterRewrite {
                 &mut |node| match node {
                     ScalarExpr::ScalarSubquery(id)
                     | ScalarExpr::Exists { subquery: id, .. }
-                    | ScalarExpr::InSubquery { subquery: id, .. } => *id += offset,
+                    | ScalarExpr::InSubquery { subquery: id, .. }
+                    | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => *id += offset,
                     _ => {}
                 },
             );

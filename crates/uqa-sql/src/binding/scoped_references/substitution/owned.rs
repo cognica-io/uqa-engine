@@ -177,6 +177,7 @@ fn is_closed_expression(
                 | ScalarExpr::ScalarSubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. }
         );
         Ok::<_, SQLError>(true)
     })?;

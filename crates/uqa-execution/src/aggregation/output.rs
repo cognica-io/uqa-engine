@@ -400,7 +400,8 @@ fn references_external_row(
         | ScalarExpr::Column(_)
         | ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => true,
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => true,
         ScalarExpr::Default
         | ScalarExpr::Literal(_)
         | ScalarExpr::TypedLiteral { .. }

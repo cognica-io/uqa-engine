@@ -5,11 +5,26 @@
 //
 
 use super::*;
+use crate::ast::{
+    BooleanTest, EnumFunctionOperation, NumericOperator, PatternOperator, RangeFunctionOperation,
+    RangeSubtype,
+};
+use crate::catalog::image::function_dispatch::OperationTag;
 use std::io::Read;
 
+fn unassigned_tag<T: OperationTag>() -> u8 {
+    (u8::MIN..=u8::MAX)
+        .find(|&tag| T::from_image_tag(tag).is_err())
+        .expect("operation has an unassigned image tag")
+}
+
+#[track_caller]
 fn rejected(bytes: &[u8]) {
     let memory = MemoryBudget::new(16 << 20);
-    assert!(FunctionBinding::read_image(&mut &*bytes, &memory, &CancellationToken::new()).is_err());
+    assert!(
+        FunctionBinding::read_image(&mut &*bytes, &memory, &CancellationToken::new()).is_err(),
+        "accepted malformed binding image {bytes:02x?}"
+    );
     assert_eq!(memory.used(), 0);
 }
 
@@ -38,14 +53,23 @@ fn native_binding_import_rejects_truncation_trailing_bytes_and_unknown_tags() {
     }
     for tail in [
         vec![1, 255, 0],
-        vec![1, 0, 12, 0],
-        vec![1, 1, 9, 0, 0],
+        vec![1, 0, unassigned_tag::<NumericOperator>(), 0],
+        vec![1, 1, unassigned_tag::<PatternOperator>(), 0, 0],
         vec![1, 1, 0, 1, 0, 0, 0, 0, 0],
         vec![1, 2, 2, 0],
-        vec![1, 3, 6, 0],
-        vec![1, 42, 15, 0, 0, 0],
-        vec![1, 42, 0, 6, 0, 0],
-        vec![1, 43, 15, 0, 0, 0, 0, 0],
+        vec![1, 3, unassigned_tag::<BooleanTest>(), 0],
+        vec![1, 42, unassigned_tag::<RangeFunctionOperation>(), 0, 0, 0],
+        vec![1, 42, 0, unassigned_tag::<RangeSubtype>(), 0, 0],
+        vec![
+            1,
+            43,
+            unassigned_tag::<EnumFunctionOperation>(),
+            0,
+            0,
+            0,
+            0,
+            0,
+        ],
         vec![1, 40, 0, 2, 0],
     ] {
         let mut bad = bare[..38].to_vec();

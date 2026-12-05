@@ -109,7 +109,8 @@ pub(super) fn expression_contains_volatile_with_control(
             }
             ScalarExpr::ScalarSubquery(_)
             | ScalarExpr::Exists { .. }
-            | ScalarExpr::InSubquery { .. } => conservative_subqueries,
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => conservative_subqueries,
             _ => false,
         })
     })

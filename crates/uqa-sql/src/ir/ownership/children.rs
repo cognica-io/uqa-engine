@@ -31,6 +31,7 @@ pub(super) fn first(value: &mut ScalarExpr) -> Option<&mut ScalarExpr> {
         | ScalarExpr::Cast { expr: child, .. }
         | ScalarExpr::Collated { expr: child, .. }
         | ScalarExpr::InSubquery { expr: child, .. }
+        | ScalarExpr::QuantifiedSubquery { expr: child, .. }
         | ScalarExpr::Between { expr: child, .. }
         | ScalarExpr::InList { expr: child, .. } => Some(child),
         ScalarExpr::Case {

@@ -220,7 +220,8 @@ fn validate_expression_inner(
         } => resolver
             .resolve_scalar_subquery_type(*index, schema, params)
             .map(drop),
-        ScalarExpr::InSubquery { expr, subquery, .. } => {
+        ScalarExpr::InSubquery { expr, subquery, .. }
+        | ScalarExpr::QuantifiedSubquery { expr, subquery, .. } => {
             validate_child(expr)?;
             resolver
                 .resolve_scalar_subquery_type(*subquery, schema, params)

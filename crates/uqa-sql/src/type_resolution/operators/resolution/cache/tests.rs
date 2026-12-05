@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::type_resolution::operators::catalog::SIGNATURES;
+use crate::type_resolution::operators::catalog::binary_signatures;
 use uqa_core::{
     memory::{MemoryBudget, ProductionControl},
     CancellationToken,
@@ -73,7 +73,7 @@ fn builtin_selection_cache_keys_keep_exact_catalog_identity_through_collisions()
     let mut cache = SelectionTable::<3>::new();
     let mut first = None;
     let mut collision = None;
-    for &(name, left, right, output, _, _) in SIGNATURES {
+    for (name, left, right, output, _, _) in binary_signatures() {
         let (Some(left), Some(right), Some(output)) = (
             scalar_catalog_type(left),
             scalar_catalog_type(right),
@@ -121,7 +121,7 @@ fn builtin_selection_cache_keys_keep_exact_catalog_identity_through_collisions()
 
     let cache = BuiltinSelections::<32>::default();
     let control = ProductionControl::uncontrolled();
-    for &(name, left, right, _, _, _) in SIGNATURES {
+    for (name, left, right, _, _, _) in binary_signatures() {
         let (Some(left), Some(right)) = (scalar_catalog_type(left), scalar_catalog_type(right))
         else {
             continue;

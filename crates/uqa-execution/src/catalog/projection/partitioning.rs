@@ -163,46 +163,9 @@ pub fn pg_get_expr_value(context: &CatalogContext<'_>, args: &[Value]) -> Result
     };
     let pretty = matches!(args.get(2), Some(Value::Bool(true)));
     if let Some(identity) = relation.as_ref() {
-        let name = identity.qualified_name();
-        if let Some(table) = catalog.table(&resolution, &name)? {
-            return super::expression_nodes::render_with_relation(
-                &context,
-                &table.columns,
-                Some(&identity.name),
-                &node_tree,
-                pretty,
-            )
-            .map(str_value);
-        }
-        if let Some(table) = catalog.snapshot().definitions.foreign_tables.get(identity) {
-            return super::expression_nodes::render_with_relation(
-                &context,
-                &table.columns,
-                Some(&identity.name),
-                &node_tree,
-                pretty,
-            )
-            .map(str_value);
-        }
-        if let Some(view) = catalog.snapshot().definitions.views.get(identity) {
-            let columns =
-                super::helpers::views::view_columns_for(&context, &catalog, &resolution, view)?;
-            return super::expression_nodes::render_with_relation(
-                &context,
-                &columns,
-                Some(&identity.name),
-                &node_tree,
-                pretty,
-            )
-            .map(str_value);
-        }
-        if let Some(schema) =
-            crate::catalog::schema::virtual_relation_schema(&catalog, &resolution, &name)?
+        if let Some(columns) =
+            super::expression_nodes::relation_columns(&context, &catalog, &resolution, identity)?
         {
-            let columns = schema
-                .into_iter()
-                .map(|(name, ty)| uqa_sql::ast::ColumnDef::nullable(name, ty))
-                .collect::<Vec<_>>();
             return super::expression_nodes::render_with_relation(
                 &context,
                 &columns,

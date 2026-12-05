@@ -43,15 +43,24 @@ pub(super) fn render_expr_in(
         if let Some(crate::ast::FunctionDispatch::Pattern { operator, .. }) = binding.dispatch {
             return super::pattern_sql(operator, args, render_expr);
         }
-        if binding
-            .dispatch
-            .is_some_and(crate::ast::FunctionDispatch::is_concatenation)
-        {
+        let symbol = match binding.dispatch {
+            Some(crate::ast::FunctionDispatch::CatalogBinary) => Some(binding.name.as_ref()),
+            Some(crate::ast::FunctionDispatch::Range { operation, .. }) => {
+                operation.operator_symbol()
+            }
+            Some(dispatch) if dispatch.is_concatenation() => {
+                Some(crate::type_resolution::concatenation::SYMBOL)
+            }
+            _ => None,
+        };
+        if let Some(symbol) = symbol {
             let [left, right] = args.as_slice() else {
-                return Err(SQLError::Internal("invalid concatenation operands".into()));
+                return Err(SQLError::Internal(
+                    "invalid binary operator operands".into(),
+                ));
             };
             return Ok(format!(
-                "({} || {})",
+                "({} {symbol} {})",
                 render_expr(left)?,
                 render_expr(right)?
             ));
@@ -269,6 +278,18 @@ pub(super) fn render_expr_in(
         }
         Expr::Cast { expr, ty, .. } => format!("CAST({} AS {ty})", render_expr(expr)?),
         Expr::ScalarSubquery(body) => format!("({})", select_sql(body)?),
+        Expr::QuantifiedSubquery {
+            expr,
+            body,
+            operator,
+            quantifier,
+            ..
+        } => format!(
+            "({} {} ({}))",
+            render_expr(expr)?,
+            quantifier.qualified_subquery_operator_sql(operator)?,
+            select_sql(body)?
+        ),
         Expr::Exists { body, negated } => format!(
             "{}EXISTS ({})",
             if *negated { "NOT " } else { "" },

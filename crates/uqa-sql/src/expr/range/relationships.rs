@@ -13,6 +13,40 @@ use super::{
 };
 
 impl CanonicalRange {
+    /// Compare the outer endpoints of two normalized sets of ranges. An empty range or multirange has no position relative to another set.
+    pub(in crate::expr) fn relative_position(
+        left: &[Self],
+        right: &[Self],
+        operation: crate::ast::RangeFunctionOperation,
+        control: &ProductionControl<'_>,
+    ) -> Result<bool> {
+        use crate::ast::RangeFunctionOperation as Op;
+        fn ends(ranges: &[CanonicalRange]) -> Option<(&CanonicalRange, &CanonicalRange)> {
+            let first = ranges.first().filter(|range| !range.is_empty())?;
+            Some((first, ranges.last()?))
+        }
+        control.check()?;
+        let Some(((first, last), (other_first, other_last))) = ends(left).zip(ends(right)) else {
+            return Ok(false);
+        };
+        let compare = |a: &Value, b: &Value, control: &ProductionControl<'_>| {
+            first.semantics().compare(a, b, control)
+        };
+        match operation {
+            Op::StrictlyLeft => upper_before_lower(last, other_first, control),
+            Op::StrictlyRight => upper_before_lower(other_last, first, control),
+            Op::DoesNotExtendRight => Ok(!last
+                .upper_bound()
+                .compare(other_last.upper_bound(), control, compare)?
+                .is_gt()),
+            Op::DoesNotExtendLeft => Ok(!first
+                .lower_bound()
+                .compare(other_first.lower_bound(), control, compare)?
+                .is_lt()),
+            _ => unreachable!("selected range position operator"),
+        }
+    }
+
     pub(in crate::expr) fn contains_value_with_control(
         &self,
         value: &Value,

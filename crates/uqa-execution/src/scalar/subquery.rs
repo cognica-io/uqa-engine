@@ -8,7 +8,8 @@
 
 use crate::RowSchemaExecution;
 use uqa_core::Value;
-use uqa_sql::expr::RowLookup;
+use uqa_sql::ast::Quantifier;
+use uqa_sql::expr::{QuantifiedTruth, RowLookup};
 use uqa_sql::{ResultRow, SQLError, SQLParam};
 
 use crate::batch::{OwnedPhysicalRow, PhysicalRow, RowSchema};
@@ -21,6 +22,28 @@ pub struct SubqueryNeedle<'a> {
     pub engine: Option<&'a dyn uqa_sql::expr::EngineHook>,
     pub control: uqa_core::memory::ProductionControl<'a>,
     pub can_hash: &'a mut dyn FnMut(Option<&uqa_sql::ColumnType>) -> Result<bool, SQLError>,
+}
+
+/// The comparison requests its SELECT output when it reaches the first right-hand field. A correlated subplan invokes the comparison only after producing a row.
+pub type SingleRowTest<'a> = dyn Fn(
+        &mut dyn FnMut() -> Result<Option<OwnedPhysicalRow>, SQLError>,
+    ) -> Result<Option<bool>, SQLError>
+    + 'a;
+
+pub type QuantifiedComparison<'a> =
+    dyn Fn(&OwnedPhysicalRow, Option<&[Value]>) -> Result<Option<bool>, SQLError> + 'a;
+
+/// Input evaluation depends on whether a predicate probes a complete uncorrelated result or observes rows as they arrive.
+pub struct QuantifiedRowTest<'a> {
+    pub quantifier: Quantifier,
+    pub can_hash: &'a dyn Fn(&RowSchema) -> Result<bool, SQLError>,
+    pub evaluate_probe: &'a dyn Fn() -> Result<uqa_core::memory::Produced<Vec<Value>>, SQLError>,
+    pub compare: &'a QuantifiedComparison<'a>,
+}
+
+pub enum RowSubqueryTest<'a> {
+    Single(&'a SingleRowTest<'a>),
+    Quantified(QuantifiedRowTest<'a>),
 }
 
 /// Runtime callback for query children referenced by [`SubqueryId`]. The planner owns the actual query-plan arena; execution only needs this stable slot interface.
@@ -76,6 +99,29 @@ pub trait ScalarSubqueryRunner {
     ) -> Result<Value, SQLError> {
         self.execute_subquery(subquery, outer_row, params)?
             .into_scalar_value()
+    }
+
+    fn compare_row_subquery(
+        &self,
+        subquery: SubqueryId,
+        outer_row: Option<&dyn RowLookup>,
+        params: &[SQLParam],
+        test: &RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.execute_subquery(subquery, outer_row, params)?
+            .compare_rows(test)
+    }
+
+    fn compare_row_subquery_physical(
+        &self,
+        subquery: SubqueryId,
+        outer_schema: &RowSchema,
+        outer_row: &PhysicalRow,
+        params: &[SQLParam],
+        test: &RowSubqueryTest<'_>,
+    ) -> Result<Option<bool>, SQLError> {
+        self.execute_subquery_physical(subquery, outer_schema, outer_row, params)?
+            .compare_rows(test)
     }
 
     fn scalar_subquery_value_physical(
@@ -154,27 +200,64 @@ impl SubqueryResult {
         }
     }
 
-    pub fn into_single_row(mut self) -> Result<Option<crate::OwnedPhysicalRow>, SQLError> {
+    fn map_single_row<T>(
+        mut self,
+        observe: impl FnOnce(OwnedPhysicalRow) -> Result<T, SQLError>,
+    ) -> Result<Option<T>, SQLError> {
         let Some(first) = self.rows.next().transpose()? else {
             return Ok(None);
         };
+        let value = observe(first)?;
         if self.rows.next().transpose()?.is_some() {
             return Err(single_row_cardinality_error());
         }
-        Ok(Some(first))
+        Ok(Some(value))
     }
 
-    pub fn into_scalar_value(mut self) -> Result<Value, SQLError> {
-        let Some(first_row) = self.rows.next().transpose()? else {
+    pub fn into_single_row(self) -> Result<Option<OwnedPhysicalRow>, SQLError> {
+        self.map_single_row(Ok)
+    }
+
+    pub(crate) fn compare_rows(self, test: &RowSubqueryTest<'_>) -> Result<Option<bool>, SQLError> {
+        match test {
+            RowSubqueryTest::Single(compare) => Ok(self
+                .map_single_row(|row| compare(&mut || Ok(Some(row.clone()))))?
+                .flatten()),
+            RowSubqueryTest::Quantified(test) => self.compare_quantified(test, false),
+        }
+    }
+
+    pub(crate) fn compare_quantified(
+        self,
+        test: &QuantifiedRowTest<'_>,
+        prepare_probe: bool,
+    ) -> Result<Option<bool>, SQLError> {
+        let mut truth = QuantifiedTruth::new(test.quantifier);
+        let mut probe = None;
+        for (index, row) in self.rows.enumerate() {
+            let row = row?;
+            if index == 0 && prepare_probe {
+                probe = Some((test.evaluate_probe)()?);
+            }
+            if truth
+                .observe((test.compare)(
+                    &row,
+                    probe.as_ref().map(|values| values.as_slice()),
+                )?)
+                .is_break()
+            {
+                break;
+            }
+        }
+        Ok(truth.value())
+    }
+
+    pub fn into_scalar_value(self) -> Result<Value, SQLError> {
+        let has_columns = !self.columns.is_empty();
+        let Some(first_row) = self.into_single_row()? else {
             return Ok(Value::Null);
         };
-        if self.rows.next().transpose()?.is_some() {
-            return Err(SQLError::Routine {
-                sqlstate: "21000".into(),
-                message: "more than one row returned by a subquery used as an expression".into(),
-            });
-        }
-        if self.columns.is_empty() {
+        if !has_columns {
             return Err(SQLError::TypeMismatch(
                 "scalar subquery returned no columns".into(),
             ));

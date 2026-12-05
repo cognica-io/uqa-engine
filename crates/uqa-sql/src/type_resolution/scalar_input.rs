@@ -35,6 +35,21 @@ pub struct RowExpressionField {
     pub(crate) derivation: Derivation,
 }
 
+impl RowExpressionField {
+    /// A sublink output has the declared type and implicit collation of its SELECT target.
+    pub fn query_output(schema: &crate::RowSchema, position: usize) -> Option<Self> {
+        let ty = schema.column_type(position)?;
+        let collation = schema.column_collation(position);
+        let field_type = record_field_type(Some(ty), collation);
+        Some(Self {
+            derivation: field_type
+                .collation_oid
+                .map_or(Derivation::None, |oid| Derivation::column(oid, Some(ty))),
+            field_type,
+        })
+    }
+}
+
 /// Retain a ROW field's analyzed SQL identity before its scalar carrier erases widths and typed NULLs. Only syntax that `PostgreSQL` leaves unknown receives the unknown OID.
 pub fn scalar_record_field_type_with_control(
     expression: &ScalarExpr,

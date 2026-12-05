@@ -6,7 +6,7 @@
 
 //! Reconstruct SQL from typed catalog nodes using the caller's catalog names.
 
-use super::{invalid, values, Field, Node};
+use super::{invalid, list, values, Field, Node};
 use crate::SQLError;
 
 mod bodies;
@@ -15,8 +15,10 @@ mod control;
 mod fields;
 mod operators;
 mod partition;
+mod ranges;
 mod relation;
 mod rows;
+mod subqueries;
 mod subscripts;
 mod types;
 
@@ -26,11 +28,29 @@ pub use relation::validate_relation;
 #[cfg(test)]
 mod tests;
 
+/// Current catalog names of a relation referenced by a stored range-table entry.
+pub struct RangeRelation {
+    pub identity: uqa_core::RelationIdentity,
+    pub visible: bool,
+    pub columns: Vec<(i16, String)>,
+}
+
 pub trait ExpressionNames {
     fn column(&self, attribute: i64) -> Result<String, SQLError>;
+    /// The relation supplied to the expression renderer, when it has one.
+    fn enclosing_relation(&self) -> Option<&str> {
+        None
+    }
+
     /// The current local relation name used by a whole-row Var.
     fn relation_name(&self) -> Result<String, SQLError> {
-        Err(invalid("whole-row reference requires its relation name"))
+        self.enclosing_relation()
+            .map(str::to_owned)
+            .ok_or_else(|| invalid("whole-row reference requires its relation name"))
+    }
+
+    fn range_relation(&self, oid: i64) -> Result<RangeRelation, SQLError> {
+        Err(invalid(format!("unknown catalog relation OID {oid}")))
     }
     fn routine(&self, oid: i64) -> Result<Vec<String>, SQLError>;
     fn type_name(&self, oid: i64, modifier: i64) -> Result<String, SQLError>;
@@ -67,6 +87,7 @@ pub fn expression(
         names,
         pretty,
         indent: 0,
+        scope: None,
     };
     match value {
         Field::List(values) => values
@@ -82,6 +103,7 @@ struct Renderer<'a> {
     names: &'a dyn ExpressionNames,
     pretty: bool,
     indent: usize,
+    scope: Option<&'a ranges::QueryScope<'a>>,
 }
 
 impl Renderer<'_> {
@@ -100,7 +122,8 @@ impl Renderer<'_> {
     fn node(&self, node: &Node, outer: bool) -> Result<String, SQLError> {
         match node.kind.as_str() {
             "COERCETODOMAINVALUE" => Ok("VALUE".into()),
-            "VAR" => self.variable(node),
+            "VAR" => self.variable(node).map(|(sql, _)| sql),
+            "SUBLINK" => Ok(parentheses(self.sublink(node)?, self.pretty && !outer)),
             "PARAM" => self.parameter(node),
             "SUBSCRIPTINGREF" => self.array_access(node),
             "FIELDSELECT" => self.field_select(node),
@@ -186,21 +209,44 @@ impl Renderer<'_> {
         }
     }
 
-    fn variable(&self, node: &Node) -> Result<String, SQLError> {
-        if node.integer("varno")? != 1 || node.integer("varlevelsup")? != 0 {
+    fn variable(&self, node: &Node) -> Result<(String, String), SQLError> {
+        let index = node.integer("varno")?;
+        let number = node.integer("varattno")?;
+        let levels = usize::try_from(node.integer("varlevelsup")?)
+            .map_err(|_| invalid("invalid query level in stored expression"))?;
+        let mut target = self.scope;
+        for _ in 0..levels {
+            target = target
+                .ok_or_else(|| invalid("invalid query level in stored expression"))?
+                .parent;
+        }
+        if let Some(target) = target {
+            return target.variable(index, number, self.scope.is_some_and(|scope| scope.qualify));
+        }
+        if index != 1 {
             return Err(invalid("invalid varno in stored expression"));
         }
-        match node.integer("varattno")? {
-            0 => self
-                .names
-                .relation_name()
-                .map(|name| format!("{}.*", crate::expr::quote_ident(&name))),
-            -6 => Ok("tableoid".into()),
-            attribute => self
-                .names
-                .column(attribute)
-                .map(|name| crate::expr::quote_ident(&name)),
+        if number == 0 {
+            let relation = self.names.relation_name()?;
+            return Ok((
+                format!("{}.*", crate::expr::quote_ident(&relation)),
+                relation,
+            ));
         }
+        let column = match crate::schema::columns::system_attribute_name(number) {
+            Some(name) => name.into(),
+            None => self.names.column(number)?,
+        };
+        let quoted = crate::expr::quote_ident(&column);
+        let sql = if self.scope.is_some() {
+            format!(
+                "{}.{quoted}",
+                crate::expr::quote_ident(&self.names.relation_name()?)
+            )
+        } else {
+            quoted
+        };
+        Ok((sql, column))
     }
 
     fn parameter(&self, node: &Node) -> Result<String, SQLError> {
@@ -341,14 +387,6 @@ impl Renderer<'_> {
             );
         }
         Ok(output)
-    }
-}
-
-fn list<'a>(node: &'a Node, name: &str) -> Result<&'a [Field], SQLError> {
-    match node.field(name)? {
-        Field::List(values) => Ok(values),
-        Field::Null => Ok(&[]),
-        _ => Err(invalid(format!("expected node list in {name}"))),
     }
 }
 

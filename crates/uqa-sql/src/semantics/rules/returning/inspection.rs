@@ -51,7 +51,8 @@ impl RuleReturningRequest {
             projection.expr.try_visit(&mut |node| {
                 if let ScalarExpr::ScalarSubquery(id)
                 | ScalarExpr::Exists { subquery: id, .. }
-                | ScalarExpr::InSubquery { subquery: id, .. } = node
+                | ScalarExpr::InSubquery { subquery: id, .. }
+                | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = node
                 {
                     if let Some(query) = subqueries.get(*id) {
                         inspection.query(query, &scope)?;

@@ -12,7 +12,7 @@ pub use identities::{
     builtin_routine_identities, builtin_routine_identity, BuiltinRoutineIdentity,
 };
 
-use uqa_sql::catalog::{
+use crate::catalog::{
     access_methods::{AccessMethod, AccessMethodKind, ACCESS_METHODS},
     json_path::{JsonPathFunction, JSON_PATH_FUNCTIONS},
     languages::{C_LANGUAGE, INTERNAL_LANGUAGE, SQL_LANGUAGE},
@@ -38,7 +38,7 @@ pub struct BuiltinRoutineCatalogEntry {
 
 /// Host source handlers have ordinary immutable catalog routine identities; their internal result is an FDW dispatch table.
 pub fn native_foreign_handlers() -> impl Iterator<Item = BuiltinRoutineCatalogEntry> {
-    uqa_sql::catalog::foreign_wrapper::NativeForeignWrapper::ALL
+    crate::catalog::foreign_wrapper::NativeForeignWrapper::ALL
         .into_iter()
         .map(|native| BuiltinRoutineCatalogEntry {
             oid: native.handler_oid(),
@@ -125,10 +125,10 @@ impl BuiltinRoutineCatalogEntry {
             return Some(entry.argument_oids);
         }
         match self.oid {
-            1371 => Some(uqa_sql::catalog::lock_status::OIDS),
+            1371 => Some(crate::catalog::lock_status::OIDS),
             3713 => Some(&[26, 23, 25, 25]),
             3714 => Some(&[25, 23, 25, 25]),
-            6318 => Some(&[25; uqa_sql::catalog::wait_events::NAMES.len()]),
+            6318 => Some(&[25; crate::catalog::wait_events::NAMES.len()]),
             3343 => Some(self.argument_types),
             3322 => Some(&[3614, 25, 1005, 1009]),
             3058 => Some(&[2276]),
@@ -145,8 +145,8 @@ impl BuiltinRoutineCatalogEntry {
             return Some(&["i", "v"]);
         }
         match self.oid {
-            1371 => Some(&["o"; uqa_sql::catalog::lock_status::NAMES.len()]),
-            6318 => Some(&["o"; uqa_sql::catalog::wait_events::NAMES.len()]),
+            1371 => Some(&["o"; crate::catalog::lock_status::NAMES.len()]),
+            6318 => Some(&["o"; crate::catalog::wait_events::NAMES.len()]),
             3322 | 3713 | 3714 => Some(&["i", "o", "o", "o"]),
             3058 => Some(&["v"]),
             3059 | 3343 => Some(&["i", "v"]),
@@ -418,6 +418,10 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
     clock_and_case::ROUTINES,
     numeric::ROUTINES,
     temporal::ROUTINES,
+    &routine_entries!(
+        crate::catalog::function_syntax::ROUTINES,
+        temporal::syntax_routine
+    ),
     arrays::ROUTINES,
     enums::ROUTINES,
     introspection::ROUTINES,
@@ -444,6 +448,32 @@ pub const PG18_BUILTIN_ROUTINE_GROUPS: &[&[BuiltinRoutineCatalogEntry]] = &[
         subscript_handler(6180, "raw_array_subscript_handler"),
     ],
 ];
+
+const BOOTSTRAP_ROUTINE_COUNT: usize = {
+    let mut count = 0;
+    let mut group = 0;
+    while group < PG18_BUILTIN_ROUTINE_GROUPS.len() {
+        count += PG18_BUILTIN_ROUTINE_GROUPS[group].len();
+        group += 1;
+    }
+    count
+};
+
+/// Read a bootstrap routine by its catalog OID.
+pub fn bootstrap_routine_by_oid(oid: i64) -> Option<&'static BuiltinRoutineCatalogEntry> {
+    static ROUTINES: std::sync::LazyLock<[&BuiltinRoutineCatalogEntry; BOOTSTRAP_ROUTINE_COUNT]> =
+        std::sync::LazyLock::new(|| {
+            let mut declared = PG18_BUILTIN_ROUTINE_GROUPS.iter().copied().flatten();
+            let mut rows =
+                std::array::from_fn(|_| declared.next().expect("bootstrap routine count"));
+            rows.sort_unstable_by_key(|row| row.oid);
+            rows
+        });
+    ROUTINES
+        .binary_search_by_key(&oid, |row| row.oid)
+        .ok()
+        .map(|index| ROUTINES[index])
+}
 
 #[cfg(test)]
 mod tests;

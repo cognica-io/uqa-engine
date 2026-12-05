@@ -7,8 +7,7 @@
 //! Keep a routine's declared identity separate from its supplied call arguments.
 
 use super::{
-    ColumnType, Expr, ExpressionContext, Field, FunctionBinding, Node, RoutineIdentity, SQLError,
-    TypedNode,
+    ColumnType, Encoder, Expr, Field, FunctionBinding, Node, RoutineIdentity, SQLError, TypedNode,
 };
 use crate::ast::{
     FunctionCallSyntax, FunctionDispatch, RoutineInvocationBinding, RoutineVariadicMode,
@@ -16,6 +15,7 @@ use crate::ast::{
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_oid};
 use crate::expr::{call_argument_name, call_argument_value, variadic_argument_value};
 use crate::type_resolution::RoutineCallDescriptor;
+use pg_query::protobuf::CoercionForm;
 
 impl RoutineIdentity {
     /// A fixed positional signature with no defaults or variadic expansion.
@@ -27,6 +27,7 @@ impl RoutineIdentity {
             .collect::<Vec<_>>();
         Self {
             oid,
+            returns_set: false,
             invocation: RoutineInvocationBinding {
                 argument_positions: (0..names.len()).collect(),
                 argument_targets: names.clone(),
@@ -40,7 +41,7 @@ impl RoutineIdentity {
     }
 }
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(super) fn function(
         &self,
         name: &str,
@@ -80,7 +81,7 @@ impl ExpressionContext<'_> {
         let name = helper
             .as_ref()
             .map_or(name, |binding| binding.name.as_ref());
-        let routine = self.routines.resolve(
+        let routine = self.context.routines.resolve(
             name,
             helper.as_ref().or(binding),
             RoutineCallDescriptor {
@@ -93,20 +94,23 @@ impl ExpressionContext<'_> {
         )?;
         let (arguments, variadic) =
             self.routine_arguments(arguments, &names, &routine.invocation)?;
+        if routine.returns_set {
+            self.has_set_calls.set(true);
+        }
         Ok(TypedNode {
             node: Node::new(
                 "FUNCEXPR",
                 [
                     ("funcid", routine.oid.into()),
                     ("funcresulttype", pg_type_oid(&routine.result_type).into()),
-                    ("funcretset", false.into()),
+                    ("funcretset", routine.returns_set.into()),
                     ("funcvariadic", variadic.into()),
                     (
                         "funcformat",
                         if syntax == FunctionCallSyntax::Extract {
-                            3.into()
+                            CoercionForm::CoerceSqlSyntax.into()
                         } else {
-                            0.into()
+                            CoercionForm::CoerceExplicitCall.into()
                         },
                     ),
                     (
@@ -114,7 +118,7 @@ impl ExpressionContext<'_> {
                         pg_type_collation_oid(&routine.result_type).into(),
                     ),
                     ("inputcollid", 0.into()),
-                    ("args", Field::List(arguments)),
+                    ("args", super::rows::node_list(arguments)),
                     ("location", (-1).into()),
                 ],
             ),

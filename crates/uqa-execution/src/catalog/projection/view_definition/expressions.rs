@@ -107,6 +107,22 @@ impl Deparser<'_> {
                 scope,
                 subqueries,
             ),
+            ScalarExpr::ScalarSubquery(_)
+            | ScalarExpr::Exists { .. }
+            | ScalarExpr::InSubquery { .. }
+            | ScalarExpr::QuantifiedSubquery { .. } => {
+                self.subquery_expression(expression, scope, subqueries)
+            }
+        }
+    }
+
+    fn subquery_expression(
+        &self,
+        expression: &ScalarExpr,
+        scope: &Scope,
+        subqueries: &[QueryPlan],
+    ) -> Result<String, SQLError> {
+        match expression {
             ScalarExpr::ScalarSubquery(id) => {
                 Ok(format!("({})", self.subquery(*id, scope, subqueries)?))
             }
@@ -125,6 +141,33 @@ impl Deparser<'_> {
                 if *negated { "NOT " } else { "" },
                 self.subquery(*subquery, scope, subqueries)?
             )),
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                quantifier,
+                test,
+            } => {
+                let clause = if let Some(test) = test {
+                    let name = test
+                        .operators()
+                        .first()
+                        .and_then(|oid| uqa_sql::catalog::operators::builtin_operator(*oid))
+                        .ok_or_else(|| {
+                            SQLError::Internal("unknown quantified operator in view".into())
+                        })?
+                        .name;
+                    quantifier.subquery_operator_sql(name)
+                } else {
+                    quantifier.qualified_subquery_operator_sql(operator)?
+                };
+                Ok(format!(
+                    "({} {clause} ({}))",
+                    self.expression(expr, scope, subqueries)?,
+                    self.subquery(*subquery, scope, subqueries)?,
+                ))
+            }
+            _ => unreachable!("selected subquery expression"),
         }
     }
 

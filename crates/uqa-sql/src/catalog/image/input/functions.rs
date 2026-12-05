@@ -31,6 +31,7 @@ impl Fields<'_> {
         use FunctionDispatch as D;
         Ok(match tag {
             0 => D::NumericOperator(self.operation().await?),
+            super::super::function_dispatch::CATALOG_BINARY_TAG => D::CatalogBinary,
             1 => D::Pattern {
                 operator: self.operation().await?,
                 oid: self

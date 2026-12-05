@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use crate::ast::{BinaryOp, ComparisonOperator, Expr, FunctionCallSyntax, InternalColumnRef};
+use crate::ast::{BinaryOp, Expr, FunctionCallSyntax, InternalColumnRef};
 use crate::expr::composites::{
     CompositeAttribute, CompositeConstantSource, CompositeTypeDescriptor, DroppedCompositeAttribute,
 };
@@ -36,7 +36,8 @@ projected_enum!(Expr {
     Cast { implicit: defaulted, expr: required, ty: required },
     ScalarSubquery(value),
     Exists { body: required, negated: required },
-    InSubquery { expr: required, body: required, negated: required }
+    InSubquery { expr: required, body: required, negated: required },
+    QuantifiedSubquery { expr: required, body: required, operator: required, quantifier: required, test: default(None) }
 } skip { RetainedLiteral(value) } untagged("Expr"));
 
 impl super::Projected for InternalColumnRef {
@@ -91,15 +92,6 @@ projected_enum!(BinaryOp {
     Multiply,
     Divide,
     Compare { operator: required, collation: required }
-});
-
-projected_enum!(ComparisonOperator {
-    Equal,
-    NotEqual,
-    Less,
-    LessEqual,
-    Greater,
-    GreaterEqual
 });
 
 projected_struct!(CompositeConstantSource {

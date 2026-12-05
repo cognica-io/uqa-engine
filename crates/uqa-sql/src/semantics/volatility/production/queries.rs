@@ -36,6 +36,9 @@ pub fn scalar_in_scope_contains_volatile_function_with_control(
             }
             | ScalarExpr::InSubquery {
                 subquery: index, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: index, ..
             } => *index,
             _ => return Ok(false),
         };

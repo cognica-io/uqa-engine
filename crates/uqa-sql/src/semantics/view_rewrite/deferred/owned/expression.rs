@@ -26,7 +26,8 @@ pub(super) fn node(
     control.check()?;
     if let ScalarExpr::ScalarSubquery(id)
     | ScalarExpr::Exists { subquery: id, .. }
-    | ScalarExpr::InSubquery { subquery: id, .. } = &*expression
+    | ScalarExpr::InSubquery { subquery: id, .. }
+    | ScalarExpr::QuantifiedSubquery { subquery: id, .. } = &*expression
     {
         if *id < arena.queries().len() {
             arena.map_query(*id, control, |query| self::query(rewrite, query, control))?;

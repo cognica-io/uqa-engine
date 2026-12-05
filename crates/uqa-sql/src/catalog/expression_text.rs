@@ -269,6 +269,7 @@ pub fn schema_expr_text(expr: &Expr) -> Result<String, SQLError> {
         }
         Expr::Cast { expr, ty, .. } => format!("({})::{ty}", schema_expr_text(expr)?),
         Expr::ScalarSubquery(body) => format!("({body:?})"),
+        Expr::QuantifiedSubquery { .. } => crate::render::expression_sql(expr)?,
         Expr::Exists { body, negated } => {
             format!("{}EXISTS ({body:?})", if *negated { "NOT " } else { "" })
         }

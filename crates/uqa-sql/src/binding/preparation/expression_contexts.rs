@@ -143,8 +143,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 .peel_pseudo_input_collation(expr, &mut source, target)?;
             return self.cast_to_pseudo(source, target);
         }
-        if let Some(fields) = &mut source.row_constructor {
-            self.coerce_row_constructor(fields, target, work).await?;
+        if let Some(fields) = source.take_anonymous_constructor() {
+            source.row_constructor = Some(self.coerce_row_constructor(fields, target, work).await?);
         }
         let initial_collation = cast_initial_collation(expr, &source, target)?;
         self.parameters.coerce_unknown(&mut source, target)?;
@@ -176,9 +176,15 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         result.initial_collation = initial_collation;
         if *target == ColumnType::Record {
             result.record_fields = source.record_fields;
-            result.row_constructor = source.row_constructor;
             result.record_descriptor = source.record_descriptor;
             result.record_variable = source.record_variable;
+        }
+        if *target == ColumnType::Record
+            || (matches!(target, ColumnType::Composite(_))
+                && (source.ty.as_deref() == Some(&ColumnType::Record)
+                    || source.ty.as_deref() == Some(target)))
+        {
+            result.row_constructor = source.row_constructor;
         }
         Ok(result)
     }

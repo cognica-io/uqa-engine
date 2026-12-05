@@ -100,17 +100,40 @@ impl<S: Clone> CteScope<S> {
         budget: usize,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
+        let (rows, pending_rows) = self.retain_query_producer(input, budget, control, |rows| {
+            let mut pending = super::CteRowsMap::new();
+            if !self.rows.contains_key(name) {
+                pending.insert_with_control(name, rows.clone(), control)?;
+            }
+            Ok(pending)
+        })?;
+        if let Some(previous) = self.rows.get_mut(name) {
+            *previous = rows;
+        } else {
+            self.rows.append(pending_rows);
+        }
+        self.deferred_ctes.remove(name);
+        self.definition_scopes.remove(name);
+        self.folded_ctes.remove(name);
+        self.non_returning_ctes.remove(name);
+        Ok(())
+    }
+
+    /// Keep a demand-driven input until the owning query ends. Admit its reader before publishing the producer, so a rejected binding closes the input outside the registry lock.
+    pub(crate) fn retain_query_producer<T>(
+        &self,
+        input: Box<dyn PhysicalOperator>,
+        budget: usize,
+        control: &ProductionControl<'_>,
+        prepare: impl FnOnce(&CteRows) -> Result<T, SQLError>,
+    ) -> Result<(CteRows, T), SQLError> {
         let (input, producers) = OperatorBuild::run(input, |_| self.producers.list())?;
         let rows = CteRows::from_producer_with_control(input, budget, control)?;
         let CteRows::Prefix(producer) = &rows else {
             unreachable!("a producer creates a prefix")
         };
-        let result = (|| -> Result<(), SQLError> {
-            let mut pending_rows = super::CteRowsMap::new();
-            if !self.rows.contains_key(name) {
-                pending_rows.insert_with_control(name, rows.clone(), control)?;
-            }
-            // The private row owners precede the lock guard, so failed admission releases the lock before closing an input that may run callbacks.
+        let result = (|| {
+            let binding = prepare(&rows)?;
             let mut guard = producers.0.lock();
             let list = guard
                 .as_mut()
@@ -124,24 +147,14 @@ impl<S: Clone> CteScope<S> {
             }
             control.check()?;
             list.append(pending_producer);
-            drop(guard);
-            if let Some(previous) = self.rows.get_mut(name) {
-                *previous = rows.clone();
-            } else {
-                self.rows.append(pending_rows);
-            }
-            self.deferred_ctes.remove(name);
-            self.definition_scopes.remove(name);
-            self.folded_ctes.remove(name);
-            self.non_returning_ctes.remove(name);
-            Ok(())
+            Ok(binding)
         })();
         match result {
-            Ok(()) => Ok(()),
+            Ok(binding) => Ok((rows, binding)),
             Err(error) => with_cleanup(
                 Err(crate::ExecError::SQL(error)),
                 producer.close(),
-                "close rejected CTE producer",
+                "close rejected query producer",
             )
             .map_err(physical_exec_error),
         }

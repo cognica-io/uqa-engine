@@ -215,7 +215,7 @@ fn extraction_metadata_and_sql_wrapper_match_postgresql() {
             "argument_oids": entry.argument_types.iter().map(i64::to_string).collect::<Vec<_>>().join(" "),
             "prorettype": entry.return_type.to_string(),
             "prolang": entry.language().to_string(),
-            "lanname": uqa_sql::catalog::languages::language_name(u32::try_from(entry.language()).unwrap()),
+            "lanname": crate::catalog::languages::language_name(u32::try_from(entry.language()).unwrap()),
             "prosrc": entry.source,
             "provolatile": entry.volatility,
             "proisstrict": boolean_text(entry.strict),
@@ -281,7 +281,7 @@ fn substring_metadata_and_sql_body_match_postgresql() {
         assert_eq!(row[0], serde_json::json!(oid.to_string()));
         assert_eq!(
             row[1],
-            serde_json::json!(uqa_sql::catalog::languages::language_name(
+            serde_json::json!(crate::catalog::languages::language_name(
                 u32::try_from(routine.language()).unwrap()
             ))
         );
@@ -365,7 +365,7 @@ fn assert_selects_sql_signature(routine: &super::BuiltinRoutineCatalogEntry) {
         .argument_types
         .iter()
         .map(|oid| {
-            uqa_sql::catalog::type_metadata::builtin_scalar_type(u32::try_from(*oid).unwrap())
+            crate::catalog::type_metadata::builtin_scalar_type(u32::try_from(*oid).unwrap())
                 .cloned()
         })
         .collect::<Vec<_>>();
@@ -376,7 +376,7 @@ fn assert_selects_sql_signature(routine: &super::BuiltinRoutineCatalogEntry) {
         .map(|name| Some((*name).to_owned()))
         .collect::<Vec<_>>();
     for names in [positional, named] {
-        let selected = uqa_sql::type_resolution::resolve_fixed_builtin_call(
+        let selected = crate::type_resolution::resolve_fixed_builtin_call(
             routine.name,
             None,
             &names,
@@ -396,14 +396,14 @@ fn assert_selects_sql_signature(routine: &super::BuiltinRoutineCatalogEntry) {
                 .binding
                 .argument_types
                 .iter()
-                .map(|name| uqa_sql::catalog::type_metadata::routine_type_oid(name))
+                .map(|name| crate::catalog::type_metadata::routine_type_oid(name))
                 .collect::<Vec<_>>(),
             routine.argument_types,
             "OID {}",
             routine.oid
         );
         assert_eq!(
-            uqa_sql::catalog::type_metadata::pg_type_oid(&selected.return_type),
+            crate::catalog::type_metadata::pg_type_oid(&selected.return_type),
             routine.return_type,
             "OID {}",
             routine.oid

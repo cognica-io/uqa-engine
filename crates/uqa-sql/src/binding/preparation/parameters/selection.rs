@@ -25,6 +25,9 @@ impl InputConstants {
         control.check()?;
         work.checkpoint().await?;
         control.check()?;
+        if let Some(test) = self.13.remove(&identity) {
+            expression = expression.with_quantified_test(test, control)?;
+        }
         if let Some(collation) = self.6.remove(&identity) {
             if matches!(
                 &*expression,

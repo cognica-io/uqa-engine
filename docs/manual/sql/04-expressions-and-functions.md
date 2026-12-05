@@ -4,7 +4,7 @@ This chapter is a name-level catalog of built-in expression functions. Most sign
 
 ## Operators and conditional expressions
 
-Implemented expression families include arithmetic, integer bitwise operations, comparison, Boolean logic, NULL tests, `BETWEEN`, `IN`, `EXISTS`, `LIKE`, `ILIKE`, regular-expression matching, `SIMILAR TO`, concatenation, array construction and subscripting, casts, and searched or simple `CASE`.
+Implemented expression families include arithmetic, bitwise operations on integers and bit strings, comparison, Boolean logic, NULL tests, `BETWEEN`, `IN`, `EXISTS`, `LIKE`, `ILIKE`, regular-expression matching, `SIMILAR TO`, concatenation, array construction and subscripting, casts, and searched or simple `CASE`.
 
 `expression IS [NOT] TRUE`, `expression IS [NOT] FALSE` and `expression IS [NOT] UNKNOWN` accept a Boolean expression, including a Boolean domain, and always return a non-NULL Boolean. Unknown literals and undeclared parameters receive Boolean context; explicitly declared non-Boolean operands and set-valued operands fail with `42804`, and invalid Boolean input fails with `22P02`. Analysis checks these requirements before runtime short circuits. A reached operand evaluates once, preserving its errors and effects. NULL `IS NOT TRUE` and NULL `IS NOT FALSE` are true, while NULL `IS NOT UNKNOWN` is false. Stored views and constraints retain the predicate and its selected operand types across reopening.
 
@@ -472,6 +472,8 @@ SELECT int4range_subdiff(7, 2) AS integer_distance,
 ```
 
 Built-in range and multirange relationship operators include `&&` for overlap, `@>` for containment, `<@` for contained-by, and `-|-` for adjacency. Two range or multirange operands must have the same built-in subtype. `range @> element`, `multirange @> element` and their reversed `<@` forms require the element's declared type to match that subtype; integer widths, numeric and temporal types remain distinct. Numeric precision and temporal precision do not change the selected type. A domain over the container is accepted, but a domain over the element is a distinct polymorphic type and requires an explicit cast to the subtype. Additional range operators and index-backed operator classes remain open compatibility bugs.
+
+The position operators `<<` and `>>` test whether one range or multirange lies entirely before or after the other. The operator `&<` tests whether the left operand ends at or before the right operand's upper bound. The operator `&>` tests whether the left operand starts at or after the right operand's lower bound. These comparisons account for inclusive, exclusive and unbounded endpoints. They return false if either operand is empty and the other is non-NULL. A NULL operand returns NULL.
 
 For two operands of the same range or multirange type, `+` computes the union, `-` the difference and `*` the intersection. A single range can hold one contiguous interval. A union or difference that would split its result raises SQLSTATE `22000`. A multirange can return several intervals. An empty intersection returns an empty value of the selected type, and a NULL operand returns NULL.
 

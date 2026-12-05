@@ -149,6 +149,35 @@ impl CatalogContext<'_> {
     pub fn schema_security_for_privilege(&self, schema: &str) -> Option<BoundSchemaSecurity> {
         self.schema_security_in(&self.catalog_read_view(), schema)
     }
+    pub fn require_namespace_usage_with_control(
+        &self,
+        schema: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        let catalog = self.catalog_read_view();
+        let temporary = self.session.temporary_schema_name();
+        if !super::selection_work::inline(super::namespaces::namespace_schema_exists_with_work(
+            &catalog,
+            &temporary,
+            schema,
+            control,
+            &mut (),
+        ))? {
+            return Err(
+                uqa_sql::catalog::resolution::creation::missing_creation_schema(Some(
+                    schema.into(),
+                )),
+            );
+        }
+        super::namespaces::require_schema_privilege_with_control(
+            &catalog,
+            &temporary,
+            schema,
+            &self.current_role(),
+            SchemaAclPrivilege::Usage,
+            control,
+        )
+    }
     fn schema_security_in(
         &self,
         catalog: &CatalogReadView,

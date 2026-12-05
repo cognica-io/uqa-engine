@@ -33,7 +33,8 @@ impl<'s> Frame<'s, '_> {
             | ScalarExpr::IsNull { expr, .. }
             | ScalarExpr::Cast { expr, .. }
             | ScalarExpr::Collated { expr, .. }
-            | ScalarExpr::InSubquery { expr, .. } => self.boxes(&[expr]),
+            | ScalarExpr::InSubquery { expr, .. }
+            | ScalarExpr::QuantifiedSubquery { expr, .. } => self.boxes(&[expr]),
             ScalarExpr::Binary { lhs, rhs, .. } => self.boxes(&[lhs, rhs]),
             ScalarExpr::Between { expr, low, high } => self.boxes(&[expr, low, high]),
             ScalarExpr::InList { expr, list, .. } => match self.stage {

@@ -221,7 +221,8 @@ pub(super) fn compile(
         | ScalarExpr::Case { .. }
         | ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => return Ok(None),
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => return Ok(None),
     };
     Ok(Some(compiled))
 }

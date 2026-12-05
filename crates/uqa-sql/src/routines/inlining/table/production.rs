@@ -79,6 +79,7 @@ fn closed_arguments_with_control(
                     | ScalarExpr::ScalarSubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
+                    | ScalarExpr::QuantifiedSubquery { .. }
             );
         });
         if let Some(error) = failure {

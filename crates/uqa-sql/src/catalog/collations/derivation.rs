@@ -41,6 +41,19 @@ impl Derivation {
         }
     }
 
+    pub(crate) fn input_selection(
+        self,
+        collatable: bool,
+    ) -> Result<Option<super::CollationSelection>, SQLError> {
+        if self == Self::None {
+            return Ok(collatable.then_some(super::CollationSelection::INDETERMINATE));
+        }
+        let oid = u32::try_from(self.oid()).expect("collation identity");
+        super::CollationSelection::from_oid(oid)
+            .map(Some)
+            .ok_or_else(|| super::missing_error(oid))
+    }
+
     pub(crate) fn oid(self) -> i64 {
         match self {
             Self::None

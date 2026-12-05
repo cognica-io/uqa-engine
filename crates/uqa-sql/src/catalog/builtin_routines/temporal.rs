@@ -33,6 +33,19 @@ const fn routine(
     }
 }
 
+pub(super) const fn syntax_routine(
+    declaration: crate::catalog::function_syntax::SyntaxRoutine,
+) -> BuiltinRoutineCatalogEntry {
+    routine(
+        declaration.oid,
+        declaration.name,
+        declaration.volatility,
+        declaration.result_type,
+        declaration.argument_types,
+        declaration.source,
+    )
+}
+
 pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(
         1026,
@@ -60,19 +73,6 @@ pub const ROUTINES: &[BuiltinRoutineCatalogEntry] = &[
     routine(1384, "date_part", "i", 701, &[25, 1082], ""),
     routine(1385, "date_part", "i", 701, &[25, 1083], "time_part"),
     routine(2021, "date_part", "i", 701, &[25, 1114], "timestamp_part"),
-    routine(6199, "extract", "i", 1700, &[25, 1082], "extract_date"),
-    routine(6200, "extract", "i", 1700, &[25, 1083], "extract_time"),
-    routine(6201, "extract", "i", 1700, &[25, 1266], "extract_timetz"),
-    routine(6202, "extract", "i", 1700, &[25, 1114], "extract_timestamp"),
-    routine(
-        6203,
-        "extract",
-        "s",
-        1700,
-        &[25, 1184],
-        "extract_timestamptz",
-    ),
-    routine(6204, "extract", "i", 1700, &[25, 1186], "extract_interval"),
     routine(
         1175,
         "justify_hours",

@@ -106,7 +106,7 @@ impl Visitor<'_, '_> {
                 self.optional(else_branch.as_deref())
             }
             Expr::ScalarSubquery(query) | Expr::Exists { body: query, .. } => self.query(query),
-            Expr::InSubquery { expr, body, .. } => {
+            Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {
                 self.expression(expr)?;
                 self.query(body)
             }

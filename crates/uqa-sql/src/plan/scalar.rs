@@ -282,6 +282,28 @@ impl Lowering<'_> {
                 subquery: self.query(body, aggregates, subqueries)?,
                 negated,
             },
+            Node::QuantifiedSubquery {
+                expr,
+                body,
+                operator,
+                quantifier,
+                test,
+            } => {
+                let expr = self.child(expr, aggregates, subqueries)?;
+                ScalarExpr::QuantifiedSubquery {
+                    test: match test {
+                        Some(Source::Owned(test)) => Some(test),
+                        Some(Source::Borrowed(test)) => Some(crate::catalog::work::inline(
+                            self.quantified_test_from(test, &mut ()),
+                        )?),
+                        None => None,
+                    },
+                    expr,
+                    subquery: self.query(body, aggregates, subqueries)?,
+                    operator: self.map(operator, Self::text)?,
+                    quantifier,
+                }
+            }
             Node::InSubquery {
                 expr,
                 body,

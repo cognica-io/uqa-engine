@@ -13,6 +13,224 @@ use uqa_core::Value;
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]
+fn restored_view_evaluates_packed_bit_operators(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |engine| {
+            engine
+                .sql(
+                    "CREATE TABLE bit_inputs(id integer PRIMARY KEY, bits bit varying, amount integer);
+                     INSERT INTO bit_inputs VALUES (1,B'101',1),(2,B'111100000',-2),(3,B'1',0);
+                     CREATE VIEW shifted_bits AS
+                     SELECT id, ~bits AS inverted, bits << amount AS moved FROM bit_inputs",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            engine
+                .sql(
+                    "UPDATE bit_inputs SET bits=B'010011110', amount=2 WHERE id=1;
+                     DELETE FROM bit_inputs WHERE id=3;
+                     INSERT INTO bit_inputs VALUES (4,B'',2147483647)",
+                    &[],
+                )
+                .unwrap();
+        },
+        |engine| {
+            let rows = engine
+                .sql(
+                    "SELECT inverted::text || '/' || moved::text AS result
+                     FROM shifted_bits ORDER BY id",
+                    &[],
+                )
+                .unwrap()
+                .rows;
+            rows.into_iter()
+                .map(|mut row| row.remove("result").unwrap())
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        ["010/010", "000011111/001111000", "0/1"].map(|v| Value::Str(v.into()))
+    );
+    assert_eq!(
+        changed,
+        ["101100001/001111000", "000011111/001111000", "/"].map(|v| Value::Str(v.into()))
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_views_compare_rows_with_subquery_outputs(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE pairs(id integer PRIMARY KEY, a integer, b integer);
+                INSERT INTO pairs VALUES (1, 1, 2), (2, 1, NULL), (3, 3, 4);
+                CREATE TABLE allowed(a integer, b integer);
+                INSERT INTO allowed VALUES (1, 2), (3, NULL);
+                CREATE TYPE stored_pair AS (a integer, obsolete text, b integer);
+                ALTER TYPE stored_pair DROP ATTRIBUTE obsolete;
+                CREATE VIEW preserved_pair AS SELECT ROW(1, 2)::stored_pair NOT IN
+                    (SELECT 99, NULL::integer, 2) AS field_match;
+                CREATE VIEW compared AS SELECT id, ROW(a, b) = (SELECT 1, 2) AS result,
+                    ROW(a, b) IN (SELECT a, b FROM allowed) AS member,
+                    ROW(a, b)::stored_pair IN (SELECT a, NULL::integer, b FROM allowed WHERE a <> 3) AS physical_member FROM pairs",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE pairs SET a = 1, b = 2 WHERE id = 3;
+                DELETE FROM pairs WHERE id = 1;
+                INSERT INTO pairs VALUES (4, 0, NULL);
+                DELETE FROM allowed WHERE a = 3;
+                INSERT INTO allowed VALUES (0, 9);
+                ALTER TYPE stored_pair ADD ATTRIBUTE weight integer;
+                CREATE OR REPLACE VIEW compared AS SELECT id, ROW(a, b) <> (SELECT 1, 2) AS result,
+                    ROW(a, b) NOT IN (SELECT a, b FROM allowed) AS member,
+                    ROW(a, b, 9)::stored_pair NOT IN (SELECT a, NULL::integer, b, 9 FROM allowed WHERE a <> 0) AS physical_member FROM pairs",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            assert_eq!(
+                db.sql("SELECT field_match FROM preserved_pair", &[])
+                    .unwrap()
+                    .rows[0]["field_match"],
+                Value::Bool(true)
+            );
+            db.sql(
+                "SELECT id, result, member, physical_member FROM compared ORDER BY id",
+                &[],
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|mut row| {
+                (
+                    row.remove("id").unwrap(),
+                    row.remove("result").unwrap(),
+                    row.remove("member").unwrap(),
+                    row.remove("physical_member").unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            (
+                Value::Int(1),
+                Value::Bool(true),
+                Value::Bool(true),
+                Value::Null
+            ),
+            (Value::Int(2), Value::Null, Value::Null, Value::Null),
+            (
+                Value::Int(3),
+                Value::Bool(false),
+                Value::Null,
+                Value::Bool(false)
+            )
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            (Value::Int(2), Value::Null, Value::Null, Value::Null),
+            (
+                Value::Int(3),
+                Value::Bool(false),
+                Value::Bool(false),
+                Value::Null
+            ),
+            (
+                Value::Int(4),
+                Value::Bool(true),
+                Value::Null,
+                Value::Bool(true)
+            )
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_quantified_subqueries_keep_view_and_routine_operators(#[case] provider: Provider) {
+    let (initial, changed) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE TABLE limits(a integer, pattern text);
+                 INSERT INTO limits VALUES (1, 'a%'), (3, 'b%');
+                 CREATE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ALL (SELECT a FROM limits);
+                 CREATE VIEW checked AS SELECT 'beta' LIKE ANY (SELECT pattern FROM limits) AS matched,
+                     ROW(2,3) < ANY (SELECT a,a FROM limits) AS ordered, passes(2) AS passed,
+                     '[1,3)'::int4range << ANY (SELECT int4range(a, a + 1) FROM limits) AS positioned",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            db.sql(
+                "UPDATE limits SET a = 5, pattern = 'z%' WHERE a = 3;
+                 DELETE FROM limits WHERE a = 1;
+                 INSERT INTO limits VALUES (-1, 'x%');
+                 CREATE OR REPLACE FUNCTION passes(n integer) RETURNS boolean LANGUAGE SQL RETURN n >= ANY (SELECT a FROM limits);
+                 CREATE OR REPLACE VIEW checked AS SELECT 'beta' LIKE ALL (SELECT pattern FROM limits) AS matched,
+                     ROW(2,3) >= ALL (SELECT a,a FROM limits) AS ordered, passes(2) AS passed,
+                     '[1,3)'::int4range &< ALL (SELECT int4range(a, a + 1) FROM limits) AS positioned",
+                &[],
+            ).unwrap();
+        },
+        |db| {
+            let result = db
+                .sql(
+                    "SELECT matched, ordered, passed, positioned FROM checked",
+                    &[],
+                )
+                .unwrap();
+            ["matched", "ordered", "passed", "positioned"]
+                .map(|column| result.rows[0][column].clone())
+        },
+    );
+    assert_eq!(
+        initial,
+        [
+            Value::Bool(true),
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Bool(true)
+        ]
+    );
+    assert_eq!(
+        changed,
+        [
+            Value::Bool(false),
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Bool(false)
+        ]
+    );
+}
+
+#[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
 fn restores_preserve_view_column_renames_and_materialized_rows(#[case] provider: Provider) {
     #[derive(Debug, PartialEq)]
     struct Observed {

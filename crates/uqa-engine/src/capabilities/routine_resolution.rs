@@ -410,6 +410,15 @@ impl RoutineResolution for Engine {
 }
 
 impl FunctionTypeResolver for Engine {
+    fn require_namespace_usage_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.catalog_execution()
+            .require_namespace_usage_with_control(name, control)
+    }
+
     fn multirange_member_type_with_control(
         &self,
         ty: &ColumnType,

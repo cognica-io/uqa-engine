@@ -387,7 +387,9 @@ pub fn contains_retrieval(expression: &ScalarExpr) -> bool {
                 })
                 || else_branch.as_deref().is_some_and(contains_retrieval)
         }
-        ScalarExpr::InSubquery { expr, .. } => contains_retrieval(expr),
+        ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
+            contains_retrieval(expr)
+        }
         ScalarExpr::Default
         | ScalarExpr::Star
         | ScalarExpr::QualifiedStar(_)

@@ -6,22 +6,20 @@
 
 //! Named ROW coercion uses declared attribute positions and the selected field casts.
 
-use super::{
-    node_list, values, ColumnType, Expr, ExpressionContext, Field, Node, SQLError, TypedNode,
-};
+use super::{node_list, ColumnType, Encoder, Expr, Field, Node, SQLError, TypedNode};
 use crate::catalog::type_metadata::pg_type_oid;
 use crate::expr::composites;
 use crate::FunctionTypeResolver;
-use uqa_core::Value;
+use pg_query::protobuf::CoercionForm;
 
 use super::inputs::{anonymous_row, RowInput};
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(in super::super) fn row_cast(
         &self,
         expression: &Expr,
         target: &ColumnType,
-        format: i64,
+        format: CoercionForm,
     ) -> Result<Option<TypedNode>, SQLError> {
         let Some(elements) = self.anonymous_row_elements(expression)? else {
             return Ok(None);
@@ -41,7 +39,7 @@ impl ExpressionContext<'_> {
         fields: Vec<TypedNode>,
         base: &ColumnType,
         target: &ColumnType,
-        format: i64,
+        format: CoercionForm,
     ) -> Result<TypedNode, SQLError> {
         let row = TypedNode {
             node: Node::new(
@@ -57,7 +55,7 @@ impl ExpressionContext<'_> {
                         if target == base {
                             format.into()
                         } else {
-                            2.into()
+                            CoercionForm::CoerceImplicitCast.into()
                         },
                     ),
                     ("colnames", Field::Null),
@@ -102,30 +100,24 @@ impl ExpressionContext<'_> {
         oid: u32,
     ) -> Result<Vec<TypedNode>, SQLError> {
         let descriptor = composites::descriptor(
-            self.types.and_then(FunctionTypeResolver::composite_types),
+            self.context
+                .types
+                .and_then(FunctionTypeResolver::composite_types),
             oid,
         )?;
         let mut fields = Vec::new();
         let input_width = inputs.len();
         let mut arguments = inputs.into_iter().enumerate();
-        let width = descriptor.physical_width();
-        for position in 1..=width {
-            let Some(attribute) = descriptor
-                .attributes
-                .iter()
-                .find(|attribute| attribute.number == position)
-            else {
-                fields.push(TypedNode {
-                    node: values::constant(&Value::Null, &ColumnType::Integer)?,
-                    ty: Some(ColumnType::Integer),
-                });
+        for attribute in descriptor.physical_attributes() {
+            let Some(attribute) = attribute else {
+                fields.push(Self::dropped_row_field()?);
                 continue;
             };
             let Some((index, input)) = arguments.next() else {
                 return Err(crate::type_resolution::composite_rows::row_cast_error(
                     target,
                     "Input has too few columns.".into(),
-                    self.types,
+                    self.context.types,
                 ));
             };
             crate::type_resolution::composite_rows::validate_field_cast(
@@ -133,7 +125,7 @@ impl ExpressionContext<'_> {
                 input.ty(),
                 &attribute.ty,
                 index + 1,
-                self.types,
+                self.context.types,
             )?;
             fields.push(self.coerce_row_input(input, &attribute.ty)?);
         }
@@ -141,7 +133,7 @@ impl ExpressionContext<'_> {
             target,
             input_width,
             descriptor.attributes.len(),
-            self.types,
+            self.context.types,
         )?;
         Ok(fields)
     }
@@ -183,7 +175,7 @@ impl ExpressionContext<'_> {
             RowInput::Row(inputs) => {
                 if let ColumnType::Composite(reference) = base {
                     let fields = self.coerce_row_inputs(inputs, target, reference.oid)?;
-                    return Self::named_row(fields, base, target, 2);
+                    return Self::named_row(fields, base, target, CoercionForm::CoerceImplicitCast);
                 }
                 anonymous_row(inputs)?
             }

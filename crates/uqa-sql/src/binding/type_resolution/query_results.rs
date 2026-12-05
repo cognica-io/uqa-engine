@@ -66,6 +66,9 @@ impl<'r, 'a> ValidatedSubqueries<'r, 'a> {
                 }
                 | ScalarExpr::InSubquery {
                     subquery: index, ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    subquery: index, ..
                 } = node
                 {
                     if let Some(budget) = control.budget() {

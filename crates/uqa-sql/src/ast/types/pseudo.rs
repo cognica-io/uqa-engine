@@ -45,9 +45,6 @@ impl ExpressionPseudoType {
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        if name != "unknown" && !name.starts_with("any") {
-            return None;
-        }
         Self::ALL.into_iter().find(|ty| ty.name() == name)
     }
 

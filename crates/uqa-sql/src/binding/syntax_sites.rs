@@ -28,6 +28,8 @@ pub enum ValueSite {
     DiscardCollation,
     /// Selected input collation on a stored binary comparison.
     Comparison(crate::ast::BinaryOp),
+    /// The catalog operators selected for a quantified subquery.
+    Quantified(Box<crate::ir::BoundSubqueryTest>),
     /// A ROW DISTINCT predicate expanded into its selected field comparisons.
     RowDistinct,
     /// Positions grouped into a scalar-array comparison; the other IN items become individual comparisons.
@@ -663,6 +665,16 @@ where
                 };
                 self.plain(ValueSite::Comparison(*selected)).await?;
             }
+            ScalarExpr::QuantifiedSubquery { .. } => {
+                let ScalarExpr::QuantifiedSubquery { test, .. } = bound else {
+                    return Err(shape_error("quantified subquery"));
+                };
+                if let Some(test) = test {
+                    self.quantified(test).await?;
+                } else {
+                    self.plain(ValueSite::Node).await?;
+                }
+            }
             _ => self.plain(ValueSite::Node).await?,
         }
         match (lowered, bound) {
@@ -879,8 +891,18 @@ where
                     expr,
                     subquery: index,
                     ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
+                    expr,
+                    subquery: index,
+                    ..
                 },
                 ScalarExpr::InSubquery {
+                    expr: bound_expr,
+                    subquery: bound,
+                    ..
+                }
+                | ScalarExpr::QuantifiedSubquery {
                     expr: bound_expr,
                     subquery: bound,
                     ..

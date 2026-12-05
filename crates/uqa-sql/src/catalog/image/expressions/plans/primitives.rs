@@ -56,6 +56,7 @@ macro_rules! primitive {
     };
 }
 
+primitive!(crate::ast::ComparisonOperator, value => Part::Tag(*value as u8));
 primitive!(bool, value => Part::Tag(u8::from(*value)));
 primitive!(usize, value => Part::Count(*value));
 // A plan column position uses the image's count encoding regardless of its in-memory width.

@@ -671,7 +671,7 @@ impl<W: Work + Send, A: Actions<W>> Reader<'_, '_, A, W> {
                     self.bind_select(body, visible_ctes)
                 )?;
             }
-            Expr::InSubquery { expr, body, .. } => {
+            Expr::InSubquery { expr, body, .. } | Expr::QuantifiedSubquery { expr, body, .. } => {
                 self.bind_expr(expr, visible_ctes).await?;
                 crate::catalog::work::nested!(
                     W::MAY_SUSPEND,

@@ -67,9 +67,10 @@ impl OwnedBinder<'_> {
         ) {
             return Ok(self.coerce_concat_call(call)?.into_expression());
         }
-        if let Some(FunctionDispatch::NumericOperator(operator)) =
-            call.binding().and_then(|binding| binding.dispatch)
-        {
+        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
+            call.name(),
+            call.binding().and_then(|binding| binding.dispatch),
+        )? {
             call = crate::type_resolution::operators::numeric::bind_owned_call(
                 operator,
                 call,

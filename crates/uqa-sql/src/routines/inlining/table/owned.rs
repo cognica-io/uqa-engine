@@ -191,6 +191,7 @@ fn substitutable_arguments(
                 ScalarExpr::ScalarSubquery(_)
                     | ScalarExpr::Exists { .. }
                     | ScalarExpr::InSubquery { .. }
+                    | ScalarExpr::QuantifiedSubquery { .. }
             );
         });
         if subplan

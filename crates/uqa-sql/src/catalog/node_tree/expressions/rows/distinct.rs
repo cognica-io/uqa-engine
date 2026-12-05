@@ -7,11 +7,12 @@
 //! DISTINCT expands transformed ROW constructors while preserving selected field coercions.
 
 use super::{
-    boolean, boolean_node, require_equal_width, values, BinaryOp, ColumnType, Expr,
-    ExpressionContext, SQLError, TypedNode,
+    boolean, boolean_node, require_equal_width, values, BinaryOp, ColumnType, Encoder, Expr,
+    SQLError, TypedNode,
 };
 use crate::ast::CompositeRowBinding;
 use crate::type_resolution::{binary_operator_catalog_entry, binary_operator_types};
+use pg_query::protobuf::CoercionForm;
 use uqa_core::Value;
 
 enum Constructor<'a> {
@@ -25,7 +26,7 @@ enum Argument<'a> {
     Selected(TypedNode),
 }
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
     pub(in super::super) fn row_distinct(
         &self,
         left: &Expr,
@@ -141,7 +142,9 @@ impl ExpressionContext<'_> {
     ) -> Result<TypedNode, SQLError> {
         match argument {
             Argument::Expression(expression) => self.encode(expression, Some(target)),
-            Argument::Selected(value) => Self::coerce(value, target, 2),
+            Argument::Selected(value) => {
+                Self::coerce(value, target, CoercionForm::CoerceImplicitCast)
+            }
         }
     }
 }

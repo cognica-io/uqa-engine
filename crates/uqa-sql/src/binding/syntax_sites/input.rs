@@ -118,6 +118,19 @@ where
         .await
     }
 
+    pub(super) async fn quantified(
+        &mut self,
+        test: &crate::ir::BoundSubqueryTest,
+    ) -> Result<(), SQLError> {
+        let (test, lease) = test
+            .copy_boxed_with_work(&self.control, self.work)
+            .await
+            .map_err(Into::into)?
+            .into_parts();
+        self.value_site(self.control.finish(ValueSite::Quantified(test), lease)?)
+            .await
+    }
+
     pub(super) async fn composite(
         &mut self,
         binding: &CompositeRowBinding,

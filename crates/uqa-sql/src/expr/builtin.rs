@@ -251,13 +251,12 @@ pub fn bound_scalar_function_strictness(
     if let Some(dispatch) = binding.dispatch {
         return match dispatch {
             FunctionDispatch::Concat { oid } => oid.map_or(Some(false), |oid| {
-                crate::type_resolution::binary_operator_by_oid(i64::from(oid))
-                    .filter(|operator| operator.name == "||")
-                    .map(|operator| !matches!(operator.oid, 349 | 374 | 375))
+                crate::type_resolution::concatenation::selected(oid)
+                    .map(|operator| operator.procedure().strict)
             }),
-            FunctionDispatch::NumericOperator(_) | FunctionDispatch::ObjectPrivilege(_) => {
-                Some(true)
-            }
+            FunctionDispatch::NumericOperator(_)
+            | FunctionDispatch::CatalogBinary
+            | FunctionDispatch::ObjectPrivilege(_) => Some(true),
             FunctionDispatch::Pattern { .. } | FunctionDispatch::PatternEscape { .. } => Some(true),
             FunctionDispatch::Collate { .. } => None,
             FunctionDispatch::MergeAction => Some(false),
@@ -365,10 +364,8 @@ pub(super) fn eval_dispatched_builtin_with_control(
         FunctionDispatch::TypeOf { type_oid } => {
             Ok(control.finish(Value::Int(i64::from(type_oid)), control.empty_reservation())?)
         }
-        FunctionDispatch::NumericOperator(operator) => {
-            super::numeric_operator::eval_bound_operator_with_control(
-                operator, binding, evaluated, control,
-            )
+        FunctionDispatch::NumericOperator(_) | FunctionDispatch::CatalogBinary => {
+            super::numeric_operator::eval_bound_operator_with_control(binding, evaluated, control)
         }
         FunctionDispatch::JsonPath { as_text, jsonb } => {
             super::json::json_path_function_with_control(evaluated, as_text, jsonb, control)

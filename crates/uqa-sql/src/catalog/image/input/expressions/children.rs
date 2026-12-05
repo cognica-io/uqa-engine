@@ -139,6 +139,7 @@ pub(in super::super) fn expression_child(value: &mut Expr, cursor: usize) -> Opt
         Expr::WindowCall { .. }
         | Expr::ScalarSubquery(_)
         | Expr::Exists { .. }
-        | Expr::InSubquery { .. } => unreachable!("queries have no stored scalar tag"),
+        | Expr::InSubquery { .. }
+        | Expr::QuantifiedSubquery { .. } => unreachable!("queries have no stored scalar tag"),
     }
 }

@@ -106,7 +106,8 @@ fn inspect_node(
         }
         ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => {
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => {
             properties.subquery = true;
             properties.nonstrict = true;
         }

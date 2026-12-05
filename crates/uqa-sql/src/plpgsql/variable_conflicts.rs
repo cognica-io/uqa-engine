@@ -273,7 +273,10 @@ pub fn bind_expression_variables(
     let queries = expression.any_node(&|node| {
         matches!(
             node,
-            Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. }
+            Expr::ScalarSubquery(_)
+                | Expr::Exists { .. }
+                | Expr::InSubquery { .. }
+                | Expr::QuantifiedSubquery { .. }
         )
     });
     if !queries {

@@ -30,12 +30,14 @@ pub use metadata_relations::{
     pg_typed_value_storage_width, pg_typed_value_storage_width_with_control,
     pg_value_storage_width, pg_value_storage_width_with_control,
 };
+pub mod builtin_routines;
 pub mod lock_status;
 pub mod named_definitions;
 pub mod namespace_names;
 pub mod node_tree;
 pub mod oids;
 pub mod operators;
+pub mod query_layout;
 pub mod regobject;
 pub mod resolution;
 pub mod result_type;
@@ -1163,6 +1165,7 @@ pub mod events;
 pub mod foreign_server;
 pub mod foreign_user_mapping;
 pub mod foreign_wrapper;
+pub mod function_syntax;
 pub mod index;
 pub mod range_type;
 pub mod roles;

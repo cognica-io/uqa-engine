@@ -70,6 +70,13 @@ impl Node for Expr {
                 body,
                 negated,
             } => variant(position, 26, &[negated, expr, body]),
+            Self::QuantifiedSubquery {
+                expr,
+                body,
+                operator,
+                quantifier,
+                test,
+            } => variant(position, 28, &[quantifier, operator, test, expr, body]),
             Self::WindowCall {
                 name,
                 args,

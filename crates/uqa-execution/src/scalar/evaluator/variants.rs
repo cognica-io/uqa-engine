@@ -131,7 +131,7 @@ fn type_observation<'a>(
     }
 }
 
-fn operand_type(
+pub(super) fn operand_type(
     expression: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
@@ -147,7 +147,7 @@ fn operand_type(
     })
 }
 
-fn row_expression_field(
+pub(super) fn row_expression_field(
     item: &ScalarExpr,
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
@@ -170,6 +170,12 @@ pub(super) fn binary(
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    if let (Some(comparison), Some((left, index))) =
+        (op.comparison(), lhs.row_subquery_operands(rhs))
+    {
+        let truth = super::row_subquery::single(comparison, lhs, left, index, context, control)?;
+        return plain(truth.map_or(Value::Null, Value::Bool), control);
+    }
     if let (Some(op), ScalarExpr::Row(left), ScalarExpr::Row(right)) = (op.comparison(), lhs, rhs) {
         let truth = uqa_sql::expr::eval_typed_row_comparison_with_control(
             op,
@@ -685,6 +691,23 @@ pub(super) fn in_subquery(
     context: &ScalarEvalContext<'_>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<Value>, SQLError> {
+    let found = if let ScalarExpr::Row(items) = expr {
+        super::row_subquery::membership(expr, items, subquery, context, control)?
+    } else {
+        scalar_membership(expr, subquery, context, control)?
+    };
+    plain(
+        found.map_or(Value::Null, |value| Value::Bool(value != negated)),
+        control,
+    )
+}
+
+fn scalar_membership(
+    expr: &ScalarExpr,
+    subquery: super::SubqueryId,
+    context: &ScalarEvalContext<'_>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<bool>, SQLError> {
     let needle = eval_scalar_inner(expr, context, control)?;
     let mut can_hash = |output: Option<&uqa_sql::ColumnType>| {
         let Some(output) = output else {
@@ -695,7 +718,7 @@ pub(super) fn in_subquery(
             uqa_sql::type_resolution::equality_types_share_hash_key(input, output)
         }))
     };
-    let found = super::execute_in_subquery(
+    super::execute_in_subquery(
         subquery,
         crate::scalar::SubqueryNeedle {
             value: &needle,
@@ -704,11 +727,5 @@ pub(super) fn in_subquery(
             can_hash: &mut can_hash,
         },
         context,
-    )?;
-    plain(
-        found.map_or(Value::Null, |found| {
-            Value::Bool(if negated { !found } else { found })
-        }),
-        control,
     )
 }

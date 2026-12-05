@@ -7,6 +7,7 @@
 //! Coercion grouping follows the original typed child even when an implicit cast is hidden.
 
 use super::{invalid, list, parentheses, Field, Node, Renderer, SQLError};
+use pg_query::protobuf::CoercionForm;
 
 impl Renderer<'_> {
     pub(super) fn coercion(&self, node: &Node, outer: bool) -> Result<String, SQLError> {
@@ -102,7 +103,7 @@ fn implicit_input(argument: &Field) -> Result<Option<&Field>, SQLError> {
         "COERCETODOMAIN" => "coercionformat",
         _ => return Ok(None),
     };
-    if node.integer(format)? != 2 {
+    if node.native_enum::<CoercionForm>(format)? != CoercionForm::CoerceImplicitCast {
         return Ok(None);
     }
     if node.kind == "FUNCEXPR" {

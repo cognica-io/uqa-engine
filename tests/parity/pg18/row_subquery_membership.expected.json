@@ -1,0 +1,1313 @@
+{
+  "postgresql_version": "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+  "cases": [
+    {
+      "sql": "SELECT version()",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "version"
+          ],
+          "type_oids": [
+            25
+          ],
+          "rows": [
+            [
+              "PostgreSQL 18.4 (Debian 18.4-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "version"
+    },
+    {
+      "sql": "CREATE TABLE membership_rows(a integer,b integer)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "table"
+    },
+    {
+      "sql": "INSERT INTO membership_rows VALUES (1,2),(2,NULL),(3,4)",
+      "command_tags": [
+        "INSERT 0 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "values"
+    },
+    {
+      "sql": "SELECT ROW(1,2) IN (SELECT a,b FROM membership_rows), ROW(1,3) IN (SELECT a,b FROM membership_rows), ROW(2,2) IN (SELECT a,b FROM membership_rows), ROW(NULL,2) IN (SELECT a,b FROM membership_rows), ROW(1,2) NOT IN (SELECT a,b FROM membership_rows), ROW(2,2) <> ALL (SELECT a,b FROM membership_rows)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "f",
+              null,
+              null,
+              "f",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "truth"
+    },
+    {
+      "sql": "SELECT ROW(1,2) IN (SELECT ROW(1,2))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "single_record"
+    },
+    {
+      "sql": "SELECT ROW(1,2,3) IN (SELECT 1,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "short"
+    },
+    {
+      "sql": "SELECT 1 IN (SELECT 1,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too many columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "wide"
+    },
+    {
+      "sql": "SELECT (ROW(1,2)::record) IN (SELECT ROW(1,2))",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "scalar_record"
+    },
+    {
+      "sql": "SELECT ROW(1) IN (SELECT 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "row_one"
+    },
+    {
+      "sql": "SELECT ROW('01',2::smallint) IN (SELECT 1,2::bigint),ROW('bad',2) IN (SELECT 1,2)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22P02",
+        "message": "invalid input syntax for type integer: \"bad\"",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "coercion"
+    },
+    {
+      "sql": "SELECT ROW('1',2::smallint) IN (SELECT 1,2::bigint)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "different_types"
+    },
+    {
+      "sql": "SELECT ROW(1,2) IN (SELECT 1,'x'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer = text",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "wrong_input"
+    },
+    {
+      "sql": "SELECT ROW(NULL,NULL) IN (SELECT a,b FROM membership_rows WHERE false), ROW(NULL,NULL) NOT IN (SELECT a,b FROM membership_rows WHERE false)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "empty"
+    },
+    {
+      "sql": "SELECT ROW(NULL,NULL) IN (SELECT a,b FROM membership_rows)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "all_null"
+    },
+    {
+      "sql": "SELECT ROW(7,NULL) IN (SELECT a,b FROM membership_rows),ROW(2,NULL) IN (SELECT a,b FROM membership_rows)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "f",
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "nonmatching_null"
+    },
+    {
+      "sql": "SELECT ROW(1,1/(a-a)) IN (SELECT a,b FROM membership_rows WHERE false) FROM membership_rows LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lhs_runtime_empty"
+    },
+    {
+      "sql": "SELECT ROW(99,1/(a-a)) IN (SELECT a,b FROM membership_rows) FROM membership_rows LIMIT 1",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "lhs_runtime_short"
+    },
+    {
+      "sql": "SELECT ROW(99,1/(o.a-o.a)) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a+50) FROM membership_rows o LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lhs_correlated_empty"
+    },
+    {
+      "sql": "SELECT ROW(99,1/(o.a-o.a)) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a) FROM membership_rows o LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "lhs_correlated_short"
+    },
+    {
+      "sql": "SELECT ROW(1,-1) IN (SELECT a,1/(a-2) FROM membership_rows)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22012",
+        "message": "division by zero",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "early_match_uncorrelated"
+    },
+    {
+      "sql": "SELECT ROW(1,-1) IN (SELECT a,1/(a-2) FROM membership_rows i WHERE i.a>=o.a) FROM membership_rows o WHERE o.a=1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "early_match_correlated"
+    },
+    {
+      "sql": "SELECT o.a, ROW(o.a,o.b) IN (SELECT a,b FROM membership_rows),ROW(o.a,o.b) IN (SELECT a,b FROM membership_rows i WHERE i.a=o.a) FROM membership_rows o ORDER BY o.a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            23,
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t",
+              "t"
+            ],
+            [
+              "2",
+              null,
+              null
+            ],
+            [
+              "3",
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "recheck"
+    },
+    {
+      "sql": "SELECT ROW(a::bigint,b::smallint) NOT IN (SELECT 8,2::integer) FROM membership_rows ORDER BY a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ],
+            [
+              "t"
+            ],
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "shadow_cast"
+    },
+    {
+      "sql": "SELECT (ROW(1,2)::pg_catalog.record) IN (SELECT 1,2), (ROW(1)::record) IN (SELECT 1)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "record_outputs"
+    },
+    {
+      "sql": "CREATE SCHEMA membership_types",
+      "command_tags": [
+        "CREATE SCHEMA"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_schema"
+    },
+    {
+      "sql": "CREATE DOMAIN membership_types.\"record\" AS integer",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_record"
+    },
+    {
+      "sql": "CREATE DOMAIN membership_types.anyvalue AS text",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "shadow_any"
+    },
+    {
+      "sql": "SELECT 1::membership_types.\"record\" IN (SELECT 1), ROW(1::membership_types.\"record\", 'z'::membership_types.anyvalue) IN (SELECT 1, 'z'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "cast_domains"
+    },
+    {
+      "sql": "SELECT ROW(99,DATE '2020-01-01' + 1/(o.a-o.a)) IN (SELECT a,TIMESTAMP '2020-01-01' FROM membership_rows) FROM membership_rows o LIMIT 1",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unhashed_short"
+    },
+    {
+      "sql": "SELECT ROW(1,DATE '2020-01-01') IN (SELECT a,TIMESTAMP '2020-01-01' + INTERVAL '1 day' * (0 / (a-2)) FROM membership_rows)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unhashed_later"
+    },
+    {
+      "sql": "CREATE SEQUENCE membership_probe_seq",
+      "command_tags": [
+        "CREATE SEQUENCE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "sequence"
+    },
+    {
+      "sql": "SELECT o.a,ROW(o.a,DATE '2020-01-01') IN (SELECT nextval('membership_probe_seq'), TIMESTAMP '2020-01-01' FROM membership_rows) FROM membership_rows o ORDER BY o.a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "?column?"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "unhashed_production"
+    },
+    {
+      "sql": "SELECT last_value FROM membership_probe_seq",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "last_value"
+          ],
+          "type_oids": [
+            20
+          ],
+          "rows": [
+            [
+              "3"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "sequence_position"
+    },
+    {
+      "sql": "CREATE TYPE membership_pair AS (x integer,y text)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_pair"
+    },
+    {
+      "sql": "SELECT ROW('01','a')::membership_pair IN (SELECT 1,'a'::text),ROW(1,'b')::membership_pair NOT IN (SELECT 1,'a'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_comparison"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_pair IN (SELECT ROW(1,'a')::membership_pair)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "named_width"
+    },
+    {
+      "sql": "SELECT (ROW(1,'a')::membership_pair::record) IN (SELECT 1,'a'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_record_identity"
+    },
+    {
+      "sql": "SELECT (ROW(1,'a')::membership_pair::membership_pair) IN (SELECT 1,'a'::text)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_type_identity"
+    },
+    {
+      "sql": "CREATE DOMAIN membership_pair_domain AS membership_pair",
+      "command_tags": [
+        "CREATE DOMAIN"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_domain"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_pair_domain IN (SELECT ROW(1,'a')::membership_pair)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "domain_scalar"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_pair_domain IN (SELECT 1,'a'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too many columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "domain_width"
+    },
+    {
+      "sql": "CREATE TABLE membership_named_values (n membership_pair)",
+      "command_tags": [
+        "CREATE TABLE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_relation"
+    },
+    {
+      "sql": "INSERT INTO membership_named_values VALUES(ROW(1,'a')::membership_pair)",
+      "command_tags": [
+        "INSERT 0 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_insert"
+    },
+    {
+      "sql": "SELECT n IN (SELECT ROW(1,'a')::membership_pair) FROM membership_named_values",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_column"
+    },
+    {
+      "sql": "SELECT n IN (SELECT 1,'a'::text) FROM membership_named_values",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too many columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "named_column_width"
+    },
+    {
+      "sql": "CREATE TYPE membership_physical AS (obsolete text,x smallint,gone boolean,y text,retired date)",
+      "command_tags": [
+        "CREATE TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "dropped_pair"
+    },
+    {
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE obsolete",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_leading"
+    },
+    {
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE gone",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_middle"
+    },
+    {
+      "sql": "ALTER TYPE membership_physical DROP ATTRIBUTE retired",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "drop_trailing"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT 1,'a'::text)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42601",
+        "message": "subquery has too few columns",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "physical_width"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT NULL::integer,1,NULL::integer,'a'::text,NULL::integer), ROW(1,'a')::membership_physical IN (SELECT NULL::integer,2,NULL::integer,'a'::text,NULL::integer)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              null,
+              "f"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "physical_nulls"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_physical IN (SELECT NULL::text,1,NULL::integer,'a'::text,NULL::integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "42883",
+        "message": "operator does not exist: integer = text",
+        "detail": null,
+        "hint": "No operator matches the given name and argument types. You might need to add explicit type casts."
+      },
+      "results": [],
+      "notices": [],
+      "id": "physical_type"
+    },
+    {
+      "sql": "SELECT ROW(40000,'a')::membership_physical IN (SELECT NULL::integer,40000,NULL::integer,'a'::text,NULL::integer)",
+      "command_tags": [],
+      "error": {
+        "sqlstate": "22003",
+        "message": "smallint out of range",
+        "detail": null,
+        "hint": null
+      },
+      "results": [],
+      "notices": [],
+      "id": "physical_coercion"
+    },
+    {
+      "sql": "SELECT ROW(a,a::text)::membership_pair IN (SELECT a,a::text),ROW(a,a::text)::membership_pair NOT IN (SELECT a,a::text WHERE false) FROM membership_rows ORDER BY a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?",
+            "?column?"
+          ],
+          "type_oids": [
+            16,
+            16
+          ],
+          "rows": [
+            [
+              "t",
+              "t"
+            ],
+            [
+              "t",
+              "t"
+            ],
+            [
+              "t",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "named_reached"
+    },
+    {
+      "sql": "CREATE VIEW membership_named_view AS SELECT a,ROW(a,a::text)::membership_pair IN (SELECT a,a::text) AS matches FROM membership_rows",
+      "command_tags": [
+        "CREATE VIEW"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "named_view"
+    },
+    {
+      "sql": "SELECT * FROM membership_named_view ORDER BY a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "matches"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_named_view"
+    },
+    {
+      "sql": "ALTER TYPE membership_pair ADD ATTRIBUTE flag boolean",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "append_field"
+    },
+    {
+      "sql": "SELECT * FROM membership_named_view ORDER BY a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "matches"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_after_add"
+    },
+    {
+      "sql": "SELECT ROW(1,'a',true)::membership_pair IN (SELECT 1,'a'::text,true)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_layout"
+    },
+    {
+      "sql": "ALTER TYPE membership_pair DROP ATTRIBUTE flag",
+      "command_tags": [
+        "ALTER TYPE"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [],
+          "type_oids": [],
+          "rows": []
+        }
+      ],
+      "notices": [],
+      "id": "remove_field"
+    },
+    {
+      "sql": "SELECT * FROM membership_named_view ORDER BY a",
+      "command_tags": [
+        "SELECT 3"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "a",
+            "matches"
+          ],
+          "type_oids": [
+            23,
+            16
+          ],
+          "rows": [
+            [
+              "1",
+              "t"
+            ],
+            [
+              "2",
+              "t"
+            ],
+            [
+              "3",
+              "t"
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "read_after_drop"
+    },
+    {
+      "sql": "SELECT ROW(1,'a')::membership_pair IN (SELECT 1,'a'::text,NULL::integer)",
+      "command_tags": [
+        "SELECT 1"
+      ],
+      "error": null,
+      "results": [
+        {
+          "columns": [
+            "?column?"
+          ],
+          "type_oids": [
+            16
+          ],
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      ],
+      "notices": [],
+      "id": "new_dropped_layout"
+    }
+  ]
+}

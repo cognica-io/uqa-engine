@@ -84,6 +84,17 @@ impl CatalogReadView {
             .relation_kind_resolution(resolution, name)
     }
 
+    pub fn relation_is_visible(
+        &self,
+        resolution: &RelationNameResolution,
+        identity: &uqa_core::RelationIdentity,
+    ) -> Result<bool, SQLError> {
+        Ok(self
+            .relation_kind_resolution(resolution, &uqa_sql::expr::quote_ident(&identity.name))?
+            .into_found()
+            .is_some_and(|(found, _)| found == identity.qualified_name()))
+    }
+
     pub fn relation_kind_resolution_with_control(
         &self,
         resolution: &RelationNameResolution,

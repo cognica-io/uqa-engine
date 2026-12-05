@@ -147,6 +147,7 @@ impl InputConstants {
             && self.10.is_empty()
             && self.11.is_empty()
             && !self.12
+            && self.13.is_empty()
     }
 
     fn apply_query(&mut self, query: &mut crate::plan::QueryPlan) -> Result<(), SQLError> {

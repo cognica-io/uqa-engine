@@ -180,6 +180,10 @@ fn evaluate_expression(
             subquery,
             negated,
         } => in_subquery(expr, *subquery, *negated, context, control),
+        ScalarExpr::QuantifiedSubquery { .. } => {
+            let value = row_subquery::quantified(expression, context, control)?;
+            plain(value.map_or(Value::Null, Value::Bool), control)
+        }
     }
 }
 
@@ -600,6 +604,7 @@ fn evaluate_items(
 }
 
 mod function;
+mod row_subquery;
 mod variants;
 use variants::{
     array, binary, cast, column, exists, in_subquery, is_null, not, qualified_column, row,

@@ -6,11 +6,11 @@
 
 //! Numeric operator selection retains its argument container and uses the shared borrowed matcher.
 
-use super::{NumericOperator, NumericOperatorTypes, PREFIX_SIGNATURES};
+use super::{NumericOperator, NumericOperatorTypes};
 use crate::{
     type_resolution::{
         common::base_type,
-        operators::{named_binary_operator_catalog_entry, resolution},
+        operators::{resolution, volatility},
         overload_resolution::select_local_builtin_with_control,
         BuiltinFunctionOverload,
     },
@@ -34,32 +34,40 @@ pub fn numeric_operator_types_with_control(
         )));
     }
     if let [left, right] = arguments {
-        let types = resolution::named_binary_operator_types_with_control(
-            operator.symbol(),
-            left.as_ref(),
-            right.as_ref(),
-            control,
-        )?;
-        let entry = named_binary_operator_catalog_entry(operator.symbol(), [&types[0], &types[1]])?;
-        let values = argument_buffer(2, control)?;
-        // The complete two-slot buffer is already admitted. Moving the selected type fields into it performs no allocation or fallible operation before the final composite owner is constructed.
-        let (mut values, values_memory) = values.into_parts();
-        let ([left, right, result], type_memory) = types.into_parts();
-        values.push(left);
-        values.push(right);
-        return control
-            .finish(
-                NumericOperatorTypes {
-                    arguments: values,
-                    result,
-                    oid: entry.oid,
-                    function_oid: entry.function_oid,
-                },
-                control.combine(values_memory, type_memory),
-            )
-            .map_err(Into::into);
+        return binary_operator_types(operator.symbol(), left.as_ref(), right.as_ref(), control);
     }
     prefix_operator_types(operator, arguments[0].as_ref(), control)
+}
+
+pub(super) fn binary_operator_types(
+    name: &str,
+    left: Option<&ColumnType>,
+    right: Option<&ColumnType>,
+    control: &ProductionControl<'_>,
+) -> Result<Produced<NumericOperatorTypes>, SQLError> {
+    let types = resolution::named_binary_operator_types_with_control(name, left, right, control)?;
+    let entry = volatility::named_binary_operator_catalog_entry_with_control(
+        name,
+        [&types[0], &types[1]],
+        control,
+    )?;
+    let values = argument_buffer(2, control)?;
+    // The complete two-slot buffer is already admitted. Moving the selected type fields into it performs no allocation or fallible operation before the final composite owner is constructed.
+    let (mut values, values_memory) = values.into_parts();
+    let ([left, right, result], type_memory) = types.into_parts();
+    values.push(left);
+    values.push(right);
+    control
+        .finish(
+            NumericOperatorTypes {
+                arguments: values,
+                result,
+                oid: entry.oid,
+                function_oid: entry.function_oid,
+            },
+            control.combine(values_memory, type_memory),
+        )
+        .map_err(Into::into)
 }
 
 fn prefix_operator_types(
@@ -79,12 +87,13 @@ fn prefix_operator_types(
     );
     let argument = control.finish([argument], memory)?;
     let mut candidates = ProductionVec::new(*control);
-    for &(name, ty, ..) in PREFIX_SIGNATURES {
+    for candidate in super::super::catalog::prefix(operator.symbol()) {
         control.check()?;
-        if name == operator.symbol() {
-            let ty = resolution::catalog_type_with_control(ty, control)?
-                .expect("static prefix operator type");
-            candidates.push_produced(prefix_candidate(operator.symbol(), ty, control)?)?;
+        if let (Some(input), Some(output)) = (
+            resolution::catalog_type_with_control(candidate.right.catalog_name(), control)?,
+            resolution::catalog_type_with_control(candidate.result.catalog_name(), control)?,
+        ) {
+            candidates.push_produced(prefix_candidate(candidate.name, input, output, control)?)?;
         }
     }
     let candidates = candidates.finish()?;
@@ -117,21 +126,16 @@ fn prefix_operator_types(
             ),
         }
     })?;
+    let operand = &selected.builtin.argument_types[0];
     let result = &selected.builtin.return_type;
-    let mut identity = None;
-    for &(name, ty, oid, function_oid) in PREFIX_SIGNATURES {
-        control.check()?;
-        if name == operator.symbol()
-            && resolution::catalog_type_with_control(ty, control)?.as_deref() == Some(result)
-        {
-            identity = Some((oid, function_oid));
-            break;
-        }
-    }
-    let (oid, function_oid) = identity.expect("selected prefix operator identity");
+    let oid = crate::catalog::type_metadata::pg_type_oid(operand);
+    let op = super::super::catalog::prefix(operator.symbol())
+        .find(|op| i64::from(op.right as u32) == oid)
+        .expect("selected prefix operator identity");
+    let (oid, function_oid) = (i64::from(op.oid), i64::from(op.function));
     let mut values = ProductionVec::new(*control);
     values.reserve(1)?;
-    values.push_produced(result.clone_with_control(control)?)?;
+    values.push_produced(operand.clone_with_control(control)?)?;
     let values = values.finish()?;
     let result = result.clone_with_control(control)?;
     let (arguments, arguments_memory) = values.into_parts();
@@ -152,10 +156,10 @@ fn prefix_operator_types(
 fn prefix_candidate(
     name: &str,
     ty: Produced<ColumnType>,
+    result: Produced<ColumnType>,
     control: &ProductionControl<'_>,
 ) -> Result<Produced<BuiltinFunctionOverload>, SQLError> {
     let name = control.copy_text(name)?;
-    let result = ty.clone_with_control(control)?;
     let mut names = ProductionVec::new(*control);
     names.push_produced(control.finish(None, control.empty_reservation())?)?;
     let names = names.finish()?;

@@ -49,6 +49,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Range and multirange position operators use the overload selected for their operands in scalar expressions and quantified subqueries. Stored views and SQL routines retain that selection across reopen and incremental restore.
+
+- Fixed comparisons between a row constructor and a subquery with multiple output columns, including `IN` and `NOT IN`. Membership compares corresponding fields and preserves SQL NULL results. Stored row comparisons retain the operator and collation for each pair of fields.
+
+- Bit-string complement, AND, OR, XOR and shifts now evaluate the overload selected by the SQL catalog and preserve the bit length.
 - Corrected `aclexplode` so repeated privileges retain a grant option attached to any occurrence.
 - Column renames and refreshes now use the relation selected in the catalog, including its maintenance privileges. A successful rename returns the tag of the written ALTER command, including when `IF EXISTS` skips a missing relation. Materialized views also report PostgreSQL’s column privileges for system attributes such as `xmin` and `ctid`.
 

@@ -99,6 +99,9 @@ fn query_index(expression: &mut ScalarExpr) -> Option<&mut usize> {
         }
         | ScalarExpr::InSubquery {
             subquery: index, ..
+        }
+        | ScalarExpr::QuantifiedSubquery {
+            subquery: index, ..
         } => Some(index),
         _ => None,
     }

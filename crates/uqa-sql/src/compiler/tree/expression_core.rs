@@ -414,14 +414,10 @@ pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> 
         }
     };
     let body = Box::new(inner_select);
-    let operator = if sl.oper_name.is_empty() {
-        None
-    } else {
-        Some(extract_strings(&sl.oper_name)?.join(""))
-    };
+    let operator = extract_strings(&sl.oper_name)?;
     match sl.sub_link_type() {
         SubLinkType::ExprSublink => {
-            if sl.testexpr.is_some() || operator.is_some() {
+            if sl.testexpr.is_some() || !operator.is_empty() {
                 return Err(SQLError::Internal(
                     "scalar SubLink unexpectedly has a test expression or operator".into(),
                 ));
@@ -429,7 +425,7 @@ pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> 
             Ok(Expr::ScalarSubquery(body))
         }
         SubLinkType::ExistsSublink => {
-            if sl.testexpr.is_some() || operator.is_some() {
+            if sl.testexpr.is_some() || !operator.is_empty() {
                 return Err(SQLError::Internal(
                     "EXISTS SubLink unexpectedly has a test expression or operator".into(),
                 ));
@@ -439,40 +435,38 @@ pub(in crate::compiler) fn compile_sublink(sl: &pg_query::protobuf::SubLink) -> 
                 negated: false,
             })
         }
-        SubLinkType::AnySublink => {
-            if !matches!(operator.as_deref(), None | Some("=")) {
-                return Err(SQLError::Unsupported(format!(
-                    "ANY subquery operator `{}` is not represented by InSubquery",
-                    operator.as_deref().unwrap_or("")
-                )));
+        kind @ (SubLinkType::AnySublink | SubLinkType::AllSublink) => {
+            use crate::ast::{BinaryOp, Quantifier};
+            let quantifier = if kind == SubLinkType::AnySublink {
+                Quantifier::Any
+            } else {
+                Quantifier::All
+            };
+            let test = sl.testexpr.as_deref().ok_or_else(|| {
+                SQLError::Internal(format!("{} SubLink without testexpr", quantifier.sql()))
+            })?;
+            let expr = Box::new(compile_expr(test)?);
+            let membership = match (quantifier, operator.as_slice()) {
+                (Quantifier::Any, []) => Some(false),
+                (Quantifier::Any, [symbol]) if symbol == BinaryOp::Equal.sql() => Some(false),
+                (Quantifier::All, [symbol]) if symbol == BinaryOp::NotEqual.sql() => Some(true),
+                _ => None,
+            };
+            if let Some(negated) = membership {
+                Ok(Expr::InSubquery {
+                    expr,
+                    body,
+                    negated,
+                })
+            } else {
+                Ok(Expr::QuantifiedSubquery {
+                    test: None,
+                    expr,
+                    body,
+                    operator,
+                    quantifier,
+                })
             }
-            let testexpr = sl
-                .testexpr
-                .as_deref()
-                .ok_or_else(|| SQLError::Internal("ANY SubLink without testexpr".into()))?;
-            Ok(Expr::InSubquery {
-                expr: Box::new(compile_expr(testexpr)?),
-                body,
-                negated: false,
-            })
-        }
-        SubLinkType::AllSublink => {
-            if operator.as_deref() != Some("<>") {
-                return Err(SQLError::Unsupported(format!(
-                    "ALL subquery operator `{}` is not represented by InSubquery",
-                    operator.as_deref().unwrap_or("")
-                )));
-            }
-            // `lhs <> ALL (subquery)` is SQL's `lhs NOT IN (subquery)`.
-            let testexpr = sl
-                .testexpr
-                .as_deref()
-                .ok_or_else(|| SQLError::Internal("ALL SubLink without testexpr".into()))?;
-            Ok(Expr::InSubquery {
-                expr: Box::new(compile_expr(testexpr)?),
-                body,
-                negated: true,
-            })
         }
         other => Err(SQLError::Unsupported(format!("SubLink type {other:?}"))),
     }

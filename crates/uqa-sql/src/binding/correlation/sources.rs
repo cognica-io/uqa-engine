@@ -172,6 +172,9 @@ pub(super) fn expression_references_outer(
             }
             | ScalarExpr::InSubquery {
                 subquery: index, ..
+            }
+            | ScalarExpr::QuantifiedSubquery {
+                subquery: index, ..
             } => *index,
             _ => return Ok(true),
         };

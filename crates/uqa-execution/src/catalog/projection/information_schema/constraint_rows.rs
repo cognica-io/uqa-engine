@@ -276,11 +276,10 @@ fn relation_columns(
 }
 
 fn attribute_name(columns: &[ColumnDef], number: i64) -> Option<&str> {
-    if number == -6 {
-        return Some("tableoid");
-    }
-    uqa_sql::catalog::relation_attributes::column_by_number(columns, number)
-        .map(|column| column.name.as_str())
+    uqa_sql::schema::columns::system_attribute_name(number).or_else(|| {
+        uqa_sql::catalog::relation_attributes::column_by_number(columns, number)
+            .map(|column| column.name.as_str())
+    })
 }
 
 pub(super) fn integer(fields: &ResultRow, name: &str) -> Result<i64, SQLError> {

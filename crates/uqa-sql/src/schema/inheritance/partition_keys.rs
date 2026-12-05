@@ -73,7 +73,8 @@ fn analyze_key_expression(
         }
         ScalarExpr::ScalarSubquery(_)
         | ScalarExpr::Exists { .. }
-        | ScalarExpr::InSubquery { .. } => {
+        | ScalarExpr::InSubquery { .. }
+        | ScalarExpr::QuantifiedSubquery { .. } => {
             return Err(error(
                 "0A000",
                 "cannot use subquery in partition key expression",

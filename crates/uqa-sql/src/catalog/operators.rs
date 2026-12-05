@@ -99,12 +99,32 @@ pub struct BuiltinOperator {
     pub can_hash: bool,
 }
 
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum OperatorKind {
+    Binary,
+    Prefix,
+    Postfix,
+}
+
 impl BuiltinOperator {
-    pub const fn kind(&self) -> &'static str {
+    pub(crate) fn procedure(&self) -> &'static super::builtin_routines::BuiltinRoutineCatalogEntry {
+        super::builtin_routines::bootstrap_routine_by_oid(i64::from(self.function))
+            .expect("bootstrap operator procedure")
+    }
+
+    pub(crate) const fn operator_kind(&self) -> OperatorKind {
         match (self.left, self.right) {
-            (OperandType::Absent, _) => "l",
-            (_, OperandType::Absent) => "r",
-            _ => "b",
+            (OperandType::Absent, _) => OperatorKind::Prefix,
+            (_, OperandType::Absent) => OperatorKind::Postfix,
+            _ => OperatorKind::Binary,
+        }
+    }
+
+    pub const fn kind(&self) -> &'static str {
+        match self.operator_kind() {
+            OperatorKind::Binary => "b",
+            OperatorKind::Prefix => "l",
+            OperatorKind::Postfix => "r",
         }
     }
 }

@@ -139,7 +139,12 @@ pub(super) fn scalar_type_inner_with_control(
         ScalarExpr::InList { .. } => {
             nodes::membership_type_with_control(expression, schema, params, resolver, control)
         }
-        ScalarExpr::InSubquery { expr, subquery, .. } => {
+        ScalarExpr::InSubquery { expr, subquery, .. }
+        | ScalarExpr::QuantifiedSubquery { expr, subquery, .. } => {
+            if quantified_row_casts(expr, schema, params, resolver, control)?.is_some() {
+                // Preparation binds each field against its corresponding SELECT target.
+                return copy_type(Some(&ColumnType::Boolean), control);
+            }
             let needle = scalar_type_inner_with_control(expr, schema, params, resolver, control)?;
             let candidate = resolver
                 .zip(schema.physical_schema())
@@ -150,12 +155,14 @@ pub(super) fn scalar_type_inner_with_control(
                 })
                 .transpose()?
                 .flatten();
-            operators::binary_result_type_with_control(
-                crate::ast::BinaryOp::Equal,
-                needle.as_deref(),
-                candidate.as_deref(),
-                control,
-            )?;
+            let op = match expression {
+                ScalarExpr::QuantifiedSubquery { operator, .. } => {
+                    super::BinaryOperatorInput::from_parts(operator)?
+                }
+                _ => crate::ast::BinaryOp::Equal.into(),
+            };
+            let selected = op.types(needle.as_deref(), candidate.as_deref(), resolver, control)?;
+            super::row_comparison::require_boolean(&selected[2])?;
             copy_type(Some(&ColumnType::Boolean), control)
         }
         ScalarExpr::Exists { .. } => copy_type(Some(&ColumnType::Boolean), control),
@@ -317,6 +324,90 @@ pub(super) fn field_selection_type(
         }
     }
     field_selection::value_field_type_with_control(ty.as_deref(), field, resolver, control)
+}
+
+/// Quantified sublinks compare the fields of a transformed row constructor. Ordinary binary comparisons retain their original record operands.
+pub(crate) fn quantified_row_casts(
+    expression: &ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<Option<usize>, SQLError> {
+    let mut operand = expression;
+    let mut depth = 0;
+    while let ScalarExpr::Cast { expr, ty, .. } = operand {
+        let target = resolved_type_name(ty, resolver, control)?;
+        let preserves = if matches!(
+            target.as_deref(),
+            Some(ColumnType::Record | ColumnType::Composite(_))
+        ) {
+            let source = common::common_context_expression_type_with_control(
+                expr, schema, params, resolver, control,
+            )?;
+            if let (Some(ColumnType::Composite(_)), Some(ColumnType::Record), Some(resolver)) =
+                (target.as_deref(), source.as_deref(), resolver)
+            {
+                if super::composite_rows::anonymous_depth(expr, resolver, control)?.is_some() {
+                    return Ok(Some(depth));
+                }
+            }
+            source
+                .as_deref()
+                .zip(target.as_deref())
+                .is_some_and(|(source, target)| {
+                    source == target
+                        || cast_compatibility::preserves_record_identity(source, target)
+                })
+        } else {
+            polymorphic_cast_preserves_operand(
+                target.as_deref(),
+                expr,
+                schema,
+                params,
+                resolver,
+                control,
+            )?
+        };
+        if !preserves {
+            break;
+        }
+        depth += 1;
+        operand = expr;
+    }
+    Ok(matches!(
+        operand,
+        ScalarExpr::Row(_) | ScalarExpr::CompositeRow { .. }
+    )
+    .then_some(depth))
+}
+
+pub(super) fn polymorphic_cast_preserves_operand(
+    target: Option<&ColumnType>,
+    operand: &ScalarExpr,
+    schema: &dyn ScalarTypeSchema,
+    params: &[SQLParam],
+    resolver: Option<&dyn FunctionTypeResolver>,
+    control: &ProductionControl<'_>,
+) -> Result<bool, SQLError> {
+    use super::pseudo_cast::{self, Coercion};
+    let Some(target @ (ColumnType::Pseudo(_) | ColumnType::AnyArray)) = target else {
+        return Ok(false);
+    };
+    let source = common::common_context_expression_type_with_control(
+        operand, schema, params, resolver, control,
+    )?;
+    let coercion = pseudo_cast::select(
+        target,
+        source.as_deref(),
+        matches!(operand, ScalarExpr::Literal(Value::Str(_))),
+        control,
+    )?;
+    Ok(match coercion {
+        Some(Coercion::Preserve) => true,
+        Some(Coercion::Relabel(ty)) => source.as_deref() == Some(ty),
+        _ => false,
+    })
 }
 
 pub(super) fn resolved_type_name(

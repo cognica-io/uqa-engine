@@ -14,6 +14,34 @@ use uqa_core::{
 };
 
 impl OwnedScalarExpr {
+    pub(crate) fn with_quantified_test(
+        mut self,
+        selected: Produced<crate::ir::BoundSubqueryTest>,
+        control: &ProductionControl<'_>,
+    ) -> Result<Self> {
+        self.assert_owner(control);
+        let ScalarExpr::QuantifiedSubquery { test, .. } = &mut self.expression else {
+            unreachable!("quantified test belongs to its comparison expression");
+        };
+        let old = if self.memory.is_some() {
+            uqa_core::memory::AllocationUsage::measure(test, control)?.allocated_bytes
+        } else {
+            0
+        };
+        let boxed = control.reserve(size_of::<crate::ir::BoundSubqueryTest>())?;
+        let (value, memory) = selected.into_parts();
+        *test = Some(Box::new(value));
+        if let Some(owner) = &mut self.memory {
+            drop(owner.direct.split(old));
+            owner.direct.absorb(
+                control
+                    .combine(boxed, memory)
+                    .expect("admitted quantified comparison"),
+            );
+        }
+        Ok(self)
+    }
+
     pub(super) fn replace_text_field(
         mut self,
         text: Produced<String>,

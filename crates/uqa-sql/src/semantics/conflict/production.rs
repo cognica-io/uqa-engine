@@ -90,6 +90,7 @@ fn validate_inference_expression(
             ScalarExpr::ScalarSubquery(_)
                 | ScalarExpr::Exists { .. }
                 | ScalarExpr::InSubquery { .. }
+                | ScalarExpr::QuantifiedSubquery { .. }
         );
         has_window |= matches!(node, ScalarExpr::WindowCall { .. });
         Ok::<_, SQLError>(true)

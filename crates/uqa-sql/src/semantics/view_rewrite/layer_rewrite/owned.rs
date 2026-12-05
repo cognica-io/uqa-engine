@@ -55,7 +55,8 @@ fn produce(
         match node {
             ScalarExpr::ScalarSubquery(id)
             | ScalarExpr::Exists { subquery: id, .. }
-            | ScalarExpr::InSubquery { subquery: id, .. } => {
+            | ScalarExpr::InSubquery { subquery: id, .. }
+            | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => {
                 maximum = Some(maximum.map_or(*id, |current: usize| current.max(*id)));
             }
             _ => {}

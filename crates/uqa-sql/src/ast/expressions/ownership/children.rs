@@ -43,7 +43,8 @@ pub(super) fn visit(value: &mut Expr, mut visit: impl FnMut(&mut Expr)) {
         | Expr::Not(child)
         | Expr::IsNull { expr: child, .. }
         | Expr::Cast { expr: child, .. }
-        | Expr::InSubquery { expr: child, .. } => visit(child),
+        | Expr::InSubquery { expr: child, .. }
+        | Expr::QuantifiedSubquery { expr: child, .. } => visit(child),
         Expr::Between { expr, low, high } => {
             visit(expr);
             visit(low);
@@ -122,6 +123,7 @@ pub(super) fn first(value: &mut Expr) -> Option<&mut Expr> {
         | Expr::IsNull { expr: child, .. }
         | Expr::Cast { expr: child, .. }
         | Expr::InSubquery { expr: child, .. }
+        | Expr::QuantifiedSubquery { expr: child, .. }
         | Expr::Between { expr: child, .. }
         | Expr::InList { expr: child, .. } => Some(child),
         Expr::Case {

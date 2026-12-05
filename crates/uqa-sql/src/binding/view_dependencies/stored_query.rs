@@ -103,7 +103,7 @@ impl Role {
             (Scalar, "WindowCall") => Call(StoredFunctionSite::Window),
             (Scalar, "Array" | "Row" | "And" | "Or") => List(&Scalar),
             (Scalar, "UnaryMinus" | "Not") => Scalar,
-            (Scalar, "IsNull" | "Collated" | "InSubquery") => Operand,
+            (Scalar, "IsNull" | "Collated" | "InSubquery" | "QuantifiedSubquery") => Operand,
             (Scalar, "Cast") => Self::Cast,
             (Scalar, "Binary") => Binary,
             (Scalar, "Between") => Between,

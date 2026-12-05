@@ -66,21 +66,12 @@ impl ObservedFunctionArguments {
         let merged = contributing.iter().fold(Derivation::None, |state, value| {
             state.combine(value.derivation)
         });
-        if merged != Derivation::None {
-            let oid = u32::try_from(merged.oid()).expect("collation identity");
-            return CollationSelection::from_oid(oid)
-                .map(Some)
-                .ok_or_else(|| crate::catalog::collations::missing_error(oid));
-        }
-        Ok(contributing
-            .iter()
-            .any(|value| {
-                value
-                    .ty
-                    .as_deref()
-                    .is_some_and(crate::schema::composites::type_is_collatable)
-            })
-            .then_some(CollationSelection::INDETERMINATE))
+        merged.input_selection(contributing.iter().any(|value| {
+            value
+                .ty
+                .as_deref()
+                .is_some_and(crate::schema::composites::type_is_collatable)
+        }))
     }
 
     pub(super) fn into_collated_result(
@@ -269,6 +260,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             binding.and_then(|binding| binding.dispatch),
             Some(
                 crate::ast::FunctionDispatch::NumericOperator(_)
+                    | crate::ast::FunctionDispatch::CatalogBinary
                     | crate::ast::FunctionDispatch::Pattern { .. }
                     | crate::ast::FunctionDispatch::PatternEscape { .. }
             )
@@ -467,7 +459,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             if dispatch == FunctionDispatch::IsDistinct
                 && matches!(original_args, [ScalarExpr::Row(_), ScalarExpr::Row(_)])
             {
-                self.coerce_row_comparison(BinaryOp::Equal, left, right, true)?;
+                self.coerce_row_comparison(BinaryOp::Equal.into(), left, right, true, None)?;
             } else {
                 self.binary(BinaryOp::Equal, left, right)?;
             }
@@ -489,10 +481,11 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             return self.coerce_concatenation_arguments(arguments);
         }
         let types = arguments.types()?;
-        if let Some(crate::ast::FunctionDispatch::NumericOperator(operator)) =
-            binding.and_then(|binding| binding.dispatch)
-        {
-            return self.coerce_numeric_arguments(operator, &types, arguments);
+        if let Some(operator) = crate::type_resolution::OperatorCall::from_dispatch(
+            name,
+            binding.and_then(|binding| binding.dispatch),
+        )? {
+            return self.coerce_operator_arguments(operator, &types, arguments);
         }
         if let Some(kind) = binding.and_then(FunctionBinding::conditional_expression) {
             if kind == crate::ast::ConditionalExpression::NullIf {
@@ -547,17 +540,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(FunctionResult::Unselected)
     }
 
-    fn coerce_numeric_arguments(
+    fn coerce_operator_arguments(
         &mut self,
-        operator: crate::ast::NumericOperator,
+        operator: crate::type_resolution::OperatorCall,
         types: &[Option<ColumnType>],
         arguments: &mut ObservedFunctionArguments,
     ) -> Result<FunctionResult, SQLError> {
-        let selected = crate::type_resolution::numeric_operator_types_with_control(
-            operator,
-            types,
-            &self.scope.control(),
-        )?;
+        let selected = operator.types(types, &self.scope.control())?;
         for (value, target) in arguments.values.iter_mut().zip(&selected.arguments) {
             self.parameters.coerce_unknown(value, target)?;
         }

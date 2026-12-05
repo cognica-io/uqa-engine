@@ -409,9 +409,11 @@ fn transfer_children(
         | (ScalarExpr::UnaryMinus(expr), ScalarExpr::UnaryMinus(bound))
         | (ScalarExpr::Not(expr), ScalarExpr::Not(bound))
         | (ScalarExpr::IsNull { expr, .. }, ScalarExpr::IsNull { expr: bound, .. })
-        | (ScalarExpr::InSubquery { expr, .. }, ScalarExpr::InSubquery { expr: bound, .. }) => {
-            transfer(expr, bound, folding)?
-        }
+        | (ScalarExpr::InSubquery { expr, .. }, ScalarExpr::InSubquery { expr: bound, .. })
+        | (
+            ScalarExpr::QuantifiedSubquery { expr, .. },
+            ScalarExpr::QuantifiedSubquery { expr: bound, .. },
+        ) => transfer(expr, bound, folding)?,
         (
             ScalarExpr::Func {
                 name,

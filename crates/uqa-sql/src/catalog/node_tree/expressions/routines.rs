@@ -16,6 +16,10 @@ use crate::type_resolution::{
 
 pub struct RoutineDeclaration {
     pub oid: i64,
+    /// The selected overload's `pg_proc.prokind` value.
+    pub kind: char,
+    /// The selected overload's `pg_proc.proretset` value.
+    pub returns_set: bool,
     pub parameters: Vec<RoutineParameterDescriptor>,
     pub return_type: String,
 }
@@ -88,6 +92,12 @@ pub fn select_routine(
         matched,
         wildcard,
     } = candidates.pop().expect("one selected catalog routine");
+    if declaration.kind != 'f' {
+        return Err(SQLError::Unsupported(format!(
+            "stored expression for routine kind {}",
+            declaration.kind
+        )));
+    }
     let result_type = matched
         .substitute_type(&declaration.return_type)
         .ok_or_else(|| SQLError::Internal("unresolved catalog routine result type".into()))?;
@@ -113,6 +123,7 @@ pub fn select_routine(
     }
     Ok(RoutineIdentity {
         oid: declaration.oid,
+        returns_set: declaration.returns_set,
         invocation,
         result_type,
     })

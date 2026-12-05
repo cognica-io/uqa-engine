@@ -12,6 +12,15 @@ use uqa_sql::ast::{ColumnType, FunctionBinding};
 use uqa_sql::{SQLError, SQLParam};
 
 impl FunctionTypeResolver for ScopedEngineHook<'_> {
+    fn require_namespace_usage_with_control(
+        &self,
+        name: &str,
+        control: &uqa_core::memory::ProductionControl<'_>,
+    ) -> Result<(), SQLError> {
+        self.catalog_context()
+            .require_namespace_usage_with_control(name, control)
+    }
+
     fn multirange_member_type_with_control(
         &self,
         ty: &ColumnType,

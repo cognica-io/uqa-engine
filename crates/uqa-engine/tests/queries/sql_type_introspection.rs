@@ -35,9 +35,7 @@ fn type_introspection_values_match_postgresql(#[case] provider: usize) {
     let engine = open(provider, &directory.path().join("type-introspection.db"));
     crate::pg18_oracle::verify(
         &engine,
-        include_str!(
-            "../../../uqa-execution/src/catalog/projection/builtin_routines/tests/type_introspection.json"
-        ),
+        include_str!("../../../uqa-sql/src/catalog/builtin_routines/tests/type_introspection.json"),
     );
 }
 

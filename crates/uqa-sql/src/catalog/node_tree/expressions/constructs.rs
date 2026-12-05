@@ -7,14 +7,33 @@
 //! Parser-owned conditional and quantified expressions retain their node kinds.
 
 use super::{
-    values, BinaryOp, ColumnType, Expr, ExpressionContext, Field, FunctionBinding, Node, SQLError,
-    TypedNode,
+    values, BinaryOp, ColumnType, Encoder, Expr, Field, FunctionBinding, Node, SQLError, TypedNode,
 };
 use crate::ast::FunctionDispatch;
 use crate::catalog::type_metadata::{pg_type_collation_oid, pg_type_modifier, pg_type_oid};
 use uqa_core::Value;
 
-impl ExpressionContext<'_> {
+impl Encoder<'_> {
+    pub(super) fn null_test(
+        &self,
+        expression: &Expr,
+        negated: bool,
+    ) -> Result<TypedNode, SQLError> {
+        let (argument, is_row) = self.uncoerced_input(expression)?;
+        Ok(TypedNode {
+            node: Node::new(
+                "NULLTEST",
+                [
+                    ("arg", argument.into()),
+                    ("nulltesttype", i64::from(negated).into()),
+                    ("argisrow", is_row.into()),
+                    ("location", (-1).into()),
+                ],
+            ),
+            ty: Some(ColumnType::Boolean),
+        })
+    }
+
     pub(super) fn construct(
         &self,
         expression: &Expr,
@@ -55,15 +74,10 @@ impl ExpressionContext<'_> {
                     .map(Some);
             }
             Some(FunctionDispatch::Range { operation, .. }) => {
-                use crate::ast::RangeFunctionOperation as Range;
-                let symbol = match operation {
-                    Range::Contains | Range::ContainsElement => "@>",
-                    Range::ContainedBy | Range::ElementContainedBy => "<@",
-                    Range::Overlap => "&&",
-                    Range::Adjacent => "-|-",
-                    _ => return Ok(None),
-                };
-                return self.named_binary_operator(symbol, args).map(Some);
+                return operation
+                    .operator_symbol()
+                    .map(|symbol| self.named_binary_operator(symbol, args))
+                    .transpose();
             }
             Some(FunctionDispatch::FieldSelect) => {
                 return self
@@ -212,7 +226,7 @@ impl ExpressionContext<'_> {
         crate::type_resolution::boolean::require_argument_type(
             self.expression_type(argument)?.as_ref(),
             test.label(),
-            self.types,
+            self.context.types,
         )?;
         let argument = self.encode(argument, Some(&ColumnType::Boolean))?;
         Ok(TypedNode {

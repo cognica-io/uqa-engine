@@ -14,14 +14,21 @@ use super::{
     error, ColumnType, ExpressionType, Preparation, QueryPlan, RowSchema, SQLError, ScalarExpr,
 };
 use crate::ast::{BinaryOp, FunctionBinding};
-use crate::catalog::collations::derivation::Derivation;
+use crate::type_resolution::BinaryOperatorInput;
 use uqa_core::Value;
 
 mod nodes;
 
+struct SubqueryComparison<'a> {
+    op: BinaryOperatorInput<'a>,
+    lhs: &'a ScalarExpr,
+    index: usize,
+}
+
 /// A selected scalar field whose owning analyzer can suspend between operands.
 enum CatalogOperands<'a> {
     Subquery(usize),
+    SubqueryComparison(SubqueryComparison<'a>),
     Cast,
     Boolean(&'a [ScalarExpr], &'static str),
     Null(&'a ScalarExpr),
@@ -150,18 +157,18 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         Ok(result)
     }
 
-    pub(super) fn binary_types(
+    pub(super) fn binary_types<'a>(
         &mut self,
-        op: BinaryOp,
+        op: impl Into<BinaryOperatorInput<'a>>,
         left: &mut ExpressionType,
         right: &mut ExpressionType,
     ) -> Result<[AnalysisType; 3], SQLError> {
         let owner = self.scope.control().capture();
         let control = owner.control();
-        let selected = crate::type_resolution::binary_operator_types_with_control(
-            op,
+        let selected = op.into().types(
             left.ty.as_deref(),
             right.ty.as_deref(),
+            Some(self.routines),
             &control,
         )?;
         self.parameters.coerce_unknown(left, &selected[0])?;
@@ -357,9 +364,17 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 collation,
             } => return self.collated_expression(expr, ty, *collation, input, subqueries),
             ScalarExpr::Cast { .. } => CatalogOperands::Cast,
-            ScalarExpr::Binary { .. } => {
-                return self.binary_expression(expression, input, subqueries);
-            }
+            ScalarExpr::Binary { op, lhs, rhs } => match lhs.row_subquery_operands(rhs) {
+                Some((_, index)) => {
+                    self.check_schema_subquery(rhs)?;
+                    CatalogOperands::SubqueryComparison(SubqueryComparison {
+                        op: op.uncollated().into(),
+                        lhs,
+                        index,
+                    })
+                }
+                None => return self.binary_expression(expression, input, subqueries),
+            },
             ScalarExpr::Not(inner) => return self.not_expression(inner, input, subqueries),
             ScalarExpr::And(items) | ScalarExpr::Or(items) => {
                 let context = if matches!(expression, ScalarExpr::And(_)) {
@@ -384,10 +399,26 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 return Ok(result);
             }
             ScalarExpr::InList { .. } => CatalogOperands::Membership,
+            ScalarExpr::InSubquery { expr, subquery, .. } => {
+                CatalogOperands::SubqueryComparison(SubqueryComparison {
+                    op: BinaryOp::Equal.into(),
+                    lhs: expr,
+                    index: *subquery,
+                })
+            }
+            ScalarExpr::QuantifiedSubquery {
+                expr,
+                subquery,
+                operator,
+                ..
+            } => CatalogOperands::SubqueryComparison(SubqueryComparison {
+                op: BinaryOperatorInput::from_parts(operator)?,
+                lhs: expr,
+                index: *subquery,
+            }),
             ScalarExpr::Between { .. }
             | ScalarExpr::Case { .. }
             | ScalarExpr::Exists { .. }
-            | ScalarExpr::InSubquery { .. }
             | ScalarExpr::WindowCall { .. } => {
                 let mut result = self.compound_expression(expression, input, subqueries)?;
                 self.expression_record_fields(&mut result, expression, input, subqueries)?;
@@ -417,6 +448,13 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         work: &mut W,
     ) -> Result<ExpressionType, SQLError> {
         match operands {
+            CatalogOperands::SubqueryComparison(comparison) => {
+                crate::catalog::work::nested!(
+                    W::MAY_SUSPEND,
+                    self.scope.control(),
+                    self.subquery_comparison(expression, comparison, input, subqueries, work)
+                )
+            }
             CatalogOperands::Subquery(index) => {
                 let schema = if W::MAY_SUSPEND {
                     self.scalar_query_schema_with_work(index, input, subqueries, work)
@@ -424,7 +462,8 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
                 } else {
                     self.scalar_query_schema(index, input, subqueries)?
                 };
-                self.scalar_subquery_expression(&schema)
+                crate::semantics::scalar_subquery_target(schema.columns())?;
+                self.subquery_output_expression(&schema, 0)
             }
             CatalogOperands::Cast => {
                 let mut value = if W::MAY_SUSPEND {
@@ -704,21 +743,6 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
             } => {
                 self.scalar_query_schema(*index, input, subqueries)?;
                 ExpressionType::resolved(Some(ColumnType::Boolean))
-            }
-            ScalarExpr::InSubquery { expr, subquery, .. } => {
-                let calls = self.set_calls();
-                let mut value = self.expression(expr, input, subqueries)?;
-                let schema = self.scalar_query_schema(*subquery, input, subqueries)?;
-                let mut result = ExpressionType::resolved(schema.column_type(0).cloned());
-                if let Some(oid) = schema.column_collation(0) {
-                    result.derivation = Derivation::column(oid, result.ty.as_deref());
-                }
-                self.binary(BinaryOp::Equal, &mut value, &mut result)?;
-                self.reject_set_inputs(
-                    calls,
-                    crate::semantics::sets::placement::row_comparison_set_error,
-                )?;
-                ExpressionType::combined(Some(ColumnType::Boolean), &[value, result])
             }
             ScalarExpr::WindowCall {
                 name,

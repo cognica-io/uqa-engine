@@ -17,6 +17,7 @@ pub enum ScalarSubqueryCacheEntry {
     Correlated,
     CorrelatedExists(Arc<CachedCorrelatedExists>),
     Materialized(CachedScalarSubquery),
+    QuantifiedRows(crate::query::cte::rows::CteRows),
     Membership(Arc<CachedSubqueryMembership>),
     ComparedMembership(CachedScalarSubquery),
     Scalar(Value),

@@ -69,7 +69,8 @@ pub(super) fn subquery_id(expression: &mut ScalarExpr) -> Option<&mut usize> {
     match expression {
         ScalarExpr::ScalarSubquery(id)
         | ScalarExpr::Exists { subquery: id, .. }
-        | ScalarExpr::InSubquery { subquery: id, .. } => Some(id),
+        | ScalarExpr::InSubquery { subquery: id, .. }
+        | ScalarExpr::QuantifiedSubquery { subquery: id, .. } => Some(id),
         _ => None,
     }
 }

@@ -105,7 +105,7 @@ macro_rules! schema_expression_walk {
                         $name(else_branch, visit, subquery_error)?;
                     }
                 }
-                Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } => {
+                Expr::ScalarSubquery(_) | Expr::Exists { .. } | Expr::InSubquery { .. } | Expr::QuantifiedSubquery { .. } => {
                     return Err(subquery_error());
                 }
                 Expr::Default

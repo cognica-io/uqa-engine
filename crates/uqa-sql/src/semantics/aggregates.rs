@@ -154,7 +154,9 @@ pub fn expr_references_columns(expr: &ScalarExpr) -> bool {
                 })
                 || else_branch.as_deref().is_some_and(expr_references_columns)
         }
-        ScalarExpr::InSubquery { expr, .. } => expr_references_columns(expr),
+        ScalarExpr::InSubquery { expr, .. } | ScalarExpr::QuantifiedSubquery { expr, .. } => {
+            expr_references_columns(expr)
+        }
         ScalarExpr::ScalarSubquery(_) | ScalarExpr::Exists { .. } => true,
         ScalarExpr::Default
         | ScalarExpr::Literal(_)
