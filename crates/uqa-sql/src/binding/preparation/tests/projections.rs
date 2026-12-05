@@ -42,6 +42,42 @@ enum OutputInput {
     Block,
 }
 
+#[test]
+fn scalar_subqueries_take_one_analyzed_output() {
+    let context = assignment_context();
+    let analyze = |sql: &str| {
+        let plan = UnifiedPlan::lower(crate::compile(sql)?.remove(0));
+        infer_prepared_parameter_types(&NoRoutines, &plan, &[], &context)
+    };
+    for sql in [
+        "SELECT (SELECT) IS NULL",
+        "SELECT (SELECT 1, 2 WHERE false)",
+        "SELECT (SELECT s.* FROM (SELECT) s)",
+        "SELECT (SELECT s.* FROM (VALUES (1, 2)) s)",
+        "SELECT (SELECT 1, 2 UNION ALL SELECT 3, 4)",
+        "SELECT EXISTS (SELECT (SELECT 1, 2))",
+    ] {
+        let error = analyze(sql).unwrap_err();
+        assert_eq!(error.sqlstate(), Some("42601"), "{sql}");
+        assert_eq!(
+            error.to_string(),
+            "subquery must return only one column",
+            "{sql}"
+        );
+    }
+    let error = analyze("SELECT (SELECT 1, unknown_width)").unwrap_err();
+    assert_eq!(error.sqlstate(), Some("42703"));
+    assert_eq!(error.to_string(), "column \"unknown_width\" does not exist");
+    for sql in [
+        "SELECT (SELECT ROW(1, 2)) IS NOT NULL",
+        "SELECT (SELECT s.* FROM (VALUES (42)) s)",
+        "SELECT EXISTS (SELECT), EXISTS (SELECT 1, 2)",
+        "UPDATE assignment_target SET (id, value) = (SELECT 3, ARRAY[4])",
+    ] {
+        analyze(sql).unwrap_or_else(|error| panic!("{sql}: {error}"));
+    }
+}
+
 fn select(sql: &str, steps: usize, cancel: Option<bool>, allowance: usize) -> Selection {
     observe(sql, steps, cancel, allowance, OutputInput::Written)
 }

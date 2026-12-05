@@ -31,6 +31,16 @@ pub fn projection_columns(projections: &[ProjectionPlan]) -> Vec<String> {
     projections.iter().map(projection_label_at).collect()
 }
 
+/// A scalar subquery takes its value from exactly one visible output after star expansion.
+pub(crate) fn scalar_subquery_target<T>(outputs: &[T]) -> Result<&T, SQLError> {
+    match outputs {
+        [output] => Ok(output),
+        _ => Err(SQLError::Parse(
+            "subquery must return only one column".into(),
+        )),
+    }
+}
+
 /// Resolve an SQL92 output ordinal against the expanded SELECT list before using its type or physical expression.
 pub fn query_output_position(position: i64, width: usize, clause: &str) -> Result<usize, SQLError> {
     usize::try_from(position)

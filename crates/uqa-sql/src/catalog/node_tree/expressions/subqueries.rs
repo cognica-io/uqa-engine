@@ -12,6 +12,7 @@ use super::{
 };
 use crate::ast::{Projection, SelectStmt};
 use crate::plan::{ExpressionPlan, ProjectionPlan, QueryPlan, RelationalPlan};
+use crate::semantics::scalar_subquery_target;
 use crate::type_resolution::CallInputTypes;
 use crate::ScalarExpr;
 use pg_query::protobuf::{CmdType, LimitOption, OverridingKind, QuerySource};
@@ -36,9 +37,7 @@ impl Encoder<'_> {
                 let RelationalPlan::QueryBlock(block) = &query.root else {
                     return Err(SQLError::Unsupported("catalog subquery result type".into()));
                 };
-                let [target] = block.projections.as_slice() else {
-                    return Err(scalar_width_error());
-                };
+                let target = scalar_subquery_target(&block.projections)?;
                 let ty = self
                     .scalar_type(&target.expr, &block.subqueries)?
                     .unwrap_or(ColumnType::Text);
@@ -78,9 +77,6 @@ impl Encoder<'_> {
         {
             return Err(SQLError::Unsupported("catalog subquery clauses".into()));
         }
-        if kind == SubLinkType::Scalar && query.projections.len() != 1 {
-            return Err(scalar_width_error());
-        }
         let child = Self {
             context: self.context,
             levels_up: self.levels_up + 1,
@@ -107,6 +103,9 @@ impl Encoder<'_> {
             })
             .transpose()?
             .unwrap_or(Field::Null);
+        if kind == SubLinkType::Scalar {
+            scalar_subquery_target(&targets)?;
+        }
         let select = select_node(targets, filter, child.has_sublinks.get(), has_target_srfs);
         self.has_sublinks.set(true);
         Ok(TypedNode {
@@ -171,10 +170,6 @@ impl Encoder<'_> {
             ty,
         ))
     }
-}
-
-fn scalar_width_error() -> SQLError {
-    SQLError::Parse("subquery must return only one column".into())
 }
 
 fn select_node(

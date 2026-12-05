@@ -18,6 +18,7 @@ impl<I: LiteralInput, C: SchemaContext> Preparation<'_, I, C> {
         &mut self,
         schema: &RowSchema,
     ) -> Result<ExpressionType, SQLError> {
+        crate::semantics::scalar_subquery_target(schema.columns())?;
         let control = self.scope.control();
         let mut result = ExpressionType::resolved_produced(
             schema
