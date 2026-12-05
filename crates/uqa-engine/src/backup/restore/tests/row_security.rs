@@ -61,6 +61,77 @@ fn restored_correlated_policies_use_the_current_target_tuple(#[case] provider: P
 }
 
 #[rstest::rstest]
+#[case::memory(Provider::Memory)]
+#[case::sqlite_native(Provider::SQLiteNative)]
+#[case::sqlite_kv(Provider::SQLiteKeyValue)]
+#[case::redb(Provider::Redb)]
+fn restored_policies_keep_role_dependencies_after_drop_owned(#[case] provider: Provider) {
+    let members = |db: &Engine| {
+        db.sql("SELECT p.polname::text || '/' || coalesce(r.rolname::text,'PUBLIC') AS member,
+                p.polroles::text AS recipients, pg_describe_object(d.classid,d.objid,d.objsubid) AS description
+            FROM pg_policy p LEFT JOIN pg_shdepend d ON d.classid='pg_policy'::regclass
+                AND d.objid=p.oid AND d.refclassid='pg_authid'::regclass
+            LEFT JOIN pg_roles r ON r.oid=d.refobjid
+            WHERE p.polrelid='ledger'::regclass ORDER BY 1", &[]).unwrap().rows
+    };
+    let (before, after) = compare_full_and_incremental_restores(
+        provider,
+        |db| {
+            db.sql(
+                "CREATE ROLE departing; CREATE ROLE staying; CREATE TABLE ledger(n integer);
+                CREATE POLICY everyone ON ledger TO PUBLIC USING (true);
+                CREATE POLICY kept ON ledger TO departing, staying, departing USING (true);
+                CREATE POLICY removed ON ledger TO departing USING (true)",
+                &[],
+            )
+            .unwrap();
+        },
+        |db| {
+            assert_eq!(
+                db.sql("DROP ROLE departing", &[]).unwrap_err().sqlstate(),
+                Some("2BP01")
+            );
+            let original = members(db);
+            db.sql("BEGIN; DROP OWNED BY departing; ROLLBACK", &[])
+                .unwrap();
+            assert_eq!(members(db), original);
+            db.sql(
+                "DROP OWNED BY departing; DROP ROLE departing;
+                CREATE POLICY added ON ledger TO staying USING (false)",
+                &[],
+            )
+            .unwrap();
+        },
+        members,
+    );
+    let memberships = |rows: Vec<ResultRow>| {
+        rows.into_iter()
+            .map(|mut row| row.remove("member").unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        before[1]["description"],
+        Value::Str("policy kept on table ledger".into())
+    );
+    assert_ne!(before[1]["recipients"], after[2]["recipients"]);
+    assert_eq!(
+        memberships(before),
+        [
+            "everyone/PUBLIC",
+            "kept/departing",
+            "kept/departing",
+            "kept/staying",
+            "removed/departing"
+        ]
+        .map(|s| Value::Str(s.into()))
+    );
+    assert_eq!(
+        memberships(after),
+        ["added/staying", "everyone/PUBLIC", "kept/staying"].map(|s| Value::Str(s.into()))
+    );
+}
+
+#[rstest::rstest]
 #[case::sqlite_native(Provider::SQLiteNative)]
 #[case::sqlite_kv(Provider::SQLiteKeyValue)]
 #[case::redb(Provider::Redb)]

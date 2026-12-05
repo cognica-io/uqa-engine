@@ -13,15 +13,15 @@ use uqa_sql::ast::ColumnType;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, COLLATION_CLASS, CONSTRAINT_CLASS, DATABASE_CLASS,
     EXTENSION_CLASS, FOREIGN_SERVER_CLASS, FOREIGN_WRAPPER_CLASS, LANGUAGE_CLASS, NAMESPACE_CLASS,
-    PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS, ROLE_MEMBERSHIP_CLASS,
-    TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS, ROLE_CLASS,
+    ROLE_MEMBERSHIP_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
 use uqa_sql::catalog::languages::{language_name, PLPGSQL_EXTENSION, PLPGSQL_LANGUAGE};
 use uqa_sql::SQLError;
 
 /// Catalogs whose objects `getObjectDescription` can name and that hold no objects in this catalog.
-const EMPTY_CLASSES: [u32; 15] = [
-    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3256, 3381, 3466, 6100, 6104, 6106, 6237,
+const EMPTY_CLASSES: [u32; 14] = [
+    1213, 2601, 2602, 2603, 2607, 2616, 2617, 2753, 3381, 3466, 6100, 6104, 6106, 6237,
 ];
 
 pub(super) fn describe(
@@ -93,6 +93,7 @@ pub(super) fn describe(
         uqa_sql::catalog::dependencies::CAST_CLASS => cast_description(context, objects, object)?,
         CONSTRAINT_CLASS
         | ATTRIBUTE_DEFAULT_CLASS
+        | POLICY_CLASS
         | REWRITE_CLASS
         | TRIGGER_CLASS
         | ROLE_MEMBERSHIP_CLASS => {
@@ -210,6 +211,10 @@ fn member_description(
             name,
             relation: oid,
         } => relation(*oid)?.map(|relation| format!("trigger {name} on {relation}")),
+        MemberObject::Policy {
+            name,
+            relation: oid,
+        } => relation(*oid)?.map(|relation| format!("policy {name} on {relation}")),
         MemberObject::RangeCast { .. } => None,
         MemberObject::Membership { member, role } => objects
             .role_name(*member)

@@ -21,6 +21,7 @@ impl DependencyBuilder<'_> {
         let database = super::catalog_oid(uqa_sql::catalog::DATABASE_OID)?;
         self.record_shared_namespaces(database);
         self.record_shared_relations(database)?;
+        self.record_policies(database);
         self.record_shared_objects(database)?;
         self.record_shared_memberships()
     }
@@ -409,7 +410,7 @@ impl DependencyBuilder<'_> {
     }
 
     /// A dependency on a pinned role is not recorded.
-    fn record_role(
+    pub(super) fn record_role(
         &mut self,
         database: u32,
         dependent: ObjectAddress,

@@ -38,6 +38,9 @@ use uqa_sql::{
     SQLError, SQLNotice, SQLResult,
 };
 
+use std::collections::BTreeSet;
+use uqa_core::RelationIdentity;
+
 pub fn run<S: Clone + 'static>(
     entry: &TableAlterEntryContext<'_, S>,
     statement: &RowPolicyStmt,
@@ -250,17 +253,90 @@ pub(super) fn set_flags(
     let command = setting.command_label();
     let relation =
         uqa_core::RelationIdentity::from_legacy_name(table).map_err(SQLError::Internal)?;
+    change_locked(context, &relation, command, |security| {
+        match setting {
+            uqa_sql::ast::RowSecuritySetting::Enabled(enabled) => security.enabled = enabled,
+            uqa_sql::ast::RowSecuritySetting::Forced(forced) => security.forced = forced,
+        }
+        Ok(PolicyChange::Publish)
+    })
+    .map(|_| ())
+}
+
+/// Remove the policy selected by the dependency planner while its table is locked.
+pub(crate) fn remove_dependent(
+    context: &SchemaPublicationContext<'_>,
+    relation: &RelationIdentity,
+    oid: u32,
+) -> Result<(), SQLError> {
+    change_locked(context, relation, "DROP POLICY", |security| {
+        let position = security
+            .policies
+            .iter()
+            .position(|policy| policy.oid == oid)
+            .ok_or_else(|| SQLError::Internal(format!("could not find tuple for policy {oid}")))?;
+        security.policies.remove(position);
+        Ok(PolicyChange::Publish)
+    })
+    .map(|_| ())
+}
+
+#[derive(PartialEq, Eq)]
+enum PolicyChange {
+    Unchanged,
+    Publish,
+    Drop,
+}
+
+/// Return whether the policy must join the ordinary deletion plan after losing its last recipient.
+pub(crate) fn remove_roles(
+    context: &SchemaPublicationContext<'_>,
+    relation: &RelationIdentity,
+    oid: u32,
+    removed: &BTreeSet<RoleIdentity>,
+) -> Result<bool, SQLError> {
+    change_locked(context, relation, "DROP OWNED", |security| {
+        let Some(policy) = security
+            .policies
+            .iter_mut()
+            .find(|policy| policy.oid == oid)
+        else {
+            return Ok(PolicyChange::Unchanged);
+        };
+        let PolicyRoles::Roles(roles) = &mut policy.roles else {
+            return Ok(PolicyChange::Unchanged);
+        };
+        let before = roles.len();
+        roles.retain(|role| !removed.contains(role));
+        Ok(if roles.len() == before {
+            PolicyChange::Unchanged
+        } else if roles.is_empty() {
+            PolicyChange::Drop
+        } else {
+            PolicyChange::Publish
+        })
+    })
+    .map(|change| change == PolicyChange::Drop)
+}
+
+fn change_locked(
+    context: &SchemaPublicationContext<'_>,
+    relation: &RelationIdentity,
+    command: &str,
+    change: impl FnOnce(&mut TableRowSecurity) -> Result<PolicyChange, SQLError>,
+) -> Result<PolicyChange, SQLError> {
+    let table = relation.qualified_name();
     let state = context
         .catalog
-        .table_state(table)
+        .table_state(&table)
         .map_err(|e| ddl_storage_error(command, e))?
-        .ok_or_else(|| SQLError::UnknownTable(table.into()))?;
+        .ok_or(SQLError::UnknownTable(table))?;
     let mut security = state.constraints().row_security;
-    match setting {
-        uqa_sql::ast::RowSecuritySetting::Enabled(enabled) => security.enabled = enabled,
-        uqa_sql::ast::RowSecuritySetting::Forced(forced) => security.forced = forced,
+    let result = change(&mut security)?;
+    if result == PolicyChange::Publish {
+        publish(context, relation, state.as_ref(), security, command)?;
     }
-    publish(context, &relation, state.as_ref(), security, command)
+    Ok(result)
 }
 
 fn publish(

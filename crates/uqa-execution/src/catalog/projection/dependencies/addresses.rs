@@ -10,8 +10,8 @@ use super::objects::{CatalogObjects, ConstraintOwner, MemberObject, RelationKind
 use uqa_core::RelationIdentity;
 use uqa_sql::catalog::dependencies::{
     ObjectAddress, ATTRIBUTE_DEFAULT_CLASS, CONSTRAINT_CLASS, FOREIGN_SERVER_CLASS,
-    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, PROCEDURE_CLASS, RELATION_CLASS, REWRITE_CLASS,
-    TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
+    FOREIGN_WRAPPER_CLASS, NAMESPACE_CLASS, POLICY_CLASS, PROCEDURE_CLASS, RELATION_CLASS,
+    REWRITE_CLASS, TRIGGER_CLASS, TYPE_CLASS, USER_MAPPING_CLASS,
 };
 
 /// A user object of the catalog.
@@ -69,6 +69,10 @@ pub enum CatalogObject {
         relation: RelationIdentity,
         kind: RelationKind,
         name: String,
+    },
+    Policy {
+        relation: RelationIdentity,
+        oid: u32,
     },
     Schema(String),
     Transform(uqa_sql::catalog::transforms::TransformKey),
@@ -186,6 +190,7 @@ impl CatalogObjects {
             uqa_sql::catalog::dependencies::CAST_CLASS
             | CONSTRAINT_CLASS
             | ATTRIBUTE_DEFAULT_CLASS
+            | POLICY_CLASS
             | REWRITE_CLASS
             | TRIGGER_CLASS => self.member_object(address),
             _ => None,
@@ -262,6 +267,12 @@ impl CatalogObjects {
                     name: name.clone(),
                 }
             }
+            MemberObject::Policy {
+                relation: owner, ..
+            } => CatalogObject::Policy {
+                relation: self.relation(*owner)?.identity.clone(),
+                oid: address.object_id,
+            },
             MemberObject::RangeCast { .. } => CatalogObject::RangeCast,
             MemberObject::Membership { .. } => return None,
         })
@@ -303,6 +314,10 @@ impl CatalogObjects {
                     relation: owner,
                 }
                 | MemberObject::Trigger {
+                    name: member,
+                    relation: owner,
+                }
+                | MemberObject::Policy {
                     name: member,
                     relation: owner,
                 } => *owner == relation && member == name,

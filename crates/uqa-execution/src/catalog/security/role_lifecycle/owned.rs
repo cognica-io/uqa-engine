@@ -15,7 +15,10 @@ use crate::{
         },
     },
     routines::privileges::RoutinePrivilegeContext,
-    row_locks::RelationLockMode,
+    row_locks::{
+        binding::{bind_relation, RelationBinding},
+        RelationLockMode,
+    },
     schema::{
         deletion::{catalog_dependencies, perform_deletion, CatalogRemovalContext},
         namespaces::privileges,
@@ -136,15 +139,58 @@ impl DropOwnedContext<'_> {
         for address in acls {
             self.remove_acl(&catalog, &targets, address)?;
         }
+        let mut empty_policies = Vec::new();
+        for policy in targets.objects(&catalog, SharedDependencyKind::Policy) {
+            if self.remove_policy_roles(policy, &targets.identities)? {
+                empty_policies.push(policy);
+            }
+        }
         perform_deletion(
             &self.removal,
             |catalog| {
                 Ok(targets
                     .objects(catalog, SharedDependencyKind::Owner)
                     .into_iter()
+                    .chain(empty_policies.iter().copied())
                     .collect())
             },
             statement.cascade,
+        )
+    }
+
+    fn remove_policy_roles(
+        &self,
+        address: ObjectAddress,
+        roles: &BTreeSet<RoleIdentity>,
+    ) -> Result<bool, SQLError> {
+        let locked = bind_relation(
+            self.removal.locks,
+            RelationLockMode::AccessExclusive,
+            false,
+            || {
+                let catalog = catalog_dependencies(&self.removal.catalog)?;
+                let Some(CatalogObject::Policy { relation, .. }) = catalog.catalog_object(address)
+                else {
+                    return Ok(None);
+                };
+                let name = relation.qualified_name();
+                Ok(Some(RelationBinding {
+                    object_id: self.removal.identities.relation_object_id(&name)?,
+                    name,
+                    value: relation,
+                }))
+            },
+            |_| Ok(()),
+        )?;
+        let Some(table) = locked else {
+            return Ok(false);
+        };
+        self.removal.locks.prepare_definition_write()?;
+        crate::schema::table_alteration::row_security::remove_roles(
+            &self.removal.tables.sequences.dependencies.schema,
+            &table.value,
+            address.object_id,
+            roles,
         )
     }
 
