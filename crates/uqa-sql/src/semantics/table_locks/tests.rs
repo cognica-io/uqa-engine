@@ -20,14 +20,14 @@ fn table_lock_privileges_follow_postgresql_18_relation_acl_masks() {
         AccessExclusive,
     ];
     for (privilege, expected) in [
-        (TableAclPrivilege::Select, "Y......."),
-        (TableAclPrivilege::Insert, "YYY....."),
-        (TableAclPrivilege::Update, "YYYYYYYY"),
-        (TableAclPrivilege::Delete, "YYYYYYYY"),
-        (TableAclPrivilege::Truncate, "YYYYYYYY"),
-        (TableAclPrivilege::Maintain, "YYYYYYYY"),
-        (TableAclPrivilege::References, "........"),
-        (TableAclPrivilege::Trigger, "........"),
+        (TableACLPrivilege::Select, "Y......."),
+        (TableACLPrivilege::Insert, "YYY....."),
+        (TableACLPrivilege::Update, "YYYYYYYY"),
+        (TableACLPrivilege::Delete, "YYYYYYYY"),
+        (TableACLPrivilege::Truncate, "YYYYYYYY"),
+        (TableACLPrivilege::Maintain, "YYYYYYYY"),
+        (TableACLPrivilege::References, "........"),
+        (TableACLPrivilege::Trigger, "........"),
     ] {
         for (mode, allowed) in modes.into_iter().zip(expected.bytes()) {
             assert_eq!(

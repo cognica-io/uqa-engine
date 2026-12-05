@@ -362,7 +362,7 @@ fn build_pg_type_rows(
 /// `typacl`: NULL for the default ACL; array types have none of their own.
 pub(super) fn type_acl_value(
     catalog: &CatalogReadView,
-    acl: Option<&[uqa_sql::ast::ObjectAclEntry]>,
+    acl: Option<&[uqa_sql::ast::ObjectACLEntry]>,
 ) -> Result<Value, uqa_sql::SQLError> {
     let Some(acl) = acl else {
         return Ok(Value::Null);

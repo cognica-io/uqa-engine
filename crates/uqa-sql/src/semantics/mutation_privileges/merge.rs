@@ -8,7 +8,7 @@
 
 use super::{with_subject, MutationPrivilegeCatalog};
 use crate::{
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     plan::{MergePlan, MergeWhenPlan},
     SQLError,
 };
@@ -17,7 +17,7 @@ use uqa_core::memory::{Produced, ProductionControl, ProductionMap, ProductionVec
 pub(in crate::semantics) struct MergePrivileges<'c, 'a> {
     pub requires_delete: bool,
     pub requires_any_insert: bool,
-    pub privileges: ProductionMap<'c, (TableAclPrivilege, &'a str), ()>,
+    pub privileges: ProductionMap<'c, (TableACLPrivilege, &'a str), ()>,
 }
 
 impl<'c, 'a> MergePrivileges<'c, 'a> {
@@ -44,12 +44,12 @@ impl<'c, 'a> MergePrivileges<'c, 'a> {
                 } else if columns.is_empty() {
                     for column in available.iter().take(values.len()) {
                         self.privileges
-                            .insert_copy((TableAclPrivilege::Insert, column.as_str()), ())?;
+                            .insert_copy((TableACLPrivilege::Insert, column.as_str()), ())?;
                     }
                 } else {
                     for target in columns {
                         self.privileges
-                            .insert_copy((TableAclPrivilege::Insert, target.column.as_str()), ())?;
+                            .insert_copy((TableACLPrivilege::Insert, target.column.as_str()), ())?;
                     }
                 }
             }
@@ -60,7 +60,7 @@ impl<'c, 'a> MergePrivileges<'c, 'a> {
                     .flat_map(|assignment| assignment.target.column_names())
                 {
                     self.privileges
-                        .insert_copy((TableAclPrivilege::Update, column), ())?;
+                        .insert_copy((TableACLPrivilege::Update, column), ())?;
                 }
             }
             MergeWhenPlan::DeleteMatched { .. }
@@ -91,7 +91,7 @@ pub fn ensure_merge_mutation_privileges_with_control(
                 catalog.ensure_table_privilege_for_with_control(
                     &statement.target,
                     subject,
-                    TableAclPrivilege::Delete,
+                    TableACLPrivilege::Delete,
                     control,
                 )?;
             }
@@ -99,7 +99,7 @@ pub fn ensure_merge_mutation_privileges_with_control(
                 catalog.ensure_any_column_privilege_for_with_control(
                     &statement.target,
                     subject,
-                    TableAclPrivilege::Insert,
+                    TableACLPrivilege::Insert,
                     control,
                 )?;
             }

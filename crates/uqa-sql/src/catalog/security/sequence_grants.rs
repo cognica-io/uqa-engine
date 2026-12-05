@@ -7,7 +7,7 @@
 //! Sequence GRANT target binding, namespace rules and ACL candidates.
 
 use super::{
-    sequence::{grant_acl, revoke_acl, select_acl_grantor, AclPrivilege},
+    sequence::{grant_acl, revoke_acl, select_acl_grantor, ACLPrivilege},
     sequence_inquiry::SequencePrivilegeResolution,
     SequenceSecurity,
 };
@@ -19,7 +19,7 @@ use crate::{
     catalog::resolution::RelationResolution,
     SQLError,
 };
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 use uqa_core::RelationIdentity;
 
 pub use super::grants::{
@@ -85,8 +85,8 @@ pub fn sequence_grants_in_schemas<'a>(
 
 pub fn apply_sequence_acl(
     statement: &GrantSequenceStmt,
-    grantees: &[AclGrantee],
-    privileges: &[AclPrivilege],
+    grantees: &[ACLGrantee],
+    privileges: &[ACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -134,7 +134,7 @@ pub fn apply_sequence_acl(
 
 pub fn validate_sequence_acl_roles(
     statement: &GrantSequenceStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     requested_grantor: Option<&str>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
@@ -150,7 +150,7 @@ pub fn validate_sequence_acl_roles(
             });
         }
     }
-    if statement.is_grant && statement.grant_option && grantees.iter().any(AclGrantee::is_public) {
+    if statement.is_grant && statement.grant_option && grantees.iter().any(ACLGrantee::is_public) {
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
             message: "grant options can only be granted to roles".into(),

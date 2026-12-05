@@ -8,7 +8,7 @@
 
 use super::{
     resolution::RelationKind,
-    security::{table_binding::BoundTableAclEntry, BoundTableSecurity, TablePrivileges},
+    security::{table_binding::BoundTableACLEntry, BoundTableSecurity, TablePrivileges},
     VirtualRelation,
 };
 pub mod bootstrap;
@@ -145,15 +145,15 @@ impl SystemRelation {
     }
 
     /// Borrowing authorization consumers retain the at-most-two bootstrap entries inline.
-    pub fn bootstrap_acl(self) -> ([BoundTableAclEntry; 2], usize) {
+    pub fn bootstrap_acl(self) -> ([BoundTableACLEntry; 2], usize) {
         let owner = super::roles::RoleIdentity::BOOTSTRAP;
-        let owner_entry = BoundTableAclEntry {
+        let owner_entry = BoundTableACLEntry {
             role: Some(owner),
             grantor: owner,
             privileges: TablePrivileges::ALL,
             grant_options: TablePrivileges::default(),
         };
-        let public_entry = BoundTableAclEntry {
+        let public_entry = BoundTableACLEntry {
             role: None,
             grantor: owner,
             privileges: TablePrivileges {

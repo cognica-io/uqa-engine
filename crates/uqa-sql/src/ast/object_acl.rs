@@ -10,7 +10,8 @@ use serde::{Deserialize, Serialize};
 
 /// One explicit ACL entry. Each object kind supplies its `PostgreSQL` default when the ACL is absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ObjectAclEntry {
+#[serde(rename = "ObjectAclEntry")]
+pub struct ObjectACLEntry {
     /// An explicit null means PUBLIC; a missing grantee is invalid.
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub role: Option<uqa_core::catalog_role::RoleIdentity>,

@@ -6,9 +6,9 @@
 
 //! Namespace selection borrows retained catalog names and admits only its result and scratch.
 
-use super::{CatalogReadView, RelationNameResolution, RoleSubject, SchemaAclPrivilege};
+use super::{CatalogReadView, RelationNameResolution, RoleSubject, SchemaACLPrivilege};
 use uqa_core::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     catalog_schema::SchemaPrivileges,
     memory::{Produced, ProductionControl},
 };
@@ -131,7 +131,7 @@ pub(super) fn schema_privilege(
     temporary_schema: &str,
     schema: &str,
     role: &(impl RoleSubject + ?Sized),
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     include_temporary_toast: bool,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
@@ -169,7 +169,7 @@ pub fn schema_has_privilege_with_control(
     temporary_schema: &str,
     schema: &str,
     role: &(impl RoleSubject + ?Sized),
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     control: &ProductionControl<'_>,
 ) -> Result<bool, SQLError> {
     match schema_privilege(
@@ -191,7 +191,7 @@ pub fn require_schema_privilege_with_control(
     temporary_schema: &str,
     schema: &str,
     role: &(impl RoleSubject + ?Sized),
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     control: &ProductionControl<'_>,
 ) -> Result<(), SQLError> {
     if schema_privilege(
@@ -221,16 +221,16 @@ pub fn current_schema_names_with_control(
     super::input::ordinary(catalog, resolution, role, include_implicit, control)
 }
 
-pub(super) fn public_acl(temporary: bool) -> [BoundAclEntry<SchemaPrivileges>; 2] {
+pub(super) fn public_acl(temporary: bool) -> [BoundACLEntry<SchemaPrivileges>; 2] {
     let owner = RoleIdentity::BOOTSTRAP;
     [
-        BoundAclEntry {
+        BoundACLEntry {
             role: Some(owner),
             grantor: owner,
             privileges: SchemaPrivileges::ALL,
             grant_options: SchemaPrivileges::default(),
         },
-        BoundAclEntry {
+        BoundACLEntry {
             role: None,
             grantor: owner,
             privileges: SchemaPrivileges {
@@ -247,7 +247,7 @@ pub(super) fn fallback_security<'a>(
     temporary: bool,
     graph: bool,
     toast: bool,
-    public: &'a [BoundAclEntry<SchemaPrivileges>],
+    public: &'a [BoundACLEntry<SchemaPrivileges>],
 ) -> Option<SchemaPrivilegeView<'a>> {
     if temporary
         || if graph {

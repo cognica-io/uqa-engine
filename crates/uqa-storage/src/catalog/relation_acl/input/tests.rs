@@ -7,12 +7,12 @@
 use super::*;
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
 };
 
-fn paths(count: usize) -> Vec<BoundAclEntry<TablePrivileges>> {
+fn paths(count: usize) -> Vec<BoundACLEntry<TablePrivileges>> {
     vec![
-        BoundAclEntry {
+        BoundACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             privileges: TablePrivileges::ALL,
@@ -38,10 +38,10 @@ fn catalog_acl_tuple_input_preserves_stored_forms_and_nested_field_order() {
             format!("[1,{revision},{acl}]"),
         ];
         for text in forms {
-            let expected = RelationAclTuple::decode(text.as_bytes()).unwrap();
+            let expected = RelationACLTuple::decode(text.as_bytes()).unwrap();
             let control = StorageReadControl::with_limit(65536);
             let restored =
-                RelationAclTuple::decode_with_control(text.as_bytes(), &control).unwrap();
+                RelationACLTuple::decode_with_control(text.as_bytes(), &control).unwrap();
             assert_eq!(*restored, expected);
             assert_eq!(
                 serde_json::to_vec(&*restored).unwrap(),
@@ -55,9 +55,9 @@ fn catalog_acl_tuple_input_preserves_stored_forms_and_nested_field_order() {
     let text = format!(
         r#"{{"acl":[{{"role":null,"grantor":{role},"privileges":{{"ignored":["\ud800",1e9999]}},"grant_options":{{}}}}],"revision":{revision},"format":1}}"#
     );
-    let expected = RelationAclTuple::decode(text.as_bytes()).unwrap();
+    let expected = RelationACLTuple::decode(text.as_bytes()).unwrap();
     let control = StorageReadControl::with_limit(65536);
-    let restored = RelationAclTuple::decode_with_control(text.as_bytes(), &control).unwrap();
+    let restored = RelationACLTuple::decode_with_control(text.as_bytes(), &control).unwrap();
     assert_eq!(*restored, expected);
     drop(restored);
     assert_eq!(control.memory().used(), 0);
@@ -84,10 +84,10 @@ fn catalog_acl_tuple_input_preserves_corruption_and_identity_validation_order() 
         r#"{"format":1,"revision":[1],"acl":null}"#.into(),
         format!(r#"{{"format":1,"revision":{revision},"acl":null}} 0"#),
     ] {
-        assert!(RelationAclTuple::decode(text.as_bytes()).is_err(), "{text}");
+        assert!(RelationACLTuple::decode(text.as_bytes()).is_err(), "{text}");
         let control = StorageReadControl::with_limit(65536);
         assert!(
-            RelationAclTuple::decode_with_control(text.as_bytes(), &control).is_err(),
+            RelationACLTuple::decode_with_control(text.as_bytes(), &control).is_err(),
             "{text}"
         );
         assert_eq!(control.memory().used(), 0);
@@ -105,13 +105,13 @@ fn catalog_acl_tuple_input_preserves_corruption_and_identity_validation_order() 
             "missing field `acl`",
         ),
     ] {
-        assert!(RelationAclTuple::decode(text.as_bytes())
+        assert!(RelationACLTuple::decode(text.as_bytes())
             .unwrap_err()
             .to_string()
             .contains(expected));
         let control = StorageReadControl::with_limit(65536);
         assert!(
-            RelationAclTuple::decode_with_control(text.as_bytes(), &control)
+            RelationACLTuple::decode_with_control(text.as_bytes(), &control)
                 .unwrap_err()
                 .to_string()
                 .contains(expected)
@@ -120,30 +120,30 @@ fn catalog_acl_tuple_input_preserves_corruption_and_identity_validation_order() 
     }
     let incomplete = format!(r#"{{"format":2,"revision":{revision},"acl":null}} !"#);
     assert!(matches!(
-        RelationAclTuple::decode(incomplete.as_bytes()),
+        RelationACLTuple::decode(incomplete.as_bytes()),
         Err(StorageBackendError::Serde(_))
     ));
     let control = StorageReadControl::with_limit(65536);
     assert!(matches!(
-        RelationAclTuple::decode_with_control(incomplete.as_bytes(), &control),
+        RelationACLTuple::decode_with_control(incomplete.as_bytes(), &control),
         Err(StorageBackendError::Serde(_))
     ));
 }
 
 #[test]
 fn catalog_acl_tuple_input_keeps_original_path_buffers_until_the_tuple_retires() {
-    let tuple = RelationAclTuple::new(Some(paths(257))).unwrap();
+    let tuple = RelationACLTuple::new(Some(paths(257))).unwrap();
     let text = serde_json::to_vec(&tuple).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     let sibling = control.memory().reserve(37).unwrap();
     let mut restored = None;
     let measured = allocation_counter::measure(|| {
-        restored = Some(RelationAclTuple::decode_with_control(&text, &control).unwrap());
+        restored = Some(RelationACLTuple::decode_with_control(&text, &control).unwrap());
     });
     let restored = restored.unwrap();
     assert_eq!(*restored, tuple);
     let bytes =
-        restored.acl.as_ref().unwrap().capacity() * size_of::<BoundAclEntry<TablePrivileges>>();
+        restored.acl.as_ref().unwrap().capacity() * size_of::<BoundACLEntry<TablePrivileges>>();
     assert_eq!(measured.bytes_current, i64::try_from(bytes).unwrap());
     assert_eq!(restored.reserved_bytes(), bytes);
     assert_eq!(control.memory().used(), bytes + 37);
@@ -155,19 +155,19 @@ fn catalog_acl_tuple_input_keeps_original_path_buffers_until_the_tuple_retires()
 
 #[test]
 fn catalog_acl_tuple_input_retires_truncation_denial_cancellation_and_invalid_revisions() {
-    let tuple = RelationAclTuple::new(Some(paths(3))).unwrap();
+    let tuple = RelationACLTuple::new(Some(paths(3))).unwrap();
     let text = serde_json::to_vec(&tuple).unwrap();
     for length in 0..text.len() {
         let control = StorageReadControl::with_limit(65536);
-        assert!(RelationAclTuple::decode_with_control(&text[..length], &control).is_err());
+        assert!(RelationACLTuple::decode_with_control(&text[..length], &control).is_err());
         assert_eq!(control.memory().used(), 0);
     }
-    let tuple = RelationAclTuple::new(Some(paths(257))).unwrap();
+    let tuple = RelationACLTuple::new(Some(paths(257))).unwrap();
     let text = serde_json::to_vec(&tuple).unwrap();
     for limit in [0, 1, 32, 128, 1024, 4096, 8192] {
         let control = StorageReadControl::with_limit(limit);
         assert!(matches!(
-            RelationAclTuple::decode_with_control(&text, &control),
+            RelationACLTuple::decode_with_control(&text, &control),
             Err(StorageBackendError::Memory(_))
         ));
         assert_eq!(control.memory().used(), 0);
@@ -177,13 +177,13 @@ fn catalog_acl_tuple_input_retires_truncation_denial_cancellation_and_invalid_re
     let invalid = serde_json::to_vec(&invalid).unwrap();
     let control = StorageReadControl::with_limit(1 << 20);
     assert!(matches!(
-        RelationAclTuple::decode_with_control(&invalid, &control),
+        RelationACLTuple::decode_with_control(&invalid, &control),
         Err(StorageBackendError::Other(_))
     ));
     assert_eq!(control.memory().used(), 0);
     control.cancellation().cancel();
     assert!(matches!(
-        RelationAclTuple::decode_with_control(&text, &control),
+        RelationACLTuple::decode_with_control(&text, &control),
         Err(StorageBackendError::Cancelled(_))
     ));
     assert_eq!(control.memory().used(), 0);

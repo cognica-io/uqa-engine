@@ -30,7 +30,7 @@ use uqa_sql::catalog::{
     security::parameters::ParameterGrants,
     security::{
         builtin_routines::BuiltinRoutineSecurities, database::DatabaseAuthority,
-        default_acl::DefaultAcls, schema_registry::SchemaRegistry,
+        default_acl::DefaultACLs, schema_registry::SchemaRegistry,
         system_relations::SystemRelationSecurities,
     },
     security_labels::SecurityLabels,
@@ -55,7 +55,7 @@ pub(super) enum DefinitionInput {
     Roles(CatalogImageInput<RoleDefinitions>),
     Memberships(CatalogImageInput<RoleMemberships>),
     Database(CatalogImageInput<DatabaseAuthority>),
-    DefaultAcls(CatalogImageInput<DefaultAcls>),
+    DefaultACLs(CatalogImageInput<DefaultACLs>),
     RoleSettings(CatalogImageInput<RoleSettings>),
     ParameterGrants(CatalogImageInput<ParameterGrants>),
     SecurityLabels(CatalogImageInput<SecurityLabels>),
@@ -137,7 +137,7 @@ impl DefinitionInput {
             MemoryCatalogSlot::ScoringParameters => {
                 Self::Scoring(ScoringParameters::image_input(control, mutations)?)
             }
-            MemoryCatalogSlot::DefaultPrivileges => input!(DefaultAcls, DefaultAcls),
+            MemoryCatalogSlot::DefaultPrivileges => input!(DefaultACLs, DefaultACLs),
             MemoryCatalogSlot::Transforms => input!(Transforms, Transforms),
             MemoryCatalogSlot::TextSearchDefinitions => {
                 input!(TextSearchDefinitions, TextSearchDefinitions)
@@ -212,7 +212,7 @@ impl DefinitionInput {
             Self::Roles(input) => publish!(input, roles, RoleDefinitions),
             Self::Memberships(input) => publish!(input, role_memberships, RoleMemberships),
             Self::Database(input) => publish!(input, database_security, DatabaseAuthority),
-            Self::DefaultAcls(input) => publish!(input, default_acls, DefaultAcls),
+            Self::DefaultACLs(input) => publish!(input, default_acls, DefaultACLs),
             Self::RoleSettings(input) => publish!(input, role_settings, RoleSettings),
             Self::ParameterGrants(input) => publish!(input, parameter_grants, ParameterGrants),
             Self::SecurityLabels(input) => publish!(input, security_labels, SecurityLabels),

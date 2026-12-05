@@ -75,7 +75,7 @@ pub enum CatalogObject {
     TextSearch(ObjectAddress),
     Collation(u32),
     LargeObject(u32),
-    DefaultAcl(uqa_sql::catalog::security::default_acl::DefaultAclKey),
+    DefaultACL(uqa_sql::catalog::security::default_acl::DefaultACLKey),
     UserMapping {
         key: uqa_sql::catalog::foreign_user_mapping::UserMappingKey,
         object_id: [u8; 16],
@@ -179,7 +179,7 @@ impl CatalogObjects {
                 .default_acls
                 .get(&address.object_id)
                 .copied()
-                .map(CatalogObject::DefaultAcl),
+                .map(CatalogObject::DefaultACL),
             NAMESPACE_CLASS => self
                 .namespace_name(address.object_id)
                 .map(|name| CatalogObject::Schema(name.to_string())),

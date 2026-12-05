@@ -13,12 +13,13 @@ mod input;
 /// A named recipient can have any valid role spelling, including the quoted name `PUBLIC`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(tag = "kind", content = "name", rename_all = "snake_case")]
-pub enum AclGrantee {
+#[serde(rename = "AclGrantee")]
+pub enum ACLGrantee {
     Public,
     Role(String),
 }
 
-impl AclGrantee {
+impl ACLGrantee {
     #[must_use]
     pub fn role_name(&self) -> Option<&str> {
         match self {
@@ -33,25 +34,25 @@ impl AclGrantee {
     }
 }
 
-impl From<String> for AclGrantee {
+impl From<String> for ACLGrantee {
     fn from(name: String) -> Self {
         Self::Role(name)
     }
 }
 
-impl From<&str> for AclGrantee {
+impl From<&str> for ACLGrantee {
     fn from(name: &str) -> Self {
         Self::Role(name.into())
     }
 }
 
-impl std::fmt::Display for AclGrantee {
+impl std::fmt::Display for ACLGrantee {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(self.role_name().unwrap_or("PUBLIC"))
     }
 }
 
-impl<'de> Deserialize<'de> for AclGrantee {
+impl<'de> Deserialize<'de> for ACLGrantee {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(
@@ -86,32 +87,32 @@ mod tests {
     #[test]
     fn public_and_keyword_spelled_named_recipients_round_trip_separately() {
         let grantees = [
-            AclGrantee::Public,
-            AclGrantee::Role("PUBLIC".into()),
-            AclGrantee::Role("CURRENT_USER".into()),
-            AclGrantee::Role("SESSION_USER".into()),
-            AclGrantee::Role("reader".into()),
+            ACLGrantee::Public,
+            ACLGrantee::Role("PUBLIC".into()),
+            ACLGrantee::Role("CURRENT_USER".into()),
+            ACLGrantee::Role("SESSION_USER".into()),
+            ACLGrantee::Role("reader".into()),
         ];
         let mut encoded = std::collections::BTreeSet::new();
         for grantee in grantees {
             let json = serde_json::to_string(&grantee).unwrap();
             assert!(encoded.insert(json.clone()));
-            assert_eq!(serde_json::from_str::<AclGrantee>(&json).unwrap(), grantee);
+            assert_eq!(serde_json::from_str::<ACLGrantee>(&json).unwrap(), grantee);
         }
-        assert!(!AclGrantee::from("PUBLIC").is_public());
-        assert_eq!(AclGrantee::Public.role_name(), None);
+        assert!(!ACLGrantee::from("PUBLIC").is_public());
+        assert_eq!(ACLGrantee::Public.role_name(), None);
     }
 
     #[test]
     fn legacy_acl_strings_preserve_their_stored_grantee_meaning() {
         for (name, expected) in [
-            ("PUBLIC", AclGrantee::Public),
-            ("CURRENT_USER", AclGrantee::Role("CURRENT_USER".into())),
-            ("SESSION_USER", AclGrantee::Role("SESSION_USER".into())),
-            ("reader", AclGrantee::Role("reader".into())),
+            ("PUBLIC", ACLGrantee::Public),
+            ("CURRENT_USER", ACLGrantee::Role("CURRENT_USER".into())),
+            ("SESSION_USER", ACLGrantee::Role("SESSION_USER".into())),
+            ("reader", ACLGrantee::Role("reader".into())),
         ] {
             let json = serde_json::to_string(name).unwrap();
-            assert_eq!(serde_json::from_str::<AclGrantee>(&json).unwrap(), expected);
+            assert_eq!(serde_json::from_str::<ACLGrantee>(&json).unwrap(), expected);
         }
     }
 
@@ -127,7 +128,7 @@ mod tests {
             "null",
             "42",
         ] {
-            assert!(serde_json::from_str::<AclGrantee>(json).is_err(), "{json}");
+            assert!(serde_json::from_str::<ACLGrantee>(json).is_err(), "{json}");
         }
     }
 }

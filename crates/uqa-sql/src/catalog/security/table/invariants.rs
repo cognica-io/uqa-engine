@@ -5,7 +5,7 @@
 //
 
 //! Validate table and column ACL grant paths against durable relation metadata.
-use super::{TableAclEntry, TableAclPrivilege, TableSecurity};
+use super::{TableACLEntry, TableACLPrivilege, TableSecurity};
 use crate::catalog::roles::RoleDefinitions;
 use crate::SQLError;
 use uqa_core::memory::{ProductionControl, ProductionMap};
@@ -107,7 +107,7 @@ pub(in crate::catalog::security) async fn validate_from<'a>(
 async fn grant_options<'a, 'c>(
     security: &'a TableSecurity,
     column: Option<&str>,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     control: &ProductionControl<'c>,
     work: &mut impl crate::catalog::work::Work,
 ) -> Result<ProductionMap<'c, &'a str, ()>, SQLError> {
@@ -138,7 +138,7 @@ async fn grant_options<'a, 'c>(
 
 async fn validate_acl(
     security: &TableSecurity,
-    acl: &[TableAclEntry],
+    acl: &[TableACLEntry],
     column: Option<&str>,
     roles: &RoleDefinitions,
     control: &ProductionControl<'_>,
@@ -180,7 +180,7 @@ async fn validate_acl(
                 "PUBLIC cannot hold grant options".into(),
             ));
         }
-        for privilege in TableAclPrivilege::ALL {
+        for privilege in TableACLPrivilege::ALL {
             work.checkpoint().await?;
             control.check()?;
             let mask = privilege.mask();

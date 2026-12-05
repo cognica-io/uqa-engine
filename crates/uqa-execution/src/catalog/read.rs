@@ -472,7 +472,7 @@ impl CatalogReadView {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::schema::SchemaAclPrivilege,
+        privilege: crate::catalog::security::schema::SchemaACLPrivilege,
     ) -> bool {
         let toast_security;
         let security = match self.snapshot.definitions.schemas.get(schema) {

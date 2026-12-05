@@ -363,7 +363,7 @@ fn bind_initial_privileges(
         .initial_acl(
             owner,
             Some(&identity.schema),
-            uqa_sql::ast::DefaultAclObject::Routine,
+            uqa_sql::ast::DefaultACLObject::Routine,
         )
         .map(uqa_sql::catalog::security::default_acl::single);
     uqa_sql::routines::security::binding::routine_role_dependencies(def, roles)

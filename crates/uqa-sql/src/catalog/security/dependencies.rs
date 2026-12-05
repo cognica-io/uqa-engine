@@ -6,39 +6,39 @@
 
 //! Added role dependencies are computed for each independently stored ACL.
 
-use super::{database::DatabaseAclEntry, TableAclEntry, TableSecurity};
+use super::{database::DatabaseACLEntry, TableACLEntry, TableSecurity};
 use std::collections::BTreeSet;
-use uqa_core::{catalog_schema::SchemaAclEntry, catalog_sequence::SequenceAclEntry};
+use uqa_core::{catalog_schema::SchemaACLEntry, catalog_sequence::SequenceACLEntry};
 
-pub trait AclRoleReferences {
+pub trait ACLRoleReferences {
     fn role_references(&self) -> (Option<&str>, Option<&str>);
 }
 
-impl AclRoleReferences for TableAclEntry {
+impl ACLRoleReferences for TableACLEntry {
     fn role_references(&self) -> (Option<&str>, Option<&str>) {
         (self.role.role_name(), self.grantor.as_deref())
     }
 }
 
-impl AclRoleReferences for SchemaAclEntry {
+impl ACLRoleReferences for SchemaACLEntry {
     fn role_references(&self) -> (Option<&str>, Option<&str>) {
         (self.role.role_name(), self.grantor.as_deref())
     }
 }
 
-impl AclRoleReferences for SequenceAclEntry {
+impl ACLRoleReferences for SequenceACLEntry {
     fn role_references(&self) -> (Option<&str>, Option<&str>) {
         (self.role.role_name(), self.grantor.as_deref())
     }
 }
 
-impl AclRoleReferences for DatabaseAclEntry {
+impl ACLRoleReferences for DatabaseACLEntry {
     fn role_references(&self) -> (Option<&str>, Option<&str>) {
         (self.role.role_name(), self.grantor.as_deref())
     }
 }
 
-fn acl_roles<'a, T: AclRoleReferences>(acl: &'a [T], owner: &'a str) -> BTreeSet<&'a str> {
+fn acl_roles<'a, T: ACLRoleReferences>(acl: &'a [T], owner: &'a str) -> BTreeSet<&'a str> {
     acl.iter()
         .flat_map(|entry| {
             let (role, grantor) = entry.role_references();
@@ -48,7 +48,7 @@ fn acl_roles<'a, T: AclRoleReferences>(acl: &'a [T], owner: &'a str) -> BTreeSet
         .collect()
 }
 
-pub fn added_acl_roles<T: AclRoleReferences>(
+pub fn added_acl_roles<T: ACLRoleReferences>(
     before: &[T],
     before_owner: &str,
     after: &[T],
@@ -66,7 +66,7 @@ pub fn added_table_acl_roles(
     after: &TableSecurity,
     added: &mut BTreeSet<String>,
 ) {
-    let mut compare = |old: &[TableAclEntry], new: &[TableAclEntry]| {
+    let mut compare = |old: &[TableACLEntry], new: &[TableACLEntry]| {
         added_acl_roles(old, &before.role_owner, new, &after.role_owner, added);
     };
     compare(

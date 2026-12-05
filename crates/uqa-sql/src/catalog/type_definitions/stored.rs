@@ -9,7 +9,7 @@
 use crate::{
     ast::{
         stored_input::{boolean, invalid, number, Input, InputError, Parts},
-        ObjectAclEntry,
+        ObjectACLEntry,
     },
     catalog::{
         composite_type::StoredComposite,
@@ -204,7 +204,7 @@ impl<'a> Input<'a, '_> {
     fn stored_usage_acl(
         &mut self,
         first: JsonToken<'a>,
-    ) -> Result<Produced<Option<Vec<ObjectAclEntry>>>, InputError> {
+    ) -> Result<Produced<Option<Vec<ObjectACLEntry>>>, InputError> {
         self.maybe(first, |input, first| {
             input.array(first, Self::stored_object_acl)
         })

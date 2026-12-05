@@ -36,7 +36,7 @@ pub(super) enum Part<'a> {
     Type(&'a crate::ColumnType),
     Binding(&'a crate::ast::FunctionBinding),
     ViewMap(views::Map<'a>),
-    ViewAcl(&'a crate::catalog::security::table_binding::BoundTableAclEntry),
+    ViewACL(&'a crate::catalog::security::table_binding::BoundTableACLEntry),
     Value(&'a uqa_core::Value),
     Columns(&'a OwnedSet<ColumnIdentity>),
     Positions(&'a OwnedSet<usize>),
@@ -207,7 +207,7 @@ impl<'a> DefinitionImageReader<'a> {
                 )))?;
             }
             Part::ViewMap(map) => self.start_view_map(map)?,
-            Part::ViewAcl(acl) => self.fields.acl(acl),
+            Part::ViewACL(acl) => self.fields.acl(acl),
             Part::Value(value) => self.push(ImageFrame::Value(value))?,
             Part::Node(node) => self.push(ImageFrame::Plan(Frame::Node(node, 0)))?,
             Part::Text(value) => self.fields.text(value),

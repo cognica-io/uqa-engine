@@ -14,7 +14,7 @@ use crate::{
         identity::reserve_new_catalog_oid,
         large_objects::{persist, PageSelection},
         security::{
-            default_acl::DefaultAclPublication,
+            default_acl::DefaultACLPublication,
             roles::{dependencies::retain_created_owner, locking::RoleLockContext},
         },
         security_labels::{self, SecurityLabelPublication},
@@ -69,7 +69,7 @@ pub struct LargeObjectContext<'a> {
     pub state: &'a dyn LargeObjectSession,
     pub roles: RoleLockContext<'a>,
     pub names: &'a dyn RoleReferenceNames,
-    pub defaults: &'a dyn DefaultAclPublication,
+    pub defaults: &'a dyn DefaultACLPublication,
     pub labels: &'a dyn SecurityLabelPublication,
     pub comments: &'a dyn CommentPublication,
     pub changes: &'a dyn CatalogPublicationChanges,

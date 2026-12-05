@@ -6,7 +6,7 @@
 
 //! Targets of `ALTER TYPE | DOMAIN` and `GRANT | REVOKE ... ON TYPE | DOMAIN`: the user-defined type a name resolves to, and `PostgreSQL`'s diagnostics for the types a command cannot change. Each command applies the checks in its own `PostgreSQL` order.
 
-use crate::ast::{ObjectAclEntry, TypeObjectKind};
+use crate::ast::{ObjectACLEntry, TypeObjectKind};
 use crate::catalog::{
     composite_type::StoredComposite, domain::StoredDomain, enum_type::StoredEnum,
 };
@@ -102,7 +102,7 @@ impl TypeObject {
     }
 
     #[must_use]
-    pub fn usage_acl(&self) -> Option<&[ObjectAclEntry]> {
+    pub fn usage_acl(&self) -> Option<&[ObjectACLEntry]> {
         match self {
             Self::Shell(definition) => definition.usage_acl.as_deref(),
             Self::Enum(definition) => definition.usage_acl.as_deref(),

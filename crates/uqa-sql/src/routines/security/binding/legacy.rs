@@ -7,7 +7,7 @@
 //! Named authority binds once against one retained role generation.
 
 use super::{
-    object_acl, BoundRoutineAuthority, LegacyRoutineAclEntry, RoleDefinitions, RoutineAclEntry,
+    object_acl, BoundRoutineAuthority, LegacyRoutineACLEntry, RoleDefinitions, RoutineACLEntry,
     SQLError,
 };
 use crate::catalog::{roles::identity::RoleBinding, work::Work};
@@ -20,7 +20,7 @@ use uqa_core::{
 /// Bind a completely decoded legacy ACL through the enclosing input's work channel. Native ACL storage owns the original allocation allowance; no display-name binding is copied and discarded.
 pub async fn bind_legacy_authority_from_input(
     owner: &str,
-    acl: Option<&[LegacyRoutineAclEntry]>,
+    acl: Option<&[LegacyRoutineACLEntry]>,
     roles: &RoleDefinitions,
     implicit_owner_execute: bool,
     control: &ProductionControl<'_>,
@@ -31,7 +31,7 @@ pub async fn bind_legacy_authority_from_input(
 
 pub(super) async fn bind_from(
     owner: &str,
-    acl: Option<&[LegacyRoutineAclEntry]>,
+    acl: Option<&[LegacyRoutineACLEntry]>,
     roles: &RoleDefinitions,
     implicit_owner_execute: bool,
     control: &ProductionControl<'_>,
@@ -55,7 +55,7 @@ pub(super) async fn bind_from(
             };
             owner_present |= role == Some(identity);
             output.push_produced(control.finish(
-                RoutineAclEntry {
+                RoutineACLEntry {
                     role,
                     grantor,
                     grant_option: entry.grant_option,
@@ -66,7 +66,7 @@ pub(super) async fn bind_from(
         if implicit_owner_execute && !owner_present {
             work.checkpoint().await?;
             output.push_produced(control.finish(
-                RoutineAclEntry {
+                RoutineACLEntry {
                     role: Some(identity),
                     grantor: identity,
                     grant_option: false,

@@ -154,7 +154,7 @@ fn migration_41_preserves_acl_state_when_columns_precede_their_marker() {
     current
         .save_foreign_server("memory", "memory_fdw", "{}")
         .unwrap();
-    let acl = vec![uqa_storage::catalog::TableAclEntry {
+    let acl = vec![uqa_storage::catalog::TableACLEntry {
         role: "foreign_reader".into(),
         grantor: Some("foreign_owner".into()),
         privileges: uqa_storage::catalog::TablePrivileges {
@@ -165,7 +165,7 @@ fn migration_41_preserves_acl_state_when_columns_precede_their_marker() {
     }];
     let column_acls = uqa_core::memory::OwnedMap::from_iter([(
         "id".into(),
-        vec![uqa_storage::catalog::TableAclEntry {
+        vec![uqa_storage::catalog::TableACLEntry {
             role: "foreign_column_reader".into(),
             grantor: Some("foreign_owner".into()),
             privileges: uqa_storage::catalog::TablePrivileges {

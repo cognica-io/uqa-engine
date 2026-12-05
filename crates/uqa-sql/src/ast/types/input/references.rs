@@ -4,8 +4,8 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-use super::{scalar, ColumnType, InputError, JsonToken, Produced};
-use crate::ast::stored_input::{number, Input};
+use super::{ColumnType, InputError, JsonToken, Produced};
+use crate::ast::stored_input::{number, unit, Input};
 use crate::ast::{CompositeTypeReference, EnumTypeReference, RangeAlignment, RangeTypeReference};
 
 impl<'a> Input<'a, '_> {
@@ -33,7 +33,7 @@ impl<'a> Input<'a, '_> {
                     2 => oid = number(token)?,
                     3 => array_oid = number(token)?,
                     4 if tag == "Composite" => relation_oid = number(token)?,
-                    4 => alignment = scalar::alignment(&input.unit_tag(token)?)?,
+                    4 => alignment = unit(&input.unit_tag(token)?)?,
                     _ => unreachable!("declared reference field"),
                 }
                 Ok(())

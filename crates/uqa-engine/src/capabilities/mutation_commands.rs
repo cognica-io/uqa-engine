@@ -84,7 +84,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
@@ -95,7 +95,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         table: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
@@ -105,7 +105,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.table_authorization_context()
@@ -118,7 +118,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
     ) -> Result<(), SQLError> {
         Engine::ensure_table_privilege_for(self, table, subject, privilege)
     }
@@ -127,7 +127,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         table: &str,
         column: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
     ) -> Result<(), SQLError> {
         Engine::ensure_column_privilege_for(self, table, column, subject, privilege)
     }
@@ -135,7 +135,7 @@ impl uqa_sql::semantics::mutation_privileges::MutationPrivilegeCatalog for Engin
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: uqa_sql::catalog::security::table::TableAclPrivilege,
+        privilege: uqa_sql::catalog::security::table::TableACLPrivilege,
     ) -> Result<(), SQLError> {
         Engine::ensure_any_column_privilege_for(self, table, subject, privilege)
     }

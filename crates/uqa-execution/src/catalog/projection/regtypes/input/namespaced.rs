@@ -8,7 +8,7 @@
 
 use super::{object_name, routine, CatalogContext, QualifiedNames};
 use crate::catalog::{
-    namespaces, security::schema::SchemaAclPrivilege, CatalogReadView, RelationNameResolution,
+    namespaces, security::schema::SchemaACLPrivilege, CatalogReadView, RelationNameResolution,
 };
 use crate::row_locks::{
     shared_objects::{SharedCatalogLock, SharedObjectLockSession},
@@ -167,7 +167,7 @@ impl NamespacedObject {
                     temporary,
                     schema,
                     &resolution.current_user,
-                    SchemaAclPrivilege::Usage,
+                    SchemaACLPrivilege::Usage,
                     control,
                 )?;
                 return self.in_schema(&catalog, schema, local, control);

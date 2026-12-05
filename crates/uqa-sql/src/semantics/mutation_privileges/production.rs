@@ -8,7 +8,7 @@
 
 use super::{with_subject, MutationPrivilegeCatalog};
 use crate::{
-    catalog::security::table::TableAclPrivilege,
+    catalog::security::table::TableACLPrivilege,
     plan::{AssignmentPlan, ConflictActionPlan, DeletePlan, InsertPlan, UpdatePlan},
     semantics::privileges::TargetSelectPrivilegeRequest,
     SQLError, ScalarExpr,
@@ -46,7 +46,7 @@ pub fn authorize_update_target_with_control<'a, T>(
                     &statement.table,
                     &target.column,
                     subject,
-                    TableAclPrivilege::Update,
+                    TableACLPrivilege::Update,
                     control,
                 )?;
             }
@@ -114,7 +114,7 @@ pub fn authorize_insert_target_with_control<T>(
                 catalog.ensure_any_column_privilege_for_with_control(
                     &statement.table,
                     subject,
-                    TableAclPrivilege::Insert,
+                    TableACLPrivilege::Insert,
                     control,
                 )?;
             } else {
@@ -124,7 +124,7 @@ pub fn authorize_insert_target_with_control<T>(
                         &statement.table,
                         column,
                         subject,
-                        TableAclPrivilege::Insert,
+                        TableACLPrivilege::Insert,
                         control,
                     )?;
                 }
@@ -135,7 +135,7 @@ pub fn authorize_insert_target_with_control<T>(
                         &statement.table,
                         column,
                         subject,
-                        TableAclPrivilege::Update,
+                        TableACLPrivilege::Update,
                         control,
                     )?;
                 }
@@ -207,7 +207,7 @@ pub fn authorize_delete_target_with_control<'a, T>(
             catalog.ensure_table_privilege_for_with_control(
                 &statement.table,
                 subject,
-                TableAclPrivilege::Delete,
+                TableACLPrivilege::Delete,
                 control,
             )?;
             let mut expressions = ProductionVec::new(*control);

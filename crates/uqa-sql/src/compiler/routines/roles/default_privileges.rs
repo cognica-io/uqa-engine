@@ -8,7 +8,7 @@ use super::{
     compile_grant_table_privileges, compile_role_list, extract_string, NodeEnum, Result, SQLError,
     Statement,
 };
-use crate::ast::{AlterDefaultPrivilegesStmt, DefaultAclObject};
+use crate::ast::{AlterDefaultPrivilegesStmt, DefaultACLObject};
 use pg_query::protobuf::{AlterDefaultPrivilegesStmt as RawStatement, ObjectType};
 
 pub(in crate::compiler) fn compile_default_privileges(
@@ -50,12 +50,12 @@ pub(in crate::compiler) fn compile_default_privileges(
         }
     }
     let object = match action.objtype() {
-        ObjectType::ObjectTable => DefaultAclObject::Table,
-        ObjectType::ObjectSequence => DefaultAclObject::Sequence,
-        ObjectType::ObjectFunction | ObjectType::ObjectRoutine => DefaultAclObject::Routine,
-        ObjectType::ObjectType => DefaultAclObject::Type,
-        ObjectType::ObjectSchema => DefaultAclObject::Schema,
-        ObjectType::ObjectLargeobject => DefaultAclObject::LargeObject,
+        ObjectType::ObjectTable => DefaultACLObject::Table,
+        ObjectType::ObjectSequence => DefaultACLObject::Sequence,
+        ObjectType::ObjectFunction | ObjectType::ObjectRoutine => DefaultACLObject::Routine,
+        ObjectType::ObjectType => DefaultACLObject::Type,
+        ObjectType::ObjectSchema => DefaultACLObject::Schema,
+        ObjectType::ObjectLargeobject => DefaultACLObject::LargeObject,
         kind => {
             return Err(SQLError::Internal(format!(
                 "unrecognized default privilege object {kind:?}"

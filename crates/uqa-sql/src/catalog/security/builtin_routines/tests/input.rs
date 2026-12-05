@@ -28,7 +28,7 @@ fn source(count: usize) -> (BuiltinRoutineSecurity, RoleDefinitions) {
         role.attributes.clear();
         let identity = role.identity();
         roles.insert(role.name.clone(), role).unwrap();
-        execute_acl.push(RoutineAclEntry {
+        execute_acl.push(RoutineACLEntry {
             role: Some(identity),
             grantor,
             grant_option: true,
@@ -141,12 +141,12 @@ fn builtin_authority_input_preserves_tuple_path_and_role_failure_precedence() {
             }
             4 => {
                 source.execute_acl = vec![
-                    RoutineAclEntry {
+                    RoutineACLEntry {
                         role: Some(roles["role_000"].identity()),
                         grantor: roles["role_001"].identity(),
                         grant_option: true,
                     },
-                    RoutineAclEntry {
+                    RoutineACLEntry {
                         role: Some(roles["role_001"].identity()),
                         grantor: roles["role_000"].identity(),
                         grant_option: true,

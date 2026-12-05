@@ -16,7 +16,7 @@ pub mod grants;
 mod production;
 use crate::{
     ast::{
-        AlterRoutineOwnerStmt, AlterRoutineStmt, CreateFunction, GrantRoutineStmt, RoutineAclEntry,
+        AlterRoutineOwnerStmt, AlterRoutineStmt, CreateFunction, GrantRoutineStmt, RoutineACLEntry,
     },
     catalog::security::object_acl,
     SQLError,
@@ -25,7 +25,7 @@ pub use production::{
     ensure_routine_execute_privilege_named_with_control,
     ensure_routine_execute_privilege_with_control,
 };
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 pub trait RoutineExecutionAuthority: RoutineSupportAuthority {
     fn current_role(&self) -> RoleReference;
@@ -93,7 +93,7 @@ pub fn ensure_routine_execute_privilege_named(
 /// Ownership retains grant options even when the owner's explicit EXECUTE was revoked.
 pub fn routine_privilege_allowed(
     owner: &RoleIdentity,
-    acl: Option<&[RoutineAclEntry]>,
+    acl: Option<&[RoutineACLEntry]>,
     grant_option: bool,
     superuser: bool,
     has_role: impl Fn(&RoleIdentity) -> bool,
@@ -115,7 +115,7 @@ pub fn bound_routine_owner(definition: &CreateFunction) -> Result<RoleIdentity, 
 
 pub fn validate_routine_acl_roles(
     _stmt: &GrantRoutineStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     requested_grantor: Option<&str>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,

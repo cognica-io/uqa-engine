@@ -30,8 +30,8 @@ impl NativeSnapshot {
 
     pub(in crate::catalog) fn load_relation_acls(
         &self,
-    ) -> Result<relation_acl::RelationAclRecords> {
-        let mut records = relation_acl::RelationAclRecords::default();
+    ) -> Result<relation_acl::RelationACLRecords> {
+        let mut records = relation_acl::RelationACLRecords::default();
         self.visit_text_prefix_rows(
             Family::Metadata,
             NativeRecordOwner::Database(self.database),

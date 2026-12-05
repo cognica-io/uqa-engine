@@ -20,7 +20,7 @@ pub struct BuiltinRoutineIdentity {
 
 use super::object_acl;
 use crate::catalog::roles::RoleDefinitions;
-use crate::{ast::RoutineAclEntry, catalog::roles::RoleIdentity, SQLError};
+use crate::{ast::RoutineACLEntry, catalog::roles::RoleIdentity, SQLError};
 use std::ops::Deref;
 
 mod registry;
@@ -33,7 +33,7 @@ pub use validation::validate_from_input;
 #[serde(deny_unknown_fields)]
 pub struct BuiltinRoutineSecurity {
     pub revision: [u8; 16],
-    pub execute_acl: Vec<RoutineAclEntry>,
+    pub execute_acl: Vec<RoutineACLEntry>,
 }
 
 pub type BuiltinRoutineSecurityRead<'a> = Box<dyn Deref<Target = BuiltinRoutineSecurities> + 'a>;

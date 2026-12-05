@@ -31,7 +31,7 @@ pub struct CatalogRemovalContext<'a> {
     pub transforms: &'a dyn crate::catalog::transforms::TransformPublication,
     pub text_search: &'a dyn crate::catalog::text_search::TextSearchPublication,
     pub collations: &'a dyn crate::catalog::collations::CollationPublication,
-    pub default_acls: &'a dyn crate::catalog::security::default_acl::DefaultAclPublication,
+    pub default_acls: &'a dyn crate::catalog::security::default_acl::DefaultACLPublication,
     pub comments: &'a dyn crate::catalog::comments::CommentPublication,
     pub security_labels: &'a dyn crate::catalog::security_labels::SecurityLabelPublication,
     pub catalog: CatalogContext<'a>,

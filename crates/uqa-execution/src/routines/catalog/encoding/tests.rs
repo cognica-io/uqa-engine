@@ -184,7 +184,7 @@ fn malformed_current_authority_never_falls_back_to_a_name_or_default_acl() {
     let (mut definitions, roles) = fixture();
     let identity = roles["owner"].identity();
     definitions.get_mut("public.f").unwrap()[0].execute_acl =
-        Some(vec![uqa_sql::ast::RoutineAclEntry {
+        Some(vec![uqa_sql::ast::RoutineACLEntry {
             role: Some(identity),
             grantor: identity,
             grant_option: false,

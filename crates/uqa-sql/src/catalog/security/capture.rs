@@ -10,7 +10,7 @@ use super::{database::binding::BoundDatabaseSecurity, BoundSchemaSecurity, Bound
 use crate::{plan::copy::SyntaxProduction, SQLError};
 use std::collections::BTreeMap;
 use uqa_core::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     memory::{Produced, ProductionControl},
     RelationIdentity,
 };
@@ -18,11 +18,11 @@ use uqa_core::{
 pub mod relations;
 
 pub(super) fn acl_entries<P: Copy>(
-    entries: &[BoundAclEntry<P>],
+    entries: &[BoundACLEntry<P>],
     output: &SyntaxProduction<'_>,
-) -> Result<Vec<BoundAclEntry<P>>, SQLError> {
+) -> Result<Vec<BoundACLEntry<P>>, SQLError> {
     let mut copied = output.vector(entries.len())?;
-    for BoundAclEntry {
+    for BoundACLEntry {
         role,
         grantor,
         privileges,
@@ -30,7 +30,7 @@ pub(super) fn acl_entries<P: Copy>(
     } in entries
     {
         output.check()?;
-        copied.push(BoundAclEntry {
+        copied.push(BoundACLEntry {
             role: *role,
             grantor: *grantor,
             privileges: *privileges,
@@ -41,9 +41,9 @@ pub(super) fn acl_entries<P: Copy>(
 }
 
 pub(super) fn acl<P: Copy>(
-    entries: Option<&[BoundAclEntry<P>]>,
+    entries: Option<&[BoundACLEntry<P>]>,
     output: &SyntaxProduction<'_>,
-) -> Result<Option<Vec<BoundAclEntry<P>>>, SQLError> {
+) -> Result<Option<Vec<BoundACLEntry<P>>>, SQLError> {
     entries
         .map(|entries| acl_entries(entries, output))
         .transpose()

@@ -75,7 +75,7 @@ fn key_value_table_input_preserves_original_key_identity_and_validation_order() 
 fn key_value_acl_selection_preserves_original_string_prefix_and_suffix_handling() {
     let name =
         crate::catalog::relation_acl::key(&RelationIdentity::new("public", "items"), Some("field"));
-    let tuple = crate::catalog::relation_acl::RelationAclTuple::new(Some(Vec::new())).unwrap();
+    let tuple = crate::catalog::relation_acl::RelationACLTuple::new(Some(Vec::new())).unwrap();
     let value = serde_json::to_string(&tuple).unwrap();
     let control = StorageReadControl::with_limit(65536);
     for suffix in [b"".as_slice(), b"legacy suffix"] {
@@ -85,7 +85,7 @@ fn key_value_acl_selection_preserves_original_string_prefix_and_suffix_handling(
         let actual = acl(&key, value.as_bytes(), &control).unwrap().unwrap();
         assert_eq!(actual.relation, RelationIdentity::new("public", "items"));
         assert_eq!(actual.column.as_deref(), Some("field"));
-        let crate::catalog::relation_acl::StoredRelationTuple::Acl(replacement) = &actual.tuple
+        let crate::catalog::relation_acl::StoredRelationTuple::ACL(replacement) = &actual.tuple
         else {
             panic!("expected an ACL replacement");
         };

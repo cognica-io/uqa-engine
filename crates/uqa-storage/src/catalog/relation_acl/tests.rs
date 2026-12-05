@@ -10,18 +10,18 @@ use uqa_core::catalog_role::RoleIdentity;
 #[test]
 fn tuple_replacements_distinguish_equal_acl_values_and_preserve_siblings() {
     let mut security = BoundRelationSecurity::owner(RoleIdentity::BOOTSTRAP);
-    let acl = vec![BoundAclEntry {
+    let acl = vec![BoundACLEntry {
         role: None,
         grantor: security.role_owner,
         privileges: TablePrivileges::ALL,
         grant_options: TablePrivileges::default(),
     }];
-    let first = RelationAclTuple::new(Some(acl.clone())).unwrap();
-    let equal = RelationAclTuple::new(Some(acl)).unwrap();
+    let first = RelationACLTuple::new(Some(acl.clone())).unwrap();
+    let equal = RelationACLTuple::new(Some(acl)).unwrap();
     assert_ne!(first.revision, equal.revision);
     first.apply(Some("a"), &mut security).unwrap();
     equal.apply(Some("b"), &mut security).unwrap();
-    let cleared = RelationAclTuple::new(Some(Vec::new())).unwrap();
+    let cleared = RelationACLTuple::new(Some(Vec::new())).unwrap();
     cleared.apply(Some("a"), &mut security).unwrap();
     assert!(!security.column_acls.contains_key("a"));
     assert!(security.column_acls.contains_key("b"));
@@ -85,16 +85,16 @@ fn placing_a_dropped_attribute_records_only_its_address() {
 
 #[test]
 fn corrupt_tuple_versions_and_null_attribute_acls_are_rejected() {
-    let tuple = RelationAclTuple::new(None).unwrap();
+    let tuple = RelationACLTuple::new(None).unwrap();
     let encoded = serde_json::to_value(&tuple).unwrap();
     for field in ["format", "revision", "acl"] {
         let mut missing = encoded.clone();
         missing.as_object_mut().unwrap().remove(field);
-        assert!(RelationAclTuple::decode(&serde_json::to_vec(&missing).unwrap()).is_err());
+        assert!(RelationACLTuple::decode(&serde_json::to_vec(&missing).unwrap()).is_err());
     }
     let mut zero = tuple.clone();
     zero.revision = [0; 16];
-    assert!(RelationAclTuple::decode(&serde_json::to_vec(&zero).unwrap()).is_err());
+    assert!(RelationACLTuple::decode(&serde_json::to_vec(&zero).unwrap()).is_err());
     let mut security = BoundRelationSecurity::owner(RoleIdentity::BOOTSTRAP);
     assert!(tuple.apply(Some("a"), &mut security).is_err());
     tuple.apply(None, &mut security).unwrap();
@@ -114,11 +114,11 @@ fn replacing_one_catalog_acl_changes_only_its_stored_row_address() {
         .columns
         .insert("b".into(), address(3));
     for (column, replacement) in [(Some("a"), address(4)), (None, address(5))] {
-        let entry = RelationAclTuple::new_at(Some(Vec::new()), replacement).unwrap();
+        let entry = RelationACLTuple::new_at(Some(Vec::new()), replacement).unwrap();
         let bytes = serde_json::to_vec(&entry).unwrap();
         let read = crate::read_control::StorageReadControl::with_limit(65536);
-        let controlled = RelationAclTuple::decode_with_control(&bytes, &read).unwrap();
-        assert_eq!(RelationAclTuple::decode(&bytes).unwrap(), *controlled);
+        let controlled = RelationACLTuple::decode_with_control(&bytes, &read).unwrap();
+        assert_eq!(RelationACLTuple::decode(&bytes).unwrap(), *controlled);
         controlled.apply(column, &mut security).unwrap();
         assert_eq!(security.tuple_locations.get(column), Some(replacement));
         assert_eq!(security.tuple_locations.get(Some("b")), Some(address(3)));

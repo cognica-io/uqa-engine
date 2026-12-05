@@ -318,7 +318,7 @@ pub fn build_pg_class(
 
 pub fn table_acl_catalog_value(
     owner: &str,
-    acl: Option<&Vec<uqa_storage::TableAclEntry>>,
+    acl: Option<&Vec<uqa_storage::TableACLEntry>>,
 ) -> Result<uqa_core::Value, SQLError> {
     let Some(acl) = acl else {
         return Ok(uqa_core::Value::Null);

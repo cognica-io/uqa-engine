@@ -37,8 +37,8 @@ fn empty_table(schema: &str, name: &str) -> TableSchema {
     }
 }
 
-fn sample_sequence_acl() -> Vec<uqa_storage::catalog::SequenceAclEntry> {
-    vec![uqa_storage::catalog::SequenceAclEntry {
+fn sample_sequence_acl() -> Vec<uqa_storage::catalog::SequenceACLEntry> {
+    vec![uqa_storage::catalog::SequenceACLEntry {
         role: "sequence_reader".into(),
         grantor: Some("sequence_owner".into()),
         privileges: uqa_storage::catalog::SequencePrivileges {
@@ -62,8 +62,8 @@ fn legacy_security(
     security
 }
 
-fn sample_table_acl() -> Vec<uqa_storage::catalog::TableAclEntry> {
-    vec![uqa_storage::catalog::TableAclEntry {
+fn sample_table_acl() -> Vec<uqa_storage::catalog::TableACLEntry> {
+    vec![uqa_storage::catalog::TableACLEntry {
         role: "article_reader".into(),
         grantor: Some("article_owner".into()),
         privileges: uqa_storage::catalog::TablePrivileges {

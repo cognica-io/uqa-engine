@@ -97,7 +97,7 @@ pub enum ColumnType {
     Regrole,
     Regtype,
     PgNodeTree,
-    AclItem,
+    ACLItem,
     Int2Vector,
     OidVector,
     AnyArray,

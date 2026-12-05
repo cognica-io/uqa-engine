@@ -8,9 +8,9 @@ use super::*;
 use crate::catalog::roles::RoleDefinition;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::security::sequence::{
-    grant_acl, role_has_privilege, AclPrivilege, PrivilegeCheck,
+    grant_acl, role_has_privilege, ACLPrivilege, PrivilegeCheck,
 };
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 fn roles() -> RoleDefinitions {
     RoleDefinitions::try_from_iter(
@@ -36,14 +36,14 @@ fn security(roles: &RoleDefinitions) -> BoundSequenceSecurity {
     };
     grant_acl(
         &mut named,
-        AclPrivilege::Usage,
+        ACLPrivilege::Usage,
         &["grantor".into()],
         "owner",
         true,
     );
     grant_acl(
         &mut named,
-        AclPrivilege::Usage,
+        ACLPrivilege::Usage,
         &["reader".into()],
         "grantor",
         false,
@@ -87,7 +87,7 @@ fn sequence_endpoints_keep_incarnations_when_all_names_are_reused() {
                 &named,
                 name,
                 PrivilegeCheck {
-                    privilege: AclPrivilege::Usage,
+                    privilege: ACLPrivilege::Usage,
                     grant_option: false
                 },
                 &roles,
@@ -158,7 +158,7 @@ fn sequence_acl_validation_rejects_unrooted_cycles_and_invalid_paths() {
         &empty.resolve(&roles).unwrap(),
         "owner",
         PrivilegeCheck {
-            privilege: AclPrivilege::Usage,
+            privilege: ACLPrivilege::Usage,
             grant_option: false
         },
         &roles,
@@ -168,7 +168,7 @@ fn sequence_acl_validation_rejects_unrooted_cycles_and_invalid_paths() {
         &empty.resolve(&roles).unwrap(),
         "owner",
         PrivilegeCheck {
-            privilege: AclPrivilege::Usage,
+            privilege: ACLPrivilege::Usage,
             grant_option: true
         },
         &roles,
@@ -185,21 +185,21 @@ fn sequence_public_and_named_public_keep_distinct_grants_and_grantors() {
     };
     grant_acl(
         &mut named,
-        AclPrivilege::Select,
+        ACLPrivilege::Select,
         &["PUBLIC".into()],
         "owner",
         true,
     );
     grant_acl(
         &mut named,
-        AclPrivilege::Select,
-        &[AclGrantee::Public],
+        ACLPrivilege::Select,
+        &[ACLGrantee::Public],
         "owner",
         false,
     );
     grant_acl(
         &mut named,
-        AclPrivilege::Select,
+        ACLPrivilege::Select,
         &["reader".into()],
         "PUBLIC",
         false,
@@ -212,7 +212,7 @@ fn sequence_public_and_named_public_keep_distinct_grants_and_grantors() {
     roles.insert(role.name.clone(), role).unwrap();
     let named = bound.resolve(&roles).unwrap();
     let acl = named.acl.as_ref().unwrap();
-    assert!(acl.iter().any(|entry| entry.role == AclGrantee::Public));
+    assert!(acl.iter().any(|entry| entry.role == ACLGrantee::Public));
     assert!(acl.iter().any(
         |entry| entry.role.role_name() == Some("renamed_public") && entry.grant_options.select
     ));

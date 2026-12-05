@@ -48,7 +48,7 @@ fn table_owners_keep_grant_options_while_ordinary_privileges_follow_the_acl() {
             };
             for subject in ["owner", "member", "outsider", "uqa"] {
                 let owns = subject == "owner" || (subject == "member" && inherit);
-                for privilege in table::TableAclPrivilege::ALL {
+                for privilege in table::TableACLPrivilege::ALL {
                     for grant_option in [false, true] {
                         let expected =
                             subject == "uqa" || (owns && (grant_option || security.acl.is_none()));
@@ -86,9 +86,9 @@ fn sequence_owners_keep_metadata_and_grant_options_after_ordinary_revocation() {
             for subject in ["owner", "member", "outsider", "uqa"] {
                 let owns = subject == "owner" || (subject == "member" && inherit);
                 for privilege in [
-                    sequence::AclPrivilege::Select,
-                    sequence::AclPrivilege::Usage,
-                    sequence::AclPrivilege::Update,
+                    sequence::ACLPrivilege::Select,
+                    sequence::ACLPrivilege::Usage,
+                    sequence::ACLPrivilege::Update,
                 ] {
                     for grant_option in [false, true] {
                         let expected =
@@ -138,17 +138,17 @@ fn column_grants_do_not_restore_revoked_table_or_other_column_privileges() {
     columns::grant_column_acl(
         &mut security,
         "allowed",
-        table::TableAclPrivilege::Select,
+        table::TableACLPrivilege::Select,
         &["owner".into()],
         "owner",
         false,
     );
     for subject in ["owner", "member"] {
         for column in ["allowed", "other"] {
-            for privilege in table::TableAclPrivilege::COLUMN_ALL {
+            for privilege in table::TableACLPrivilege::COLUMN_ALL {
                 for grant_option in [false, true] {
                     let expected = grant_option
-                        || (column == "allowed" && privilege == table::TableAclPrivilege::Select);
+                        || (column == "allowed" && privilege == table::TableACLPrivilege::Select);
                     assert_eq!(
                         columns::role_has_column_privilege(
                             &security,
@@ -169,7 +169,7 @@ fn column_grants_do_not_restore_revoked_table_or_other_column_privileges() {
         assert!(!table::role_has_table_privilege(
             &security,
             subject,
-            table::TableAclPrivilege::Select,
+            table::TableACLPrivilege::Select,
             &roles,
             &memberships
         ));

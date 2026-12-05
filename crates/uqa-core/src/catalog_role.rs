@@ -28,7 +28,8 @@ impl RoleIdentity {
 
 /// One ACL path whose endpoints retain their original role incarnations.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BoundAclEntry<Privileges> {
+#[serde(rename = "BoundAclEntry")]
+pub struct BoundACLEntry<Privileges> {
     /// An explicit null grantee represents PUBLIC; a missing field is invalid.
     #[serde(deserialize_with = "Deserialize::deserialize")]
     pub role: Option<RoleIdentity>,

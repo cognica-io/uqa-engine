@@ -12,13 +12,13 @@ use super::{
     projected, Input, JsonToken, Result,
 };
 use crate::{
-    catalog_role::BoundAclEntry,
-    catalog_sequence::{SequenceAclEntry, SequencePrivileges},
+    catalog_role::BoundACLEntry,
+    catalog_sequence::{SequenceACLEntry, SequencePrivileges},
     memory::{Budgeted, MemoryBudget},
     CancellationToken,
 };
 
-type Entry = BoundAclEntry<SequencePrivileges>;
+type Entry = BoundACLEntry<SequencePrivileges>;
 
 /// Decode direct optional bound sequence ACLs, retaining null and empty paths separately.
 pub fn entries(
@@ -34,7 +34,7 @@ pub fn legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<SequenceAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SequenceACLEntry>>>> {
     decode(bytes, memory, cancellation, named)
 }
 
@@ -52,7 +52,7 @@ pub fn projected_legacy_entries(
     bytes: &[u8],
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<Budgeted<Option<Vec<SequenceAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SequenceACLEntry>>>> {
     projected::decode(bytes, memory, cancellation, named)
 }
 
@@ -69,12 +69,12 @@ fn bound<'a>(
 fn named<'a>(
     input: &mut Input<'a, '_, '_>,
     first: JsonToken<'a>,
-) -> Result<Budgeted<Option<Vec<SequenceAclEntry>>>> {
+) -> Result<Budgeted<Option<Vec<SequenceACLEntry>>>> {
     optional(input, first, |input, first| {
         input
             .legacy_fields::<SequencePrivileges>(first)?
             .try_map(|entry| {
-                Ok(SequenceAclEntry {
+                Ok(SequenceACLEntry {
                     role: entry.role,
                     grantor: entry.grantor,
                     privileges: entry.privileges,

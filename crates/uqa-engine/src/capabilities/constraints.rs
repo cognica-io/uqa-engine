@@ -7,7 +7,7 @@
 //! Bind constraint execution to the active catalog, row generation, and transaction.
 use crate::Engine;
 use uqa_core::{DocId, PostingList, Predicate, Value};
-use uqa_execution::catalog::security::schema::SchemaAclPrivilege;
+use uqa_execution::catalog::security::schema::SchemaACLPrivilege;
 use uqa_execution::{
     mutation::constraints::context::{
         ConstraintCatalog, ConstraintContext, ConstraintDiagnosticContext,
@@ -282,7 +282,7 @@ impl MutationNamespace for Engine {
         &self,
         schema: &str,
         role: &RoleReference,
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> Result<(), SQLError> {
         Engine::require_schema_privilege(self, schema, role, privilege)
     }

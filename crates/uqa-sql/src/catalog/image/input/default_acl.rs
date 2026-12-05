@@ -6,8 +6,8 @@
 
 use super::{continuation, invalid, Fields};
 use crate::{
-    ast::DefaultAclObject,
-    catalog::security::default_acl::{DefaultAclKey, DefaultAclRow, DefaultAcls},
+    ast::DefaultACLObject,
+    catalog::security::default_acl::{DefaultACLKey, DefaultACLRow, DefaultACLs},
     SQLError,
 };
 use std::io::Read;
@@ -20,11 +20,11 @@ pub(in super::super) fn default_acls(
     reader: &mut dyn Read,
     memory: &MemoryBudget,
     cancellation: &CancellationToken,
-) -> Result<DefaultAcls, SQLError> {
+) -> Result<DefaultACLs, SQLError> {
     continuation::read_registry(reader, memory, cancellation)
 }
 
-impl DefaultAcls {
+impl DefaultACLs {
     pub fn image_input(
         memory: &MemoryBudget,
         mutations: &MemoryBudget,
@@ -34,7 +34,7 @@ impl DefaultAcls {
     }
 }
 
-impl continuation::CatalogEntries for DefaultAcls {
+impl continuation::CatalogEntries for DefaultACLs {
     type Scratch = BudgetedMap<u32, ()>;
     const MAGIC: [u8; 8] = super::super::DEFAULT_ACLS;
     fn create(memory: &MemoryBudget) -> (Self, Self::Scratch) {
@@ -47,9 +47,9 @@ impl continuation::CatalogEntries for DefaultAcls {
     ) -> Result<(), SQLError> {
         let owner = input.identity().await?;
         let namespace = u32::from_le_bytes(input.binary.array().await?);
-        let object = DefaultAclObject::from_code(input.binary.array::<1>().await?[0])
+        let object = DefaultACLObject::from_code(input.binary.array::<1>().await?[0])
             .ok_or_else(|| invalid("default ACL object class"))?;
-        let key = DefaultAclKey {
+        let key = DefaultACLKey {
             owner,
             namespace,
             object,
@@ -70,7 +70,7 @@ impl continuation::CatalogEntries for DefaultAcls {
             acl.push(entry)?;
         }
         let (acl, memory) = acl.into_parts();
-        let row = DefaultAclRow {
+        let row = DefaultACLRow {
             oid,
             temporary: false,
             acl,

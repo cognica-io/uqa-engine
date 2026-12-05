@@ -218,7 +218,7 @@ impl ViewRewriteCatalog for Engine {
 }
 
 use uqa_sql::{
-    catalog::{security::table::TableAclPrivilege, stored_view::StoredView},
+    catalog::{security::table::TableACLPrivilege, stored_view::StoredView},
     semantics::{
         privileges::TargetSelectPrivilegeRequest, view_privileges::ViewPrivilegeCatalog,
         view_rewrite::context::ViewRewriteContext,
@@ -292,7 +292,7 @@ impl ViewPrivilegeCatalog for Engine {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         uqa_sql::catalog::security::view_authorization::ViewAuthorizationContext { roles: self }
@@ -304,7 +304,7 @@ impl ViewPrivilegeCatalog for Engine {
         view: &StoredView,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         uqa_sql::catalog::security::view_authorization::ViewAuthorizationContext { roles: self }
@@ -317,7 +317,7 @@ impl ViewPrivilegeCatalog for Engine {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &uqa_core::memory::ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         uqa_sql::catalog::security::view_authorization::ViewAuthorizationContext { roles: self }
@@ -330,7 +330,7 @@ impl ViewPrivilegeCatalog for Engine {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_view_privilege_for(name, view, subject, privilege)
     }
@@ -340,7 +340,7 @@ impl ViewPrivilegeCatalog for Engine {
         view: &StoredView,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_view_column_privilege_for(name, view, column, subject, privilege)
     }
@@ -349,7 +349,7 @@ impl ViewPrivilegeCatalog for Engine {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         self.ensure_any_view_column_privilege_for(name, view, subject, privilege)
     }

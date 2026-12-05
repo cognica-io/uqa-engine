@@ -6,7 +6,7 @@
 
 use crate::{tests::providers::Provider, Engine};
 use uqa_core::{catalog_acl::RelationTupleLocations, RelationIdentity};
-use uqa_storage::catalog::relation_acl::RelationAclTuple;
+use uqa_storage::catalog::relation_acl::RelationACLTuple;
 
 #[rstest::rstest]
 #[case::sqlite_native(Provider::SQLiteNative)]
@@ -27,7 +27,7 @@ fn open_places_dropped_attributes_without_changing_access_control(#[case] provid
     let name = RelationIdentity::new("public", "vals");
     let view = source.catalog_read_view();
     let before = &view.snapshot().tables[&name].security;
-    let previous = RelationAclTuple::new(Some(before.column_acls["v"].clone())).unwrap();
+    let previous = RelationACLTuple::new(Some(before.column_acls["v"].clone())).unwrap();
     let existing = before.tuple_locations.clone();
     drop(view);
     source.sql("BEGIN", &[]).unwrap();

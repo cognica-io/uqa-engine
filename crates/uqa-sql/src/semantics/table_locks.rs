@@ -12,7 +12,7 @@ use crate::{
     catalog::{
         roles::guards::RoleCatalogGuards,
         security::{
-            table::{role_has_table_privilege, TableAclPrivilege},
+            table::{role_has_table_privilege, TableACLPrivilege},
             BoundTableSecurity,
         },
     },
@@ -32,7 +32,7 @@ pub fn ensure_lock_privilege(
     let memberships = roles.role_memberships();
     let security = security.resolve(&definitions).map_err(SQLError::Internal)?;
     let system = crate::catalog::SystemRelation::from_qualified_name(name);
-    if TableAclPrivilege::ALL.into_iter().any(|privilege| {
+    if TableACLPrivilege::ALL.into_iter().any(|privilege| {
         lock_privilege_permits(privilege, mode)
             && system.map_or_else(
                 || {
@@ -69,18 +69,18 @@ pub fn ensure_lock_privilege(
     })
 }
 
-pub fn lock_privilege_permits(privilege: TableAclPrivilege, mode: TableLockMode) -> bool {
+pub fn lock_privilege_permits(privilege: TableACLPrivilege, mode: TableLockMode) -> bool {
     match privilege {
-        TableAclPrivilege::Maintain
-        | TableAclPrivilege::Update
-        | TableAclPrivilege::Delete
-        | TableAclPrivilege::Truncate => true,
-        TableAclPrivilege::Select => mode == TableLockMode::AccessShare,
-        TableAclPrivilege::Insert => matches!(
+        TableACLPrivilege::Maintain
+        | TableACLPrivilege::Update
+        | TableACLPrivilege::Delete
+        | TableACLPrivilege::Truncate => true,
+        TableACLPrivilege::Select => mode == TableLockMode::AccessShare,
+        TableACLPrivilege::Insert => matches!(
             mode,
             TableLockMode::AccessShare | TableLockMode::RowShare | TableLockMode::RowExclusive
         ),
-        TableAclPrivilege::References | TableAclPrivilege::Trigger => false,
+        TableACLPrivilege::References | TableACLPrivilege::Trigger => false,
     }
 }
 

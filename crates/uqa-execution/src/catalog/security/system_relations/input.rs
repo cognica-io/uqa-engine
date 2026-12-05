@@ -19,7 +19,7 @@ use uqa_sql::{
         security::{
             projected_input::ScalarProtocol,
             system_relations::stored::{
-                insert_stored_entry, StoredSystemAcl, SystemRelationAssembly,
+                insert_stored_entry, StoredSystemACL, SystemRelationAssembly,
             },
         },
     },
@@ -127,7 +127,7 @@ async fn decode(
     json: &str,
     production: &ProductionControl<'_>,
     work: &mut uqa_core::image_io::AsyncImageInput<'_>,
-) -> StorageBackendResult<Budgeted<uqa_sql::catalog::security::system_relations::SystemAcl>> {
+) -> StorageBackendResult<Budgeted<uqa_sql::catalog::security::system_relations::SystemACL>> {
     let marker = marker::field_from(json, "system_acl_format", production, work).await?;
     if !marker.present {
         return Err(StorageBackendError::Other(
@@ -135,7 +135,7 @@ async fn decode(
         ));
     }
     let keys = marker::protocol::keys(production)?;
-    let stored = StoredSystemAcl::from_stored_value_json(
+    let stored = StoredSystemACL::from_stored_value_json(
         json,
         ScalarProtocol {
             number: keys.number,

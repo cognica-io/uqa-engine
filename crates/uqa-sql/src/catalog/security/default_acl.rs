@@ -6,7 +6,7 @@
 
 //! Default ACL tuples are keyed by creating role, namespace and object class. Every grant in one tuple originates with its creating role.
 use crate::{
-    ast::{AlterDefaultPrivilegesStmt, DefaultAclObject, ObjectAclEntry},
+    ast::{AlterDefaultPrivilegesStmt, DefaultACLObject, ObjectACLEntry},
     catalog::named_definitions::{
         sealed, CapturedDefinitions, DefinitionKey, DefinitionRegistry, StoredDefinition,
     },
@@ -16,7 +16,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use uqa_core::{
     catalog_acl::TablePrivileges,
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     catalog_schema::SchemaPrivileges,
     catalog_sequence::SequencePrivileges,
     memory::{Produced, ProductionControl},
@@ -28,38 +28,40 @@ pub mod stored;
 mod tests;
 pub use super::rights::ObjectRights as DefaultRights;
 
-pub type DefaultAcls = DefinitionRegistry<DefaultAclKey, DefaultAclRow>;
-pub type CapturedDefaultAcls = CapturedDefinitions<DefaultAclKey, DefaultAclRow>;
-pub type Entries = Vec<BoundAclEntry<DefaultRights>>;
+pub type DefaultACLs = DefinitionRegistry<DefaultACLKey, DefaultACLRow>;
+pub type CapturedDefaultACLs = CapturedDefinitions<DefaultACLKey, DefaultACLRow>;
+pub type Entries = Vec<BoundACLEntry<DefaultRights>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DefaultAclKey {
+#[serde(rename = "DefaultAclKey")]
+pub struct DefaultACLKey {
     pub owner: RoleIdentity,
     /// Zero identifies a database-wide default.
     pub namespace: u32,
-    pub object: DefaultAclObject,
+    pub object: DefaultACLObject,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DefaultAclRow {
+#[serde(rename = "DefaultAclRow")]
+pub struct DefaultACLRow {
     pub oid: u32,
     pub temporary: bool,
     pub acl: Entries,
 }
 
-impl sealed::Key for DefaultAclKey {}
-impl DefinitionKey for DefaultAclKey {
+impl sealed::Key for DefaultACLKey {}
+impl DefinitionKey for DefaultACLKey {
     type View = Self;
     fn payload_bytes(&self) -> usize {
         0
     }
 }
 
-impl sealed::Definition for DefaultAclRow {}
-impl StoredDefinition<DefaultAclKey> for DefaultAclRow {
-    fn is_temporary(&self, _: &DefaultAclKey) -> bool {
+impl sealed::Definition for DefaultACLRow {}
+impl StoredDefinition<DefaultACLKey> for DefaultACLRow {
+    fn is_temporary(&self, _: &DefaultACLKey) -> bool {
         self.temporary
     }
     fn copy_definition(&self, control: &ProductionControl<'_>) -> Result<Produced<Self>, SQLError> {
@@ -73,7 +75,7 @@ impl StoredDefinition<DefaultAclKey> for DefaultAclRow {
     }
 }
 
-impl DefaultAclKey {
+impl DefaultACLKey {
     pub fn baseline(self) -> Entries {
         if self.namespace != 0 {
             return Vec::new();
@@ -81,7 +83,7 @@ impl DefaultAclKey {
         let mut entries = Vec::new();
         if matches!(
             self.object,
-            DefaultAclObject::Type | DefaultAclObject::Routine
+            DefaultACLObject::Type | DefaultACLObject::Routine
         ) {
             entries.push(self.entry(None, self.object.rights()));
         }
@@ -93,8 +95,8 @@ impl DefaultAclKey {
         self,
         role: Option<RoleIdentity>,
         privileges: DefaultRights,
-    ) -> BoundAclEntry<DefaultRights> {
-        BoundAclEntry {
+    ) -> BoundACLEntry<DefaultRights> {
+        BoundACLEntry {
             role,
             grantor: self.owner,
             privileges,
@@ -104,7 +106,7 @@ impl DefaultAclKey {
 
     pub fn change(
         self,
-        old: Option<&DefaultAclRow>,
+        old: Option<&DefaultACLRow>,
         statement: &AlterDefaultPrivilegesStmt,
         rights: DefaultRights,
         grantees: &[Option<RoleIdentity>],
@@ -147,15 +149,15 @@ impl DefaultAclKey {
     }
 }
 
-impl DefaultAcls {
+impl DefaultACLs {
     /// Compose the owner's global ACL with additions for this namespace. An absent result keeps the ordinary object's native default representation.
     pub fn initial(
         &self,
         owner: RoleIdentity,
         namespace: u32,
-        object: DefaultAclObject,
+        object: DefaultACLObject,
     ) -> Option<Entries> {
-        let global = DefaultAclKey {
+        let global = DefaultACLKey {
             owner,
             namespace: 0,
             object,
@@ -163,7 +165,7 @@ impl DefaultAcls {
         let base = self.get(&global);
         let local = (namespace != 0)
             .then(|| {
-                self.get(&DefaultAclKey {
+                self.get(&DefaultACLKey {
                     namespace,
                     ..global
                 })
@@ -195,41 +197,41 @@ pub trait InitialPrivileges {
         &self,
         owner: RoleIdentity,
         namespace: Option<&str>,
-        object: DefaultAclObject,
+        object: DefaultACLObject,
     ) -> Option<Entries>;
 
     fn table_security(&self, owner: RoleIdentity, namespace: &str) -> super::BoundTableSecurity {
         let mut security = super::BoundTableSecurity::owner(owner);
         security.acl = self
-            .initial_acl(owner, Some(namespace), DefaultAclObject::Table)
+            .initial_acl(owner, Some(namespace), DefaultACLObject::Table)
             .map(table);
         security
     }
-    fn type_acl(&self, owner: RoleIdentity, namespace: &str) -> Option<Vec<ObjectAclEntry>> {
-        self.initial_acl(owner, Some(namespace), DefaultAclObject::Type)
+    fn type_acl(&self, owner: RoleIdentity, namespace: &str) -> Option<Vec<ObjectACLEntry>> {
+        self.initial_acl(owner, Some(namespace), DefaultACLObject::Type)
             .map(single)
     }
 }
 
-pub fn table(entries: Entries) -> Vec<BoundAclEntry<TablePrivileges>> {
+pub fn table(entries: Entries) -> Vec<BoundACLEntry<TablePrivileges>> {
     convert(entries, DefaultRights::table)
 }
 pub(super) fn large_object(
     entries: Entries,
-) -> Vec<BoundAclEntry<super::large_objects::LargeObjectPrivileges>> {
+) -> Vec<BoundACLEntry<super::large_objects::LargeObjectPrivileges>> {
     convert(entries, Into::into)
 }
-pub fn sequence(entries: Entries) -> Vec<BoundAclEntry<SequencePrivileges>> {
+pub fn sequence(entries: Entries) -> Vec<BoundACLEntry<SequencePrivileges>> {
     convert(entries, DefaultRights::sequence)
 }
-pub fn schema(entries: Entries) -> Vec<BoundAclEntry<SchemaPrivileges>> {
+pub fn schema(entries: Entries) -> Vec<BoundACLEntry<SchemaPrivileges>> {
     convert(entries, DefaultRights::schema)
 }
 
-fn convert<P>(entries: Entries, rights: fn(DefaultRights) -> P) -> Vec<BoundAclEntry<P>> {
+fn convert<P>(entries: Entries, rights: fn(DefaultRights) -> P) -> Vec<BoundACLEntry<P>> {
     entries
         .into_iter()
-        .map(|entry| BoundAclEntry {
+        .map(|entry| BoundACLEntry {
             role: entry.role,
             grantor: entry.grantor,
             privileges: rights(entry.privileges),
@@ -238,10 +240,10 @@ fn convert<P>(entries: Entries, rights: fn(DefaultRights) -> P) -> Vec<BoundAclE
         .collect()
 }
 
-pub fn single(entries: Entries) -> Vec<ObjectAclEntry> {
+pub fn single(entries: Entries) -> Vec<ObjectACLEntry> {
     entries
         .into_iter()
-        .map(|entry| ObjectAclEntry {
+        .map(|entry| ObjectACLEntry {
             role: entry.role,
             grantor: entry.grantor,
             grant_option: !entry.grant_options.is_empty(),

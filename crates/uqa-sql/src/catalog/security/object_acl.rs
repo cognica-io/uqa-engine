@@ -6,27 +6,27 @@
 
 //! Check, grant and revoke the ACL of an object with one grantable privilege. The object kind determines its initial PUBLIC privilege. Owners always hold grant options.
 
-use crate::ast::ObjectAclEntry;
+use crate::ast::ObjectACLEntry;
 use crate::catalog::roles::{identity::RoleSubject, role_inherits, RoleDefinition, RoleReference};
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::SQLError;
 use std::collections::BTreeSet;
-use uqa_core::{catalog_acl::AclGrantee, catalog_role::RoleIdentity};
+use uqa_core::{catalog_acl::ACLGrantee, catalog_role::RoleIdentity};
 
 mod validation;
 pub(crate) use validation::{collect_roles_from, validate_acl_from};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ObjectAclDefault {
+pub enum ObjectACLDefault {
     OwnerOnly,
     PublicAndOwner,
 }
 
-impl ObjectAclDefault {
+impl ObjectACLDefault {
     pub fn allowed(
         self,
         owner: &RoleIdentity,
-        acl: Option<&[ObjectAclEntry]>,
+        acl: Option<&[ObjectACLEntry]>,
         grant_option: bool,
         superuser: bool,
         has_role: impl Fn(&RoleIdentity) -> bool,
@@ -38,8 +38,8 @@ impl ObjectAclDefault {
     }
 
     /// Materialize the object's `PostgreSQL` default before its first GRANT or REVOKE.
-    pub fn entries(self, owner: RoleIdentity) -> Vec<ObjectAclEntry> {
-        let entry = |role| ObjectAclEntry {
+    pub fn entries(self, owner: RoleIdentity) -> Vec<ObjectACLEntry> {
+        let entry = |role| ObjectACLEntry {
             role,
             grantor: owner,
             grant_option: false,
@@ -54,7 +54,7 @@ impl ObjectAclDefault {
     pub fn try_allowed<E>(
         self,
         owner: &RoleIdentity,
-        acl: Option<&[ObjectAclEntry]>,
+        acl: Option<&[ObjectACLEntry]>,
         grant_option: bool,
         superuser: bool,
         has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
@@ -101,8 +101,8 @@ impl ObjectAclDefault {
 /// The object and its initial ACL determine how GRANT and REVOKE materialize a missing catalog value.
 pub struct UsagePrivilegeObject<'a> {
     pub owner: RoleIdentity,
-    pub acl: Option<&'a [ObjectAclEntry]>,
-    pub default: ObjectAclDefault,
+    pub acl: Option<&'a [ObjectACLEntry]>,
+    pub default: ObjectACLDefault,
     pub kind: &'a str,
     pub name: &'a str,
 }
@@ -121,7 +121,7 @@ impl UsagePrivilegeObject<'_> {
         usage: bool,
         subjects: &UsageGrantRoles<'_>,
         notices: &mut Vec<crate::SQLNotice>,
-    ) -> Result<Vec<ObjectAclEntry>, SQLError> {
+    ) -> Result<Vec<ObjectACLEntry>, SQLError> {
         let owner = self.owner;
         let grantor = select_grantor(
             owner,
@@ -198,7 +198,7 @@ pub(super) fn grant_option_recipient(
 
 pub(super) fn check_grant_option_recipient(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     grantee: Option<RoleIdentity>,
     grantor: Option<RoleIdentity>,
     roles: &RoleDefinitions,
@@ -214,7 +214,7 @@ pub(super) fn check_grant_option_recipient(
 /// Exclude the recipient's grant options and everything delegated solely through them before checking the grantor.
 pub(super) fn check_independent_grant_option(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     recipient: RoleIdentity,
     grantor: RoleIdentity,
     roles: &RoleDefinitions,
@@ -240,7 +240,7 @@ pub(super) fn check_independent_grant_option(
             inherits,
         )?;
     }
-    if !ObjectAclDefault::OwnerOnly.allowed(&owner, independent.as_deref(), true, false, |role| {
+    if !ObjectACLDefault::OwnerOnly.allowed(&owner, independent.as_deref(), true, false, |role| {
         inherits(&grantor, role)
     }) {
         return Err(invalid_grant(
@@ -253,29 +253,29 @@ pub(super) fn check_independent_grant_option(
 /// Whether a role holding `has_role` memberships may use the object, or grant it when `grant_option` is set.
 pub fn privilege_allowed(
     owner: &RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     grant_option: bool,
     superuser: bool,
     has_role: impl Fn(&RoleIdentity) -> bool,
 ) -> bool {
-    ObjectAclDefault::PublicAndOwner.allowed(owner, acl, grant_option, superuser, has_role)
+    ObjectACLDefault::PublicAndOwner.allowed(owner, acl, grant_option, superuser, has_role)
 }
 
 /// Observe the same ordered ACL through a fallible membership resolver, preserving its first error and short-circuiting permitted entries.
 pub fn try_privilege_allowed<E>(
     owner: &RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     grant_option: bool,
     superuser: bool,
     has_role: impl FnMut(&RoleIdentity) -> Result<bool, E>,
 ) -> Result<bool, E> {
-    ObjectAclDefault::PublicAndOwner.try_allowed(owner, acl, grant_option, superuser, has_role)
+    ObjectACLDefault::PublicAndOwner.try_allowed(owner, acl, grant_option, superuser, has_role)
 }
 
 /// Roles whose grant option is reachable from the owner through grant-option entries.
 pub fn grant_option_roles(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
 ) -> BTreeSet<RoleIdentity> {
     let mut reachable = BTreeSet::from([owner]);
     crate::catalog::work::inline(validation::extend_from(
@@ -291,7 +291,7 @@ pub fn grant_option_roles(
 /// `select_best_grantor`: the owner when the current user inherits it, then the current user's own grant option, then an inherited role's grant option. `None` means the command grants or revokes nothing and warns.
 pub fn select_grantor(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -317,17 +317,17 @@ pub fn select_grantor(
 
 fn materialize(
     owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
-) -> &mut Vec<ObjectAclEntry> {
-    acl.get_or_insert_with(|| ObjectAclDefault::PublicAndOwner.entries(owner))
+    acl: &mut Option<Vec<ObjectACLEntry>>,
+) -> &mut Vec<ObjectACLEntry> {
+    acl.get_or_insert_with(|| ObjectACLDefault::PublicAndOwner.entries(owner))
 }
 
 /// The ACL a GRANT or REVOKE stores: `ExecGrant_common` substitutes the default ACL for a missing one and always writes its result, so the default becomes explicit even when the command changes nothing.
 #[must_use]
 pub fn explicit_acl(
     owner: RoleIdentity,
-    mut acl: Option<Vec<ObjectAclEntry>>,
-) -> Option<Vec<ObjectAclEntry>> {
+    mut acl: Option<Vec<ObjectACLEntry>>,
+) -> Option<Vec<ObjectACLEntry>> {
     materialize(owner, &mut acl);
     acl
 }
@@ -335,7 +335,7 @@ pub fn explicit_acl(
 /// Add the privilege, merging the grant option into an existing entry from the same grantor.
 pub fn grant(
     owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
+    acl: &mut Option<Vec<ObjectACLEntry>>,
     grantee: Option<RoleIdentity>,
     grantor: RoleIdentity,
     grant_option: bool,
@@ -347,7 +347,7 @@ pub fn grant(
     {
         entry.grant_option |= grant_option;
     } else {
-        entries.push(ObjectAclEntry {
+        entries.push(ObjectACLEntry {
             role: grantee,
             grantor,
             grant_option,
@@ -358,7 +358,7 @@ pub fn grant(
 /// Remove the privilege or only its grant option; revoking what the grantor did not grant changes nothing, and `ExecGrant_*` warns only when the grantor holds no grant option. Privileges granted through a lost grant option require CASCADE.
 pub fn revoke(
     owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
+    acl: &mut Option<Vec<ObjectACLEntry>>,
     grantee: Option<RoleIdentity>,
     grantor: RoleIdentity,
     grant_option_only: bool,
@@ -378,7 +378,7 @@ pub fn revoke(
 /// Cascade only from a grantee that has just lost its last applicable grant option.
 pub(super) fn revoke_with_inheritance(
     owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
+    acl: &mut Option<Vec<ObjectACLEntry>>,
     grantee: Option<RoleIdentity>,
     grantor: RoleIdentity,
     grant_option_only: bool,
@@ -403,7 +403,7 @@ pub(super) fn revoke_with_inheritance(
     };
     let mut pending = vec![grantee];
     while let Some(lost) = pending.pop() {
-        if ObjectAclDefault::OwnerOnly.allowed(&owner, Some(entries), true, false, |role| {
+        if ObjectACLDefault::OwnerOnly.allowed(&owner, Some(entries), true, false, |role| {
             inherits(&lost, role)
         }) {
             continue;
@@ -439,7 +439,7 @@ pub(super) fn revoke_with_inheritance(
 
 /// `aclnewowner`: the new owner replaces the old one as grantee and grantor, and entries that become identical merge.
 pub fn rewrite_owner(
-    acl: &mut Option<Vec<ObjectAclEntry>>,
+    acl: &mut Option<Vec<ObjectACLEntry>>,
     old_owner: RoleIdentity,
     new_owner: RoleIdentity,
 ) {
@@ -454,7 +454,7 @@ pub fn rewrite_owner(
             entry.grantor = new_owner;
         }
     }
-    let mut merged: Vec<ObjectAclEntry> = Vec::with_capacity(entries.len());
+    let mut merged: Vec<ObjectACLEntry> = Vec::with_capacity(entries.len());
     for entry in std::mem::take(entries) {
         if let Some(existing) = merged
             .iter_mut()
@@ -471,7 +471,7 @@ pub fn rewrite_owner(
 /// Validate the role identities and grant paths of an ACL: every endpoint names a role incarnation, PUBLIC holds no grant option, no grant path repeats, and every grantor's grant option is reachable from the owner.
 pub fn validate_acl(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     object_kind: &str,
 ) -> Result<(), SQLError> {
     crate::catalog::work::inline(validation::validate_with(
@@ -485,7 +485,7 @@ pub fn validate_acl(
 }
 
 /// The owner and every role named by the ACL.
-pub fn acl_roles(owner: RoleIdentity, acl: Option<&[ObjectAclEntry]>) -> BTreeSet<RoleIdentity> {
+pub fn acl_roles(owner: RoleIdentity, acl: Option<&[ObjectACLEntry]>) -> BTreeSet<RoleIdentity> {
     let mut identities = BTreeSet::new();
     crate::catalog::work::inline(collect_roles_from(
         owner,
@@ -500,8 +500,8 @@ pub fn acl_roles(owner: RoleIdentity, acl: Option<&[ObjectAclEntry]>) -> BTreeSe
 
 /// Record the names of roles that an ACL change newly references, excluding the owners.
 pub fn added_acl_roles(
-    before: (RoleIdentity, Option<&[ObjectAclEntry]>),
-    after: (RoleIdentity, Option<&[ObjectAclEntry]>),
+    before: (RoleIdentity, Option<&[ObjectACLEntry]>),
+    after: (RoleIdentity, Option<&[ObjectACLEntry]>),
     roles: &RoleDefinitions,
     object_kind: &str,
     added: &mut BTreeSet<String>,
@@ -528,7 +528,7 @@ pub fn added_acl_roles(
 
 /// Bind grantee names to role incarnations; PUBLIC stays unbound.
 pub fn bind_grantees(
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     roles: &RoleDefinitions,
 ) -> Result<Vec<Option<RoleIdentity>>, SQLError> {
     grantees
@@ -562,8 +562,8 @@ mod tests {
         }
     }
 
-    fn grant_entry(grantee: u8, grantor: u8) -> ObjectAclEntry {
-        ObjectAclEntry {
+    fn grant_entry(grantee: u8, grantor: u8) -> ObjectACLEntry {
+        ObjectACLEntry {
             role: Some(role(grantee)),
             grantor: role(grantor),
             grant_option: true,
@@ -611,17 +611,17 @@ mod tests {
         assert_eq!(
             acl.unwrap(),
             [
-                ObjectAclEntry {
+                ObjectACLEntry {
                     role: None,
                     grantor: owner,
                     grant_option: false
                 },
-                ObjectAclEntry {
+                ObjectACLEntry {
                     role: Some(owner),
                     grantor: owner,
                     grant_option: false
                 },
-                ObjectAclEntry {
+                ObjectACLEntry {
                     role: Some(role(2)),
                     grantor: owner,
                     grant_option: false

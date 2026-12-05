@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::{
-    ast::{ObjectAclEntry, Statement},
+    ast::{ObjectACLEntry, Statement},
     catalog::roles::{RoleIdentity, RoleReference},
     routines::registration::RoutineSupportAuthority,
 };
@@ -53,7 +53,7 @@ fn definition() -> CreateFunction {
         panic!("function declaration");
     };
     definition.owner = Some(RoleIdentity::BOOTSTRAP);
-    definition.execute_acl = Some(vec![ObjectAclEntry {
+    definition.execute_acl = Some(vec![ObjectACLEntry {
         role: Some(RoleIdentity::BOOTSTRAP),
         grantor: RoleIdentity::BOOTSTRAP,
         grant_option: false,
@@ -86,7 +86,7 @@ fn routine_privilege_preserves_acl_order_and_propagates_membership_failures() {
         .execute_acl
         .as_mut()
         .unwrap()
-        .push(ObjectAclEntry {
+        .push(ObjectACLEntry {
             role: None,
             grantor: RoleIdentity::BOOTSTRAP,
             grant_option: false,

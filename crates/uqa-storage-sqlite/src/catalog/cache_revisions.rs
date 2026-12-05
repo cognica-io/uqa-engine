@@ -28,7 +28,7 @@ enum MetadataTriggerFormat {
     BinaryNames,
     AllocationGuards,
     GraphLifetimes,
-    RelationAclTuples,
+    RelationACLTuples,
     VectorFieldGuards,
     StatisticsExtensions,
 }
@@ -95,7 +95,7 @@ impl Catalog {
             MetadataTriggerFormat::BinaryNames,
             MetadataTriggerFormat::AllocationGuards,
             MetadataTriggerFormat::GraphLifetimes,
-            MetadataTriggerFormat::RelationAclTuples,
+            MetadataTriggerFormat::RelationACLTuples,
             MetadataTriggerFormat::VectorFieldGuards,
         ];
         for event in ["INSERT", "DELETE", "UPDATE"] {
@@ -220,7 +220,7 @@ fn cache_trigger(
                     encoding,
                     MetadataTriggerFormat::AllocationGuards
                         | MetadataTriggerFormat::GraphLifetimes
-                        | MetadataTriggerFormat::RelationAclTuples
+                        | MetadataTriggerFormat::RelationACLTuples
                         | MetadataTriggerFormat::VectorFieldGuards
                         | MetadataTriggerFormat::StatisticsExtensions
                 ) {
@@ -233,7 +233,7 @@ fn cache_trigger(
                 && matches!(
                     encoding,
                     MetadataTriggerFormat::GraphLifetimes
-                        | MetadataTriggerFormat::RelationAclTuples
+                        | MetadataTriggerFormat::RelationACLTuples
                         | MetadataTriggerFormat::VectorFieldGuards
                         | MetadataTriggerFormat::StatisticsExtensions
                 )
@@ -274,7 +274,7 @@ fn revision_scope(
     let binary_names = !matches!(encoding, MetadataTriggerFormat::TextNames);
     let relation_acls = matches!(
         encoding,
-        MetadataTriggerFormat::RelationAclTuples
+        MetadataTriggerFormat::RelationACLTuples
             | MetadataTriggerFormat::VectorFieldGuards
             | MetadataTriggerFormat::StatisticsExtensions
     );

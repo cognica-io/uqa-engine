@@ -185,7 +185,7 @@ impl ObjectRights {
 
     pub(in crate::catalog) fn admits_entry(
         self,
-        entry: &uqa_core::catalog_role::BoundAclEntry<Self>,
+        entry: &uqa_core::catalog_role::BoundACLEntry<Self>,
     ) -> bool {
         entry.grantor.is_valid()
             && entry

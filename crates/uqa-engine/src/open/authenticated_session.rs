@@ -11,7 +11,7 @@ use uqa_sql::catalog::roles::{identity::RoleBinding, session::SessionAuthorizati
 use uqa_sql::SQLError;
 
 use crate::Engine;
-use uqa_sql::catalog::security::database::DatabaseAclPrivilege;
+use uqa_sql::catalog::security::database::DatabaseACLPrivilege;
 
 impl Engine {
     /// Open an independent session for a role authenticated by the embedding host. This checks role existence, LOGIN, and database CONNECT privileges; credential verification and connection limits belong to the host's connection manager.
@@ -33,7 +33,7 @@ impl Engine {
             }
             RoleBinding::from_definition(role)?
         };
-        session.ensure_database_privilege(&identity, DatabaseAclPrivilege::Connect)?;
+        session.ensure_database_privilege(&identity, DatabaseACLPrivilege::Connect)?;
         {
             let mut state = session.session.state.write();
             state.authorization = SessionAuthorization::new(identity);

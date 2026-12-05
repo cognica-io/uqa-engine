@@ -16,7 +16,7 @@ use uqa_sql::{
         resolution::RelationKind,
         security::{
             system_relations::{self, SystemRelationSecurityCatalog},
-            table::{TableAclPrivilege, TablePrivilegeCheck},
+            table::{TableACLPrivilege, TablePrivilegeCheck},
         },
         SystemRelation, VirtualRelation,
     },
@@ -39,7 +39,7 @@ pub(super) fn append_virtual_columns(
         let definitions = &catalog.snapshot().definitions;
         for (index, (name, ty)) in relation.schema().into_iter().enumerate() {
             if !request.matches_name("column_name", &name)
-                || !TableAclPrivilege::COLUMN_ALL.into_iter().any(|privilege| {
+                || !TableACLPrivilege::COLUMN_ALL.into_iter().any(|privilege| {
                     system_relations::has_column_privilege(
                         system,
                         &security,

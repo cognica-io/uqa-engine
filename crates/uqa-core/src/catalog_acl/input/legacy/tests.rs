@@ -37,7 +37,7 @@ fn durable_named_acl_input_preserves_original_recipient_forms_and_defaults() {
             format!(r"[{recipient},null,{{}},{{}}]"),
         ] {
             let json = format!("[{entry}]");
-            let expected: std::result::Result<Option<Vec<TableAclEntry>>, _> =
+            let expected: std::result::Result<Option<Vec<TableACLEntry>>, _> =
                 serde_json::from_str(&json);
             let memory = MemoryBudget::new(65536);
             let cancellation = CancellationToken::new();
@@ -55,7 +55,7 @@ fn durable_named_acl_input_preserves_original_recipient_forms_and_defaults() {
         "[]",
         r#"[{"role":"reader","ignored":["\ud800",1e9999]}]"#,
     ] {
-        let expected: Option<Vec<TableAclEntry>> = serde_json::from_str(text).unwrap();
+        let expected: Option<Vec<TableACLEntry>> = serde_json::from_str(text).unwrap();
         let memory = MemoryBudget::new(65536);
         let cancellation = CancellationToken::new();
         let actual = legacy_entries(text.as_bytes(), &memory, &cancellation).unwrap();
@@ -69,8 +69,8 @@ fn durable_named_acl_input_preserves_original_recipient_forms_and_defaults() {
 fn durable_named_column_acl_input_keeps_nodes_names_and_replacement_leases() {
     let repeated = "recipient한🙂".repeat(1024);
     let grantor = "grantor".repeat(1024);
-    let entry = serde_json::to_string(&TableAclEntry {
-        role: AclGrantee::Role(repeated),
+    let entry = serde_json::to_string(&TableACLEntry {
+        role: ACLGrantee::Role(repeated),
         grantor: Some(grantor),
         privileges: TablePrivileges::ALL,
         grant_options: TablePrivileges::default(),
@@ -78,7 +78,7 @@ fn durable_named_column_acl_input_keeps_nodes_names_and_replacement_leases() {
     .unwrap();
     let json =
         format!(r#"{{"column":[{entry}],"other":[{entry}],"column":[{{"role":"PUBLIC"}}]}}"#);
-    let expected: BTreeMap<String, Vec<TableAclEntry>> = serde_json::from_str(&json).unwrap();
+    let expected: BTreeMap<String, Vec<TableACLEntry>> = serde_json::from_str(&json).unwrap();
     let memory = MemoryBudget::new(1 << 20);
     let cancellation = CancellationToken::new();
     let mut actual = None;
@@ -141,9 +141,9 @@ fn durable_named_acl_input_preserves_named_security_wire_after_node_adoption() {
     struct Original {
         role_owner: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        acl: Option<Vec<TableAclEntry>>,
+        acl: Option<Vec<TableACLEntry>>,
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-        column_acls: BTreeMap<String, Vec<TableAclEntry>>,
+        column_acls: BTreeMap<String, Vec<TableACLEntry>>,
     }
     let json = r#"{"role_owner":"owner","acl":null,"column_acls":{"field":[{"role":"PUBLIC"}]}}"#;
     let security: crate::catalog_acl::LegacyRelationSecurity = serde_json::from_str(json).unwrap();

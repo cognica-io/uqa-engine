@@ -254,9 +254,9 @@ catalog_image!(
     schemas
 );
 catalog_image!(
-    crate::catalog::security::default_acl::CapturedDefaultAcls,
-    crate::catalog::security::default_acl::DefaultAcls,
-    DefaultAcls,
+    crate::catalog::security::default_acl::CapturedDefaultACLs,
+    crate::catalog::security::default_acl::DefaultACLs,
+    DefaultACLs,
     DEFAULT_ACLS,
     default_acls
 );

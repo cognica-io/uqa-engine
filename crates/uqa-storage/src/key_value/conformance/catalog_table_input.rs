@@ -9,7 +9,7 @@
 use super::{expect, expect_eq};
 use crate::{
     catalog::{
-        input::CatalogInputLimits, relation_acl::RelationAclTuple,
+        input::CatalogInputLimits, relation_acl::RelationACLTuple,
         table_input::CatalogTableInputStep,
     },
     read_control::StorageReadControl,
@@ -113,8 +113,8 @@ fn prepare<T>(
     source.catalog.save_table(&first)?;
     source.catalog.save_table(&table("private", 5))?;
     source.catalog.drop_table("table_input.deleted")?;
-    let relation_acl = RelationAclTuple::new(Some(Vec::new()))?;
-    let column_acl = RelationAclTuple::new(Some(Vec::new()))?;
+    let relation_acl = RelationACLTuple::new(Some(Vec::new()))?;
+    let column_acl = RelationACLTuple::new(Some(Vec::new()))?;
     source
         .catalog
         .save_relation_acl(&first.relation, None, &relation_acl)?;
@@ -159,7 +159,7 @@ fn verify_original(
                 expect(!definitions_complete, "one definition boundary")?;
                 definitions_complete = true;
             }
-            CatalogTableInputStep::AclReplacement(row) => {
+            CatalogTableInputStep::ACLReplacement(row) => {
                 expect(
                     definitions_complete,
                     "replacement follows original definitions",

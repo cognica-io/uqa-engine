@@ -13,7 +13,7 @@ use uqa_core::{
 };
 use uqa_sql::catalog::resolution::RelationKind;
 use uqa_sql::{
-    catalog::security::schema::{role_has_schema_privilege_with_control, SchemaAclPrivilege},
+    catalog::security::schema::{role_has_schema_privilege_with_control, SchemaACLPrivilege},
     SQLError,
 };
 
@@ -176,7 +176,7 @@ impl RelationNameCatalog<'_> {
         let allowed = match role_has_schema_privilege_with_control(
             security.into(),
             &resolution.current_user,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &self.definitions.roles,
             &self.definitions.role_memberships,
             control,

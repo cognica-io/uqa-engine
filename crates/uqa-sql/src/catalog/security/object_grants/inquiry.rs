@@ -12,7 +12,7 @@ use crate::{
     SQLError,
 };
 use std::borrow::Cow;
-use uqa_core::{catalog_acl::AclGrantee, memory::ProductionControl, Value};
+use uqa_core::{catalog_acl::ACLGrantee, memory::ProductionControl, Value};
 
 pub(in crate::catalog::security) struct InquiryArguments<'a> {
     function: &'a str,
@@ -95,7 +95,7 @@ impl<P: Copy + Into<ObjectRights>> ObjectGrants<'_, P> {
         control: &ProductionControl<'_>,
     ) -> Result<bool, SQLError> {
         let subject: &dyn RoleSubject =
-            subject.map_or(&AclGrantee::Public as &dyn RoleSubject, |role| role);
+            subject.map_or(&ACLGrantee::Public as &dyn RoleSubject, |role| role);
         for (requested, grant_option) in [(rights, false), (options, true)] {
             for right in requested.iter() {
                 if self.allows(roles, memberships, subject, right, grant_option, control)? {

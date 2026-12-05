@@ -6,7 +6,7 @@
 
 //! View authorization borrows one immutable definition and owns only selected subjects and request scratch.
 
-use super::{TableAclPrivilege, TargetSelectPrivilegeRequest, ViewPrivilegeCatalog};
+use super::{TableACLPrivilege, TargetSelectPrivilegeRequest, ViewPrivilegeCatalog};
 use crate::semantics::mutation_privileges::merge::MergePrivileges;
 use crate::{
     catalog::{roles::RoleReference, stored_view::StoredView},
@@ -179,7 +179,7 @@ pub fn ensure_insert_with_control(
                     view,
                     column,
                     &subject,
-                    TableAclPrivilege::Update,
+                    TableACLPrivilege::Update,
                     control,
                 )?;
             }
@@ -250,7 +250,7 @@ pub fn ensure_update_with_control(
                 view,
                 column,
                 &subject,
-                TableAclPrivilege::Update,
+                TableACLPrivilege::Update,
                 control,
             )?;
         }
@@ -300,7 +300,7 @@ pub fn ensure_delete_with_control(
             &statement.table,
             view,
             &subject,
-            TableAclPrivilege::Delete,
+            TableACLPrivilege::Delete,
             control,
         )?;
         let expressions = expressions(
@@ -346,7 +346,7 @@ pub fn ensure_merge_with_control(
                 &statement.target,
                 view,
                 &subject,
-                TableAclPrivilege::Delete,
+                TableACLPrivilege::Delete,
                 control,
             )?;
         }
@@ -355,7 +355,7 @@ pub fn ensure_merge_with_control(
                 &statement.target,
                 view,
                 &subject,
-                TableAclPrivilege::Insert,
+                TableACLPrivilege::Insert,
                 control,
             )?;
         }
@@ -464,7 +464,7 @@ fn check_insert_columns(
             &statement.table,
             view,
             subject,
-            TableAclPrivilege::Insert,
+            TableACLPrivilege::Insert,
             control,
         )?;
     } else if statement.columns.is_empty() {
@@ -481,7 +481,7 @@ fn check_insert_columns(
                 view,
                 column,
                 subject,
-                TableAclPrivilege::Insert,
+                TableACLPrivilege::Insert,
                 control,
             )?;
         }
@@ -493,7 +493,7 @@ fn check_insert_columns(
                 view,
                 &target.column,
                 subject,
-                TableAclPrivilege::Insert,
+                TableACLPrivilege::Insert,
                 control,
             )?;
         }

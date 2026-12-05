@@ -9,11 +9,11 @@
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 use crate::ast::{RoleAttribute, SequencePrivilege};
 use crate::SQLError;
-use uqa_core::catalog_sequence::{SequenceAclEntry, SequencePrivileges};
+use uqa_core::catalog_sequence::{SequenceACLEntry, SequencePrivileges};
 
 use super::SequenceSecurity;
 use crate::catalog::roles::role_inherits;
@@ -22,7 +22,7 @@ pub(super) mod invariants;
 pub use invariants::validate_sequence_security_invariants;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum AclPrivilege {
+pub enum ACLPrivilege {
     Select,
     Update,
     Usage,
@@ -30,11 +30,11 @@ pub enum AclPrivilege {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PrivilegeCheck {
-    pub privilege: AclPrivilege,
+    pub privilege: ACLPrivilege,
     pub grant_option: bool,
 }
 
-impl AclPrivilege {
+impl ACLPrivilege {
     pub const fn mask(self) -> SequencePrivileges {
         match self {
             Self::Select => SequencePrivileges {
@@ -58,13 +58,13 @@ impl AclPrivilege {
 
 pub fn requested_acl_privileges(
     requested: &[SequencePrivilege],
-) -> Result<Vec<AclPrivilege>, SQLError> {
+) -> Result<Vec<ACLPrivilege>, SQLError> {
     requested
         .iter()
         .map(|privilege| match privilege {
-            SequencePrivilege::Select => Ok(AclPrivilege::Select),
-            SequencePrivilege::Update => Ok(AclPrivilege::Update),
-            SequencePrivilege::Usage => Ok(AclPrivilege::Usage),
+            SequencePrivilege::Select => Ok(ACLPrivilege::Select),
+            SequencePrivilege::Update => Ok(ACLPrivilege::Update),
+            SequencePrivilege::Usage => Ok(ACLPrivilege::Usage),
             SequencePrivilege::ColumnsUnsupported => Err(SQLError::Routine {
                 sqlstate: "0LP01".into(),
                 message: "column privileges are only valid for relations".into(),
@@ -83,9 +83,9 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<PrivilegeCheck>, SQLErr
         .split(',')
         .map(|item| {
             let (privilege, grant_option) = parse_privilege_check(item, |right| match right {
-                Privilege::Select => Some(AclPrivilege::Select),
-                Privilege::Update => Some(AclPrivilege::Update),
-                Privilege::Usage => Some(AclPrivilege::Usage),
+                Privilege::Select => Some(ACLPrivilege::Select),
+                Privilege::Update => Some(ACLPrivilege::Update),
+                Privilege::Usage => Some(ACLPrivilege::Usage),
                 _ => None,
             })?;
             Ok(PrivilegeCheck {
@@ -96,13 +96,13 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<PrivilegeCheck>, SQLErr
         .collect()
 }
 
-fn acl_grantor<'a>(entry: &'a SequenceAclEntry, owner: &'a str) -> &'a str {
+fn acl_grantor<'a>(entry: &'a SequenceACLEntry, owner: &'a str) -> &'a str {
     entry.grantor.as_deref().unwrap_or(owner)
 }
 
 fn materialize_acl(security: &mut SequenceSecurity) {
     if security.acl.is_none() {
-        security.acl = Some(vec![SequenceAclEntry {
+        security.acl = Some(vec![SequenceACLEntry {
             role: security.role_owner.clone().into(),
             grantor: Some(security.role_owner.clone()),
             privileges: SequencePrivileges::ALL,
@@ -111,7 +111,7 @@ fn materialize_acl(security: &mut SequenceSecurity) {
     }
 }
 
-fn grant_option_roles(security: &SequenceSecurity, privilege: AclPrivilege) -> BTreeSet<String> {
+fn grant_option_roles(security: &SequenceSecurity, privilege: ACLPrivilege) -> BTreeSet<String> {
     let mut reachable = BTreeSet::from([security.role_owner.clone()]);
     crate::catalog::work::inline(super::grant_paths::extend_from(
         &security.role_owner,
@@ -125,8 +125,8 @@ fn grant_option_roles(security: &SequenceSecurity, privilege: AclPrivilege) -> B
     reachable
 }
 
-impl super::grant_paths::Grant for SequenceAclEntry {
-    type Privilege = AclPrivilege;
+impl super::grant_paths::Grant for SequenceACLEntry {
+    type Privilege = ACLPrivilege;
     fn recipient(&self) -> Option<&str> {
         self.role.role_name()
     }
@@ -140,7 +140,7 @@ impl super::grant_paths::Grant for SequenceAclEntry {
 
 pub fn select_acl_grantor(
     security: &SequenceSecurity,
-    privilege: AclPrivilege,
+    privilege: ACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -192,8 +192,8 @@ pub fn role_has_privilege(
 
 pub fn grant_acl(
     security: &mut SequenceSecurity,
-    privilege: AclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: ACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option: bool,
 ) {
@@ -208,7 +208,7 @@ pub fn grant_acl(
             .iter()
             .position(|entry| entry.role == *grantee && acl_grantor(entry, &owner) == grantor)
             .unwrap_or_else(|| {
-                acl.push(SequenceAclEntry {
+                acl.push(SequenceACLEntry {
                     role: grantee.clone(),
                     grantor: Some(grantor.to_string()),
                     privileges: SequencePrivileges::default(),
@@ -226,8 +226,8 @@ pub fn grant_acl(
 
 pub fn revoke_acl(
     security: &mut SequenceSecurity,
-    privilege: AclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: ACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option_only: bool,
     cascade: bool,
@@ -254,7 +254,7 @@ pub fn revoke_acl(
 
 fn revoke_dependent_acl(
     security: &mut SequenceSecurity,
-    privilege: AclPrivilege,
+    privilege: ACLPrivilege,
     before: &BTreeSet<String>,
     cascade: bool,
 ) -> Result<(), SQLError> {
@@ -299,7 +299,7 @@ fn revoke_dependent_acl(
     }
 }
 
-fn remove_empty_entries(acl: &mut Vec<SequenceAclEntry>) {
+fn remove_empty_entries(acl: &mut Vec<SequenceACLEntry>) {
     acl.retain(|entry| !entry.privileges.is_empty() || !entry.grant_options.is_empty());
 }
 
@@ -316,7 +316,7 @@ pub fn rewrite_acl_owner(security: &mut SequenceSecurity, new_owner: &str) {
             entry.grantor = Some(new_owner.to_string());
         }
     }
-    let mut merged: Vec<SequenceAclEntry> = Vec::with_capacity(acl.len());
+    let mut merged: Vec<SequenceACLEntry> = Vec::with_capacity(acl.len());
     for entry in std::mem::take(acl) {
         if let Some(existing) = merged.iter_mut().find(|existing| {
             existing.role == entry.role
@@ -348,9 +348,9 @@ pub fn role_has_any_sequence_privilege(
     memberships: &RoleMemberships,
 ) -> bool {
     [
-        AclPrivilege::Select,
-        AclPrivilege::Update,
-        AclPrivilege::Usage,
+        ACLPrivilege::Select,
+        ACLPrivilege::Update,
+        ACLPrivilege::Usage,
     ]
     .into_iter()
     .any(|privilege| {
@@ -377,7 +377,7 @@ pub fn role_can_select_sequence(
         security,
         subject,
         PrivilegeCheck {
-            privilege: AclPrivilege::Select,
+            privilege: ACLPrivilege::Select,
             grant_option: false,
         },
         roles,
@@ -391,7 +391,7 @@ pub fn role_can_read_sequence_value(
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {
-    [AclPrivilege::Select, AclPrivilege::Usage]
+    [ACLPrivilege::Select, ACLPrivilege::Usage]
         .into_iter()
         .any(|privilege| {
             role_has_privilege(

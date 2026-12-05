@@ -43,7 +43,7 @@ impl CatalogReadView {
         &self,
         table: &CatalogTableSnapshot,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> bool {
         let Ok(security) = self.relation_security_names(&table.security) else {
             return false;
@@ -62,7 +62,7 @@ impl CatalogReadView {
         table: &CatalogTableSnapshot,
         column: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> bool {
         let Ok(security) = self.relation_security_names(&table.security) else {
             return false;
@@ -83,7 +83,7 @@ impl CatalogReadView {
         column: &str,
         role: &(impl RoleSubject + ?Sized),
     ) -> bool {
-        crate::catalog::security::table::TableAclPrivilege::COLUMN_ALL
+        crate::catalog::security::table::TableACLPrivilege::COLUMN_ALL
             .into_iter()
             .any(|privilege| self.table_column_has_privilege_to(table, column, role, privilege))
     }
@@ -108,7 +108,7 @@ impl CatalogReadView {
         &self,
         view: &crate::catalog::view::StoredView,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> bool {
         let Ok(security) = self.relation_security_names(&view.security) else {
             return false;
@@ -127,7 +127,7 @@ impl CatalogReadView {
         view: &crate::catalog::view::StoredView,
         column: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> bool {
         let Ok(security) = self.relation_security_names(&view.security) else {
             return false;
@@ -148,7 +148,7 @@ impl CatalogReadView {
         column: &str,
         role: &(impl RoleSubject + ?Sized),
     ) -> bool {
-        crate::catalog::security::table::TableAclPrivilege::COLUMN_ALL
+        crate::catalog::security::table::TableACLPrivilege::COLUMN_ALL
             .into_iter()
             .any(|privilege| self.view_column_has_privilege_to(view, column, role, privilege))
     }
@@ -170,7 +170,7 @@ impl CatalogReadView {
         &self,
         name: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> Result<bool, uqa_sql::SQLError> {
         Ok(crate::catalog::security::table::role_has_table_privilege(
             &self.foreign_table_security(name)?,
@@ -186,7 +186,7 @@ impl CatalogReadView {
         name: &str,
         column: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: crate::catalog::security::table::TableAclPrivilege,
+        privilege: crate::catalog::security::table::TableACLPrivilege,
     ) -> Result<bool, uqa_sql::SQLError> {
         Ok(crate::catalog::security::table::role_has_column_privilege(
             &self.foreign_table_security(name)?,
@@ -204,7 +204,7 @@ impl CatalogReadView {
         column: &str,
         role: &(impl RoleSubject + ?Sized),
     ) -> Result<bool, uqa_sql::SQLError> {
-        for privilege in crate::catalog::security::table::TableAclPrivilege::COLUMN_ALL {
+        for privilege in crate::catalog::security::table::TableACLPrivilege::COLUMN_ALL {
             if self.foreign_table_column_has_privilege_to(name, column, role, privilege)? {
                 return Ok(true);
             }

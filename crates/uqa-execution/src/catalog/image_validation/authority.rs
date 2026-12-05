@@ -14,7 +14,7 @@ use uqa_core::{
     CancellationToken, TupleLocation,
 };
 use uqa_sql::{
-    ast::ObjectAclEntry,
+    ast::ObjectACLEntry,
     catalog::{roles::RoleIdentity, security::authority::AuthorityCatalog, CatalogWork},
     SQLError,
 };
@@ -321,7 +321,7 @@ async fn type_owners<'a, T: Sync + 'a>(
     definitions: impl Iterator<Item = &'a T> + Send,
     authority: &AuthorityCatalog<'_>,
     work: &mut (impl CatalogWork + Send),
-    security: fn(&T) -> (RoleIdentity, Option<&[ObjectAclEntry]>),
+    security: fn(&T) -> (RoleIdentity, Option<&[ObjectACLEntry]>),
 ) -> Result<(), SQLError> {
     for definition in definitions {
         authority.checkpoint(work).await?;

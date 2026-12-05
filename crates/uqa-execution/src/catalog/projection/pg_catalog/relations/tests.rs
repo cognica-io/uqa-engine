@@ -14,7 +14,7 @@ fn database_catalog_snapshots_keep_owner_oids_and_project_current_acl_names() {
     use uqa_sql::catalog::{
         roles::RoleDefinition,
         security::database::{
-            BoundDatabaseSecurity, DatabaseAclEntry, DatabasePrivileges, DatabaseSecurity,
+            BoundDatabaseSecurity, DatabaseACLEntry, DatabasePrivileges, DatabaseSecurity,
         },
     };
 
@@ -36,14 +36,14 @@ fn database_catalog_snapshots_keep_owner_oids_and_project_current_acl_names() {
     let security = DatabaseSecurity {
         role_owner: "uqa".into(),
         acl: Some(vec![
-            DatabaseAclEntry {
+            DatabaseACLEntry {
                 role: "reader".into(),
                 grantor: None,
                 privileges: create,
                 grant_options: create,
             },
-            DatabaseAclEntry {
-                role: uqa_core::catalog_acl::AclGrantee::Public,
+            DatabaseACLEntry {
+                role: uqa_core::catalog_acl::ACLGrantee::Public,
                 grantor: None,
                 privileges: DatabasePrivileges {
                     connect: true,

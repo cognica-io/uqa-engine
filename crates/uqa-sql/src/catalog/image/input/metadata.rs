@@ -7,7 +7,7 @@
 //! Admission and identity checks shared by native metadata decoders.
 
 use super::{invalid, Fields, Input};
-use crate::{ast::ObjectAclEntry, catalog::array_type_names::valid_type_name, SQLError};
+use crate::{ast::ObjectACLEntry, catalog::array_type_names::valid_type_name, SQLError};
 use uqa_core::{
     memory::{Budgeted, BudgetedMap, MemoryBudget, ProductionControl},
     RelationIdentity,
@@ -96,14 +96,14 @@ impl Fields<'_> {
     }
     pub(super) async fn optional_object_acl(
         &mut self,
-    ) -> Result<Budgeted<Option<Vec<ObjectAclEntry>>>, SQLError> {
+    ) -> Result<Budgeted<Option<Vec<ObjectACLEntry>>>, SQLError> {
         let present = self.flag().await?;
         self.object_acl_if(present).await
     }
     pub(super) async fn object_acl_if(
         &mut self,
         present: bool,
-    ) -> Result<Budgeted<Option<Vec<ObjectAclEntry>>>, SQLError> {
+    ) -> Result<Budgeted<Option<Vec<ObjectACLEntry>>>, SQLError> {
         if present {
             let (value, reservation) = self.object_acl().await?.into_parts();
             Ok(Budgeted::new(Some(value), reservation))

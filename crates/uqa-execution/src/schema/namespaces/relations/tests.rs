@@ -235,7 +235,7 @@ impl uqa_sql::catalog::security::default_acl::InitialPrivileges for Fixture {
         &self,
         _: uqa_core::catalog_role::RoleIdentity,
         _: Option<&str>,
-        _: uqa_sql::ast::DefaultAclObject,
+        _: uqa_sql::ast::DefaultACLObject,
     ) -> Option<uqa_sql::catalog::security::default_acl::Entries> {
         None
     }

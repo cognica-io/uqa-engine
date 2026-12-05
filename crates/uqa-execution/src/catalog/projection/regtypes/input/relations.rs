@@ -10,7 +10,7 @@ use super::{
     formatted, routine, CatalogContext, CatalogReadView, ProductionControl, QualifiedNames,
     SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege};
+use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use uqa_core::{memory::Produced, RelationIdentity, RelationName, RelationReference};
 use uqa_sql::catalog::resolution::{RelationLookupMode, RelationNameResolution};
 
@@ -200,7 +200,7 @@ fn permitted(
         &resolution.temporary_schema,
         schema,
         &resolution.current_user,
-        SchemaAclPrivilege::Usage,
+        SchemaACLPrivilege::Usage,
         control,
     )? {
         return Ok(true);

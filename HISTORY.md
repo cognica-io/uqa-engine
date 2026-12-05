@@ -40,6 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Rust privilege types and variants use the documented uppercase spelling of ACL throughout compound identifiers. Catalog serialization retains its existing names.
+
 - In the Rust SQL API, use `RoleAttribute::CreateDatabase` for `CREATEDB`, `RoleAttribute::BypassRLS` for `BYPASSRLS` and `VirtualRelation::PgDatabaseRoleSetting` for `pg_db_role_setting`.
 
 - Rust identifiers now use canonical capitalization for SQL and ICU collation, date-style and error variants. For example, use `RegexCollation::ICU`, `TemporalIntervalStyle::SQLStandard` and `QueryBuilderError::SQL`. The `uqa-sql` enums `TransformDirection` and `TransformRoutines` use `FromSQL` and `ToSQL`. Previously serialized routines decode with their original tags.

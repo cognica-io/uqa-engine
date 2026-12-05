@@ -70,11 +70,11 @@ pub use catalog::{
     sequence_value_allocation, sequence_value_reservation, CatalogCacheRevisions, CatalogFacade,
     CatalogIndexRow, ColumnStatsInput, ColumnStatsRow, EdgeRow, ForeignServerRow, ForeignTableRow,
     GraphEntityFilter, GraphEntityKind, GraphSnapshot, GraphVertexRow, RelationIdentity,
-    RelationKind, RelationSecurityRow, SchemaAclEntry, SchemaPrivileges, SchemaRow,
-    SequenceAclEntry, SequenceLogResult, SequenceOptions, SequenceOwner, SequenceOwnerDependency,
+    RelationKind, RelationSecurityRow, SchemaACLEntry, SchemaPrivileges, SchemaRow,
+    SequenceACLEntry, SequenceLogResult, SequenceOptions, SequenceOwner, SequenceOwnerDependency,
     SequencePrivileges, SequenceReservationResult, SequenceRow, SequenceSecurityRow,
     SequenceSetValueResult, SequenceValueAllocation, SequenceValuePosition,
-    SequenceValueReservation, TableAclEntry, TablePrivileges, TableSchema, VectorFieldSchema,
+    SequenceValueReservation, TableACLEntry, TablePrivileges, TableSchema, VectorFieldSchema,
     ViewRow, MAX_GRAPH_ID_PAGE,
 };
 pub use clustered_postings::{

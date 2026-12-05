@@ -6,7 +6,7 @@
 
 //! Table authorization borrows immutable ACL generations and admits only selected lookup names.
 
-use super::{RoleSubject, TableAclPrivilege, TableAuthorizationContext, TablePrivilegeState};
+use super::{RoleSubject, TableACLPrivilege, TableAuthorizationContext, TablePrivilegeState};
 use std::sync::Arc;
 use uqa_core::{
     memory::{Produced, ProductionControl, ProductionVec},
@@ -73,7 +73,7 @@ impl TableAuthorizationContext<'_> {
         &self,
         name: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.require(name, None, subject, privilege, control)
@@ -84,7 +84,7 @@ impl TableAuthorizationContext<'_> {
         name: &str,
         column: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         self.require(name, Some(column), subject, privilege, control)
@@ -95,7 +95,7 @@ impl TableAuthorizationContext<'_> {
         name: &str,
         column: Option<&str>,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         let (relation, table) = self.bound_table_for_security_with_control(name, control)?;
@@ -123,7 +123,7 @@ impl TableAuthorizationContext<'_> {
         &self,
         name: &str,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         let (relation, table) = self.bound_table_for_security_with_control(name, control)?;

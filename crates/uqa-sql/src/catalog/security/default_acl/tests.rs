@@ -21,7 +21,7 @@ fn default_acl_metadata_rejects_invalid_grants_and_role_incarnations_before_publ
     let memory = MemoryBudget::new(1 << 20);
     let token = CancellationToken::new();
     let control = ProductionControl::new(&memory, &token, &token);
-    let mut registry = DefaultAcls::with_budget(&memory);
+    let mut registry = DefaultACLs::with_budget(&memory);
     for (pointer, value) in [
         ("/oid", json!(0)),
         ("/object", json!(b'?')),

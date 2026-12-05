@@ -8,7 +8,7 @@ use super::*;
 use uqa_core::{
     memory::MemoryBudget, memory::ProductionControl, CancellationToken, RelationIdentity,
 };
-use uqa_sql::catalog::security::table::TableAclPrivilege;
+use uqa_sql::catalog::security::table::TableACLPrivilege;
 
 #[rstest::rstest]
 #[case::memory(Provider::Memory)]
@@ -32,13 +32,13 @@ fn native_table_authorization_borrows_large_acl_generations(#[case] provider: Pr
     let subject = engine.current_role();
     let measured = allocation_counter::measure(|| {
         engine
-            .ensure_table_privilege_for("public.items", &subject, TableAclPrivilege::Select)
+            .ensure_table_privilege_for("public.items", &subject, TableACLPrivilege::Select)
             .unwrap();
         engine
-            .ensure_column_privilege_for("public.items", "id", &subject, TableAclPrivilege::Update)
+            .ensure_column_privilege_for("public.items", "id", &subject, TableACLPrivilege::Update)
             .unwrap();
         engine
-            .ensure_any_column_privilege_for("public.items", &subject, TableAclPrivilege::Insert)
+            .ensure_any_column_privilege_for("public.items", &subject, TableACLPrivilege::Insert)
             .unwrap();
     });
     assert!(

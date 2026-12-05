@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use uqa_core::catalog_role::{BoundAclEntry, RoleIdentity};
+use uqa_core::catalog_role::{BoundACLEntry, RoleIdentity};
 
 const PROTOCOL: ScalarProtocol = ScalarProtocol {
     number: "test number representation",
@@ -16,7 +16,7 @@ fn fixture() -> String {
         database_security_format: 1,
         security: BoundDatabaseSecurity {
             role_owner: RoleIdentity::BOOTSTRAP,
-            acl: Some(vec![BoundAclEntry {
+            acl: Some(vec![BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: DatabasePrivileges::ALL,

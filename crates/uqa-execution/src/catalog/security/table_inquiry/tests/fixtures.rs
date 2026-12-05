@@ -66,7 +66,7 @@ impl Fixture {
                     },
                     BoundSequenceSecurity {
                         role_owner: uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
-                        acl: Some(vec![uqa_core::catalog_role::BoundAclEntry {
+                        acl: Some(vec![uqa_core::catalog_role::BoundACLEntry {
                             role: Some(reader.identity()),
                             grantor: uqa_core::catalog_role::RoleIdentity::BOOTSTRAP,
                             privileges: SequencePrivileges {

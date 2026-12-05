@@ -18,7 +18,7 @@ use crate::{StorageBackendError, StorageBackendResult};
 use serde::{Deserialize, Serialize};
 use uqa_core::{
     catalog_acl::{BoundRelationSecurity, TablePrivileges},
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
 };
 
 pub const METADATA_PREFIX: &str = "uqa.relation_acl.v1:";
@@ -53,30 +53,31 @@ pub fn column(prefix: &str, key: &str) -> StorageBackendResult<Option<String>> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RelationAclTuple {
+#[serde(rename = "RelationAclTuple")]
+pub struct RelationACLTuple {
     format: u32,
     pub revision: [u8; 16],
     #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+    pub acl: Option<Vec<BoundACLEntry<TablePrivileges>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<uqa_core::TupleLocation>,
 }
 
-impl RelationAclTuple {
-    pub fn new(acl: Option<Vec<BoundAclEntry<TablePrivileges>>>) -> StorageBackendResult<Self> {
+impl RelationACLTuple {
+    pub fn new(acl: Option<Vec<BoundACLEntry<TablePrivileges>>>) -> StorageBackendResult<Self> {
         Self::allocate(acl, None)
     }
 
     /// Replace a relation or attribute version at its newly allocated heap address.
     pub fn new_at(
-        acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+        acl: Option<Vec<BoundACLEntry<TablePrivileges>>>,
         location: uqa_core::TupleLocation,
     ) -> StorageBackendResult<Self> {
         Self::allocate(acl, Some(location))
     }
 
     fn allocate(
-        acl: Option<Vec<BoundAclEntry<TablePrivileges>>>,
+        acl: Option<Vec<BoundACLEntry<TablePrivileges>>>,
         location: Option<uqa_core::TupleLocation>,
     ) -> StorageBackendResult<Self> {
         Ok(Self {
@@ -144,11 +145,11 @@ impl RelationAclTuple {
 
 /// One metadata scan serves every restored relation, avoiding a scan per table or column.
 #[derive(Default)]
-pub struct RelationAclRecords(
+pub struct RelationACLRecords(
     std::collections::BTreeMap<RelationIdentity, Vec<(Option<String>, StoredRelationTuple)>>,
 );
 
-impl RelationAclRecords {
+impl RelationACLRecords {
     pub fn insert(&mut self, key: &str, value: &[u8]) -> StorageBackendResult<()> {
         let suffix = key
             .strip_prefix(METADATA_PREFIX)

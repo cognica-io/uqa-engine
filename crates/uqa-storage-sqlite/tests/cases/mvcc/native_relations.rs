@@ -9,7 +9,7 @@
 use super::{open, MODES};
 use std::{sync::mpsc, time::Duration};
 use uqa_storage::{
-    mvcc::VersionedSessionOptions, ForeignTableRow, RelationIdentity, TableAclEntry,
+    mvcc::VersionedSessionOptions, ForeignTableRow, RelationIdentity, TableACLEntry,
     TablePrivileges, ViewRow,
 };
 use uqa_storage_sqlite::{Catalog, ManagedConnection};
@@ -33,8 +33,8 @@ fn relation(name: &str) -> RelationIdentity {
     RelationIdentity::new("app", name)
 }
 
-fn acl() -> Vec<TableAclEntry> {
-    vec![TableAclEntry {
+fn acl() -> Vec<TableACLEntry> {
+    vec![TableACLEntry {
         role: "reader".into(),
         grantor: Some("owner".into()),
         privileges: TablePrivileges {

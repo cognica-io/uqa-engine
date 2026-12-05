@@ -31,7 +31,7 @@ pub struct RoutineSecurityAttributes {
 }
 
 /// One explicit `EXECUTE` ACL entry. `None` on `CreateFunction::execute_acl` retains `PostgreSQL`'s default public execution privilege.
-pub type RoutineAclEntry = super::ObjectAclEntry;
+pub type RoutineACLEntry = super::ObjectACLEntry;
 
 /// Old parsed declarations used an empty owner string. This accepts only that unbound marker; stored authority is separately required to carry a valid identity.
 pub(super) fn deserialize_routine_owner<'de, D: serde::Deserializer<'de>>(
@@ -288,7 +288,8 @@ pub struct DropOwnedStmt {
 
 /// Object classes supported by the `PostgreSQL` default ACL catalog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum DefaultAclObject {
+#[serde(rename = "DefaultAclObject")]
+pub enum DefaultACLObject {
     Table,
     Sequence,
     Routine,
@@ -301,7 +302,7 @@ pub enum DefaultAclObject {
 pub struct AlterDefaultPrivilegesStmt {
     pub owners: Vec<RoleSpecification>,
     pub schemas: Vec<String>,
-    pub object: DefaultAclObject,
+    pub object: DefaultACLObject,
     pub grantees: Vec<crate::ast::RoleRecipient>,
     pub privileges: Vec<crate::ast::TablePrivilegeSpec>,
     pub is_grant: bool,

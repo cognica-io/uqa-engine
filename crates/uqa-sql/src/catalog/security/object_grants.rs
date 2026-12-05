@@ -8,11 +8,11 @@
 
 use super::{
     acl_warning::acl_warning,
-    object_acl::{self, ObjectAclDefault, UsageGrantRoles},
+    object_acl::{self, ObjectACLDefault, UsageGrantRoles},
     rights::{ObjectRights, Privilege},
 };
 use crate::{
-    ast::{GrantTableStmt, ObjectAclEntry, RoleAttribute, TableRevokeBehavior},
+    ast::{GrantTableStmt, ObjectACLEntry, RoleAttribute, TableRevokeBehavior},
     catalog::roles::{
         identity::RoleSubject,
         memberships::{role_inherits_with_control, visit_reachable_roles},
@@ -22,7 +22,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     memory::ProductionControl,
 };
 
@@ -31,7 +31,7 @@ pub(super) use inquiry::InquiryArguments;
 
 pub(super) struct ObjectGrants<'a, P> {
     pub owner: RoleIdentity,
-    pub acl: Option<&'a [BoundAclEntry<P>]>,
+    pub acl: Option<&'a [BoundACLEntry<P>]>,
     pub rights: ObjectRights,
 }
 
@@ -62,7 +62,7 @@ impl<P: Copy + Into<ObjectRights>> ObjectGrants<'_, P> {
                 })
                 .map(|entry| entry.role.as_ref())
         });
-        ObjectAclDefault::OwnerOnly.try_allowed_grantees(
+        ObjectACLDefault::OwnerOnly.try_allowed_grantees(
             &self.owner,
             grantees,
             grant_option,
@@ -122,7 +122,7 @@ impl<P: Copy + Into<ObjectRights> + From<ObjectRights>> ObjectGrants<'_, P> {
         kind: &str,
         name: &str,
         notices: &mut Vec<SQLNotice>,
-    ) -> Result<Vec<BoundAclEntry<P>>, SQLError> {
+    ) -> Result<Vec<BoundACLEntry<P>>, SQLError> {
         let (grantor, available) = self.best_grantor(subjects, requested)?;
         if available.is_empty() {
             let mut permitted = false;
@@ -151,7 +151,7 @@ impl<P: Copy + Into<ObjectRights> + From<ObjectRights>> ObjectGrants<'_, P> {
         }
         let mut next = self.acl.map_or_else(
             || {
-                vec![BoundAclEntry {
+                vec![BoundACLEntry {
                     role: Some(self.owner),
                     grantor: self.owner,
                     privileges: self.rights.into(),
@@ -218,7 +218,7 @@ impl<P: Copy + Into<ObjectRights> + From<ObjectRights>> ObjectGrants<'_, P> {
 
 pub(super) fn remove_role_grants<P: Copy + Into<ObjectRights> + From<ObjectRights>>(
     owner: RoleIdentity,
-    entries: &mut Vec<BoundAclEntry<P>>,
+    entries: &mut Vec<BoundACLEntry<P>>,
     rights: ObjectRights,
     roles: &BTreeSet<RoleIdentity>,
 ) -> Result<(), SQLError> {
@@ -231,13 +231,13 @@ pub(super) fn remove_role_grants<P: Copy + Into<ObjectRights> + From<ObjectRight
 }
 
 fn grant_paths<P: Copy + Into<ObjectRights>>(
-    entries: &[BoundAclEntry<P>],
+    entries: &[BoundACLEntry<P>],
     right: Privilege,
-) -> Vec<ObjectAclEntry> {
+) -> Vec<ObjectACLEntry> {
     entries
         .iter()
         .filter(|entry| entry.privileges.into().contains(right))
-        .map(|entry| ObjectAclEntry {
+        .map(|entry| ObjectACLEntry {
             role: entry.role,
             grantor: entry.grantor,
             grant_option: entry.grant_options.into().contains(right),
@@ -247,9 +247,9 @@ fn grant_paths<P: Copy + Into<ObjectRights>>(
 
 /// Preserve the order of surviving ACL items and append new paths in grantee order.
 fn merge_paths<P: Copy + Into<ObjectRights> + From<ObjectRights>>(
-    entries: &mut Vec<BoundAclEntry<P>>,
+    entries: &mut Vec<BoundACLEntry<P>>,
     right: Privilege,
-    paths: &[ObjectAclEntry],
+    paths: &[ObjectACLEntry],
 ) {
     let mut remaining: BTreeMap<_, _> = paths
         .iter()
@@ -268,7 +268,7 @@ fn merge_paths<P: Copy + Into<ObjectRights> + From<ObjectRights>>(
     });
     for path in paths {
         if let Some(option) = remaining.remove(&(path.role, path.grantor)) {
-            entries.push(BoundAclEntry {
+            entries.push(BoundACLEntry {
                 role: path.role,
                 grantor: path.grantor,
                 privileges: ObjectRights::of(&[right]).into(),

@@ -28,8 +28,8 @@ fn identity(oid: i64) -> RoleIdentity {
     }
 }
 
-fn grant(role: i64, grantor: i64, option: bool) -> ObjectAclEntry {
-    ObjectAclEntry {
+fn grant(role: i64, grantor: i64, option: bool) -> ObjectACLEntry {
+    ObjectACLEntry {
         role: Some(identity(role)),
         grantor: identity(grantor),
         grant_option: option,
@@ -125,7 +125,7 @@ fn native_table_authority_combines_relation_options_with_column_grants() {
         ..TablePrivileges::default()
     };
     let mut table = BoundTableSecurity::owner(identity(10));
-    table.acl = Some(vec![BoundAclEntry {
+    table.acl = Some(vec![BoundACLEntry {
         role: Some(identity(20)),
         grantor: identity(10),
         privileges: select,
@@ -133,7 +133,7 @@ fn native_table_authority_combines_relation_options_with_column_grants() {
     }]);
     table.column_acls.insert(
         "visible".into(),
-        vec![BoundAclEntry {
+        vec![BoundACLEntry {
             role: Some(identity(30)),
             grantor: identity(20),
             privileges: select,
@@ -160,7 +160,7 @@ fn native_authority_rejects_unrooted_duplicate_and_public_grant_options() {
     for acl in [
         vec![grant(20, 30, true), grant(30, 20, true)],
         vec![grant(20, 10, false), grant(20, 10, true)],
-        vec![ObjectAclEntry {
+        vec![ObjectACLEntry {
             role: None,
             grantor: identity(10),
             grant_option: true,
@@ -173,7 +173,7 @@ fn native_authority_rejects_unrooted_duplicate_and_public_grant_options() {
     catalog
         .object(
             identity(10),
-            Some(&[ObjectAclEntry {
+            Some(&[ObjectACLEntry {
                 role: None,
                 grantor: identity(10),
                 grant_option: false,
@@ -251,13 +251,13 @@ fn native_schema_grants_cannot_borrow_a_different_privilege_option() {
     };
     let mut schema = BoundSchemaSecurity::owner(identity(10));
     schema.acl = Some(vec![
-        BoundAclEntry {
+        BoundACLEntry {
             role: Some(identity(20)),
             grantor: identity(10),
             privileges: usage,
             grant_options: usage,
         },
-        BoundAclEntry {
+        BoundACLEntry {
             role: Some(identity(30)),
             grantor: identity(20),
             privileges: create,

@@ -10,11 +10,11 @@ use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use crate::catalog::security::schema_registry::SchemaRegistry;
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
 use crate::ast::{GrantSchemaStmt, RoleAttribute, SchemaPrivilege, SchemaRevokeBehavior};
 use crate::SQLError;
-use uqa_core::catalog_schema::{SchemaAclEntry, SchemaPrivileges};
+use uqa_core::catalog_schema::{SchemaACLEntry, SchemaPrivileges};
 
 use super::SchemaSecurity;
 use crate::catalog::roles::role_inherits;
@@ -26,18 +26,18 @@ pub use production::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SchemaAclPrivilege {
+pub enum SchemaACLPrivilege {
     Usage,
     Create,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemaPrivilegeCheck {
-    pub privilege: SchemaAclPrivilege,
+    pub privilege: SchemaACLPrivilege,
     pub grant_option: bool,
 }
 
-impl SchemaAclPrivilege {
+impl SchemaACLPrivilege {
     const fn mask(self) -> SchemaPrivileges {
         match self {
             Self::Usage => SchemaPrivileges {
@@ -54,12 +54,12 @@ impl SchemaAclPrivilege {
 
 pub fn requested_acl_privileges(
     requested: &[SchemaPrivilege],
-) -> Result<Vec<SchemaAclPrivilege>, SQLError> {
+) -> Result<Vec<SchemaACLPrivilege>, SQLError> {
     requested
         .iter()
         .map(|privilege| match privilege {
-            SchemaPrivilege::Usage => Ok(SchemaAclPrivilege::Usage),
-            SchemaPrivilege::Create => Ok(SchemaAclPrivilege::Create),
+            SchemaPrivilege::Usage => Ok(SchemaACLPrivilege::Usage),
+            SchemaPrivilege::Create => Ok(SchemaACLPrivilege::Create),
             SchemaPrivilege::Unsupported(name) => Err(SQLError::Routine {
                 sqlstate: "0LP01".into(),
                 message: format!("invalid privilege type {name} for schema"),
@@ -74,8 +74,8 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<SchemaPrivilegeCheck>, 
         .split(',')
         .map(|item| {
             let (privilege, grant_option) = parse_privilege_check(item, |right| match right {
-                Privilege::Usage => Some(SchemaAclPrivilege::Usage),
-                Privilege::Create => Some(SchemaAclPrivilege::Create),
+                Privilege::Usage => Some(SchemaACLPrivilege::Usage),
+                Privilege::Create => Some(SchemaACLPrivilege::Create),
                 _ => None,
             })?;
             Ok(SchemaPrivilegeCheck {
@@ -86,13 +86,13 @@ pub fn parse_privilege_checks(value: &str) -> Result<Vec<SchemaPrivilegeCheck>, 
         .collect()
 }
 
-fn acl_grantor<'a>(entry: &'a SchemaAclEntry, owner: &'a str) -> &'a str {
+fn acl_grantor<'a>(entry: &'a SchemaACLEntry, owner: &'a str) -> &'a str {
     entry.grantor.as_deref().unwrap_or(owner)
 }
 
 fn materialize_acl(security: &mut SchemaSecurity) {
     if security.acl.is_none() {
-        security.acl = Some(vec![SchemaAclEntry {
+        security.acl = Some(vec![SchemaACLEntry {
             role: security.role_owner.clone().into(),
             grantor: Some(security.role_owner.clone()),
             privileges: SchemaPrivileges::ALL,
@@ -103,7 +103,7 @@ fn materialize_acl(security: &mut SchemaSecurity) {
 
 fn grant_option_roles(
     security: &SchemaSecurity,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
 ) -> BTreeSet<String> {
     let mut reachable = BTreeSet::from([security.role_owner.clone()]);
     let Some(acl) = security.acl.as_ref() else {
@@ -129,7 +129,7 @@ fn grant_option_roles(
 
 pub fn select_acl_grantor(
     security: &SchemaSecurity,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -154,7 +154,7 @@ pub fn select_acl_grantor(
 pub fn role_has_schema_privilege(
     security: &SchemaSecurity,
     subject: &(impl RoleSubject + ?Sized),
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {
@@ -200,8 +200,8 @@ pub fn role_has_schema_privilege_check(
 
 pub fn grant_acl(
     security: &mut SchemaSecurity,
-    privilege: SchemaAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: SchemaACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option: bool,
 ) {
@@ -213,7 +213,7 @@ pub fn grant_acl(
             .iter()
             .position(|entry| entry.role == *grantee && acl_grantor(entry, &owner) == grantor)
             .unwrap_or_else(|| {
-                acl.push(SchemaAclEntry {
+                acl.push(SchemaACLEntry {
                     role: grantee.clone(),
                     grantor: Some(grantor.to_string()),
                     privileges: SchemaPrivileges::default(),
@@ -231,8 +231,8 @@ pub fn grant_acl(
 
 pub fn revoke_acl(
     security: &mut SchemaSecurity,
-    privilege: SchemaAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: SchemaACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option_only: bool,
     cascade: bool,
@@ -256,7 +256,7 @@ pub fn revoke_acl(
 
 fn revoke_dependent_acl(
     security: &mut SchemaSecurity,
-    privilege: SchemaAclPrivilege,
+    privilege: SchemaACLPrivilege,
     before: &BTreeSet<String>,
     cascade: bool,
 ) -> Result<(), SQLError> {
@@ -301,7 +301,7 @@ fn revoke_dependent_acl(
     }
 }
 
-fn remove_empty_entries(acl: &mut Vec<SchemaAclEntry>) {
+fn remove_empty_entries(acl: &mut Vec<SchemaACLEntry>) {
     acl.retain(|entry| !entry.privileges.is_empty() || !entry.grant_options.is_empty());
 }
 
@@ -310,14 +310,14 @@ pub fn schema_security_with_public_privileges(create: bool) -> SchemaSecurity {
     SchemaSecurity {
         role_owner: role_owner.clone(),
         acl: Some(vec![
-            SchemaAclEntry {
+            SchemaACLEntry {
                 role: role_owner.clone().into(),
                 grantor: Some(role_owner.clone()),
                 privileges: SchemaPrivileges::ALL,
                 grant_options: SchemaPrivileges::default(),
             },
-            SchemaAclEntry {
-                role: AclGrantee::Public,
+            SchemaACLEntry {
+                role: ACLGrantee::Public,
                 grantor: Some(role_owner),
                 privileges: SchemaPrivileges {
                     usage: true,
@@ -339,7 +339,7 @@ pub fn rewrite_schema_acl_owner(security: &mut SchemaSecurity, new_owner: &str) 
                 entry.grantor = Some(new_owner.to_string());
             }
         }
-        let mut merged: Vec<SchemaAclEntry> = Vec::new();
+        let mut merged: Vec<SchemaACLEntry> = Vec::new();
         for entry in std::mem::take(acl) {
             if let Some(previous) = merged
                 .iter_mut()
@@ -358,8 +358,8 @@ pub fn rewrite_schema_acl_owner(security: &mut SchemaSecurity, new_owner: &str) 
 
 pub fn apply_schema_acl(
     statement: &GrantSchemaStmt,
-    grantees: &[AclGrantee],
-    privileges: &[SchemaAclPrivilege],
+    grantees: &[ACLGrantee],
+    privileges: &[SchemaACLPrivilege],
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -407,7 +407,7 @@ pub fn apply_schema_acl(
 
 pub fn validate_schema_acl_roles(
     statement: &GrantSchemaStmt,
-    grantees: &[AclGrantee],
+    grantees: &[ACLGrantee],
     requested_grantor: Option<&str>,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
@@ -423,7 +423,7 @@ pub fn validate_schema_acl_roles(
             });
         }
     }
-    if statement.is_grant && statement.grant_option && grantees.iter().any(AclGrantee::is_public) {
+    if statement.is_grant && statement.grant_option && grantees.iter().any(ACLGrantee::is_public) {
         return Err(SQLError::Routine {
             sqlstate: "0LP01".into(),
             message: "grant options can only be granted to roles".into(),

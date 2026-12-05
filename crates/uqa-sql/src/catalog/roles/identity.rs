@@ -348,7 +348,7 @@ impl RoleSubject for String {
     }
 }
 
-impl RoleSubject for uqa_core::catalog_acl::AclGrantee {
+impl RoleSubject for uqa_core::catalog_acl::ACLGrantee {
     fn role_name<'a>(&'a self, _roles: &'a RoleDefinitions) -> Option<&'a str> {
         self.role_name()
     }

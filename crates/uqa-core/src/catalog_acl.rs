@@ -9,11 +9,11 @@
 use serde::{Deserialize, Serialize};
 
 mod grantee;
-pub use grantee::AclGrantee;
+pub use grantee::ACLGrantee;
 pub mod input;
 mod relation_security;
 pub use relation_security::{
-    BoundRelationSecurity, LegacyRelationSecurity, RelationAclRevisions, RelationTupleKind,
+    BoundRelationSecurity, LegacyRelationSecurity, RelationACLRevisions, RelationTupleKind,
     RelationTupleLocations, RelationTupleValues,
 };
 
@@ -103,8 +103,9 @@ impl TablePrivileges {
 
 /// One explicit table-shaped relation ACL path. Legacy entries without an explicit grantor originate from the relation owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TableAclEntry {
-    pub role: AclGrantee,
+#[serde(rename = "TableAclEntry")]
+pub struct TableACLEntry {
+    pub role: ACLGrantee,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grantor: Option<String>,
     #[serde(default)]

@@ -4,7 +4,7 @@
 // Copyright (c) 2023-2026 Cognica, Inc.
 //
 
-pub use uqa_core::catalog_acl::{TableAclEntry, TablePrivileges};
+pub use uqa_core::catalog_acl::{TableACLEntry, TablePrivileges};
 
 use super::{RelationIdentity, RelationSecurityRow};
 use serde::{Deserialize, Serialize};

@@ -57,7 +57,7 @@ fn all_column_privileges_preserve_column_scope_and_grant_options() {
                 .iter()
                 .filter_map(|(privilege, name)| (name == column).then_some(*privilege))
                 .collect::<Vec<_>>();
-            assert_eq!(privileges, TableAclPrivilege::COLUMN_ALL);
+            assert_eq!(privileges, TableACLPrivilege::COLUMN_ALL);
         }
         assert_eq!(requested.columns.len(), 8);
     }
@@ -65,7 +65,7 @@ fn all_column_privileges_preserve_column_scope_and_grant_options() {
         requested_acl_privileges(&statement("GRANT ALL ON items TO reader").privileges)
             .unwrap()
             .table,
-        TableAclPrivilege::ALL,
+        TableACLPrivilege::ALL,
     );
 }
 fn roles() -> RoleDefinitions {
@@ -148,7 +148,7 @@ fn column_allowed(
         column,
         role,
         TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Update,
+            privilege: TableACLPrivilege::Update,
             grant_option: false,
         },
         roles,
@@ -183,7 +183,7 @@ fn table_and_column_grants_preserve_input_security_and_grant_options() {
         &next,
         "reader",
         TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: true
         },
         &roles,
@@ -194,7 +194,7 @@ fn table_and_column_grants_preserve_input_security_and_grant_options() {
         "id",
         "reader",
         TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Update,
+            privilege: TableACLPrivilege::Update,
             grant_option: true
         },
         &roles,
@@ -282,7 +282,7 @@ fn partial_grant_publishes_only_authorized_privileges_and_reports_a_warning() {
         &next,
         "reader",
         TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: false
         },
         &roles,
@@ -324,7 +324,7 @@ fn role_errors_precede_public_grant_options_and_explicit_grantor_validation() {
     assert_eq!(
         validate_table_acl_roles(
             &grant,
-            &["absent".into(), uqa_core::catalog_acl::AclGrantee::Public],
+            &["absent".into(), uqa_core::catalog_acl::ACLGrantee::Public],
             Some("absent"),
             "uqa",
             &roles
@@ -336,7 +336,7 @@ fn role_errors_precede_public_grant_options_and_explicit_grantor_validation() {
     assert_eq!(
         validate_table_acl_roles(
             &grant,
-            &[uqa_core::catalog_acl::AclGrantee::Public],
+            &[uqa_core::catalog_acl::ACLGrantee::Public],
             Some("absent"),
             "uqa",
             &roles
@@ -360,7 +360,7 @@ fn role_errors_precede_public_grant_options_and_explicit_grantor_validation() {
     );
     validate_table_acl_roles(
         &grant,
-        &[uqa_core::catalog_acl::AclGrantee::Public],
+        &[uqa_core::catalog_acl::ACLGrantee::Public],
         Some("uqa"),
         "uqa",
         &roles,
@@ -628,7 +628,7 @@ fn table_grant_option_revoke_tracks_column_grants_authorized_by_the_table_acl() 
         &security,
         "alice",
         TablePrivilegeCheck {
-            privilege: TableAclPrivilege::Select,
+            privilege: TableACLPrivilege::Select,
             grant_option: false
         },
         &roles,

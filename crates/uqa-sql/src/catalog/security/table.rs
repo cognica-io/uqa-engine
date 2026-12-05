@@ -9,9 +9,9 @@
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
-use super::{TableAclEntry, TablePrivileges};
+use super::{TableACLEntry, TablePrivileges};
 use crate::ast::{RoleAttribute, TablePrivilege, TablePrivilegeSpec};
 use crate::SQLError;
 
@@ -19,7 +19,7 @@ use super::TableSecurity;
 use crate::catalog::roles::role_inherits;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum TableAclPrivilege {
+pub enum TableACLPrivilege {
     Select,
     Insert,
     Update,
@@ -32,17 +32,17 @@ pub enum TableAclPrivilege {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TablePrivilegeCheck {
-    pub privilege: TableAclPrivilege,
+    pub privilege: TableACLPrivilege,
     pub grant_option: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestedTablePrivileges {
-    pub table: Vec<TableAclPrivilege>,
-    pub columns: Vec<(TableAclPrivilege, String)>,
+    pub table: Vec<TableACLPrivilege>,
+    pub columns: Vec<(TableACLPrivilege, String)>,
 }
 
-impl TableAclPrivilege {
+impl TableACLPrivilege {
     pub const ALL: [Self; 8] = [
         Self::Select,
         Self::Insert,
@@ -91,16 +91,16 @@ pub(super) fn unrecognized_privilege(name: &str) -> SQLError {
 /// USAGE applies to sequences reached through a relation grant.
 pub(super) fn relation_privilege(
     spec: &TablePrivilegeSpec,
-) -> Result<Option<TableAclPrivilege>, SQLError> {
+) -> Result<Option<TableACLPrivilege>, SQLError> {
     let privilege = match &spec.privilege {
-        TablePrivilege::Select => TableAclPrivilege::Select,
-        TablePrivilege::Insert => TableAclPrivilege::Insert,
-        TablePrivilege::Update => TableAclPrivilege::Update,
-        TablePrivilege::Delete => TableAclPrivilege::Delete,
-        TablePrivilege::Truncate => TableAclPrivilege::Truncate,
-        TablePrivilege::References => TableAclPrivilege::References,
-        TablePrivilege::Trigger => TableAclPrivilege::Trigger,
-        TablePrivilege::Maintain => TableAclPrivilege::Maintain,
+        TablePrivilege::Select => TableACLPrivilege::Select,
+        TablePrivilege::Insert => TableACLPrivilege::Insert,
+        TablePrivilege::Update => TableACLPrivilege::Update,
+        TablePrivilege::Delete => TableACLPrivilege::Delete,
+        TablePrivilege::Truncate => TableACLPrivilege::Truncate,
+        TablePrivilege::References => TableACLPrivilege::References,
+        TablePrivilege::Trigger => TableACLPrivilege::Trigger,
+        TablePrivilege::Maintain => TableACLPrivilege::Maintain,
         TablePrivilege::Usage => return Ok(None),
         TablePrivilege::Unrecognized(name) => return Err(unrecognized_privilege(name)),
         TablePrivilege::Unsupported(name) => {
@@ -123,7 +123,7 @@ pub fn requested_acl_privileges(
 ) -> Result<RequestedTablePrivileges, SQLError> {
     if requested.is_empty() {
         return Ok(RequestedTablePrivileges {
-            table: TableAclPrivilege::ALL.into(),
+            table: TableACLPrivilege::ALL.into(),
             columns: Vec::new(),
         });
     }
@@ -143,7 +143,7 @@ pub fn requested_acl_privileges(
                 table.push(privilege);
             }
         } else {
-            if !TableAclPrivilege::COLUMN_ALL.contains(&privilege) {
+            if !TableACLPrivilege::COLUMN_ALL.contains(&privilege) {
                 return Err(SQLError::Routine {
                     sqlstate: "0LP01".into(),
                     message: format!(
@@ -179,16 +179,16 @@ pub(super) fn table_privilege_name(privilege: &TablePrivilege) -> &str {
 }
 
 pub fn parse_privilege_checks(value: &str) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
-    parse_checks(value, &TableAclPrivilege::ALL)
+    parse_checks(value, &TableACLPrivilege::ALL)
 }
 
 pub fn parse_column_privilege_checks(value: &str) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
-    parse_checks(value, &TableAclPrivilege::COLUMN_ALL)
+    parse_checks(value, &TableACLPrivilege::COLUMN_ALL)
 }
 
 fn parse_checks(
     value: &str,
-    supported: &[TableAclPrivilege],
+    supported: &[TableACLPrivilege],
 ) -> Result<Vec<TablePrivilegeCheck>, SQLError> {
     use super::rights::{parse_privilege_check, Privilege};
     value
@@ -196,14 +196,14 @@ fn parse_checks(
         .map(|item| {
             let (privilege, grant_option) = parse_privilege_check(item, |right| {
                 let privilege = match right {
-                    Privilege::Select => TableAclPrivilege::Select,
-                    Privilege::Insert => TableAclPrivilege::Insert,
-                    Privilege::Update => TableAclPrivilege::Update,
-                    Privilege::Delete => TableAclPrivilege::Delete,
-                    Privilege::Truncate => TableAclPrivilege::Truncate,
-                    Privilege::References => TableAclPrivilege::References,
-                    Privilege::Trigger => TableAclPrivilege::Trigger,
-                    Privilege::Maintain => TableAclPrivilege::Maintain,
+                    Privilege::Select => TableACLPrivilege::Select,
+                    Privilege::Insert => TableACLPrivilege::Insert,
+                    Privilege::Update => TableACLPrivilege::Update,
+                    Privilege::Delete => TableACLPrivilege::Delete,
+                    Privilege::Truncate => TableACLPrivilege::Truncate,
+                    Privilege::References => TableACLPrivilege::References,
+                    Privilege::Trigger => TableACLPrivilege::Trigger,
+                    Privilege::Maintain => TableACLPrivilege::Maintain,
                     _ => return None,
                 };
                 supported.contains(&privilege).then_some(privilege)
@@ -216,13 +216,13 @@ fn parse_checks(
         .collect()
 }
 
-pub fn acl_grantor<'a>(entry: &'a TableAclEntry, owner: &'a str) -> &'a str {
+pub fn acl_grantor<'a>(entry: &'a TableACLEntry, owner: &'a str) -> &'a str {
     entry.grantor.as_deref().unwrap_or(owner)
 }
 
 fn materialize_acl(security: &mut TableSecurity) {
     if security.acl.is_none() {
-        security.acl = Some(vec![TableAclEntry {
+        security.acl = Some(vec![TableACLEntry {
             role: security.role_owner.clone().into(),
             grantor: Some(security.role_owner.clone()),
             privileges: TablePrivileges::ALL,
@@ -233,7 +233,7 @@ fn materialize_acl(security: &mut TableSecurity) {
 
 pub fn grant_option_roles(
     security: &TableSecurity,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
 ) -> BTreeSet<String> {
     let mut reachable = BTreeSet::from([security.role_owner.clone()]);
     grant_paths::extend(
@@ -249,7 +249,7 @@ pub fn grant_option_roles(
 
 pub fn select_acl_grantor(
     security: &TableSecurity,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -301,8 +301,8 @@ pub fn role_has_privilege(
 
 pub fn grant_acl(
     security: &mut TableSecurity,
-    privilege: TableAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: TableACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option: bool,
 ) {
@@ -314,7 +314,7 @@ pub fn grant_acl(
             .iter()
             .position(|entry| entry.role == *grantee && acl_grantor(entry, &owner) == grantor)
             .unwrap_or_else(|| {
-                acl.push(TableAclEntry {
+                acl.push(TableACLEntry {
                     role: grantee.clone(),
                     grantor: Some(grantor.to_string()),
                     privileges: TablePrivileges::default(),
@@ -332,8 +332,8 @@ pub fn grant_acl(
 
 pub fn revoke_acl(
     security: &mut TableSecurity,
-    privilege: TableAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: TableACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option_only: bool,
     cascade: bool,
@@ -357,7 +357,7 @@ pub fn revoke_acl(
 
 fn revoke_dependent_acl(
     security: &mut TableSecurity,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     before: &BTreeSet<String>,
     cascade: bool,
 ) -> Result<(), SQLError> {
@@ -402,7 +402,7 @@ fn revoke_dependent_acl(
     }
 }
 
-fn remove_empty_entries(acl: &mut Vec<TableAclEntry>) {
+fn remove_empty_entries(acl: &mut Vec<TableACLEntry>) {
     acl.retain(|entry| !entry.privileges.is_empty() || !entry.grant_options.is_empty());
 }
 
@@ -416,7 +416,7 @@ pub fn rewrite_acl_owner(security: &mut TableSecurity, new_owner: &str) {
     }
 }
 
-fn rewrite_acl_entries_owner(acl: &mut Vec<TableAclEntry>, old_owner: &str, new_owner: &str) {
+fn rewrite_acl_entries_owner(acl: &mut Vec<TableACLEntry>, old_owner: &str, new_owner: &str) {
     for entry in acl.iter_mut() {
         if entry.role.role_name() == Some(old_owner) {
             entry.role = new_owner.into();
@@ -425,7 +425,7 @@ fn rewrite_acl_entries_owner(acl: &mut Vec<TableAclEntry>, old_owner: &str, new_
             entry.grantor = Some(new_owner.to_string());
         }
     }
-    let mut merged: Vec<TableAclEntry> = Vec::with_capacity(acl.len());
+    let mut merged: Vec<TableACLEntry> = Vec::with_capacity(acl.len());
     for entry in std::mem::take(acl) {
         if let Some(existing) = merged.iter_mut().find(|existing| {
             existing.role == entry.role
@@ -446,7 +446,7 @@ pub fn role_can_view_table(
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {
-    TableAclPrivilege::ALL.into_iter().any(|privilege| {
+    TableACLPrivilege::ALL.into_iter().any(|privilege| {
         role_has_privilege(
             security,
             subject,
@@ -458,7 +458,7 @@ pub fn role_can_view_table(
             memberships,
         )
     }) || security.column_acls.iter().any(|(column, _)| {
-        TableAclPrivilege::COLUMN_ALL.into_iter().any(|privilege| {
+        TableACLPrivilege::COLUMN_ALL.into_iter().any(|privilege| {
             super::columns::role_has_column_privilege(
                 security,
                 column,
@@ -477,7 +477,7 @@ pub fn role_can_view_table(
 pub fn role_has_table_privilege(
     security: &TableSecurity,
     subject: &(impl RoleSubject + ?Sized),
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {
@@ -497,7 +497,7 @@ pub fn role_has_column_privilege(
     security: &TableSecurity,
     column: &str,
     subject: &(impl RoleSubject + ?Sized),
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
 ) -> bool {

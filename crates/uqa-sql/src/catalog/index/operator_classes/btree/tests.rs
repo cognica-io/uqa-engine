@@ -79,7 +79,7 @@ fn default_btree_class_selection_matches_actual_postgresql_indexes() {
         ColumnType::Json,
         ColumnType::Xid,
         ColumnType::RefCursor,
-        ColumnType::AclItem,
+        ColumnType::ACLItem,
         ColumnType::PgNodeTree,
     ] {
         assert!(default_btree_operator_class(&ty).is_none());

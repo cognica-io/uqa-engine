@@ -29,7 +29,7 @@ use uqa_sql::{
         dependencies::PARAMETER_ACL_CLASS,
         roles::identity::RoleSubject,
         security::{
-            acl_command::{validate_requested_grantor, AclCommandRoles},
+            acl_command::{validate_requested_grantor, ACLCommandRoles},
             object_acl::{bind_grantees, UsageGrantRoles},
             parameters::ParameterGrants,
         },
@@ -138,7 +138,7 @@ impl TableGrantContext<'_> {
                     .map_err(uqa_core::ValueRetentionError::from)?;
             }
         }
-        let mut command_roles = AclCommandRoles::default();
+        let mut command_roles = ACLCommandRoles::default();
         let role_locks = RoleLockContext {
             roles: self.roles,
             session: self.shared_locks,

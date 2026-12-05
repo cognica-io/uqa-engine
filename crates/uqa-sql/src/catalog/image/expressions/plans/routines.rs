@@ -12,7 +12,7 @@ use super::{
 use crate::{
     ast::{
         CreateFunction, FunctionBody, FunctionParallel, FunctionParam, FunctionParamMode,
-        FunctionReturns, FunctionVolatility, ObjectAclEntry, RoutineColumnTypeReference,
+        FunctionReturns, FunctionVolatility, ObjectACLEntry, RoutineColumnTypeReference,
         RoutineDefaultType, RoutineSecurityAttributes, SQLBodyForm,
     },
     routines::{
@@ -196,7 +196,7 @@ image_struct!(RoutineSecurityAttributes {
     security_definer,
     leakproof
 });
-image_struct!(ObjectAclEntry {
+image_struct!(ObjectACLEntry {
     role,
     grantor,
     grant_option

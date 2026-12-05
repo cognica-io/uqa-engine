@@ -26,14 +26,14 @@ pub use schema_binding::BoundSchemaSecurity;
 pub mod table;
 pub mod table_binding;
 pub use table_binding::BoundTableSecurity;
-pub use uqa_core::catalog_acl::{AclGrantee, TableAclEntry, TablePrivileges};
+pub use uqa_core::catalog_acl::{ACLGrantee, TableACLEntry, TablePrivileges};
 
 /// Complete table-shaped relation security state. Ownership and ACL changes are published through one value so readers cannot observe a torn authorization state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableSecurity {
     pub role_owner: String,
-    pub acl: Option<Vec<TableAclEntry>>,
-    pub column_acls: OwnedMap<String, Vec<TableAclEntry>>,
+    pub acl: Option<Vec<TableACLEntry>>,
+    pub column_acls: OwnedMap<String, Vec<TableACLEntry>>,
 }
 
 impl TableSecurity {
@@ -57,7 +57,7 @@ impl TableSecurity {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaSecurity {
     pub role_owner: String,
-    pub acl: Option<Vec<uqa_core::catalog_schema::SchemaAclEntry>>,
+    pub acl: Option<Vec<uqa_core::catalog_schema::SchemaACLEntry>>,
 }
 
 impl SchemaSecurity {
@@ -100,7 +100,7 @@ pub mod sequence_registry;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SequenceSecurity {
     pub role_owner: String,
-    pub acl: Option<Vec<uqa_core::catalog_sequence::SequenceAclEntry>>,
+    pub acl: Option<Vec<uqa_core::catalog_sequence::SequenceACLEntry>>,
 }
 
 pub mod table_inquiry;

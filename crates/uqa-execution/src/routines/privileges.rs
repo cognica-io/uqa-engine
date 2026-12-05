@@ -16,7 +16,7 @@ use crate::{
     row_locks::shared_objects::SharedObjectLockSession,
 };
 use std::collections::BTreeSet;
-use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
+use uqa_sql::catalog::security::acl_command::{ACLCommandRoles, ResolvedACLRoles};
 use uqa_sql::{
     ast::GrantRoutineStmt,
     catalog::roles::RoleReferenceNames,
@@ -56,7 +56,7 @@ pub fn grant_sql_routine(
     stmt: &GrantRoutineStmt,
 ) -> Result<(), SQLError> {
     let targets = targets::bind(context, stmt)?;
-    let mut command_roles = AclCommandRoles::default();
+    let mut command_roles = ACLCommandRoles::default();
     let RoleDependencyCandidate {
         roles,
         memberships,
@@ -137,10 +137,10 @@ fn prepare_privileges<'a>(
     context: &'a RoutinePrivilegeContext<'_>,
     stmt: &GrantRoutineStmt,
     targets: &targets::RoutineGrantTargets,
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
 ) -> Result<RoleDependencyCandidate<'a, RoutinePrivilegeCandidate<'a>>, SQLError> {
     let roles = context.catalog.roles.role_definitions();
-    let ResolvedAclRoles {
+    let ResolvedACLRoles {
         grantees,
         current_user,
         ..

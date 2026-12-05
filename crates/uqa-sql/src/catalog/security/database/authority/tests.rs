@@ -7,7 +7,7 @@
 use super::*;
 use crate::catalog::{
     roles::RoleIdentity,
-    security::database::{binding::BoundDatabaseAclEntry, DatabasePrivileges},
+    security::database::{binding::BoundDatabaseACLEntry, DatabasePrivileges},
 };
 
 fn security(count: usize) -> BoundDatabaseSecurity {
@@ -15,7 +15,7 @@ fn security(count: usize) -> BoundDatabaseSecurity {
         role_owner: RoleIdentity::BOOTSTRAP,
         acl: Some(
             (0..count)
-                .map(|index| BoundDatabaseAclEntry {
+                .map(|index| BoundDatabaseACLEntry {
                     role: (!index.is_multiple_of(3)).then_some(RoleIdentity {
                         oid: 20000 + index as i64,
                         object_id: [7; 16],
@@ -49,7 +49,7 @@ fn database_authority_capture_shares_exact_acl_generations_without_allocation() 
         let root = DatabaseAuthority::with_budget(&expected, &native).unwrap();
         let required = size_of::<Produced<BoundDatabaseSecurity>>()
             + expected.acl.as_ref().map_or(0, |entries| {
-                entries.len() * size_of::<BoundDatabaseAclEntry>()
+                entries.len() * size_of::<BoundDatabaseACLEntry>()
             });
         assert_eq!(native.used(), required);
         let memory = MemoryBudget::new(required);
@@ -96,7 +96,7 @@ fn database_authority_capture_shares_exact_acl_generations_without_allocation() 
 fn database_authority_rejects_unfunded_successors_before_replacing_the_original() {
     let expected = security(64);
     let required =
-        size_of::<Produced<BoundDatabaseSecurity>>() + 64 * size_of::<BoundDatabaseAclEntry>();
+        size_of::<Produced<BoundDatabaseSecurity>>() + 64 * size_of::<BoundDatabaseACLEntry>();
     let insufficient = MemoryBudget::new(required - 1);
     assert!(DatabaseAuthority::with_budget(&expected, &insufficient).is_err());
     assert_eq!(insufficient.used(), 0);

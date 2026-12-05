@@ -8,7 +8,7 @@
 
 use super::privileges::TargetSelectPrivilegeRequest;
 use crate::{
-    catalog::{roles::RoleReference, security::table::TableAclPrivilege, stored_view::StoredView},
+    catalog::{roles::RoleReference, security::table::TableACLPrivilege, stored_view::StoredView},
     plan::{DeletePlan, InsertPlan, MergePlan, UpdatePlan},
     SQLError,
 };
@@ -102,7 +102,7 @@ pub trait ViewPrivilegeCatalog {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -115,7 +115,7 @@ pub trait ViewPrivilegeCatalog {
         view: &StoredView,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -127,7 +127,7 @@ pub trait ViewPrivilegeCatalog {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
         control: &ProductionControl<'_>,
     ) -> Result<(), SQLError> {
         control.check()?;
@@ -183,7 +183,7 @@ pub trait ViewPrivilegeCatalog {
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     fn ensure_view_column_privilege_for(
         &self,
@@ -191,14 +191,14 @@ pub trait ViewPrivilegeCatalog {
         view: &StoredView,
         column: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     fn ensure_any_view_column_privilege_for(
         &self,
         name: &str,
         view: &StoredView,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError>;
     fn ensure_target_select(
         &self,

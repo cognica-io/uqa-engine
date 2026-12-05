@@ -11,7 +11,7 @@ use crate::{
         roles::{
             guards::RoleCatalogGuards, identity::RoleSubject, role_inherits, RoleReferenceNames,
         },
-        security::table::{role_has_table_privilege, TableAclPrivilege},
+        security::table::{role_has_table_privilege, TableACLPrivilege},
         stored_view::StoredView,
         view::StoredViewKind,
     },
@@ -102,7 +102,7 @@ pub fn ensure_materialized_view_maintenance(
     if role_has_table_privilege(
         &view.security.resolve(&roles).map_err(SQLError::Internal)?,
         &current_user,
-        TableAclPrivilege::Maintain,
+        TableACLPrivilege::Maintain,
         &roles,
         &memberships,
     ) {

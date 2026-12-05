@@ -42,7 +42,7 @@ fn roles() -> RoleDefinitions {
 
 struct Types {
     owner: RoleIdentity,
-    acl: Option<Vec<ObjectAclEntry>>,
+    acl: Option<Vec<ObjectACLEntry>>,
 }
 
 impl TypePrivilegeCatalog for Types {
@@ -73,8 +73,8 @@ fn usage(
     .require_usage(FEELING, || Ok("other.feeling".into()))
 }
 
-fn entry(role: Option<RoleIdentity>, grantor: RoleIdentity) -> ObjectAclEntry {
-    ObjectAclEntry {
+fn entry(role: Option<RoleIdentity>, grantor: RoleIdentity) -> ObjectACLEntry {
+    ObjectACLEntry {
         role,
         grantor,
         grant_option: false,

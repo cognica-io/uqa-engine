@@ -81,7 +81,7 @@ pub struct BuiltinRoutinePrivilegeUpdate {
 impl BuiltinRoutinePrivilegeUpdate {
     pub fn new(
         oid: u32,
-        execute_acl: Vec<uqa_sql::ast::RoutineAclEntry>,
+        execute_acl: Vec<uqa_sql::ast::RoutineACLEntry>,
     ) -> StorageBackendResult<Self> {
         let revision = crate::catalog::identity::new_nonzero_catalog_identity(
             &oid.to_string(),

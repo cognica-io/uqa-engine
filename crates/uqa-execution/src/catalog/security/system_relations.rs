@@ -11,7 +11,7 @@ use uqa_core::RelationIdentity;
 use uqa_sql::catalog::roles::RoleDefinitions;
 use uqa_sql::catalog::{
     security::system_relations::{
-        metadata_key, validate_security, SystemAcl, SystemRelationSecurities,
+        metadata_key, validate_security, SystemACL, SystemRelationSecurities,
         SystemRelationSecurityCatalog, METADATA_PREFIX,
     },
     SystemRelation,
@@ -85,14 +85,14 @@ pub fn persist_predecessor_location(
     catalog: &dyn CatalogFacade,
     relation: SystemRelation,
     column: Option<&str>,
-    entry: &SystemAcl,
+    entry: &SystemACL,
     location: uqa_core::TupleLocation,
 ) -> StorageBackendResult<()> {
     persist_entry(
         catalog,
         relation,
         column,
-        &SystemAcl {
+        &SystemACL {
             revision: entry.revision,
             acl: entry.acl.as_slice(),
             location: Some(location),
@@ -104,7 +104,7 @@ fn persist_entry(
     catalog: &dyn CatalogFacade,
     relation: SystemRelation,
     column: Option<&str>,
-    entry: &SystemAcl<impl serde::Serialize>,
+    entry: &SystemACL<impl serde::Serialize>,
 ) -> StorageBackendResult<()> {
     catalog.set_metadata(
         &metadata_key(relation, column),
@@ -115,14 +115,14 @@ fn persist_entry(
 pub struct SystemPrivilegeUpdate {
     pub relation: SystemRelation,
     pub column: Option<String>,
-    pub entry: SystemAcl,
+    pub entry: SystemACL,
 }
 impl SystemPrivilegeUpdate {
     pub fn new(
         allocator: &dyn crate::catalog::identity::tuple_heap::RelationTupleAllocator,
         relation: SystemRelation,
         column: Option<String>,
-        acl: Vec<uqa_sql::catalog::security::table_binding::BoundTableAclEntry>,
+        acl: Vec<uqa_sql::catalog::security::table_binding::BoundTableACLEntry>,
     ) -> StorageBackendResult<Self> {
         let kind = uqa_core::catalog_acl::RelationTupleKind::for_column(column.as_deref());
         let location = allocator.allocate_relation_tuple(kind)?;
@@ -133,7 +133,7 @@ impl SystemPrivilegeUpdate {
         Ok(Self {
             relation,
             column,
-            entry: SystemAcl {
+            entry: SystemACL {
                 revision,
                 acl,
                 location: Some(location),

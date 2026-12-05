@@ -88,7 +88,7 @@ catalog_sources! {
     large_objects: LargeObjects => CapturedLargeObjects, LargeObjects::capture;
     text_search_definitions: TextSearchDefinitions => CapturedTextSearchDefinitions, TextSearchDefinitions::capture;
     collation_definitions: CollationDefinitions => CapturedCollationDefinitions, CollationDefinitions::capture;
-    default_acls: uqa_sql::catalog::security::default_acl::DefaultAcls => uqa_sql::catalog::security::default_acl::CapturedDefaultAcls, uqa_sql::catalog::security::default_acl::DefaultAcls::capture;
+    default_acls: uqa_sql::catalog::security::default_acl::DefaultACLs => uqa_sql::catalog::security::default_acl::CapturedDefaultACLs, uqa_sql::catalog::security::default_acl::DefaultACLs::capture;
     builtin_routine_security: uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities => uqa_sql::catalog::security::builtin_routines::CapturedBuiltinRoutineSecurities, uqa_sql::catalog::security::builtin_routines::BuiltinRoutineSecurities::capture;
     system_relation_security: uqa_sql::catalog::security::system_relations::SystemRelationSecurities => uqa_sql::catalog::security::system_relations::CapturedSystemRelationSecurities, uqa_sql::catalog::security::system_relations::SystemRelationSecurities::capture;
     foreign_wrappers: ForeignWrappers => uqa_sql::catalog::foreign_wrapper::CapturedForeignWrappers, ForeignWrappers::capture;

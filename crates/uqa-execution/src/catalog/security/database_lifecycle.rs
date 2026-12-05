@@ -15,7 +15,7 @@ use std::{
     collections::BTreeSet,
     ops::{Deref, DerefMut},
 };
-use uqa_sql::catalog::security::acl_command::{AclCommandRoles, ResolvedAclRoles};
+use uqa_sql::catalog::security::acl_command::{ACLCommandRoles, ResolvedACLRoles};
 use uqa_sql::{
     ast::GrantDatabaseStmt,
     catalog::{
@@ -67,7 +67,7 @@ pub fn grant_database_privileges(
         .publication
         .refresh_catalog()
         .map_err(|error| SQLError::Internal(format!("load database privileges: {error}")))?;
-    let mut command_roles = AclCommandRoles::default();
+    let mut command_roles = ACLCommandRoles::default();
     let RoleDependencyCandidate {
         roles,
         memberships,
@@ -135,11 +135,11 @@ struct DatabasePrivilegeCandidate {
 fn prepare_privileges<'a>(
     context: &'a DatabasePrivilegeContext<'_>,
     statement: &GrantDatabaseStmt,
-    command_roles: &mut AclCommandRoles,
+    command_roles: &mut ACLCommandRoles,
 ) -> Result<RoleDependencyCandidate<'a, DatabasePrivilegeCandidate>, SQLError> {
     resolve_database_grant_targets(&statement.databases)?;
     let roles = context.roles.role_definitions();
-    let ResolvedAclRoles {
+    let ResolvedACLRoles {
         grantees,
         current_user,
         ..

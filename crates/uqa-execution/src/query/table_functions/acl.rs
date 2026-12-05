@@ -40,7 +40,7 @@ pub fn aclexplode_rows(
                 "aclitem array holds a non-text item {item:?}"
             )));
         };
-        let parsed = AclItemText::parse(&text)?;
+        let parsed = ACLItemText::parse(&text)?;
         let grantee = match parsed.grantee.as_deref() {
             None => 0,
             Some(name) => role_oid(name)?.ok_or_else(|| missing_role(name))?,
@@ -69,14 +69,14 @@ fn missing_role(name: &str) -> SQLError {
 }
 
 /// The text form `grantee=privileges/grantor` of an ACL item; an empty grantee is PUBLIC and `*` marks a grantable privilege.
-struct AclItemText {
+struct ACLItemText {
     grantee: Option<String>,
     privileges: ObjectRights,
     grant_options: ObjectRights,
     grantor: String,
 }
 
-impl AclItemText {
+impl ACLItemText {
     fn parse(text: &str) -> Result<Self, SQLError> {
         let invalid = || SQLError::Routine {
             sqlstate: "22P02".into(),
@@ -124,19 +124,19 @@ fn identifier(text: &str) -> Option<(String, &str)> {
 
 #[cfg(test)]
 mod tests {
-    use super::AclItemText;
+    use super::ACLItemText;
 
     #[test]
     fn acl_items_parse_public_quoted_and_grantable_entries() {
-        let public = AclItemText::parse("=U/tl_owner").unwrap();
+        let public = ACLItemText::parse("=U/tl_owner").unwrap();
         assert_eq!(public.grantee, None);
         assert_eq!(public.privileges.letters(public.grant_options), "U");
         assert_eq!(public.grantor, "tl_owner");
-        let quoted = AclItemText::parse("\"Odd\"\"Role\"=U*r/\"Grant Or\"").unwrap();
+        let quoted = ACLItemText::parse("\"Odd\"\"Role\"=U*r/\"Grant Or\"").unwrap();
         assert_eq!(quoted.grantee.as_deref(), Some("Odd\"Role"));
         assert_eq!(quoted.privileges.letters(quoted.grant_options), "rU*");
         assert_eq!(quoted.grantor, "Grant Or");
-        assert!(AclItemText::parse("user=Q/owner").is_err());
-        assert!(AclItemText::parse("user=U").is_err());
+        assert!(ACLItemText::parse("user=Q/owner").is_err());
+        assert!(ACLItemText::parse("user=U").is_err());
     }
 }

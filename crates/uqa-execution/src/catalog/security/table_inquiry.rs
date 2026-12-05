@@ -139,7 +139,7 @@ impl TablePrivilegeContext<'_> {
                 ResolvedTablePrivilegeTarget::System,
             );
         let maintain = TablePrivilegeCheck {
-            privilege: uqa_sql::catalog::security::table::TableAclPrivilege::Maintain,
+            privilege: uqa_sql::catalog::security::table::TableACLPrivilege::Maintain,
             grant_option: false,
         };
         if self.read().inquiry().has_resolved_table_privileges(

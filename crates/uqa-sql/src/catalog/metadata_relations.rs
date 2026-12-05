@@ -131,7 +131,7 @@ fn visit_pg_init_privs_columns(visit: &mut dyn FnMut(&'static str, CatalogColumn
         "classoid" => Inline(ColumnType::Oid),
         "objsubid" => Inline(ColumnType::Integer),
         "privtype" => Inline(ColumnType::InternalChar),
-        "initprivs" => Array(ColumnType::AclItem),
+        "initprivs" => Array(ColumnType::ACLItem),
     );
 }
 

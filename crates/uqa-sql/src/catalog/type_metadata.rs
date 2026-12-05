@@ -131,7 +131,7 @@ pub fn pg_type_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regrole => 4096,
         ColumnType::Regtype => 2206,
         ColumnType::PgNodeTree => 194,
-        ColumnType::AclItem => 1033,
+        ColumnType::ACLItem => 1033,
         ColumnType::Int2Vector => 22,
         ColumnType::OidVector => 30,
         ColumnType::AnyArray => 2277,
@@ -338,7 +338,7 @@ pub fn pg_type_len(ty: &ColumnType) -> i64 {
         ColumnType::Uuid
         | ColumnType::Interval
         | ColumnType::IntervalWithFields { .. }
-        | ColumnType::AclItem => 16,
+        | ColumnType::ACLItem => 16,
         ColumnType::Real => 4,
         ColumnType::DoublePrecision
         | ColumnType::Timestamp
@@ -401,7 +401,7 @@ pub fn pg_type_align(ty: &ColumnType) -> &'static str {
         ColumnType::SmallInteger => "s",
         ColumnType::BigInteger
         | ColumnType::DoublePrecision
-        | ColumnType::AclItem
+        | ColumnType::ACLItem
         | ColumnType::AnyArray
         | ColumnType::Time
         | ColumnType::TimePrecision(_)
@@ -509,7 +509,7 @@ pub fn pg_type_array_oid(ty: &ColumnType) -> i64 {
         ColumnType::Regrole => 4097,
         ColumnType::Regtype => 2211,
         ColumnType::PgNodeTree => 0,
-        ColumnType::AclItem => 1034,
+        ColumnType::ACLItem => 1034,
         ColumnType::Int2Vector => 1006,
         ColumnType::OidVector => 1013,
         ColumnType::AnyArray | ColumnType::Pseudo(_) => 0,
@@ -768,7 +768,7 @@ pub fn pg_type_routine_oids(ty: &ColumnType) -> PgTypeRoutineOids {
         ColumnType::PgNodeTree => PgTypeRoutineOids::new(195, 196, 197, 198),
         ColumnType::Real => PgTypeRoutineOids::new(200, 201, 2424, 2425),
         ColumnType::DoublePrecision => PgTypeRoutineOids::new(214, 215, 2426, 2427),
-        ColumnType::AclItem => PgTypeRoutineOids::new(1031, 1032, 0, 0),
+        ColumnType::ACLItem => PgTypeRoutineOids::new(1031, 1032, 0, 0),
         ColumnType::Bpchar | ColumnType::Character(_) => {
             PgTypeRoutineOids::new(1044, 1045, 2430, 2431).with_modifier(2913, 2914)
         }
@@ -858,7 +858,7 @@ pub fn column_type_name(ty: &ColumnType) -> &str {
         ColumnType::Regrole => "regrole",
         ColumnType::Regtype => "regtype",
         ColumnType::PgNodeTree => "pg_node_tree",
-        ColumnType::AclItem => "aclitem",
+        ColumnType::ACLItem => "aclitem",
         ColumnType::Int2Vector => "int2vector",
         ColumnType::OidVector => "oidvector",
         ColumnType::AnyArray => "anyarray",

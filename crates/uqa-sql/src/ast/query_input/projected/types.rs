@@ -44,7 +44,7 @@ projected_enum!(ColumnType {
     Regtype,
     PgNodeTree,
     TsVector,
-    AclItem,
+    ACLItem,
     Int2Vector,
     OidVector,
     AnyArray,

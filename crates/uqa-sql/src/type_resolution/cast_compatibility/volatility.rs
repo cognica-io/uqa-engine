@@ -102,7 +102,7 @@ fn output_is_stable(ty: &ColumnType) -> bool {
             | ColumnType::Regnamespace
             | ColumnType::Regrole
             | ColumnType::Regtype
-            | ColumnType::AclItem
+            | ColumnType::ACLItem
             | ColumnType::Record
             | ColumnType::Composite(_)
             | ColumnType::Range(_)

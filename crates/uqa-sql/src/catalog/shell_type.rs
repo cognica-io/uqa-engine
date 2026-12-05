@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use uqa_core::{catalog_role::RoleIdentity, RelationIdentity};
 
-use crate::ast::ObjectAclEntry;
+use crate::ast::ObjectACLEntry;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,7 +19,7 @@ pub struct StoredShellType {
     pub identity: RelationIdentity,
     pub owner: RoleIdentity,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_acl: Option<Vec<ObjectAclEntry>>,
+    pub usage_acl: Option<Vec<ObjectACLEntry>>,
 }
 
 mod validation;

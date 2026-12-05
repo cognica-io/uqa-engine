@@ -10,7 +10,7 @@ mod view_schema;
 
 use super::cache::RegtypeOutputCache;
 use super::security::{
-    schema::{role_has_schema_privilege, SchemaAclPrivilege},
+    schema::{role_has_schema_privilege, SchemaACLPrivilege},
     BoundSchemaSecurity,
 };
 use super::services::{
@@ -174,7 +174,7 @@ impl CatalogContext<'_> {
             &temporary,
             schema,
             &self.current_role(),
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             control,
         )
     }
@@ -189,7 +189,7 @@ impl CatalogContext<'_> {
         &self,
         schema: &str,
         role: &(impl RoleSubject + ?Sized),
-        privilege: SchemaAclPrivilege,
+        privilege: SchemaACLPrivilege,
     ) -> Result<(), SQLError> {
         let catalog = self.catalog_read_view();
         let definitions = &catalog.snapshot().definitions;

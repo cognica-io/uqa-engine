@@ -236,7 +236,7 @@ fn select_relation_rows(
         | VirtualRelation::PgAuthid
         | VirtualRelation::PgDatabaseRoleSetting
         | VirtualRelation::PgAuthMembers
-        | VirtualRelation::PgDefaultAcl
+        | VirtualRelation::PgDefaultACL
         | VirtualRelation::PgParameterACL
         | VirtualRelation::PgPolicy
         | VirtualRelation::PgPolicies
@@ -365,7 +365,7 @@ fn project_pg_metadata_rows(
         VirtualRelation::PgDatabaseRoleSetting => pg_catalog::build_pg_db_role_setting(catalog)?,
         VirtualRelation::PgAuthid => build_pg_authid(catalog),
         VirtualRelation::PgAuthMembers => build_pg_auth_members(catalog)?,
-        VirtualRelation::PgDefaultAcl => pg_catalog::default_acl::rows(catalog)?,
+        VirtualRelation::PgDefaultACL => pg_catalog::default_acl::rows(catalog)?,
         VirtualRelation::PgParameterACL => pg_catalog::parameter_acl::rows(catalog)?,
         VirtualRelation::PgPolicy => {
             row_policies::Projection::Catalog.rows(context, catalog, request)?

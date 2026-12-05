@@ -26,7 +26,7 @@ pub(super) fn migrate(tx: &rusqlite::Connection) -> Result<()> {
     Ok(())
 }
 
-fn public_schema_acl() -> Vec<uqa_storage::catalog::SchemaAclEntry> {
+fn public_schema_acl() -> Vec<uqa_storage::catalog::SchemaACLEntry> {
     uqa_core::catalog_schema::SchemaRow::legacy("public")
         .acl
         .expect("public schema has an explicit default ACL")

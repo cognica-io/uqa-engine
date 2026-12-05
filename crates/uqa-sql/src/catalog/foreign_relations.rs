@@ -26,7 +26,7 @@ pub(super) fn visit_columns(
     relation: VirtualRelation,
     visit: &mut dyn FnMut(&'static str, CatalogColumnType),
 ) {
-    use ColumnType::{AclItem, Name, Oid, Text};
+    use ColumnType::{ACLItem, Name, Oid, Text};
     macro_rules! columns {
         ($($name:literal => $ty:expr),* $(,)?) => {{ $(visit($name, $ty);)* }};
     }
@@ -34,12 +34,12 @@ pub(super) fn visit_columns(
         VirtualRelation::PgForeignDataWrapper => columns![
             "oid" => Inline(Oid), "fdwname" => Inline(Name), "fdwowner" => Inline(Oid),
             "fdwhandler" => Inline(Oid), "fdwvalidator" => Inline(Oid),
-            "fdwacl" => Array(AclItem), "fdwoptions" => Array(Text),
+            "fdwacl" => Array(ACLItem), "fdwoptions" => Array(Text),
         ],
         VirtualRelation::PgForeignServer => columns![
             "oid" => Inline(Oid), "srvname" => Inline(Name), "srvowner" => Inline(Oid),
             "srvfdw" => Inline(Oid), "srvtype" => Inline(Text), "srvversion" => Inline(Text),
-            "srvacl" => Array(AclItem), "srvoptions" => Array(Text),
+            "srvacl" => Array(ACLItem), "srvoptions" => Array(Text),
         ],
         VirtualRelation::PgForeignTable => columns![
             "ftrelid" => Inline(Oid), "ftserver" => Inline(Oid), "ftoptions" => Array(Text),

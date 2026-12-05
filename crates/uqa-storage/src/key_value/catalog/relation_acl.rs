@@ -29,8 +29,8 @@ pub(super) fn visit(
 
 pub(super) fn load(
     read: &dyn KeyValueRead,
-) -> StorageBackendResult<relation_acl::RelationAclRecords> {
-    let mut records = relation_acl::RelationAclRecords::default();
+) -> StorageBackendResult<relation_acl::RelationACLRecords> {
+    let mut records = relation_acl::RelationACLRecords::default();
     read.visit_prefix(&[TAG_METADATA], &mut |key, value| {
         let name = read_str(key, &mut 1)?;
         if name.starts_with(relation_acl::METADATA_PREFIX) {

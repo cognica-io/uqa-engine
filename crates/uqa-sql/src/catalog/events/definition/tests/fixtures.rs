@@ -17,7 +17,7 @@ use crate::{
         stored_routines::analysis::{CatalogRoutineAnalysisContext, CatalogRoutineScopes},
     },
     catalog::{
-        regrole_dependencies::StoredRegroleResolver, security::table::TableAclPrivilege,
+        regrole_dependencies::StoredRegroleResolver, security::table::TableACLPrivilege,
         stored_view::StoredView,
     },
     routines::{
@@ -169,7 +169,7 @@ impl EventForeignPrivileges for Catalog {
     fn ensure_foreign_table_privilege(
         &self,
         _: &str,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected foreign privilege check")
     }
@@ -293,7 +293,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected view privilege")
     }
@@ -303,7 +303,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &StoredView,
         _: &str,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected view column privilege")
     }
@@ -312,7 +312,7 @@ impl ViewPrivilegeCatalog for Catalog {
         _: &str,
         _: &StoredView,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected view column privilege")
     }
@@ -331,9 +331,9 @@ impl MutationPrivilegeCatalog for Catalog {
         &self,
         table: &str,
         subject: &RoleReference,
-        privilege: TableAclPrivilege,
+        privilege: TableACLPrivilege,
     ) -> Result<(), SQLError> {
-        assert!(matches!(privilege, TableAclPrivilege::Trigger));
+        assert!(matches!(privilege, TableACLPrivilege::Trigger));
         let subject = subject.catalog_name(&RoleDefinitions::new())?;
         self.record(format!("trigger-privilege:{table}:{subject}"));
         if self.allow_trigger {
@@ -350,7 +350,7 @@ impl MutationPrivilegeCatalog for Catalog {
         _: &str,
         _: &str,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected column privilege")
     }
@@ -358,7 +358,7 @@ impl MutationPrivilegeCatalog for Catalog {
         &self,
         _: &str,
         _: &RoleReference,
-        _: TableAclPrivilege,
+        _: TableACLPrivilege,
     ) -> Result<(), SQLError> {
         panic!("unexpected column privilege")
     }

@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use crate::ast::{FunctionReturns, RoutineAclEntry};
+use crate::ast::{FunctionReturns, RoutineACLEntry};
 use uqa_core::catalog_role::RoleIdentity;
 
 mod raw;
@@ -14,12 +14,12 @@ fn declaration() -> CreateFunction {
     routine(1, true, "original default").def.clone()
 }
 
-fn grant(i: u32) -> RoutineAclEntry {
+fn grant(i: u32) -> RoutineACLEntry {
     let role = RoleIdentity {
         oid: i64::from(i) + 100,
         object_id: u128::from(i + 1).to_le_bytes(),
     };
-    RoutineAclEntry {
+    RoutineACLEntry {
         role: Some(role),
         grantor: RoleIdentity::BOOTSTRAP,
         grant_option: i.is_multiple_of(2),

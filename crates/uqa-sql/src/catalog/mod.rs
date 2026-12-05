@@ -299,7 +299,7 @@ impl VirtualRelation {
                 "oid" => Inline(ColumnType::Oid),
                 "nspname" => Inline(ColumnType::Name),
                 "nspowner" => Inline(ColumnType::Oid),
-                "nspacl" => Array(ColumnType::AclItem),
+                "nspacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgClass => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -333,7 +333,7 @@ impl VirtualRelation {
                 "relrewrite" => Inline(ColumnType::Oid),
                 "relfrozenxid" => Inline(ColumnType::Xid),
                 "relminmxid" => Inline(ColumnType::Xid),
-                "relacl" => Array(ColumnType::AclItem),
+                "relacl" => Array(ColumnType::ACLItem),
                 "reloptions" => Array(ColumnType::Text),
                 "relpartbound" => Inline(ColumnType::PgNodeTree),
             ],
@@ -375,7 +375,7 @@ impl VirtualRelation {
                 "attinhcount" => Inline(ColumnType::SmallInteger),
                 "attcollation" => Inline(ColumnType::Oid),
                 "attstattarget" => Inline(ColumnType::SmallInteger),
-                "attacl" => Array(ColumnType::AclItem),
+                "attacl" => Array(ColumnType::ACLItem),
                 "attoptions" => Array(ColumnType::Text),
                 "attfdwoptions" => Array(ColumnType::Text),
                 "attmissingval" => Inline(ColumnType::AnyArray),
@@ -531,7 +531,7 @@ impl VirtualRelation {
                 "typcollation" => Inline(ColumnType::Oid),
                 "typdefaultbin" => Inline(ColumnType::PgNodeTree),
                 "typdefault" => Inline(ColumnType::Text),
-                "typacl" => Array(ColumnType::AclItem),
+                "typacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgEnum => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -701,7 +701,7 @@ impl VirtualRelation {
                 "probin" => Inline(ColumnType::Text),
                 "prosqlbody" => Inline(ColumnType::PgNodeTree),
                 "proconfig" => Array(ColumnType::Text),
-                "proacl" => Array(ColumnType::AclItem),
+                "proacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgLanguage => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -712,7 +712,7 @@ impl VirtualRelation {
                 "lanplcallfoid" => Inline(ColumnType::Oid),
                 "laninline" => Inline(ColumnType::Oid),
                 "lanvalidator" => Inline(ColumnType::Oid),
-                "lanacl" => Array(ColumnType::AclItem),
+                "lanacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgExtension => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -728,7 +728,7 @@ impl VirtualRelation {
                 "oid" => Inline(ColumnType::Oid),
                 "spcname" => Inline(ColumnType::Name),
                 "spcowner" => Inline(ColumnType::Oid),
-                "spcacl" => Array(ColumnType::AclItem),
+                "spcacl" => Array(ColumnType::ACLItem),
                 "spcoptions" => Array(ColumnType::Text),
             ],
             Self::PgDatabase => columns![
@@ -749,7 +749,7 @@ impl VirtualRelation {
                 "datlocale" => Inline(ColumnType::Text),
                 "daticurules" => Inline(ColumnType::Text),
                 "datcollversion" => Inline(ColumnType::Text),
-                "datacl" => Array(ColumnType::AclItem),
+                "datacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgAuthid => columns![
                 "oid" => Inline(ColumnType::Oid),
@@ -773,19 +773,19 @@ impl VirtualRelation {
             Self::PgLargeObjectMetadata => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "lomowner" => Inline(ColumnType::Oid),
-                "lomacl" => Array(ColumnType::AclItem),
+                "lomacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgParameterACL => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "parname" => Inline(ColumnType::Text),
-                "paracl" => Array(ColumnType::AclItem),
+                "paracl" => Array(ColumnType::ACLItem),
             ],
-            Self::PgDefaultAcl => columns![
+            Self::PgDefaultACL => columns![
                 "oid" => Inline(ColumnType::Oid),
                 "defaclrole" => Inline(ColumnType::Oid),
                 "defaclnamespace" => Inline(ColumnType::Oid),
                 "defaclobjtype" => Inline(ColumnType::InternalChar),
-                "defaclacl" => Array(ColumnType::AclItem),
+                "defaclacl" => Array(ColumnType::ACLItem),
             ],
             Self::PgAuthMembers => columns![
                 "oid" => Inline(ColumnType::Oid),

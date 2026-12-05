@@ -7,18 +7,18 @@
 //! Remove a role as both grantee and grantor, cascading through lost grant options while retaining independently granted privileges.
 
 use super::{
-    columns, database, dependencies::AclRoleReferences, object_acl, schema, sequence, table,
-    AclGrantee, SchemaSecurity, SequenceSecurity, TableSecurity,
+    columns, database, dependencies::ACLRoleReferences, object_acl, schema, sequence, table,
+    ACLGrantee, SchemaSecurity, SequenceSecurity, TableSecurity,
 };
-use crate::{ast::ObjectAclEntry, SQLError};
+use crate::{ast::ObjectACLEntry, SQLError};
 use std::collections::BTreeSet;
 use uqa_core::catalog_role::RoleIdentity;
 
-fn grants<T: AclRoleReferences>(
+fn grants<T: ACLRoleReferences>(
     acl: Option<&[T]>,
     owner: &str,
     roles: &BTreeSet<String>,
-) -> Vec<(AclGrantee, String)> {
+) -> Vec<(ACLGrantee, String)> {
     acl.into_iter()
         .flatten()
         .filter_map(|entry| {
@@ -26,7 +26,7 @@ fn grants<T: AclRoleReferences>(
             let grantor = grantor.unwrap_or(owner);
             if roles.contains(grantor) || recipient.is_some_and(|role| roles.contains(role)) {
                 Some((
-                    recipient.map_or(AclGrantee::Public, |name| AclGrantee::Role(name.to_owned())),
+                    recipient.map_or(ACLGrantee::Public, |name| ACLGrantee::Role(name.to_owned())),
                     grantor.to_owned(),
                 ))
             } else {
@@ -41,7 +41,7 @@ pub struct RelationGrants<'a> {
     pub targets: &'a BTreeSet<String>,
 }
 
-impl super::table_grants::RelationAclChange for RelationGrants<'_> {
+impl super::table_grants::RelationACLChange for RelationGrants<'_> {
     fn roles(&self) -> &crate::catalog::roles::RoleDefinitions {
         self.definitions
     }
@@ -85,7 +85,7 @@ pub fn relation(
 ) -> Result<TableSecurity, SQLError> {
     let mut next = current.clone();
     for (recipient, grantor) in grants(current.acl.as_deref(), &current.role_owner, roles) {
-        for privilege in table::TableAclPrivilege::ALL {
+        for privilege in table::TableACLPrivilege::ALL {
             table::revoke_acl(
                 &mut next,
                 privilege,
@@ -97,12 +97,12 @@ pub fn relation(
         }
     }
     for (column, acl) in &current.column_acls {
-        for privilege in table::TableAclPrivilege::COLUMN_ALL {
+        for privilege in table::TableACLPrivilege::COLUMN_ALL {
             let before = columns::column_grant_option_roles(current, column, privilege);
             columns::revoke_dependent_column_acl(&mut next, column, privilege, &before, true)?;
         }
         for (recipient, grantor) in grants(Some(acl), &current.role_owner, roles) {
-            for privilege in table::TableAclPrivilege::COLUMN_ALL {
+            for privilege in table::TableACLPrivilege::COLUMN_ALL {
                 columns::revoke_column_acl(
                     &mut next,
                     column,
@@ -123,7 +123,7 @@ pub fn schema(
     current: &SchemaSecurity,
     roles: &BTreeSet<String>,
 ) -> Result<SchemaSecurity, SQLError> {
-    use schema::SchemaAclPrivilege as Privilege;
+    use schema::SchemaACLPrivilege as Privilege;
     let mut next = current.clone();
     for (recipient, grantor) in grants(current.acl.as_deref(), &current.role_owner, roles) {
         for privilege in [Privilege::Usage, Privilege::Create] {
@@ -144,7 +144,7 @@ pub fn sequence(
     current: &SequenceSecurity,
     roles: &BTreeSet<String>,
 ) -> Result<SequenceSecurity, SQLError> {
-    use sequence::AclPrivilege as Privilege;
+    use sequence::ACLPrivilege as Privilege;
     let mut next = current.clone();
     for (recipient, grantor) in grants(current.acl.as_deref(), &current.role_owner, roles) {
         for privilege in [Privilege::Usage, Privilege::Select, Privilege::Update] {
@@ -165,7 +165,7 @@ pub fn database(
     current: &database::DatabaseSecurity,
     roles: &BTreeSet<String>,
 ) -> Result<database::DatabaseSecurity, SQLError> {
-    use database::DatabaseAclPrivilege as Privilege;
+    use database::DatabaseACLPrivilege as Privilege;
     let mut next = current.clone();
     for (recipient, grantor) in grants(current.acl.as_deref(), &current.role_owner, roles) {
         for privilege in [Privilege::Connect, Privilege::Create, Privilege::Temporary] {
@@ -184,7 +184,7 @@ pub fn database(
 
 pub fn object(
     owner: RoleIdentity,
-    acl: &mut Option<Vec<ObjectAclEntry>>,
+    acl: &mut Option<Vec<ObjectACLEntry>>,
     roles: &BTreeSet<RoleIdentity>,
 ) -> Result<(), SQLError> {
     let grants: Vec<_> = acl

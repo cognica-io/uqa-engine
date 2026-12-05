@@ -6,10 +6,10 @@
 
 use super::*;
 
-fn column_acl() -> uqa_core::memory::OwnedMap<String, Vec<uqa_storage::catalog::TableAclEntry>> {
+fn column_acl() -> uqa_core::memory::OwnedMap<String, Vec<uqa_storage::catalog::TableACLEntry>> {
     uqa_core::memory::OwnedMap::from_iter([(
         "visible".into(),
-        vec![uqa_storage::catalog::TableAclEntry {
+        vec![uqa_storage::catalog::TableACLEntry {
             role: "reader".into(),
             grantor: Some("owner".into()),
             privileges: uqa_storage::catalog::TablePrivileges {

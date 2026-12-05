@@ -15,7 +15,7 @@ use uqa_storage::{
     catalog::{
         input::{table, CatalogInputLimits},
         relation_acl::METADATA_PREFIX,
-        table_input::{CatalogTableAcl, CatalogTableInput},
+        table_input::{CatalogTableACL, CatalogTableInput},
     },
     key_value::KeyValueRead,
     mvcc::VersionError,
@@ -111,7 +111,7 @@ pub(super) fn decode_acl(
     key: &[u8],
     value: &[u8],
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<Budgeted<CatalogTableAcl>>> {
+) -> StorageBackendResult<Option<Budgeted<CatalogTableACL>>> {
     let (_, row) = decode_record(key, value, control).map_err(VersionError::into_storage_error)?;
-    CatalogTableAcl::decode(string_ref(row[0])?, string_ref(row[1])?.as_bytes(), control).map(Some)
+    CatalogTableACL::decode(string_ref(row[0])?, string_ref(row[1])?.as_bytes(), control).map(Some)
 }

@@ -7,10 +7,10 @@
 //! Admitted field decoding leaves native publication to the owning catalog.
 
 use super::{fields::Privileges, invalid};
-use crate::{ast::ObjectAclEntry, catalog::roles::RoleIdentity, SQLError};
+use crate::{ast::ObjectACLEntry, catalog::roles::RoleIdentity, SQLError};
 use std::{cmp::Ordering, io::Read};
 use uqa_core::{
-    catalog_role::BoundAclEntry,
+    catalog_role::BoundACLEntry,
     image_io::{decode_image, AsyncImageInput, ImageInput},
     memory::{Budgeted, MemoryBudget},
     CancellationToken,
@@ -172,13 +172,13 @@ impl<'a> Input<'a> {
     fn ordered_name(&mut self, previous: Option<&String>) -> Result<Budgeted<String>, SQLError> {
         self.fields(async |mut input| input.ordered_name(previous).await)
     }
-    fn acl<P: Privileges>(&mut self) -> Result<Budgeted<Option<Vec<BoundAclEntry<P>>>>, SQLError> {
+    fn acl<P: Privileges>(&mut self) -> Result<Budgeted<Option<Vec<BoundACLEntry<P>>>>, SQLError> {
         self.fields(async |mut input| input.acl::<P>().await)
     }
-    fn acl_entries<P: Privileges>(&mut self) -> Result<Budgeted<Vec<BoundAclEntry<P>>>, SQLError> {
+    fn acl_entries<P: Privileges>(&mut self) -> Result<Budgeted<Vec<BoundACLEntry<P>>>, SQLError> {
         self.fields(async |mut input| input.acl_entries::<P>().await)
     }
-    fn object_acl(&mut self) -> Result<Budgeted<Vec<ObjectAclEntry>>, SQLError> {
+    fn object_acl(&mut self) -> Result<Budgeted<Vec<ObjectACLEntry>>, SQLError> {
         self.fields(async |mut input| input.object_acl().await)
     }
 }

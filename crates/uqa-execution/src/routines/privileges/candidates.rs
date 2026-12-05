@@ -7,7 +7,7 @@
 //! Shared command authority while constructing user and builtin routine ACL candidates.
 
 use std::collections::BTreeSet;
-use uqa_core::{catalog_acl::AclGrantee, catalog_role::RoleIdentity};
+use uqa_core::{catalog_acl::ACLGrantee, catalog_role::RoleIdentity};
 use uqa_sql::catalog::roles::{RoleDefinitions, RoleMemberships};
 use uqa_sql::{
     ast::{GrantRoutineStmt, RoutineRevokeBehavior},
@@ -21,7 +21,7 @@ pub(super) struct GrantCandidateContext<'a> {
     pub(super) current_user: &'a RoleReference,
     pub(super) roles: &'a RoleDefinitions,
     pub(super) memberships: &'a RoleMemberships,
-    pub(super) grantees: &'a [AclGrantee],
+    pub(super) grantees: &'a [ACLGrantee],
     pub(super) bound_grantees: &'a [Option<RoleIdentity>],
     pub(super) notices: &'a mut Vec<SQLNotice>,
     pub(super) dependencies: &'a mut BTreeSet<String>,

@@ -11,8 +11,8 @@ use crate::{
             strings::{fields, take},
             CatalogInputLimits,
         },
-        relation_acl::{self, RelationAclTuple},
-        table_input::CatalogTableAcl,
+        relation_acl::{self, RelationACLTuple},
+        table_input::CatalogTableACL,
     },
     key_value::{KeyValueRead, KeyValueReadRevision, RecordKeyReadVisitor},
     read_control::{KeyValueReadVisitor, ValueReadVisitor},
@@ -111,9 +111,9 @@ fn acl(
     _: &[u8],
     value: &[u8],
     control: &StorageReadControl,
-) -> StorageBackendResult<Option<Budgeted<CatalogTableAcl>>> {
+) -> StorageBackendResult<Option<Budgeted<CatalogTableACL>>> {
     let split = value.iter().position(|byte| *byte == b'\n').unwrap();
-    CatalogTableAcl::decode(
+    CatalogTableACL::decode(
         std::str::from_utf8(&value[..split]).unwrap(),
         &value[split + 1..],
         control,
@@ -129,7 +129,7 @@ fn fixture(control: &StorageReadControl) -> Arc<Source> {
     ]
     .into();
     let key = relation_acl::key(&RelationIdentity::new("public", "z"), None);
-    let tuple = RelationAclTuple::new(Some(Vec::new())).unwrap();
+    let tuple = RelationACLTuple::new(Some(Vec::new())).unwrap();
     rows.insert(
         b"a/0".to_vec(),
         format!("{key}\n{}", serde_json::to_string(&tuple).unwrap()).into_bytes(),

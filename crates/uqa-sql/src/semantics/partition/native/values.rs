@@ -117,7 +117,7 @@ fn scalar(
         (ColumnType::SmallInteger, Value::Int(value)) => i16::try_from(*value).is_ok(),
         (ColumnType::Integer, Value::Int(value)) => i32::try_from(*value).is_ok(),
         (ColumnType::BigInteger, Value::Int(_))
-        | (ColumnType::AclItem, Value::Int(_))
+        | (ColumnType::ACLItem, Value::Int(_))
         | (ColumnType::Boolean, Value::Bool(_))
         | (ColumnType::Void, Value::Void)
         | (ColumnType::Real | ColumnType::DoublePrecision, Value::Float(_))
@@ -135,7 +135,7 @@ fn scalar(
             | ColumnType::Uuid
             | ColumnType::Xml
             | ColumnType::PgNodeTree
-            | ColumnType::AclItem
+            | ColumnType::ACLItem
             | ColumnType::InternalChar
             | ColumnType::Range(_)
             | ColumnType::Multirange(_),

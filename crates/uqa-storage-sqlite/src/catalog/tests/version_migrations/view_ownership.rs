@@ -5,7 +5,7 @@
 //
 
 use super::*;
-use uqa_storage::{TableAclEntry, TablePrivileges};
+use uqa_storage::{TableACLEntry, TablePrivileges};
 
 fn save_view(catalog: &Catalog, name: &str, owner: &str) {
     catalog
@@ -23,8 +23,8 @@ fn save_view(catalog: &Catalog, name: &str, owner: &str) {
         .unwrap();
 }
 
-fn view_acl() -> Vec<TableAclEntry> {
-    vec![TableAclEntry {
+fn view_acl() -> Vec<TableACLEntry> {
+    vec![TableACLEntry {
         role: "reader".into(),
         grantor: Some("owner".into()),
         privileges: TablePrivileges {

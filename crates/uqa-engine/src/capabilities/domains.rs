@@ -256,7 +256,7 @@ impl TypeObjectAuthority for Engine {
         self.schema_has_privilege_for_role(
             schema,
             role,
-            uqa_sql::catalog::security::schema::SchemaAclPrivilege::Usage,
+            uqa_sql::catalog::security::schema::SchemaACLPrivilege::Usage,
         )
     }
     fn current_user_has_role_privileges(

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use uqa_core::Value;
 use uqa_sql::catalog::{
     security::system_relations::{
-        metadata_key, stored::StoredSystemAcl, SystemAcl, METADATA_PREFIX,
+        metadata_key, stored::StoredSystemACL, SystemACL, METADATA_PREFIX,
     },
     SystemRelation,
 };
@@ -137,7 +137,7 @@ fn system_acl_identities_preserve_private_table_and_column_tuples_refresh_undo_a
                 assert_eq!(encoded.len(), 2);
                 let reader = first.durable.roles.read()["reader"].identity();
                 for (_, json) in &encoded {
-                    let value: StoredSystemAcl<SystemAcl> = serde_json::from_str(json).unwrap();
+                    let value: StoredSystemACL<SystemACL> = serde_json::from_str(json).unwrap();
                     assert_eq!(value.system_acl_format, 2);
                     assert!(value.entry.location.unwrap().block() > 0);
                     assert!(value

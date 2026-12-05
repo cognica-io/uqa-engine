@@ -22,7 +22,7 @@ fn borrowed_schema_acl_matches_name_resolution_and_validates_all_grantors_first(
         BoundSchemaSecurity::with_public_privileges(true),
     ] {
         for subject in ["uqa", "missing"] {
-            for privilege in [SchemaAclPrivilege::Usage, SchemaAclPrivilege::Create] {
+            for privilege in [SchemaACLPrivilege::Usage, SchemaACLPrivilege::Create] {
                 let ordinary = super::super::role_has_schema_privilege(
                     &security.resolve(&roles).unwrap(),
                     subject,
@@ -47,7 +47,7 @@ fn borrowed_schema_acl_matches_name_resolution_and_validates_all_grantors_first(
         security
             .acl
             .get_or_insert_with(Vec::new)
-            .push(BoundAclEntry {
+            .push(BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity {
                     oid: 123,
@@ -61,7 +61,7 @@ fn borrowed_schema_acl_matches_name_resolution_and_validates_all_grantors_first(
             let SQLError::Internal(message) = role_has_schema_privilege_with_control(
                 (&security).into(),
                 subject,
-                SchemaAclPrivilege::Usage,
+                SchemaACLPrivilege::Usage,
                 &roles,
                 &memberships,
                 &control,
@@ -84,7 +84,7 @@ fn public_acl_scan_borrows_large_catalog_without_materializing_names() {
         tuple: None,
         role_owner: RoleIdentity::BOOTSTRAP,
         acl: Some(vec![
-            BoundAclEntry {
+            BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: SchemaPrivileges::ALL,
@@ -100,7 +100,7 @@ fn public_acl_scan_borrows_large_catalog_without_materializing_names() {
         assert!(role_has_schema_privilege_with_control(
             (&security).into(),
             "missing",
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             &roles,
             &memberships,
             &control

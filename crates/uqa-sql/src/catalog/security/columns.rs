@@ -9,20 +9,20 @@
 use crate::catalog::roles::identity::RoleSubject;
 use crate::catalog::roles::{RoleDefinitions, RoleMemberships};
 use std::collections::BTreeSet;
-use uqa_core::catalog_acl::AclGrantee;
+use uqa_core::catalog_acl::ACLGrantee;
 
-use super::{TableAclEntry, TablePrivileges};
+use super::{TableACLEntry, TablePrivileges};
 use crate::ast::RoleAttribute;
 use crate::SQLError;
 
-use super::table::{acl_grantor, grant_option_roles, TableAclPrivilege, TablePrivilegeCheck};
+use super::table::{acl_grantor, grant_option_roles, TableACLPrivilege, TablePrivilegeCheck};
 use super::TableSecurity;
 use crate::catalog::roles::role_inherits;
 
 pub fn column_grant_option_roles(
     security: &TableSecurity,
     column: &str,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
 ) -> BTreeSet<String> {
     let mut reachable = grant_option_roles(security, privilege);
     super::table::grant_paths::extend(
@@ -39,7 +39,7 @@ pub fn column_grant_option_roles(
 pub fn select_column_acl_grantor(
     security: &TableSecurity,
     column: &str,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     current_user: &(impl RoleSubject + ?Sized),
     roles: &RoleDefinitions,
     memberships: &RoleMemberships,
@@ -92,8 +92,8 @@ pub fn role_has_column_privilege(
 pub fn grant_column_acl(
     security: &mut TableSecurity,
     column: &str,
-    privilege: TableAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: TableACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option: bool,
 ) {
@@ -110,7 +110,7 @@ pub fn grant_column_acl(
             .iter()
             .position(|entry| entry.role == *grantee && acl_grantor(entry, &owner) == grantor)
             .unwrap_or_else(|| {
-                acl.push(TableAclEntry {
+                acl.push(TableACLEntry {
                     role: grantee.clone(),
                     grantor: Some(grantor.to_string()),
                     privileges: TablePrivileges::default(),
@@ -129,8 +129,8 @@ pub fn grant_column_acl(
 pub fn revoke_column_acl(
     security: &mut TableSecurity,
     column: &str,
-    privilege: TableAclPrivilege,
-    grantees: &[AclGrantee],
+    privilege: TableACLPrivilege,
+    grantees: &[ACLGrantee],
     grantor: &str,
     grant_option_only: bool,
     cascade: bool,
@@ -156,7 +156,7 @@ pub fn revoke_column_acl(
 pub(super) fn revoke_dependent_column_acl(
     security: &mut TableSecurity,
     column: &str,
-    privilege: TableAclPrivilege,
+    privilege: TableACLPrivilege,
     before: &BTreeSet<String>,
     cascade: bool,
 ) -> Result<(), SQLError> {
@@ -201,6 +201,6 @@ pub(super) fn revoke_dependent_column_acl(
     }
 }
 
-fn remove_empty_entries(acl: &mut Vec<TableAclEntry>) {
+fn remove_empty_entries(acl: &mut Vec<TableACLEntry>) {
     acl.retain(|entry| !entry.privileges.is_empty() || !entry.grant_options.is_empty());
 }

@@ -8,7 +8,7 @@
 
 use crate::ast::stored_input::{invalid, InputError};
 use uqa_core::{
-    catalog_role::{BoundAclEntry, RoleIdentity},
+    catalog_role::{BoundACLEntry, RoleIdentity},
     json::{decode_json_string_with_control, JsonObjectProjection, JsonReader, JsonToken},
     memory::{Produced, ProductionControl, ProductionVec},
 };
@@ -249,7 +249,7 @@ impl Input<'_> {
         &self,
         bytes: &[u8],
         privileges: impl Fn(&Self, &[u8]) -> Result<P, InputError>,
-    ) -> Result<Produced<Option<Vec<BoundAclEntry<P>>>>, InputError> {
+    ) -> Result<Produced<Option<Vec<BoundACLEntry<P>>>>, InputError> {
         if self.null(bytes)? {
             return Ok(self
                 .control
@@ -257,7 +257,7 @@ impl Input<'_> {
         }
         let mut values = ProductionVec::new(self.control);
         self.array(bytes, |bytes| {
-            let mut entry = BoundAclEntry {
+            let mut entry = BoundACLEntry {
                 role: None,
                 grantor: RoleIdentity::BOOTSTRAP,
                 privileges: P::default(),

@@ -7,14 +7,14 @@
 use super::{
     finish, frame, Fields, Input, JsonDiagnostic, JsonPosition, Parts, Projected, Read, Result,
 };
-use crate::ast::{InternalRelationId, ObjectAclEntry};
+use crate::ast::{InternalRelationId, ObjectACLEntry};
 use uqa_core::{catalog_identity::CatalogObjectIdentity, catalog_role::RoleIdentity};
 
 projected_struct!(RoleIdentity {
     oid: required,
     object_id: required
 });
-projected_struct!(ObjectAclEntry {
+projected_struct!(ObjectACLEntry {
     role: required,
     grantor: required,
     grant_option: required

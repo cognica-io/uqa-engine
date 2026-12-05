@@ -6,7 +6,7 @@
 
 //! Ordinary and retained object ACLs share grant closure and ordered path validation.
 
-use super::{ObjectAclEntry, RoleIdentity, SQLError};
+use super::{ObjectACLEntry, RoleIdentity, SQLError};
 use crate::catalog::work::Work;
 use std::collections::BTreeSet;
 use uqa_core::memory::{ProductionControl, ProductionMap};
@@ -39,7 +39,7 @@ impl<K: Copy + Ord> Set<K> for ProductionMap<'_, K, ()> {
 }
 
 pub(super) async fn extend_from(
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     reachable: &mut impl Set<RoleIdentity>,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -67,7 +67,7 @@ pub(super) async fn extend_from(
 
 pub(super) async fn validate_with<S: Set<RoleIdentity>, P: Set<GrantPath>>(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     object_kind: &str,
     (mut reachable, mut paths): (S, P),
     control: &ProductionControl<'_>,
@@ -102,7 +102,7 @@ pub(super) async fn validate_with<S: Set<RoleIdentity>, P: Set<GrantPath>>(
 
 pub(crate) async fn validate_acl_from(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     object_kind: &str,
     control: &ProductionControl<'_>,
     work: &mut impl Work,
@@ -120,7 +120,7 @@ pub(crate) async fn validate_acl_from(
 
 pub(crate) async fn collect_roles_from(
     owner: RoleIdentity,
-    acl: Option<&[ObjectAclEntry]>,
+    acl: Option<&[ObjectACLEntry]>,
     identities: &mut impl Set<RoleIdentity>,
     control: &ProductionControl<'_>,
     work: &mut impl Work,

@@ -7,7 +7,7 @@
 //! Sequence privilege inquiry, target binding and access checks.
 
 use super::{
-    sequence::{self as acl, role_has_privilege, AclPrivilege, PrivilegeCheck},
+    sequence::{self as acl, role_has_privilege, ACLPrivilege, PrivilegeCheck},
     sequence_registry::SequenceSecurities,
 };
 use crate::catalog::roles::identity::RoleSubject;
@@ -57,7 +57,7 @@ impl SequencePrivilegeInquiry<'_> {
         self.ensure_sequence_value_privilege(
             name,
             relation,
-            &[AclPrivilege::Usage, AclPrivilege::Update],
+            &[ACLPrivilege::Usage, ACLPrivilege::Update],
         )
     }
 
@@ -69,7 +69,7 @@ impl SequencePrivilegeInquiry<'_> {
         self.ensure_sequence_value_privilege(
             name,
             relation,
-            &[AclPrivilege::Usage, AclPrivilege::Select],
+            &[ACLPrivilege::Usage, ACLPrivilege::Select],
         )
     }
 
@@ -78,14 +78,14 @@ impl SequencePrivilegeInquiry<'_> {
         name: &str,
         relation: &RelationIdentity,
     ) -> Result<(), SQLError> {
-        self.ensure_sequence_value_privilege(name, relation, &[AclPrivilege::Update])
+        self.ensure_sequence_value_privilege(name, relation, &[ACLPrivilege::Update])
     }
 
     fn ensure_sequence_value_privilege(
         &self,
         name: &str,
         relation: &RelationIdentity,
-        privileges: &[AclPrivilege],
+        privileges: &[ACLPrivilege],
     ) -> Result<(), SQLError> {
         let security = self
             .security
@@ -134,7 +134,7 @@ impl SequencePrivilegeInquiry<'_> {
         &self,
         relation: &RelationIdentity,
         subject: &(impl RoleSubject + ?Sized),
-        privilege: super::table::TableAclPrivilege,
+        privilege: super::table::TableACLPrivilege,
         grant_option: bool,
     ) -> Result<bool, SQLError> {
         self.role_has_sequence_table_privileges(
@@ -157,14 +157,14 @@ impl SequencePrivilegeInquiry<'_> {
             .iter()
             .filter_map(|check| {
                 let privilege = match check.privilege {
-                    super::table::TableAclPrivilege::Select => AclPrivilege::Select,
-                    super::table::TableAclPrivilege::Update => AclPrivilege::Update,
-                    super::table::TableAclPrivilege::Insert
-                    | super::table::TableAclPrivilege::Delete
-                    | super::table::TableAclPrivilege::Truncate
-                    | super::table::TableAclPrivilege::References
-                    | super::table::TableAclPrivilege::Trigger
-                    | super::table::TableAclPrivilege::Maintain => return None,
+                    super::table::TableACLPrivilege::Select => ACLPrivilege::Select,
+                    super::table::TableACLPrivilege::Update => ACLPrivilege::Update,
+                    super::table::TableACLPrivilege::Insert
+                    | super::table::TableACLPrivilege::Delete
+                    | super::table::TableACLPrivilege::Truncate
+                    | super::table::TableACLPrivilege::References
+                    | super::table::TableACLPrivilege::Trigger
+                    | super::table::TableACLPrivilege::Maintain => return None,
                 };
                 Some(PrivilegeCheck {
                     privilege,

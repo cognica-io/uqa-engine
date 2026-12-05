@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use uqa_core::Value;
 use uqa_sql::{
     ast::{ColumnDef, ColumnType},
-    catalog::security::table::{role_has_column_privilege, TableAclPrivilege},
+    catalog::security::table::{role_has_column_privilege, TableACLPrivilege},
     ResultRow, SQLError,
 };
 
@@ -215,7 +215,7 @@ fn collect_table_statistics(
                     security,
                     &column.name,
                     resolution.current_user(),
-                    TableAclPrivilege::Select,
+                    TableACLPrivilege::Select,
                     &definitions.roles,
                     &definitions.role_memberships,
                 ) {

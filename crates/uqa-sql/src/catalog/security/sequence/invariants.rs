@@ -6,7 +6,7 @@
 
 //! Validate sequence ACL endpoints and grant paths before catalog publication or migration.
 
-use super::{AclPrivilege, SequenceSecurity};
+use super::{ACLPrivilege, SequenceSecurity};
 use crate::catalog::roles::RoleDefinitions;
 use crate::{
     catalog::{
@@ -83,9 +83,9 @@ pub(in crate::catalog::security) async fn validate_from(
             ));
         }
         for privilege in [
-            AclPrivilege::Select,
-            AclPrivilege::Update,
-            AclPrivilege::Usage,
+            ACLPrivilege::Select,
+            ACLPrivilege::Update,
+            ACLPrivilege::Usage,
         ] {
             let mask = privilege.mask();
             if entry.grant_options.intersects(mask) && !entry.privileges.intersects(mask) {
@@ -111,7 +111,7 @@ pub(in crate::catalog::security) async fn validate_from(
 
 async fn grant_options<'a, 'c>(
     security: &'a SequenceSecurity,
-    privilege: AclPrivilege,
+    privilege: ACLPrivilege,
     control: &ProductionControl<'c>,
     work: &mut impl Work,
 ) -> Result<ProductionMap<'c, &'a str, ()>, SQLError> {

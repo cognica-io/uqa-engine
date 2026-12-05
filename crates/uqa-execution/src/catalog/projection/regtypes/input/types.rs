@@ -10,7 +10,7 @@ use super::{
     object_name, routine, schemas, CatalogContext, CatalogReadView, ProductionControl,
     QualifiedNames, SQLError,
 };
-use crate::catalog::{namespaces, security::schema::SchemaAclPrivilege};
+use crate::catalog::{namespaces, security::schema::SchemaACLPrivilege};
 use uqa_sql::{
     catalog::type_metadata::{pg_type_array_oid, pg_type_oid},
     ParsedRegtypeName,
@@ -57,7 +57,7 @@ pub(super) fn parsed_oid(
             &resolution.temporary_schema,
             schema,
             &resolution.current_user,
-            SchemaAclPrivilege::Usage,
+            SchemaACLPrivilege::Usage,
             control,
         )?;
     }

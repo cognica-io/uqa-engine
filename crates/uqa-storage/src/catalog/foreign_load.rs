@@ -103,7 +103,7 @@ async fn assemble(
                     position,
                 })?;
             }
-            CatalogTableInputStep::AclReplacement(row) => replacements.insert(row, control)?,
+            CatalogTableInputStep::ACLReplacement(row) => replacements.insert(row, control)?,
             CatalogTableInputStep::Complete => break,
         }
     }

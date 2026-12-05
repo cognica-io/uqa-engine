@@ -10,18 +10,18 @@ use crate::Engine;
 use uqa_core::catalog_role::RoleIdentity;
 use uqa_execution::catalog::security::{
     default_acl::{
-        DefaultAclContext, DefaultAclPublication, DefaultAclWrite, DefaultPrivilegeWrite,
+        DefaultACLContext, DefaultACLPublication, DefaultACLWrite, DefaultPrivilegeWrite,
     },
     roles::locking::RoleLockContext,
 };
 use uqa_sql::catalog::roles::identity::RoleSubject;
 use uqa_sql::{
-    ast::DefaultAclObject,
-    catalog::security::default_acl::{DefaultAcls, Entries, InitialPrivileges},
+    ast::DefaultACLObject,
+    catalog::security::default_acl::{DefaultACLs, Entries, InitialPrivileges},
 };
 use uqa_sql::{
     catalog::security::{
-        database::DatabaseAclPrivilege,
+        database::DatabaseACLPrivilege,
         database_inquiry::{
             DatabasePrivilegeCatalog, DatabasePrivilegeInquiry, DatabaseSecurityRead,
         },
@@ -53,7 +53,7 @@ impl Engine {
     pub(crate) fn ensure_database_privilege(
         &self,
         role: &(impl RoleSubject + ?Sized),
-        privilege: DatabaseAclPrivilege,
+        privilege: DatabaseACLPrivilege,
     ) -> Result<(), SQLError> {
         self.database_privilege_inquiry()
             .ensure_database_privilege(role, privilege)
@@ -125,7 +125,7 @@ impl InitialPrivileges for Engine {
         &self,
         owner: RoleIdentity,
         namespace: Option<&str>,
-        object: DefaultAclObject,
+        object: DefaultACLObject,
     ) -> Option<Entries> {
         let defaults = self.durable.default_acls.snapshot();
         if defaults.is_empty() {
@@ -143,8 +143,8 @@ impl InitialPrivileges for Engine {
     }
 }
 
-impl DefaultAclPublication for Engine {
-    fn default_acls(&self) -> DefaultAcls {
+impl DefaultACLPublication for Engine {
+    fn default_acls(&self) -> DefaultACLs {
         self.durable.default_acls.read().clone()
     }
     fn default_acl_catalog(&self) -> Option<&dyn uqa_storage::CatalogFacade> {
@@ -153,16 +153,16 @@ impl DefaultAclPublication for Engine {
     fn prepare_default_acl_writer(&self) -> Result<(), SQLError> {
         self.prepare_explicit_transaction_writer().map(|_| ())
     }
-    fn publish_default_acls(&self, next: DefaultAcls) {
+    fn publish_default_acls(&self, next: DefaultACLs) {
         *self.durable.default_acls.write() = next;
         self.note_catalog_registry_changed();
     }
 }
 
 impl DefaultPrivilegeWrite for Engine {
-    fn with_default_acl_write(&self, write: DefaultAclWrite<'_>) -> Result<(), SQLError> {
+    fn with_default_acl_write(&self, write: DefaultACLWrite<'_>) -> Result<(), SQLError> {
         self.with_implicit_definition_transaction(|engine| {
-            write(&DefaultAclContext {
+            write(&DefaultACLContext {
                 publication: engine,
                 roles: RoleLockContext {
                     roles: engine,
