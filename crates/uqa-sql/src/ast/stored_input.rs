@@ -30,8 +30,8 @@ pub(crate) use values::{boolean, unit, unit_name};
 
 /// Describe the Serde shape in errors from both streaming and projected SQL readers.
 macro_rules! struct_expectation {
-    ($ty:ident as $wire:literal) => {
-        concat!("struct ", $wire)
+    ($ty:ident as $owner:literal) => {
+        concat!("struct ", $owner)
     };
     ($ty:ident) => {
         concat!("struct ", stringify!($ty))

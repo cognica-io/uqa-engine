@@ -23,6 +23,29 @@ fn declaration() -> CreateFunction {
     *function
 }
 
+#[test]
+fn projected_grant_entries_match_serde_for_objects_and_sequences() {
+    let grantor = RoleDefinition::bootstrap().identity();
+    let entry = RoutineACLEntry {
+        role: None,
+        grantor,
+        grant_option: false,
+    };
+    let object = serde_json::to_value(&entry).unwrap();
+    assert_eq!(
+        object,
+        json!({"role": null, "grantor": grantor, "grant_option": false})
+    );
+    for value in [
+        object,
+        json!([null, grantor, false]),
+        Value::Null,
+        json!([null]),
+    ] {
+        compare::<RoutineACLEntry>(value);
+    }
+}
+
 fn prepared(
     control: &ProductionControl<'_>,
     entries: Option<usize>,

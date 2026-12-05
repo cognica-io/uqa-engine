@@ -14,7 +14,7 @@ projected_struct!(RoleIdentity {
     oid: required,
     object_id: required
 });
-projected_struct!(ObjectACLEntry as "ObjectAclEntry" {
+projected_struct!(ObjectACLEntry {
     role: required,
     grantor: required,
     grant_option: required

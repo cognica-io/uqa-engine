@@ -60,7 +60,7 @@ async fn read_entry<W: JsonReadWork<Error = JsonReadError>>(
     control: &ProductionControl<'_>,
     work: &mut W,
 ) -> Result<Produced<LegacyRoutineACLEntry>, JsonInputError> {
-    const EXPECTED: &str = crate::ast::stored_input::struct_expectation!(LegacyRoutineACLEntry as "LegacyRoutineAclEntry");
+    const EXPECTED: &str = crate::ast::stored_input::struct_expectation!(LegacyRoutineACLEntry);
     const FIELD_NAMES: &[&str] = &["role", "grantor", "grant_option"];
     let mut fields = Fields::default();
     if let Some(items) = value.fields() {
