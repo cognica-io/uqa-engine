@@ -71,10 +71,10 @@ enum DistStage {
     MaxValue,
     HistogramHeader,
     HistogramItem(usize),
-    McvValuesHeader,
-    McvValuesItem(usize),
-    McvFrequenciesHeader,
-    McvFrequenciesItem(usize),
+    MCVValuesHeader,
+    MCVValuesItem(usize),
+    MCVFrequenciesHeader,
+    MCVFrequenciesItem(usize),
     Extensions,
     LocalStats,
 }
@@ -251,30 +251,30 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                     .put_values_header(TAG_HISTOGRAM, true, stats.histogram.len() as u64);
                 return Ok(true);
             }
-            DistStage::HistogramHeader => dist.stage = DistStage::McvValuesHeader,
+            DistStage::HistogramHeader => dist.stage = DistStage::MCVValuesHeader,
             DistStage::HistogramItem(i) => {
                 if let Some(val) = stats.histogram.get(i) {
                     dist.stage = DistStage::HistogramItem(i + 1);
                     return self.emit_value(val);
                 }
-                dist.stage = DistStage::McvValuesHeader;
+                dist.stage = DistStage::MCVValuesHeader;
             }
-            DistStage::McvValuesHeader if !stats.mcv_values.is_empty() => {
-                dist.stage = DistStage::McvValuesItem(0);
+            DistStage::MCVValuesHeader if !stats.mcv_values.is_empty() => {
+                dist.stage = DistStage::MCVValuesItem(0);
                 self.buf
                     .put_values_header(TAG_MCV_VALUES, true, stats.mcv_values.len() as u64);
                 return Ok(true);
             }
-            DistStage::McvValuesHeader => dist.stage = DistStage::McvFrequenciesHeader,
-            DistStage::McvValuesItem(i) => {
+            DistStage::MCVValuesHeader => dist.stage = DistStage::MCVFrequenciesHeader,
+            DistStage::MCVValuesItem(i) => {
                 if let Some(val) = stats.mcv_values.get(i) {
-                    dist.stage = DistStage::McvValuesItem(i + 1);
+                    dist.stage = DistStage::MCVValuesItem(i + 1);
                     return self.emit_value(val);
                 }
-                dist.stage = DistStage::McvFrequenciesHeader;
+                dist.stage = DistStage::MCVFrequenciesHeader;
             }
-            DistStage::McvFrequenciesHeader if !stats.mcv_frequencies.is_empty() => {
-                dist.stage = DistStage::McvFrequenciesItem(0);
+            DistStage::MCVFrequenciesHeader if !stats.mcv_frequencies.is_empty() => {
+                dist.stage = DistStage::MCVFrequenciesItem(0);
                 self.buf.put_f64s_header(
                     TAG_MCV_FREQUENCIES,
                     true,
@@ -282,16 +282,16 @@ impl<'a, I: Iterator<Item = (&'a String, &'a ColumnStats)>> ColumnStatisticsImag
                 );
                 return Ok(true);
             }
-            DistStage::McvFrequenciesHeader => dist.stage = DistStage::Extensions,
-            DistStage::McvFrequenciesItem(i) if i < stats.mcv_frequencies.len() => {
+            DistStage::MCVFrequenciesHeader => dist.stage = DistStage::Extensions,
+            DistStage::MCVFrequenciesItem(i) if i < stats.mcv_frequencies.len() => {
                 let end = (i + 8).min(stats.mcv_frequencies.len());
-                dist.stage = DistStage::McvFrequenciesItem(end);
+                dist.stage = DistStage::MCVFrequenciesItem(end);
                 for freq in &stats.mcv_frequencies[i..end] {
                     self.buf.put_raw(&freq.to_bits().to_le_bytes());
                 }
                 return Ok(true);
             }
-            DistStage::McvFrequenciesItem(_) => dist.stage = DistStage::Extensions,
+            DistStage::MCVFrequenciesItem(_) => dist.stage = DistStage::Extensions,
             DistStage::Extensions => {
                 dist.stage = DistStage::LocalStats;
                 self.put_distribution_extensions(stats);
