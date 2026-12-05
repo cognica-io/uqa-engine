@@ -137,7 +137,7 @@ fn restored_definition_keeps_shared_inputs_and_invoking_scalar_arena() {
             input.deferred_ctes["q"].as_ref(),
             original.as_ref()
         ));
-        assert!(input.scalar_subqueries.ptr_eq(scope.scalar_subqueries()));
+        assert!(input.scalar_subqueries().ptr_eq(scope.scalar_subqueries()));
     }
 }
 
