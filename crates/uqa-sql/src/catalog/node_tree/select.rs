@@ -9,7 +9,7 @@
 use super::{invalid, Field, Node};
 use crate::SQLError;
 
-/// Stored trees use the PostgreSQL discriminant preceding its generated protobuf value.
+/// Stored trees use the `PostgreSQL` discriminant preceding its generated protobuf value.
 pub(super) fn native_discriminant(value: impl Into<i32>) -> Field {
     (i64::from(value.into()) - 1).into()
 }
